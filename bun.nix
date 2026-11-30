@@ -69,9 +69,9 @@
     url = "https://registry.npmjs.org/@codemirror/autocomplete/-/autocomplete-6.20.4.tgz";
     hash = "sha512-yF8RhOf2SXlg00+qtupzLhrglcas61boqaONiNcbPIebHCpJocpqTBA6dyrtUrQO47hqyTdeob/3XnYilT7TaQ==";
   };
-  "@codemirror/commands@6.11.1" = fetchurl {
-    url = "https://registry.npmjs.org/@codemirror/commands/-/commands-6.11.1.tgz";
-    hash = "sha512-O/4hG3SC1YwcmQ0d2UVNDs+AsaNWd1iHVxbTeEBuqH+6bExAiPK3iS/BvpY6rZGURALv4ZD3sIgcCmRvw3ehBg==";
+  "@codemirror/commands@6.11.2" = fetchurl {
+    url = "https://registry.npmjs.org/@codemirror/commands/-/commands-6.11.2.tgz";
+    hash = "sha512-NbH6Q9lmcXvf9s5/mMJIwL2Hjl2NEdsN/dDlezGnaFOQgNZ59dT7ndKUf21/PIjJacD/Ti2Ifi4TsBkO6WHvsg==";
   };
   "@codemirror/lang-yaml@6.1.3" = fetchurl {
     url = "https://registry.npmjs.org/@codemirror/lang-yaml/-/lang-yaml-6.1.3.tgz";
