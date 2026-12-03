@@ -657,13 +657,13 @@
     url = "https://registry.npmjs.org/@tanstack/svelte-query/-/svelte-query-6.4.7.tgz";
     hash = "sha512-PkKz/OXE+BGb5rsrepDElCiXaVjq7Q4POKrvo27n5dg1yKhso7P3s/uScBmci5gTyMUac7b2n6LWkl0c9KRhAQ==";
   };
-  "@tanstack/svelte-virtual@3.13.54" = fetchurl {
-    url = "https://registry.npmjs.org/@tanstack/svelte-virtual/-/svelte-virtual-3.13.54.tgz";
-    hash = "sha512-SfOW9uly5+NX9PrtWSJ14lrxVH4TuyB6RwogPK9uXHcXD6pKcwp6syolreQZ0srw8p2MLSa5PHsDbeimmJJ6lA==";
+  "@tanstack/svelte-virtual@3.13.55" = fetchurl {
+    url = "https://registry.npmjs.org/@tanstack/svelte-virtual/-/svelte-virtual-3.13.55.tgz";
+    hash = "sha512-hrX+u7kpc8sbaafc7TwDcGvvw3PvUDKFdnx7BmDES5OuxLSz05wc+XcmiQgY+U4WONE9kze6jnnQerhBwOSneg==";
   };
-  "@tanstack/virtual-core@3.19.13" = fetchurl {
-    url = "https://registry.npmjs.org/@tanstack/virtual-core/-/virtual-core-3.19.13.tgz";
-    hash = "sha512-CyCvMm7m5JuvPW6eMPZkZBZk6diySrlUQNNRpQPiEnh2vakyghx82Hw3wW2THFUsl6xJ6uM4lSUaiA2T0oYW8w==";
+  "@tanstack/virtual-core@3.19.14" = fetchurl {
+    url = "https://registry.npmjs.org/@tanstack/virtual-core/-/virtual-core-3.19.14.tgz";
+    hash = "sha512-3z6q1IVEwPqkXJCOGkfpGKrGCFUDgQFHFlKCOxHJZ59+fuHOBfEgY6RDD+1RrqWRrhKnKTafby6r9QoH8AWaNA==";
   };
   "@tsrs/darwin-arm64@0.20.1-ts7.1.0-beta" = fetchurl {
     url = "https://registry.npmjs.org/@tsrs/darwin-arm64/-/darwin-arm64-0.20.1-ts7.1.0-beta.tgz";
