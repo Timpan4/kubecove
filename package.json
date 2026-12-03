@@ -61,7 +61,7 @@
     "@lezer/highlight": "1.2.5",
     "@tanstack/query-core": "5.108.4",
     "@tanstack/svelte-query": "6.4.7",
-    "@tanstack/svelte-virtual": "3.13.54",
+    "@tanstack/svelte-virtual": "3.13.55",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "class-variance-authority": "0.7.1",
