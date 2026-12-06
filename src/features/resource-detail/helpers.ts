@@ -1,3 +1,4 @@
+import { isNumber, isRecord, isString } from "../../lib/type-guards";
 import type {
 	DiscoveredResourceKind,
 	JsonObject,
@@ -82,21 +83,19 @@ export function dynamicResourceKindFromSummary(
 	};
 }
 
-function isRecord<Value>(value: Value): value is Value & JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
-}
-
 export function getConditionRows(
 	status: JsonObject | undefined,
 ): ConditionRow[] {
 	if (!status || !Array.isArray(status.conditions)) return [];
-	return status.conditions.filter(isRecord).map((condition) => ({
-		type: String(condition.type ?? "Condition"),
-		status: String(condition.status ?? "Unknown"),
-		reason: isString(condition.reason) ? condition.reason : undefined,
-		message: isString(condition.message) ? condition.message : undefined,
-		lastTransitionTime: isString(condition.lastTransitionTime) ? condition.lastTransitionTime : undefined,
-	}));
+	return status.conditions
+		.filter((condition): condition is JsonObject => isRecord(condition))
+		.map((condition) => ({
+			type: String(condition.type ?? "Condition"),
+			status: String(condition.status ?? "Unknown"),
+			reason: isString(condition.reason) ? condition.reason : undefined,
+			message: isString(condition.message) ? condition.message : undefined,
+			lastTransitionTime: isString(condition.lastTransitionTime) ? condition.lastTransitionTime : undefined,
+		}));
 }
 
 function stringField(record: JsonObject, key: string): string | undefined {
@@ -137,7 +136,9 @@ function parseStateFields(state: JsonValue | undefined): ParsedContainerState {
 
 function getStatusList(status: JsonObject, key: string): JsonObject[] {
 	const value = status[key];
-	return Array.isArray(value) ? value.filter(isRecord) : [];
+	return Array.isArray(value)
+		? value.filter((item): item is JsonObject => isRecord(item))
+		: [];
 }
 
 export function getContainerStatusRows(
@@ -348,7 +349,7 @@ function restartSignalTone(
 	return actionableRestarts > 5 ? "error" : "warning";
 }
 
-function isCompletedReadinessCondition(condition: ConditionRow): boolean {
+export function isCompletedReadinessCondition(condition: ConditionRow): boolean {
 	if (
 		condition.reason === "PodCompleted" &&
 		["Ready", "ContainersReady"].includes(condition.type)
@@ -358,7 +359,7 @@ function isCompletedReadinessCondition(condition: ConditionRow): boolean {
 	return condition.type === "PodReadyToStartContainers";
 }
 
-function isDisruptionTargetCondition(condition: ConditionRow): boolean {
+export function isDisruptionTargetCondition(condition: ConditionRow): boolean {
 	return condition.type === "DisruptionTarget" && condition.status === "True";
 }
 
@@ -565,7 +566,3 @@ export const getErrorMessage = (cause: unknown): string => {
 	if (isRecord(cause) && isString(cause.message)) return cause.message;
 	return "Unknown error";
 };
-
-function isString<Value>(value: Value): value is Value & string { return String(value) === value; }
-
-function isNumber<Value>(value: Value): value is Value & number { return Number(value) === value; }

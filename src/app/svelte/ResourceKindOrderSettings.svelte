@@ -49,8 +49,7 @@
 		return next;
 	}
 
-	// Pointer events instead of HTML5 drag events: Tauri's default file-drop
-	// handler intercepts HTML5 drag events in WebView2 on Windows.
+	// Pointer events let the drag follow the drop target under the cursor as the lanes update.
 	function startDrag(event: PointerEvent & { currentTarget: HTMLElement }, kind: string) {
 		if (event.button !== 0) return;
 		cancelDrag?.();

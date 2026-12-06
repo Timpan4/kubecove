@@ -8,7 +8,7 @@ const forwards = new Map(mockPortForwards.map((s) => [s.id, s]));
 const execs = new Map(mockExecSessions.map((s) => [s.id, s]));
 const channels = new Map<string, Pick<StreamChannel<PodExecSessionMessage>, "onmessage">>();
 export type ExecEndScript = "exec-exited" | "exec-failed" | "exec-stopped";
-export type SessionScript = "reconnecting" | "failed" | "foreign-output" | "exec-output" | ExecEndScript;
+type SessionScript = "reconnecting" | "failed" | "foreign-output" | "exec-output" | ExecEndScript;
 export function forwardReplayState(script: "reconnecting" | "failed"): Pick<PortForwardSessionSummary, "status" | "lastError"> {
     return script === "failed" ? { status: "error", lastError: "Controlled transport failure" } : { status: "reconnecting" };
 }

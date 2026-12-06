@@ -1,7 +1,7 @@
 # Dependencies
 node_modules/
 
-# Tauri / Rust
+# Rust
 target/
 rust/target/
 rust/server/target/

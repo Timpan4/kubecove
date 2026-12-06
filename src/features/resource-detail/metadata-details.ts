@@ -1,4 +1,5 @@
 import { gitOpsOwnership } from "../../lib/gitops-ownership-evidence";
+import { isNumber, isRecord, isString } from "../../lib/type-guards";
 import type { JsonObject, JsonValue, ResourceSummary } from "../../lib/types";
 
 export interface RawObjectRow {
@@ -129,10 +130,6 @@ function compactFields(
 	return fields.filter((item): item is CuratedMetadataField => Boolean(item));
 }
 
-function isRecord<Value>(value: Value): value is Value & JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
-}
-
 function stringValue(value: JsonValue | undefined): string | undefined {
 	return isString(value) && value.length > 0 ? value : undefined;
 }
@@ -170,7 +167,7 @@ function finalizersLabel(value: JsonValue | undefined): string | undefined {
 
 function ownerReferenceFields(value: JsonValue | undefined): CuratedMetadataField[] {
 	if (!Array.isArray(value)) return [];
-	const owners = value.filter(isRecord);
+	const owners = value.filter((item): item is JsonObject => isRecord(item));
 	const owner =
 		owners.find((item) => item.controller === true) ?? owners[0];
 	if (!owner) return [];
@@ -186,7 +183,7 @@ function managedFieldsSummary(value: JsonValue | undefined): string | undefined 
 	const managers = [
 		...new Set(
 			value
-				.filter(isRecord)
+				.filter((item): item is JsonObject => isRecord(item))
 				.map((item) => stringValue(item.manager))
 				.filter((manager): manager is string => Boolean(manager)),
 		),
@@ -194,12 +191,4 @@ function managedFieldsSummary(value: JsonValue | undefined): string | undefined 
 	if (managers.length === 0) return undefined;
 	const visible = managers.slice(0, 4).join(", ");
 	return managers.length > 4 ? `${visible} +${managers.length - 4} more` : visible;
-}
-
-function isString<Value>(value: Value): value is Value & string {
-	return String(value) === value;
-}
-
-function isNumber<Value>(value: Value): value is Value & number {
-	return Number(value) === value;
 }

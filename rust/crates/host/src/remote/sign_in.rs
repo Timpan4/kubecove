@@ -11,7 +11,7 @@ use axum::{
     routing::get,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use kubecove_models::{AppError, AppErrorKind};
+use kubecove_models::{AppError, AppErrorKind, OIDC_CALLBACK_PATH};
 use reqwest::Client as HttpClient;
 use serde::Deserialize;
 use serde_json::json;
@@ -22,7 +22,6 @@ use std::{
 use subtle::ConstantTimeEq;
 use tokio::{net::TcpListener, sync::oneshot};
 
-const CALLBACK_PATH: &str = "/kubecove/callback";
 const FINISHED_PAGE: &str = "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Sign-in finished</title><main><h1>Sign-in finished</h1><p>You can close this browser tab and return to KubeCove.</p></main></html>";
 const NOT_COMPLETED_PAGE: &str = "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Sign-in not completed</title><main><h1>Sign-in was not completed.</h1><p>Return to KubeCove to try again.</p></main></html>";
 const UNVERIFIED_PAGE: &str = "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Sign-in not verified</title><main><h1>This sign-in could not be verified.</h1></main></html>";
@@ -140,7 +139,7 @@ pub(super) async fn prepare(
             AppError::new("Loopback listener failed", AppErrorKind::Io).with_source(error)
         })?
         .port();
-    let redirect_uri = format!("http://{host}:{port}{CALLBACK_PATH}");
+    let redirect_uri = format!("http://{host}:{port}{OIDC_CALLBACK_PATH}");
     let verifier = random_value()?;
     let state = random_value()?;
     let challenge = URL_SAFE_NO_PAD.encode(ring::digest::digest(
@@ -232,7 +231,7 @@ impl PreparedSignIn {
     ) -> Result<Result<String, SignInFailure>, AppError> {
         let (sender, receiver) = oneshot::channel();
         let app = Router::new()
-            .route(CALLBACK_PATH, get(callback))
+            .route(OIDC_CALLBACK_PATH, get(callback))
             .with_state(Arc::new(Callback {
                 expected_state: self.state,
                 result: Mutex::new(Some(sender)),

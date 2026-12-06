@@ -10,8 +10,8 @@ import {
 	normalizeResourceKindLanes,
 	type ResourceKindLanes,
 } from "./resource-kind-order";
+import { isRecord, isString } from "./type-guards";
 import type {
-	JsonObject,
 	KubeconfigSourcesSummary,
 	YamlEncoding,
 	YamlViewMode,
@@ -102,14 +102,6 @@ export function normalizeKubeconfigEnvVar(envVar: string | undefined): string {
 export function kubeconfigSourceKey(envVar: string | undefined): string {
 	if (envVar?.startsWith("kubeconfigSource=")) return envVar;
 	return `kubeconfigEnv=${normalizeKubeconfigEnvVar(envVar)}`;
-}
-
-function isRecord<Value>(value: Value): value is Value & JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
-}
-
-function isString<Value>(value: Value): value is Value & string {
-	return String(value) === value;
 }
 
 function booleanValue<Value>(value: Value, fallback: boolean): boolean {

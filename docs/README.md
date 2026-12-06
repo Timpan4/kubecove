@@ -13,14 +13,14 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 
 ## Engineering
 
-- [Install GPUI from Tauri](decisions/0036-tauri-gpui-upgrade-bridge.md) covers side-by-side installation and workspace migration.
+- [Install GPUI from Tauri](decisions/0036-tauri-gpui-upgrade-bridge.md) records the 0.15.x side-by-side installation and workspace migration to the consolidated GPUI client.
 - [GPUI E2E flavor and agent automation](decisions/0035-gpui-e2e-flavor-and-agent-automation.md): the native client's test build, its pinned kubeconfig, and the MCP endpoint agents use to read and operate its window.
 - [GPUI release bundles and updates](decisions/0034-gpui-release-bundles-and-updates.md): the native client's AppImage, app bundle and installer, its signed update manifest, and how it verifies and installs an update.
 - [Multi-context resource views](decisions/0033-multi-context-resource-views.md): Resources view reads across workspace contexts, with per-context identity, targets and the ownership map scope.
-- [Desktop close guard](decisions/0032-desktop-close-draft-guard.md): window close refuses while a YAML draft has unsaved changes in the Tauri desktop client.
+- [Desktop close guard](decisions/0032-desktop-close-draft-guard.md) records how the previous Tauri client guarded window close while a YAML draft had unsaved changes.
 - [Desktop remote sign-in](decisions/0031-gpui-remote-sign-in.md): OIDC sign-in, credential storage and session notices for desktop remote clients, and the rejected Access design.
 - [GPUI local persistence](decisions/0030-gpui-local-preferences.md): native preference schema, local workspace and review storage, migration and runtime ownership.
-- [GPUI native client](../rust/gpui/README.md): opt-in native inspection client and shared frontend acceptance scenarios under [ADR 0029](decisions/0029-gpui-native-client-and-feature-parity.md).
+- [GPUI native client](../rust/gpui/README.md) covers the desktop client and acceptance scenarios shared with the Svelte web UI under [ADR 0029](decisions/0029-gpui-native-client-and-feature-parity.md).
 - [Development Workflow](development-workflow.md) — setup, local development, and checks.
 - [Legacy code and test audit](legacy-test-audit.md) — removal evidence, preserved coverage, and verification boundaries.
 - [Rust build measurements](rust-build-measurements.md) — private-crate boundaries, incremental rebuild evidence, and GPUI client edit-loop timings.
@@ -44,7 +44,7 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 - [Architecture decisions](decisions/) — accepted technical and safety decisions.
 - [Planning and milestones](milestones.md) — GitHub Issue and Milestone tracking direction.
 - [Multiple user sessions and persistence](decisions/0023-multi-user-sessions-and-persistence.md) — implemented session baseline and proposed private-source provisioning, persistent user workspaces, settings and migration.
-- [Single command contract](decisions/0025-single-command-contract.md) — single declaration for Tauri IPC and server HTTP commands, and removal of the legacy name-only operation commands.
+- [Single command contract](decisions/0025-single-command-contract.md) records the shared command declaration used by `kubecove-server` HTTP dispatch and GPUI remote access, as well as the removal of legacy name-only operation commands.
 - [Cluster access by intent](decisions/0026-cluster-access-by-intent.md) — single module for Kubernetes clients named by intent, and the server's restriction to operator-configured kubeconfig sources.
 - [Server observability](decisions/0027-server-observability.md): structured server logs, redaction rules and the opt-in Prometheus metrics listener.
 - [Read-only MCP server](decisions/0028-read-only-mcp-server.md): opt-in read-only tools for AI agents on the desktop loopback listener and `kubecove-server --mcp`, with a dedicated bearer token.

@@ -8,7 +8,7 @@
 //! - a row that scrolls away from a still pointer fades, which leaves a trail of
 //!   fading rows behind the pointer while the list scrolls.
 
-use super::{Controlled, open};
+use super::{Controlled, interaction::click, open};
 use gpui_kit::test::{TestEventExt, TestWindowExt};
 use gpui_kit::{
     AppContext, ElementId, InputEvent, ScrollDelta, ScrollEvent, TestAppContext, point, px,
@@ -35,15 +35,6 @@ fn thumb(cx: &mut TestAppContext, handle: gpui_kit::AnyWindowHandle) -> (f32, Op
         )
     })
     .unwrap()
-}
-
-fn click(cx: &mut TestAppContext, handle: gpui_kit::AnyWindowHandle, id: &'static str) {
-    cx.update_window(handle, |_, window, cx| {
-        window.render_frame(cx);
-        window.click(id, cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
 }
 
 #[gpui_kit::test]

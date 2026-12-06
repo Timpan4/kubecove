@@ -132,7 +132,7 @@ export function decodeMap(map: CoverageMap) {
 	return { records, info: { code, compiled: map.compiled, functions } };
 }
 
-export function triples(flat: number[]): [number, number, number][] {
+function triples(flat: number[]): [number, number, number][] {
 	const result: [number, number, number][] = [];
 	for (let offset = 0; offset + 2 < flat.length; offset += 3) result.push([flat[offset] ?? 0, flat[offset + 1] ?? 0, flat[offset + 2] ?? 0]);
 	return result;

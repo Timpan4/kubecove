@@ -34,7 +34,7 @@ export function shellKubeconfigSourcesRead<Sources>(sources: Sources): Sources {
     return sources;
 }
 
-export interface ScopeRequestSplit<Request> {
+interface ScopeRequestSplit<Request> {
     completed: Request[];
     forbidden: Request[];
 }

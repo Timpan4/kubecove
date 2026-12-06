@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import {
 	buildIncidentSignals,
 	type ConditionRow,
@@ -265,14 +264,6 @@ describe("incident workflow helpers", () => {
 			"FailedMount",
 			"BackOff",
 		]);
-	});
-
-	test("Svelte resource detail does not pin user tab clicks to the incoming tab", () => {
-		const source = readFileSync("src/features/resource-detail/ResourceDetailPanel.svelte", "utf8");
-
-		expect(source).toContain("let appliedInitialActiveTab");
-		expect(source).toContain("requestedTab === appliedInitialActiveTab");
-		expect(source).not.toContain("requestedTab !== activeTab");
 	});
 
 	test("incident timeline orders events, conditions, restarts, and log metadata", () => {

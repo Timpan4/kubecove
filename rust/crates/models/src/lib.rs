@@ -106,3 +106,6 @@ pub use tunnel::{
     is_tunnel_connection_id,
 };
 pub use usage::{AppUsageMemory, AppUsageMetrics, AppUsageMetricsBreakdown};
+
+/// Loopback redirect path for native OIDC sign-in.
+pub const OIDC_CALLBACK_PATH: &str = "/kubecove/callback";

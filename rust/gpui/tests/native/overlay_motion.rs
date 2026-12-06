@@ -18,11 +18,11 @@
 //! in `e2e/parity/mock-timing.md`), so the shared scenarios cannot check the
 //! rest. Opacities are the CSS curves at the given time, as in
 //! `e2e/parity/scenarios/overlay-motion.json`.
-use super::{Controlled, open};
+use super::{Controlled, interaction::advance_ms, open};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{App, AppContext, TestAppContext, Window, px, size};
 use kubecove_gpui::Inspector;
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 type Handle = gpui_kit::AnyWindowHandle;
 
@@ -39,12 +39,6 @@ fn act(cx: &mut TestAppContext, handle: Handle, action: impl FnOnce(&mut Window,
         action(window, cx);
     })
     .unwrap();
-    cx.run_until_parked();
-}
-
-fn advance(cx: &mut TestAppContext, ms: u64) {
-    cx.background_executor
-        .advance_clock(Duration::from_millis(ms));
     cx.run_until_parked();
 }
 
@@ -95,17 +89,17 @@ fn a_dialog_fades_in_and_out_over_100_ms(cx: &mut TestAppContext) {
     let handle = open(cx, Arc::new(Controlled::default()));
     act(cx, handle, |window, cx| window.click("open-palette", cx));
     assert_opacity(cx, handle, "palette", 0.);
-    advance(cx, 50);
+    advance_ms(cx, 50);
     assert_opacity(cx, handle, "palette", 0.8024);
-    advance(cx, 50);
+    advance_ms(cx, 50);
     assert_opacity(cx, handle, "palette", 1.);
 
     act(cx, handle, |window, cx| window.press("escape", cx));
     assert_opacity(cx, handle, "palette", 1.);
     assert!(drawn(cx, handle, "palette-dialog"));
-    advance(cx, 50);
+    advance_ms(cx, 50);
     assert_opacity(cx, handle, "palette", 0.1976);
-    advance(cx, 50);
+    advance_ms(cx, 50);
     assert_eq!(opacity(cx, handle, "palette"), None);
     assert!(!drawn(cx, handle, "palette-dialog"));
 }
@@ -115,11 +109,11 @@ fn a_dialog_closed_during_its_enter_fades_from_where_it_was(cx: &mut TestAppCont
     let handle = open(cx, Arc::new(Controlled::default()));
     act(cx, handle, |window, cx| window.click("open-palette", cx));
     assert_opacity(cx, handle, "palette", 0.);
-    advance(cx, 50);
+    advance_ms(cx, 50);
     act(cx, handle, |window, cx| window.press("escape", cx));
     assert_opacity(cx, handle, "palette", 0.8024);
     // The exit covers the share that was drawn in the same share of 100 ms.
-    advance(cx, 81);
+    advance_ms(cx, 81);
     assert_eq!(opacity(cx, handle, "palette"), None);
 }
 
@@ -129,7 +123,7 @@ fn a_click_during_an_exit_reaches_what_is_behind_the_overlay(cx: &mut TestAppCon
     act(cx, handle, |window, cx| {
         window.click("argo-connect-open", cx)
     });
-    advance(cx, 100);
+    advance_ms(cx, 100);
     act(cx, handle, |window, cx| window.press("escape", cx));
     // The dialog's backdrop covers the window and stops a press while it is open.
     assert!(drawn(cx, handle, "argo-connection-dialog"));
@@ -144,7 +138,7 @@ fn a_click_during_the_drawer_exit_reaches_the_page(cx: &mut TestAppContext) {
     cx.simulate_window_resize(handle, size(px(1000.), px(800.)));
     cx.run_until_parked();
     act(cx, handle, |window, cx| window.click("open-navigation", cx));
-    advance(cx, 200);
+    advance_ms(cx, 200);
     act(cx, handle, |window, cx| {
         window.click("navigation-backdrop", cx)
     });
@@ -159,12 +153,12 @@ fn a_click_during_the_drawer_exit_reaches_the_page(cx: &mut TestAppContext) {
 fn a_key_press_during_an_exit_does_not_reach_the_overlay(cx: &mut TestAppContext) {
     let handle = open(cx, Arc::new(Controlled::default()));
     act(cx, handle, |window, cx| window.click("open-palette", cx));
-    advance(cx, 100);
+    advance_ms(cx, 100);
     act(cx, handle, |window, cx| window.press("escape", cx));
     assert!(drawn(cx, handle, "palette-dialog"));
     // Enter in an open palette runs its first result, which leaves this page.
     act(cx, handle, |window, cx| window.press("enter", cx));
-    advance(cx, 100);
+    advance_ms(cx, 100);
     assert!(drawn(cx, handle, "kinds-picker"));
 }
 
@@ -178,24 +172,24 @@ fn the_drawer_slides_40_px_while_its_backdrop_fades_in_100_ms(cx: &mut TestAppCo
     assert_opacity(cx, handle, "navigation-drawer", 0.);
     assert_opacity(cx, handle, "navigation-backdrop", 0.);
     assert_eq!(origin(cx, handle, "navigation-panel").0, -40.);
-    advance(cx, 100);
+    advance_ms(cx, 100);
     assert_opacity(cx, handle, "navigation-drawer", 0.7756);
     assert_opacity(cx, handle, "navigation-backdrop", 1.);
     let left = origin(cx, handle, "navigation-panel").0;
     assert!((left + 8.9775).abs() <= PIXEL, "the drawer drew at {left}");
-    advance(cx, 100);
+    advance_ms(cx, 100);
     assert_opacity(cx, handle, "navigation-drawer", 1.);
     assert_eq!(origin(cx, handle, "navigation-panel").0, 0.);
 
     act(cx, handle, |window, cx| {
         window.click("navigation-backdrop", cx)
     });
-    advance(cx, 100);
+    advance_ms(cx, 100);
     assert_opacity(cx, handle, "navigation-drawer", 0.2244);
     assert_eq!(opacity(cx, handle, "navigation-backdrop"), None);
     let left = origin(cx, handle, "navigation-panel").0;
     assert!((left + 31.0225).abs() <= PIXEL, "the drawer drew at {left}");
-    advance(cx, 100);
+    advance_ms(cx, 100);
     assert_eq!(opacity(cx, handle, "navigation-drawer"), None);
     assert!(!drawn(cx, handle, "navigation-panel"));
 }
@@ -206,17 +200,17 @@ fn a_popover_comes_8_px_from_its_trigger(cx: &mut TestAppContext) {
     act(cx, handle, |window, cx| window.click("kinds-picker", cx));
     assert_opacity(cx, handle, "kind-picker", 0.);
     let start = origin(cx, handle, "kind-search").1;
-    advance(cx, 150);
+    advance_ms(cx, 150);
     assert_opacity(cx, handle, "kind-picker", 1.);
     let rest = origin(cx, handle, "kind-search").1;
     // The picker opens below its trigger, so it starts nearer to it.
     assert_eq!(rest - start, 8.);
 
     act(cx, handle, |window, cx| window.click("kinds-picker", cx));
-    advance(cx, 75);
+    advance_ms(cx, 75);
     assert_opacity(cx, handle, "kind-picker", 0.1976);
     assert!(origin(cx, handle, "kind-search").1 < rest);
-    advance(cx, 75);
+    advance_ms(cx, 75);
     assert_eq!(opacity(cx, handle, "kind-picker"), None);
     assert!(!drawn(cx, handle, "kind-search"));
 }
@@ -238,9 +232,9 @@ fn the_detail_panel_enters_once(cx: &mut TestAppContext) {
     act(cx, handle, |window, cx| window.click(ROW, cx));
     assert_opacity(cx, handle, "detail", 0.);
     let start = origin(cx, handle, "close-detail").0;
-    advance(cx, 75);
+    advance_ms(cx, 75);
     assert_opacity(cx, handle, "detail", 0.8024);
-    advance(cx, 75);
+    advance_ms(cx, 75);
     assert_opacity(cx, handle, "detail", 1.);
     // The panel comes from the window's right edge.
     assert_eq!(start - origin(cx, handle, "close-detail").0, 8.);

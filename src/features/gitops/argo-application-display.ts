@@ -1,4 +1,5 @@
-import type { ArgoApplicationHistory, JsonObject, JsonValue } from "@/lib/types";
+import { isRecord } from "@/lib/type-guards";
+import type { ArgoApplicationHistory, JsonValue } from "@/lib/types";
 
 export function argoHistoryRevision(entry: ArgoApplicationHistory): string {
 	return entry.revision ?? (entry.revisions.join(", ") || "Unknown revision");
@@ -36,10 +37,6 @@ export function argoStringAt(value: JsonValue | undefined, ...path: string[]): s
 export function argoBooleanAt(value: JsonValue | undefined, ...path: string[]): boolean | null {
 	const current = valueAt(value, ...path);
 	return current === true || current === false ? current : null;
-}
-
-function isRecord(value: JsonValue | undefined): value is JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
 }
 
 function isString(value: JsonValue | undefined): value is string {

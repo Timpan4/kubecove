@@ -1,8 +1,8 @@
 import type { TreeNodeId } from "./tree-nav";
+import { isBoolean, isRecord, isString } from "./type-guards";
 import { SUPPORTED_KINDS } from "./types";
 import type {
 	DiscoveredResourceKind,
-	JsonObject,
 	JsonValue,
 	ResourceKindSelection,
 	ResourceSummary,
@@ -165,14 +165,6 @@ export interface PathStateSnapshot {
 	workspace: PathStateWorkspaceSnapshot | null;
 }
 
-function isRecord<Value>(value: Value): value is Value & JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
-}
-
-function isString<Value>(value: Value): value is Value & string {
-	return String(value) === value;
-}
-
 function stringValue<Value>(value: Value, fallback = ""): string {
 	return isString(value) ? value : fallback;
 }
@@ -190,10 +182,6 @@ export function sanitizePathStateStringArray<Value>(
 	fallback: string[] = [],
 ): string[] {
 	return Array.isArray(value) ? value.filter(isString) : fallback;
-}
-
-function isBoolean<Value>(value: Value): value is Value & boolean {
-	return Boolean(value) === value;
 }
 
 function booleanValue<Value>(value: Value, fallback: boolean): boolean {

@@ -7,7 +7,7 @@ import OwnershipMapHarness from "./OwnershipMapHarness.svelte";
 // and edge stays mounted and a removed edge can only come from re-measurement.
 const DEPLOYMENTS = 15;
 
-export interface OwnershipMapRenderCounts {
+interface OwnershipMapRenderCounts {
 	edges: number;
 	edgeRemovals: number;
 	handleMeasurements: number;

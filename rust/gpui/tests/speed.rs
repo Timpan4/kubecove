@@ -50,10 +50,6 @@ struct Settle {
     draws: DrawFilter,
 }
 
-fn nanos(duration: Duration) -> u64 {
-    u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX)
-}
-
 fn ms(duration: Duration) -> f64 {
     duration.as_secs_f64() * 1000.
 }

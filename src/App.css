@@ -415,22 +415,6 @@
     color: color-mix(in oklch, var(--resource-badge-color) 78%, var(--foreground)) !important;
   }
 
-  .resource-topology-node-health-healthy {
-    --topology-health-color: oklch(0.78 0.13 164);
-  }
-
-  .resource-topology-node-health-degraded {
-    --topology-health-color: var(--destructive);
-  }
-
-  .resource-topology-node-health-attention {
-    --topology-health-color: oklch(0.769 0.188 70.08);
-  }
-
-  .resource-topology-node-health-restarted {
-    --topology-health-color: oklch(0.685 0.169 237.323);
-  }
-
   .resource-topology-stoplight-success {
     --topology-stoplight-color: oklch(0.78 0.13 164);
   }

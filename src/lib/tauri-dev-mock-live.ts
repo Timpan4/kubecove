@@ -8,7 +8,7 @@ export const LIVE_EVENTS: ResourceEventSummary[] = [
     { eventType: "Normal", reason: "LiveNewest", message: "Newest scripted event", count: 1, lastSeen: "1m", lastSeenAt: "2026-06-29T10:02:00Z", source: "parity", namespace: "payments" },
 ];
 export const LIVE_SCRIPTS = ["update", "rollout", "delete", "delete-mock-dev", "add", "ownership", "annotation-ownership", "reconnecting", "connected", "events", "events-overflow", "events-failed", "events-list-failed", "events-list-recovered", "events-watch-opening", "events-watch-refused", "events-watch-ready", "events-watch-stopped", "forbidden", "failed", "missed-delete"] as const;
-export type LiveScript = typeof LIVE_SCRIPTS[number];
+type LiveScript = typeof LIVE_SCRIPTS[number];
 type Watch = { id: string; opening: boolean; channel: Pick<StreamChannel<StreamMessage>, "onmessage">; context: string; unavailable?: boolean; keys?: ResourceWatchStart[]; kind?: string; name?: string; namespace?: string | null };
 const watches = new Map<string, Watch>();
 const watchStarts: ResourceWatchStart[] = [];

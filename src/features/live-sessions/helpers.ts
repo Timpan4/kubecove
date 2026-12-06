@@ -1,6 +1,6 @@
 import { normalizeKubeconfigEnvVar } from "@/lib/settings";
+import { isRecord, isString } from "@/lib/type-guards";
 import type {
-	JsonObject,
 	PortForwardRequest,
 	PortForwardSessionSummary,
 	ResourceSummary,
@@ -14,14 +14,6 @@ export function portForwardErrorMessage(cause: unknown): string {
 		return cause.message;
 	}
 	return "Unknown error";
-}
-
-function isRecord<Value>(value: Value): value is Value & JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
-}
-
-function isString<Value>(value: Value): value is Value & string {
-	return String(value) === value;
 }
 
 export function portForwardLocalUrl(session: PortForwardSessionSummary): string {

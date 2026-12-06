@@ -21,6 +21,8 @@ mod e2e_interlock;
 mod exec_context_menu;
 #[path = "native/inspection.rs"]
 mod inspection;
+#[path = "native/interaction.rs"]
+mod interaction;
 #[path = "native/kind_selection.rs"]
 mod kind_selection;
 #[path = "native/live_data.rs"]

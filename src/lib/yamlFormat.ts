@@ -1,4 +1,5 @@
 import { parse, parseDocument, stringify, type YAMLError } from "yaml";
+import { isBoolean, isString } from "./type-guards";
 import type { JsonObject, JsonValue, YamlEncoding } from "@/lib/types";
 
 const YAML_PARSE_OPTIONS = {
@@ -29,16 +30,8 @@ export function formatYamlDocument(
 	return stringify(parse(value), YAML_FORMAT_OPTIONS);
 }
 
-function isBoolean(value: FormattableYamlValue): value is boolean {
-	return Boolean(value) === value;
-}
-
 function isNumber(value: FormattableYamlValue): value is number {
 	return Object.is(Number(value), value);
-}
-
-function isString(value: FormattableYamlValue): value is string {
-	return String(value) === value;
 }
 
 function isJsonObject(value: FormattableYamlValue): value is JsonObject {

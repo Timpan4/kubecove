@@ -1,3 +1,4 @@
+import { isBoolean } from "@/lib/type-guards";
 import type {
 	ResourceSummary,
 	YamlApplyPreview,
@@ -79,10 +80,6 @@ export function resolveYamlForceConflicts<Override>(
 	fallback: boolean,
 ): boolean {
 	return isBoolean(override) ? override : fallback;
-}
-
-function isBoolean<Value>(value: Value): value is Value & boolean {
-	return Boolean(value) === value;
 }
 
 export function yamlApplyTargetLabel(resource: ResourceSummary): string {

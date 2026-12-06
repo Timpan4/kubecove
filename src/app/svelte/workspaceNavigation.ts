@@ -18,6 +18,7 @@ import {
 	resourceSummaryFromRef,
 } from "@/lib/path-state";
 import {
+	isSectionName,
 	resolveTreeScope,
 	SECTIONS,
 	type SectionName,
@@ -485,8 +486,4 @@ function sectionForKind(kind: string): SectionName {
 		if (SECTIONS[section].children.some((child) => child === kind)) return section;
 	}
 	return "discovered";
-}
-
-function isSectionName(value: string): value is SectionName {
-	return value in SECTIONS;
 }
