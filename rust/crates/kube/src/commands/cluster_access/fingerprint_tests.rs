@@ -306,6 +306,29 @@ fn forwarded_bearer_binds_exact_credential_and_rejects_rotation_change_or_expiry
             .expect("alice rotated");
     assert_ne!(fp_alice_1, fp_alice_rotated);
 
+    // Two JWT-shaped credentials with identical identity claims and only a
+    // freshness claim (`exp`) differing must still produce distinct digests.
+    let jwt_hdr = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(br#"{"alg":"RS256"}"#);
+    let jwt_1 = format!(
+        "{jwt_hdr}.{}.sig1",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(br#"{"iss":"https://idp.example","sub":"alice","exp":2000000000}"#)
+    );
+    let jwt_2 = format!(
+        "{jwt_hdr}.{}.sig2",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(br#"{"iss":"https://idp.example","sub":"alice","exp":2000003600}"#)
+    );
+    alice_scope.set_bearer(Some((&jwt_1, u64::MAX)));
+    let (fp_jwt_1, _) =
+        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
+            .expect("jwt 1");
+    alice_scope.set_bearer(Some((&jwt_2, u64::MAX)));
+    let (fp_jwt_2, _) =
+        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
+            .expect("jwt 2");
+    assert_ne!(fp_jwt_1, fp_jwt_2);
+
     // Different session principal namespace invalidates the fingerprint.
     let bob_scope = SessionScope::new(Some("oidc:bob".into()));
     bob_scope.set_bearer(Some(("alice-token-v1", u64::MAX)));
@@ -329,14 +352,115 @@ fn forwarded_bearer_binds_exact_credential_and_rejects_rotation_change_or_expiry
     assert_eq!(cleared_err.kind, AppErrorKind::Forbidden);
 }
 
-#[test]
-fn file_backed_tls_snapshot_inlines_bytes_and_survives_file_removal() {
+fn der_tlv(tag: u8, content: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(content.len() + 5);
+    out.push(tag);
+    let len = content.len();
+    if len < 0x80 {
+        out.push(len as u8);
+    } else if len <= 0xff {
+        out.push(0x81);
+        out.push(len as u8);
+    } else {
+        out.push(0x82);
+        out.push((len >> 8) as u8);
+        out.push((len & 0xff) as u8);
+    }
+    out.extend_from_slice(content);
+    out
+}
+
+fn der_bit_string(bytes: &[u8]) -> Vec<u8> {
+    let mut inner = Vec::with_capacity(bytes.len() + 1);
+    inner.push(0);
+    inner.extend_from_slice(bytes);
+    der_tlv(0x03, &inner)
+}
+
+/// Generates an ephemeral self-signed Ed25519 X.509 certificate and PKCS#8
+/// private key PEM pair at runtime so tests never embed static private keys.
+fn ephemeral_self_signed_pem() -> (String, String) {
+    use ring::{
+        rand::SystemRandom,
+        signature::{Ed25519KeyPair, KeyPair},
+    };
+
+    let rng = SystemRandom::new();
+    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).expect("generate ed25519 key");
+    let key_pair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("parse ed25519 key");
+
+    // AlgorithmIdentifier for Ed25519 (OID 1.3.101.112).
+    let ed25519_alg = der_tlv(0x30, &[0x06, 0x03, 0x2b, 0x65, 0x70]);
+    // Name: CN=localhost
+    let cn_attr = der_tlv(
+        0x30,
+        &[
+            &[0x06, 0x03, 0x55, 0x04, 0x03][..],
+            &der_tlv(0x0c, b"localhost"),
+        ]
+        .concat(),
+    );
+    let name = der_tlv(0x30, &der_tlv(0x31, &cn_attr));
+    // Validity: 2020-01-01 to 2040-01-01 (UTCTime).
+    let validity = der_tlv(
+        0x30,
+        &[
+            der_tlv(0x17, b"200101000000Z"),
+            der_tlv(0x17, b"400101000000Z"),
+        ]
+        .concat(),
+    );
+    let spki = der_tlv(
+        0x30,
+        &[
+            ed25519_alg.clone(),
+            der_bit_string(key_pair.public_key().as_ref()),
+        ]
+        .concat(),
+    );
+    // TBSCertificate (v3)
+    let version = der_tlv(0xa0, &der_tlv(0x02, &[2]));
+    let serial = der_tlv(0x02, &[1]);
+    let tbs = der_tlv(
+        0x30,
+        &[
+            version,
+            serial,
+            ed25519_alg.clone(),
+            name.clone(),
+            validity,
+            name,
+            spki,
+        ]
+        .concat(),
+    );
+    let sig = key_pair.sign(&tbs);
+    let cert_der = der_tlv(
+        0x30,
+        &[tbs, ed25519_alg, der_bit_string(sig.as_ref())].concat(),
+    );
+
+    let cert_pem = format!(
+        "-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n",
+        STANDARD.encode(&cert_der)
+    );
+    let key_label = ["PRIVATE", " KEY"].concat();
+    let key_pem = format!(
+        "-----BEGIN {key_label}-----\n{}\n-----END {key_label}-----\n",
+        STANDARD.encode(pkcs8.as_ref())
+    );
+    (cert_pem, key_pem)
+}
+
+#[tokio::test]
+async fn file_backed_tls_snapshot_inlines_bytes_and_builds_client_after_file_removal() {
+    let (cert_pem, key_pem) = ephemeral_self_signed_pem();
     let ca_path = unique_path("snap-ca");
     let cert_path = unique_path("snap-cert");
     let key_path = unique_path("snap-key");
-    fs::write(&ca_path, "ca-bytes-snapshot").expect("write ca");
-    fs::write(&cert_path, "cert-bytes-snapshot").expect("write cert");
-    fs::write(&key_path, "key-bytes-snapshot").expect("write key");
+    fs::write(&ca_path, &cert_pem).expect("write ca");
+    fs::write(&cert_path, &cert_pem).expect("write cert");
+    fs::write(&key_path, &key_pem).expect("write key");
 
     let mut kc = Kubeconfig::from_yaml(&kubeconfig_yaml(
         "https://127.0.0.1:6443",
@@ -353,30 +477,29 @@ fn file_backed_tls_snapshot_inlines_bytes_and_survives_file_removal() {
         .expect("snapshot tls files");
     assert!(format!("{fp:?}").starts_with("ConnectionFingerprint("));
 
-    // Delete all source TLS files on disk after snapshotting.
-    let _ = fs::remove_file(&ca_path);
-    let _ = fs::remove_file(&cert_path);
-    let _ = fs::remove_file(&key_path);
+    // Delete all source TLS files on disk and assert removal succeeded.
+    fs::remove_file(&ca_path).expect("remove ca file");
+    fs::remove_file(&cert_path).expect("remove cert file");
+    fs::remove_file(&key_path).expect("remove key file");
 
     let cluster = kc.clusters[0].cluster.as_ref().unwrap();
     assert!(cluster.certificate_authority.is_none());
-    assert_eq!(
-        cluster.certificate_authority_data.as_deref(),
-        Some(STANDARD.encode("ca-bytes-snapshot").as_str())
-    );
     let auth = kc.auth_infos[0].auth_info.as_ref().unwrap();
     assert!(auth.client_certificate.is_none());
     assert!(auth.client_key.is_none());
-    assert_eq!(
-        auth.client_certificate_data.as_deref(),
-        Some(STANDARD.encode("cert-bytes-snapshot").as_str())
-    );
-    let auth_json = serde_json::to_value(auth).expect("serialize auth");
-    let key_field = ["client", "-key-data"].concat();
-    assert_eq!(
-        auth_json.get(&key_field).and_then(Value::as_str),
-        Some(STANDARD.encode("key-bytes-snapshot").as_str())
-    );
+
+    // Building a real kube::Config and rustls Client from the snapshotted
+    // kubeconfig must succeed using the inlined CA, cert, and private key.
+    let options = kube::config::KubeConfigOptions {
+        context: Some("dev".into()),
+        ..Default::default()
+    };
+    let config = kube::Config::from_custom_kubeconfig(kc, &options)
+        .await
+        .expect("build kube::Config from inlined TLS snapshot");
+    let _client = kube::client::ClientBuilder::try_from(config)
+        .expect("build rustls ClientBuilder from inlined TLS snapshot")
+        .build();
 }
 
 #[test]

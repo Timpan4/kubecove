@@ -432,13 +432,29 @@ mod tests {
         let scope_server = Arc::clone(&scope);
         let server = tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
-                hits_server.fetch_add(1, Ordering::SeqCst);
+                let attempt = hits_server.fetch_add(1, Ordering::SeqCst) + 1;
+                let mut received = Vec::new();
                 let mut buf = [0u8; 4096];
-                let _ = socket.read(&mut buf).await;
-                // Clear bearer while the first retryable 503 response is sent.
-                scope_server.set_bearer(None);
-                let response = "HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
-                let _ = socket.write_all(response.as_bytes()).await;
+                while !received.windows(4).any(|window| window == b"\r\n\r\n") {
+                    let read = socket.read(&mut buf).await.expect("read request");
+                    if read == 0 {
+                        break;
+                    }
+                    received.extend_from_slice(&buf[..read]);
+                }
+                if attempt == 1 {
+                    // Clear bearer while the first retryable 503 response is sent.
+                    scope_server.set_bearer(None);
+                }
+                let body = r#"{"kind":"Status","apiVersion":"v1","status":"Failure","message":"unavailable","code":503}"#;
+                let response = format!(
+                    "HTTP/1.1 503 Service Unavailable\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                socket
+                    .write_all(response.as_bytes())
+                    .await
+                    .expect("write 503 response");
             }
         });
 
@@ -446,15 +462,77 @@ mod tests {
             .uri("/api/v1/namespaces")
             .body(Vec::new())
             .unwrap();
-        let _ = client.request_text(req).await;
+        let err = client
+            .request_text(req)
+            .await
+            .expect_err("503 response should fail");
+        assert!(
+            matches!(err, kube::Error::Api(ref status) if status.code == 503),
+            "expected HTTP 503 Api error, got {err:?}"
+        );
         tokio::time::sleep(Duration::from_millis(100)).await;
         server.abort();
-        let _ = std::fs::remove_file(&kc_path);
 
         assert_eq!(
             hits.load(Ordering::SeqCst),
             1,
             "bound forwarded client must not retry 503 after bearer is cleared"
         );
+
+        // Retry-enabled control: the same 503 exchange with default_retry=true
+        // produces a second request.
+        let control_listener = TcpListener::bind("127.0.0.1:0").await.expect("bind ctrl");
+        let control_addr = control_listener.local_addr().expect("ctrl addr");
+        let control_hits = Arc::new(AtomicUsize::new(0));
+        let control_hits_srv = Arc::clone(&control_hits);
+        let control_server = tokio::spawn(async move {
+            while let Ok((mut socket, _)) = control_listener.accept().await {
+                let attempt = control_hits_srv.fetch_add(1, Ordering::SeqCst) + 1;
+                let mut received = Vec::new();
+                let mut buf = [0u8; 4096];
+                while !received.windows(4).any(|window| window == b"\r\n\r\n") {
+                    let read = socket.read(&mut buf).await.expect("read ctrl request");
+                    if read == 0 {
+                        break;
+                    }
+                    received.extend_from_slice(&buf[..read]);
+                }
+                let response = if attempt == 1 {
+                    let body = r#"{"kind":"Status","apiVersion":"v1","status":"Failure","message":"unavailable","code":503}"#;
+                    format!(
+                        "HTTP/1.1 503 Service Unavailable\r\nretry-after: 0\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                } else {
+                    let body = r#"{"ok":true}"#;
+                    format!(
+                        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                };
+                socket
+                    .write_all(response.as_bytes())
+                    .await
+                    .expect("write ctrl response");
+            }
+        });
+        let mut control_config = Config::new(format!("http://{control_addr}").parse().unwrap());
+        control_config.default_retry = true;
+        let control_client = ClientBuilder::try_from(control_config)
+            .expect("control builder")
+            .build();
+        let ctrl_req = http::Request::builder()
+            .uri("/api/v1/namespaces")
+            .body(Vec::new())
+            .unwrap();
+        let body = control_client
+            .request_text(ctrl_req)
+            .await
+            .expect("control should retry 503 and succeed");
+        assert!(body.contains("ok"));
+        control_server.abort();
+        assert_eq!(control_hits.load(Ordering::SeqCst), 2);
+
+        let _ = std::fs::remove_file(&kc_path);
     }
 }
