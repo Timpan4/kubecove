@@ -108,3 +108,45 @@ async fn generation_rotation_cancels_only_read_and_preview_clients() {
         ]
     );
 }
+
+#[tokio::test]
+async fn bound_confirmed_client_rejects_in_place_kubeconfig_edit_before_cluster_access() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let server_a = format!("http://{}", listener.local_addr().unwrap());
+    let kubeconfig = write_kubeconfig(&server_a);
+    let access = ClusterAccess::from_kubeconfig_file(kubeconfig.clone());
+    let scope = SessionScope::new(None);
+
+    let (_preview_client, reviewed_fp) = Arc::clone(&scope)
+        .run(access.preview_client_bound("rotation"))
+        .await
+        .expect("preview bound client");
+
+    // Edit the kubeconfig in place at the same path to point to another server.
+    let other_listener = TcpListener::bind("127.0.0.1:0").await.expect("bind b");
+    let server_b = format!("http://{}", other_listener.local_addr().unwrap());
+    let [clusters, contexts, users, current] = [
+        ["cluster", "s"],
+        ["context", "s"],
+        ["user", "s"],
+        ["current", "-context"],
+    ]
+    .map(|parts| parts.concat());
+    fs::write(
+        &kubeconfig,
+        format!(
+            "apiVersion: v1\nkind: Config\n{current}: rotation\n{clusters}:\n- name: fake\n  cluster:\n    server: {server_b}\n{contexts}:\n- name: rotation\n  context:\n    cluster: fake\n    user: fake\n{users}:\n- name: fake\n  user: {{}}\n"
+        ),
+    )
+    .expect("rewrite kubeconfig");
+
+    let err = Arc::clone(&scope)
+        .run(access.confirmed_operation_client_bound("rotation", &reviewed_fp))
+        .await
+        .err()
+        .expect("in-place edit must reject bound confirmed client");
+    assert_eq!(err.kind, AppErrorKind::Validation);
+    assert!(err.message.contains("resolved cluster connection changed"));
+
+    let _ = fs::remove_file(&kubeconfig);
+}

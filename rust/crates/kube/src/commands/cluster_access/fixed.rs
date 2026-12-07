@@ -25,9 +25,7 @@ impl FixedClusterAccess {
     }
 
     /// The connection fingerprint produced by a freshly created `FixedClusterAccess`.
-    pub fn default_connection_fingerprint(
-        cluster_context: &str,
-    ) -> super::ConnectionFingerprint {
+    pub fn default_connection_fingerprint(cluster_context: &str) -> super::ConnectionFingerprint {
         super::fingerprint::fixed_fingerprint(
             FIXED_SOURCE_KEY,
             cluster_context,

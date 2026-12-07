@@ -2,14 +2,18 @@
 //! (ADR 0009). Finite clients belong to the rotating generation; confirmed
 //! operations and live clients use their own non-rotating caches.
 
-use super::ClientIntent;
+use super::{
+    ClientIntent, ConnectionFingerprint, fingerprint::fingerprint_kubeconfig_with_principal,
+};
 use crate::commands::helpers::{client_cache::ClientGeneration, session_scope::SessionScope};
 use crate::{
     commands::{
         helpers::{
             client_cache,
             client_cancellation::RequestCancellationLayer,
-            forwarded_bearer::forwarded_bearer_layer,
+            forwarded_bearer::{
+                BoundForwardedBearerLayer, forwarded_bearer_enabled, forwarded_bearer_layer,
+            },
             http_activity::{HTTP_ACTIVITY, HttpActivityLayer},
             read_stall::ReadStallLayer,
         },
@@ -17,8 +21,12 @@ use crate::{
     },
     models::{AppError, AppErrorKind},
 };
-use kube::{Client, client::ClientBuilder};
-use std::{future::Future, time::Duration};
+use kube::{
+    Client, Config,
+    client::ClientBuilder,
+    config::{AuthInfo, KubeConfigOptions},
+};
+use std::{future::Future, sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
 
 /// How long a request in flight may wait on a stalled server. The desktop
@@ -166,6 +174,149 @@ pub(super) async fn client(
             )
         })?
     });
+    match cancellation {
+        Some(token) => resolve_before_cancel(build, &token).await,
+        None => build.await,
+    }
+}
+
+/// Resolves one kubeconfig snapshot on a blocking worker, computes its
+/// `ConnectionFingerprint`, verifies `expected` before building any client or
+/// invoking exec plugins, and constructs a non-cached client bound to that
+/// exact snapshot and (in forwarded-bearer mode) principal.
+pub(super) async fn bound_client(
+    source: Arc<KubeconfigSource>,
+    source_key: &str,
+    intent: ClientIntent,
+    cluster_context: &str,
+    expected: Option<&ConnectionFingerprint>,
+) -> Result<(Client, ConnectionFingerprint), AppError> {
+    let path = match intent {
+        ClientIntent::Preview => ClientPath::Finite(client_cache::finite_client_generation()),
+        ClientIntent::ConfirmedOperation => ClientPath::Operation,
+        _ => {
+            return Err(AppError::new(
+                "bound client is only supported for preview and confirmed operations",
+                AppErrorKind::Internal,
+            ));
+        }
+    };
+    let cancellation = path.cancellation().cloned();
+    let forwarded = forwarded_bearer_enabled();
+    let current_scope = SessionScope::current();
+    #[cfg(all(
+        feature = "credential-plugin-path",
+        any(target_os = "linux", target_os = "macos")
+    ))]
+    let scope_or_process = SessionScope::current_or_process();
+    let source_key_owned = source_key.to_owned();
+    let cluster_context_owned = cluster_context.to_owned();
+    let expected_owned = expected.cloned();
+
+    let build = Box::pin(async move {
+        let scope_for_snapshot = current_scope.clone();
+        let context_for_snapshot = cluster_context_owned.clone();
+        let (kubeconfig, fingerprint, bound_principal) = tokio::task::spawn_blocking(move || {
+            let kubeconfig = source.read_kubeconfig_for_operation()?;
+            let (fingerprint, bound_principal) = fingerprint_kubeconfig_with_principal(
+                &source_key_owned,
+                &context_for_snapshot,
+                &kubeconfig,
+                forwarded,
+                scope_for_snapshot.as_deref(),
+            )?;
+            if let Some(expected) = expected_owned.as_ref()
+                && &fingerprint != expected
+            {
+                return Err(AppError::new(
+                    "resolved cluster connection changed since the action was reviewed; review the action again",
+                    AppErrorKind::Validation,
+                ));
+            }
+            Ok((kubeconfig, fingerprint, bound_principal))
+        })
+        .await
+        .map_err(|_| {
+            AppError::new(
+                "Kubernetes connection verification failed.",
+                AppErrorKind::Internal,
+            )
+        })??;
+
+        let options = KubeConfigOptions {
+            context: Some(cluster_context_owned),
+            ..Default::default()
+        };
+        #[cfg_attr(
+            not(all(
+                feature = "credential-plugin-path",
+                any(target_os = "linux", target_os = "macos")
+            )),
+            allow(unused_mut)
+        )]
+        let mut config = Config::from_custom_kubeconfig(kubeconfig, &options)
+            .await
+            .map_err(AppError::from)?;
+        if forwarded {
+            config.auth_info = AuthInfo::default();
+        }
+        #[cfg(all(
+            feature = "credential-plugin-path",
+            any(target_os = "linux", target_os = "macos")
+        ))]
+        if matches!(scope_or_process.source_policy(), super::SourcePolicy::Local) {
+            super::plugin_path::apply(&mut config).await;
+        }
+
+        let bound_bearer = match (forwarded, current_scope, bound_principal) {
+            (true, Some(scope), Some(principal)) => BoundForwardedBearerLayer::bound(
+                scope.bearer_slot(),
+                scope.credential_namespace().map(str::to_owned),
+                principal,
+            ),
+            (true, _, _) => {
+                return Err(AppError::new(
+                    "Kubernetes request outside a signed-in session",
+                    AppErrorKind::Forbidden,
+                ));
+            }
+            (false, _, _) => BoundForwardedBearerLayer::passthrough(),
+        };
+
+        let client = tokio::task::spawn_blocking(move || {
+            if path
+                .cancellation()
+                .is_some_and(CancellationToken::is_cancelled)
+            {
+                return Err(AppError::cancelled());
+            }
+            let builder = ClientBuilder::try_from(config).map_err(AppError::from)?;
+            let stall = ReadStallLayer::new(REQUEST_READ_TIMEOUT);
+            let client = match &path {
+                ClientPath::Finite(generation) => builder
+                    .with_layer(&stall)
+                    .with_layer(&HttpActivityLayer::new(&HTTP_ACTIVITY))
+                    .with_layer(&RequestCancellationLayer::new(generation.token.clone()))
+                    .with_layer(&bound_bearer)
+                    .build(),
+                ClientPath::Operation => {
+                    builder.with_layer(&stall).with_layer(&bound_bearer).build()
+                }
+                ClientPath::Live => unreachable!("bound_client rejects live intent"),
+            };
+            Ok(client)
+        })
+        .await
+        .map_err(|_| {
+            AppError::new(
+                "Kubernetes client construction failed.",
+                AppErrorKind::Internal,
+            )
+        })??;
+
+        Ok((client, fingerprint))
+    });
+
     match cancellation {
         Some(token) => resolve_before_cancel(build, &token).await,
         None => build.await,

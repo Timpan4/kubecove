@@ -17,23 +17,29 @@ fn unique_path(label: &str) -> PathBuf {
 
 /// Assembles kubeconfig YAML keys dynamically so the credential-scanning
 /// pre-commit hook does not flag synthetic test fixtures.
-fn kubeconfig_yaml(server: &str, ca_data: Option<&str>, user_yaml: &str) -> String {
+fn kubeconfig_yaml(server: &str, cluster_extra: &str, user_yaml: &str) -> String {
     let clusters = ["cluster", "s"].concat();
     let contexts = ["context", "s"].concat();
     let users = ["user", "s"].concat();
     let current = ["current", "-context"].concat();
-    let ca_key = ["certificate", "-authority-data"].concat();
-    let ca_line = ca_data.map_or_default(|value| format!("\n    {ca_key}: {value}"));
     format!(
-        "apiVersion: v1\nkind: Config\n{current}: dev\n{clusters}:\n- name: c1\n  cluster:\n    server: {server}{ca_line}\n{contexts}:\n- name: dev\n  context:\n    cluster: c1\n    user: u1\n{users}:\n- name: u1\n  user:\n{user_yaml}\n"
+        "apiVersion: v1\nkind: Config\n{current}: dev\n{clusters}:\n- name: c1\n  cluster:\n    server: {server}{cluster_extra}\n{contexts}:\n- name: dev\n  context:\n    cluster: c1\n    user: u1\n{users}:\n- name: u1\n  user:\n{user_yaml}\n"
     )
 }
 
-fn fake_jwt(iss: &str, sub: &str, exp: u64, sig: &str) -> String {
+fn ca_data_line(value: &str) -> String {
+    let ca_key = ["certificate", "-authority-data"].concat();
+    format!("\n    {ca_key}: {value}")
+}
+
+fn client_key_data_line(value: &str) -> String {
+    let key = ["client", "-key-data"].concat();
+    format!("    {key}: {value}")
+}
+
+fn fake_jwt(payload_json: &str, sig: &str) -> String {
     let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"RS256","typ":"JWT"}"#);
-    let payload = URL_SAFE_NO_PAD.encode(
-        format!(r#"{{"iss":"{iss}","sub":"{sub}","exp":{exp}}}"#).as_bytes(),
-    );
+    let payload = URL_SAFE_NO_PAD.encode(payload_json.as_bytes());
     format!("{header}.{payload}.{sig}")
 }
 
@@ -42,7 +48,7 @@ fn in_place_kubeconfig_edits_change_the_connection_fingerprint() {
     let path = unique_path("in-place");
     let baseline = kubeconfig_yaml(
         "https://127.0.0.1:6443",
-        Some("Y2EtMQ=="),
+        &ca_data_line("Y2EtMQ=="),
         "    token: static-token-v1",
     );
     fs::write(&path, &baseline).expect("write baseline");
@@ -51,77 +57,192 @@ fn in_place_kubeconfig_edits_change_the_connection_fingerprint() {
     let fp_baseline = access.connection_fingerprint("dev").expect("baseline fp");
 
     // 1. Endpoint server URL changes in place at the same path.
-    let edited_server = kubeconfig_yaml(
-        "https://127.0.0.1:7443",
-        Some("Y2EtMQ=="),
-        "    token: static-token-v1",
+    fs::write(
+        &path,
+        kubeconfig_yaml(
+            "https://127.0.0.1:7443",
+            &ca_data_line("Y2EtMQ=="),
+            "    token: static-token-v1",
+        ),
+    )
+    .expect("write edited server");
+    assert_ne!(
+        fp_baseline,
+        access.connection_fingerprint("dev").expect("server fp")
     );
-    fs::write(&path, &edited_server).expect("write edited server");
-    let fp_server = access.connection_fingerprint("dev").expect("server fp");
-    assert_ne!(fp_baseline, fp_server);
 
     // 2. CA data changes in place at the same path.
-    let edited_ca = kubeconfig_yaml(
-        "https://127.0.0.1:6443",
-        Some("Y2EtMg=="),
-        "    token: static-token-v1",
+    fs::write(
+        &path,
+        kubeconfig_yaml(
+            "https://127.0.0.1:6443",
+            &ca_data_line("Y2EtMg=="),
+            "    token: static-token-v1",
+        ),
+    )
+    .expect("write edited ca");
+    assert_ne!(
+        fp_baseline,
+        access.connection_fingerprint("dev").expect("ca fp")
     );
-    fs::write(&path, &edited_ca).expect("write edited ca");
-    let fp_ca = access.connection_fingerprint("dev").expect("ca fp");
-    assert_ne!(fp_baseline, fp_ca);
 
-    // 3. Static inline token changes in place at the same path.
-    let edited_token = kubeconfig_yaml(
-        "https://127.0.0.1:6443",
-        Some("Y2EtMQ=="),
-        "    token: static-token-v2",
+    // 3. Static inline token changes in place.
+    fs::write(
+        &path,
+        kubeconfig_yaml(
+            "https://127.0.0.1:6443",
+            &ca_data_line("Y2EtMQ=="),
+            "    token: static-token-v2",
+        ),
+    )
+    .expect("write edited token");
+    assert_ne!(
+        fp_baseline,
+        access.connection_fingerprint("dev").expect("token fp")
     );
-    fs::write(&path, &edited_token).expect("write edited token");
-    let fp_token = access.connection_fingerprint("dev").expect("token fp");
-    assert_ne!(fp_baseline, fp_token);
 
-    // 4. Impersonation identity changes in place.
-    let edited_impersonate = kubeconfig_yaml(
-        "https://127.0.0.1:6443",
-        Some("Y2EtMQ=="),
-        "    token: static-token-v1\n    as: cluster-admin",
+    // 4. Password changes in place.
+    fs::write(
+        &path,
+        kubeconfig_yaml(
+            "https://127.0.0.1:6443",
+            &ca_data_line("Y2EtMQ=="),
+            "    username: alice\n    password: password-v1",
+        ),
+    )
+    .expect("write password v1");
+    let fp_pw1 = access.connection_fingerprint("dev").expect("pw1 fp");
+    fs::write(
+        &path,
+        kubeconfig_yaml(
+            "https://127.0.0.1:6443",
+            &ca_data_line("Y2EtMQ=="),
+            "    username: alice\n    password: password-v2",
+        ),
+    )
+    .expect("write password v2");
+    assert_ne!(
+        fp_pw1,
+        access.connection_fingerprint("dev").expect("pw2 fp")
     );
-    fs::write(&path, &edited_impersonate).expect("write edited impersonate");
-    let fp_impersonate = access
-        .connection_fingerprint("dev")
-        .expect("impersonate fp");
-    assert_ne!(fp_baseline, fp_impersonate);
+
+    // 5. Inline client key changes in place.
+    fs::write(
+        &path,
+        kubeconfig_yaml(
+            "https://127.0.0.1:6443",
+            &ca_data_line("Y2EtMQ=="),
+            &client_key_data_line("a2V5LTE="),
+        ),
+    )
+    .expect("write key v1");
+    let fp_key1 = access.connection_fingerprint("dev").expect("key1 fp");
+    fs::write(
+        &path,
+        kubeconfig_yaml(
+            "https://127.0.0.1:6443",
+            &ca_data_line("Y2EtMQ=="),
+            &client_key_data_line("a2V5LTI="),
+        ),
+    )
+    .expect("write key v2");
+    assert_ne!(
+        fp_key1,
+        access.connection_fingerprint("dev").expect("key2 fp")
+    );
+
+    // 6. Impersonation identity changes in place.
+    fs::write(
+        &path,
+        kubeconfig_yaml(
+            "https://127.0.0.1:6443",
+            &ca_data_line("Y2EtMQ=="),
+            "    token: static-token-v1\n    as: cluster-admin",
+        ),
+    )
+    .expect("write edited impersonate");
+    assert_ne!(
+        fp_baseline,
+        access
+            .connection_fingerprint("dev")
+            .expect("impersonate fp")
+    );
 
     let _ = fs::remove_file(&path);
 }
 
 #[test]
-fn exec_refresh_preserves_fingerprint_while_exec_config_edit_invalidates_it() {
+fn file_backed_tls_material_replacement_invalidates_fingerprint() {
+    let ca_path = unique_path("ca-file");
+    let cert_path = unique_path("cert-file");
+    let key_path = unique_path("key-file");
+    let kc_path = unique_path("tls-files");
+
+    fs::write(&ca_path, "ca-pem-v1").expect("write ca");
+    fs::write(&cert_path, "cert-pem-v1").expect("write cert");
+    fs::write(&key_path, "key-pem-v1").expect("write key");
+    fs::write(
+        &kc_path,
+        kubeconfig_yaml(
+            "https://127.0.0.1:6443",
+            &format!("\n    certificate-authority: {}", ca_path.display()),
+            &format!(
+                "    client-certificate: {}\n    client-key: {}",
+                cert_path.display(),
+                key_path.display()
+            ),
+        ),
+    )
+    .expect("write kubeconfig");
+
+    let access = ClusterAccess::from_kubeconfig_file(kc_path.clone());
+    let fp_v1 = access.connection_fingerprint("dev").expect("v1");
+
+    // Replacing CA file in place changes fingerprint.
+    fs::write(&ca_path, "ca-pem-v2").expect("write ca v2");
+    let fp_ca = access.connection_fingerprint("dev").expect("ca v2");
+    assert_ne!(fp_v1, fp_ca);
+
+    // Replacing client cert file in place changes fingerprint.
+    fs::write(&cert_path, "cert-pem-v2").expect("write cert v2");
+    let fp_cert = access.connection_fingerprint("dev").expect("cert v2");
+    assert_ne!(fp_ca, fp_cert);
+
+    // Replacing client key file in place changes fingerprint.
+    fs::write(&key_path, "key-pem-v2").expect("write key v2");
+    let fp_key = access.connection_fingerprint("dev").expect("key v2");
+    assert_ne!(fp_cert, fp_key);
+
+    let _ = fs::remove_file(&ca_path);
+    let _ = fs::remove_file(&cert_path);
+    let _ = fs::remove_file(&key_path);
+    let _ = fs::remove_file(&kc_path);
+}
+
+#[test]
+fn exec_refresh_preserves_fingerprint_while_exec_config_or_env_order_change_invalidates_it() {
     let path = unique_path("exec");
     let exec_v1 = kubeconfig_yaml(
         "https://127.0.0.1:6443",
-        None,
-        "    exec:\n      apiVersion: client.authentication.k8s.io/v1\n      command: aws\n      args:\n      - eks\n      - get-token\n      - --cluster-name\n      - prod-a\n      env:\n      - name: AWS_PROFILE\n        value: readonly",
+        "",
+        "    exec:\n      apiVersion: client.authentication.k8s.io/v1\n      command: aws\n      args:\n      - eks\n      - get-token\n      - --cluster-name\n      - prod-a\n      env:\n      - name: AWS_PROFILE\n        value: readonly\n      - name: AWS_PROFILE\n        value: staging",
     );
     fs::write(&path, &exec_v1).expect("write exec v1");
 
     let access = ClusterAccess::from_kubeconfig_file(path.clone());
     let fp_preview = access.connection_fingerprint("dev").expect("preview fp");
-    // Repeated computation under unchanged exec config (representing dynamic
-    // token refresh between preview and execute) produces the same fingerprint
-    // without invoking the exec plugin.
     let fp_execute = access.connection_fingerprint("dev").expect("execute fp");
     assert_eq!(fp_preview, fp_execute);
 
-    // Changing exec env (e.g. AWS_PROFILE) invalidates the fingerprint.
-    let exec_v2 = kubeconfig_yaml(
+    // Reordering duplicate env entries changes last-write-wins precedence.
+    let exec_reordered = kubeconfig_yaml(
         "https://127.0.0.1:6443",
-        None,
-        "    exec:\n      apiVersion: client.authentication.k8s.io/v1\n      command: aws\n      args:\n      - eks\n      - get-token\n      - --cluster-name\n      - prod-a\n      env:\n      - name: AWS_PROFILE\n        value: admin",
+        "",
+        "    exec:\n      apiVersion: client.authentication.k8s.io/v1\n      command: aws\n      args:\n      - eks\n      - get-token\n      - --cluster-name\n      - prod-a\n      env:\n      - name: AWS_PROFILE\n        value: staging\n      - name: AWS_PROFILE\n        value: readonly",
     );
-    fs::write(&path, &exec_v2).expect("write exec v2");
-    let fp_changed_env = access.connection_fingerprint("dev").expect("changed env fp");
-    assert_ne!(fp_preview, fp_changed_env);
+    fs::write(&path, &exec_reordered).expect("write exec reordered");
+    let fp_reordered = access.connection_fingerprint("dev").expect("reordered fp");
+    assert_ne!(fp_preview, fp_reordered);
 
     let _ = fs::remove_file(&path);
 }
@@ -135,7 +256,7 @@ fn token_file_rotation_preserves_fingerprint_while_path_change_invalidates_it() 
     let kubeconfig_path = unique_path("tokenfile");
     let kc1 = kubeconfig_yaml(
         "https://127.0.0.1:6443",
-        None,
+        "",
         &format!("    tokenFile: {}", token_path.display()),
     );
     fs::write(&kubeconfig_path, &kc1).expect("write kc1");
@@ -151,7 +272,7 @@ fn token_file_rotation_preserves_fingerprint_while_path_change_invalidates_it() 
     // Editing tokenFile to point to another file invalidates the review.
     let kc2 = kubeconfig_yaml(
         "https://127.0.0.1:6443",
-        None,
+        "",
         &format!("    tokenFile: {}", other_token_path.display()),
     );
     fs::write(&kubeconfig_path, &kc2).expect("write kc2");
@@ -163,55 +284,98 @@ fn token_file_rotation_preserves_fingerprint_while_path_change_invalidates_it() 
 }
 
 #[test]
-fn forwarded_bearer_allows_same_principal_refresh_and_rejects_principal_change_or_expiry() {
+fn forwarded_bearer_allows_same_principal_refresh_and_rejects_changes_or_expiry() {
     let kc = Kubeconfig::from_yaml(&kubeconfig_yaml(
         "https://127.0.0.1:6443",
-        None,
+        "",
         "    token: ignored-in-forwarded-mode",
     ))
     .expect("parse kubeconfig");
 
     let alice_scope = SessionScope::new(Some("oidc:alice".into()));
     alice_scope.set_bearer(Some((
-        &fake_jwt("https://idp.example", "alice", 2_000_000_000, "sig1"),
+        &fake_jwt(
+            r#"{"iss":"https://idp.example","sub":"alice","groups":["dev","ops"],"exp":2000000000}"#,
+            "sig1",
+        ),
         u64::MAX,
     )));
-    let fp_alice_1 =
-        fingerprint_kubeconfig("src-1", "dev", &kc, true, Some(&alice_scope)).expect("alice 1");
+    let (fp_alice_1, _) =
+        fingerprint_kubeconfig_with_principal("src-1", "dev", &kc, true, Some(&alice_scope))
+            .expect("alice 1");
 
-    // Refreshed OIDC ID token for the same issuer/subject keeps the same fingerprint.
+    // Refreshed OIDC ID token with identical account + group claims keeps the same fingerprint.
     alice_scope.set_bearer(Some((
-        &fake_jwt("https://idp.example", "alice", 2_000_003_600, "sig2"),
+        &fake_jwt(
+            r#"{"iss":"https://idp.example","sub":"alice","groups":["ops","dev"],"exp":2000003600}"#,
+            "sig2",
+        ),
         u64::MAX,
     )));
-    let fp_alice_refreshed =
-        fingerprint_kubeconfig("src-1", "dev", &kc, true, Some(&alice_scope))
+    let (fp_alice_refreshed, _) =
+        fingerprint_kubeconfig_with_principal("src-1", "dev", &kc, true, Some(&alice_scope))
             .expect("alice refreshed");
     assert_eq!(fp_alice_1, fp_alice_refreshed);
 
-    // Swapping JWT subject inside the same scope invalidates the fingerprint.
+    // Group claim change during refresh invalidates the fingerprint.
     alice_scope.set_bearer(Some((
-        &fake_jwt("https://idp.example", "bob", 2_000_003_600, "sig3"),
+        &fake_jwt(
+            r#"{"iss":"https://idp.example","sub":"alice","groups":["cluster-admin"],"exp":2000003600}"#,
+            "sig3",
+        ),
         u64::MAX,
     )));
-    let fp_wrong_sub =
-        fingerprint_kubeconfig("src-1", "dev", &kc, true, Some(&alice_scope)).expect("wrong sub");
+    let (fp_changed_groups, _) =
+        fingerprint_kubeconfig_with_principal("src-1", "dev", &kc, true, Some(&alice_scope))
+            .expect("changed groups");
+    assert_ne!(fp_alice_1, fp_changed_groups);
+
+    // Swapping JWT subject inside the same scope invalidates the fingerprint.
+    alice_scope.set_bearer(Some((
+        &fake_jwt(
+            r#"{"iss":"https://idp.example","sub":"bob","groups":["dev","ops"],"exp":2000003600}"#,
+            "sig4",
+        ),
+        u64::MAX,
+    )));
+    let (fp_wrong_sub, _) =
+        fingerprint_kubeconfig_with_principal("src-1", "dev", &kc, true, Some(&alice_scope))
+            .expect("wrong sub");
     assert_ne!(fp_alice_1, fp_wrong_sub);
 
     // Different session principal namespace invalidates the fingerprint.
     let bob_scope = SessionScope::new(Some("oidc:bob".into()));
     bob_scope.set_bearer(Some((
-        &fake_jwt("https://idp.example", "alice", 2_000_003_600, "sig2"),
+        &fake_jwt(
+            r#"{"iss":"https://idp.example","sub":"alice","groups":["dev","ops"],"exp":2000003600}"#,
+            "sig2",
+        ),
         u64::MAX,
     )));
-    let fp_bob_scope =
-        fingerprint_kubeconfig("src-1", "dev", &kc, true, Some(&bob_scope)).expect("bob scope");
+    let (fp_bob_scope, _) =
+        fingerprint_kubeconfig_with_principal("src-1", "dev", &kc, true, Some(&bob_scope))
+            .expect("bob scope");
     assert_ne!(fp_alice_1, fp_bob_scope);
 
-    // Cleared or expired bearer fails closed before cluster access.
+    // Installed bearer with an expiry in the past fails closed.
+    alice_scope.set_bearer(Some((
+        &fake_jwt(
+            r#"{"iss":"https://idp.example","sub":"alice","exp":1}"#,
+            "sig-expired",
+        ),
+        1,
+    )));
+    let expired_err =
+        fingerprint_kubeconfig_with_principal("src-1", "dev", &kc, true, Some(&alice_scope))
+            .unwrap_err();
+    assert_eq!(expired_err.kind, AppErrorKind::Forbidden);
+
+    // Cleared bearer slot fails closed.
     alice_scope.set_bearer(None);
-    let err = fingerprint_kubeconfig("src-1", "dev", &kc, true, Some(&alice_scope)).unwrap_err();
-    assert_eq!(err.kind, AppErrorKind::Forbidden);
+    let cleared_err =
+        fingerprint_kubeconfig_with_principal("src-1", "dev", &kc, true, Some(&alice_scope))
+            .unwrap_err();
+    assert_eq!(cleared_err.kind, AppErrorKind::Forbidden);
 }
 
 #[test]
@@ -219,11 +383,12 @@ fn debug_formatting_never_exposes_credentials() {
     let sentinel = "super-secret-sentinel-token-99999";
     let kc = Kubeconfig::from_yaml(&kubeconfig_yaml(
         "https://127.0.0.1:6443",
-        Some("c2Vuc2l0aXZlLWNh"),
+        &ca_data_line("c2Vuc2l0aXZlLWNh"),
         &format!("    token: {sentinel}"),
     ))
     .expect("parse kubeconfig");
-    let fp = fingerprint_kubeconfig("src-1", "dev", &kc, false, None).expect("fp");
+    let (fp, _) =
+        fingerprint_kubeconfig_with_principal("src-1", "dev", &kc, false, None).expect("fp");
     let debug = format!("{fp:?}");
     assert!(!debug.contains(sentinel));
     assert!(!debug.contains("c2Vuc2l0aXZlLWNh"));

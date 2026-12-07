@@ -1,12 +1,18 @@
 use super::session_scope::SessionScope;
+use crate::commands::cluster_access::forwarded_bearer_token_digest;
 use crate::models::{AppError, AppErrorKind};
 use http::{HeaderValue, header::AUTHORIZATION};
 use kube::client::Body;
-use std::sync::{
-    Arc, RwLock,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    future::Future,
+    io,
+    pin::Pin,
+    sync::{
+        Arc, RwLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
-use tower::{Layer, Service};
+use tower::{BoxError, Layer, Service};
 
 // The server's OIDC mode can send each Kubernetes request as the signed-in
 // user instead of with the kubeconfig's credentials (ADR 0022 amendment).
@@ -120,6 +126,109 @@ where
     }
 }
 
+/// Forwarded-bearer middleware for reviewed operations: re-validates the
+/// session's bearer principal on every request dispatch and fails closed
+/// instead of sending unauthenticated or mismatched-principal traffic.
+#[derive(Clone)]
+pub(crate) struct BoundForwardedBearerLayer(Option<BoundBearerBinding>);
+
+#[derive(Clone)]
+struct BoundBearerBinding {
+    slot: Arc<BearerSlot>,
+    credential_namespace: Option<String>,
+    expected_principal: [u8; 32],
+}
+
+impl BoundForwardedBearerLayer {
+    pub(crate) fn passthrough() -> Self {
+        Self(None)
+    }
+
+    pub(crate) fn bound(
+        slot: Arc<BearerSlot>,
+        credential_namespace: Option<String>,
+        expected_principal: [u8; 32],
+    ) -> Self {
+        Self(Some(BoundBearerBinding {
+            slot,
+            credential_namespace,
+            expected_principal,
+        }))
+    }
+}
+
+impl<S> Layer<S> for BoundForwardedBearerLayer {
+    type Service = BoundForwardedBearerService<S>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        BoundForwardedBearerService {
+            inner,
+            binding: self.0.clone(),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct BoundForwardedBearerService<S> {
+    inner: S,
+    binding: Option<BoundBearerBinding>,
+}
+
+impl<S, B> Service<http::Request<Body>> for BoundForwardedBearerService<S>
+where
+    S: Service<http::Request<Body>, Response = http::Response<B>> + Send + 'static,
+    S::Future: Send + 'static,
+    S::Error: Into<BoxError>,
+    B: Send + 'static,
+{
+    type Response = http::Response<B>;
+    type Error = BoxError;
+    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+
+    fn poll_ready(
+        &mut self,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
+        self.inner.poll_ready(cx).map_err(Into::into)
+    }
+
+    fn call(&mut self, mut request: http::Request<Body>) -> Self::Future {
+        if let Some(binding) = &self.binding {
+            let Some(value) = binding.slot.get() else {
+                return Box::pin(async {
+                    Err(Box::new(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        "forwarded Kubernetes credential is missing or expired; review the action again",
+                    )) as BoxError)
+                });
+            };
+            let Ok(raw) = value.to_str() else {
+                return Box::pin(async {
+                    Err(Box::new(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        "forwarded Kubernetes credential header is invalid",
+                    )) as BoxError)
+                });
+            };
+            let current =
+                forwarded_bearer_token_digest(binding.credential_namespace.as_deref(), raw);
+            if current != binding.expected_principal {
+                return Box::pin(async {
+                    Err(Box::new(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        "forwarded Kubernetes principal changed during reviewed operation; review the action again",
+                    )) as BoxError)
+                });
+            }
+            let headers = request.headers_mut();
+            headers.remove(AUTHORIZATION);
+            headers.insert(AUTHORIZATION, value);
+        }
+        let future = self.inner.call(request);
+        Box::pin(async move { future.await.map_err(Into::into) })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,5 +313,63 @@ mod tests {
             Some("Bearer alice-renewed")
         );
         assert_eq!(sent(&bob_layer, None).await.as_deref(), Some("Bearer bob"));
+    }
+
+    #[tokio::test]
+    async fn bound_bearer_layer_fails_closed_when_slot_clears_expires_or_changes_principal() {
+        let slot = Arc::new(BearerSlot::default());
+        slot.set(Some(("alice-token-1", u64::MAX)));
+        let expected = forwarded_bearer_token_digest(Some("oidc:alice"), "Bearer alice-token-1");
+        let layer = BoundForwardedBearerLayer::bound(
+            Arc::clone(&slot),
+            Some("oidc:alice".into()),
+            expected,
+        );
+
+        let (service, mut handle) = tower_test::mock::pair::<Request<Body>, Response<Body>>();
+        let mut service = layer.layer(service);
+
+        // Same principal refresh succeeds.
+        slot.set(Some(("alice-token-2", u64::MAX)));
+        let call = tokio::spawn({
+            let mut service = service.clone();
+            async move {
+                service
+                    .ready()
+                    .await
+                    .unwrap()
+                    .call(Request::builder().uri("/api").body(Body::empty()).unwrap())
+                    .await
+            }
+        });
+        let (seen, reply) = handle.next_request().await.unwrap();
+        reply.send_response(Response::new(Body::empty()));
+        assert!(call.await.unwrap().is_ok());
+        assert_eq!(
+            seen.headers().get(AUTHORIZATION).unwrap().to_str().unwrap(),
+            "Bearer alice-token-2"
+        );
+
+        // Cleared slot fails closed without sending any request.
+        slot.set(None);
+        let err = service
+            .ready()
+            .await
+            .unwrap()
+            .call(Request::builder().uri("/api").body(Body::empty()).unwrap())
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("missing or expired"));
+
+        // Expired slot fails closed without sending any request.
+        slot.set(Some(("alice-token-3", 1)));
+        let err = service
+            .ready()
+            .await
+            .unwrap()
+            .call(Request::builder().uri("/api").body(Body::empty()).unwrap())
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("missing or expired"));
     }
 }

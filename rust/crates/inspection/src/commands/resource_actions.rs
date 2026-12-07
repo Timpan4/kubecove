@@ -116,15 +116,11 @@ pub async fn execute_resource_action(
             AppErrorKind::Validation,
         ));
     }
-    let connection_fingerprint = access.connection_fingerprint(&request.target.cluster_context)?;
-    if connection_fingerprint != reviewed.connection_fingerprint {
-        return Err(AppError::new(
-            "resolved cluster connection changed since the action was reviewed; review the action again",
-            AppErrorKind::Validation,
-        ));
-    }
     let client = access
-        .confirmed_operation_client(&request.target.cluster_context)
+        .confirmed_operation_client_bound(
+            &request.target.cluster_context,
+            &reviewed.connection_fingerprint,
+        )
         .await?;
     let api = resource_api(client.clone(), &request.target)?;
     let current = api.get(&request.target.name).await?;
@@ -196,9 +192,8 @@ async fn prepare_resource_action_review(
 ) -> Result<(ResourceActionPreview, ReviewedResourceAction), AppError> {
     let access = ClusterAccess::resolve(request.kubeconfig_env_var.as_deref())?;
     let source_key = access.source_key().to_owned();
-    let connection_fingerprint = access.connection_fingerprint(&request.target.cluster_context)?;
-    let client = access
-        .preview_client(&request.target.cluster_context)
+    let (client, connection_fingerprint) = access
+        .preview_client_bound(&request.target.cluster_context)
         .await?;
     let api = resource_api(client.clone(), &request.target)?;
     let current = api.get(&request.target.name).await?;
