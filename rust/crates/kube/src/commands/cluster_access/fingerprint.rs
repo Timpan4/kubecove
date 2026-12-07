@@ -12,10 +12,7 @@ use super::{ClusterAccess, Source};
 use crate::commands::helpers::forwarded_bearer::forwarded_bearer_enabled;
 use crate::commands::helpers::session_scope::SessionScope;
 use crate::models::{AppError, AppErrorKind};
-use base64::{
-    Engine as _,
-    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
-};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use kube::config::{AuthInfo, Cluster, Context, ExecConfig, ExecInteractiveMode, Kubeconfig};
 use ring::digest::{Context as Sha256Context, SHA256};
 use serde_json::Value;
@@ -23,17 +20,6 @@ use std::{fmt, fs};
 
 const FINGERPRINT_DOMAIN: &[u8] = b"kubecove-connection-fingerprint-v1";
 const BEARER_PRINCIPAL_DOMAIN: &[u8] = b"kubecove-forwarded-bearer-principal-v1";
-const JWT_FRESHNESS_CLAIMS: &[&str] = &[
-    "exp",
-    "iat",
-    "nbf",
-    "jti",
-    "auth_time",
-    "at_hash",
-    "c_hash",
-    "nonce",
-    "sid",
-];
 
 /// Opaque SHA-256 digest of a resolved Kubernetes connection.
 ///
@@ -182,9 +168,13 @@ pub(crate) fn fingerprint_kubeconfig_with_principal(
     Ok((finish(hasher), bound_principal))
 }
 
-/// Computes the principal digest for a raw forwarded-bearer `Authorization`
-/// header under `credential_namespace`. Shared by fingerprinting and
-/// per-request dispatch validation in `BoundForwardedBearerLayer`.
+/// Computes the exact forwarded-bearer credential digest under
+/// `credential_namespace`. Shared by fingerprinting and per-request dispatch
+/// validation in `BoundForwardedBearerLayer`.
+///
+/// Binds the exact forwarded bearer token rather than normalizing JWT claims,
+/// because Kubernetes OIDC authenticators can map arbitrary claims or array
+/// positions into usernames, groups, or extras.
 pub(crate) fn forwarded_bearer_token_digest(
     credential_namespace: Option<&str>,
     raw_header: &str,
@@ -193,29 +183,8 @@ pub(crate) fn forwarded_bearer_token_digest(
     let mut hasher = Sha256Context::new(&SHA256);
     hash_bytes(&mut hasher, BEARER_PRINCIPAL_DOMAIN);
     hash_opt_str(&mut hasher, credential_namespace);
-    match parse_jwt_payload(token) {
-        JwtPayload::Valid(mut claims) => {
-            for key in JWT_FRESHNESS_CLAIMS {
-                claims.remove(*key);
-            }
-            hash_str(&mut hasher, "jwt-claims");
-            hash_json_object(&mut hasher, &claims);
-        }
-        JwtPayload::Malformed => {
-            // Fail closed on malformed 3-segment tokens instead of falling back
-            // to credential_namespace alone.
-            hash_str(&mut hasher, "malformed-jwt");
-            hash_str(&mut hasher, token);
-        }
-        JwtPayload::NotJwt => {
-            if credential_namespace.is_some() {
-                hash_str(&mut hasher, "scoped-opaque");
-            } else {
-                hash_str(&mut hasher, "unscoped-opaque");
-                hash_str(&mut hasher, token);
-            }
-        }
-    }
+    hash_str(&mut hasher, "exact-bearer");
+    hash_str(&mut hasher, token);
     finish_bytes(hasher)
 }
 
@@ -489,89 +458,6 @@ fn hash_impersonate_extra(
             }
         }
         None => hash_str(hasher, "extra-none"),
-    }
-}
-
-enum JwtPayload {
-    Valid(serde_json::Map<String, Value>),
-    Malformed,
-    NotJwt,
-}
-
-fn parse_jwt_payload(token: &str) -> JwtPayload {
-    let mut parts = token.split('.');
-    let Some(_header) = parts.next() else {
-        return JwtPayload::NotJwt;
-    };
-    let Some(payload) = parts.next() else {
-        return JwtPayload::NotJwt;
-    };
-    let Some(_signature) = parts.next() else {
-        return JwtPayload::NotJwt;
-    };
-    if parts.next().is_some() {
-        return JwtPayload::NotJwt;
-    }
-    let Ok(decoded) = URL_SAFE_NO_PAD.decode(payload) else {
-        return JwtPayload::Malformed;
-    };
-    match serde_json::from_slice::<Value>(&decoded) {
-        Ok(Value::Object(map)) if !map.is_empty() => JwtPayload::Valid(map),
-        _ => JwtPayload::Malformed,
-    }
-}
-
-fn hash_json_object(hasher: &mut Sha256Context, map: &serde_json::Map<String, Value>) {
-    let mut keys: Vec<&str> = map.keys().map(String::as_str).collect();
-    keys.sort_unstable();
-    hash_len(hasher, keys.len());
-    for key in keys {
-        hash_str(hasher, key);
-        if let Some(value) = map.get(key) {
-            if key == "groups"
-                && let Value::Array(items) = value
-                && items.iter().all(Value::is_string)
-            {
-                let mut groups: Vec<&str> = items.iter().filter_map(Value::as_str).collect();
-                groups.sort_unstable();
-                hash_str(hasher, "json-groups-array");
-                hash_len(hasher, groups.len());
-                for group in groups {
-                    hash_str(hasher, group);
-                }
-            } else {
-                hash_json_value(hasher, value);
-            }
-        }
-    }
-}
-
-fn hash_json_value(hasher: &mut Sha256Context, value: &Value) {
-    match value {
-        Value::Null => hash_str(hasher, "json-null"),
-        Value::Bool(flag) => {
-            hash_str(hasher, "json-bool");
-            hasher.update(&[u8::from(*flag)]);
-        }
-        Value::Number(num) => {
-            hash_str(hasher, "json-num");
-            hash_str(hasher, &num.to_string());
-        }
-        Value::String(text) => {
-            hash_str(hasher, "json-str");
-            hash_str(hasher, text);
-        }
-        Value::Array(items) => {
-            hash_str(hasher, "json-arr");
-            hash_len(hasher, items.len());
-            for item in items {
-                hash_json_value(hasher, item);
-            }
-        }
-        Value::Object(map) => {
-            hash_str(hasher, "json-obj");
-            hash_json_object(hasher, map);
-        }
     }
 }
 

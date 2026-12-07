@@ -329,8 +329,7 @@ mod tests {
         let (service, mut handle) = tower_test::mock::pair::<Request<Body>, Response<Body>>();
         let mut service = layer.layer(service);
 
-        // Same principal refresh succeeds.
-        slot.set(Some(("alice-token-2", u64::MAX)));
+        // Exact same credential succeeds.
         let call = tokio::spawn({
             let mut service = service.clone();
             async move {
@@ -347,8 +346,21 @@ mod tests {
         assert!(call.await.unwrap().is_ok());
         assert_eq!(
             seen.headers().get(AUTHORIZATION).unwrap().to_str().unwrap(),
-            "Bearer alice-token-2"
+            "Bearer alice-token-1"
         );
+
+        // Replacing the token (even unexpired under the same namespace) fails
+        // closed and forwards zero requests to the inner service.
+        slot.set(Some(("alice-token-2", u64::MAX)));
+        let err = service
+            .ready()
+            .await
+            .unwrap()
+            .call(Request::builder().uri("/api").body(Body::empty()).unwrap())
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("principal changed"));
+        assert!(handle.poll_request().is_pending());
 
         // Cleared slot fails closed without sending any request.
         slot.set(None);
@@ -360,6 +372,7 @@ mod tests {
             .await
             .unwrap_err();
         assert!(err.to_string().contains("missing or expired"));
+        assert!(handle.poll_request().is_pending());
 
         // Expired slot fails closed without sending any request.
         slot.set(Some(("alice-token-3", 1)));
@@ -371,52 +384,6 @@ mod tests {
             .await
             .unwrap_err();
         assert!(err.to_string().contains("missing or expired"));
-
-        // Valid, unexpired replacement token for a different principal fails closed
-        // and forwards zero requests to the inner service.
-        let jwt_alice = format!(
-            "{}.{}.sig1",
-            base64::Engine::encode(
-                &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-                br#"{"alg":"RS256"}"#
-            ),
-            base64::Engine::encode(
-                &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-                br#"{"iss":"https://idp.example","sub":"alice","exp":2000000000}"#
-            ),
-        );
-        let jwt_bob = format!(
-            "{}.{}.sig2",
-            base64::Engine::encode(
-                &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-                br#"{"alg":"RS256"}"#
-            ),
-            base64::Engine::encode(
-                &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-                br#"{"iss":"https://idp.example","sub":"bob","exp":2000000000}"#
-            ),
-        );
-        let jwt_slot = Arc::new(BearerSlot::default());
-        jwt_slot.set(Some((&jwt_alice, u64::MAX)));
-        let jwt_expected =
-            forwarded_bearer_token_digest(Some("oidc:alice"), &format!("Bearer {jwt_alice}"));
-        let jwt_layer = BoundForwardedBearerLayer::bound(
-            Arc::clone(&jwt_slot),
-            Some("oidc:alice".into()),
-            jwt_expected,
-        );
-        let (jwt_service, mut jwt_handle) =
-            tower_test::mock::pair::<Request<Body>, Response<Body>>();
-        let mut jwt_service = jwt_layer.layer(jwt_service);
-        jwt_slot.set(Some((&jwt_bob, u64::MAX)));
-        let err = jwt_service
-            .ready()
-            .await
-            .unwrap()
-            .call(Request::builder().uri("/api").body(Body::empty()).unwrap())
-            .await
-            .unwrap_err();
-        assert!(err.to_string().contains("principal changed"));
-        assert!(jwt_handle.poll_request().is_pending());
+        assert!(handle.poll_request().is_pending());
     }
 }

@@ -37,12 +37,6 @@ fn client_key_data_line(value: &str) -> String {
     format!("    {key}: {value}")
 }
 
-fn fake_jwt(payload_json: &str, sig: &str) -> String {
-    let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"RS256","typ":"JWT"}"#);
-    let payload = URL_SAFE_NO_PAD.encode(payload_json.as_bytes());
-    format!("{header}.{payload}.{sig}")
-}
-
 #[test]
 fn in_place_kubeconfig_edits_change_the_connection_fingerprint() {
     let path = unique_path("in-place");
@@ -284,7 +278,7 @@ fn token_file_rotation_preserves_fingerprint_while_path_change_invalidates_it() 
 }
 
 #[test]
-fn forwarded_bearer_allows_same_principal_refresh_and_rejects_changes_or_expiry() {
+fn forwarded_bearer_binds_exact_credential_and_rejects_rotation_change_or_expiry() {
     let mut kc = Kubeconfig::from_yaml(&kubeconfig_yaml(
         "https://127.0.0.1:6443",
         "",
@@ -293,125 +287,35 @@ fn forwarded_bearer_allows_same_principal_refresh_and_rejects_changes_or_expiry(
     .expect("parse kubeconfig");
 
     let alice_scope = SessionScope::new(Some("oidc:alice".into()));
-    alice_scope.set_bearer(Some((
-        &fake_jwt(
-            r#"{"iss":"https://idp.example","sub":"alice","groups":["dev","ops"],"custom_role":"editor","exp":2000000000,"jti":"id-1"}"#,
-            "sig1",
-        ),
-        u64::MAX,
-    )));
+    alice_scope.set_bearer(Some(("alice-token-v1", u64::MAX)));
     let (fp_alice_1, _) =
         fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
             .expect("alice 1");
 
-    // Refreshed OIDC ID token with identical non-freshness claims keeps the same fingerprint.
-    alice_scope.set_bearer(Some((
-        &fake_jwt(
-            r#"{"iss":"https://idp.example","sub":"alice","groups":["ops","dev"],"custom_role":"editor","exp":2000003600,"jti":"id-2"}"#,
-            "sig2",
-        ),
-        u64::MAX,
-    )));
-    let (fp_alice_refreshed, _) =
+    // Identical credential produces identical fingerprint.
+    let (fp_alice_same, _) =
         fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .expect("alice refreshed");
-    assert_eq!(fp_alice_1, fp_alice_refreshed);
+            .expect("alice same");
+    assert_eq!(fp_alice_1, fp_alice_same);
 
-    // Custom claim change during refresh invalidates the fingerprint.
-    alice_scope.set_bearer(Some((
-        &fake_jwt(
-            r#"{"iss":"https://idp.example","sub":"alice","groups":["ops","dev"],"custom_role":"admin","exp":2000003600}"#,
-            "sig-custom",
-        ),
-        u64::MAX,
-    )));
-    let (fp_changed_custom, _) =
+    // Any token replacement/rotation invalidates the review (fail-closed against
+    // custom Kubernetes OIDC claim mappings).
+    alice_scope.set_bearer(Some(("alice-token-v2", u64::MAX)));
+    let (fp_alice_rotated, _) =
         fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .expect("changed custom claim");
-    assert_ne!(fp_alice_1, fp_changed_custom);
-
-    // String-valued groups claim (accepted by Kubernetes OIDC) is bound and detects changes.
-    alice_scope.set_bearer(Some((
-        &fake_jwt(
-            r#"{"iss":"https://idp.example","sub":"alice","groups":"dev","exp":2000003600}"#,
-            "sig-str-1",
-        ),
-        u64::MAX,
-    )));
-    let (fp_str_group_1, _) =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .expect("str group 1");
-    alice_scope.set_bearer(Some((
-        &fake_jwt(
-            r#"{"iss":"https://idp.example","sub":"alice","groups":"cluster-admin","exp":2000003600}"#,
-            "sig-str-2",
-        ),
-        u64::MAX,
-    )));
-    let (fp_str_group_2, _) =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .expect("str group 2");
-    assert_ne!(fp_str_group_1, fp_str_group_2);
-
-    // Malformed 3-segment JWT fails closed by binding raw token rather than namespace alone.
-    alice_scope.set_bearer(Some(("hdr.!!!not-base64!!!.sig-a", u64::MAX)));
-    let (fp_bad_jwt_a, _) =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .expect("bad jwt a");
-    alice_scope.set_bearer(Some(("hdr.!!!not-base64!!!.sig-b", u64::MAX)));
-    let (fp_bad_jwt_b, _) =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .expect("bad jwt b");
-    assert_ne!(fp_bad_jwt_a, fp_bad_jwt_b);
-
-    // Group claim change during refresh invalidates the fingerprint.
-    alice_scope.set_bearer(Some((
-        &fake_jwt(
-            r#"{"iss":"https://idp.example","sub":"alice","groups":["cluster-admin"],"custom_role":"editor","exp":2000003600}"#,
-            "sig3",
-        ),
-        u64::MAX,
-    )));
-    let (fp_changed_groups, _) =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .expect("changed groups");
-    assert_ne!(fp_alice_1, fp_changed_groups);
-
-    // Swapping JWT subject inside the same scope invalidates the fingerprint.
-    alice_scope.set_bearer(Some((
-        &fake_jwt(
-            r#"{"iss":"https://idp.example","sub":"bob","groups":["dev","ops"],"custom_role":"editor","exp":2000003600}"#,
-            "sig4",
-        ),
-        u64::MAX,
-    )));
-    let (fp_wrong_sub, _) =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .expect("wrong sub");
-    assert_ne!(fp_alice_1, fp_wrong_sub);
+            .expect("alice rotated");
+    assert_ne!(fp_alice_1, fp_alice_rotated);
 
     // Different session principal namespace invalidates the fingerprint.
     let bob_scope = SessionScope::new(Some("oidc:bob".into()));
-    bob_scope.set_bearer(Some((
-        &fake_jwt(
-            r#"{"iss":"https://idp.example","sub":"alice","groups":["dev","ops"],"custom_role":"editor","exp":2000003600}"#,
-            "sig2",
-        ),
-        u64::MAX,
-    )));
+    bob_scope.set_bearer(Some(("alice-token-v1", u64::MAX)));
     let (fp_bob_scope, _) =
         fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&bob_scope))
             .expect("bob scope");
     assert_ne!(fp_alice_1, fp_bob_scope);
 
     // Installed bearer with an expiry in the past fails closed.
-    alice_scope.set_bearer(Some((
-        &fake_jwt(
-            r#"{"iss":"https://idp.example","sub":"alice","exp":1}"#,
-            "sig-expired",
-        ),
-        1,
-    )));
+    alice_scope.set_bearer(Some(("alice-expired-token", 1)));
     let expired_err =
         fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
             .unwrap_err();
@@ -423,6 +327,56 @@ fn forwarded_bearer_allows_same_principal_refresh_and_rejects_changes_or_expiry(
         fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
             .unwrap_err();
     assert_eq!(cleared_err.kind, AppErrorKind::Forbidden);
+}
+
+#[test]
+fn file_backed_tls_snapshot_inlines_bytes_and_survives_file_removal() {
+    let ca_path = unique_path("snap-ca");
+    let cert_path = unique_path("snap-cert");
+    let key_path = unique_path("snap-key");
+    fs::write(&ca_path, "ca-bytes-snapshot").expect("write ca");
+    fs::write(&cert_path, "cert-bytes-snapshot").expect("write cert");
+    fs::write(&key_path, "key-bytes-snapshot").expect("write key");
+
+    let mut kc = Kubeconfig::from_yaml(&kubeconfig_yaml(
+        "https://127.0.0.1:6443",
+        &format!("\n    certificate-authority: {}", ca_path.display()),
+        &format!(
+            "    client-certificate: {}\n    client-key: {}",
+            cert_path.display(),
+            key_path.display()
+        ),
+    ))
+    .expect("parse kubeconfig");
+
+    let (fp, _) = fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, false, None)
+        .expect("snapshot tls files");
+    assert!(format!("{fp:?}").starts_with("ConnectionFingerprint("));
+
+    // Delete all source TLS files on disk after snapshotting.
+    let _ = fs::remove_file(&ca_path);
+    let _ = fs::remove_file(&cert_path);
+    let _ = fs::remove_file(&key_path);
+
+    let cluster = kc.clusters[0].cluster.as_ref().unwrap();
+    assert!(cluster.certificate_authority.is_none());
+    assert_eq!(
+        cluster.certificate_authority_data.as_deref(),
+        Some(STANDARD.encode("ca-bytes-snapshot").as_str())
+    );
+    let auth = kc.auth_infos[0].auth_info.as_ref().unwrap();
+    assert!(auth.client_certificate.is_none());
+    assert!(auth.client_key.is_none());
+    assert_eq!(
+        auth.client_certificate_data.as_deref(),
+        Some(STANDARD.encode("cert-bytes-snapshot").as_str())
+    );
+    let auth_json = serde_json::to_value(auth).expect("serialize auth");
+    let key_field = ["client", "-key-data"].concat();
+    assert_eq!(
+        auth_json.get(&key_field).and_then(Value::as_str),
+        Some(STANDARD.encode("key-bytes-snapshot").as_str())
+    );
 }
 
 #[test]

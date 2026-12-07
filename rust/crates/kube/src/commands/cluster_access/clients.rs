@@ -191,6 +191,25 @@ pub(super) async fn bound_client(
     cluster_context: &str,
     expected: Option<&ConnectionFingerprint>,
 ) -> Result<(Client, ConnectionFingerprint), AppError> {
+    bound_client_with_forwarded(
+        source,
+        source_key,
+        intent,
+        cluster_context,
+        expected,
+        forwarded_bearer_enabled(),
+    )
+    .await
+}
+
+async fn bound_client_with_forwarded(
+    source: Arc<KubeconfigSource>,
+    source_key: &str,
+    intent: ClientIntent,
+    cluster_context: &str,
+    expected: Option<&ConnectionFingerprint>,
+    forwarded: bool,
+) -> Result<(Client, ConnectionFingerprint), AppError> {
     let path = match intent {
         ClientIntent::Preview => ClientPath::Finite(client_cache::finite_client_generation()),
         ClientIntent::ConfirmedOperation => ClientPath::Operation,
@@ -202,7 +221,6 @@ pub(super) async fn bound_client(
         }
     };
     let cancellation = path.cancellation().cloned();
-    let forwarded = forwarded_bearer_enabled();
     let current_scope = SessionScope::current();
     #[cfg(all(
         feature = "credential-plugin-path",
@@ -361,5 +379,82 @@ mod tests {
         let error = waiting.await.expect_err("resolution should be cancelled");
 
         assert_eq!(error.kind, AppErrorKind::Cancelled);
+    }
+
+    #[tokio::test]
+    async fn bound_forwarded_client_does_not_retry_retryable_status_after_bearer_is_cleared() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::TcpListener,
+        };
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let [clusters, contexts, users, current] = [
+            ["cluster", "s"],
+            ["context", "s"],
+            ["user", "s"],
+            ["current", "-context"],
+        ]
+        .map(|parts| parts.concat());
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let kc_path = std::env::temp_dir().join(format!("kubecove-bound-retry-{nanos}.yaml"));
+        std::fs::write(
+            &kc_path,
+            format!(
+                "apiVersion: v1\nkind: Config\n{current}: dev\n{clusters}:\n- name: c1\n  cluster:\n    server: http://{addr}\n{contexts}:\n- name: dev\n  context:\n    cluster: c1\n    user: u1\n{users}:\n- name: u1\n  user: {{}}\n"
+            ),
+        )
+        .expect("write kubeconfig");
+
+        let scope = SessionScope::new(Some("oidc:alice".into()));
+        scope.set_bearer(Some(("alice-exact-token", u64::MAX)));
+        let source = Arc::new(KubeconfigSource::from_e2e_path(kc_path.clone()));
+
+        let (client, _) = Arc::clone(&scope)
+            .run(bound_client_with_forwarded(
+                source,
+                "src-retry",
+                ClientIntent::ConfirmedOperation,
+                "dev",
+                None,
+                true,
+            ))
+            .await
+            .expect("bound forwarded client");
+
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_server = Arc::clone(&hits);
+        let scope_server = Arc::clone(&scope);
+        let server = tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                hits_server.fetch_add(1, Ordering::SeqCst);
+                let mut buf = [0u8; 4096];
+                let _ = socket.read(&mut buf).await;
+                // Clear bearer while the first retryable 503 response is sent.
+                scope_server.set_bearer(None);
+                let response = "HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+                let _ = socket.write_all(response.as_bytes()).await;
+            }
+        });
+
+        let req = http::Request::builder()
+            .uri("/api/v1/namespaces")
+            .body(Vec::new())
+            .unwrap();
+        let _ = client.request_text(req).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        server.abort();
+        let _ = std::fs::remove_file(&kc_path);
+
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            1,
+            "bound forwarded client must not retry 503 after bearer is cleared"
+        );
     }
 }
