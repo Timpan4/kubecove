@@ -221,3 +221,33 @@ async fn an_edit_whose_repeated_dry_run_result_changed_is_refused_before_the_rea
         AppErrorKind::ConfirmationRequired
     );
 }
+
+#[tokio::test]
+async fn a_resolved_connection_change_after_preview_is_rejected_before_cluster_access() {
+    let (cluster, handle) = mock_cluster();
+    let reviews = ResourceActionReviewStore::default();
+    let mut reviewed_after = configmap();
+    reviewed_after["metadata"]["labels"] = json!({"team": "platform"});
+    let (confirmation, _handle) = preview_answered_with(
+        &cluster,
+        handle,
+        &reviews,
+        execution_request("edit"),
+        reviewed_after,
+    )
+    .await;
+    assert_eq!(cluster.intents(), vec![ClientIntent::Preview]);
+
+    // Simulate an in-place kubeconfig edit or principal change under the same source_key.
+    cluster.set_connection_tag("fixed-v2-changed-endpoint");
+
+    let error = cluster
+        .scope()
+        .run(execute_resource_action(confirmation, State::new(&reviews)))
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind, AppErrorKind::Validation);
+    assert!(error.message.contains("resolved cluster connection changed"));
+    // No ConfirmedOperation client was ever requested or contacted.
+    assert_eq!(cluster.intents(), vec![ClientIntent::Preview]);
+}

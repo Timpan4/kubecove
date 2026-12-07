@@ -5,6 +5,7 @@
 //! to the default kubeconfig.
 
 mod clients;
+mod fingerprint;
 #[cfg(feature = "test-support")]
 mod fixed;
 mod plugin_path;
@@ -17,6 +18,7 @@ use super::{
 };
 use crate::models::{AppError, AppErrorKind, ClusterContext};
 pub use clients::REQUEST_READ_TIMEOUT;
+pub use fingerprint::ConnectionFingerprint;
 #[cfg(feature = "test-support")]
 pub use fixed::{FIXED_SOURCE_KEY, FixedClusterAccess};
 use kube::Client;

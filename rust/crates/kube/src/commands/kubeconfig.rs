@@ -195,6 +195,11 @@ impl KubeconfigSource {
         Ok(kubeconfig)
     }
 
+    pub(crate) fn read_kubeconfig_for_operation(&self) -> Result<Kubeconfig, AppError> {
+        let (kubeconfig, _) = self.read_configured_kubeconfig(Fallback::Refuse)?;
+        Ok(kubeconfig)
+    }
+
     pub(crate) async fn config_for_context(
         &self,
         cluster_context: &str,

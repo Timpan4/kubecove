@@ -31,6 +31,8 @@ tower = { workspace = true }
 bytes = { workspace = true }
 http-body = { workspace = true }
 http = { workspace = true }
+ring = { workspace = true }
+base64 = { workspace = true }
 
 [dev-dependencies]
 tower-test = { workspace = true }
