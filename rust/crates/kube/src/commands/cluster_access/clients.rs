@@ -448,7 +448,7 @@ mod tests {
                 }
                 let body = r#"{"kind":"Status","apiVersion":"v1","status":"Failure","message":"unavailable","code":503}"#;
                 let response = format!(
-                    "HTTP/1.1 503 Service Unavailable\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    "HTTP/1.1 503 Service Unavailable\r\nretry-after: 0\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
                     body.len()
                 );
                 socket
@@ -525,10 +525,13 @@ mod tests {
             .uri("/api/v1/namespaces")
             .body(Vec::new())
             .unwrap();
-        let body = control_client
-            .request_text(ctrl_req)
-            .await
-            .expect("control should retry 503 and succeed");
+        let body = tokio::time::timeout(
+            Duration::from_secs(5),
+            control_client.request_text(ctrl_req),
+        )
+        .await
+        .expect("control retry timed out")
+        .expect("control should retry 503 and succeed");
         assert!(body.contains("ok"));
         control_server.abort();
         assert_eq!(control_hits.load(Ordering::SeqCst), 2);

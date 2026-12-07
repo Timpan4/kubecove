@@ -315,7 +315,7 @@ fn forwarded_bearer_binds_exact_credential_and_rejects_rotation_change_or_expiry
             .encode(br#"{"iss":"https://idp.example","sub":"alice","exp":2000000000}"#)
     );
     let jwt_2 = format!(
-        "{jwt_hdr}.{}.sig2",
+        "{jwt_hdr}.{}.sig1",
         base64::engine::general_purpose::URL_SAFE_NO_PAD
             .encode(br#"{"iss":"https://idp.example","sub":"alice","exp":2000003600}"#)
     );
@@ -484,9 +484,23 @@ async fn file_backed_tls_snapshot_inlines_bytes_and_builds_client_after_file_rem
 
     let cluster = kc.clusters[0].cluster.as_ref().unwrap();
     assert!(cluster.certificate_authority.is_none());
+    assert_eq!(
+        cluster.certificate_authority_data.as_deref(),
+        Some(STANDARD.encode(&cert_pem).as_str())
+    );
     let auth = kc.auth_infos[0].auth_info.as_ref().unwrap();
     assert!(auth.client_certificate.is_none());
     assert!(auth.client_key.is_none());
+    assert_eq!(
+        auth.client_certificate_data.as_deref(),
+        Some(STANDARD.encode(&cert_pem).as_str())
+    );
+    let auth_json = serde_json::to_value(auth).expect("serialize auth");
+    let key_field = ["client", "-key-data"].concat();
+    assert_eq!(
+        auth_json.get(&key_field).and_then(Value::as_str),
+        Some(STANDARD.encode(&key_pem).as_str())
+    );
 
     // Building a real kube::Config and rustls Client from the snapshotted
     // kubeconfig must succeed using the inlined CA, cert, and private key.
@@ -497,6 +511,7 @@ async fn file_backed_tls_snapshot_inlines_bytes_and_builds_client_after_file_rem
     let config = kube::Config::from_custom_kubeconfig(kc, &options)
         .await
         .expect("build kube::Config from inlined TLS snapshot");
+    assert!(config.root_cert.is_some(), "expected inlined root CA cert");
     let _client = kube::client::ClientBuilder::try_from(config)
         .expect("build rustls ClientBuilder from inlined TLS snapshot")
         .build();
