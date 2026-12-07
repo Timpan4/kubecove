@@ -15,8 +15,8 @@ pub mod resources;
 pub const MAX_LIST_CONCURRENCY: usize = 16;
 
 pub(crate) use kubecove_kube::commands::{
-    BackendCancellationRegistry, ClusterAccess, ClusterLiveStore, FiniteRead, builtin_kinds,
-    diagnostic_field, helpers,
+    BackendCancellationRegistry, ClusterAccess, ClusterLiveStore, ConnectionFingerprint,
+    FiniteRead, builtin_kinds, diagnostic_field, helpers,
 };
 #[cfg(test)]
 pub(crate) use kubecove_kube::commands::{ClientIntent, FIXED_SOURCE_KEY, FixedClusterAccess};

@@ -5,6 +5,7 @@
 //! to the default kubeconfig.
 
 mod clients;
+mod fingerprint;
 #[cfg(feature = "test-support")]
 mod fixed;
 mod plugin_path;
@@ -17,6 +18,8 @@ use super::{
 };
 use crate::models::{AppError, AppErrorKind, ClusterContext};
 pub use clients::REQUEST_READ_TIMEOUT;
+pub use fingerprint::ConnectionFingerprint;
+pub(crate) use fingerprint::forwarded_bearer_token_digest;
 #[cfg(feature = "test-support")]
 pub use fixed::{FIXED_SOURCE_KEY, FixedClusterAccess};
 use kube::Client;
@@ -141,12 +144,40 @@ impl ClusterAccess {
         self.client(ClientIntent::Preview, cluster_context).await
     }
 
+    /// Resolves one kubeconfig snapshot, computes its `ConnectionFingerprint`,
+    /// and builds a preview client directly from that same snapshot.
+    pub async fn preview_client_bound(
+        &self,
+        cluster_context: &str,
+    ) -> Result<(Client, ConnectionFingerprint), AppError> {
+        self.bound_client(ClientIntent::Preview, cluster_context, None)
+            .await
+    }
+
     pub async fn confirmed_operation_client(
         &self,
         cluster_context: &str,
     ) -> Result<Client, AppError> {
         self.client(ClientIntent::ConfirmedOperation, cluster_context)
             .await
+    }
+
+    /// Resolves one kubeconfig snapshot, verifies its `ConnectionFingerprint`
+    /// matches `expected` before building any client or invoking exec plugins,
+    /// and returns a confirmed-operation client built from that exact snapshot.
+    pub async fn confirmed_operation_client_bound(
+        &self,
+        cluster_context: &str,
+        expected: &ConnectionFingerprint,
+    ) -> Result<Client, AppError> {
+        let (client, _) = self
+            .bound_client(
+                ClientIntent::ConfirmedOperation,
+                cluster_context,
+                Some(expected),
+            )
+            .await?;
+        Ok(client)
     }
 
     pub async fn live_session_client(&self, cluster_context: &str) -> Result<Client, AppError> {
@@ -169,6 +200,47 @@ impl ClusterAccess {
             }
             #[cfg(feature = "test-support")]
             Source::Fixed(fixed) => Ok(fixed.client(intent)),
+        }
+    }
+
+    async fn bound_client(
+        &self,
+        intent: ClientIntent,
+        cluster_context: &str,
+        expected: Option<&ConnectionFingerprint>,
+    ) -> Result<(Client, ConnectionFingerprint), AppError> {
+        match &self.source {
+            Source::Kubeconfig(source) => {
+                clients::bound_client(
+                    Arc::clone(source),
+                    &self.source_key,
+                    intent,
+                    cluster_context,
+                    expected,
+                )
+                .await
+            }
+            #[cfg(feature = "test-support")]
+            Source::Fixed(fixed) => {
+                let forwarded = super::helpers::forwarded_bearer::forwarded_bearer_enabled();
+                let scope = SessionScope::current();
+                let fingerprint = fingerprint::fixed_connection_fingerprint(
+                    &self.source_key,
+                    cluster_context,
+                    &fixed.connection_tag(),
+                    forwarded,
+                    scope.as_deref(),
+                )?;
+                if let Some(expected) = expected
+                    && &fingerprint != expected
+                {
+                    return Err(AppError::new(
+                        "resolved cluster connection changed since the action was reviewed; review the action again",
+                        AppErrorKind::Validation,
+                    ));
+                }
+                Ok((fixed.client(intent), fingerprint))
+            }
         }
     }
 }

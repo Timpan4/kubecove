@@ -113,6 +113,9 @@ fn reviewed(
         .complete(
             &review_id,
             ReviewedResourceAction {
+                connection_fingerprint: FixedClusterAccess::default_connection_fingerprint(
+                    &request.target.cluster_context,
+                ),
                 request,
                 source_key: FIXED_SOURCE_KEY.into(),
                 uid: uid.into(),
