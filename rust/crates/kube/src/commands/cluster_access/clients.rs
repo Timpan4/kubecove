@@ -217,11 +217,11 @@ pub(super) async fn bound_client(
         let scope_for_snapshot = current_scope.clone();
         let context_for_snapshot = cluster_context_owned.clone();
         let (kubeconfig, fingerprint, bound_principal) = tokio::task::spawn_blocking(move || {
-            let kubeconfig = source.read_kubeconfig_for_operation()?;
+            let mut kubeconfig = source.read_kubeconfig_for_operation()?;
             let (fingerprint, bound_principal) = fingerprint_kubeconfig_with_principal(
                 &source_key_owned,
                 &context_for_snapshot,
-                &kubeconfig,
+                &mut kubeconfig,
                 forwarded,
                 scope_for_snapshot.as_deref(),
             )?;
@@ -259,6 +259,9 @@ pub(super) async fn bound_client(
             .map_err(AppError::from)?;
         if forwarded {
             config.auth_info = AuthInfo::default();
+            // Disable kube-client's inner retry layer so retries cannot replay a
+            // cleared or replaced bearer credential past BoundForwardedBearerLayer.
+            config.default_retry = false;
         }
         #[cfg(all(
             feature = "credential-plugin-path",

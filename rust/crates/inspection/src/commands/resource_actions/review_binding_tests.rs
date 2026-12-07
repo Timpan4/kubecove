@@ -247,7 +247,11 @@ async fn a_resolved_connection_change_after_preview_is_rejected_before_cluster_a
         .await
         .unwrap_err();
     assert_eq!(error.kind, AppErrorKind::Validation);
-    assert!(error.message.contains("resolved cluster connection changed"));
+    assert!(
+        error
+            .message
+            .contains("resolved cluster connection changed")
+    );
     // No ConfirmedOperation client was ever requested or contacted.
     assert_eq!(cluster.intents(), vec![ClientIntent::Preview]);
 }

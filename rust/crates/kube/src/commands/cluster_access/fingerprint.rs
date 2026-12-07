@@ -12,14 +12,28 @@ use super::{ClusterAccess, Source};
 use crate::commands::helpers::forwarded_bearer::forwarded_bearer_enabled;
 use crate::commands::helpers::session_scope::SessionScope;
 use crate::models::{AppError, AppErrorKind};
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use base64::{
+    Engine as _,
+    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+};
 use kube::config::{AuthInfo, Cluster, Context, ExecConfig, ExecInteractiveMode, Kubeconfig};
 use ring::digest::{Context as Sha256Context, SHA256};
-use serde::Deserialize;
+use serde_json::Value;
 use std::{fmt, fs};
 
 const FINGERPRINT_DOMAIN: &[u8] = b"kubecove-connection-fingerprint-v1";
 const BEARER_PRINCIPAL_DOMAIN: &[u8] = b"kubecove-forwarded-bearer-principal-v1";
+const JWT_FRESHNESS_CLAIMS: &[&str] = &[
+    "exp",
+    "iat",
+    "nbf",
+    "jti",
+    "auth_time",
+    "at_hash",
+    "c_hash",
+    "nonce",
+    "sid",
+];
 
 /// Opaque SHA-256 digest of a resolved Kubernetes connection.
 ///
@@ -48,20 +62,6 @@ impl fmt::Debug for ConnectionFingerprint {
     }
 }
 
-#[derive(Deserialize)]
-struct JwtPrincipalClaims {
-    #[serde(default)]
-    iss: Option<String>,
-    #[serde(default)]
-    sub: Option<String>,
-    #[serde(default)]
-    preferred_username: Option<String>,
-    #[serde(default)]
-    email: Option<String>,
-    #[serde(default)]
-    groups: Option<Vec<String>>,
-}
-
 #[cfg(any(feature = "test-support", test))]
 impl ClusterAccess {
     /// Computes a credential-safe fingerprint of the resolved connection for
@@ -74,11 +74,11 @@ impl ClusterAccess {
         let scope = SessionScope::current();
         match &self.source {
             Source::Kubeconfig(source) => {
-                let kubeconfig = source.read_kubeconfig_for_operation()?;
+                let mut kubeconfig = source.read_kubeconfig_for_operation()?;
                 let (fingerprint, _) = fingerprint_kubeconfig_with_principal(
                     &self.source_key,
                     cluster_context,
-                    &kubeconfig,
+                    &mut kubeconfig,
                     forwarded,
                     scope.as_deref(),
                 )?;
@@ -136,12 +136,11 @@ pub(super) fn fixed_fingerprint(
 pub(crate) fn fingerprint_kubeconfig_with_principal(
     source_key: &str,
     cluster_context: &str,
-    kubeconfig: &Kubeconfig,
+    kubeconfig: &mut Kubeconfig,
     forwarded_bearer: bool,
     scope: Option<&SessionScope>,
 ) -> Result<(ConnectionFingerprint, Option<[u8; 32]>), AppError> {
-    let context = find_context(kubeconfig, cluster_context)?;
-    let cluster = find_cluster(kubeconfig, &context.cluster)?;
+    let context = find_context(kubeconfig, cluster_context)?.clone();
 
     let mut hasher = Sha256Context::new(&SHA256);
     hash_bytes(&mut hasher, FINGERPRINT_DOMAIN);
@@ -149,8 +148,11 @@ pub(crate) fn fingerprint_kubeconfig_with_principal(
     hash_str(&mut hasher, source_key);
     hash_str(&mut hasher, cluster_context);
 
-    hash_context(&mut hasher, context);
-    hash_cluster(&mut hasher, cluster)?;
+    hash_context(&mut hasher, &context);
+    {
+        let cluster = find_cluster_mut(kubeconfig, &context.cluster)?;
+        inline_and_hash_cluster(&mut hasher, cluster)?;
+    }
 
     let bound_principal = if forwarded_bearer {
         let principal = forwarded_bearer_principal_digest(scope)?;
@@ -163,9 +165,9 @@ pub(crate) fn fingerprint_kubeconfig_with_principal(
             Some(user_name) => {
                 hash_str(&mut hasher, "user-named");
                 hash_str(&mut hasher, user_name);
-                if let Some(auth_info) = find_auth_info(kubeconfig, user_name) {
+                if let Some(auth_info) = find_auth_info_mut(kubeconfig, user_name) {
                     hash_str(&mut hasher, "auth-present");
-                    hash_auth_info(&mut hasher, auth_info)?;
+                    inline_and_hash_auth_info(&mut hasher, auth_info)?;
                 } else {
                     hash_str(&mut hasher, "auth-missing");
                 }
@@ -191,28 +193,28 @@ pub(crate) fn forwarded_bearer_token_digest(
     let mut hasher = Sha256Context::new(&SHA256);
     hash_bytes(&mut hasher, BEARER_PRINCIPAL_DOMAIN);
     hash_opt_str(&mut hasher, credential_namespace);
-    if let Some(claims) = parse_jwt_principal(token) {
-        hash_str(&mut hasher, "jwt-principal");
-        hash_opt_str(&mut hasher, claims.iss.as_deref());
-        hash_opt_str(&mut hasher, claims.sub.as_deref());
-        hash_opt_str(&mut hasher, claims.preferred_username.as_deref());
-        hash_opt_str(&mut hasher, claims.email.as_deref());
-        match claims.groups {
-            Some(mut groups) => {
-                groups.sort_unstable();
-                hash_opt_str_slice(&mut hasher, Some(&groups));
+    match parse_jwt_payload(token) {
+        JwtPayload::Valid(mut claims) => {
+            for key in JWT_FRESHNESS_CLAIMS {
+                claims.remove(*key);
             }
-            None => hash_opt_str_slice(&mut hasher, None),
+            hash_str(&mut hasher, "jwt-claims");
+            hash_json_object(&mut hasher, &claims);
         }
-    } else if credential_namespace.is_some() {
-        // Verified session principal is bound via credential_namespace; allow
-        // opaque token rotation within that same session principal.
-        hash_str(&mut hasher, "scoped-opaque");
-    } else {
-        // Without a verified namespace or JWT principal, bind the token digest
-        // so swapping an opaque token cannot silently change identity.
-        hash_str(&mut hasher, "unscoped-opaque");
-        hash_str(&mut hasher, token);
+        JwtPayload::Malformed => {
+            // Fail closed on malformed 3-segment tokens instead of falling back
+            // to credential_namespace alone.
+            hash_str(&mut hasher, "malformed-jwt");
+            hash_str(&mut hasher, token);
+        }
+        JwtPayload::NotJwt => {
+            if credential_namespace.is_some() {
+                hash_str(&mut hasher, "scoped-opaque");
+            } else {
+                hash_str(&mut hasher, "unscoped-opaque");
+                hash_str(&mut hasher, token);
+            }
+        }
     }
     finish_bytes(hasher)
 }
@@ -259,15 +261,15 @@ fn find_context<'a>(
         })
 }
 
-fn find_cluster<'a>(
-    kubeconfig: &'a Kubeconfig,
+fn find_cluster_mut<'a>(
+    kubeconfig: &'a mut Kubeconfig,
     cluster_name: &str,
-) -> Result<&'a Cluster, AppError> {
+) -> Result<&'a mut Cluster, AppError> {
     kubeconfig
         .clusters
-        .iter()
+        .iter_mut()
         .find(|entry| entry.name == cluster_name)
-        .and_then(|entry| entry.cluster.as_ref())
+        .and_then(|entry| entry.cluster.as_mut())
         .ok_or_else(|| {
             AppError::new(
                 format!("kubeconfig cluster '{cluster_name}' was not found"),
@@ -276,12 +278,15 @@ fn find_cluster<'a>(
         })
 }
 
-fn find_auth_info<'a>(kubeconfig: &'a Kubeconfig, user_name: &str) -> Option<&'a AuthInfo> {
+fn find_auth_info_mut<'a>(
+    kubeconfig: &'a mut Kubeconfig,
+    user_name: &str,
+) -> Option<&'a mut AuthInfo> {
     kubeconfig
         .auth_infos
-        .iter()
+        .iter_mut()
         .find(|entry| entry.name == user_name)
-        .and_then(|entry| entry.auth_info.as_ref())
+        .and_then(|entry| entry.auth_info.as_mut())
 }
 
 fn hash_context(hasher: &mut Sha256Context, context: &Context) {
@@ -290,16 +295,29 @@ fn hash_context(hasher: &mut Sha256Context, context: &Context) {
     hash_opt_str(hasher, context.namespace.as_deref());
 }
 
-fn hash_cluster(hasher: &mut Sha256Context, cluster: &Cluster) -> Result<(), AppError> {
+fn inline_and_hash_cluster(
+    hasher: &mut Sha256Context,
+    cluster: &mut Cluster,
+) -> Result<(), AppError> {
     hash_opt_str(hasher, cluster.server.as_deref());
     hash_opt_str(hasher, cluster.tls_server_name.as_deref());
     hash_opt_bool(hasher, cluster.insecure_skip_tls_verify);
-    hash_opt_file_material(
-        hasher,
-        cluster.certificate_authority.as_deref(),
-        "certificate-authority",
-    )?;
-    hash_opt_str(hasher, cluster.certificate_authority_data.as_deref());
+    // Match kube-client inline-before-file precedence and inline file bytes
+    // once so Config::from_custom_kubeconfig consumes the exact hashed material.
+    if let Some(inline_ca) = cluster.certificate_authority_data.as_deref() {
+        cluster.certificate_authority = None;
+        hash_str(hasher, "ca-inline");
+        hash_str(hasher, inline_ca);
+    } else if let Some(path) = cluster.certificate_authority.take() {
+        let bytes = read_tls_file(&path, "certificate-authority")?;
+        let encoded = STANDARD.encode(&bytes);
+        hash_str(hasher, "ca-file");
+        hash_str(hasher, &path);
+        hash_bytes(hasher, &bytes);
+        cluster.certificate_authority_data = Some(encoded);
+    } else {
+        hash_str(hasher, "ca-none");
+    }
     hash_opt_str(hasher, cluster.proxy_url.as_deref());
     hash_opt_bool(hasher, cluster.disable_compression);
     match &cluster.extensions {
@@ -318,32 +336,68 @@ fn hash_cluster(hasher: &mut Sha256Context, cluster: &Cluster) -> Result<(), App
     Ok(())
 }
 
-fn hash_auth_info(hasher: &mut Sha256Context, auth: &AuthInfo) -> Result<(), AppError> {
-    let serialized_secrets = serde_json::to_value(auth).map_err(|_| {
+fn inline_and_hash_auth_info(
+    hasher: &mut Sha256Context,
+    auth: &mut AuthInfo,
+) -> Result<(), AppError> {
+    // Inline file-backed client certificate with inline-before-file precedence.
+    if let Some(inline_cert) = auth.client_certificate_data.as_deref() {
+        auth.client_certificate = None;
+        hash_str(hasher, "client-cert-inline");
+        hash_str(hasher, inline_cert);
+    } else if let Some(path) = auth.client_certificate.take() {
+        let bytes = read_tls_file(&path, "client-certificate")?;
+        let encoded = STANDARD.encode(&bytes);
+        hash_str(hasher, "client-cert-file");
+        hash_str(hasher, &path);
+        hash_bytes(hasher, &bytes);
+        auth.client_certificate_data = Some(encoded);
+    } else {
+        hash_str(hasher, "client-cert-none");
+    }
+
+    let mut serialized = serde_json::to_value(&*auth).map_err(|_| {
         AppError::new(
             "failed to fingerprint kubeconfig credentials",
             AppErrorKind::Kubeconfig,
         )
     })?;
-    let secret_field = |key: &str| {
-        serialized_secrets
-            .get(key)
-            .and_then(serde_json::Value::as_str)
-    };
+    let key_data_field = ["client", "-key-data"].concat();
+    let inline_key = serialized
+        .get(&key_data_field)
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    if let Some(inline_key) = inline_key {
+        auth.client_key = None;
+        hash_str(hasher, "client-key-inline");
+        hash_str(hasher, &inline_key);
+    } else if let Some(path) = auth.client_key.take() {
+        let bytes = read_tls_file(&path, "client-key")?;
+        let encoded = STANDARD.encode(&bytes);
+        hash_str(hasher, "client-key-file");
+        hash_str(hasher, &path);
+        hash_bytes(hasher, &bytes);
+        if let Some(obj) = serialized.as_object_mut() {
+            obj.remove("client-key");
+            obj.insert(key_data_field.clone(), Value::String(encoded));
+        }
+        *auth = serde_json::from_value(serialized.clone()).map_err(|_| {
+            AppError::new(
+                "failed to bind inline kubeconfig client key",
+                AppErrorKind::Kubeconfig,
+            )
+        })?;
+    } else {
+        hash_str(hasher, "client-key-none");
+    }
+
+    let secret_field = |key: &str| serialized.get(key).and_then(Value::as_str);
     hash_opt_str(hasher, auth.username.as_deref());
     hash_opt_str(hasher, secret_field("password"));
     hash_opt_str(hasher, secret_field("token"));
     // Bind the token_file path only so editing the kubeconfig path invalidates
     // the review while projected ServiceAccount token rotation on disk stays valid.
     hash_opt_str(hasher, auth.token_file.as_deref());
-    hash_opt_file_material(
-        hasher,
-        auth.client_certificate.as_deref(),
-        "client-certificate",
-    )?;
-    hash_opt_str(hasher, auth.client_certificate_data.as_deref());
-    hash_opt_file_material(hasher, auth.client_key.as_deref(), "client-key")?;
-    hash_opt_str(hasher, secret_field("client-key-data"));
     hash_opt_str(hasher, auth.impersonate.as_deref());
     hash_opt_str(hasher, auth.impersonate_uid.as_deref());
     hash_opt_str_slice(hasher, auth.impersonate_groups.as_deref());
@@ -378,25 +432,13 @@ fn hash_auth_info(hasher: &mut Sha256Context, auth: &AuthInfo) -> Result<(), App
     Ok(())
 }
 
-fn hash_opt_file_material(
-    hasher: &mut Sha256Context,
-    path: Option<&str>,
-    label: &str,
-) -> Result<(), AppError> {
-    if let Some(path) = path {
-        let bytes = fs::read(path).map_err(|_| {
-            AppError::new(
-                format!("failed to read kubeconfig {label} file while binding review"),
-                AppErrorKind::Kubeconfig,
-            )
-        })?;
-        hasher.update(&[1]);
-        hash_str(hasher, path);
-        hash_bytes(hasher, &bytes);
-    } else {
-        hasher.update(&[0]);
-    }
-    Ok(())
+fn read_tls_file(path: &str, label: &str) -> Result<Vec<u8>, AppError> {
+    fs::read(path).map_err(|_| {
+        AppError::new(
+            format!("failed to read kubeconfig {label} file while binding review"),
+            AppErrorKind::Kubeconfig,
+        )
+    })
 }
 
 fn hash_exec_config(hasher: &mut Sha256Context, exec: &ExecConfig) {
@@ -450,25 +492,87 @@ fn hash_impersonate_extra(
     }
 }
 
-fn parse_jwt_principal(token: &str) -> Option<JwtPrincipalClaims> {
+enum JwtPayload {
+    Valid(serde_json::Map<String, Value>),
+    Malformed,
+    NotJwt,
+}
+
+fn parse_jwt_payload(token: &str) -> JwtPayload {
     let mut parts = token.split('.');
-    let _header = parts.next()?;
-    let payload = parts.next()?;
-    let _signature = parts.next()?;
+    let Some(_header) = parts.next() else {
+        return JwtPayload::NotJwt;
+    };
+    let Some(payload) = parts.next() else {
+        return JwtPayload::NotJwt;
+    };
+    let Some(_signature) = parts.next() else {
+        return JwtPayload::NotJwt;
+    };
     if parts.next().is_some() {
-        return None;
+        return JwtPayload::NotJwt;
     }
-    let decoded = URL_SAFE_NO_PAD.decode(payload).ok()?;
-    let claims: JwtPrincipalClaims = serde_json::from_slice(&decoded).ok()?;
-    if claims.iss.is_none()
-        && claims.sub.is_none()
-        && claims.preferred_username.is_none()
-        && claims.email.is_none()
-        && claims.groups.is_none()
-    {
-        return None;
+    let Ok(decoded) = URL_SAFE_NO_PAD.decode(payload) else {
+        return JwtPayload::Malformed;
+    };
+    match serde_json::from_slice::<Value>(&decoded) {
+        Ok(Value::Object(map)) if !map.is_empty() => JwtPayload::Valid(map),
+        _ => JwtPayload::Malformed,
     }
-    Some(claims)
+}
+
+fn hash_json_object(hasher: &mut Sha256Context, map: &serde_json::Map<String, Value>) {
+    let mut keys: Vec<&str> = map.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    hash_len(hasher, keys.len());
+    for key in keys {
+        hash_str(hasher, key);
+        if let Some(value) = map.get(key) {
+            if key == "groups"
+                && let Value::Array(items) = value
+                && items.iter().all(Value::is_string)
+            {
+                let mut groups: Vec<&str> = items.iter().filter_map(Value::as_str).collect();
+                groups.sort_unstable();
+                hash_str(hasher, "json-groups-array");
+                hash_len(hasher, groups.len());
+                for group in groups {
+                    hash_str(hasher, group);
+                }
+            } else {
+                hash_json_value(hasher, value);
+            }
+        }
+    }
+}
+
+fn hash_json_value(hasher: &mut Sha256Context, value: &Value) {
+    match value {
+        Value::Null => hash_str(hasher, "json-null"),
+        Value::Bool(flag) => {
+            hash_str(hasher, "json-bool");
+            hasher.update(&[u8::from(*flag)]);
+        }
+        Value::Number(num) => {
+            hash_str(hasher, "json-num");
+            hash_str(hasher, &num.to_string());
+        }
+        Value::String(text) => {
+            hash_str(hasher, "json-str");
+            hash_str(hasher, text);
+        }
+        Value::Array(items) => {
+            hash_str(hasher, "json-arr");
+            hash_len(hasher, items.len());
+            for item in items {
+                hash_json_value(hasher, item);
+            }
+        }
+        Value::Object(map) => {
+            hash_str(hasher, "json-obj");
+            hash_json_object(hasher, map);
+        }
+    }
 }
 
 fn finish(hasher: Sha256Context) -> ConnectionFingerprint {
