@@ -1,15 +1,18 @@
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- These guards inspect unparsed values without coercion so callers can validate them. */
+
+// oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- Each property still needs validation after the object check.
 export function isRecord(value: unknown): value is Record<string, unknown> {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
+	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function isString(value: unknown): value is string {
-	return String(value) === value;
+	return typeof value === "string";
 }
 
 export function isNumber(value: unknown): value is number {
-	return Number(value) === value;
+	return typeof value === "number" && !Number.isNaN(value);
 }
 
 export function isBoolean(value: unknown): value is boolean {
-	return Boolean(value) === value;
+	return typeof value === "boolean";
 }

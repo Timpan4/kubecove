@@ -1,11 +1,15 @@
 import { kubeconfigArg, type TauriClient } from "./tauri";
 import { cancellableArg } from "./tauri-args";
 import type {
+	ArgoApplicationDetails,
+	ArgoApplicationSetDetails,
 	ArgoApplicationSetSummary,
 	ArgoApplicationSummary,
+	ArgoAppProjectDetails,
 	ArgoAppProjectSummary,
 	CancellableRequest,
 	FluxDetectionSummary,
+	FluxResourceDetails,
 	FluxResourceKind,
 	FluxResourceSummary,
 	HelmReleaseDetails,
@@ -44,6 +48,28 @@ export async function listArgoApplications(
 	});
 }
 
+export async function getArgoApplicationDetails(
+	client: TauriClient,
+	clusterContext: string,
+	name: string,
+	namespace?: string,
+	kubeconfigEnvVar?: string,
+	yamlViewMode?: YamlViewMode,
+	yamlEncoding?: YamlEncoding,
+): Promise<ArgoApplicationDetails> {
+	return client.invoke<ArgoApplicationDetails>(
+		"get_argocd_application_details",
+		{
+			clusterContext,
+			name,
+			namespace,
+			...kubeconfigArg(kubeconfigEnvVar),
+			yamlViewMode,
+			yamlEncoding,
+		},
+	);
+}
+
 export async function listArgoApplicationSets(
 	client: TauriClient,
 	clusterContext: string,
@@ -63,6 +89,44 @@ export async function listArgoAppProjects(
 	return client.invoke<VersionedList<ArgoAppProjectSummary>>("list_argocd_appprojects", {
 		clusterContext,
 		...kubeconfigArg(kubeconfigEnvVar),
+	});
+}
+
+export async function getArgoApplicationSetDetails(
+	client: TauriClient,
+	clusterContext: string,
+	name: string,
+	namespace?: string,
+	kubeconfigEnvVar?: string,
+	yamlViewMode?: YamlViewMode,
+	yamlEncoding?: YamlEncoding,
+): Promise<ArgoApplicationSetDetails> {
+	return client.invoke<ArgoApplicationSetDetails>("get_argocd_appset_details", {
+		clusterContext,
+		name,
+		namespace,
+		...kubeconfigArg(kubeconfigEnvVar),
+		yamlViewMode,
+		yamlEncoding,
+	});
+}
+
+export async function getArgoAppProjectDetails(
+	client: TauriClient,
+	clusterContext: string,
+	name: string,
+	namespace?: string,
+	kubeconfigEnvVar?: string,
+	yamlViewMode?: YamlViewMode,
+	yamlEncoding?: YamlEncoding,
+): Promise<ArgoAppProjectDetails> {
+	return client.invoke<ArgoAppProjectDetails>("get_argocd_appproject_details", {
+		clusterContext,
+		name,
+		namespace,
+		...kubeconfigArg(kubeconfigEnvVar),
+		yamlViewMode,
+		yamlEncoding,
 	});
 }
 
@@ -87,6 +151,27 @@ export async function listFluxResources(
 		clusterContext,
 		resourceKind,
 		...kubeconfigArg(kubeconfigEnvVar),
+	});
+}
+
+export async function getFluxResourceDetails(
+	client: TauriClient,
+	clusterContext: string,
+	resourceKind: FluxResourceKind,
+	name: string,
+	namespace?: string | null,
+	kubeconfigEnvVar?: string,
+	yamlViewMode?: YamlViewMode,
+	yamlEncoding?: YamlEncoding,
+): Promise<FluxResourceDetails> {
+	return client.invoke<FluxResourceDetails>("get_flux_resource_details", {
+		clusterContext,
+		resourceKind,
+		name,
+		namespace,
+		...kubeconfigArg(kubeconfigEnvVar),
+		yamlViewMode,
+		yamlEncoding,
 	});
 }
 

@@ -1,5 +1,5 @@
 import { parse, parseDocument, stringify, type YAMLError } from "yaml";
-import { isBoolean, isString } from "./type-guards";
+import { isBoolean, isNumber, isRecord, isString } from "./type-guards";
 import type { JsonObject, JsonValue, YamlEncoding } from "@/lib/types";
 
 const YAML_PARSE_OPTIONS = {
@@ -30,17 +30,17 @@ export function formatYamlDocument(
 	return stringify(parse(value), YAML_FORMAT_OPTIONS);
 }
 
-function isNumber(value: FormattableYamlValue): value is number {
-	return Object.is(Number(value), value);
+function isYamlNumber(value: FormattableYamlValue): value is number {
+	return isNumber(value) || Number.isNaN(value);
 }
 
 function isJsonObject(value: FormattableYamlValue): value is JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
+	return isRecord(value);
 }
 
 function formatKyamlValue(value: FormattableYamlValue, indent: number): string {
 	if (value === null || value === undefined) return "null";
-	if (isBoolean(value) || isNumber(value)) return String(value);
+	if (isBoolean(value) || isYamlNumber(value)) return String(value);
 	if (isString(value)) return JSON.stringify(value);
 	if (Array.isArray(value)) return formatKyamlArray(value, indent);
 	if (isJsonObject(value)) {
