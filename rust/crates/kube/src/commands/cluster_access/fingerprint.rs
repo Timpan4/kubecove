@@ -6,10 +6,11 @@
 //! or logging kubeconfig contents, tokens, client keys, certificates, or
 //! exec-plugin output.
 
+#[cfg(any(feature = "test-support", test))]
 use super::{ClusterAccess, Source};
-use crate::commands::helpers::{
-    forwarded_bearer::forwarded_bearer_enabled, session_scope::SessionScope,
-};
+#[cfg(any(feature = "test-support", test))]
+use crate::commands::helpers::forwarded_bearer::forwarded_bearer_enabled;
+use crate::commands::helpers::session_scope::SessionScope;
 use crate::models::{AppError, AppErrorKind};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use kube::config::{AuthInfo, Cluster, Context, ExecConfig, ExecInteractiveMode, Kubeconfig};
@@ -61,10 +62,10 @@ struct JwtPrincipalClaims {
     groups: Option<Vec<String>>,
 }
 
+#[cfg(any(feature = "test-support", test))]
 impl ClusterAccess {
     /// Computes a credential-safe fingerprint of the resolved connection for
     /// `cluster_context` without invoking exec plugins or contacting the cluster.
-    #[cfg(any(feature = "test-support", test))]
     pub fn connection_fingerprint(
         &self,
         cluster_context: &str,
