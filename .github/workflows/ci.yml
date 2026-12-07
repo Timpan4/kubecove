@@ -336,8 +336,8 @@ jobs:
         id: audit-server
         if: ${{ matrix.task == 'rust' }}
         # Owner: @Timpan4. Production uses this chain only for public-signature verification.
-        # Remove after jsonwebtoken supports rsa >=0.10 and crypto-bigint >=0.7.6.
-        run: cargo-audit audit --file rust/server/Cargo.lock --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0387
+        # Remove after jsonwebtoken supports rsa >=0.10, crypto-bigint >=0.7.6, and ed25519-dalek >=3 (curve25519-dalek >=5.1).
+        run: cargo-audit audit --file rust/server/Cargo.lock --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2026-0620
 
       - name: Run fast end-to-end suite
         if: ${{ matrix.task == 'frontend-e2e' }}
