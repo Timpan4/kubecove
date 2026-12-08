@@ -27,11 +27,12 @@ interface WorkspaceNavigationOptions {
 	onPathStateConsumed: () => void;
 	onOpenLauncher: () => void;
 	onChangeClusterContext: (clusterContext: string) => void;
+	onViewNavigate?: () => void;
 	currentTitle: () => string;
 }
 
 export function workspaceNavigationController({
-	getWorkspace, isEphemeralContextOverride, initialPathState, onPathStateConsumed, onOpenLauncher, onChangeClusterContext, currentTitle,
+	getWorkspace, isEphemeralContextOverride, initialPathState, onPathStateConsumed, onOpenLauncher, onChangeClusterContext, onViewNavigate, currentTitle,
 }: WorkspaceNavigationOptions) {
 	function initialPathSnapshotForWorkspace() {
 		return workspacePathForWorkspace(
@@ -123,7 +124,13 @@ export function workspaceNavigationController({
 	}
 
 	function commitWorkspaceNavigation(intent: WorkspaceNavigationIntent, revealSidebar: boolean) {
+		const previousView = navigation.viewMode;
+		const previousNodeId = navigation.selectedNode ? nodeIdToString(navigation.selectedNode) : null;
 		navigation = navigateWorkspace(navigation, intent);
+		const nextNodeId = navigation.selectedNode ? nodeIdToString(navigation.selectedNode) : null;
+		if (navigation.viewMode !== previousView || nextNodeId !== previousNodeId) {
+			onViewNavigate?.();
+		}
 		// A closed detail's tab must not carry over to the next resource opened without one.
 		if (intent.type === "clearResource") resourceDetailPathState = null;
 		if (revealSidebar && ["selectNode", "selectResource", "openResources", "openHelmRelease", "openArgo", "openIncidents", "openPortForwards"].includes(intent.type)) {

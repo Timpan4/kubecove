@@ -172,9 +172,13 @@ impl YamlApply {
         !matches!(self.phase, Phase::Viewing | Phase::LoadingDraft { .. })
     }
 
-    /// The editor's `draft` differs from the YAML the edit started from.
+    /// The editor's `draft` differs from the YAML the edit started from, or an apply is in flight.
     pub fn dirty(&self, draft: &str) -> bool {
-        self.editing() && draft != self.base
+        self.is_applying() || (self.editing() && draft != self.base)
+    }
+
+    pub(in crate::inspector) fn is_applying(&self) -> bool {
+        matches!(self.phase, Phase::Applying { .. })
     }
 
     pub(super) fn review(&self) -> Option<&Review> {
@@ -273,7 +277,11 @@ impl Inspector {
     }
 
     /// `resetYamlApply`: back to the read-only view of the loaded YAML.
-    pub(super) fn reset_yaml_apply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::inspector) fn reset_yaml_apply(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(detail) = self.yaml_apply() else {
             return;
         };

@@ -111,6 +111,7 @@
 		onPathStateConsumed: () => onPathStateConsumed(),
 		onOpenLauncher: () => onOpenLauncher(),
 		onChangeClusterContext: (clusterContext) => onChangeClusterContext(clusterContext),
+		onViewNavigate: () => onDismissLiveSessionCleanup(),
 		currentTitle: () => title,
 	});
 	function initialSnapshot() { return initialPathState; }

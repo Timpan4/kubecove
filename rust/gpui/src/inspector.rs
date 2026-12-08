@@ -413,7 +413,20 @@ impl Inspector {
         self.navigate_page(PageDestination::Page(page), cx);
     }
 
+    pub(super) fn return_to_page(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.navigate_page_with_helm_reset(PageDestination::Page(page), false, cx);
+    }
+
     fn navigate_page(&mut self, destination: PageDestination, cx: &mut Context<Self>) {
+        self.navigate_page_with_helm_reset(destination, true, cx);
+    }
+
+    fn navigate_page_with_helm_reset(
+        &mut self,
+        destination: PageDestination,
+        reset_helm_target: bool,
+        cx: &mut Context<Self>,
+    ) {
         let page = match &destination {
             PageDestination::Page(page) if *page == self.page => {
                 if *page == Page::Helm && self.helm_page.set_target(None) {
@@ -434,7 +447,8 @@ impl Inspector {
         self.close_detail(cx);
         self.map.read.cancel();
         self.set_page(page);
-        if page == Page::Helm {
+        self.session_cleanup.notice = None;
+        if page == Page::Helm && reset_helm_target {
             self.helm_page.set_target(destination.helm_target());
         }
         if matches!(page, Page::Resources | Page::ClusterOverview) {
@@ -492,20 +506,54 @@ impl Inspector {
         cx.notify();
     }
 
+    pub(super) const UNSAVED_DRAFT_NOTICE: &'static str = "This local draft has unsaved changes. Discard the local draft before changing target or closing.";
+    pub(super) const APPLYING_DRAFT_NOTICE: &'static str =
+        "An apply is in progress. Wait for it to finish before changing target or closing.";
+
     fn dirty(&self, cx: &App) -> bool {
         matches!(&self.detail, Detail::Ready(detail) if detail.dirty(cx))
     }
 
     fn can_leave(&mut self, cx: &mut Context<Self>) -> bool {
         if self.dirty(cx) {
-            self.notice = Some(
-                "This local draft has unsaved changes. Discard the local draft before changing target or closing.".into(),
-            );
+            self.notice = Some(Self::UNSAVED_DRAFT_NOTICE.into());
             cx.notify();
             false
         } else {
             true
         }
+    }
+
+    pub(super) fn can_discard_open_drafts(&self, cx: &App) -> bool {
+        match &self.detail {
+            Detail::Ready(detail) => {
+                !detail.yaml.is_applying()
+                    && !detail
+                        .actions
+                        .as_ref()
+                        .is_some_and(|actions| actions.is_executing_edit())
+                    && detail.dirty(cx)
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn discard_open_drafts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_discard_open_drafts(cx) {
+            return;
+        }
+        if matches!(&self.detail, Detail::Ready(detail) if detail.yaml.dirty(detail.editor.read(cx).value().as_ref()))
+        {
+            self.reset_yaml_apply(window, cx);
+        }
+        if self
+            .actions_state()
+            .is_some_and(|actions| actions.pending() > 0)
+        {
+            self.discard_action_drafts(window, cx);
+        }
+        self.notice = None;
+        cx.notify();
     }
 
     fn close_detail(&mut self, cx: &mut Context<Self>) {

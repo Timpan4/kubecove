@@ -27,7 +27,11 @@ pub(super) struct Group {
 }
 
 impl Inspector {
-    pub(super) fn reset_action_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::inspector) fn reset_action_editor(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(a) = self.actions_state() else {
             return;
         };

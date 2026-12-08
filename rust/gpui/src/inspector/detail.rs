@@ -213,6 +213,10 @@ impl ResourceDetail {
 
     pub fn dirty(&self, cx: &App) -> bool {
         self.yaml.dirty(self.editor.read(cx).value().as_ref())
+            || self
+                .actions
+                .as_ref()
+                .is_some_and(|actions| actions.pending() > 0)
     }
 }
 

@@ -6,6 +6,20 @@ import type {
 	YamlEncoding,
 } from "@/lib/types";
 
+export function isYamlDraftBlocking({
+	applying,
+	editing,
+	draft,
+	base,
+}: {
+	applying: boolean;
+	editing: boolean;
+	draft: string;
+	base: string;
+}): boolean {
+	return applying || (editing && draft !== base);
+}
+
 export function isYamlApplyDisabled(resource: ResourceSummary): string | null {
 	return resource.kind === "Secret" && (resource.apiVersion ?? "v1") === "v1"
 		? "Secret YAML apply is disabled to avoid exposing sensitive data."

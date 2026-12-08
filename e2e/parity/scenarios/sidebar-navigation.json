@@ -191,6 +191,17 @@
         { "action": "expectClusterResource", "kind": "Node", "name": "dev-control-plane" },
         { "action": "expectClusterResource", "kind": "StorageClass", "name": "local-path" }
       ]
+    },
+    {
+      "id": "sidebar.settings-restores-previous-route",
+      "title": "Leaving Settings with Back to app restores the page that opened Settings",
+      "steps": [
+        { "action": "openPage", "page": "Helm" },
+        { "action": "expectHelmRelease", "name": "grafana", "namespace": "monitoring" },
+        { "action": "openSettings" },
+        { "action": "closeSettings" },
+        { "action": "expectHelmRelease", "name": "grafana", "namespace": "monitoring" }
+      ]
     }
   ]
 }

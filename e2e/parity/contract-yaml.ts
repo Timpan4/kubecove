@@ -101,6 +101,7 @@ export const yamlSteps = {
 	expectLogsEmpty: (item) => ({ title: string(item.title) }),
 	expectYamlNotice: (item) => ({ title: string(item.title) }),
 	expectNoYamlNotice: (item) => ({ title: string(item.title) }),
+	draftNoticeAction: (item) => ({ choice: oneOf(["Stay", "Discard"], item.choice, "a draft notice action") }),
 	toggleLogRow: (item) => {
 		return withOptional({
 			line: string(item.line),

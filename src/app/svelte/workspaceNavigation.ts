@@ -213,6 +213,16 @@ export interface WorkspaceNavigationState {
 	resourceNamespaceOverride: string[] | null;
 	resourceBrowserPathState: PathStateResourceBrowserState | null;
 	initialIncidentFilter: PathStateIncidentFilter;
+	/** The route open immediately before entering Settings, restored by Back to app. */
+	returnFromSettings: {
+		selectedNode: TreeNodeId | null;
+		viewMode: WorkspaceViewMode;
+		resourceNamespaceOverride: string[] | null;
+		helmContext: string | null;
+		targetHelmRelease: PathStateTargetRef | null;
+		targetGitOpsApplication: PathStateTargetRef | null;
+		resourceGitOpsFocusApplication: ArgoApplicationSummary | null;
+	} | null;
 }
 
 export type WorkspaceNavigationIntent =
@@ -267,6 +277,7 @@ export function createWorkspaceNavigation(
 		resourceNamespaceOverride: restored?.resourceNamespaceOverride ?? null,
 		resourceBrowserPathState: restored?.resources ?? null,
 		initialIncidentFilter: restored?.surfaces?.incidentFilter ?? "all",
+		returnFromSettings: null,
 	};
 	}
 export function workspacePathForWorkspace(
@@ -299,6 +310,7 @@ function clearHandoffs(state: WorkspaceNavigationState): WorkspaceNavigationStat
 		resourceInitialGitOpsFilter: "",
 		resourceInitialHealthFilter: "all",
 		resourceNamespaceOverride: null,
+		returnFromSettings: null,
 	};
 }
 
@@ -332,7 +344,26 @@ export function navigateWorkspace(
 		return { ...state, focusedResource: null, restoreTargetResource: null };
 	}
 	if (intent.type === "closeSettings") {
-		return { ...state, selectedNode: DEFAULT_WORKSPACE_NODE, viewMode: "overview" };
+		const target = state.returnFromSettings;
+		if (!target) {
+			return {
+				...state,
+				selectedNode: DEFAULT_WORKSPACE_NODE,
+				viewMode: "overview",
+				returnFromSettings: null,
+			};
+		}
+		return {
+			...state,
+			selectedNode: target.selectedNode,
+			viewMode: target.viewMode,
+			resourceNamespaceOverride: target.resourceNamespaceOverride,
+			helmContext: target.helmContext,
+			targetHelmRelease: target.targetHelmRelease,
+			targetGitOpsApplication: target.targetGitOpsApplication,
+			resourceGitOpsFocusApplication: target.resourceGitOpsFocusApplication,
+			returnFromSettings: null,
+		};
 	}
 
 	const cleared = clearHandoffs(state);
@@ -346,7 +377,19 @@ export function navigateWorkspace(
 		};
 	}
 	if (intent.type === "openSettings") {
-		return { ...cleared, selectedNode: null, viewMode: "settings" };
+		const returnFromSettings =
+			state.viewMode === "settings"
+				? state.returnFromSettings
+				: {
+						selectedNode: state.selectedNode,
+						viewMode: state.viewMode,
+						resourceNamespaceOverride: state.resourceNamespaceOverride,
+						helmContext: state.helmContext,
+						targetHelmRelease: state.targetHelmRelease,
+						targetGitOpsApplication: state.targetGitOpsApplication,
+						resourceGitOpsFocusApplication: state.resourceGitOpsFocusApplication,
+					};
+		return { ...cleared, selectedNode: null, viewMode: "settings", returnFromSettings };
 	}
 	if (intent.type === "openResources") {
 		const namespaces = intent.namespaces;

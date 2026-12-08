@@ -295,6 +295,14 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         ),
         "expectYamlNotice" => assert!(window.find_by_label(string(step, "title")).visible()),
         "expectNoYamlNotice" => assert!(window.try_find_by_label(string(step, "title")).is_none()),
+        "draftNoticeAction" => window.click(
+            match string(step, "choice") {
+                "Stay" => "draft-notice-stay",
+                "Discard" => "draft-notice-discard",
+                other => panic!("unknown draft notice action {other}"),
+            },
+            cx,
+        ),
         "expectYamlReadOnly" => {
             assert!(window.try_find("edit-draft").is_some());
             assert!(window.try_find("yaml-dry-run").is_none());
