@@ -52,6 +52,9 @@ impl Render for Inspector {
         });
         let drawer = self.navigation_drawer(workspace && compact, window, cx);
         self.drop_closed_namespace_kinds();
+        if self.notice.as_deref() == Some(Self::UNSAVED_DRAFT_NOTICE) && !self.dirty(cx) {
+            self.notice = None;
+        }
         let probe = self.presentation_frame(started, cx.entity_id());
         let foreground_bar = self.foreground_bar(window, cx);
         let view = div()
@@ -107,15 +110,10 @@ impl Render for Inspector {
                     .when_some(
                         self.persistence_error.clone().or_else(|| {
                             let notice = self.notice.clone()?;
-                            if notice == Self::UNSAVED_DRAFT_NOTICE {
-                                if !self.dirty(cx) {
-                                    return None;
-                                }
-                                return Some(if self.can_discard_open_drafts(cx) {
-                                    notice
-                                } else {
-                                    Self::APPLYING_DRAFT_NOTICE.into()
-                                });
+                            if notice == Self::UNSAVED_DRAFT_NOTICE
+                                && !self.can_discard_open_drafts(cx)
+                            {
+                                return Some(Self::APPLYING_DRAFT_NOTICE.into());
                             }
                             Some(notice)
                         }),

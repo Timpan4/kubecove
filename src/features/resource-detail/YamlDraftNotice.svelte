@@ -5,6 +5,12 @@
 		discardOpenDrafts,
 		yamlDraftNotice,
 	} from "./yamlDraftGuard.svelte";
+
+	$effect(() => {
+		if (!yamlDraftNotice.hasBlockingDraft) {
+			clearYamlDraftNotice();
+		}
+	});
 </script>
 
 {#if yamlDraftNotice.current}

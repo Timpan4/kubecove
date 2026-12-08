@@ -79,4 +79,7 @@ export const yamlDraftNotice = {
 	get canDiscard(): boolean {
 		return refused && canDiscardCurrentDrafts();
 	},
+	get hasBlockingDraft(): boolean {
+		return hasBlockingDraft();
+	},
 };
