@@ -37,8 +37,7 @@ fn secret_detail(cx: &mut TestAppContext, backend: Arc<Controlled>) -> gpui_kit:
         "open-settings",
         "setting:Redact secrets",
         "settings-back",
-        // Back lands on the Workspace Overview.
-        "open-resources",
+        // Back restores the Resources page that opened Settings.
         "resource:Secret:payments:payments-api:mock-dev",
         "show-yaml",
     ] {

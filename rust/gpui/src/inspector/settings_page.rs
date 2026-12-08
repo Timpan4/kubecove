@@ -43,6 +43,8 @@ pub(super) struct SettingsState {
     /// The kubeconfig sources read or edit in flight. The source controls are
     /// disabled while it runs, and a newer one replaces it.
     pub(super) source_change: Option<super::request::InFlight>,
+    /// The workspace page open immediately before entering Settings, restored by Back to app.
+    pub(super) return_page: Option<Page>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -80,6 +82,7 @@ impl SettingsState {
             server_path,
             sources: None,
             source_change: None,
+            return_page: None,
             _subscriptions: subscriptions,
         }
     }
@@ -87,6 +90,12 @@ impl SettingsState {
 
 impl Inspector {
     pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.workspace_open() && !self.can_leave(cx) {
+            return;
+        }
+        if self.workspace_open() && self.page != Page::Settings {
+            self.settings.return_page = Some(self.page);
+        }
         self.settings.category = Category::General;
         self.settings
             .search
@@ -110,8 +119,8 @@ impl Inspector {
             cx.notify();
             return;
         }
-        // The web's closeSettings lands on the Workspace Overview, whatever page opened Settings.
-        self.open_page(Page::Overview, cx);
+        let target = self.settings.return_page.take().unwrap_or(Page::Overview);
+        self.open_page(target, cx);
     }
 
     /// The remote this client is connected to. Its server backs Server information.

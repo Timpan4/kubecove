@@ -13,8 +13,8 @@ use kubecove_lib::models::{LiveSessionCleanupRequest, LiveSessionCleanupResult};
 
 #[derive(Default)]
 pub(super) struct SessionCleanup {
-    /// The stop summary or failure from the last cleanup. It stays until dismissed.
-    notice: Option<String>,
+    /// The stop summary or failure from the last cleanup. Auto-clears on page navigation or dismiss.
+    pub(super) notice: Option<String>,
     task: Option<Task<()>>,
 }
 

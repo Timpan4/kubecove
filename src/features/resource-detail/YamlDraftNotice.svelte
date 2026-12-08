@@ -1,10 +1,24 @@
 <script lang="ts">
-	import { Alert, AlertDescription } from "@/components/ui/svelte";
-	import { yamlDraftNotice } from "./yamlDraftGuard.svelte";
+	import { Alert, AlertDescription, Button } from "@/components/ui/svelte";
+	import {
+		clearYamlDraftNotice,
+		discardOpenDrafts,
+		yamlDraftNotice,
+	} from "./yamlDraftGuard.svelte";
 </script>
 
 {#if yamlDraftNotice.current}
 	<Alert class="shrink-0 rounded-none border-x-0 border-t-0">
-		<AlertDescription>{yamlDraftNotice.current}</AlertDescription>
+		<AlertDescription class="flex flex-wrap items-center justify-between gap-3">
+			<span>{yamlDraftNotice.current}</span>
+			<div class="flex items-center gap-2">
+				<Button type="button" size="sm" variant="outline" onclick={clearYamlDraftNotice}>
+					Stay
+				</Button>
+				<Button type="button" size="sm" variant="destructive" onclick={discardOpenDrafts}>
+					Discard
+				</Button>
+			</div>
+		</AlertDescription>
 	</Alert>
 {/if}

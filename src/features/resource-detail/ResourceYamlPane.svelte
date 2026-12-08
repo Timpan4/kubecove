@@ -245,7 +245,7 @@ import { mapKubernetesYamlDiagnostics } from "./yamlLintDiagnostics";
 		yamlLintError = "";
 	}
 
-	$effect(() => registerYamlDraft(() => yamlEditing && yamlDraft !== yamlDraftBase));
+	$effect(() => registerYamlDraft(() => yamlEditing && yamlDraft !== yamlDraftBase, resetYamlApply));
 
 	function resetYamlApply() {
 		phase = { kind: "viewing" };

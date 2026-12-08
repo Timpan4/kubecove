@@ -55,6 +55,7 @@
 		setReplicas,
 	} from "./resourceActionDrafts";
 	import { createResourceActionSession } from "./resourceActionSession";
+	import { clearYamlDraftNotice, registerYamlDraft } from "./yamlDraftGuard.svelte";
 
 	type NewEntry = { name: string; value: string };
 	const QUANTITY_FIELDS: QuantityField[] = ["requests", "limits"];
@@ -119,6 +120,16 @@
 	$effect(() => {
 		if (review?.status === "checking") diffOpen = false;
 	});
+
+	function discardPendingActions() {
+		session.draft(clearDrafts);
+		newEnvironment = {};
+		newQuantities = {};
+		newMetadata = { labels: { name: "", value: "" }, annotations: { name: "", value: "" } };
+		clearYamlDraftNotice();
+	}
+
+	$effect(() => registerYamlDraft(() => pending, discardPendingActions));
 
 	function revert(row: ResourceActionRowId) {
 		session.draft(revertRow(row));
@@ -285,7 +296,7 @@
 	{#if pending}
 		<div class="sticky bottom-0 mt-auto flex flex-wrap items-center justify-between gap-3 border-t bg-background px-3 py-2 shadow-sm">
 			<div class="text-xs text-muted-foreground">{pendingEditCount(edits)} pending changes</div>
-			<div class="flex items-center gap-2"><Button variant="ghost" size="sm" onclick={() => session.draft(clearDrafts)}>Discard</Button><Button size="sm" disabled={!actionAllowed(actionState, "edit") || current.loading} onclick={() => session.review("edit")}>Check changes</Button></div>
+			<div class="flex items-center gap-2"><Button variant="ghost" size="sm" onclick={discardPendingActions}>Discard</Button><Button size="sm" disabled={!actionAllowed(actionState, "edit") || current.loading} onclick={() => session.review("edit")}>Check changes</Button></div>
 		</div>
 	{/if}
 </div>

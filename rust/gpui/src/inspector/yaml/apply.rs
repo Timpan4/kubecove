@@ -273,7 +273,11 @@ impl Inspector {
     }
 
     /// `resetYamlApply`: back to the read-only view of the loaded YAML.
-    pub(super) fn reset_yaml_apply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::inspector) fn reset_yaml_apply(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(detail) = self.yaml_apply() else {
             return;
         };

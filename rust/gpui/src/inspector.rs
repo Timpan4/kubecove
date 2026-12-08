@@ -434,6 +434,7 @@ impl Inspector {
         self.close_detail(cx);
         self.map.read.cancel();
         self.set_page(page);
+        self.session_cleanup.notice = None;
         if page == Page::Helm {
             self.helm_page.set_target(destination.helm_target());
         }
@@ -492,20 +493,35 @@ impl Inspector {
         cx.notify();
     }
 
+    pub(super) const UNSAVED_DRAFT_NOTICE: &'static str = "This local draft has unsaved changes. Discard the local draft before changing target or closing.";
+
     fn dirty(&self, cx: &App) -> bool {
         matches!(&self.detail, Detail::Ready(detail) if detail.dirty(cx))
     }
 
     fn can_leave(&mut self, cx: &mut Context<Self>) -> bool {
         if self.dirty(cx) {
-            self.notice = Some(
-                "This local draft has unsaved changes. Discard the local draft before changing target or closing.".into(),
-            );
+            self.notice = Some(Self::UNSAVED_DRAFT_NOTICE.into());
             cx.notify();
             false
         } else {
             true
         }
+    }
+
+    pub(super) fn discard_open_drafts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(&self.detail, Detail::Ready(detail) if detail.yaml.dirty(detail.editor.read(cx).value().as_ref()))
+        {
+            self.reset_yaml_apply(window, cx);
+        }
+        if self
+            .actions_state()
+            .is_some_and(|actions| actions.pending() > 0)
+        {
+            self.discard_action_drafts(window, cx);
+        }
+        self.notice = None;
+        cx.notify();
     }
 
     fn close_detail(&mut self, cx: &mut Context<Self>) {

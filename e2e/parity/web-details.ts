@@ -86,6 +86,9 @@ export const detailsActions = {
 	async expectNoYamlNotice(page, step) {
 		if (await page.getByText(step.title, { exact: true }).count()) throw new Error(`${step.title} is shown`);
 	},
+	async draftNoticeAction(page, step) {
+		await page.getByRole("alert").getByRole("button", { name: step.choice, exact: true }).click();
+	},
 	async expectYamlReadOnly(page) {
 		await page.getByRole("button", { name: "Edit YAML", exact: true }).waitFor();
 		if (await page.getByRole("button", { name: "Dry run", exact: true }).count()) throw new Error("The YAML draft editor opened");

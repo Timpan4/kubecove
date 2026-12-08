@@ -213,6 +213,8 @@ export interface WorkspaceNavigationState {
 	resourceNamespaceOverride: string[] | null;
 	resourceBrowserPathState: PathStateResourceBrowserState | null;
 	initialIncidentFilter: PathStateIncidentFilter;
+	/** The route open immediately before entering Settings, restored by Back to app. */
+	returnFromSettings: { selectedNode: TreeNodeId | null; viewMode: WorkspaceViewMode } | null;
 }
 
 export type WorkspaceNavigationIntent =
@@ -267,6 +269,7 @@ export function createWorkspaceNavigation(
 		resourceNamespaceOverride: restored?.resourceNamespaceOverride ?? null,
 		resourceBrowserPathState: restored?.resources ?? null,
 		initialIncidentFilter: restored?.surfaces?.incidentFilter ?? "all",
+		returnFromSettings: null,
 	};
 	}
 export function workspacePathForWorkspace(
@@ -299,6 +302,7 @@ function clearHandoffs(state: WorkspaceNavigationState): WorkspaceNavigationStat
 		resourceInitialGitOpsFilter: "",
 		resourceInitialHealthFilter: "all",
 		resourceNamespaceOverride: null,
+		returnFromSettings: null,
 	};
 }
 
@@ -332,7 +336,12 @@ export function navigateWorkspace(
 		return { ...state, focusedResource: null, restoreTargetResource: null };
 	}
 	if (intent.type === "closeSettings") {
-		return { ...state, selectedNode: DEFAULT_WORKSPACE_NODE, viewMode: "overview" };
+		return {
+			...state,
+			selectedNode: state.returnFromSettings?.selectedNode ?? DEFAULT_WORKSPACE_NODE,
+			viewMode: state.returnFromSettings?.viewMode ?? "overview",
+			returnFromSettings: null,
+		};
 	}
 
 	const cleared = clearHandoffs(state);
@@ -346,7 +355,11 @@ export function navigateWorkspace(
 		};
 	}
 	if (intent.type === "openSettings") {
-		return { ...cleared, selectedNode: null, viewMode: "settings" };
+		const returnFromSettings =
+			state.viewMode === "settings"
+				? state.returnFromSettings
+				: { selectedNode: state.selectedNode, viewMode: state.viewMode };
+		return { ...cleared, selectedNode: null, viewMode: "settings", returnFromSettings };
 	}
 	if (intent.type === "openResources") {
 		const namespaces = intent.namespaces;
