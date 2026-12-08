@@ -214,7 +214,15 @@ export interface WorkspaceNavigationState {
 	resourceBrowserPathState: PathStateResourceBrowserState | null;
 	initialIncidentFilter: PathStateIncidentFilter;
 	/** The route open immediately before entering Settings, restored by Back to app. */
-	returnFromSettings: { selectedNode: TreeNodeId | null; viewMode: WorkspaceViewMode } | null;
+	returnFromSettings: {
+		selectedNode: TreeNodeId | null;
+		viewMode: WorkspaceViewMode;
+		resourceNamespaceOverride: string[] | null;
+		helmContext: string | null;
+		targetHelmRelease: PathStateTargetRef | null;
+		targetGitOpsApplication: PathStateTargetRef | null;
+		resourceGitOpsFocusApplication: ArgoApplicationSummary | null;
+	} | null;
 }
 
 export type WorkspaceNavigationIntent =
@@ -336,10 +344,24 @@ export function navigateWorkspace(
 		return { ...state, focusedResource: null, restoreTargetResource: null };
 	}
 	if (intent.type === "closeSettings") {
+		const target = state.returnFromSettings;
+		if (!target) {
+			return {
+				...state,
+				selectedNode: DEFAULT_WORKSPACE_NODE,
+				viewMode: "overview",
+				returnFromSettings: null,
+			};
+		}
 		return {
 			...state,
-			selectedNode: state.returnFromSettings?.selectedNode ?? DEFAULT_WORKSPACE_NODE,
-			viewMode: state.returnFromSettings?.viewMode ?? "overview",
+			selectedNode: target.selectedNode,
+			viewMode: target.viewMode,
+			resourceNamespaceOverride: target.resourceNamespaceOverride,
+			helmContext: target.helmContext,
+			targetHelmRelease: target.targetHelmRelease,
+			targetGitOpsApplication: target.targetGitOpsApplication,
+			resourceGitOpsFocusApplication: target.resourceGitOpsFocusApplication,
 			returnFromSettings: null,
 		};
 	}
@@ -358,7 +380,15 @@ export function navigateWorkspace(
 		const returnFromSettings =
 			state.viewMode === "settings"
 				? state.returnFromSettings
-				: { selectedNode: state.selectedNode, viewMode: state.viewMode };
+				: {
+						selectedNode: state.selectedNode,
+						viewMode: state.viewMode,
+						resourceNamespaceOverride: state.resourceNamespaceOverride,
+						helmContext: state.helmContext,
+						targetHelmRelease: state.targetHelmRelease,
+						targetGitOpsApplication: state.targetGitOpsApplication,
+						resourceGitOpsFocusApplication: state.resourceGitOpsFocusApplication,
+					};
 		return { ...cleared, selectedNode: null, viewMode: "settings", returnFromSettings };
 	}
 	if (intent.type === "openResources") {

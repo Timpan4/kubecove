@@ -109,6 +109,7 @@ impl Render for Inspector {
                         |main, notice| {
                             let is_draft_notice = self.persistence_error.is_none()
                                 && self.notice.as_deref() == Some(Self::UNSAVED_DRAFT_NOTICE);
+                            let can_discard = is_draft_notice && self.can_discard_open_drafts(cx);
                             main.child(
                                 div()
                                     .id("notice")
@@ -144,19 +145,25 @@ impl Render for Inspector {
                                                         cx.notify();
                                                     })),
                                                 )
-                                                .child(
-                                                    super::controls::button(
-                                                        super::controls::Variant::Destructive,
-                                                        24.,
-                                                        false,
+                                                .when(can_discard, |actions| {
+                                                    actions.child(
+                                                        super::controls::button(
+                                                            super::controls::Variant::Destructive,
+                                                            24.,
+                                                            false,
+                                                        )
+                                                        .id("draft-notice-discard")
+                                                        .test_support()
+                                                        .child(ui::xs("Discard"))
+                                                        .on_click(cx.listener(
+                                                            |this, _, window, cx| {
+                                                                this.discard_open_drafts(
+                                                                    window, cx,
+                                                                );
+                                                            },
+                                                        )),
                                                     )
-                                                    .id("draft-notice-discard")
-                                                    .test_support()
-                                                    .child(ui::xs("Discard"))
-                                                    .on_click(cx.listener(|this, _, window, cx| {
-                                                        this.discard_open_drafts(window, cx);
-                                                    })),
-                                                ),
+                                                }),
                                         )
                                     }),
                             )

@@ -138,6 +138,17 @@ impl ActionsState {
                 .map(|r| super::drafts::count(&self.edits, r.id))
                 .sum::<usize>()
     }
+
+    pub(in crate::inspector) fn is_executing_edit(&self) -> bool {
+        matches!(
+            &self.review,
+            Some(Review {
+                action: ResourceActionKind::Edit,
+                step: ReviewStep::Previewed(previewed),
+                ..
+            }) if matches!(previewed.execution, Execution::Running(_))
+        )
+    }
 }
 
 /// `setReplicas(Number(value))`: an empty field reads as zero; anything that
@@ -164,6 +175,18 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         if let Some(actions) = self.actions_state() {
+            if actions.is_executing_edit() {
+                return;
+            }
+            if matches!(
+                actions.review,
+                Some(Review {
+                    action: ResourceActionKind::Edit,
+                    ..
+                })
+            ) {
+                actions.review = None;
+            }
             actions.replicas = None;
             actions.edits = Default::default();
         }

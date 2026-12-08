@@ -15,9 +15,11 @@
 				<Button type="button" size="sm" variant="outline" onclick={clearYamlDraftNotice}>
 					Stay
 				</Button>
-				<Button type="button" size="sm" variant="destructive" onclick={discardOpenDrafts}>
-					Discard
-				</Button>
+				{#if yamlDraftNotice.canDiscard}
+					<Button type="button" size="sm" variant="destructive" onclick={discardOpenDrafts}>
+						Discard
+					</Button>
+				{/if}
 			</div>
 		</AlertDescription>
 	</Alert>

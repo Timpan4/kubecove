@@ -180,6 +180,19 @@ describe("workspace navigation", () => {
 		expect(backToHelm).toMatchObject({
 			viewMode: "helm",
 			selectedNode: { type: "section", section: "helm" },
+			helmContext: "kind-staging",
+			targetHelmRelease: { name: "checkout", namespace: "payments", cluster: "kind-staging" },
+		});
+		const allResources = navigateWorkspace(overview, {
+			type: "openResources",
+			namespaces: ["payments", "shop"],
+		});
+		const settingsFromResources = navigateWorkspace(allResources, { type: "openSettings" });
+		const backToResources = navigateWorkspace(settingsFromResources, { type: "closeSettings" });
+		expect(backToResources).toMatchObject({
+			viewMode: "resources",
+			selectedNode: null,
+			resourceNamespaceOverride: ["payments", "shop"],
 		});
 		expect(argo).toMatchObject({
 			viewMode: "argo",

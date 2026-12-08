@@ -360,7 +360,6 @@ mod text_fit {
             "settings-section:Appearance",
             "setting-option:Log layout:One line",
             "settings-back",
-            "open-resources",
         ] {
             act(&mut cx, handle, |window, cx| window.click(id, cx));
         }

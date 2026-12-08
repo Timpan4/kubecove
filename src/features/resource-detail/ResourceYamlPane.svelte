@@ -245,7 +245,13 @@ import { mapKubernetesYamlDiagnostics } from "./yamlLintDiagnostics";
 		yamlLintError = "";
 	}
 
-	$effect(() => registerYamlDraft(() => yamlEditing && yamlDraft !== yamlDraftBase, resetYamlApply));
+	$effect(() =>
+		registerYamlDraft(
+			() => yamlEditing && yamlDraft !== yamlDraftBase,
+			resetYamlApply,
+			() => phase.kind !== "applying",
+		),
+	);
 
 	function resetYamlApply() {
 		phase = { kind: "viewing" };

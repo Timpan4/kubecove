@@ -43,8 +43,8 @@ pub(super) struct SettingsState {
     /// The kubeconfig sources read or edit in flight. The source controls are
     /// disabled while it runs, and a newer one replaces it.
     pub(super) source_change: Option<super::request::InFlight>,
-    /// The workspace page open immediately before entering Settings, restored by Back to app.
-    pub(super) return_page: Option<Page>,
+    /// The workspace route open immediately before entering Settings, restored by Back to app.
+    pub(super) return_destination: Option<super::PageDestination>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -82,7 +82,7 @@ impl SettingsState {
             server_path,
             sources: None,
             source_change: None,
-            return_page: None,
+            return_destination: None,
             _subscriptions: subscriptions,
         }
     }
@@ -94,7 +94,14 @@ impl Inspector {
             return;
         }
         if self.workspace_open() && self.page != Page::Settings {
-            self.settings.return_page = Some(self.page);
+            self.settings.return_destination = Some(match self.page {
+                Page::Helm => self
+                    .helm_page
+                    .remembered_target()
+                    .map(super::PageDestination::HelmRelease)
+                    .unwrap_or(super::PageDestination::Page(Page::Helm)),
+                page => super::PageDestination::Page(page),
+            });
         }
         self.settings.category = Category::General;
         self.settings
@@ -119,8 +126,12 @@ impl Inspector {
             cx.notify();
             return;
         }
-        let target = self.settings.return_page.take().unwrap_or(Page::Overview);
-        self.open_page(target, cx);
+        let target = self
+            .settings
+            .return_destination
+            .take()
+            .unwrap_or(super::PageDestination::Page(Page::Overview));
+        self.navigate_page(target, cx);
     }
 
     /// The remote this client is connected to. Its server backs Server information.

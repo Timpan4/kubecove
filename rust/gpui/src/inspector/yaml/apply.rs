@@ -177,6 +177,10 @@ impl YamlApply {
         self.editing() && draft != self.base
     }
 
+    pub(in crate::inspector) fn is_applying(&self) -> bool {
+        matches!(self.phase, Phase::Applying { .. })
+    }
+
     pub(super) fn review(&self) -> Option<&Review> {
         match &self.phase {
             Phase::Reviewed(review) | Phase::Applying { review, .. } => Some(review),

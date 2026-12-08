@@ -7,15 +7,20 @@ export const UNSAVED_YAML_DRAFT_NOTICE =
 
 interface DraftEntry {
 	dirty: () => boolean;
-	discard?: () => void;
+	discard: () => void;
+	canDiscard: () => boolean;
 }
 
 const openDrafts = new SvelteSet<DraftEntry>();
 let refused = $state(false);
 
 /** Returns the unregister function. Unregistering clears the notice, as closing the GPUI detail does. */
-export function registerYamlDraft(dirty: () => boolean, discard?: () => void): () => void {
-	const entry: DraftEntry = { dirty, discard };
+export function registerYamlDraft(
+	dirty: () => boolean,
+	discard: () => void,
+	canDiscard: () => boolean = () => true,
+): () => void {
+	const entry: DraftEntry = { dirty, discard, canDiscard };
 	openDrafts.add(entry);
 	return () => {
 		openDrafts.delete(entry);
@@ -34,10 +39,21 @@ export function canLeaveYamlDraft(): boolean {
 	return true;
 }
 
-/** Discards all registered dirty drafts and clears the draft notice. */
-export function discardOpenDrafts(): void {
+function canDiscardCurrentDrafts(): boolean {
+	let anyDirty = false;
 	for (const entry of openDrafts) {
-		if (entry.dirty()) entry.discard?.();
+		if (!entry.dirty()) continue;
+		anyDirty = true;
+		if (!entry.canDiscard()) return false;
+	}
+	return anyDirty;
+}
+
+/** Discards all registered dirty drafts when none are locked by an in-flight apply, and clears the notice. */
+export function discardOpenDrafts(): void {
+	if (!canDiscardCurrentDrafts()) return;
+	for (const entry of openDrafts) {
+		if (entry.dirty()) entry.discard();
 	}
 	refused = false;
 }
@@ -49,5 +65,8 @@ export function clearYamlDraftNotice(): void {
 export const yamlDraftNotice = {
 	get current(): string | null {
 		return refused ? UNSAVED_YAML_DRAFT_NOTICE : null;
+	},
+	get canDiscard(): boolean {
+		return refused && canDiscardCurrentDrafts();
 	},
 };

@@ -152,7 +152,7 @@ pub(crate) enum Page {
     Namespaces,
 }
 
-enum PageDestination {
+pub(in crate::inspector) enum PageDestination {
     Page(Page),
     HelmRelease(helm_page::HelmTarget),
 }
@@ -509,7 +509,24 @@ impl Inspector {
         }
     }
 
+    pub(super) fn can_discard_open_drafts(&self, cx: &App) -> bool {
+        match &self.detail {
+            Detail::Ready(detail) => {
+                !detail.yaml.is_applying()
+                    && !detail
+                        .actions
+                        .as_ref()
+                        .is_some_and(|actions| actions.is_executing_edit())
+                    && detail.dirty(cx)
+            }
+            _ => false,
+        }
+    }
+
     pub(super) fn discard_open_drafts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_discard_open_drafts(cx) {
+            return;
+        }
         if matches!(&self.detail, Detail::Ready(detail) if detail.yaml.dirty(detail.editor.read(cx).value().as_ref()))
         {
             self.reset_yaml_apply(window, cx);

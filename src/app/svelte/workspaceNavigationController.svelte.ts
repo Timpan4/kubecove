@@ -125,9 +125,10 @@ export function workspaceNavigationController({
 
 	function commitWorkspaceNavigation(intent: WorkspaceNavigationIntent, revealSidebar: boolean) {
 		const previousView = navigation.viewMode;
-		const previousNode = navigation.selectedNode;
+		const previousNodeId = navigation.selectedNode ? nodeIdToString(navigation.selectedNode) : null;
 		navigation = navigateWorkspace(navigation, intent);
-		if (navigation.viewMode !== previousView || navigation.selectedNode !== previousNode) {
+		const nextNodeId = navigation.selectedNode ? nodeIdToString(navigation.selectedNode) : null;
+		if (navigation.viewMode !== previousView || nextNodeId !== previousNodeId) {
 			onViewNavigate?.();
 		}
 		// A closed detail's tab must not carry over to the next resource opened without one.

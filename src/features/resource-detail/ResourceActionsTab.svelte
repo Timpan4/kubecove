@@ -31,7 +31,6 @@
 		addEnvironment,
 		addMetadata,
 		addQuantity,
-		clearDrafts,
 		containerDraft,
 		environmentRows,
 		hasPendingEdits,
@@ -122,14 +121,20 @@
 	});
 
 	function discardPendingActions() {
-		session.draft(clearDrafts);
+		if (!session.discard()) return;
 		newEnvironment = {};
 		newQuantities = {};
 		newMetadata = { labels: { name: "", value: "" }, annotations: { name: "", value: "" } };
 		clearYamlDraftNotice();
 	}
 
-	$effect(() => registerYamlDraft(() => pending, discardPendingActions));
+	$effect(() =>
+		registerYamlDraft(
+			() => pending,
+			discardPendingActions,
+			() => !(review?.action === "edit" && review.status === "executing"),
+		),
+	);
 
 	function revert(row: ResourceActionRowId) {
 		session.draft(revertRow(row));
