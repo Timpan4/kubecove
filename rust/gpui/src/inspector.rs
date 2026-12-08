@@ -152,7 +152,7 @@ pub(crate) enum Page {
     Namespaces,
 }
 
-pub(in crate::inspector) enum PageDestination {
+enum PageDestination {
     Page(Page),
     HelmRelease(helm_page::HelmTarget),
 }
@@ -413,7 +413,20 @@ impl Inspector {
         self.navigate_page(PageDestination::Page(page), cx);
     }
 
+    pub(super) fn return_to_page(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.navigate_page_with_helm_reset(PageDestination::Page(page), false, cx);
+    }
+
     fn navigate_page(&mut self, destination: PageDestination, cx: &mut Context<Self>) {
+        self.navigate_page_with_helm_reset(destination, true, cx);
+    }
+
+    fn navigate_page_with_helm_reset(
+        &mut self,
+        destination: PageDestination,
+        reset_helm_target: bool,
+        cx: &mut Context<Self>,
+    ) {
         let page = match &destination {
             PageDestination::Page(page) if *page == self.page => {
                 if *page == Page::Helm && self.helm_page.set_target(None) {
@@ -435,7 +448,7 @@ impl Inspector {
         self.map.read.cancel();
         self.set_page(page);
         self.session_cleanup.notice = None;
-        if page == Page::Helm {
+        if page == Page::Helm && reset_helm_target {
             self.helm_page.set_target(destination.helm_target());
         }
         if matches!(page, Page::Resources | Page::ClusterOverview) {
@@ -494,6 +507,8 @@ impl Inspector {
     }
 
     pub(super) const UNSAVED_DRAFT_NOTICE: &'static str = "This local draft has unsaved changes. Discard the local draft before changing target or closing.";
+    pub(super) const APPLYING_DRAFT_NOTICE: &'static str =
+        "An apply is in progress. Wait for it to finish before changing target or closing.";
 
     fn dirty(&self, cx: &App) -> bool {
         matches!(&self.detail, Detail::Ready(detail) if detail.dirty(cx))

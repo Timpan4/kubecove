@@ -140,14 +140,9 @@ impl ActionsState {
     }
 
     pub(in crate::inspector) fn is_executing_edit(&self) -> bool {
-        matches!(
-            &self.review,
-            Some(Review {
-                action: ResourceActionKind::Edit,
-                step: ReviewStep::Previewed(previewed),
-                ..
-            }) if matches!(previewed.execution, Execution::Running(_))
-        )
+        self.review
+            .as_ref()
+            .is_some_and(|review| review.action == ResourceActionKind::Edit && review.executing())
     }
 }
 

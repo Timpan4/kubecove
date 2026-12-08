@@ -4,6 +4,8 @@ import { SvelteSet } from "svelte/reactivity";
 // would close or replace the pane refuse first, as the GPUI inspector's `can_leave` does.
 export const UNSAVED_YAML_DRAFT_NOTICE =
 	"This local draft has unsaved changes. Discard the local draft before changing target or closing.";
+export const APPLYING_DRAFT_NOTICE =
+	"An apply is in progress. Wait for it to finish before changing target or closing.";
 
 interface DraftEntry {
 	dirty: () => boolean;
@@ -62,9 +64,17 @@ export function clearYamlDraftNotice(): void {
 	refused = false;
 }
 
+function hasBlockingDraft(): boolean {
+	for (const entry of openDrafts) {
+		if (entry.dirty()) return true;
+	}
+	return false;
+}
+
 export const yamlDraftNotice = {
 	get current(): string | null {
-		return refused ? UNSAVED_YAML_DRAFT_NOTICE : null;
+		if (!refused || !hasBlockingDraft()) return null;
+		return canDiscardCurrentDrafts() ? UNSAVED_YAML_DRAFT_NOTICE : APPLYING_DRAFT_NOTICE;
 	},
 	get canDiscard(): boolean {
 		return refused && canDiscardCurrentDrafts();

@@ -105,7 +105,20 @@ impl Render for Inspector {
                     .bg(Tokens::background())
                     .child(self.header(cx, compact))
                     .when_some(
-                        self.persistence_error.clone().or(self.notice.clone()),
+                        self.persistence_error.clone().or_else(|| {
+                            let notice = self.notice.clone()?;
+                            if notice == Self::UNSAVED_DRAFT_NOTICE {
+                                if !self.dirty(cx) {
+                                    return None;
+                                }
+                                return Some(if self.can_discard_open_drafts(cx) {
+                                    notice
+                                } else {
+                                    Self::APPLYING_DRAFT_NOTICE.into()
+                                });
+                            }
+                            Some(notice)
+                        }),
                         |main, notice| {
                             let is_draft_notice = self.persistence_error.is_none()
                                 && self.notice.as_deref() == Some(Self::UNSAVED_DRAFT_NOTICE);

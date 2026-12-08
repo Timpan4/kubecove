@@ -216,7 +216,7 @@ impl Inspector {
             self.store_active_reviews();
             self.close_detail(cx);
             self.launcher.active = None;
-            self.settings.return_destination = None;
+            self.settings.return_page = None;
         }
         let state = &mut self.launcher;
         state.open = true;
@@ -349,7 +349,7 @@ impl Inspector {
         self.launcher.context_override = None;
         self.launcher.pending_delete = None;
         self.launcher.open = false;
-        self.settings.return_destination = None;
+        self.settings.return_page = None;
         self.close_detail(cx);
         self.restore_workspace_memory(id, &context, window, cx);
         self.context_picker.update(cx, |picker, cx| {

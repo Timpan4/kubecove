@@ -533,4 +533,26 @@ describe("resource action session: drafts", () => {
 		expect(h.session.discard()).toBe(true);
 		expect(h.session.current.edits).toEqual({});
 	});
+
+	test("discard refuses while an edit execution is in flight and lets it finish", async () => {
+		const h = harness({ held: ["execute_resource_action"] });
+		await ready(h);
+		h.session.draft(setReplicas(3));
+		await h.session.review("edit");
+
+		const execution = h.session.execute();
+		await settle();
+
+		expect(h.session.current.review?.status).toBe("executing");
+		expect(h.session.discard()).toBe(false);
+		expect(h.session.current.edits).toEqual({ replicas: 3 });
+		expect(h.session.current.review?.status).toBe("executing");
+
+		h.last("execute_resource_action")?.resolve();
+		await execution;
+
+		expect(h.session.current.edits).toEqual({});
+		expect(h.session.current.review).toBe(null);
+		expect(h.session.current.result).toBe("Applied edit");
+	});
 });
