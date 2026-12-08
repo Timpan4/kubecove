@@ -45,6 +45,10 @@ export const coverageActions = {
 	},
 	async deleteSavedWorkspace(page, step) {
 		await page.getByRole("button", { name: `Delete ${step.name}`, exact: true }).click();
+		const dialog = page.getByRole("dialog", { name: `Delete workspace "${step.name}"?`, exact: true });
+		await dialog.waitFor({ state: "visible" });
+		await dialog.getByRole("button", { name: step.confirm === false ? "Cancel" : "Delete workspace", exact: true }).click();
+		await dialog.waitFor({ state: "hidden" });
 	},
 	async importDecision(page, step) {
 		await page.getByRole("radio", { name: step.choice === "Add as new" ? "Add copy" : step.choice, exact: true }).click();

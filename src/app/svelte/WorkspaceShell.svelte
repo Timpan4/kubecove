@@ -24,7 +24,6 @@
 	} from "@/components/ui/svelte";
 	import {
 		summarizeWorkspaceScope,
-		type CreateWorkspaceInput,
 		type SavedWorkspace,
 	} from "@/lib/workspace-model";
 	import { buildWorkspaceReadContext } from "@/lib/workspaceReadContext";
@@ -76,6 +75,7 @@
 
 	let {
 		workspace,
+		isEphemeralContextOverride = false,
 		initialPathState = null,
 		onPathStateConsumed = () => {},
 		liveSessionCleanupMessage = null,
@@ -84,12 +84,13 @@
 		onChangeClusterContext,
 	}: {
 		workspace: SavedWorkspace;
+		isEphemeralContextOverride?: boolean;
 		initialPathState?: PathStateWorkspaceSnapshot | null;
 		onPathStateConsumed?: () => void;
 		liveSessionCleanupMessage?: string | null;
 		onDismissLiveSessionCleanup?: () => void;
 		onOpenLauncher: () => void;
-		onChangeClusterContext: (workspaceId: string, input: CreateWorkspaceInput) => void;
+		onChangeClusterContext: (clusterContext: string) => void;
 	} = $props();
 
 	const client = createTauriClient();
@@ -105,10 +106,11 @@
 	);
 	const controller = workspaceNavigationController({
 		getWorkspace: () => workspace,
+		isEphemeralContextOverride: () => isEphemeralContextOverride,
 		initialPathState: initialSnapshot(),
 		onPathStateConsumed: () => onPathStateConsumed(),
 		onOpenLauncher: () => onOpenLauncher(),
-		onChangeClusterContext: (id, input) => onChangeClusterContext(id, input),
+		onChangeClusterContext: (clusterContext) => onChangeClusterContext(clusterContext),
 		currentTitle: () => title,
 	});
 	function initialSnapshot() { return initialPathState; }

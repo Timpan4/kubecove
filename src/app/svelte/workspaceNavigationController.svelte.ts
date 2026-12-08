@@ -4,7 +4,7 @@ import { resourceKey } from "@/lib/resource-identity";
 import { nodeIdToString, type TreeNodeId } from "@/lib/tree-nav";
 import type { ResourceSummary } from "@/lib/types";
 import type { ArgoApplicationSummary } from "@/lib/gitops-types";
-import type { SavedWorkspace, CreateWorkspaceInput } from "@/lib/workspace-model";
+import type { SavedWorkspace } from "@/lib/workspace-model";
 import { getSettingsSnapshot } from "@/lib/settings-store";
 import { schedulePathStateWrite, flushPathStateWrite, type PathStateDetailTab, type PathStateResourceDetailState, type PathStateSurfacesState, type PathStateWorkspaceSnapshot } from "@/lib/path-state";
 import { confirmStoppingExecSessions, hasOpenExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
@@ -22,20 +22,23 @@ import {
 
 interface WorkspaceNavigationOptions {
 	getWorkspace: () => SavedWorkspace;
+	isEphemeralContextOverride: () => boolean;
 	initialPathState: PathStateWorkspaceSnapshot | null;
 	onPathStateConsumed: () => void;
 	onOpenLauncher: () => void;
-	onChangeClusterContext: (workspaceId: string, input: CreateWorkspaceInput) => void;
+	onChangeClusterContext: (clusterContext: string) => void;
 	currentTitle: () => string;
 }
 
 export function workspaceNavigationController({
-	getWorkspace, initialPathState, onPathStateConsumed, onOpenLauncher, onChangeClusterContext, currentTitle,
+	getWorkspace, isEphemeralContextOverride, initialPathState, onPathStateConsumed, onOpenLauncher, onChangeClusterContext, currentTitle,
 }: WorkspaceNavigationOptions) {
 	function initialPathSnapshotForWorkspace() {
 		return workspacePathForWorkspace(
 			getWorkspace(),
-			initialPathState ?? rememberedWorkspacePath(getWorkspace().id),
+			isEphemeralContextOverride()
+				? null
+				: (initialPathState ?? rememberedWorkspacePath(getWorkspace().id)),
 		);
 	}
 	const initialPathSnapshot = initialPathSnapshotForWorkspace();
@@ -132,21 +135,14 @@ export function workspaceNavigationController({
 		if (!canLeaveYamlDraft()) return;
 		void confirmStoppingExecSessions().then((stop) => {
 			if (!stop) return;
-			rememberWorkspacePath(currentPathState());
+			if (!isEphemeralContextOverride()) rememberWorkspacePath(currentPathState());
 			onOpenLauncher();
 		});
 	}
 
 	function changeClusterContext(clusterContext: string) {
 		if (clusterContext === getWorkspace().scope.clusterContext || !canLeaveYamlDraft()) return;
-		onChangeClusterContext(getWorkspace().id, {
-			name: getWorkspace().name,
-			clusterContext,
-			clusterContexts: [clusterContext],
-			namespaces: [],
-			kinds: getWorkspace().scope.kinds,
-			shortcutPreferences: getWorkspace().scope.shortcutPreferences,
-		});
+		onChangeClusterContext(clusterContext);
 	}
 
 	function currentPathState(): PathStateWorkspaceSnapshot {
@@ -159,6 +155,7 @@ export function workspaceNavigationController({
 	}
 
 	$effect(() => {
+		if (isEphemeralContextOverride()) return;
 		const workspacePath = currentPathState();
 		rememberWorkspacePath(workspacePath);
 		schedulePathStateWrite({

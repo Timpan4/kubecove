@@ -63,8 +63,11 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         ),
         // The header's searchable Cluster Context picker.
         "chooseClusterContext" => {
+            window.render_frame(cx);
             window.within("context").click("input", cx);
+            window.render_frame(cx);
             window.input(string(step, "context"), cx);
+            window.render_frame(cx);
             window.press("enter", cx);
         }
         "expectOverviewHealth" => assert_eq!(

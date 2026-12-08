@@ -143,8 +143,20 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             step["open"] == true
         ),
         "deleteSavedWorkspace" => {
-            let label = format!("Delete {}", string(step, "name"));
+            let name = string(step, "name");
+            let label = format!("Delete {name}");
             locate::click_label(window, "launcher-body", &label, cx);
+            assert_eq!(
+                window.find("workspace-delete-dialog").label(),
+                Some(format!("Delete workspace \"{name}\"?").as_str())
+            );
+            let button_id = if step["confirm"] == false {
+                "workspace-delete-cancel"
+            } else {
+                "workspace-delete-confirm"
+            };
+            window.click(button_id, cx);
+            assert!(window.try_find("workspace-delete-dialog").is_none());
         }
         "importDecision" => {
             window.click(format!("workspace-import:0:{}", string(step, "choice")), cx)

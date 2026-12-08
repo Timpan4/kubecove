@@ -53,7 +53,7 @@
 
 	const sourceReady = $derived(workspaceReadContext.sourceReady);
 	const kubeconfigSourceKey = $derived(workspaceReadContext.kubeconfigSourceKey);
-	const workspaceContextKey = $derived(workspaceScopeContexts(workspace.scope).join("|"));
+	const workspaceContexts = $derived(workspaceScopeContexts(workspace.scope));
 
 	const contextsQuery = createQuery(() => ({
 		queryKey: queryKeys.kubeContexts(kubeconfigSourceKey),
@@ -94,7 +94,7 @@
 		buildWorkspaceFetchKeys(workspace.scope, availableNamespaces),
 	);
 	const resourceQueryKey = $derived(
-		queryKeys.resources(workspaceContextKey, workspaceFetchKeys, kubeconfigSourceKey),
+		queryKeys.workspaceResources(workspaceContexts, workspaceFetchKeys, kubeconfigSourceKey),
 	);
 	const resourceQueryIdentity = $derived(JSON.stringify(resourceQueryKey));
 

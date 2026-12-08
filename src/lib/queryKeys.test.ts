@@ -276,6 +276,34 @@ describe("query catalog matchers", () => {
 		queryClient.clear();
 	});
 
+	test("workspace overview resources stay separate from per-context resource lists, avoid delimiter collisions, and match palette and action lookups", () => {
+		const queryClient = new QueryClient();
+		const singleOverview = queryKeys.workspaceResources(["dev"], [{ kind: "Pod", namespace: "shop" }]);
+		const groupOverview = queryKeys.workspaceResources(["dev", "prod"], [{ kind: "Pod", namespace: "shop" }]);
+		const pipeContextOverview = queryKeys.workspaceResources(["dev|prod"], [{ kind: "Pod", namespace: "shop" }]);
+		const browserList = queryKeys.resources("dev", [{ kind: "Pod", namespace: "shop" }]);
+		const [singleHash] = hashes(queryClient, [singleOverview]);
+		const [groupHash] = hashes(queryClient, [groupOverview]);
+		const [pipeHash] = hashes(queryClient, [pipeContextOverview]);
+		const [browserHash] = hashes(queryClient, [browserList]);
+
+		expect(singleHash).not.toBe(browserHash);
+		expect(groupHash).not.toBe(pipeHash);
+		expect(selected(queryClient, queryMatchers.resourceLists("dev"))).toEqual(
+			[singleHash, groupHash, browserHash].sort(),
+		);
+		expect(selected(queryClient, queryMatchers.resourceAction(deployment))).toEqual(
+			[singleHash, groupHash, browserHash].sort(),
+		);
+		expect(selected(queryClient, queryMatchers.resourceAction({ ...deployment, cluster: "prod" }))).toEqual(
+			[groupHash],
+		);
+		expect(selected(queryClient, queryMatchers.resourceAction({ ...deployment, cluster: "dev|prod" }))).toEqual(
+			[pipeHash],
+		);
+		queryClient.clear();
+	});
+
 	test("Argo connection status matcher covers every status read and nothing else", () => {
 		const queryClient = new QueryClient();
 		const statuses = hashes(queryClient, [

@@ -7,7 +7,7 @@ resolver = "2"
 
 [workspace.dependencies]
 serde = { version = "=1.0.229", features = ["derive", "rc"] }
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 base64 = "=0.23.1"
 flate2 = "=1.1.11"
 # `gzip` asks the API server for compressed list responses: on a v1.36 cluster the

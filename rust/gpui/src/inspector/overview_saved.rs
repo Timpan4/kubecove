@@ -82,10 +82,8 @@ impl Inspector {
     }
 
     pub(super) fn update_saved_overview(&mut self) {
-        let saved = self
-            .launcher
-            .active
-            .and_then(|id| self.launcher.saved.iter().find(|saved| saved.id == id));
+        let saved = Self::effective_saved_workspace(&self.launcher);
+        let saved = saved.as_deref();
         let workspace = serde_json::to_string(&(
             self.launcher.active,
             &self.scope.context,

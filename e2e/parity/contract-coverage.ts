@@ -1,4 +1,4 @@
-import { type StepParsers, boolean, oneOf, string, noPayload } from "./contract-values";
+import { type StepParsers, boolean, oneOf, string, noPayload, withOptional } from "./contract-values";
 
 export const coverageSteps = {
 	coverageSelect: (item) => ({ label: string(item.label), value: string(item.value) }),
@@ -10,7 +10,11 @@ export const coverageSteps = {
 	coverageText: (item) => ({ text: string(item.text), visible: boolean(item.visible) }),
 	paletteKey: (item) => ({ key: oneOf(["ArrowDown", "ArrowUp", "Enter", "Escape"], item.key, "a palette key") }),
 	expectPaletteOpen: (item) => ({ open: boolean(item.open) }),
-	deleteSavedWorkspace: (item) => ({ name: string(item.name) }),
+	deleteSavedWorkspace: (item) =>
+		withOptional(
+			{ name: string(item.name) },
+			{ confirm: item.confirm === undefined ? undefined : boolean(item.confirm) },
+		),
 	importDecision: (item) => ({ choice: oneOf(["Add as new", "Replace", "Skip"], item.choice, "an import decision") }),
 	cancelImport: noPayload,
 	searchEvents: (item) => ({ value: item.value === "" ? "" : string(item.value) }),

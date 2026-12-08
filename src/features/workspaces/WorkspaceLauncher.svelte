@@ -13,6 +13,11 @@
 		CardHeader,
 		CardTitle,
 		Checkbox,
+		Dialog,
+		DialogContent,
+		DialogDescription,
+		DialogHeader,
+		DialogTitle,
 		Empty,
 		EmptyDescription,
 		EmptyHeader,
@@ -220,9 +225,32 @@
 		if (submitted) resetForm();
 	}
 
-	function deleteWorkspace(workspace: SavedWorkspace) {
+	let pendingDeleteWorkspace = $state<SavedWorkspace | null>(null);
+	let deleteTriggerElement: HTMLButtonElement | null = null;
+
+	function requestDeleteWorkspace(
+		workspace: SavedWorkspace,
+		event: MouseEvent & { currentTarget: HTMLButtonElement },
+	) {
+		deleteTriggerElement = event.currentTarget;
+		pendingDeleteWorkspace = workspace;
+	}
+
+	function cancelDeleteWorkspace() {
+		const trigger = deleteTriggerElement;
+		deleteTriggerElement = null;
+		pendingDeleteWorkspace = null;
+		queueMicrotask(() => trigger?.focus());
+	}
+
+	function confirmDeleteWorkspace() {
+		const workspace = pendingDeleteWorkspace;
+		if (!workspace) return;
+		deleteTriggerElement = null;
+		pendingDeleteWorkspace = null;
 		workspaceStore.deleteWorkspace(workspace.id);
 		if (editingId === workspace.id) resetForm();
+		queueMicrotask(() => document.getElementById("workspace-name")?.focus());
 	}
 
 	function workspaceGroupCount(workspace: SavedWorkspace): number {
@@ -347,7 +375,8 @@
 								size="icon-sm"
 								aria-label={`Delete ${workspace.name}`}
 								class="text-muted-foreground hover:text-destructive"
-								onclick={() => deleteWorkspace(workspace)}
+								onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) =>
+									requestDeleteWorkspace(workspace, event)}
 							>
 								<Trash2 />
 							</Button>
@@ -548,3 +577,30 @@
 		</Card>
 	</div>
 </section>
+
+<Dialog
+	open={pendingDeleteWorkspace !== null}
+	onOpenChange={(open: boolean) => {
+		if (!open && pendingDeleteWorkspace !== null) cancelDeleteWorkspace();
+	}}
+>
+	<DialogContent class="max-w-sm">
+		{#if pendingDeleteWorkspace}
+			<DialogHeader>
+				<DialogTitle>Delete workspace "{pendingDeleteWorkspace.name}"?</DialogTitle>
+				<DialogDescription>
+					This removes the saved workspace ({summarizeWorkspaceScope(pendingDeleteWorkspace.scope)}). Your cluster resources and kubeconfig are not changed.
+				</DialogDescription>
+			</DialogHeader>
+			<div class="flex justify-end gap-2">
+				<Button type="button" variant="outline" onclick={cancelDeleteWorkspace}>
+					Cancel
+				</Button>
+				<Button type="button" variant="destructive" onclick={confirmDeleteWorkspace}>
+					<Trash2 data-icon="inline-start" />
+					Delete workspace
+				</Button>
+			</div>
+		{/if}
+	</DialogContent>
+</Dialog>
