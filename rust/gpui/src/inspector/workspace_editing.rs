@@ -131,13 +131,11 @@ impl Inspector {
     }
 
     fn dismiss_workspace_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let target = self.launcher.pending_delete.take().and_then(|id| {
-            self.launcher
-                .delete_trigger_focus
-                .borrow()
-                .get(&id)
-                .cloned()
-        });
+        let target = self
+            .launcher
+            .pending_delete
+            .take()
+            .and_then(|id| self.launcher.delete_trigger_focus.get(&id).cloned());
         if let Some(trigger) = target {
             trigger.focus(window, cx);
         } else {

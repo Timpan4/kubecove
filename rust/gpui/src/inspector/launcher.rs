@@ -30,8 +30,7 @@ pub(super) struct LauncherState {
     pub(super) pending_delete_focus: gpui_kit::FocusHandle,
     pub(super) pending_delete_cancel_focus: gpui_kit::FocusHandle,
     pub(super) pending_delete_confirm_focus: gpui_kit::FocusHandle,
-    pub(super) delete_trigger_focus:
-        std::cell::RefCell<std::collections::HashMap<u64, gpui_kit::FocusHandle>>,
+    pub(super) delete_trigger_focus: std::collections::HashMap<u64, gpui_kit::FocusHandle>,
     /// Ids and edit order for new records.
     pub(super) next: u64,
     pub(super) name: Entity<InputState>,
@@ -99,7 +98,7 @@ impl LauncherState {
             pending_delete_focus: cx.focus_handle(),
             pending_delete_cancel_focus: cx.focus_handle(),
             pending_delete_confirm_focus: cx.focus_handle(),
-            delete_trigger_focus: std::cell::RefCell::default(),
+            delete_trigger_focus: std::collections::HashMap::new(),
             next: 1,
             name: cx.new(|cx| InputState::new(window, cx)),
             context_choices: vec![],
@@ -383,7 +382,7 @@ impl Inspector {
         if state.pending_delete == Some(id) {
             state.pending_delete = None;
         }
-        state.delete_trigger_focus.borrow_mut().remove(&id);
+        state.delete_trigger_focus.remove(&id);
         let deleted_editing = state.editing == Some(id);
         let deleted_open = state.active == Some(id);
         if deleted_open {
@@ -439,6 +438,18 @@ impl Inspector {
             overlays.push(dialog);
         }
         if self.launcher.open {
+            for id in self
+                .launcher
+                .saved
+                .iter()
+                .map(|saved| saved.id)
+                .collect::<Vec<_>>()
+            {
+                self.launcher
+                    .delete_trigger_focus
+                    .entry(id)
+                    .or_insert_with(|| cx.focus_handle());
+            }
             overlays.push(self.launcher_view(window, cx).into_any_element());
             if let Some(dialog) = self.workspace_delete_dialog(cx) {
                 overlays.push(dialog);
@@ -677,18 +688,16 @@ impl Inspector {
                                             })),
                                     )
                                     .child({
-                                        let trigger_focus = self
-                                            .launcher
-                                            .delete_trigger_focus
-                                            .borrow_mut()
-                                            .entry(id)
-                                            .or_insert_with(|| cx.focus_handle())
-                                            .clone();
+                                        let trigger_focus =
+                                            self.launcher.delete_trigger_focus.get(&id).cloned();
                                         div()
                                             .id(("workspace-delete", id as usize))
                                             .test_support()
+                                            .role(gpui_kit::Role::Button)
                                             .aria_label(format!("Delete {}", workspace.name))
-                                            .track_focus(&trigger_focus)
+                                            .when_some(trigger_focus, |el, focus| {
+                                                el.track_focus(&focus)
+                                            })
                                             .tab_index(0)
                                             .cursor_pointer()
                                             .on_key_down(cx.listener(
