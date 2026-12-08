@@ -104,6 +104,8 @@ impl Inspector {
         let saved_primary = self.active_saved_context();
         self.launcher.context_override =
             (saved_primary.as_deref() != Some(context.as_str())).then_some(context.clone());
+        self.kind_selection.chosen = None;
+        self.kind_selection.sticky = None;
         self.scope = crate::backend::Scope {
             context,
             namespace: None,

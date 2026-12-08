@@ -21,8 +21,10 @@ interface ScopeOptions {
 	customResourcesEnabled: boolean;
 }
 
-interface BrowserScope extends Omit<PathStateResourceBrowserState, "collapsedGroups"> {
+interface BrowserScope extends Omit<PathStateResourceBrowserState, "collapsedGroups" | "tableGrouped" | "summaryOpen"> {
 	collapsedGroups: Set<string>;
+	tableGrouped: boolean;
+	summaryOpen: boolean;
 	filterSearch: string;
 	argoResourceFilter: ArgoResourceFilter;
 	contextFilter: string[];
@@ -51,6 +53,8 @@ export function resourceBrowserScope(
 		topologyMode: "ownership",
 		mapPanelOpen: initialOwnershipMapOpen(options.initialPathState, getSettingsSnapshot().showOwnershipMapByDefault),
 		tablePanelOpen: true,
+		tableGrouped: options.initialPathState?.tableGrouped ?? true,
+		summaryOpen: options.initialPathState?.summaryOpen ?? true,
 		contextFilter: [],
 	});
 	let appliedScopeKey = $state("");
@@ -92,6 +96,8 @@ export function resourceBrowserScope(
 		scope.topologyMode = pathState?.topologyMode ?? "ownership";
 		scope.mapPanelOpen = initialOwnershipMapOpen(pathState, getSettingsSnapshot().showOwnershipMapByDefault);
 		scope.tablePanelOpen = pathState?.tablePanelOpen ?? true;
+		scope.tableGrouped = pathState?.tableGrouped ?? true;
+		scope.summaryOpen = pathState?.summaryOpen ?? true;
 		initialPathStateConsumed = true;
 	});
 	/** Selects kinds that became available since they were last applied. */
@@ -151,6 +157,8 @@ export function resourceBrowserScope(
 			selectedTopologyNodeId: scope.selectedTopologyNodeId,
 			mapPanelOpen: scope.mapPanelOpen,
 			tablePanelOpen: scope.tablePanelOpen,
+			tableGrouped: scope.tableGrouped,
+			summaryOpen: scope.summaryOpen,
 		});
 	});
 

@@ -114,6 +114,8 @@ export interface PathStateResourceBrowserState {
 	selectedTopologyNodeId: string | null;
 	mapPanelOpen: boolean;
 	tablePanelOpen: boolean;
+	tableGrouped?: boolean;
+	summaryOpen?: boolean;
 }
 
 export interface PathStateResourceDetailState {
@@ -314,6 +316,8 @@ function sanitizeBrowserState<Value>(value: Value): PathStateResourceBrowserStat
 		selectedTopologyNodeId: nullableString(value.selectedTopologyNodeId),
 		mapPanelOpen: booleanValue(value.mapPanelOpen, false),
 		tablePanelOpen: booleanValue(value.tablePanelOpen, true),
+		tableGrouped: booleanValue(value.tableGrouped, true),
+		summaryOpen: booleanValue(value.summaryOpen, true),
 	};
 }
 

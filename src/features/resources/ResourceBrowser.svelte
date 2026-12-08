@@ -73,6 +73,7 @@
 		canCloseResource = () => true,
 		onArgoApplicationInspect = () => {},
 		onPathStateChange = () => {},
+		onStickyKindsChange = () => {},
 	}: {
 		client?: import("@/lib/tauri").TauriClient;
 		workspaceReadContext: WorkspaceReadContext;
@@ -102,6 +103,7 @@
 		canCloseResource?: () => boolean;
 		onArgoApplicationInspect?: (app: ArgoApplicationSummary) => void;
 		onPathStateChange?: (state: PathStateResourceBrowserState) => void;
+		onStickyKindsChange?: (kinds: ResourceKindSelection[] | null) => void;
 	} = $props();
 	// svelte-ignore state_referenced_locally -- The mounted browser owns one fixed transport.
 	const client = providedClient ?? createTauriClient();
@@ -199,6 +201,7 @@
 	const tableDisplay = $derived(buildResourceTableDisplayFromMembership(membership, sortedRows, {
 		preferredGitOpsResourceKeys: gitOpsFocusApplication ? focusedArgoResourceKeys : undefined,
 		kindOrder: resourceKindOrder($settingsStore.resourceKindLanes),
+		tableGrouped: scope.tableGrouped,
 	}));
 	const tablePage = $derived(buildResourceTablePage(tableDisplay, scope.pageIndex));
 	const buildPageEntries = createResourceTableEntryBuilder();
@@ -342,6 +345,9 @@
 		scope.selectedKinds = checked
 			? [...scope.selectedKinds, kind]
 			: scope.selectedKinds.filter((item) => kindKey(item) !== key);
+		if (!kindScopeLocked) {
+			onStickyKindsChange(scope.selectedKinds.length > 0 ? [...scope.selectedKinds] : null);
+		}
 		scope.pageIndex = 0;
 		onResourceClose();
 		scope.selectedTopologyNodeId = null;
@@ -455,6 +461,13 @@
 			contextFilter={scope.contextFilter}
 			onContextFilterChange={(next) => { scope.contextFilter = next; scope.pageIndex = 0; }}
 			{customResourcesStatus}
+			summaryOpen={scope.summaryOpen}
+			mapPanelOpen={scope.mapPanelOpen}
+			onSummaryToggle={() => (scope.summaryOpen = !scope.summaryOpen)}
+			onMapToggle={() => {
+				if (scope.mapPanelOpen) closeMapPanel();
+				else scope.mapPanelOpen = true;
+			}}
 			{refreshControls}
 			onAllNamespacesSelect={() => {
 				if (!canCloseResource()) return;
@@ -466,6 +479,7 @@
 			onAllKindsSelect={() => {
 				if (!canCloseResource()) return;
 				scope.selectedKinds = [...kindOptions];
+				if (!kindScopeLocked) onStickyKindsChange(null);
 				scope.pageIndex = 0;
 				onResourceClose();
 				scope.selectedTopologyNodeId = null;
@@ -540,7 +554,7 @@
 				onNodeSelect={selectTopologyResource} onMapToggle={closeMapPanel}
 			/>
 			<ResourceTablePane
-				{tableModel} bind:tablePanelOpen={scope.tablePanelOpen} bind:tableHeadingElement bind:pageIndex={scope.pageIndex}
+				{tableModel} bind:tablePanelOpen={scope.tablePanelOpen} bind:tableGrouped={scope.tableGrouped} bind:tableHeadingElement bind:pageIndex={scope.pageIndex}
 				bind:sortColumn={scope.sortColumn} bind:sortDesc={scope.sortDesc} bind:collapsedGroups={scope.collapsedGroups}
 				{selectedResource} metricsIndex={reads.metricsIndex} contexts={reads.contexts} {title}
 				{pinnedResourceKeys} {updatesCurrent} {selectResource} {onResourcePinToggle}

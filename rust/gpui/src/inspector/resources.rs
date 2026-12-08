@@ -334,12 +334,74 @@ impl Inspector {
             .child(self.namespace_picker(cx))
             .children(self.context_picker(cx))
             .child(self.kinds_picker(cx));
+        let summary_open = self.summary_open;
+        let map_open = self.map_is_open();
         let owners = div()
             .flex()
             .flex_wrap()
             .items_center()
             .gap(px(8.))
             .children((!self.filters.owners.is_empty()).then(|| self.gitops_owner_select(cx)))
+            .child(
+                ui::outline_button()
+                    .id("toggle-resource-summary")
+                    .test_support()
+                    .aria_label("Toggle resource summary")
+                    .h(px(32.))
+                    .px(px(10.))
+                    .gap(px(6.))
+                    .cursor_pointer()
+                    .when(summary_open, |button| {
+                        button
+                            .border_color(Tokens::primary().opacity(0.4))
+                            .bg(Tokens::primary().opacity(0.1))
+                            .text_color(Tokens::foreground())
+                    })
+                    .when(!summary_open, |button| {
+                        button.text_color(Tokens::muted_foreground())
+                    })
+                    .child(ui::icon(
+                        if summary_open {
+                            "chevron-up"
+                        } else {
+                            "chevron-down"
+                        },
+                        14.,
+                        Tokens::muted_foreground(),
+                    ))
+                    .child(ui::xs("Summary"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.summary_open = !this.summary_open;
+                        cx.notify();
+                    })),
+            )
+            .child(
+                ui::outline_button()
+                    .id("toggle-ownership-map")
+                    .test_support()
+                    .aria_label("Toggle ownership map")
+                    .h(px(32.))
+                    .px(px(10.))
+                    .gap(px(6.))
+                    .cursor_pointer()
+                    .when(map_open, |button| {
+                        button
+                            .border_color(Tokens::primary().opacity(0.4))
+                            .bg(Tokens::primary().opacity(0.1))
+                            .text_color(Tokens::foreground())
+                    })
+                    .when(!map_open, |button| {
+                        button.text_color(Tokens::muted_foreground())
+                    })
+                    .child(ui::icon("git-branch", 14., Tokens::muted_foreground()))
+                    .child(ui::xs("Map"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let next = !this.map_is_open();
+                        this.set_panel_open(Panel::Map, next);
+                        cx.notify();
+                    })),
+            )
+            .when(!summary_open, |row| row.child(self.live_control(cx)))
             .when(has_filters, |row| row.child(self.clear_filters_button(cx)));
         let controls = if wide {
             div()
@@ -436,16 +498,18 @@ impl Inspector {
             .bg(Tokens::card())
             .shadow_sm()
             .child(controls)
-            .child(
-                health_row
-                    .mt(px(8.))
-                    .pt(px(8.))
-                    .border_t_1()
-                    .border_color(Tokens::border()),
-            )
+            .when(summary_open, |bar| {
+                bar.child(
+                    health_row
+                        .mt(px(8.))
+                        .pt(px(8.))
+                        .border_t_1()
+                        .border_color(Tokens::border()),
+                )
+            })
             .children(self.application_resource_filters(cx))
             // `w-fit`: the separator spans only the checkbox label.
-            .child(self.historical_toggle(cx))
+            .when(summary_open, |bar| bar.child(self.historical_toggle(cx)))
     }
 
     /// The web's empty states, checked before the load state. Without a cluster

@@ -73,6 +73,7 @@ pub fn detail_page(fixture: &Value) -> usize {
                 &kubecove_gpui::model::TableView {
                     page,
                     sort: Default::default(),
+                    grouped: true,
                     collapsed: &Default::default(),
                     selected: None,
                 },

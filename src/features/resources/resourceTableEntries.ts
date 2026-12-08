@@ -21,7 +21,14 @@ export function buildResourceTableEntries(
 		selectedResource && collapsedGroups.size
 			? page.rowForResource(selectedResource)
 			: undefined;
-	const { pageRows, groupedByGitOps, multiContext } = page;
+	const { pageRows, groupedByGitOps, tableGrouped, multiContext } = page;
+	if (!tableGrouped) {
+		const flat: ResourceTableEntry[] = [];
+		for (const resource of pageRows) {
+			flat.push({ type: "resource", key: resourceKey(resource), resource });
+		}
+		return flat;
+	}
 	const selectedGroup = selected
 		? resourceGroupCollapseKey(selected, multiContext)
 		: null;

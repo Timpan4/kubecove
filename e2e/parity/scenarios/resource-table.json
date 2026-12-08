@@ -258,6 +258,48 @@
         { "action": "expectResourceCell", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations", "column": "Ready", "text": "0/1" },
         { "action": "expectResourceCell", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations", "column": "Restarts", "text": "7" }
       ]
+    },
+    {
+      "id": "resources.table-flat-layout-preserves-sort",
+      "title": "Flat table layout drops group rows and keeps global column sort order across kinds and owners",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "selectNamespace", "namespace": "payments" },
+        { "action": "toggleResourceSummary" },
+        { "action": "toggleOwnershipMap" },
+        { "action": "expectResourceGroup", "label": "Pods", "expanded": true },
+        { "action": "setTableLayout", "mode": "Flat" },
+        { "action": "expectResourceOrder", "names": ["checkout-worker", "payments-api-7d9c9b7f8d-k2r9p"] },
+        { "action": "sortResourceTable", "column": "Name" },
+        { "action": "expectResourceOrder", "names": ["payments-api-7d9c9b7f8d-k2r9p", "checkout-worker"] },
+        { "action": "sortResourceTable", "column": "Name" },
+        { "action": "expectResourceOrder", "names": ["checkout-worker", "payments-api-7d9c9b7f8d-k2r9p"] },
+        { "action": "setTableLayout", "mode": "Grouped" },
+        { "action": "expectResourceGroup", "label": "Pods", "expanded": true }
+      ]
+    },
+    {
+      "id": "resources.sticky-kind-selection-across-navigation",
+      "title": "Narrowing resource kinds persists across view and namespace navigation until reset",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openKindPicker" },
+        { "action": "toggleKind", "kind": "Pod", "checked": false },
+        { "action": "expectKindChecked", "kind": "Pod", "checked": false },
+        { "action": "closeKindPicker" },
+        { "action": "expectNoResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
+        { "action": "expectResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openResources" },
+        { "action": "selectNamespace", "namespace": "payments" },
+        { "action": "expectNoResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
+        { "action": "expectResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "openKindPicker" },
+        { "action": "expectKindChecked", "kind": "Pod", "checked": false },
+        { "action": "selectAllKinds" },
+        { "action": "closeKindPicker" },
+        { "action": "expectResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" }
+      ]
     }
   ]
 }

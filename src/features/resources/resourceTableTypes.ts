@@ -37,6 +37,8 @@ export interface ResourceTableState {
 	contexts?: readonly string[];
 	/** Contexts whose rows show. Empty or absent shows every context. */
 	contextFilter?: ReadonlySet<string>;
+	/** When false, rows stay in pure column-sort order without ownership or kind headers. */
+	tableGrouped?: boolean;
 }
 
 export type ResourceTableEntry =
@@ -78,6 +80,7 @@ export interface ResourceTableModel {
 	pageCount: number;
 	safePageIndex: number;
 	groupedByGitOps: boolean;
+	tableGrouped: boolean;
 	multiContext: boolean;
 	gitOpsFilters: GitOpsOwnershipFilter[];
 	healthSummary: HealthSummary;
@@ -103,6 +106,7 @@ export type ResourceTableDisplay = Pick<
 	| "totalRows"
 	| "pageCount"
 	| "groupedByGitOps"
+	| "tableGrouped"
 	| "multiContext"
 	| "gitOpsFilters"
 	| "healthSummary"

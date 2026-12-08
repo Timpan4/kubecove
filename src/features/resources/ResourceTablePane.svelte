@@ -18,13 +18,14 @@
 	import ResourceTableStatus from "./ResourceTableStatus.svelte";
 
 	let {
-		tableModel, tablePanelOpen = $bindable(), tableHeadingElement = $bindable(),
+		tableModel, tablePanelOpen = $bindable(), tableGrouped = $bindable(true), tableHeadingElement = $bindable(),
 		pageIndex = $bindable(), sortColumn = $bindable(), sortDesc = $bindable(),
 		collapsedGroups = $bindable(), selectedResource, metricsIndex, contexts, title,
 		pinnedResourceKeys, updatesCurrent, selectResource, onResourcePinToggle,
 	}: {
 		tableModel: ResourceTablePage & Pick<ResourceTableModel, "entries">;
 		tablePanelOpen: boolean;
+		tableGrouped?: boolean;
 		tableHeadingElement: HTMLHeadingElement | undefined;
 		pageIndex: number;
 		sortColumn: ResourceSortColumn;
@@ -180,16 +181,46 @@
 					{tableModel.totalRows} resources{multiContext ? ` · ${contexts.length} contexts` : ""} · page {tableModel.safePageIndex + 1} of {tableModel.pageCount}
 				</p>
 			</div>
-			<Button
-				type="button"
-				variant="ghost"
-				size="icon"
-				class="size-7"
-				onclick={() => (tablePanelOpen = false)}
-				aria-label="Collapse resource table"
-			>
-				<PanelRightClose />
-			</Button>
+			<div class="flex shrink-0 items-center gap-1.5">
+				<div class="inline-flex h-7 items-center rounded-md border bg-background/50 p-0.5" role="group" aria-label="Resource table layout">
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						class={cnfast(
+							"h-6 rounded-sm px-2 text-xs font-medium",
+							tableGrouped ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+						)}
+						aria-pressed={tableGrouped}
+						onclick={() => (tableGrouped = true)}
+					>
+						Grouped
+					</Button>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						class={cnfast(
+							"h-6 rounded-sm px-2 text-xs font-medium",
+							!tableGrouped ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+						)}
+						aria-pressed={!tableGrouped}
+						onclick={() => (tableGrouped = false)}
+					>
+						Flat
+					</Button>
+				</div>
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon"
+					class="size-7"
+					onclick={() => (tablePanelOpen = false)}
+					aria-label="Collapse resource table"
+				>
+					<PanelRightClose />
+				</Button>
+			</div>
 		</div>
 		<div
 			bind:this={tableViewportElement}

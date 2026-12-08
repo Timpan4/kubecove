@@ -375,6 +375,33 @@ describe("workspace navigation", () => {
 			targetHelmRelease: null,
 			targetGitOpsApplication: null,
 			resourceGitOpsFocusApplication: null,
+			stickyKinds: null,
 		});
+	});
+
+	test("preserves sticky kinds across view and namespace navigation and clears on cluster change", () => {
+		const initial = createWorkspaceNavigation(workspace);
+		const narrowed = navigateWorkspace(initial, {
+			type: "setStickyKinds",
+			kinds: ["Deployment"],
+		});
+		const afterHelm = navigateWorkspace(narrowed, {
+			type: "openHelmRelease",
+			name: "payments",
+			namespace: "payments",
+			cluster: "prod",
+		});
+		const backToResources = navigateWorkspace(afterHelm, {
+			type: "openResources",
+			namespaces: "payments",
+		});
+		const model = buildWorkspaceNavigationModel(workspace, backToResources, []);
+		expect(model.resourceBrowserScope.kinds).toEqual(["Deployment"]);
+		expect(model.resourceBrowserScope.hasStickyKinds).toBe(true);
+
+		const afterClusterChange = navigateWorkspace(backToResources, { type: "changeCluster" });
+		const resetModel = buildWorkspaceNavigationModel(workspace, afterClusterChange, []);
+		expect(resetModel.resourceBrowserScope.kinds).toEqual(workspace.scope.kinds);
+		expect(resetModel.resourceBrowserScope.hasStickyKinds).toBe(false);
 	});
 });

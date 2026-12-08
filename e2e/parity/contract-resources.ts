@@ -125,6 +125,9 @@ export const resourcesSteps = {
 		});
 	},
 	expectResourceOrder: (item) => ({ names: strings(item.names, false) }),
+	setTableLayout: (item) => ({ mode: oneOf(["Grouped", "Flat"] as const, item.mode, "a table layout mode") }),
+	toggleResourceSummary: noPayload,
+	toggleOwnershipMap: noPayload,
 	toggleResourceGroup: (item) => {
 		return withOptional({
 			label: string(item.label),

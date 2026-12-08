@@ -241,6 +241,20 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 assert_eq!(scheduled, 0, "paused activity scheduled frames");
             }
         }
+        "setTableLayout" => {
+            let id = match string(step, "mode") {
+                "Grouped" => "table-mode:grouped",
+                "Flat" => "table-mode:flat",
+                other => panic!("unknown table layout mode: {other}"),
+            };
+            locate::click_in(window, "resources", id.into(), cx);
+        }
+        "toggleResourceSummary" => {
+            locate::click_in(window, "resources", "toggle-resource-summary".into(), cx);
+        }
+        "toggleOwnershipMap" => {
+            locate::click_in(window, "resources", "toggle-ownership-map".into(), cx);
+        }
         _ => return false,
     }
     true

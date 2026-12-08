@@ -110,6 +110,22 @@
 				{ "action": "resizeDetail", "key": "ArrowRight" },
 				{ "action": "expectDetailResize", "value": 33 }
 			]
+		},
+		{
+			"id": "resources.top-bar-density-toggles",
+			"title": "Top bar Summary and Map toggles collapse and restore vertical chrome while keeping Live controls reachable",
+			"steps": [
+				{ "action": "openResources" },
+				{ "action": "expectPanelControl", "control": "Collapse ownership map", "present": true },
+				{ "action": "toggleOwnershipMap" },
+				{ "action": "expectPanelControl", "control": "Show ownership map", "present": true },
+				{ "action": "toggleOwnershipMap" },
+				{ "action": "expectPanelControl", "control": "Collapse ownership map", "present": true },
+				{ "action": "toggleResourceSummary" },
+				{ "action": "expectLiveState", "label": "Live" },
+				{ "action": "toggleResourceSummary" },
+				{ "action": "expectHealthFilter", "label": "Total", "pressed": true }
+			]
 		}
 	]
 }

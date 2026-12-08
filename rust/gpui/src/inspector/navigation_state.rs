@@ -29,6 +29,8 @@ struct Browser {
     /// restores as the value the user saw.
     map_open: bool,
     table_open: bool,
+    table_grouped: bool,
+    summary_open: bool,
     network: bool,
 }
 
@@ -41,6 +43,7 @@ struct Snapshot {
     sidebar_open: HashSet<String>,
     namespace: Option<String>,
     kinds: Option<HashSet<String>>,
+    sticky_kinds: Option<HashSet<String>>,
     /// Whether the sidebar selected one kind. The web keeps the browser state,
     /// health and GitOps filters out of such a restore (`fixedResourceKindScope`).
     kind_node: bool,
@@ -130,6 +133,8 @@ impl Inspector {
             collapsed: self.collapsed_groups.clone(),
             map_open: self.map_is_open(),
             table_open: self.table_open,
+            table_grouped: self.table_grouped,
+            summary_open: self.summary_open,
             network: self.map.network,
         };
         let snapshot = Snapshot {
@@ -139,6 +144,7 @@ impl Inspector {
             sidebar_open: self.sidebar_tree.open.clone(),
             namespace: self.scope.namespace.clone(),
             kinds: self.kind_selection.chosen.clone(),
+            sticky_kinds: self.kind_selection.sticky.clone(),
             kind_node: self.sidebar_kind_node(),
             health: self.filters.health,
             gitops_owner: self.filters.gitops_owner.clone(),
@@ -176,6 +182,7 @@ impl Inspector {
             namespace: saved.as_ref().and_then(|saved| saved.namespace.clone()),
         };
         self.kind_selection.chosen = saved.as_ref().and_then(|saved| saved.kinds.clone());
+        self.kind_selection.sticky = saved.as_ref().and_then(|saved| saved.sticky_kinds.clone());
         // A single-kind sidebar node restores none of the browser state, as the
         // web's `kindScopeLocked` drops its path state.
         let restored = saved.as_ref().filter(|saved| !saved.kind_node);
@@ -207,6 +214,8 @@ impl Inspector {
             .map_or_else(HashSet::new, |b| b.collapsed.clone());
         self.map_open = browser.as_ref().map(|b| b.map_open);
         self.table_open = browser.as_ref().is_none_or(|b| b.table_open);
+        self.table_grouped = browser.as_ref().is_none_or(|b| b.table_grouped);
+        self.summary_open = browser.as_ref().is_none_or(|b| b.summary_open);
         self.map.network = browser.as_ref().is_some_and(|b| b.network);
         self.navigation.pending_detail = saved.and_then(|saved| saved.detail);
     }

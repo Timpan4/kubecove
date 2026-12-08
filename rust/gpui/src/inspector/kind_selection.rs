@@ -16,6 +16,9 @@ pub(super) struct KindSelection {
     pub sidebar: Entity<InputState>,
     pub search: Entity<InputState>,
     pub chosen: Option<HashSet<String>>,
+    /// The user's explicit kind selection from the top-bar picker, preserved across
+    /// unlocked resource navigation within the active workspace session.
+    pub sticky: Option<HashSet<String>>,
     pub reads: std::collections::HashMap<String, KindRead>,
     _subscriptions: Vec<Subscription>,
 }
@@ -69,6 +72,7 @@ impl KindSelection {
             sidebar,
             search,
             chosen: None,
+            sticky: None,
             reads: Default::default(),
             _subscriptions: subscriptions.into(),
         }
@@ -214,6 +218,12 @@ impl Inspector {
         } else {
             self.kind_selection.reads.remove(&key);
         }
+        self.kind_selection.sticky = self
+            .kind_selection
+            .chosen
+            .as_ref()
+            .filter(|set| !set.is_empty())
+            .cloned();
         self.close_detail(cx);
         self.table_page = 0;
         self.filter(cx);
@@ -340,6 +350,7 @@ impl Inspector {
             .map(|(key, _, _)| key.clone())
             .collect();
         self.kind_selection.chosen = Some(options.into_iter().map(|(key, _, _)| key).collect());
+        self.kind_selection.sticky = None;
         for key in added {
             self.read_selected_kind(key, cx);
         }

@@ -242,17 +242,20 @@ export function buildResourceTableMembership(
 export function buildResourceTableDisplayFromMembership(
 	membership: ResourceTableMembership,
 	sortedRows: ResourceSummary[],
-	state: Pick<ResourceTableState, "kindOrder" | "preferredGitOpsResourceKeys">,
+	state: Pick<ResourceTableState, "kindOrder" | "preferredGitOpsResourceKeys" | "tableGrouped">,
 ): ResourceTableDisplay {
+	const tableGrouped = state.tableGrouped ?? true;
 	const kindOrder = state.kindOrder ?? DEFAULT_KIND_ORDER;
-	const displayRows = membership.groupedByGitOps
-		? gitOpsGroupedRows(
-				sortedRows,
-				kindOrder,
-				membership.multiContext,
-				state.preferredGitOpsResourceKeys,
-			)
-		: typeGroupedRows(sortedRows, kindOrder);
+	const displayRows = !tableGrouped
+		? sortedRows
+		: membership.groupedByGitOps
+			? gitOpsGroupedRows(
+					sortedRows,
+					kindOrder,
+					membership.multiContext,
+					state.preferredGitOpsResourceKeys,
+				)
+			: typeGroupedRows(sortedRows, kindOrder);
 	const pageCount = Math.max(1, Math.ceil(displayRows.length / PAGE_SIZE));
 	const exact = new Map<string, ResourceSummary>();
 	const loose = new Map<string, ResourceSummary>();
@@ -279,6 +282,7 @@ export function buildResourceTableDisplayFromMembership(
 	}
 	return {
 		...membership,
+		tableGrouped,
 		displayRows,
 		pageCount,
 		totalRows: displayRows.length,

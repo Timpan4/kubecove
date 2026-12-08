@@ -29,6 +29,7 @@ pub enum Entry {
 pub struct TableView<'a> {
     pub page: usize,
     pub sort: Sort,
+    pub grouped: bool,
     pub collapsed: &'a HashSet<String>,
     pub selected: Option<&'a ResourceSummary>,
 }
@@ -219,10 +220,10 @@ pub fn indexed_table_page(
     usage: impl Fn(&ResourceSummary) -> table_sort::Usage,
 ) -> TablePage {
     let alternate;
-    let order = if view.sort == Sort::default() {
+    let order = if view.grouped && view.sort == Sort::default() {
         visible.order()
     } else {
-        alternate = visible.sorted_order(view.sort, usage);
+        alternate = visible.sorted_order(view.sort, view.grouped, usage);
         &alternate
     };
     let page = project_table_page(visible, view, order);
@@ -261,14 +262,19 @@ pub(crate) fn project_table_page(
                     .then_some(&rows[index])
             })
         });
-    TablePage {
-        entries: page_entries(
+    let entries = if view.grouped {
+        page_entries(
             &projected,
             visible.grouped_by_gitops,
             visible.source().multi_context(),
             selected,
             view.collapsed,
-        ),
+        )
+    } else {
+        (0..indices.len()).map(Entry::Row).collect()
+    };
+    TablePage {
+        entries,
         rows: indices.to_vec(),
         total,
         page_count,
@@ -286,6 +292,7 @@ pub(super) fn display_order(rows: &[ResourceSummary], contexts: &[String]) -> (V
         let view = TableView {
             page,
             sort: Sort::default(),
+            grouped: true,
             collapsed: &collapsed,
             selected: None,
         };

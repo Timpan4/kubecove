@@ -106,4 +106,13 @@ export const resourceTableActions = {
 	async expectResourceActivity(page, step) {
 		await resourceRow(page, step).locator(`canvas[data-resource-progress="${step.state}"]`).waitFor();
 	},
+	async setTableLayout(page, step) {
+		await page.getByRole("group", { name: "Resource table layout", exact: true }).getByRole("button", { name: step.mode, exact: true }).click();
+	},
+	async toggleResourceSummary(page) {
+		await page.getByRole("button", { name: "Toggle resource summary", exact: true }).click();
+	},
+	async toggleOwnershipMap(page) {
+		await page.getByRole("button", { name: "Toggle ownership map", exact: true }).click();
+	},
 } satisfies Partial<WebActions>;

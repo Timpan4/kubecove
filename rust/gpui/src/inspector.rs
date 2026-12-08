@@ -210,6 +210,8 @@ pub struct Inspector {
     /// The map panel's collapse choice. `None` follows "Show ownership map by default".
     map_open: Option<bool>,
     table_open: bool,
+    table_grouped: bool,
+    summary_open: bool,
     /// The detail pane's percent under the current size key (GitOps or not).
     detail_size: Option<f32>,
     detail_dragging: bool,
@@ -347,6 +349,8 @@ impl Inspector {
             spike: None,
             map_open: None,
             table_open: true,
+            table_grouped: true,
+            summary_open: true,
             detail_size: None,
             detail_dragging: false,
             detail_resize: cx.focus_handle(),
@@ -484,7 +488,7 @@ impl Inspector {
         self.palette.kind = None;
         self.live.selected = None;
         self.live.kind_locked = false;
-        self.kind_selection.chosen = None;
+        self.kind_selection.chosen = self.kind_selection.sticky.clone();
         // The sidebar scope replaces any toolbar namespace selection.
         self.filters.namespaces.clear();
         if let Some(namespace) = &namespace {

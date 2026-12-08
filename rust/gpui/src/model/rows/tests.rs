@@ -353,7 +353,7 @@ fn packed_sort_matches_the_web_comparison_sort() {
                     for desc in [false, true] {
                         let sort = Sort { column, desc };
                         let actual: Vec<_> = visible
-                            .sorted_order(sort, usage)
+                            .sorted_order(sort, true, usage)
                             .into_iter()
                             .map(|index| identity(&visible.all_rows()[index]))
                             .collect();
@@ -361,6 +361,7 @@ fn packed_sort_matches_the_web_comparison_sort() {
                         let view = TableView {
                             page: 0,
                             sort,
+                            grouped: true,
                             collapsed: &collapsed,
                             selected: None,
                         };
@@ -442,7 +443,7 @@ fn same_names_in_two_contexts_order_by_context_rank() {
     );
     let sorted = |column: Column, desc: bool| -> Vec<String> {
         visible
-            .sorted_order(Sort { column, desc }, |_| Default::default())
+            .sorted_order(Sort { column, desc }, true, |_| Default::default())
             .into_iter()
             .map(|index| visible.all_rows()[index].cluster.clone())
             .collect()
@@ -527,6 +528,7 @@ fn owner_and_helm_groups_split_by_context() {
         let view = TableView {
             page: 0,
             sort: Default::default(),
+            grouped: true,
             collapsed: &collapsed,
             selected: None,
         };

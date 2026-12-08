@@ -32,6 +32,8 @@ export interface ResourceBrowserScope {
 	kinds: ResourceKindSelection[];
 	/** The kinds are a sidebar category's, so kinds discovered later, such as custom kinds, stay unselected. */
 	categoryKinds: boolean;
+	/** The kinds come from the user's sticky picker selection for this workspace session. */
+	hasStickyKinds: boolean;
 }
 
 export interface WorkspaceNavigationModel {
@@ -65,7 +67,7 @@ function gitOpsGroupLabel(group: string | undefined): string | null {
 	return FLUX_FAMILIES.find((family) => family.groupId === group)?.label ?? null;
 }
 
-type NavigationScopeState = Pick<WorkspaceNavigationState, "viewMode" | "selectedNode" | "resourceNamespaceOverride">;
+type NavigationScopeState = Pick<WorkspaceNavigationState, "viewMode" | "selectedNode" | "resourceNamespaceOverride" | "stickyKinds">;
 type NavigationWorkspace = Pick<SavedWorkspace, "name" | "scope">;
 
 function isNamespaceListView(state: NavigationScopeState): boolean {
@@ -82,7 +84,7 @@ function resourceBrowserScope(
 	customResourceKinds: DiscoveredResourceKind[],
 ): ResourceBrowserScope {
 	if (state.viewMode !== "resources" || isNamespaceListView(state)) {
-		return { canQuery: false, namespaces: [], kinds: [], categoryKinds: false };
+		return { canQuery: false, namespaces: [], kinds: [], categoryKinds: false, hasStickyKinds: false };
 	}
 	const scope = resolveTreeScope(state.selectedNode);
 	if (
@@ -92,15 +94,21 @@ function resourceBrowserScope(
 		scope.portForwardMode ||
 		scope.rbacMode
 	) {
-		return { canQuery: false, namespaces: [], kinds: [], categoryKinds: false };
+		return { canQuery: false, namespaces: [], kinds: [], categoryKinds: false, hasStickyKinds: false };
 	}
 	// The "All namespaces" Custom Resources section selects the custom kinds present in the workspace.
 	const customSection = state.selectedNode?.type === "section" && scope.section === "discovered";
+	const unlockedResourceNode =
+		state.selectedNode === null || state.selectedNode.type === "namespace";
+	const hasStickyKinds =
+		unlockedResourceNode && Boolean(state.stickyKinds && state.stickyKinds.length > 0);
 	const kinds = customSection
 		? [...customResourceKinds]
-		: scope.kinds.length > 0
-			? scope.kinds
-			: [...workspace.scope.kinds];
+		: hasStickyKinds && state.stickyKinds
+			? [...state.stickyKinds]
+			: scope.kinds.length > 0
+				? scope.kinds
+				: [...workspace.scope.kinds];
 	const namespaces = state.resourceNamespaceOverride ??
 		(scope.namespace
 			? [scope.namespace]
@@ -112,6 +120,7 @@ function resourceBrowserScope(
 		namespaces,
 		kinds,
 		categoryKinds: customSection || (state.selectedNode?.type !== "kind" && scope.group !== null),
+		hasStickyKinds,
 	};
 }
 
@@ -212,6 +221,7 @@ export interface WorkspaceNavigationState {
 	resourceInitialHealthFilter: PathStateHealthFilter;
 	resourceNamespaceOverride: string[] | null;
 	resourceBrowserPathState: PathStateResourceBrowserState | null;
+	stickyKinds: ResourceKindSelection[] | null;
 	initialIncidentFilter: PathStateIncidentFilter;
 	/** The route open immediately before entering Settings, restored by Back to app. */
 	returnFromSettings: {
@@ -247,6 +257,7 @@ export type WorkspaceNavigationIntent =
 	| { type: "focusResource"; resource: ResourceSummary }
 	| { type: "inspectResource"; resource: ResourceSummary }
 	| { type: "updateResourceBrowserPath"; pathState: PathStateResourceBrowserState | null }
+	| { type: "setStickyKinds"; kinds: ResourceKindSelection[] | null }
 	| { type: "clearResource" }
 	| { type: "clearHelmTarget" }
 	| { type: "clearGitOpsTarget" };
@@ -276,6 +287,7 @@ export function createWorkspaceNavigation(
 		resourceInitialHealthFilter: restored?.resourceInitialHealthFilter ?? "all",
 		resourceNamespaceOverride: restored?.resourceNamespaceOverride ?? null,
 		resourceBrowserPathState: restored?.resources ?? null,
+		stickyKinds: null,
 		initialIncidentFilter: restored?.surfaces?.incidentFilter ?? "all",
 		returnFromSettings: null,
 	};
@@ -325,6 +337,12 @@ export function navigateWorkspace(
 	if (intent.type === "focusResource") {
 		return { ...state, focusedResource: intent.resource, restoreTargetResource: null };
 	}
+	if (intent.type === "setStickyKinds") {
+		return {
+			...state,
+			stickyKinds: intent.kinds && intent.kinds.length > 0 ? [...intent.kinds] : null,
+		};
+	}
 	if (intent.type === "updateResourceBrowserPath") {
 		if (JSON.stringify(state.resourceBrowserPathState) === JSON.stringify(intent.pathState)) {
 			return state;
@@ -372,6 +390,7 @@ export function navigateWorkspace(
 		return {
 			...cleared,
 			resourceGitOpsFocusApplication: null,
+			stickyKinds: null,
 			selectedNode: null,
 			viewMode: "resources",
 		};

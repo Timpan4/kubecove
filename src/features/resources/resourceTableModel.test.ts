@@ -172,3 +172,34 @@ test("without GitOps grouping, a kind group row counts and collapses the rows of
 		false,
 	);
 });
+
+test("flat table layout preserves global column sort order and emits no group headers", () => {
+	const mixed = [
+		{ ...rows[0], kind: "Pod", name: "alpha-pod", argoApplication: "shop" },
+		{ ...rows[0], kind: "Deployment", name: "beta-deploy", argoApplication: undefined },
+		{ ...rows[0], kind: "Service", name: "gamma-svc", argoApplication: "shop" },
+	];
+	const projection = buildResourceTableProjection(mixed);
+	const flatAsc = buildResourceTableModel(projection, {
+		...state,
+		tableGrouped: false,
+		sort: { id: "name", desc: false },
+	});
+	expect(flatAsc.entries.every((entry) => entry.type === "resource")).toBe(true);
+	expect(flatAsc.pageRows.map((row) => row.name)).toEqual([
+		"alpha-pod",
+		"beta-deploy",
+		"gamma-svc",
+	]);
+
+	const flatDesc = buildResourceTableModel(projection, {
+		...state,
+		tableGrouped: false,
+		sort: { id: "name", desc: true },
+	});
+	expect(flatDesc.pageRows.map((row) => row.name)).toEqual([
+		"gamma-svc",
+		"beta-deploy",
+		"alpha-pod",
+	]);
+});

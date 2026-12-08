@@ -157,7 +157,7 @@
 	const navigationModel = $derived(
 		buildWorkspaceNavigationModel(
 			{ name: navigationWorkspaceName, scope: navigationWorkspaceScope },
-			{ selectedNode, viewMode, resourceNamespaceOverride },
+			{ selectedNode, viewMode, resourceNamespaceOverride, stickyKinds: controller.navigation.stickyKinds },
 			// The workspace-wide read, as the Custom Resources section spans every workspace namespace.
 			showCustomResources ? (workspaceCustomResourcePrewarmQuery.data ?? []) : [],
 		),
@@ -366,7 +366,7 @@
 							availableKinds={resourceBrowserKinds}
 							defaultKinds={resourceGitOpsFocusApplication ? GITOPS_RESOURCE_KINDS : workspace.scope.kinds}
 							kindScopeLocked={fixedResourceKindScope}
-							selectAddedKinds={!resourceBrowserScope.categoryKinds}
+							selectAddedKinds={!resourceBrowserScope.categoryKinds && !resourceBrowserScope.hasStickyKinds}
 							customResourcesEnabled={showCustomResources}
 							{customResourcesStatus}
 							initialSearch={resourceInitialSearch}
@@ -380,6 +380,8 @@
 							{pinnedResourceKeys}
 							onPathStateChange={(pathState) =>
 								applyWorkspaceNavigation({ type: "updateResourceBrowserPath", pathState })}
+							onStickyKindsChange={(kinds) =>
+								applyWorkspaceNavigation({ type: "setStickyKinds", kinds })}
 							onResourceSelect={focusResource}
 							canCloseResource={canLeaveYamlDraft}
 							onResourcePinToggle={togglePinnedResource}

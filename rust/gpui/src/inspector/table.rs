@@ -460,17 +460,23 @@ impl Inspector {
         let view = TableView {
             page: self.table_page,
             sort: self.table_sort,
+            grouped: self.table_grouped,
             collapsed: &self.collapsed_groups,
             selected: self.detail.resource(),
         };
-        let page = std::rc::Rc::new(if view.sort == table_sort::Sort::default() {
-            project_table_page(&self.visible, &view, self.visible.order())
-        } else {
-            let order = self
-                .visible
-                .cached_order(view.sort, self.metrics.revision, |row| self.usage(row));
-            project_table_page(&self.visible, &view, &order)
-        });
+        let page = std::rc::Rc::new(
+            if view.grouped && view.sort == table_sort::Sort::default() {
+                project_table_page(&self.visible, &view, self.visible.order())
+            } else {
+                let order = self.visible.cached_order(
+                    view.sort,
+                    view.grouped,
+                    self.metrics.revision,
+                    |row| self.usage(row),
+                );
+                project_table_page(&self.visible, &view, &order)
+            },
+        );
         self.observe_row_changes(&page.rows, cx);
         self.table_page = self.table_page.min(page.page_count - 1);
         let contexts = self.workspace_contexts().len();
@@ -601,15 +607,85 @@ impl Inspector {
                             ),
                     )
                     .child(
-                        ui::ghost_icon("panel-right-close", 28., 14.)
-                            .id("panel-control:Collapse resource table")
-                            .test_support()
-                            .aria_label("Collapse resource table")
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.set_panel_open(Panel::Table, false);
-                                cx.notify();
-                            })),
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .h(px(28.))
+                                    .p(px(2.))
+                                    .rounded(px(6.))
+                                    .border_1()
+                                    .border_color(Tokens::border())
+                                    .bg(Tokens::background().opacity(0.5))
+                                    .child(
+                                        div()
+                                            .id("table-mode:grouped")
+                                            .test_support()
+                                            .aria_label("Grouped")
+                                            .h(px(22.))
+                                            .px(px(8.))
+                                            .rounded(px(4.))
+                                            .flex()
+                                            .items_center()
+                                            .cursor_pointer()
+                                            .when(self.table_grouped, |button| {
+                                                button
+                                                    .bg(Tokens::muted())
+                                                    .text_color(Tokens::foreground())
+                                            })
+                                            .when(!self.table_grouped, |button| {
+                                                button.text_color(Tokens::muted_foreground())
+                                            })
+                                            .child(ui::medium(ui::xs("Grouped")))
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.table_grouped = true;
+                                                this.table_page = 0;
+                                                cx.notify();
+                                            })),
+                                    )
+                                    .child(
+                                        div()
+                                            .id("table-mode:flat")
+                                            .test_support()
+                                            .aria_label("Flat")
+                                            .h(px(22.))
+                                            .px(px(8.))
+                                            .rounded(px(4.))
+                                            .flex()
+                                            .items_center()
+                                            .cursor_pointer()
+                                            .when(!self.table_grouped, |button| {
+                                                button
+                                                    .bg(Tokens::muted())
+                                                    .text_color(Tokens::foreground())
+                                            })
+                                            .when(self.table_grouped, |button| {
+                                                button.text_color(Tokens::muted_foreground())
+                                            })
+                                            .child(ui::medium(ui::xs("Flat")))
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.table_grouped = false;
+                                                this.table_page = 0;
+                                                cx.notify();
+                                            })),
+                                    ),
+                            )
+                            .child(
+                                ui::ghost_icon("panel-right-close", 28., 14.)
+                                    .id("panel-control:Collapse resource table")
+                                    .test_support()
+                                    .aria_label("Collapse resource table")
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.set_panel_open(Panel::Table, false);
+                                        cx.notify();
+                                    })),
+                            ),
                     ),
             )
             .child(

@@ -13,6 +13,7 @@ use std::{cell::Ref, collections::HashMap};
 
 pub(super) struct AlternateOrder {
     sort: Sort,
+    grouped: bool,
     row_revision: u64,
     metrics_revision: u64,
     order: Vec<usize>,
@@ -232,6 +233,7 @@ impl Visible {
     pub(crate) fn cached_order(
         &self,
         sort: Sort,
+        grouped: bool,
         metrics_revision: u64,
         usage: impl Fn(&ResourceSummary) -> Usage,
     ) -> Ref<'_, [usize]> {
@@ -250,13 +252,15 @@ impl Visible {
             .as_ref()
             .is_some_and(|cached| {
                 cached.sort == sort
+                    && cached.grouped == grouped
                     && cached.row_revision == row_revision
                     && cached.metrics_revision == metrics_revision
             });
         if !cached {
-            let order = self.sorted_order(sort, usage);
+            let order = self.sorted_order(sort, grouped, usage);
             *self.alternate_order.borrow_mut() = Some(AlternateOrder {
                 sort,
+                grouped,
                 row_revision,
                 metrics_revision,
                 order,
@@ -277,6 +281,7 @@ impl Visible {
     pub(crate) fn sorted_order(
         &self,
         sort: Sort,
+        grouped: bool,
         usage: impl Fn(&ResourceSummary) -> Usage,
     ) -> Vec<usize> {
         let _span = crate::frame_profile::scope("table", "sort");
@@ -296,6 +301,9 @@ impl Visible {
             .iter()
             .map(|&key| by_tie[(key as u32) as usize] as usize)
             .collect();
+        if !grouped {
+            return sequence;
+        }
         let mut order = Vec::with_capacity(sequence.len());
         super::order::Grouping::default().order(
             &Lanes {

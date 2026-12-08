@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import { Search, X } from "lucide-svelte";
+	import { ChevronDown, ChevronUp, GitBranch, Search, X } from "lucide-svelte";
 	import {
 		Badge,
 		Button,
@@ -47,6 +47,10 @@
 		contextFilter = [],
 		onContextFilterChange = () => {},
 		customResourcesStatus,
+		summaryOpen = true,
+		mapPanelOpen = false,
+		onSummaryToggle = () => {},
+		onMapToggle = () => {},
 		refreshControls,
 		onAllNamespacesSelect,
 		onAllKindsSelect,
@@ -80,6 +84,10 @@
 		contextFilter?: string[];
 		onContextFilterChange?: (contexts: string[]) => void;
 		customResourcesStatus?: string | null;
+		summaryOpen?: boolean;
+		mapPanelOpen?: boolean;
+		onSummaryToggle?: () => void;
+		onMapToggle?: () => void;
 		refreshControls: Snippet;
 		onAllNamespacesSelect: () => void;
 		onAllKindsSelect: () => void;
@@ -258,6 +266,37 @@
 					</SelectContent>
 				</Select>
 			{/if}
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				class={`h-8 gap-1.5 bg-background/70 px-2.5 text-xs ${summaryOpen ? "border-primary/40 bg-primary/10 text-foreground" : "text-muted-foreground"}`}
+				aria-pressed={summaryOpen}
+				aria-label="Toggle resource summary"
+				onclick={onSummaryToggle}
+			>
+				{#if summaryOpen}
+					<ChevronUp class="size-3.5" aria-hidden="true" />
+				{:else}
+					<ChevronDown class="size-3.5" aria-hidden="true" />
+				{/if}
+				<span>Summary</span>
+			</Button>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				class={`h-8 gap-1.5 bg-background/70 px-2.5 text-xs ${mapPanelOpen ? "border-primary/40 bg-primary/10 text-foreground" : "text-muted-foreground"}`}
+				aria-pressed={mapPanelOpen}
+				aria-label="Toggle ownership map"
+				onclick={onMapToggle}
+			>
+				<GitBranch class="size-3.5" aria-hidden="true" />
+				<span>Map</span>
+			</Button>
+			{#if !summaryOpen}
+				{@render refreshControls()}
+			{/if}
 			{#if hasFilters}
 				<Button variant="outline" size="sm" class="h-8 bg-background/70" onclick={onClearFilters}>
 					<X data-icon="inline-start" />
@@ -267,7 +306,8 @@
 		</div>
 	</div>
 
-	<div class="mt-2 grid gap-2 border-t pt-2 @5xl:grid-cols-2 @5xl:items-stretch">
+	{#if summaryOpen}
+		<div class="mt-2 grid gap-2 border-t pt-2 @5xl:grid-cols-2 @5xl:items-stretch">
 		<div class="grid grid-cols-2 gap-2 @3xl:grid-cols-4 @7xl:grid-cols-7" aria-label="Resource health summary">
 			<Button
 				type="button"
@@ -371,7 +411,8 @@
 
 			<div class="flex items-center justify-end">{@render refreshControls()}</div>
 		</div>
-	</div>
+		</div>
+	{/if}
 
 	{#if argoSummary}
 		<div class="mt-2 flex min-w-0 flex-wrap items-center gap-2 border-t pt-2" aria-label="Argo CD resource filters">
@@ -385,12 +426,14 @@
 		</div>
 	{/if}
 
-	<label class="mt-2 flex w-fit items-center gap-2 border-t pt-2 text-xs text-muted-foreground">
-		<input
-			type="checkbox"
-			checked={hideHistoricalReplicaSets}
-			onchange={(event) => onHideHistoricalReplicaSetsChange(event.currentTarget.checked)}
-		/>
-		Hide historical ReplicaSets
-	</label>
+	{#if summaryOpen}
+		<label class="mt-2 flex w-fit items-center gap-2 border-t pt-2 text-xs text-muted-foreground">
+			<input
+				type="checkbox"
+				checked={hideHistoricalReplicaSets}
+				onchange={(event) => onHideHistoricalReplicaSetsChange(event.currentTarget.checked)}
+			/>
+			Hide historical ReplicaSets
+		</label>
+	{/if}
 </section>
