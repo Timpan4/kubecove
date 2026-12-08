@@ -375,7 +375,8 @@
 								size="icon-sm"
 								aria-label={`Delete ${workspace.name}`}
 								class="text-muted-foreground hover:text-destructive"
-								onclick={(event) => requestDeleteWorkspace(workspace, event)}
+								onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) =>
+									requestDeleteWorkspace(workspace, event)}
 							>
 								<Trash2 />
 							</Button>

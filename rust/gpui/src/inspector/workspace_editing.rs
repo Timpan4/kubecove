@@ -4,7 +4,9 @@ use super::controls::{Variant, button};
 use crate::targets::TestSupportExt;
 use crate::ui;
 use crate::workspaces::{self, Draft, SavedWorkspace};
-use gpui_kit::{AnyElement, Context, Window, base::FocusTrapElement, div, prelude::*, px};
+use gpui_kit::{
+    AnyElement, Context, Focusable, Window, base::FocusTrapElement, div, prelude::*, px,
+};
 use std::borrow::Cow;
 
 impl Inspector {
@@ -129,9 +131,32 @@ impl Inspector {
     }
 
     fn dismiss_workspace_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.launcher.pending_delete = None;
-        self.focus.focus(window, cx);
+        let target = self.launcher.pending_delete.take().and_then(|id| {
+            self.launcher
+                .delete_trigger_focus
+                .borrow()
+                .get(&id)
+                .cloned()
+        });
+        if let Some(trigger) = target {
+            trigger.focus(window, cx);
+        } else {
+            self.launcher
+                .name
+                .read(cx)
+                .focus_handle(cx)
+                .focus(window, cx);
+        }
         cx.notify();
+    }
+
+    fn confirm_workspace_delete(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.delete_workspace(id, window, cx);
+        self.launcher
+            .name
+            .read(cx)
+            .focus_handle(cx)
+            .focus(window, cx);
     }
 
     pub(super) fn workspace_delete_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -227,15 +252,13 @@ impl Inspector {
                                                     event.keystroke.key.as_str(),
                                                     "enter" | "space"
                                                 ) {
-                                                    this.delete_workspace(id, window, cx);
-                                                    this.focus.focus(window, cx);
+                                                    this.confirm_workspace_delete(id, window, cx);
                                                     cx.stop_propagation();
                                                 }
                                             },
                                         ))
                                         .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.delete_workspace(id, window, cx);
-                                            this.focus.focus(window, cx);
+                                            this.confirm_workspace_delete(id, window, cx);
                                         })),
                                 ),
                         ),

@@ -72,8 +72,8 @@
 		return {
 			...saved,
 			scope,
-			savedPortForwards: reconcileSavedPortForwardsForScope(
-				saved.savedPortForwards ?? [],
+			portForwards: reconcileSavedPortForwardsForScope(
+				saved.portForwards ?? [],
 				scope,
 			),
 		};

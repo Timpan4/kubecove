@@ -30,6 +30,8 @@ pub(super) struct LauncherState {
     pub(super) pending_delete_focus: gpui_kit::FocusHandle,
     pub(super) pending_delete_cancel_focus: gpui_kit::FocusHandle,
     pub(super) pending_delete_confirm_focus: gpui_kit::FocusHandle,
+    pub(super) delete_trigger_focus:
+        std::cell::RefCell<std::collections::HashMap<u64, gpui_kit::FocusHandle>>,
     /// Ids and edit order for new records.
     pub(super) next: u64,
     pub(super) name: Entity<InputState>,
@@ -97,6 +99,7 @@ impl LauncherState {
             pending_delete_focus: cx.focus_handle(),
             pending_delete_cancel_focus: cx.focus_handle(),
             pending_delete_confirm_focus: cx.focus_handle(),
+            delete_trigger_focus: std::cell::RefCell::default(),
             next: 1,
             name: cx.new(|cx| InputState::new(window, cx)),
             context_choices: vec![],
@@ -380,6 +383,7 @@ impl Inspector {
         if state.pending_delete == Some(id) {
             state.pending_delete = None;
         }
+        state.delete_trigger_focus.borrow_mut().remove(&id);
         let deleted_editing = state.editing == Some(id);
         let deleted_open = state.active == Some(id);
         if deleted_open {
@@ -672,12 +676,39 @@ impl Inspector {
                                                 this.edit_workspace(id, window, cx)
                                             })),
                                     )
-                                    .child(
+                                    .child({
+                                        let trigger_focus = self
+                                            .launcher
+                                            .delete_trigger_focus
+                                            .borrow_mut()
+                                            .entry(id)
+                                            .or_insert_with(|| cx.focus_handle())
+                                            .clone();
                                         div()
                                             .id(("workspace-delete", id as usize))
                                             .test_support()
                                             .aria_label(format!("Delete {}", workspace.name))
+                                            .track_focus(&trigger_focus)
+                                            .tab_index(0)
                                             .cursor_pointer()
+                                            .on_key_down(cx.listener(
+                                                move |this,
+                                                      event: &gpui_kit::KeyDownEvent,
+                                                      window,
+                                                      cx| {
+                                                    if matches!(
+                                                        event.keystroke.key.as_str(),
+                                                        "enter" | "space"
+                                                    ) {
+                                                        this.launcher.pending_delete = Some(id);
+                                                        this.launcher
+                                                            .pending_delete_cancel_focus
+                                                            .focus(window, cx);
+                                                        cx.stop_propagation();
+                                                        cx.notify();
+                                                    }
+                                                },
+                                            ))
                                             .on_click(cx.listener(move |this, _, window, cx| {
                                                 this.launcher.pending_delete = Some(id);
                                                 this.launcher
@@ -688,8 +719,8 @@ impl Inspector {
                                             .child(
                                                 ui::ghost_icon("trash-2", 24., 14.)
                                                     .text_color(Tokens::muted_foreground()),
-                                            ),
-                                    ),
+                                            )
+                                    }),
                             )
                     })),
             )
