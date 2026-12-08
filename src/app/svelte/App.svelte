@@ -36,7 +36,11 @@
 		type PathStateWorkspaceSnapshot,
 	} from "@/lib/path-state";
 	import { getSettingsSnapshot, settingsStore } from "@/lib/settings-store";
-	import { workspaceScopeContexts, type CreateWorkspaceInput } from "@/lib/workspace-model";
+	import {
+		reconcileSavedPortForwardsForScope,
+		workspaceScopeContexts,
+		type CreateWorkspaceInput,
+	} from "@/lib/workspace-model";
 	import { isFiniteReadQuery } from "@/lib/finite-read-lifecycle";
 	import {
 		cancelWorkspaceWork,
@@ -59,14 +63,19 @@
 		if (!saved || !activeContextOverride || activeContextOverride === saved.scope.clusterContext) {
 			return saved;
 		}
+		const scope = {
+			...saved.scope,
+			clusterContext: activeContextOverride,
+			clusterGroup: undefined,
+			namespaces: [],
+		};
 		return {
 			...saved,
-			scope: {
-				...saved.scope,
-				clusterContext: activeContextOverride,
-				clusterGroup: undefined,
-				namespaces: [],
-			},
+			scope,
+			savedPortForwards: reconcileSavedPortForwardsForScope(
+				saved.savedPortForwards ?? [],
+				scope,
+			),
 		};
 	});
 	let workspaceTransitionPending = $state(false);
@@ -297,7 +306,8 @@
 		{#snippet children(WorkspaceShell)}
 			<WorkspaceShell
 				workspace={activeWorkspace}
-				initialPathState={initialWorkspacePathState?.workspaceId === activeWorkspace.id
+				isEphemeralContextOverride={activeContextOverride !== null}
+				initialPathState={activeContextOverride === null && initialWorkspacePathState?.workspaceId === activeWorkspace.id
 				? initialWorkspacePathState
 				: null}
 				onPathStateConsumed={() => (initialWorkspacePathState = null)}

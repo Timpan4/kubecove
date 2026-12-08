@@ -226,17 +226,31 @@
 	}
 
 	let pendingDeleteWorkspace = $state<SavedWorkspace | null>(null);
+	let deleteTriggerElement: HTMLButtonElement | null = null;
 
-	function requestDeleteWorkspace(workspace: SavedWorkspace) {
+	function requestDeleteWorkspace(
+		workspace: SavedWorkspace,
+		event: MouseEvent & { currentTarget: HTMLButtonElement },
+	) {
+		deleteTriggerElement = event.currentTarget;
 		pendingDeleteWorkspace = workspace;
+	}
+
+	function cancelDeleteWorkspace() {
+		const trigger = deleteTriggerElement;
+		deleteTriggerElement = null;
+		pendingDeleteWorkspace = null;
+		queueMicrotask(() => trigger?.focus());
 	}
 
 	function confirmDeleteWorkspace() {
 		const workspace = pendingDeleteWorkspace;
 		if (!workspace) return;
+		deleteTriggerElement = null;
 		pendingDeleteWorkspace = null;
 		workspaceStore.deleteWorkspace(workspace.id);
 		if (editingId === workspace.id) resetForm();
+		queueMicrotask(() => document.getElementById("workspace-name")?.focus());
 	}
 
 	function workspaceGroupCount(workspace: SavedWorkspace): number {
@@ -361,7 +375,7 @@
 								size="icon-sm"
 								aria-label={`Delete ${workspace.name}`}
 								class="text-muted-foreground hover:text-destructive"
-								onclick={() => requestDeleteWorkspace(workspace)}
+								onclick={(event) => requestDeleteWorkspace(workspace, event)}
 							>
 								<Trash2 />
 							</Button>
@@ -566,7 +580,7 @@
 <Dialog
 	open={pendingDeleteWorkspace !== null}
 	onOpenChange={(open: boolean) => {
-		if (!open) pendingDeleteWorkspace = null;
+		if (!open && pendingDeleteWorkspace !== null) cancelDeleteWorkspace();
 	}}
 >
 	<DialogContent class="max-w-sm">
@@ -578,7 +592,7 @@
 				</DialogDescription>
 			</DialogHeader>
 			<div class="flex justify-end gap-2">
-				<Button type="button" variant="outline" onclick={() => (pendingDeleteWorkspace = null)}>
+				<Button type="button" variant="outline" onclick={cancelDeleteWorkspace}>
 					Cancel
 				</Button>
 				<Button type="button" variant="destructive" onclick={confirmDeleteWorkspace}>

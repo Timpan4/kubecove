@@ -128,10 +128,18 @@ impl Inspector {
         Some(Cow::Owned(view))
     }
 
+    fn dismiss_workspace_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.launcher.pending_delete = None;
+        self.focus.focus(window, cx);
+        cx.notify();
+    }
+
     pub(super) fn workspace_delete_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let id = self.launcher.pending_delete?;
         let workspace = self.launcher.saved.iter().find(|saved| saved.id == id)?;
         let dialog_focus = self.launcher.pending_delete_focus.clone();
+        let cancel_focus = self.launcher.pending_delete_cancel_focus.clone();
+        let confirm_focus = self.launcher.pending_delete_confirm_focus.clone();
         let title = format!("Delete workspace \"{}\"?", workspace.name);
         let description = format!(
             "This removes the saved workspace ({}). Your cluster resources and kubeconfig are not changed.",
@@ -161,17 +169,17 @@ impl Inspector {
                         .gap(px(16.))
                         .flex()
                         .flex_col()
-                        .on_key_down(cx.listener(|this, event: &gpui_kit::KeyDownEvent, _, cx| {
-                            if event.keystroke.key == "escape" {
-                                this.launcher.pending_delete = None;
-                                cx.stop_propagation();
-                                cx.notify();
-                            }
-                        }))
-                        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                        .on_key_down(cx.listener(
+                            |this, event: &gpui_kit::KeyDownEvent, window, cx| {
+                                if event.keystroke.key == "escape" {
+                                    this.dismiss_workspace_delete(window, cx);
+                                    cx.stop_propagation();
+                                }
+                            },
+                        ))
+                        .on_mouse_down_out(cx.listener(|this, _, window, cx| {
                             if this.launcher.pending_delete.is_some() {
-                                this.launcher.pending_delete = None;
-                                cx.notify();
+                                this.dismiss_workspace_delete(window, cx);
                             }
                         }))
                         .child(ui::heading(title, 18., 28.))
@@ -185,19 +193,49 @@ impl Inspector {
                                     button(Variant::Outline, 28., false)
                                         .id("workspace-delete-cancel")
                                         .test_support()
+                                        .track_focus(&cancel_focus)
+                                        .tab_index(0)
                                         .child(ui::xs("Cancel"))
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.launcher.pending_delete = None;
-                                            cx.notify();
+                                        .on_key_down(cx.listener(
+                                            |this, event: &gpui_kit::KeyDownEvent, window, cx| {
+                                                if matches!(
+                                                    event.keystroke.key.as_str(),
+                                                    "enter" | "space"
+                                                ) {
+                                                    this.dismiss_workspace_delete(window, cx);
+                                                    cx.stop_propagation();
+                                                }
+                                            },
+                                        ))
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.dismiss_workspace_delete(window, cx);
                                         })),
                                 )
                                 .child(
                                     button(Variant::Destructive, 28., false)
                                         .id("workspace-delete-confirm")
                                         .test_support()
+                                        .track_focus(&confirm_focus)
+                                        .tab_index(0)
                                         .child(ui::xs("Delete workspace"))
+                                        .on_key_down(cx.listener(
+                                            move |this,
+                                                  event: &gpui_kit::KeyDownEvent,
+                                                  window,
+                                                  cx| {
+                                                if matches!(
+                                                    event.keystroke.key.as_str(),
+                                                    "enter" | "space"
+                                                ) {
+                                                    this.delete_workspace(id, window, cx);
+                                                    this.focus.focus(window, cx);
+                                                    cx.stop_propagation();
+                                                }
+                                            },
+                                        ))
                                         .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.delete_workspace(id, window, cx)
+                                            this.delete_workspace(id, window, cx);
+                                            this.focus.focus(window, cx);
                                         })),
                                 ),
                         ),

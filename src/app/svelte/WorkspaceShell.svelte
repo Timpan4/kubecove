@@ -75,6 +75,7 @@
 
 	let {
 		workspace,
+		isEphemeralContextOverride = false,
 		initialPathState = null,
 		onPathStateConsumed = () => {},
 		liveSessionCleanupMessage = null,
@@ -83,6 +84,7 @@
 		onChangeClusterContext,
 	}: {
 		workspace: SavedWorkspace;
+		isEphemeralContextOverride?: boolean;
 		initialPathState?: PathStateWorkspaceSnapshot | null;
 		onPathStateConsumed?: () => void;
 		liveSessionCleanupMessage?: string | null;
@@ -104,6 +106,7 @@
 	);
 	const controller = workspaceNavigationController({
 		getWorkspace: () => workspace,
+		isEphemeralContextOverride: () => isEphemeralContextOverride,
 		initialPathState: initialSnapshot(),
 		onPathStateConsumed: () => onPathStateConsumed(),
 		onOpenLauncher: () => onOpenLauncher(),

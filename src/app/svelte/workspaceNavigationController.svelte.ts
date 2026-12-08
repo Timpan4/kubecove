@@ -22,6 +22,7 @@ import {
 
 interface WorkspaceNavigationOptions {
 	getWorkspace: () => SavedWorkspace;
+	isEphemeralContextOverride: () => boolean;
 	initialPathState: PathStateWorkspaceSnapshot | null;
 	onPathStateConsumed: () => void;
 	onOpenLauncher: () => void;
@@ -30,12 +31,14 @@ interface WorkspaceNavigationOptions {
 }
 
 export function workspaceNavigationController({
-	getWorkspace, initialPathState, onPathStateConsumed, onOpenLauncher, onChangeClusterContext, currentTitle,
+	getWorkspace, isEphemeralContextOverride, initialPathState, onPathStateConsumed, onOpenLauncher, onChangeClusterContext, currentTitle,
 }: WorkspaceNavigationOptions) {
 	function initialPathSnapshotForWorkspace() {
 		return workspacePathForWorkspace(
 			getWorkspace(),
-			initialPathState ?? rememberedWorkspacePath(getWorkspace().id),
+			isEphemeralContextOverride()
+				? null
+				: (initialPathState ?? rememberedWorkspacePath(getWorkspace().id)),
 		);
 	}
 	const initialPathSnapshot = initialPathSnapshotForWorkspace();
@@ -132,7 +135,7 @@ export function workspaceNavigationController({
 		if (!canLeaveYamlDraft()) return;
 		void confirmStoppingExecSessions().then((stop) => {
 			if (!stop) return;
-			rememberWorkspacePath(currentPathState());
+			if (!isEphemeralContextOverride()) rememberWorkspacePath(currentPathState());
 			onOpenLauncher();
 		});
 	}
@@ -152,6 +155,7 @@ export function workspaceNavigationController({
 	}
 
 	$effect(() => {
+		if (isEphemeralContextOverride()) return;
 		const workspacePath = currentPathState();
 		rememberWorkspacePath(workspacePath);
 		schedulePathStateWrite({
