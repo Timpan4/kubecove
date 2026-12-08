@@ -81,6 +81,9 @@ impl Inspector {
     }
 
     pub(super) fn scope_workspace(&self) -> Option<&crate::workspaces::SavedWorkspace> {
+        if self.launcher.context_override.is_some() {
+            return None;
+        }
         self.launcher
             .active
             .and_then(|id| self.launcher.saved.iter().find(|saved| saved.id == id))

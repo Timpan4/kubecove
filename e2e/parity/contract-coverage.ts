@@ -10,7 +10,7 @@ export const coverageSteps = {
 	coverageText: (item) => ({ text: string(item.text), visible: boolean(item.visible) }),
 	paletteKey: (item) => ({ key: oneOf(["ArrowDown", "ArrowUp", "Enter", "Escape"], item.key, "a palette key") }),
 	expectPaletteOpen: (item) => ({ open: boolean(item.open) }),
-	deleteSavedWorkspace: (item) => ({ name: string(item.name) }),
+	deleteSavedWorkspace: (item) => ({ name: string(item.name), ...(item.confirm === undefined ? {} : { confirm: boolean(item.confirm) }) }),
 	importDecision: (item) => ({ choice: oneOf(["Add as new", "Replace", "Skip"], item.choice, "an import decision") }),
 	cancelImport: noPayload,
 	searchEvents: (item) => ({ value: item.value === "" ? "" : string(item.value) }),

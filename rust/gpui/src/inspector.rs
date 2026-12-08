@@ -288,9 +288,8 @@ impl Inspector {
                 let SelectEvent::Confirm(Some(context)) = event else {
                     return;
                 };
-                // As the web compares with the saved workspace's context, picking
-                // the primary context of a cluster group keeps the group.
-                if this.active_saved_context().as_deref() != Some(context.as_ref()) {
+                // Picking the currently viewed context is a no-op (keeping any cluster group).
+                if this.effective_context().as_deref() != Some(context.as_ref()) {
                     if this.defer_exec_leave(exec::LeaveIntent::Context(context.to_string()), cx) {
                         // Show the context the view still uses.
                         let current = SharedString::from(this.scope.context.clone());

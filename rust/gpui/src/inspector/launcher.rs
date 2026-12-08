@@ -23,6 +23,10 @@ pub(super) struct LauncherState {
     /// The open workspace. `None` leaves only the launcher and settings, as the web's shell is
     /// absent without a selected workspace.
     pub(super) active: Option<u64>,
+    /// Ephemeral view context chosen from the header combobox without rewriting the saved workspace.
+    pub(super) context_override: Option<String>,
+    /// Workspace awaiting delete confirmation in the launcher modal.
+    pub(super) pending_delete: Option<u64>,
     /// Ids and edit order for new records.
     pub(super) next: u64,
     pub(super) name: Entity<InputState>,
@@ -85,6 +89,8 @@ impl LauncherState {
             open: true,
             saved: vec![],
             active: None,
+            context_override: None,
+            pending_delete: None,
             next: 1,
             name: cx.new(|cx| InputState::new(window, cx)),
             context_choices: vec![],
@@ -100,6 +106,9 @@ impl LauncherState {
     }
 
     fn active_namespaces(&self) -> &[String] {
+        if self.context_override.is_some() {
+            return &[];
+        }
         self.active
             .and_then(|id| self.saved.iter().find(|saved| saved.id == id))
             .map_or(&[], |saved| saved.namespaces.as_slice())
@@ -202,6 +211,8 @@ impl Inspector {
         }
         let state = &mut self.launcher;
         state.open = true;
+        state.context_override = None;
+        state.pending_delete = None;
         state.editing = None;
         state.context.clear();
         state.context_menu = false;
@@ -326,6 +337,8 @@ impl Inspector {
         self.workspace_name = workspace.name.clone().into();
         let context = workspace.context.clone();
         self.launcher.active = Some(id);
+        self.launcher.context_override = None;
+        self.launcher.pending_delete = None;
         self.launcher.open = false;
         self.close_detail(cx);
         self.restore_workspace_memory(id, &context, window, cx);
@@ -350,13 +363,26 @@ impl Inspector {
     /// workspace when the deleted record is that one. The launcher stays open with no workspace.
     /// Deleting the open workspace also stops its live sessions, as the web's cleanup does when the
     /// selected workspace clears.
-    fn delete_workspace(&mut self, id: u64, cx: &mut Context<Self>) {
+    pub(super) fn delete_workspace(
+        &mut self,
+        id: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let state = &mut self.launcher;
         state.saved.retain(|saved| saved.id != id);
+        if state.pending_delete == Some(id) {
+            state.pending_delete = None;
+        }
+        let deleted_editing = state.editing == Some(id);
         let deleted_open = state.active == Some(id);
         if deleted_open {
             state.active = None;
+            state.context_override = None;
             state.open = true;
+        }
+        if deleted_editing {
+            self.cancel_workspace_edit(window, cx);
         }
         self.navigation.forget(id);
         self.save_preferences(cx);
@@ -404,6 +430,9 @@ impl Inspector {
         }
         if self.launcher.open {
             overlays.push(self.launcher_view(window, cx).into_any_element());
+            if let Some(dialog) = self.workspace_delete_dialog(cx) {
+                overlays.push(dialog);
+            }
         }
         if let Some(shown) = self
             .overlay_motion
@@ -644,7 +673,8 @@ impl Inspector {
                                             .aria_label(format!("Delete {}", workspace.name))
                                             .cursor_pointer()
                                             .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.delete_workspace(id, cx)
+                                                this.launcher.pending_delete = Some(id);
+                                                cx.notify();
                                             }))
                                             .child(
                                                 ui::ghost_icon("trash-2", 24., 14.)

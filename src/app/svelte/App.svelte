@@ -52,7 +52,23 @@
 		| { type: "open"; workspaceId: string }
 		| { type: "create"; input: CreateWorkspaceInput }
 		| { type: "launcher" }
-		| { type: "context"; workspaceId: string; input: CreateWorkspaceInput };
+		| { type: "context"; clusterContext: string };
+	let activeContextOverride = $state<string | null>(null);
+	const activeWorkspace = $derived.by(() => {
+		const saved = $selectedWorkspace;
+		if (!saved || !activeContextOverride || activeContextOverride === saved.scope.clusterContext) {
+			return saved;
+		}
+		return {
+			...saved,
+			scope: {
+				...saved.scope,
+				clusterContext: activeContextOverride,
+				clusterGroup: undefined,
+				namespaces: [],
+			},
+		};
+	});
 	let workspaceTransitionPending = $state(false);
 	let liveSessionCleanupMessage = $state<string | null>(null);
 	let initialWorkspacePathState = $state<PathStateWorkspaceSnapshot | null>(null);
@@ -78,17 +94,25 @@
 		apply: (destination) => {
 			switch (destination.type) {
 				case "open":
+					activeContextOverride = null;
 					workspaceStore.openWorkspace(destination.workspaceId);
 					break;
 				case "create":
+					activeContextOverride = null;
 					workspaceStore.createWorkspace(destination.input);
 					break;
 				case "launcher":
+					activeContextOverride = null;
 					workspaceStore.clearSelectedWorkspace();
 					break;
-				case "context":
-					workspaceStore.updateWorkspace(destination.workspaceId, destination.input);
+				case "context": {
+					const saved = $selectedWorkspace;
+					activeContextOverride =
+						!saved || destination.clusterContext === saved.scope.clusterContext
+							? null
+							: destination.clusterContext;
 					break;
+				}
 			}
 		},
 		resume: () => {
@@ -120,8 +144,8 @@
 		requestWorkspaceTransition({ type: "launcher" });
 	}
 
-	function changeWorkspaceContext(workspaceId: string, input: CreateWorkspaceInput) {
-		requestWorkspaceTransition({ type: "context", workspaceId, input });
+	function changeWorkspaceContext(clusterContext: string) {
+		requestWorkspaceTransition({ type: "context", clusterContext });
 	}
 
 	function openLauncherSettings() {
@@ -199,7 +223,7 @@
 	});
 
 	$effect(() => {
-		const workspace = $selectedWorkspace;
+		const workspace = activeWorkspace;
 		const allowedClusterContexts = workspace
 			? workspaceScopeContexts(workspace.scope)
 			: [];
@@ -267,13 +291,13 @@
 	<div class="flex h-full w-full items-center justify-center bg-background text-sm text-muted-foreground">
 		Switching workspace…
 	</div>
-{:else if $selectedWorkspace}
+{:else if activeWorkspace}
 	<ForegroundLoadingBar />
 	<DeferredSurface load={loadWorkspaceShell} label="workspace" onRetry={retryWorkspaceLoad}>
 		{#snippet children(WorkspaceShell)}
 			<WorkspaceShell
-				workspace={$selectedWorkspace}
-				initialPathState={initialWorkspacePathState?.workspaceId === $selectedWorkspace.id
+				workspace={activeWorkspace}
+				initialPathState={initialWorkspacePathState?.workspaceId === activeWorkspace.id
 				? initialWorkspacePathState
 				: null}
 				onPathStateConsumed={() => (initialWorkspacePathState = null)}

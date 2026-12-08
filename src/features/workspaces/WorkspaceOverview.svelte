@@ -94,7 +94,7 @@
 		buildWorkspaceFetchKeys(workspace.scope, availableNamespaces),
 	);
 	const resourceQueryKey = $derived(
-		queryKeys.resources(workspaceContextKey, workspaceFetchKeys, kubeconfigSourceKey),
+		queryKeys.workspaceResources(workspaceContextKey, workspaceFetchKeys, kubeconfigSourceKey),
 	);
 	const resourceQueryIdentity = $derived(JSON.stringify(resourceQueryKey));
 

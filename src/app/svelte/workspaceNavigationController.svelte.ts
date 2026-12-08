@@ -4,7 +4,7 @@ import { resourceKey } from "@/lib/resource-identity";
 import { nodeIdToString, type TreeNodeId } from "@/lib/tree-nav";
 import type { ResourceSummary } from "@/lib/types";
 import type { ArgoApplicationSummary } from "@/lib/gitops-types";
-import type { SavedWorkspace, CreateWorkspaceInput } from "@/lib/workspace-model";
+import type { SavedWorkspace } from "@/lib/workspace-model";
 import { getSettingsSnapshot } from "@/lib/settings-store";
 import { schedulePathStateWrite, flushPathStateWrite, type PathStateDetailTab, type PathStateResourceDetailState, type PathStateSurfacesState, type PathStateWorkspaceSnapshot } from "@/lib/path-state";
 import { confirmStoppingExecSessions, hasOpenExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
@@ -25,7 +25,7 @@ interface WorkspaceNavigationOptions {
 	initialPathState: PathStateWorkspaceSnapshot | null;
 	onPathStateConsumed: () => void;
 	onOpenLauncher: () => void;
-	onChangeClusterContext: (workspaceId: string, input: CreateWorkspaceInput) => void;
+	onChangeClusterContext: (clusterContext: string) => void;
 	currentTitle: () => string;
 }
 
@@ -139,14 +139,7 @@ export function workspaceNavigationController({
 
 	function changeClusterContext(clusterContext: string) {
 		if (clusterContext === getWorkspace().scope.clusterContext || !canLeaveYamlDraft()) return;
-		onChangeClusterContext(getWorkspace().id, {
-			name: getWorkspace().name,
-			clusterContext,
-			clusterContexts: [clusterContext],
-			namespaces: [],
-			kinds: getWorkspace().scope.kinds,
-			shortcutPreferences: getWorkspace().scope.shortcutPreferences,
-		});
+		onChangeClusterContext(clusterContext);
 	}
 
 	function currentPathState(): PathStateWorkspaceSnapshot {

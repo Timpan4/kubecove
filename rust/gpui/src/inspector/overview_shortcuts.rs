@@ -40,7 +40,7 @@ impl Inspector {
                         Target::Argo { argo_app } => match argo_app {
                             Some(name) => {
                                 let context = this
-                                    .active_saved_context()
+                                    .effective_context()
                                     .unwrap_or_else(|| this.scope.context.clone());
                                 this.visit_scope(
                                     crate::workspaces::entries::EntryKind::App,

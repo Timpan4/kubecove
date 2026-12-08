@@ -276,6 +276,26 @@ describe("query catalog matchers", () => {
 		queryClient.clear();
 	});
 
+	test("workspace overview resources stay separate from per-context resource lists while invalidating on actions", () => {
+		const queryClient = new QueryClient();
+		const singleOverview = queryKeys.workspaceResources("dev", [{ kind: "Pod", namespace: "shop" }]);
+		const groupOverview = queryKeys.workspaceResources("dev|prod", [{ kind: "Pod", namespace: "shop" }]);
+		const browserList = queryKeys.resources("dev", [{ kind: "Pod", namespace: "shop" }]);
+		const [singleHash] = hashes(queryClient, [singleOverview]);
+		const [groupHash] = hashes(queryClient, [groupOverview]);
+		const [browserHash] = hashes(queryClient, [browserList]);
+
+		expect(singleHash).not.toBe(browserHash);
+		expect(selected(queryClient, queryMatchers.resourceLists("dev"))).toEqual([browserHash]);
+		expect(selected(queryClient, queryMatchers.resourceAction(deployment))).toEqual(
+			[singleHash, groupHash, browserHash].sort(),
+		);
+		expect(selected(queryClient, queryMatchers.resourceAction({ ...deployment, cluster: "prod" }))).toEqual(
+			[groupHash],
+		);
+		queryClient.clear();
+	});
+
 	test("Argo connection status matcher covers every status read and nothing else", () => {
 		const queryClient = new QueryClient();
 		const statuses = hashes(queryClient, [

@@ -24,7 +24,6 @@
 	} from "@/components/ui/svelte";
 	import {
 		summarizeWorkspaceScope,
-		type CreateWorkspaceInput,
 		type SavedWorkspace,
 	} from "@/lib/workspace-model";
 	import { buildWorkspaceReadContext } from "@/lib/workspaceReadContext";
@@ -89,7 +88,7 @@
 		liveSessionCleanupMessage?: string | null;
 		onDismissLiveSessionCleanup?: () => void;
 		onOpenLauncher: () => void;
-		onChangeClusterContext: (workspaceId: string, input: CreateWorkspaceInput) => void;
+		onChangeClusterContext: (clusterContext: string) => void;
 	} = $props();
 
 	const client = createTauriClient();
@@ -108,7 +107,7 @@
 		initialPathState: initialSnapshot(),
 		onPathStateConsumed: () => onPathStateConsumed(),
 		onOpenLauncher: () => onOpenLauncher(),
-		onChangeClusterContext: (id, input) => onChangeClusterContext(id, input),
+		onChangeClusterContext: (clusterContext) => onChangeClusterContext(clusterContext),
 		currentTitle: () => title,
 	});
 	function initialSnapshot() { return initialPathState; }

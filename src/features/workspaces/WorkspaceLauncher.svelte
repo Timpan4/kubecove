@@ -13,6 +13,11 @@
 		CardHeader,
 		CardTitle,
 		Checkbox,
+		Dialog,
+		DialogContent,
+		DialogDescription,
+		DialogHeader,
+		DialogTitle,
 		Empty,
 		EmptyDescription,
 		EmptyHeader,
@@ -220,7 +225,16 @@
 		if (submitted) resetForm();
 	}
 
-	function deleteWorkspace(workspace: SavedWorkspace) {
+	let pendingDeleteWorkspace = $state<SavedWorkspace | null>(null);
+
+	function requestDeleteWorkspace(workspace: SavedWorkspace) {
+		pendingDeleteWorkspace = workspace;
+	}
+
+	function confirmDeleteWorkspace() {
+		const workspace = pendingDeleteWorkspace;
+		if (!workspace) return;
+		pendingDeleteWorkspace = null;
 		workspaceStore.deleteWorkspace(workspace.id);
 		if (editingId === workspace.id) resetForm();
 	}
@@ -347,7 +361,7 @@
 								size="icon-sm"
 								aria-label={`Delete ${workspace.name}`}
 								class="text-muted-foreground hover:text-destructive"
-								onclick={() => deleteWorkspace(workspace)}
+								onclick={() => requestDeleteWorkspace(workspace)}
 							>
 								<Trash2 />
 							</Button>
@@ -548,3 +562,30 @@
 		</Card>
 	</div>
 </section>
+
+<Dialog
+	open={pendingDeleteWorkspace !== null}
+	onOpenChange={(open: boolean) => {
+		if (!open) pendingDeleteWorkspace = null;
+	}}
+>
+	<DialogContent class="max-w-sm">
+		{#if pendingDeleteWorkspace}
+			<DialogHeader>
+				<DialogTitle>Delete workspace "{pendingDeleteWorkspace.name}"?</DialogTitle>
+				<DialogDescription>
+					This removes the saved workspace ({summarizeWorkspaceScope(pendingDeleteWorkspace.scope)}). Your cluster resources and kubeconfig are not changed.
+				</DialogDescription>
+			</DialogHeader>
+			<div class="flex justify-end gap-2">
+				<Button type="button" variant="outline" onclick={() => (pendingDeleteWorkspace = null)}>
+					Cancel
+				</Button>
+				<Button type="button" variant="destructive" onclick={confirmDeleteWorkspace}>
+					<Trash2 data-icon="inline-start" />
+					Delete workspace
+				</Button>
+			</div>
+		{/if}
+	</DialogContent>
+</Dialog>
