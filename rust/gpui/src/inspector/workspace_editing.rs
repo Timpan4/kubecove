@@ -4,7 +4,7 @@ use super::controls::{Variant, button};
 use crate::targets::TestSupportExt;
 use crate::ui;
 use crate::workspaces::{self, Draft, SavedWorkspace};
-use gpui_kit::{AnyElement, Context, Window, div, prelude::*, px};
+use gpui_kit::{AnyElement, Context, Window, base::FocusTrapElement, div, prelude::*, px};
 use std::borrow::Cow;
 
 impl Inspector {
@@ -106,7 +106,6 @@ impl Inspector {
             context,
             namespace: None,
         };
-        self.stop_sessions_outside_workspace(cx);
         self.load_scope(false, window, cx);
     }
 
@@ -132,6 +131,7 @@ impl Inspector {
     pub(super) fn workspace_delete_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let id = self.launcher.pending_delete?;
         let workspace = self.launcher.saved.iter().find(|saved| saved.id == id)?;
+        let dialog_focus = self.launcher.pending_delete_focus.clone();
         let title = format!("Delete workspace \"{}\"?", workspace.name);
         let description = format!(
             "This removes the saved workspace ({}). Your cluster resources and kubeconfig are not changed.",
@@ -139,23 +139,41 @@ impl Inspector {
         );
         Some(
             div()
+                .id("workspace-delete-overlay")
                 .absolute()
                 .inset_0()
                 .flex()
                 .items_center()
                 .justify_center()
                 .bg(gpui_kit::black().opacity(0.5))
+                .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| {
+                    cx.stop_propagation()
+                })
                 .child(
                     ui::card()
                         .id("workspace-delete-dialog")
                         .test_support()
                         .role(gpui_kit::Role::Dialog)
                         .aria_label(title.clone())
+                        .track_focus(&dialog_focus)
                         .w(px(384.))
                         .p(px(24.))
                         .gap(px(16.))
                         .flex()
                         .flex_col()
+                        .on_key_down(cx.listener(|this, event: &gpui_kit::KeyDownEvent, _, cx| {
+                            if event.keystroke.key == "escape" {
+                                this.launcher.pending_delete = None;
+                                cx.stop_propagation();
+                                cx.notify();
+                            }
+                        }))
+                        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                            if this.launcher.pending_delete.is_some() {
+                                this.launcher.pending_delete = None;
+                                cx.notify();
+                            }
+                        }))
                         .child(ui::heading(title, 18., 28.))
                         .child(ui::muted(ui::sm(description)))
                         .child(
@@ -184,6 +202,7 @@ impl Inspector {
                                 ),
                         ),
                 )
+                .focus_trap("workspace-delete-dialog", &dialog_focus)
                 .into_any_element(),
         )
     }

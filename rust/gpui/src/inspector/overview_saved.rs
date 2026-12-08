@@ -144,11 +144,7 @@ impl Inspector {
         if let Some(saved) = saved {
             match crate::workspaces::shortcuts::for_workspace(
                 saved,
-                self.launcher
-                    .context_override
-                    .is_none()
-                    .then(|| self.launcher.transfer.documents.get(&saved.id))
-                    .flatten(),
+                self.launcher.transfer.documents.get(&saved.id),
             ) {
                 Ok(shortcuts) => projection.shortcuts = shortcuts,
                 Err(error) => projection.warnings.push(error),

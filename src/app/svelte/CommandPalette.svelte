@@ -176,9 +176,21 @@
 	const resourceSearchIndex = $derived.by(() => {
 		if (!open) return [];
 		const warmedRows = resourcesQuery.data?.resources ?? [];
-		const cached = queryClient.getQueriesData<Pick<ResourceScopeResult, "resources">>({
-			predicate: queryMatchers.resourceLists(workspace.scope.clusterContext, kubeconfigSourceKey),
-		});
+		const cached: [readonly unknown[], Pick<ResourceScopeResult, "resources"> | undefined][] =
+			queryClient
+				.getQueriesData<Pick<ResourceScopeResult, "resources">>({
+					predicate: queryMatchers.resourceLists(workspace.scope.clusterContext, kubeconfigSourceKey),
+				})
+				.map(([key, data]) => [
+					key,
+					data
+						? {
+								resources: data.resources.filter(
+									(row) => row.cluster === workspace.scope.clusterContext,
+								),
+							}
+						: undefined,
+				]);
 		return buildPaletteResourceSearchIndex(
 			warmedRows,
 			argoSearchResources,

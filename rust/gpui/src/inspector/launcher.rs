@@ -27,6 +27,7 @@ pub(super) struct LauncherState {
     pub(super) context_override: Option<String>,
     /// Workspace awaiting delete confirmation in the launcher modal.
     pub(super) pending_delete: Option<u64>,
+    pub(super) pending_delete_focus: gpui_kit::FocusHandle,
     /// Ids and edit order for new records.
     pub(super) next: u64,
     pub(super) name: Entity<InputState>,
@@ -91,6 +92,7 @@ impl LauncherState {
             active: None,
             context_override: None,
             pending_delete: None,
+            pending_delete_focus: cx.focus_handle(),
             next: 1,
             name: cx.new(|cx| InputState::new(window, cx)),
             context_choices: vec![],
@@ -672,8 +674,11 @@ impl Inspector {
                                             .test_support()
                                             .aria_label(format!("Delete {}", workspace.name))
                                             .cursor_pointer()
-                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                            .on_click(cx.listener(move |this, _, window, cx| {
                                                 this.launcher.pending_delete = Some(id);
+                                                this.launcher
+                                                    .pending_delete_focus
+                                                    .focus(window, cx);
                                                 cx.notify();
                                             }))
                                             .child(

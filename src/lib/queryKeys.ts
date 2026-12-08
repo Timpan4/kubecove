@@ -151,8 +151,13 @@ export const queryKeys = {
 	resources: (context: string, fetchKeys: KindFetchKey[], source?: string) =>
 		scoped(F.resources, source, context, ...resourceScopeParts(fetchKeys)),
 	/** Multi-context or single-context WorkspaceOverview reads (`WorkspaceResourceResult`). */
-	workspaceResources: (contextKey: string, fetchKeys: KindFetchKey[], source?: string) =>
-		scoped(F.workspaceResources, source, contextKey, ...resourceScopeParts(fetchKeys)),
+	workspaceResources: (contexts: readonly string[], fetchKeys: KindFetchKey[], source?: string) =>
+		[
+			F.workspaceResources.root,
+			kubeconfigSourceKey(source),
+			[...contexts],
+			...resourceScopeParts(fetchKeys),
+		] as const,
 	deploymentRevisions: (resource: ResourceSummary, source?: string) =>
 		resourceKey(F.deploymentRevisions, resource, source),
 	/** `customResourceKinds` refetches the map when the browsed custom kinds change. */
@@ -350,8 +355,8 @@ function matchesWorkspaceContext(query: Query, sourceKey: string, context: strin
 	return (
 		query.queryKey[0] === F.workspaceResources.root &&
 		query.queryKey[1] === sourceKey &&
-		typeof query.queryKey[2] === "string" &&
-		query.queryKey[2].split("|").includes(context)
+		Array.isArray(query.queryKey[2]) &&
+		query.queryKey[2].includes(context)
 	);
 }
 
@@ -397,8 +402,10 @@ export const queryMatchers = {
 	},
 	/** Cached resource lists in one context, whichever view loaded them. */
 	resourceLists: (context: string, source?: string): QueryMatch => {
+		const sourceKey = kubeconfigSourceKey(source);
 		const prefix = scoped(F.resources, source, context);
-		return (query) => startsWith(query, prefix);
+		return (query) =>
+			startsWith(query, prefix) || matchesWorkspaceContext(query, sourceKey, context);
 	},
 	/** Every saved Argo CD connection status read. */
 	argoConnectionStatuses: (): QueryMatch => (query) =>
