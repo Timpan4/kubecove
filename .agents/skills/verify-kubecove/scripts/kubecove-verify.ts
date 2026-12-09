@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Drives KubeCove browser dev mode (typed IPC mocks) for verification runs.
+// Drives the Svelte web UI in Vite dev mode with typed server command mocks.
 // Every run owns one Vite process group and one headless Chrome process group, recorded by PID and leader start time.
 import { existsSync, readdirSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -21,8 +21,8 @@ const required = (name: string) => {
 	if (value === undefined) throw new Error(`--${name} is required`);
 	return value;
 };
-// The browser mock client (src/lib/tauri.ts) marks <html> when the mock runtime initializes, and
-// src/main-svelte.ts marks it once the app has mounted, so a failed mount never reads as ready.
+// src/lib/tauri.ts marks <html> when the browser mocks load. src/main-svelte.ts adds its
+// marker after the Svelte app mounts. Both markers must be present for readiness.
 const READY_SELECTOR = "html[data-kubecove-dev-mocks][data-kubecove-mounted]";
 const hasTarget = () => Boolean(flag("role") || flag("label") || flag("text") || flag("selector"));
 

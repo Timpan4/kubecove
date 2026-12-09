@@ -12,6 +12,7 @@ import {
 	resourceKindOrder,
 } from "@/lib/resource-kind-order";
 import { resourceMetricFor, type ResourceMetricIndex } from "@/lib/resource-metrics";
+import { isNumber } from "@/lib/type-guards";
 import type { ResourceSummary } from "@/lib/types";
 import { PAGE_SIZE } from "./constants";
 import { kindGroupRank } from "./grouping";
@@ -83,10 +84,6 @@ function compareValues(left: string | number, right: string | number): number {
 		return left - right;
 	}
 	return sortCollator.compare(String(left), String(right));
-}
-
-function isNumber<Value>(value: Value): value is Value & number {
-	return Number(value) === value;
 }
 
 // Sort tie rule, in both directions: name, then workspace context rank, then input

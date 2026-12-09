@@ -88,7 +88,6 @@ fn white(alpha: f32) -> Hsla {
 /// `.dark` tokens from App.css.
 pub struct Tokens;
 
-#[allow(dead_code)] // The full token set mirrors App.css; views adopt tokens as screens land.
 impl Tokens {
     pub fn background() -> Hsla {
         oklch(0.147, 0.004, 49.25, 1.0)
@@ -102,10 +101,6 @@ impl Tokens {
     /// `color-mix(in oklch, card 88%, white 12%)`.
     pub fn surface2() -> Hsla {
         oklch(0.310_08, 0.005_28, 56.043, 1.0)
-    }
-    /// `color-mix(in oklch, card 76%, white 24%)`.
-    pub fn surface3() -> Hsla {
-        oklch(0.404_16, 0.004_56, 56.043, 1.0)
     }
     pub fn primary() -> Hsla {
         oklch(0.443, 0.11, 240.79, 1.0)
@@ -133,9 +128,6 @@ impl Tokens {
     }
     pub fn ring() -> Hsla {
         oklch(0.553, 0.013, 58.071, 1.0)
-    }
-    pub fn sidebar_primary() -> Hsla {
-        oklch(0.685, 0.169, 237.323, 1.0)
     }
     pub fn workload() -> Hsla {
         oklch(0.72, 0.13, 236.0, 1.0)
@@ -166,7 +158,6 @@ impl Tokens {
 /// Tailwind v4 palette entries used by status styles.
 pub struct Palette;
 
-#[allow(dead_code)]
 impl Palette {
     pub fn emerald200() -> Hsla {
         oklch(0.905, 0.093, 164.15, 1.0)

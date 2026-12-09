@@ -1,7 +1,7 @@
 import { emitMockKindChange } from "./tauri-dev-mock-live";
 import type { JsonObject } from "./types";
 
-export const PAGE_COMMANDS = ["list_argocd_applications", "list_argocd_appsets", "list_argocd_appprojects", "list_flux_resources", "list_helm_releases", "list_rbac_inspection", "list_incident_cockpit"] as const;
+const PAGE_COMMANDS = ["list_argocd_applications", "list_argocd_appsets", "list_argocd_appprojects", "list_flux_resources", "list_helm_releases", "list_rbac_inspection", "list_incident_cockpit"] as const;
 export type PageReadPhase = "base" | "updated" | "failed";
 let phase: PageReadPhase = "base";
 

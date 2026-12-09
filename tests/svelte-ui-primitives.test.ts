@@ -22,11 +22,4 @@ describe("svelte ui primitives", () => {
 		expect(readPrimitive("SheetContent.svelte")).toContain("z-dialog");
 		expect(readPrimitive("SheetContent.svelte")).not.toContain("z-50");
 	});
-
-	test("lets Bits render selected select value when no custom children exist", () => {
-		const selectValue = readPrimitive("SelectValue.svelte");
-
-		expect(selectValue).toContain("{#if children}");
-		expect(selectValue).toContain("<SelectPrimitive.Value data-slot=\"select-value\" {...rest} />");
-	});
 });

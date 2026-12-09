@@ -1,8 +1,8 @@
 //! Per-scenario LLVM coverage for the parity coverage map (`e2e/parity/README.md`).
 //!
-//! `scripts/e2e-parity.ts` builds with `-C instrument-coverage --cfg kubecove_coverage` when
-//! `PARITY_COVERAGE=1`. Each scenario then starts from zeroed counters and writes them to
-//! `<artifacts>/coverage/gpui-<index>.profraw`. Normal builds compile these to no-ops.
+//! Coverage builds (`PARITY_COVERAGE=1`) use `-C instrument-coverage --cfg kubecove_coverage`
+//! from `e2e/parity/gpui-coverage-map.ts`. Each scenario starts from zeroed counters and writes
+//! them to `<artifacts>/coverage/gpui-<index>.profraw`. Normal builds compile these to no-ops.
 
 use std::ffi::OsStr;
 

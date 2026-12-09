@@ -16,6 +16,7 @@
 //!   every fast page change flickers;
 //! - content after a shown indicator appears at once, or its fade never ends;
 //! - reduced motion still fades.
+use super::interaction::advance_duration;
 use super::*;
 use kubecove_lib::models::StreamMessage;
 use std::time::Duration;
@@ -70,11 +71,6 @@ fn frame(cx: &mut TestAppContext, handle: gpui_kit::AnyWindowHandle) {
         window.render_frame(cx);
     })
     .unwrap();
-    cx.run_until_parked();
-}
-
-fn advance(cx: &mut TestAppContext, by: Duration) {
-    cx.background_executor.advance_clock(by);
     cx.run_until_parked();
 }
 
@@ -146,7 +142,7 @@ fn a_watch_update_tints_the_changed_and_the_added_row_for_one_second(cx: &mut Te
     }
     assert!(moving);
 
-    advance(cx, Duration::from_millis(500));
+    advance_duration(cx, Duration::from_millis(500));
     let (rows, moving) = highlights(cx, handle);
     assert_eq!(rows.len(), 2);
     for (id, tint) in &rows {
@@ -155,7 +151,7 @@ fn a_watch_update_tints_the_changed_and_the_added_row_for_one_second(cx: &mut Te
     }
     assert!(moving);
 
-    advance(cx, Duration::from_millis(500));
+    advance_duration(cx, Duration::from_millis(500));
     assert_eq!(highlights(cx, handle), (vec![], false));
 }
 
@@ -178,7 +174,7 @@ fn a_recovery_reload_tints_no_rows(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     // resource-watch.ts::RESOURCE_RECOVERY_INTERVAL: the lost watch lists its kind.
-    advance(cx, Duration::from_millis(15_000));
+    advance_duration(cx, Duration::from_millis(15_000));
     frame(cx, handle);
     expect_degraded(cx, handle);
     assert_eq!(highlights(cx, handle).0, vec![]);
@@ -214,7 +210,7 @@ fn leaving_the_table_drops_its_highlights(cx: &mut TestAppContext) {
     frame(cx, handle);
     // The click eases the navigation's controls for `control_motion::DURATION`.
     // A kept highlight would ask for frames for the rest of its second.
-    advance(cx, kubecove_gpui::control_motion::DURATION);
+    advance_duration(cx, kubecove_gpui::control_motion::DURATION);
     assert_eq!(highlights(cx, handle), (vec![], false));
 }
 
@@ -257,16 +253,16 @@ fn content_fades_in_after_a_shown_indicator(cx: &mut TestAppContext) {
     let handle = open(cx, backend.clone());
     let send = pending_read(cx, &backend, handle);
     // The show delay in `loading.rs`, then its minimum visible time.
-    advance(cx, Duration::from_millis(300));
+    advance_duration(cx, Duration::from_millis(300));
     assert_eq!(reveal(cx, handle).0, None, "the indicator shows");
     send.send(()).unwrap();
-    advance(cx, Duration::from_millis(300));
+    advance_duration(cx, Duration::from_millis(300));
 
     let (opacity, moving) = reveal(cx, handle);
     assert_eq!(opacity, Some(0.), "the fade starts");
     assert!(moving);
 
-    advance(cx, Duration::from_millis(75));
+    advance_duration(cx, Duration::from_millis(75));
     let (opacity, moving) = reveal(cx, handle);
     let opacity = opacity.expect("the content fades for 150 ms");
     // `ease` is past half its way at half its time.
@@ -276,7 +272,7 @@ fn content_fades_in_after_a_shown_indicator(cx: &mut TestAppContext) {
     );
     assert!(moving);
 
-    advance(cx, Duration::from_millis(75));
+    advance_duration(cx, Duration::from_millis(75));
     assert_eq!(reveal(cx, handle), (None, false));
 }
 
@@ -285,7 +281,7 @@ fn content_after_a_fast_read_appears_at_once(cx: &mut TestAppContext) {
     let backend = Arc::new(Controlled::default());
     let handle = open(cx, backend.clone());
     let send = pending_read(cx, &backend, handle);
-    advance(cx, Duration::from_millis(100));
+    advance_duration(cx, Duration::from_millis(100));
     assert_eq!(reveal(cx, handle).0, None);
     send.send(()).unwrap();
     cx.run_until_parked();
@@ -298,8 +294,8 @@ fn reduced_motion_shows_content_at_once(cx: &mut TestAppContext) {
     let handle = open(cx, backend.clone());
     cx.update(|cx| cx.set_reduce_motion(true));
     let send = pending_read(cx, &backend, handle);
-    advance(cx, Duration::from_millis(300));
+    advance_duration(cx, Duration::from_millis(300));
     send.send(()).unwrap();
-    advance(cx, Duration::from_millis(300));
+    advance_duration(cx, Duration::from_millis(300));
     assert_eq!(reveal(cx, handle), (None, false));
 }

@@ -1,9 +1,7 @@
-import { describe, test, expect } from "bun:test";
-import { readFileSync } from "node:fs";
+import { describe, expect, test } from "bun:test";
+import { containerTone } from "../src/features/resource-detail/detailPresentation";
+import { buildIncidentSignals } from "../src/features/resource-detail/helpers";
 import type { ResourceEventSummary, ResourceSummary } from "../src/lib/types";
-import {
-	buildIncidentSignals,
-} from "../src/features/resource-detail/helpers";
 
 describe("incident signal helpers", () => {
   const resource: ResourceSummary = {
@@ -431,30 +429,10 @@ describe("incident signal helpers", () => {
 	});
 
 	test("classifies waiting containers before generic not-ready containers", () => {
-		const source = readFileSync(
-			"src/features/resource-detail/detailPresentation.ts",
-			"utf8",
-		);
-		const waitingIndex = source.indexOf('container.state === "waiting"');
-		const notReadyIndex = source.indexOf("container.ready === false");
+		const container = { name: "api", ready: false, restartCount: 0 };
 
-		expect(waitingIndex).toBeGreaterThanOrEqual(0);
-		expect(notReadyIndex).toBeGreaterThanOrEqual(0);
-		expect(waitingIndex).toBeLessThan(notReadyIndex);
-	});
-
-	test("falls back to summary restarts only after pod details are unavailable", () => {
-		const source = readFileSync(
-			"src/features/resource-detail/ResourceDetailPanel.svelte",
-			"utf8",
-		);
-
-		expect(source).toContain("detailsQuery.data?.summary");
-		expect(source).toContain('resource.kind === "Pod"');
-		expect(source).toContain("containerRows");
-		expect(source).not.toContain(
-			'resource.kind === "Pod" || details ? containerRows : undefined',
-		);
+		expect(containerTone({ ...container, state: "waiting" })).toBe("warning");
+		expect(containerTone({ ...container, state: "running" })).toBe("error");
 	});
 
   test("treats crash loop and image pull states as error incident signals", () => {

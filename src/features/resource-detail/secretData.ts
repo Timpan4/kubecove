@@ -1,5 +1,6 @@
 import { parseDocument } from "yaml";
-import type { JsonObject, JsonValue } from "@/lib/types";
+import { isRecord } from "@/lib/type-guards";
+import type { JsonValue } from "@/lib/types";
 
 export type SecretDataEntry = {
 	id: string;
@@ -65,10 +66,6 @@ function entriesFrom(value: JsonValue | undefined, source: SecretDataEntry["sour
 			masked: isMaskedSecretValue(entry),
 		};
 	});
-}
-
-function isRecord<Value>(value: Value): value is Value & JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
 }
 
 function isValidBase64(value: string): boolean {

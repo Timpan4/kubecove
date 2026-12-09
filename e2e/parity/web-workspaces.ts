@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import original from "../../src/lib/settings-integration-workspace.json";
 import { loadSettingsMocks } from "./web-settings";
 
-export function expectRetainedWorkspaceFields(items: { spec: { displayName: string; scope: typeof original.spec.scope; portForwards: unknown } }[], name: string) {
+function expectRetainedWorkspaceFields(items: { spec: { displayName: string; scope: typeof original.spec.scope; portForwards: unknown } }[], name: string) {
     const item = items.find((item) => item.spec.displayName === name);
     if (!item) throw new Error("Missing exported workspace");
     for (const field of ["kinds", "layout", "gitOpsFilter", "argoAppFilter", "shortcutPreferences"] as const) {

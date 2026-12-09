@@ -15,6 +15,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub(super) fn nanos(duration: Duration) -> u64 {
+    u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CpuFrame {
@@ -146,11 +150,11 @@ impl FrameContext {
             kubecove_gpui::frame_profile::track_map_pulse_invalidation(false);
             capture.frames.truncate(capture.content_frames);
         } else if let Some(last) = capture.frames.last_mut() {
-            last.cpu += super::nanos(capture.work);
-            last.wait += super::nanos(capture.wait);
+            last.cpu += nanos(capture.work);
+            last.wait += nanos(capture.wait);
         }
         (
-            super::nanos(capture.content_settled.duration_since(capture.started)),
+            nanos(capture.content_settled.duration_since(capture.started)),
             capture.frames,
             scheduler,
         )
@@ -214,14 +218,14 @@ impl FrameContext {
                 capture.work += draw.draw_end.duration_since(cursor);
                 cursor = draw.draw_end;
                 capture.frames.push(CpuFrame {
-                    cpu: super::nanos(capture.work),
-                    draw: super::nanos(draw.draw_end.duration_since(draw.draw_start)),
-                    request_layout: super::nanos(draw.phases.request_layout),
-                    prepaint: super::nanos(draw.phases.prepaint),
-                    paint: super::nanos(draw.phases.paint),
+                    cpu: nanos(capture.work),
+                    draw: nanos(draw.draw_end.duration_since(draw.draw_start)),
+                    request_layout: nanos(draw.phases.request_layout),
+                    prepaint: nanos(draw.phases.prepaint),
+                    paint: nanos(draw.phases.paint),
                     presentation_only: false,
                     submit: 0,
-                    wait: super::nanos(capture.wait),
+                    wait: nanos(capture.wait),
                 });
                 capture.work = Duration::ZERO;
                 capture.wait = Duration::ZERO;
@@ -243,9 +247,9 @@ impl FrameContext {
             capture.work += end.duration_since(cursor);
             if callback && drew {
                 let last = capture.frames.last_mut().unwrap();
-                last.submit += super::nanos(submit);
-                last.cpu += super::nanos(capture.work);
-                last.wait += super::nanos(capture.wait);
+                last.submit += nanos(submit);
+                last.cpu += nanos(capture.work);
+                last.wait += nanos(capture.wait);
                 capture.work = Duration::ZERO;
                 capture.wait = Duration::ZERO;
                 if capture.map_pulse_draws.is_none()
@@ -262,9 +266,9 @@ impl FrameContext {
                     .rev()
                     .find(|frame| !frame.presentation_only)
                     .expect("a newly submitted scene has a measured draw");
-                last.cpu += super::nanos(capture.work);
-                last.wait += super::nanos(capture.wait);
-                last.submit += super::nanos(submit);
+                last.cpu += nanos(capture.work);
+                last.wait += nanos(capture.wait);
+                last.submit += nanos(submit);
                 capture.work = Duration::ZERO;
                 capture.wait = Duration::ZERO;
                 if capture.map_pulse_draws.is_none()
@@ -274,14 +278,14 @@ impl FrameContext {
                 }
             } else if callback && presented {
                 capture.frames.push(CpuFrame {
-                    cpu: super::nanos(capture.work),
+                    cpu: nanos(capture.work),
                     draw: 0,
                     request_layout: 0,
                     prepaint: 0,
                     paint: 0,
                     presentation_only: true,
-                    submit: super::nanos(submit),
-                    wait: super::nanos(capture.wait),
+                    submit: nanos(submit),
+                    wait: nanos(capture.wait),
                 });
                 capture.work = Duration::ZERO;
                 capture.wait = Duration::ZERO;

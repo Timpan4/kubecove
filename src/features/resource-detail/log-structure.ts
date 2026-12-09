@@ -1,4 +1,5 @@
-import type { JsonObject, JsonValue } from "@/lib/types";
+import { isRecord, isString } from "@/lib/type-guards";
+import type { JsonValue } from "@/lib/types";
 
 export type LogLevel = "error" | "warn" | "info" | "debug";
 
@@ -64,14 +65,6 @@ const QUOTED_RE = /^"(?:[^"\\]|\\.)*"$/;
 
 function levelFrom(value: string): LogLevel | undefined {
 	return LEVEL_ALIASES.get(value.toLowerCase());
-}
-
-function isString<Value>(value: Value): value is Value & string {
-	return String(value) === value;
-}
-
-function isRecord(value: JsonValue): value is JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
 }
 
 function unquote(value: string): string {

@@ -182,7 +182,7 @@ export function nodeIdToString(id: TreeNodeId): string {
   return parts.join("::");
 }
 
-function isSectionName(value: string): value is SectionName {
+export function isSectionName(value: string): value is SectionName {
   return Object.hasOwn(SECTIONS, value);
 }
 

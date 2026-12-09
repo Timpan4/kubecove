@@ -9,7 +9,7 @@ import type {
 } from "@/lib/types";
 import type { WorkspaceRbacReview } from "@/lib/workspace-model";
 import { buildRbacBindingIndex, type RbacBindingIndex, type RbacCockpitItem, referencedRole } from "./cockpitModel";
-import { bindingSources } from "./queueModel";
+import { bindingSources, isRbacRoleSummary } from "./queueModel";
 import type { RbacView } from "./surfaceModel";
 
 export const REVIEWABLE_RBAC_CATEGORIES = [
@@ -202,12 +202,6 @@ function compareJson<Left, Right>(left: Left, right: Right): number {
 	const leftJson = JSON.stringify(left);
 	const rightJson = JSON.stringify(right);
 	return leftJson < rightJson ? -1 : leftJson > rightJson ? 1 : 0;
-}
-
-function isRbacRoleSummary(
-	item: RbacCockpitItem["item"],
-): item is RbacRoleSummary {
-	return "rules" in item;
 }
 
 function isRbacBindingSummary(

@@ -1,6 +1,6 @@
 use super::*;
+use crate::interaction::advance_ms;
 use gpui_kit::AnyWindowHandle;
-use std::time::Duration;
 
 const FIRST_EVENT: &str = "BackOff Back-off restarting failed container app";
 
@@ -59,12 +59,6 @@ fn notify_events(cx: &mut TestAppContext, backend: &Controlled, notices: usize) 
     cx.run_until_parked();
 }
 
-fn advance(cx: &mut TestAppContext, ms: u64) {
-    cx.background_executor
-        .advance_clock(Duration::from_millis(ms));
-    cx.run_until_parked();
-}
-
 #[gpui_kit::test]
 fn initial_event_read_errors_recover_on_the_web_tick(cx: &mut TestAppContext) {
     let backend = Arc::new(Controlled::default());
@@ -82,7 +76,7 @@ fn initial_event_read_errors_recover_on_the_web_tick(cx: &mut TestAppContext) {
     })
     .unwrap();
     backend.live.events_fail.store(false, Ordering::SeqCst);
-    advance(cx, 15_000);
+    advance_ms(cx, 15_000);
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(window.find("event:0").label(), Some(FIRST_EVENT));
@@ -103,7 +97,7 @@ fn successful_event_snapshot_survives_refresh_failure(cx: &mut TestAppContext) {
 
     backend.live.events_fail.store(true, Ordering::SeqCst);
     for _ in 0..2 {
-        advance(cx, 250);
+        advance_ms(cx, 250);
         let before_refresh = backend.live.events_reads.load(Ordering::SeqCst);
         notify_events(cx, &backend, 1);
         assert_eq!(
@@ -124,10 +118,10 @@ fn successful_event_snapshot_survives_refresh_failure(cx: &mut TestAppContext) {
     }
 
     backend.live.events_fail.store(false, Ordering::SeqCst);
-    advance(cx, 250);
+    advance_ms(cx, 250);
     let before_replay = backend.live.events_reads.load(Ordering::SeqCst);
     notify_events(cx, &backend, 2);
-    advance(cx, 250);
+    advance_ms(cx, 250);
     assert_eq!(
         backend.live.events_reads.load(Ordering::SeqCst),
         before_replay + 1,
@@ -151,7 +145,7 @@ fn connected_catches_up_when_no_events_are_replayed(cx: &mut TestAppContext) {
     })
     .unwrap();
 
-    advance(cx, 250);
+    advance_ms(cx, 250);
     let sender = event_sender(&backend);
     sender
         .send(StreamMessage::Status {
@@ -220,7 +214,7 @@ fn a_refused_watch_start_still_refreshes_events(cx: &mut TestAppContext) {
     .unwrap();
 
     backend.live.events_empty.store(true, Ordering::SeqCst);
-    advance(cx, 15_000);
+    advance_ms(cx, 15_000);
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert!(window.find("empty:No events").visible());
@@ -243,7 +237,7 @@ fn reconnect_can_complete_while_a_fallback_list_waits(cx: &mut TestAppContext) {
         .live
         .events_open_fails
         .store(false, Ordering::SeqCst);
-    advance(cx, 15_000);
+    advance_ms(cx, 15_000);
 
     assert!(!event_sender(&backend).is_closed());
     cx.update_window(handle, |_, window, cx| {
@@ -275,7 +269,7 @@ fn a_pending_watch_start_still_refreshes_events(cx: &mut TestAppContext) {
     .unwrap();
 
     backend.live.events_empty.store(true, Ordering::SeqCst);
-    advance(cx, 15_000);
+    advance_ms(cx, 15_000);
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert!(window.find("empty:No events").visible());
@@ -301,7 +295,7 @@ fn stopped_watch_refreshes_events_before_replacement_connects(cx: &mut TestAppCo
     *backend.live.events_open_gate.lock().unwrap() = Some(opening);
     backend.live.events_empty.store(true, Ordering::SeqCst);
 
-    advance(cx, 15_000);
+    advance_ms(cx, 15_000);
     assert!(backend.live.events_open_gate.lock().unwrap().is_none());
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
@@ -316,7 +310,7 @@ fn stopped_watch_refreshes_events_before_replacement_connects(cx: &mut TestAppCo
 fn stopped_watch_reconnects_while_its_list_read_waits(cx: &mut TestAppContext) {
     let backend = Arc::new(Controlled::default());
     let handle = open_events(cx, backend.clone());
-    advance(cx, 250);
+    advance_ms(cx, 250);
     let (release, gate) = tokio::sync::oneshot::channel();
     *backend.live.events_gate.lock().unwrap() = Some(gate);
     notify_events(cx, &backend, 1);
@@ -329,7 +323,7 @@ fn stopped_watch_reconnects_while_its_list_read_waits(cx: &mut TestAppContext) {
         })
         .unwrap();
     cx.run_until_parked();
-    advance(cx, 15_000);
+    advance_ms(cx, 15_000);
     assert!(stopped.is_closed());
     assert!(!event_sender(&backend).is_closed());
     assert_eq!(
@@ -340,7 +334,7 @@ fn stopped_watch_reconnects_while_its_list_read_waits(cx: &mut TestAppContext) {
     backend.live.events_empty.store(true, Ordering::SeqCst);
     release.send(()).unwrap();
     cx.run_until_parked();
-    advance(cx, 250);
+    advance_ms(cx, 250);
     assert_eq!(
         backend.live.events_reads.load(Ordering::SeqCst),
         reads_before_stop + 1
@@ -356,7 +350,7 @@ fn stopped_watch_reconnects_while_its_list_read_waits(cx: &mut TestAppContext) {
 fn notice_during_a_pending_event_refresh_triggers_another_read(cx: &mut TestAppContext) {
     let backend = Arc::new(Controlled::default());
     open_events(cx, backend.clone());
-    advance(cx, 250);
+    advance_ms(cx, 250);
     let before_refresh = backend.live.events_reads.load(Ordering::SeqCst);
     let (release, gate) = tokio::sync::oneshot::channel();
     *backend.live.events_gate.lock().unwrap() = Some(gate);
@@ -373,7 +367,7 @@ fn notice_during_a_pending_event_refresh_triggers_another_read(cx: &mut TestAppC
 
     release.send(()).unwrap();
     cx.run_until_parked();
-    advance(cx, 250);
+    advance_ms(cx, 250);
     assert_eq!(
         backend.live.events_reads.load(Ordering::SeqCst),
         before_refresh + 2

@@ -78,7 +78,7 @@ export function bindingSources(
 	return index.bindingsByNamespace.get(entry.namespace) ?? [];
 }
 
-function isRbacRoleSummary(
+export function isRbacRoleSummary(
 	item: RbacCockpitItem["item"],
 ): item is RbacRoleSummary {
 	return "rules" in item;

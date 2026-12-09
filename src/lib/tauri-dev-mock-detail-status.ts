@@ -16,7 +16,7 @@ const health: HealthAssessment = {
 	],
 };
 
-export interface DetailStatusFixture {
+interface DetailStatusFixture {
 	summary: ResourceSummary;
 	metadata: JsonObject;
 	status: JsonObject;

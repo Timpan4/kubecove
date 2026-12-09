@@ -1,5 +1,6 @@
 import { derived, get, type Readable, writable } from "svelte/store";
-import type { JsonObject, JsonValue, ResourceSummary } from "@/lib/types";
+import { isRecord, isString } from "@/lib/type-guards";
+import type { JsonValue, ResourceSummary } from "@/lib/types";
 import {
 	entryPointFromApplication,
 	entryPointFromNamespace,
@@ -188,14 +189,6 @@ function isValidKindSelections(value: JsonValue | undefined): boolean {
 				isString(item) || isRecord(item),
 		)
 	);
-}
-
-function isRecord<Value>(value: Value): value is Value & JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
-}
-
-function isString<Value>(value: Value): value is Value & string {
-	return String(value) === value;
 }
 
 export function writePersistedWorkspaces(

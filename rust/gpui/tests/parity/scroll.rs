@@ -64,8 +64,10 @@ pub fn reveal(window: &mut gpui_kit::Window, anchor: &str, id: &str, cx: &mut gp
     window.render_frame(cx);
 }
 
-/// What a scroll can change: every rendered element and where it is.
-fn scene(window: &gpui_kit::Window) -> Vec<(String, gpui_kit::Bounds<gpui_kit::Pixels>)> {
+/// The paths and bounds of every rendered element.
+pub(super) fn scene(
+    window: &gpui_kit::Window,
+) -> Vec<(String, gpui_kit::Bounds<gpui_kit::Pixels>)> {
     window
         .elements()
         .iter()

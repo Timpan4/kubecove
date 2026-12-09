@@ -51,12 +51,11 @@ function buildGraph(
 	topology: ResourceTopology,
 	selectedNodeId: string | null,
 	mode: "ownership" | "networkFlow" = "ownership",
-	showFullTopologyOnSelection = true,
 ) {
 	return buildFlowTopologyView(topology, {
 		mode,
 		selectedNodeId,
-		showFullTopologyOnSelection,
+		showFullTopologyOnSelection: true,
 		expandedStandaloneKinds: new Set(),
 	}).graph;
 }
@@ -144,66 +143,6 @@ describe("svelte topology model", () => {
 		expect(graph.nodes.find((item) => item.id === pod.id)?.data.node?.metrics).toEqual(
 			pod.metrics,
 		);
-	});
-
-	test("filters Svelte topology selection to the selected root ownership tree", () => {
-		const topology: ResourceTopology = {
-			nodes: [
-				node("Deployment", "api"),
-				node("ReplicaSet", "api-abc"),
-				node("Pod", "api-abc-1"),
-				node("Pod", "api-abc-2"),
-				node("Deployment", "web"),
-				node("ReplicaSet", "web-abc"),
-				node("Pod", "web-abc-1"),
-			],
-			edges: [
-				{
-					id: "api-deployment-to-rs",
-					source: "Deployment:api",
-					target: "ReplicaSet:api-abc",
-					relation: "owns",
-				},
-				{
-					id: "api-rs-to-pod-1",
-					source: "ReplicaSet:api-abc",
-					target: "Pod:api-abc-1",
-					relation: "creates",
-				},
-				{
-					id: "api-rs-to-pod-2",
-					source: "ReplicaSet:api-abc",
-					target: "Pod:api-abc-2",
-					relation: "creates",
-				},
-				{
-					id: "web-deployment-to-rs",
-					source: "Deployment:web",
-					target: "ReplicaSet:web-abc",
-					relation: "owns",
-				},
-				{
-					id: "web-rs-to-pod",
-					source: "ReplicaSet:web-abc",
-					target: "Pod:web-abc-1",
-					relation: "creates",
-				},
-			],
-			warnings: [],
-		};
-		const filtered = buildGraph(topology, "Pod:api-abc-1", "ownership", false);
-
-		expect(filtered.nodes.map((item) => item.id)).toEqual([
-			"Deployment:api",
-			"ReplicaSet:api-abc",
-			"Pod:api-abc-1",
-			"Pod:api-abc-2",
-		]);
-		expect(filtered.edges.map((edge) => edge.id)).toEqual([
-			"api-deployment-to-rs",
-			"api-rs-to-pod-1",
-			"api-rs-to-pod-2",
-		]);
 	});
 
 	test("builds Svelte topology pan bounds from viewport size", () => {

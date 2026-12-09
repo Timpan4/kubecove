@@ -1,3 +1,4 @@
+import { isNumber } from "@/lib/type-guards";
 import type { SavePortForwardInput } from "@/lib/workspaces";
 
 export interface ServicePortOption {
@@ -173,8 +174,4 @@ export function parseSavedPortForwardForm(
 
 function isPortError(value: ParsedPort): value is string {
 	return String(value) === value;
-}
-
-function isNumber<Value>(value: Value): value is Value & number {
-	return Number(value) === value;
 }

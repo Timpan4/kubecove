@@ -98,7 +98,7 @@ fn redacted_secret_value(mut secret: Secret) -> Result<serde_json::Value, AppErr
     resource_json_value(&secret)
 }
 
-#[allow(dead_code)]
+#[cfg(feature = "bench-support")]
 pub fn serialize_secret_resource_document(
     secret: Secret,
     mode: YamlViewMode,

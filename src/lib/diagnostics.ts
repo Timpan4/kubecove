@@ -1,3 +1,5 @@
+import { isString } from "./type-guards";
+
 export type DiagnosticValue = string | number | boolean | null | undefined;
 export type DiagnosticData = Record<string, DiagnosticValue>;
 
@@ -60,10 +62,6 @@ function sanitizeValue(value: DiagnosticValue): string {
 	if (value === undefined) return "undefined";
 	if (value === null) return "null";
 	return String(value);
-}
-
-function isString<Value>(value: Value): value is Value & string {
-	return String(value) === value;
 }
 
 function serializeData(data: DiagnosticData | undefined): string {

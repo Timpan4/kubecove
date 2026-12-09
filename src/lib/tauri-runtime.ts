@@ -27,8 +27,9 @@ const UNTRACED_COMMANDS = new Set([
 ]);
 
 /**
- * Runs one command and, while diagnostics is enabled, logs its round trip as
- * tauri.invoke.* events for the latency report and the interaction recorder.
+ * Traces a web command's round trip when diagnostics are enabled. The latency
+ * report consumes the legacy `tauri.invoke.*` events. The interaction recorder
+ * receives the command timing and outcome.
  */
 export async function traceInvoke<T, Args extends object>(
 	cmd: string,

@@ -1,4 +1,5 @@
 import type { ArgoServerEndpoint } from "./gitops-types";
+import { isString } from "./type-guards";
 import type { JsonObject } from "./types";
 
 export type ArgoConnectionPreference =
@@ -226,8 +227,4 @@ function result<T extends ArgoConnectionProfilePolicyInput>(
 
 function isRecord<Value>(value: Value): value is Value & JsonObject {
 	return value instanceof Object && !Array.isArray(value);
-}
-
-function isString<Value>(value: Value): value is Value & string {
-	return String(value) === value;
 }
