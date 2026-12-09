@@ -989,9 +989,9 @@
     url = "https://registry.npmjs.org/base64-js/-/base64-js-1.5.1.tgz";
     hash = "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==";
   };
-  "bits-ui@2.23.0" = fetchurl {
-    url = "https://registry.npmjs.org/bits-ui/-/bits-ui-2.23.0.tgz";
-    hash = "sha512-RJ3YNFiJTAEVJacCj6GfeeilediU6cubid8DFQCMiHH7UeyQHxs4WZKrt+YXQ0AG6MwMeOC1jUM9fBH5WXB6fA==";
+  "bits-ui@2.24.0" = fetchurl {
+    url = "https://registry.npmjs.org/bits-ui/-/bits-ui-2.24.0.tgz";
+    hash = "sha512-g5WmXDkmEogO1CpAsDAKroWi8hJDT6ornUTvctuAx/EYxShALY0p9LFCUe8cj1awx4k1Xe1pu9k4tmB/YeDrCA==";
   };
   "boolbase@1.0.0" = fetchurl {
     url = "https://registry.npmjs.org/boolbase/-/boolbase-1.0.0.tgz";
