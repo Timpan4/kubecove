@@ -71,7 +71,7 @@ jobs:
           sudo apt-get install -y file libfontconfig-dev libfuse2 libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev pkg-config
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
@@ -86,7 +86,7 @@ jobs:
         run: cargo install cargo-packager --version 0.11.8 --locked
 
       - name: Cache Rust
-        uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1
+        uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1
         with:
           version: "1.30.0"
           backend: local
@@ -225,7 +225,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 

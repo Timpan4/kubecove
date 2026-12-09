@@ -73,7 +73,7 @@ jobs:
         run: rustup target add ${{ matrix.target }}
 
       - name: Cache headless server Rust dependencies
-        uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1
+        uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1
         with:
           version: "1.30.0"
           backend: local
