@@ -651,6 +651,7 @@ impl Visible {
             &order::Lanes {
                 source: &self.source,
                 grouped: self.grouped_by_gitops,
+                owner_only: false,
                 preferred: &self.preferred,
                 lane_order: &self.lane_order,
             },

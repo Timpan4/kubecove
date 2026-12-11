@@ -252,7 +252,7 @@ impl Inspector {
         div()
             .flex()
             .flex_1()
-            .min_h(px(if both { 440. } else { 400. }))
+            .min_h(px(if both { 500. } else { 400. }))
             .gap(px(12.))
             .when(both, |panels| panels.flex_col())
             .child(if map_open {

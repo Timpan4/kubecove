@@ -14,6 +14,10 @@
 				{ "action": "expectMapNodeInView", "id": "mock-dev:v1:Pod:payments:payments-api-7d9c9b7f8d-k2r9p", "inView": true },
 				{ "action": "clickMapControl", "control": "Zoom Out" },
 				{ "action": "expectMapNodeInView", "id": "mock-dev:v1:Pod:payments:payments-api-7d9c9b7f8d-k2r9p", "inView": true },
+				{ "action": "expectMapNodeStatus", "id": "mock-dev:v1:Pod:payments:payments-api-7d9c9b7f8d-k2r9p", "status": "Running" },
+				{ "action": "panelControl", "control": "Keep full map visible during selection" },
+				{ "action": "advanceClock", "ms": 260 },
+				{ "action": "expectMapNodeInView", "id": "mock-dev:v1:Pod:payments:payments-api-7d9c9b7f8d-k2r9p", "inView": true },
 				{ "action": "expectMapNodeStatus", "id": "mock-dev:v1:Pod:payments:payments-api-7d9c9b7f8d-k2r9p", "status": "Running" }
 			]
 		},
@@ -44,6 +48,8 @@
 				{ "action": "setResourceGrouping", "mode": "Flat" },
 				{ "action": "expectSelectedRowVisible", "name": "payments-api-7d9c9b7f8d-k2r9p" },
 				{ "action": "setResourceGrouping", "mode": "Owner + kind" },
+				{ "action": "expectSelectedRowVisible", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+				{ "action": "sortResourceTable", "column": "Name" },
 				{ "action": "expectSelectedRowVisible", "name": "payments-api-7d9c9b7f8d-k2r9p" },
 				{ "action": "setResourceGrouping", "mode": "Owner" },
 				{ "action": "expectSelectedRowVisible", "name": "payments-api-7d9c9b7f8d-k2r9p" }

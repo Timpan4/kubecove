@@ -75,7 +75,7 @@ impl Memory {
 
 /// Custom resources of two API groups can share a kind, namespace and name, so
 /// two known API versions must match. A summary that omits it still matches.
-pub(super) fn same_resource(row: &ResourceSummary, target: &ResourceSummary) -> bool {
+fn same_resource(row: &ResourceSummary, target: &ResourceSummary) -> bool {
     let api_version = match (&row.api_version, &target.api_version) {
         (Some(row), Some(target)) => row == target,
         _ => true,

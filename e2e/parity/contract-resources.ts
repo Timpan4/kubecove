@@ -13,6 +13,10 @@ const MAP_CONTEXT_KEYS = ["Enter", "Space", "ArrowDown", "ArrowUp", "Home", "End
 const MAP_CONTROLS = ["Zoom In", "Zoom Out", "Fit View"] as const;
 const DETAIL_RESIZE_KEYS = ["ArrowLeft", "ArrowRight", "Home", "End"] as const;
 
+function resourceGrouping(item: JsonObject) {
+	return { mode: oneOf(["Owner", "Owner + kind", "Flat"] as const, item.mode, "a resource grouping") };
+}
+
 function resourceIdentity(item: JsonObject) {
 	return { kind: string(item.kind), name: string(item.name), namespace: string(item.namespace) };
 }
@@ -121,8 +125,8 @@ export const resourcesSteps = {
 	},
 	resizeDetail: (item) => ({ key: oneOf(DETAIL_RESIZE_KEYS, item.key, "a detail resize key") }),
 	expectDetailResize: (item) => ({ value: count(item.value) }),
-	setResourceGrouping: (item) => ({ mode: oneOf(["Owner", "Owner + kind", "Flat"], item.mode, "a resource grouping") }),
-	expectResourceGrouping: (item) => ({ mode: oneOf(["Owner", "Owner + kind", "Flat"], item.mode, "a resource grouping") }),
+	setResourceGrouping: resourceGrouping,
+	expectResourceGrouping: resourceGrouping,
 	sortResourceTable: (item) => {
 		return withOptional({
 			column: oneOf(SORT_COLUMNS, item.column, "a sortable table column"),

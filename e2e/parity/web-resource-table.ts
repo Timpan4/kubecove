@@ -43,8 +43,8 @@ export const resourceTableActions = {
 	},
 	async expectResourceGrouping(page, step) {
 		await page.locator(`button[aria-label="Group resources: ${step.mode}"][aria-pressed=true]`).waitFor();
-		if (step.mode !== "Owner + kind") await page.locator("tr button[aria-expanded]").filter({ hasText: "Pods" }).first().waitFor({ state: "detached" });
-		if (step.mode === "Flat") await page.locator("tr button[aria-expanded]").first().waitFor({ state: "detached" });
+		if (step.mode !== "Owner + kind") await page.locator('[data-sticky="type-group"]').first().waitFor({ state: "detached" });
+		if (step.mode === "Flat") await page.locator('[data-sticky="app-group"]').first().waitFor({ state: "detached" });
 	},
 	async sortResourceTable(page, step) {
 		await activate(page, page.locator("thead").getByRole("button", { name: `Sort by ${step.column}`, exact: true }), step.key);

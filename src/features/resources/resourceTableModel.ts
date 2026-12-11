@@ -137,24 +137,30 @@ function gitOpsGroupedRows(
 	rows: ResourceSummary[],
 	kindOrder: readonly string[],
 	multiContext: boolean,
+	showKinds: boolean,
 	preferredGitOpsResourceKeys?: ReadonlySet<string>,
 ): ResourceSummary[] {
 	const isPreferred = (row: ResourceSummary) =>
 		isPreferredGitOpsResource(row, preferredGitOpsResourceKeys);
-	const preferredRows: ResourceSummary[] = [];
-	const otherRows: ResourceSummary[] = [];
-	for (const row of rows)
-		(isPreferred(row) ? preferredRows : otherRows).push(row);
-	for (const row of otherRows) preferredRows.push(row);
+	let ordered = rows;
+	if (showKinds && preferredGitOpsResourceKeys?.size) {
+		const preferred: ResourceSummary[] = [];
+		const others: ResourceSummary[] = [];
+		for (const row of rows) (isPreferred(row) ? preferred : others).push(row);
+		for (const row of others) preferred.push(row);
+		ordered = preferred;
+	}
 	const ownershipGroups = new Map<
 		string,
 		{ rank: number; rows: ResourceSummary[] }
 	>();
-	for (const row of preferredRows) {
+	for (const row of ordered) {
 		const { label, rank } = gitOpsOwnershipGroup(row, multiContext);
 		const group = ownershipGroups.get(label);
-		if (group) group.rows.push(row);
-		else
+		if (group) {
+			group.rows.push(row);
+			if (!showKinds && isPreferred(row)) group.rank = -1;
+		} else
 			ownershipGroups.set(label, {
 				rank: isPreferred(row) ? -1 : rank,
 				rows: [row],
@@ -165,6 +171,10 @@ function gitOpsGroupedRows(
 	);
 	const grouped: ResourceSummary[] = [];
 	for (const { rank, rows: ownershipRows } of rankedOwnershipGroups) {
+		if (!showKinds) {
+			for (const row of ownershipRows) grouped.push(row);
+			continue;
+		}
 		// Only a group led by a preferred row can contain preferred rows to lift.
 		kindGroupedRows(
 			ownershipRows,
@@ -246,18 +256,22 @@ export function buildResourceTableDisplayFromMembership(
 ): ResourceTableDisplay {
 	const kindOrder = state.kindOrder ?? DEFAULT_KIND_ORDER;
 	const grouping = state.grouping ?? "ownerKind";
-	const displayRows = grouping === "flat" ? sortedRows : membership.groupedByGitOps
-		? gitOpsGroupedRows(
-				sortedRows,
-				kindOrder,
-				membership.multiContext,
-				state.preferredGitOpsResourceKeys,
-			)
-		: typeGroupedRows(sortedRows, kindOrder);
+	let displayRows = sortedRows;
+	if (grouping !== "flat" && membership.groupedByGitOps) {
+		displayRows = gitOpsGroupedRows(
+			sortedRows,
+			kindOrder,
+			membership.multiContext,
+			grouping === "ownerKind",
+			state.preferredGitOpsResourceKeys,
+		);
+	} else if (grouping === "ownerKind") {
+		displayRows = typeGroupedRows(sortedRows, kindOrder);
+	}
 	const pageCount = Math.max(1, Math.ceil(displayRows.length / PAGE_SIZE));
 	const exact = new Map<string, ResourceSummary>();
-	const loose = new Map<string, ResourceSummary>();
-	const unversioned = new Map<string, ResourceSummary>();
+	const loose = new Map<string, ResourceSummary | undefined>();
+	const unversioned = new Map<string, ResourceSummary | undefined>();
 	let indexed = false;
 	function rowForResource(resource: ResourceSummary) {
 		if (!indexed) {
@@ -265,9 +279,9 @@ export function buildResourceTableDisplayFromMembership(
 				const key = resourceKey(row),
 					looseKey = looseResourceKey(row);
 				if (!exact.has(key)) exact.set(key, row);
-				if (!loose.has(looseKey)) loose.set(looseKey, row);
-				if (row.apiVersion === undefined && !unversioned.has(looseKey))
-					unversioned.set(looseKey, row);
+				loose.set(looseKey, loose.has(looseKey) ? undefined : row);
+				if (row.apiVersion === undefined)
+					unversioned.set(looseKey, unversioned.has(looseKey) ? undefined : row);
 			}
 			indexed = true;
 		}

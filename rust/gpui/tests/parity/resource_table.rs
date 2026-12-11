@@ -126,22 +126,20 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             window.click(format!("grouping:{}", string(step, "mode")), cx);
         }
         "expectResourceGrouping" => {
-            use gpui_kit::test::TestQueryExt;
             let mode = string(step, "mode");
             assert_eq!(
                 window.find(format!("grouping:{mode}")).description(),
                 Some("pressed")
             );
             if mode != "Owner + kind" {
-                assert!(!window.elements().iter().any(|e| e.label() == Some("Pods")));
-            }
-            if mode == "Flat" {
+                let headers = detail::table_rows(window, "group-row", cx);
                 assert!(
-                    !window
-                        .elements()
-                        .iter()
-                        .any(|e| e.label().is_some_and(|s| s.starts_with("Owned by ")))
+                    headers.iter().all(|id| !id.contains("::type:")),
+                    "{headers:?}"
                 );
+                if mode == "Flat" {
+                    assert!(headers.is_empty(), "{headers:?}");
+                }
             }
         }
         "sortResourceTable" => {

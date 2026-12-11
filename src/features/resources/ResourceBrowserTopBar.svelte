@@ -277,8 +277,8 @@
 				aria-pressed={healthFilter === "all"}
 				onclick={() => onHealthSelect("all")}
 			>
-				<span class="text-[0.625rem] font-semibold uppercase text-muted-foreground">Total</span>
-				<strong class={`tabular-nums ${countClass(healthSummary.total)}`}>{healthSummary.total}</strong>
+				<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Total</span>
+				<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.total)}`}>{healthSummary.total}</strong>
 			</Button>
 			<Button
 				type="button"
@@ -287,8 +287,8 @@
 				aria-pressed={healthFilter === "healthy"}
 				onclick={() => onHealthSelect("healthy")}
 			>
-				<span class="text-[0.625rem] font-semibold uppercase text-muted-foreground">Healthy</span>
-				<strong class={`tabular-nums ${countClass(healthSummary.healthy, "success")}`}>
+				<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Healthy</span>
+				<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.healthy, "success")}`}>
 					{healthSummary.healthy}
 				</strong>
 			</Button>
@@ -299,8 +299,8 @@
 				aria-pressed={healthFilter === "unknown"}
 				onclick={() => onHealthSelect("unknown")}
 			>
-				<span class="text-[0.625rem] font-semibold uppercase text-muted-foreground">Unknown</span>
-				<strong class={`tabular-nums ${countClass(healthSummary.unknown)}`}>
+				<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Unknown</span>
+				<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.unknown)}`}>
 					{healthSummary.unknown}
 				</strong>
 			</Button>
@@ -311,8 +311,8 @@
 				aria-pressed={healthFilter === "notEvaluated"}
 				onclick={() => onHealthSelect("notEvaluated")}
 			>
-				<span class="text-[0.625rem] font-semibold uppercase text-muted-foreground">Not evaluated</span>
-				<strong class={`tabular-nums ${countClass(healthSummary.notEvaluated)}`}>
+				<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Not evaluated</span>
+				<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.notEvaluated)}`}>
 					{healthSummary.notEvaluated}
 				</strong>
 			</Button>
@@ -323,8 +323,8 @@
 				aria-pressed={healthFilter === "attention"}
 				onclick={() => onHealthSelect("attention")}
 			>
-				<span class="text-[0.625rem] font-semibold uppercase text-muted-foreground">Needs attention</span>
-				<strong class={`tabular-nums ${countClass(healthSummary.attention, "warning")}`}>
+				<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Needs attention</span>
+				<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.attention, "warning")}`}>
 					{healthSummary.attention}
 				</strong>
 			</Button>
@@ -335,8 +335,8 @@
 				aria-pressed={healthFilter === "degraded"}
 				onclick={() => onHealthSelect("degraded")}
 			>
-				<span class="text-[0.625rem] font-semibold uppercase text-muted-foreground">Degraded</span>
-				<strong class={`tabular-nums ${countClass(healthSummary.degraded, "danger")}`}>
+				<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Degraded</span>
+				<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.degraded, "danger")}`}>
 					{healthSummary.degraded}
 				</strong>
 			</Button>
@@ -347,8 +347,8 @@
 				aria-pressed={healthFilter === "restarted"}
 				onclick={() => onHealthSelect("restarted")}
 			>
-				<span class="text-[0.625rem] font-semibold uppercase text-muted-foreground">Restart evidence</span>
-				<strong class={`tabular-nums ${countClass(healthSummary.restartEvidence, "info")}`}>
+				<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Restart evidence</span>
+				<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.restartEvidence, "info")}`}>
 					{healthSummary.restartEvidence}
 				</strong>
 			</Button>

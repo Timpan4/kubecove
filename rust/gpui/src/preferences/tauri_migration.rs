@@ -352,7 +352,7 @@ fn apply_scalar_preferences(
         }
     }
     if let Some(value) = incoming("resourceGrouping") {
-        match serde_json::from_value(value.clone()) {
+        match serde::Deserialize::deserialize(value) {
             Ok(grouping) => prefs.resource_grouping = grouping,
             Err(_) => *skipped += 1,
         }

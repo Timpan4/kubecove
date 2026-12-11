@@ -1,5 +1,10 @@
 import { sharedActions, type WebActions } from "./web-action";
 
+async function mapNode(page: import("playwright-core").Page, id: string) {
+	const escaped = await page.evaluate((value) => CSS.escape(value), id);
+	return page.locator(`.svelte-flow__node[data-id="${escaped}"]`);
+}
+
 const DETAIL_SEPARATOR = { name: "Resize details panel", exact: true } as const;
 
 /** Map and table collapse, graph focus, and the detail splitter (`ResourceBrowser.svelte`, `OwnershipMap.svelte`, `DetailPanelFrame.svelte`). */
@@ -22,7 +27,10 @@ export const panelActions = {
 			const rows = Array.from(table.querySelectorAll('button[aria-label^="Open resource "]'));
 			return rows.filter((row) => {
 				const box = row.getBoundingClientRect();
-				return box.height > 0 && box.top >= header.bottom && box.bottom <= Math.min(viewport.bottom, window.innerHeight);
+				const x = box.left + box.width / 2;
+				return box.height > 0 && box.top >= header.bottom && box.bottom <= Math.min(viewport.bottom, window.innerHeight)
+					&& row.contains(document.elementFromPoint(x, box.top + 1))
+					&& row.contains(document.elementFromPoint(x, box.bottom - 1));
 			}).length >= 3;
 		});
 	},
@@ -45,7 +53,7 @@ export const panelActions = {
 		await page.keyboard.press(step.key);
 	},
 	...sharedActions(["expectMapFocus", "expectNoMapFocus"], async (page, step) => {
-		const focused = await page.locator(`.svelte-flow__node[data-id="${step.id}"]`).evaluate((node) => node === document.activeElement);
+		const focused = await (await mapNode(page, step.id)).evaluate((node) => node === document.activeElement);
 		if (focused !== (step.action === "expectMapFocus")) {
 			const active = await page.evaluate(() => document.activeElement?.closest(".svelte-flow__node")?.getAttribute("data-id") ?? document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? "none");
 			throw new Error(`Graph node focus differs for ${step.id}; focused: ${active}`);
@@ -63,12 +71,12 @@ export const panelActions = {
 		await page.mouse.up();
 	},
 	async expectMapNodeStatus(page, step) {
-		const node = page.locator(`.svelte-flow__node[data-id="${step.id}"]`);
+		const node = await mapNode(page, step.id);
 		await node.getByText(step.status, { exact: true }).waitFor({ state: "visible" });
 	},
 	async expectMapNodeInView(page, step) {
 		// xyflow's viewport is the `.svelte-flow` container. A node is in view when its box overlaps that box.
-		const inView = await page.locator(`.svelte-flow__node[data-id="${step.id}"]`).evaluate((node) => {
+		const inView = await (await mapNode(page, step.id)).evaluate((node) => {
 			const flow = node.closest(".svelte-flow");
 			if (!flow) throw new Error("Graph node has no flow container");
 			const a = node.getBoundingClientRect();

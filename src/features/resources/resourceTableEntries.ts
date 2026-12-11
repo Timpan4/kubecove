@@ -17,7 +17,7 @@ export function buildResourceTableEntries(
 	collapsedGroups: Set<string>,
 	selectedResource?: ResourceSummary | null,
 ): ResourceTableEntry[] {
-	if (page.grouping === "flat") {
+	if (page.grouping === "flat" || (page.grouping === "owner" && !page.groupedByGitOps)) {
 		return page.pageRows.map((resource) => ({ type: "resource", key: resourceKey(resource), resource }));
 	}
 	const showKinds = page.grouping === "ownerKind";
@@ -29,7 +29,7 @@ export function buildResourceTableEntries(
 	const selectedGroup = selected
 		? resourceGroupCollapseKey(selected, multiContext)
 		: null;
-	const selectedType = selected
+	const selectedType = showKinds && selected
 		? resourceTypeGroupCollapseKey(selected, groupedByGitOps, multiContext)
 		: null;
 	const pageGroups = groupedByGitOps
@@ -45,13 +45,13 @@ export function buildResourceTableEntries(
 	let previousGroupLabel: string | null = null;
 	for (const resource of pageRows) {
 		const groupLabel = gitOpsOwnershipGroupLabel(resource, multiContext);
-		const typeLabel = formatResourceTypeGroupLabel(resource);
+		const typeLabel = showKinds ? formatResourceTypeGroupLabel(resource) : "";
 		const groupKey = resourceGroupCollapseKey(resource, multiContext);
-		const typeKey = resourceTypeGroupCollapseKey(
+		const typeKey = showKinds ? resourceTypeGroupCollapseKey(
 			resource,
 			groupedByGitOps,
 			multiContext,
-		);
+		) : "";
 		const groupCollapsed =
 			groupedByGitOps &&
 			groupKey !== selectedGroup &&
@@ -59,10 +59,10 @@ export function buildResourceTableEntries(
 		const typeCollapsed =
 			showKinds && typeKey !== selectedType && collapsedGroups.has(typeKey);
 		const showGroup = groupedByGitOps && previousGroupLabel !== groupLabel;
-		const showType =
+		const showType = showKinds && (
 			!previous ||
 			(groupedByGitOps && previousGroupLabel !== groupLabel) ||
-			formatResourceTypeGroupLabel(previous) !== typeLabel;
+			formatResourceTypeGroupLabel(previous) !== typeLabel);
 		if (showGroup)
 			entries.push({
 				type: "group",

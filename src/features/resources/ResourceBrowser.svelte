@@ -216,7 +216,8 @@
 	function setGrouping(grouping: ResourceGrouping) {
 		$settingsStore.setResourceGrouping(grouping);
 		if (!selectedResource) return;
-		const index = findResourceIndex(tableDisplay.displayRows, selectedResource, (row) => row);
+		const selected = tableDisplay.rowForResource(selectedResource);
+		const index = selected ? tableDisplay.displayRows.indexOf(selected) : -1;
 		if (index >= 0) scope.pageIndex = Math.floor(index / PAGE_SIZE);
 	}
 	const syncedTopologyNodeId = $derived(
@@ -526,7 +527,7 @@
 		{/if}
 		<div
 			class={scope.mapPanelOpen && scope.tablePanelOpen
-				? "grid min-h-[440px] min-w-0 flex-1 grid-cols-1 grid-rows-[clamp(200px,41%,340px)_minmax(0,1fr)] gap-3"
+				? "grid min-h-[500px] min-w-0 flex-1 grid-cols-1 grid-rows-[clamp(200px,min(41%,100%-390px),340px)_minmax(0,1fr)] gap-3"
 				: scope.mapPanelOpen
 					? "grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_3rem] gap-3"
 					: scope.tablePanelOpen

@@ -7,7 +7,7 @@
 	import { STATUS_BADGE_STYLES } from "@/components/status-badge-styles";
 	import type { ChipVariant } from "@/features/argo/status";
 	import { gitOpsOwnership } from "@/lib/gitops-ownership-evidence";
-	import { findResourceIndex, resourceKey } from "@/lib/resource-identity";
+	import { resourceKey } from "@/lib/resource-identity";
 	import { formatCpuMillicores, formatMemoryBytes, resourceMetricFor, type ResourceMetricIndex } from "@/lib/resource-metrics";
 	import type { ResourceSummary } from "@/lib/types";
 	import { cnfast } from "@/lib/utils";
@@ -80,12 +80,14 @@
 	);
 	const selectedPageRow = $derived(
 		selectedResource
-			? tableModel.pageRows[findResourceIndex(tableModel.pageRows, selectedResource, (row) => row)]
+			? tableModel.rowForResource(selectedResource)
 			: undefined,
 	);
-	const selectedResourceKey = $derived(
-		selectedPageRow ? `${tableModel.grouping}:${resourceKey(selectedPageRow)}` : "",
-	);
+	const selectedResourceKey = $derived.by(() => {
+		if (!selectedPageRow) return "";
+		const index = tableModel.entries.findIndex(entry => entry.type === "resource" && entry.resource === selectedPageRow);
+		return index < 0 ? "" : `${tableModel.grouping}:${index}:${resourceKey(selectedPageRow)}`;
+	});
 	$effect(() => {
 		const measureKey = tableStickyMeasureKey;
 		const viewport = tableViewportElement;
@@ -140,10 +142,11 @@
 		const row = selectedRow.getBoundingClientRect();
 		const top = viewport.getBoundingClientRect().top;
 		const bottom = top + viewport.clientHeight;
-		const headings = ["thead tr", '[data-sticky="app-group"]', '[data-sticky="type-group"]'];
 		let visibleTop = top;
-		for (const selector of headings) {
-			visibleTop += viewport.querySelector(selector)?.getBoundingClientRect().height ?? 0;
+		for (const cell of viewport.querySelectorAll("thead th:first-child, [data-sticky]")) {
+			if (!(cell.compareDocumentPosition(selectedRow) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+			const bounds = cell.getBoundingClientRect();
+			if (bounds.top <= visibleTop + 1 && bounds.bottom > visibleTop) visibleTop = bounds.bottom;
 		}
 		if (row.top < visibleTop || row.bottom > bottom) {
 			viewport.scrollTop += (row.top + row.bottom - visibleTop - bottom) / 2;

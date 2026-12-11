@@ -26,7 +26,7 @@ use kubecove_lib::models::ResourceSummary;
 #[derive(Default)]
 pub(super) struct TableScroll {
     handle: gpui_kit::ScrollHandle,
-    revealed: Option<(SharedString, Option<String>, ResourceGrouping)>,
+    revealed: Option<(SharedString, Option<String>, ResourceGrouping, usize)>,
 }
 
 /// A rendered row's index in `Visible::all_rows`, its `resource_id` and API
@@ -421,10 +421,7 @@ impl Inspector {
                     id: ids[*index].clone(),
                     api_version: row.api_version.clone(),
                 };
-                let selected = self
-                    .detail
-                    .resource()
-                    .is_some_and(|target| super::navigation_state::same_resource(row, target));
+                let selected = page.selected_row == Some(*index);
                 let tint = self.row_changes.tint(&handle.id);
                 let cells: Vec<AnyElement> = columns
                     .iter()
@@ -465,15 +462,16 @@ impl Inspector {
     }
 
     pub(super) fn with_table_order<T>(&self, read: impl FnOnce(&[usize]) -> T) -> T {
-        let flat = self.persisted.preferences.resource_grouping == ResourceGrouping::Flat;
-        if self.table_sort == table_sort::Sort::default() {
-            read(self.visible.order(flat))
+        let grouping = self.persisted.preferences.resource_grouping;
+        if self.table_sort == table_sort::Sort::default() && grouping != ResourceGrouping::Owner {
+            read(self.visible.order(grouping == ResourceGrouping::Flat))
         } else {
-            let order =
-                self.visible
-                    .cached_order(self.table_sort, flat, self.metrics.revision, |row| {
-                        self.usage(row)
-                    });
+            let order = self.visible.cached_order(
+                self.table_sort,
+                grouping,
+                self.metrics.revision,
+                |row| self.usage(row),
+            );
             read(&order)
         }
     }
@@ -539,19 +537,18 @@ impl Inspector {
                     .into_any_element(),
             );
         }
-        // Reveal a newly selected row once. A watch update or manual scroll must
-        // not pull the table back to a selection the user has scrolled past.
-        let selected = self.detail.resource().and_then(|resource| {
-            page.rows.iter().position(|&i| {
-                super::navigation_state::same_resource(&self.visible.all_rows()[i], resource)
-            })
-        });
-        let selection = selected.map(|i| {
-            (
+        // Reveal only when the selection or its position changes, never on a manual scroll.
+        let selection = page.selected_row.and_then(|i| {
+            let position = page
+                .entries
+                .iter()
+                .position(|entry| matches!(entry, Entry::Row(index) if *index == i))?;
+            Some((
                 ids[i].clone(),
                 self.visible.all_rows()[page.rows[i]].api_version.clone(),
                 self.persisted.preferences.resource_grouping,
-            )
+                position,
+            ))
         });
         let changed = self.table_scroll.revealed != selection;
         self.table_scroll.revealed = selection;
@@ -569,14 +566,8 @@ impl Inspector {
                     _ => super::windowed::row_id(std::mem::discriminant(entry)),
                 })
                 .collect();
-            if changed
-                && let Some(target) = selected
-                && let Some(index) = page
-                    .entries
-                    .iter()
-                    .position(|entry| matches!(entry, Entry::Row(i) if *i == target))
-            {
-                reveal = Some((index, heights.clone()));
+            if changed && let Some((_, _, _, index)) = &self.table_scroll.revealed {
+                reveal = Some((*index, heights.clone()));
             }
             if let Some(tops) = self.table_rows.fixed_tops(0, &heights) {
                 let owner = cx.entity();

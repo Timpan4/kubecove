@@ -56,6 +56,7 @@ fn same_resource(left: &ResourceSummary, right: &ResourceSummary) -> bool {
 
 pub struct TablePage<Row = ResourceSummary> {
     pub entries: Vec<Entry>,
+    pub selected_row: Option<usize>,
     pub rows: Vec<Row>,
     pub total: usize,
     pub page_count: usize,
@@ -129,6 +130,11 @@ fn page_from_order(
             .find(|row| same_resource(row, selected))
     });
     TablePage {
+        selected_row: selected.and_then(|selected| {
+            page_rows
+                .iter()
+                .position(|row| std::ptr::eq(*row, selected))
+        }),
         entries: page_entries(
             page_rows,
             grouped_by_gitops,
@@ -143,6 +149,59 @@ fn page_from_order(
     }
 }
 
+// A versionless lookup must not arbitrarily pick one of two API groups.
+// An exact match wins even if a versionless candidate appears first.
+#[cfg(test)]
+#[test]
+fn ambiguous_selection_stays_unselected() {
+    let row = |version: Option<&str>| -> ResourceSummary {
+        serde_json::from_value(serde_json::json!({
+            "name":"demo","kind":"Widget","cluster":"test","namespace":"ns","age":"1d","apiVersion":version
+        })).unwrap()
+    };
+    let rows: Visible = [row(Some("a/v1")), row(Some("b/v1")), row(None)]
+        .into_iter()
+        .collect();
+    assert_eq!(rows.selected_position(&[0, 1], &row(None)), None);
+    assert_eq!(rows.selected_position(&[1], &row(None)), Some(0));
+    assert_eq!(
+        rows.selected_position(&[2, 0, 1], &row(Some("b/v1"))),
+        Some(2)
+    );
+    assert_eq!(rows.selected_position(&[0, 1, 2], &row(None)), Some(2));
+}
+
+impl Visible {
+    /// Resolve once over the entire display order, so pagination cannot hide
+    /// an exact match or turn an ambiguous fallback into a unique match.
+    pub(crate) fn selected_position(
+        &self,
+        order: &[usize],
+        target: &ResourceSummary,
+    ) -> Option<usize> {
+        let hash = identity_hash(target);
+        let identities = self.source().row_identities();
+        let mut fallback = None;
+        let mut ambiguous = false;
+        for (position, &index) in order.iter().enumerate() {
+            if identities[index] != hash {
+                continue;
+            }
+            let row = &self.all_rows()[index];
+            if !same_resource(row, target) {
+                continue;
+            }
+            if row.api_version == target.api_version {
+                return Some(position);
+            }
+            if row.api_version.is_none() || target.api_version.is_none() {
+                ambiguous |= fallback.replace(position).is_some();
+            }
+        }
+        fallback.filter(|_| !ambiguous)
+    }
+}
+
 fn page_entries(
     rows: &[&ResourceSummary],
     grouped_by_gitops: bool,
@@ -151,49 +210,49 @@ fn page_entries(
     collapsed: &HashSet<String>,
     grouping: ResourceGrouping,
 ) -> Vec<Entry> {
-    if grouping == ResourceGrouping::Flat {
+    if grouping == ResourceGrouping::Flat
+        || (grouping == ResourceGrouping::Owner && !grouped_by_gitops)
+    {
         return (0..rows.len()).map(Entry::Row).collect();
     }
     let show_kinds = grouping == ResourceGrouping::OwnerKind;
     // The selected resource's groups stay open even when collapsed, as on the web.
     let selected = selected.map(|row| {
         let group = ownership_group(row, multi_context).0;
-        let type_label = type_label(row);
         (
             group_key(&group),
-            type_key(&group, &type_label, grouped_by_gitops),
+            show_kinds.then(|| type_key(&group, &type_label(row), grouped_by_gitops)),
         )
     });
     let labels: Vec<_> = rows
         .iter()
-        .map(|row| (ownership_group(row, multi_context).0, type_label(row)))
+        .map(|row| {
+            (
+                ownership_group(row, multi_context).0,
+                show_kinds.then(|| type_label(row)),
+            )
+        })
         .collect();
     let mut group_counts = HashMap::new();
     let mut type_counts = HashMap::new();
     for (group, kind) in &labels {
         *group_counts.entry(group.as_str()).or_insert(0) += 1;
-        *type_counts
-            .entry((grouped_by_gitops.then_some(group.as_str()), kind.as_str()))
-            .or_insert(0) += 1;
+        if let Some(kind) = kind {
+            *type_counts
+                .entry((grouped_by_gitops.then_some(group.as_str()), kind.as_str()))
+                .or_insert(0) += 1;
+        }
     }
     let mut entries = Vec::new();
-    let mut previous: Option<(&str, &str)> = None;
+    let mut previous: Option<(&str, Option<&str>)> = None;
     for (index, (row, (group, kind))) in rows.iter().zip(&labels).enumerate() {
         let group_changed = previous.is_none_or(|(g, _)| g != group);
-        let type_changed =
-            previous.is_none_or(|(g, t)| (grouped_by_gitops && g != group) || t != kind);
-        let (row_group_key, row_type_key) =
-            (group_key(group), type_key(group, kind, grouped_by_gitops));
+        let row_group_key = group_key(group);
         let group_collapsed = grouped_by_gitops
             && selected
                 .as_ref()
                 .is_none_or(|(key, _)| *key != row_group_key)
             && collapsed.contains(&row_group_key);
-        let type_collapsed = show_kinds
-            && selected
-                .as_ref()
-                .is_none_or(|(_, key)| *key != row_type_key)
-            && collapsed.contains(&row_type_key);
         if grouped_by_gitops && group_changed {
             entries.push(Entry::Group {
                 key: row_group_key,
@@ -202,19 +261,29 @@ fn page_entries(
                 collapsed: group_collapsed,
             });
         }
-        if show_kinds && type_changed && !group_collapsed {
-            entries.push(Entry::Type {
-                key: row_type_key,
-                label: kind.clone(),
-                kind: row.kind.clone(),
-                count: type_counts[&(grouped_by_gitops.then_some(group.as_str()), kind.as_str())],
-                collapsed: type_collapsed,
-            });
+        let mut type_collapsed = false;
+        if let Some(kind) = kind {
+            let row_type_key = type_key(group, kind, grouped_by_gitops);
+            type_collapsed = selected.as_ref().and_then(|(_, key)| key.as_ref())
+                != Some(&row_type_key)
+                && collapsed.contains(&row_type_key);
+            let type_changed = previous
+                .is_none_or(|(g, t)| (grouped_by_gitops && g != group) || t != Some(kind.as_str()));
+            if type_changed && !group_collapsed {
+                entries.push(Entry::Type {
+                    key: row_type_key,
+                    label: kind.clone(),
+                    kind: row.kind.clone(),
+                    count: type_counts
+                        [&(grouped_by_gitops.then_some(group.as_str()), kind.as_str())],
+                    collapsed: type_collapsed,
+                });
+            }
         }
         if !group_collapsed && !type_collapsed {
             entries.push(Entry::Row(index));
         }
-        previous = Some((group, kind));
+        previous = Some((group, kind.as_deref()));
     }
     entries
 }
@@ -230,12 +299,13 @@ pub fn indexed_table_page(
     let order = if view.sort == Sort::default() {
         visible.order(false)
     } else {
-        alternate = visible.sorted_order(view.sort, false, usage);
+        alternate = visible.sorted_order(view.sort, ResourceGrouping::OwnerKind, usage);
         &alternate
     };
     let page = project_table_page(visible, view, order, ResourceGrouping::OwnerKind);
     TablePage {
         entries: page.entries,
+        selected_row: page.selected_row,
         rows: page
             .rows
             .into_iter()
@@ -259,18 +329,14 @@ pub(crate) fn project_table_page(
     let indices = &order[start..(start + PAGE_SIZE).min(total)];
     let rows = visible.all_rows();
     let projected: Vec<_> = indices.iter().map(|&index| &rows[index]).collect();
-    let selected = view
+    let position = view
         .selected
-        .filter(|_| grouping != ResourceGrouping::Flat && !view.collapsed.is_empty())
-        .and_then(|selected| {
-            let hash = identity_hash(selected);
-            let identities = visible.source().row_identities();
-            order.iter().find_map(|&index| {
-                (identities[index] == hash && same_resource(&rows[index], selected))
-                    .then_some(&rows[index])
-            })
-        });
+        .and_then(|target| visible.selected_position(order, target));
+    let selected = position.map(|pos| &rows[order[pos]]);
     TablePage {
+        selected_row: position
+            .and_then(|pos| pos.checked_sub(start))
+            .filter(|&i| i < indices.len()),
         entries: page_entries(
             &projected,
             visible.grouped_by_gitops,

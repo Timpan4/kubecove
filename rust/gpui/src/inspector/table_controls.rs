@@ -48,11 +48,8 @@ impl Inspector {
         }
         self.persisted.preferences.resource_grouping = mode;
         if let Some(selected) = self.detail.resource() {
-            let position = self.with_table_order(|order| {
-                order.iter().position(|&i| {
-                    super::navigation_state::same_resource(&self.visible.all_rows()[i], selected)
-                })
-            });
+            let position =
+                self.with_table_order(|order| self.visible.selected_position(order, selected));
             if let Some(index) = position {
                 self.table_page = index / crate::model::PAGE_SIZE;
             }
