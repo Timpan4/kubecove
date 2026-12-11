@@ -17,6 +17,7 @@ use paint::PreparedEdges;
 
 use super::Inspector;
 use super::resources::Panel;
+use crate::model::SelectionIdentity;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::topology::{self, Viewport};
@@ -191,15 +192,6 @@ struct ViewInputs {
     selected: Option<SelectionIdentity>,
 }
 
-#[derive(PartialEq)]
-struct SelectionIdentity {
-    cluster: String,
-    kind: String,
-    namespace: Option<String>,
-    name: String,
-    api_version: Option<String>,
-}
-
 impl ViewInputs {
     fn matches(
         &self,
@@ -215,13 +207,7 @@ impl ViewInputs {
             && self.network == network
             && match (&self.selected, selected) {
                 (None, None) => true,
-                (Some(identity), Some(resource)) => {
-                    identity.cluster == resource.cluster
-                        && identity.kind == resource.kind
-                        && identity.namespace == resource.namespace
-                        && identity.name == resource.name
-                        && identity.api_version == resource.api_version
-                }
+                (Some(identity), Some(resource)) => identity.matches(resource),
                 _ => false,
             }
     }
@@ -330,13 +316,7 @@ impl Inspector {
                         expanded: self.map.expanded.clone(),
                         network: self.map.network,
                         data: data.clone(),
-                        selected: selected.map(|resource| SelectionIdentity {
-                            cluster: resource.cluster.clone(),
-                            kind: resource.kind.clone(),
-                            namespace: resource.namespace.clone(),
-                            name: resource.name.clone(),
-                            api_version: resource.api_version.clone(),
-                        }),
+                        selected: selected.map(SelectionIdentity::from),
                     };
                     *built = Some((inputs, view.clone()));
                     view

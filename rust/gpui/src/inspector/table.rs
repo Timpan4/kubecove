@@ -10,7 +10,8 @@ use super::table_controls::{GroupRow, group_row_id, pin_id_of, sort_id};
 use super::table_status::{health_badge, lifecycle_status, row_height_key};
 use super::{Inspector, surface, timestamp_text};
 use crate::model::{
-    Entry, OwnerRef, TableView, group_visual, kind_visual, owner_ref, project_table_page,
+    Entry, OwnerRef, SelectionIdentity, TableView, group_visual, kind_visual, owner_ref,
+    project_table_page,
 };
 use crate::preferences::ResourceGrouping;
 use crate::table_sort;
@@ -26,7 +27,7 @@ use kubecove_lib::models::ResourceSummary;
 #[derive(Default)]
 pub(super) struct TableScroll {
     handle: gpui_kit::ScrollHandle,
-    revealed: Option<(SharedString, Option<String>, ResourceGrouping, usize)>,
+    pub(super) revealed: Option<SelectionIdentity>,
 }
 
 /// A rendered row's index in `Visible::all_rows`, its `resource_id` and API
@@ -537,21 +538,14 @@ impl Inspector {
                     .into_any_element(),
             );
         }
-        // Reveal only when the selection or its position changes, never on a manual scroll.
-        let selection = page.selected_row.and_then(|i| {
-            let position = page
-                .entries
-                .iter()
-                .position(|entry| matches!(entry, Entry::Row(index) if *index == i))?;
-            Some((
-                ids[i].clone(),
-                self.visible.all_rows()[page.rows[i]].api_version.clone(),
-                self.persisted.preferences.resource_grouping,
-                position,
-            ))
-        });
-        let changed = self.table_scroll.revealed != selection;
-        self.table_scroll.revealed = selection;
+        // Live updates can reorder the rows while the user is reading elsewhere.
+        // Only a new selection or an explicit table action requests a reveal.
+        let selected = self.detail.resource();
+        if !matches!((&self.table_scroll.revealed, selected),
+            (Some(identity), Some(row)) if identity.matches(row))
+        {
+            self.table_scroll.revealed = None;
+        }
         let mut reveal = None;
         let body = if page.entries.is_empty() {
             div().children(body).into_any_element()
@@ -566,8 +560,15 @@ impl Inspector {
                     _ => super::windowed::row_id(std::mem::discriminant(entry)),
                 })
                 .collect();
-            if changed && let Some((_, _, _, index)) = &self.table_scroll.revealed {
-                reveal = Some((*index, heights.clone()));
+            if self.table_scroll.revealed.is_none()
+                && let (Some(row), Some(i)) = (selected, page.selected_row)
+                && let Some(index) = page
+                    .entries
+                    .iter()
+                    .position(|entry| matches!(entry, Entry::Row(index) if *index == i))
+            {
+                self.table_scroll.revealed = Some(SelectionIdentity::from(row));
+                reveal = Some((index, heights.clone()));
             }
             if let Some(tops) = self.table_rows.fixed_tops(0, &heights) {
                 let owner = cx.entity();

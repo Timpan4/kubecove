@@ -47,6 +47,36 @@ fn type_key(group: &str, type_label: &str, grouped_by_gitops: bool) -> String {
     format!("group:{group}::type:{type_label}")
 }
 
+pub(crate) struct SelectionIdentity {
+    cluster: String,
+    kind: String,
+    namespace: Option<String>,
+    name: String,
+    api_version: Option<String>,
+}
+
+impl From<&ResourceSummary> for SelectionIdentity {
+    fn from(row: &ResourceSummary) -> Self {
+        Self {
+            cluster: row.cluster.clone(),
+            kind: row.kind.clone(),
+            namespace: row.namespace.clone(),
+            name: row.name.clone(),
+            api_version: row.api_version.clone(),
+        }
+    }
+}
+
+impl SelectionIdentity {
+    pub(crate) fn matches(&self, row: &ResourceSummary) -> bool {
+        self.cluster == row.cluster
+            && self.kind == row.kind
+            && self.namespace == row.namespace
+            && self.name == row.name
+            && self.api_version == row.api_version
+    }
+}
+
 fn same_resource(left: &ResourceSummary, right: &ResourceSummary) -> bool {
     left.kind == right.kind
         && left.namespace == right.namespace
@@ -124,10 +154,7 @@ fn page_from_order(
     let start = page * PAGE_SIZE;
     let page_rows = &display[start..(start + PAGE_SIZE).min(total)];
     let selected = view.selected.and_then(|selected| {
-        display
-            .iter()
-            .copied()
-            .find(|row| same_resource(row, selected))
+        resolve_position(display.iter().copied().enumerate(), selected).map(|pos| display[pos])
     });
     TablePage {
         selected_row: selected.and_then(|selected| {
@@ -181,25 +208,51 @@ impl Visible {
     ) -> Option<usize> {
         let hash = identity_hash(target);
         let identities = self.source().row_identities();
-        let mut fallback = None;
-        let mut ambiguous = false;
-        for (position, &index) in order.iter().enumerate() {
-            if identities[index] != hash {
-                continue;
-            }
-            let row = &self.all_rows()[index];
-            if !same_resource(row, target) {
-                continue;
-            }
-            if row.api_version == target.api_version {
-                return Some(position);
-            }
-            if row.api_version.is_none() || target.api_version.is_none() {
-                ambiguous |= fallback.replace(position).is_some();
-            }
-        }
-        fallback.filter(|_| !ambiguous)
+        resolve_position(
+            order
+                .iter()
+                .copied()
+                .enumerate()
+                .filter(|&(_, index)| identities[index] == hash)
+                .map(|(position, index)| (position, &self.all_rows()[index])),
+            target,
+        )
     }
+
+    /// The resolved source index (even a miss) depends only on membership
+    /// and identity. Sorting and paging only move that index within the order.
+    pub(crate) fn selected_index(&self, target: &ResourceSummary) -> Option<usize> {
+        let mut slot = self.resolved.borrow_mut();
+        if let Some((identity, index)) = slot.as_ref()
+            && identity.matches(target)
+        {
+            return *index;
+        }
+        let order = self.order(false);
+        let index = self.selected_position(order, target).map(|pos| order[pos]);
+        *slot = Some((SelectionIdentity::from(target), index));
+        index
+    }
+}
+
+fn resolve_position<'a>(
+    candidates: impl Iterator<Item = (usize, &'a ResourceSummary)>,
+    target: &ResourceSummary,
+) -> Option<usize> {
+    let mut fallback = None;
+    let mut ambiguous = false;
+    for (position, row) in candidates {
+        if !same_resource(row, target) {
+            continue;
+        }
+        if row.api_version == target.api_version {
+            return Some(position);
+        }
+        if row.api_version.is_none() || target.api_version.is_none() {
+            ambiguous |= fallback.replace(position).is_some();
+        }
+    }
+    fallback.filter(|_| !ambiguous)
 }
 
 fn page_entries(
@@ -329,14 +382,12 @@ pub(crate) fn project_table_page(
     let indices = &order[start..(start + PAGE_SIZE).min(total)];
     let rows = visible.all_rows();
     let projected: Vec<_> = indices.iter().map(|&index| &rows[index]).collect();
-    let position = view
+    let selected_index = view
         .selected
-        .and_then(|target| visible.selected_position(order, target));
-    let selected = position.map(|pos| &rows[order[pos]]);
+        .and_then(|target| visible.selected_index(target));
+    let selected = selected_index.map(|index| &rows[index]);
     TablePage {
-        selected_row: position
-            .and_then(|pos| pos.checked_sub(start))
-            .filter(|&i| i < indices.len()),
+        selected_row: selected_index.and_then(|index| indices.iter().position(|&i| i == index)),
         entries: page_entries(
             &projected,
             visible.grouped_by_gitops,

@@ -47,14 +47,19 @@ impl Inspector {
             return;
         }
         self.persisted.preferences.resource_grouping = mode;
-        if let Some(selected) = self.detail.resource() {
-            let position =
-                self.with_table_order(|order| self.visible.selected_position(order, selected));
-            if let Some(index) = position {
-                self.table_page = index / crate::model::PAGE_SIZE;
-            }
-        }
+        self.reveal_after_reorder();
         self.save_preferences(cx);
+    }
+
+    fn reveal_after_reorder(&mut self) {
+        self.table_scroll.revealed = None;
+        if let Some(selected) = self.detail.resource()
+            && let Some(index) = self.visible.selected_index(selected)
+            && let Some(position) =
+                self.with_table_order(|order| order.iter().position(|&i| i == index))
+        {
+            self.table_page = position / crate::model::PAGE_SIZE;
+        }
     }
 
     pub(super) fn grouping_controls(&self, cx: &mut Context<Self>) -> Div {
@@ -99,10 +104,12 @@ impl Inspector {
 
     fn toggle_sort(&mut self, column: SortColumn, cx: &mut Context<Self>) {
         self.table_sort = self.table_sort.toggled(column);
+        self.reveal_after_reorder();
         cx.notify();
     }
 
     fn toggle_group(&mut self, key: String, cx: &mut Context<Self>) {
+        self.table_scroll.revealed = None;
         if !self.collapsed_groups.remove(&key) {
             self.collapsed_groups.insert(key);
         }

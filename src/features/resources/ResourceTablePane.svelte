@@ -19,12 +19,13 @@
 	import ResourceTableStatus from "./ResourceTableStatus.svelte";
 
 	let {
-		tableModel, setGrouping, tablePanelOpen = $bindable(), tableHeadingElement = $bindable(),
+		tableModel, setGrouping, revealSelectedPage, tablePanelOpen = $bindable(), tableHeadingElement = $bindable(),
 		pageIndex = $bindable(), sortColumn = $bindable(), sortDesc = $bindable(),
 		collapsedGroups = $bindable(), selectedResource, metricsIndex, contexts, title,
 		pinnedResourceKeys, updatesCurrent, selectResource, onResourcePinToggle,
 	}: {
 		setGrouping: (grouping: ResourceGrouping) => void;
+		revealSelectedPage: () => void;
 		tableModel: ResourceTablePage & Pick<ResourceTableModel, "entries">;
 		tablePanelOpen: boolean;
 		tableHeadingElement: HTMLHeadingElement | undefined;
@@ -83,11 +84,11 @@
 			? tableModel.rowForResource(selectedResource)
 			: undefined,
 	);
-	const selectedResourceKey = $derived.by(() => {
-		if (!selectedPageRow) return "";
-		const index = tableModel.entries.findIndex(entry => entry.type === "resource" && entry.resource === selectedPageRow);
-		return index < 0 ? "" : `${tableModel.grouping}:${index}:${resourceKey(selectedPageRow)}`;
-	});
+	// A watch update can move the selected row without a request to jump back.
+	let groupToggle = $state(0);
+	const selectedResourceKey = $derived(
+		selectedResource ? `${resourceKey(selectedResource)}:${tableModel.grouping}:${sortColumn}:${sortDesc}:${groupToggle}` : "",
+	);
 	$effect(() => {
 		const measureKey = tableStickyMeasureKey;
 		const viewport = tableViewportElement;
@@ -125,6 +126,7 @@
 			sortColumn = column;
 			sortDesc = false;
 		}
+		revealSelectedPage();
 	}
 
 	function toggleGroup(key: string) {
@@ -132,6 +134,7 @@
 		if (next.has(key)) next.delete(key);
 		else next.add(key);
 		collapsedGroups = next;
+		groupToggle++;
 	}
 
 	function scrollSelectedTableRowIntoView(viewport: HTMLDivElement) {

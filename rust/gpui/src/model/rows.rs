@@ -488,6 +488,8 @@ pub struct Visible {
     /// Display order under the default sort.
     order: Vec<usize>,
     alternate_order: RefCell<Option<sort::AlternateOrder>>,
+    /// Source indices survive sorting, but a membership change can resolve an ambiguity.
+    pub(super) resolved: RefCell<Option<(super::SelectionIdentity, Option<usize>)>>,
     /// Visible rows in name order, the default sort's sequence.
     by_name: Vec<usize>,
     grouping: order::Grouping,
@@ -611,6 +613,7 @@ impl Visible {
         self.identity = source.identity();
         self.source = source;
         if changed {
+            self.resolved.get_mut().take();
             self.generation = GENERATION.fetch_add(1, Ordering::Relaxed);
         }
         let order_span = crate::frame_profile::scope("rows", "order");

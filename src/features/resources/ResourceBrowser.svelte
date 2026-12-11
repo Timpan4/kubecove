@@ -215,6 +215,9 @@
 	));
 	function setGrouping(grouping: ResourceGrouping) {
 		$settingsStore.setResourceGrouping(grouping);
+		revealSelectedPage();
+	}
+	function revealSelectedPage() {
 		if (!selectedResource) return;
 		const selected = tableDisplay.rowForResource(selectedResource);
 		const index = selected ? tableDisplay.displayRows.indexOf(selected) : -1;
@@ -547,7 +550,7 @@
 				onNodeSelect={selectTopologyResource} onMapToggle={closeMapPanel}
 			/>
 			<ResourceTablePane
-				{tableModel} {setGrouping} bind:tablePanelOpen={scope.tablePanelOpen} bind:tableHeadingElement bind:pageIndex={scope.pageIndex}
+				{tableModel} {setGrouping} {revealSelectedPage} bind:tablePanelOpen={scope.tablePanelOpen} bind:tableHeadingElement bind:pageIndex={scope.pageIndex}
 				bind:sortColumn={scope.sortColumn} bind:sortDesc={scope.sortDesc} bind:collapsedGroups={scope.collapsedGroups}
 				{selectedResource} metricsIndex={reads.metricsIndex} contexts={reads.contexts} {title}
 				{pinnedResourceKeys} {updatesCurrent} {selectResource} {onResourcePinToggle}
