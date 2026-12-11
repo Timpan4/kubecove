@@ -260,9 +260,13 @@ impl Inspector {
         });
         // The new graph may have different bounds. Start from the transform
         // actually drawn on the previous frame, including an explicit Fit.
-        let shown = self.map.motion.shown.get();
+        // Only a viewport drawn this frame can seed the next transition.
+        let shown = self.map.motion.shown.take();
         let open = self.map_is_open();
         let motion = &mut self.map.motion;
+        if !open || fit.is_none() {
+            motion.stop();
+        }
         let running = motion
             .transition
             .as_ref()
