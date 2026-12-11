@@ -707,8 +707,11 @@ impl Inspector {
                     .child(
                         pager_button("previous-page", "Previous", page_index > 0).on_click(
                             cx.listener(|this, _, _, cx| {
-                                this.table_page = this.table_page.saturating_sub(1);
-                                cx.notify();
+                                if this.table_page > 0 {
+                                    this.table_page -= 1;
+                                    this.table_scroll.revealed = None;
+                                    cx.notify();
+                                }
                             }),
                         ),
                     )
@@ -744,6 +747,7 @@ impl Inspector {
                             cx.listener(move |this, _, _, cx| {
                                 if this.table_page + 1 < page_count {
                                     this.table_page += 1;
+                                    this.table_scroll.revealed = None;
                                     cx.notify();
                                 }
                             }),

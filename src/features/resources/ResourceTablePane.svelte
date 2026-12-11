@@ -87,7 +87,7 @@
 	// A watch update can move the selected row without a request to jump back.
 	let groupToggle = $state(0);
 	const selectedResourceKey = $derived(
-		selectedResource ? `${resourceKey(selectedResource)}:${tableModel.grouping}:${sortColumn}:${sortDesc}:${groupToggle}` : "",
+		selectedResource ? `${resourceKey(selectedResource)}:${tableModel.grouping}:${sortColumn}:${sortDesc}:${pageIndex}:${groupToggle}` : "",
 	);
 	$effect(() => {
 		const measureKey = tableStickyMeasureKey;

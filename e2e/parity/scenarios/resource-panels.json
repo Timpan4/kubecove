@@ -56,6 +56,21 @@
 			]
 		},
 		{
+			"id": "resources.return-to-selection",
+			"title": "Returning to the first page reveals the selected Pod again",
+			"steps": [
+				{ "action": "openResources" },
+				{ "action": "setResourceGrouping", "mode": "Flat" },
+				{ "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+				{ "action": "expectSelectedRowVisible", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+				{ "action": "coverageClick", "label": "Next" },
+				{ "action": "expectPageText", "text": "Page 2 of 2" },
+				{ "action": "coverageClick", "label": "Previous" },
+				{ "action": "expectPageText", "text": "Page 1 of 2" },
+				{ "action": "expectSelectedRowVisible", "name": "payments-api-7d9c9b7f8d-k2r9p" }
+			]
+		},
+		{
 			"id": "resources.panels-collapse-restore",
 			"title": "The ownership map and resource table collapse and restore independently",
 			"steps": [
