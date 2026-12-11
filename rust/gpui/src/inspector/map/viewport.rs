@@ -245,6 +245,7 @@ impl Inspector {
             return div().into_any_element();
         };
         let (fit, viewport) = self.map_viewports(view);
+        self.map.motion.shown.set(viewport);
         let shown = self.map_cull(view, viewport);
         let size = self.map.size.clone();
         let origin = self.map.origin.clone();

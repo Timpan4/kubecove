@@ -191,8 +191,6 @@ fn leading_zero_names_share_a_rank() {
     assert_eq!(ranks, [0, 0, 1]);
 }
 
-// A selection inside a rootless cycle has no root subtree. Filtering by that
-// empty subtree removed every node, so selecting the resource emptied the map.
 // Full map used to drop the anchor as well as disabling subtree filtering.
 #[test]
 fn full_map_keeps_the_selected_end_of_a_tall_graph_in_view() {
@@ -227,6 +225,8 @@ fn full_map_keeps_the_selected_end_of_a_tall_graph_in_view() {
     assert!((center - 80.).abs() < 1.);
 }
 
+// A selection inside a rootless cycle has no root subtree. Filtering by that
+// empty subtree removed every node, so selecting the resource emptied the map.
 #[test]
 fn selecting_inside_a_rootless_cycle_keeps_the_graph() {
     let topology = ResourceTopology {

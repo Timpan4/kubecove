@@ -13,6 +13,8 @@
 use super::{Adjustment, Inspector};
 use crate::topology::{self, Viewport};
 use gpui_kit::{Context, SharedString, Window};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 /// `FIT_VIEW_DURATION_MS` in `src/features/resources/OwnershipMapViewport.svelte`.
@@ -159,8 +161,18 @@ impl Transition {
     }
 }
 
+/// Geometry belongs to an immutable graph at a particular panel size.
+struct Fits {
+    view: Weak<topology::View>,
+    size: (f32, f32),
+    automatic: Option<Viewport>,
+    all: OnceCell<Option<Viewport>>,
+}
+
 #[derive(Default)]
 pub(super) struct Motion {
+    fits: RefCell<Option<Fits>>,
+    pub(super) shown: Cell<Option<Viewport>>,
     /// This frame's time.
     now: Option<Instant>,
     /// The fit and the selected node of the last frame.
@@ -197,35 +209,31 @@ impl Motion {
 }
 
 impl Inspector {
-    // An explicit Fit follows all displayed bounds. Off-path changes need
-    // not affect the automatic fit, so do not reuse a saved transform here.
-    fn adjusted_viewport(&self, view: &topology::View, fit: Viewport) -> Option<Viewport> {
-        let (base, adjustment) = self.map.adjusted?;
-        if base != fit {
-            return None;
-        }
-        match adjustment {
-            Adjustment::Manual(current) => Some(current),
-            Adjustment::FitAll => {
-                let (width, height) = self.map.size.get();
-                topology::fit_all(&view.nodes, width, height)
-            }
-        }
-    }
-
-    /// The fitted viewport and the viewport in use, which a pan, a zoom or a
-    /// running transition may have moved.
+    /// Rendering, edge animation and input share the same bounds calculation.
     pub(super) fn map_viewports(
         &self,
-        view: &topology::View,
+        view: &Rc<topology::View>,
     ) -> (Option<Viewport>, Option<Viewport>) {
-        let (width, height) = self.map.size.get();
-        let fit = topology::fit(&view.nodes, width, height);
-        let current = fit.map(|fit| {
-            self.adjusted_viewport(view, fit)
-                .unwrap_or_else(|| self.map.motion.viewport(fit))
+        let size = self.map.size.get();
+        let mut slot = self.map.motion.fits.borrow_mut();
+        let fits = match slot.as_mut() {
+            Some(fits) if fits.size == size && fits.view.as_ptr() == Rc::as_ptr(view) => fits,
+            _ => slot.insert(Fits {
+                view: Rc::downgrade(view),
+                size,
+                automatic: topology::fit(&view.nodes, size.0, size.1),
+                all: OnceCell::new(),
+            }),
+        };
+        let current = fits.automatic.map(|fit| match self.map.adjusted {
+            Some((base, Adjustment::Manual(current))) if base == fit => current,
+            Some((base, Adjustment::FitAll)) if base == fit => fits
+                .all
+                .get_or_init(|| topology::fit_all(&view.nodes, size.0, size.1))
+                .unwrap_or(fit),
+            _ => self.map.motion.viewport(fit),
         });
-        (fit, current)
+        (fits.automatic, current)
     }
 
     /// Starts, retargets or ends the viewport transition for this frame, and asks
@@ -239,9 +247,7 @@ impl Inspector {
         let now = cx.background_executor().now();
         let size = self.map.size.get();
         let view = self.map.cache.clone();
-        let fit = view
-            .as_ref()
-            .and_then(|view| topology::fit(&view.nodes, size.0, size.1));
+        let fit = view.as_ref().and_then(|view| self.map_viewports(view).0);
         let selected = view
             .as_ref()
             .and_then(|view| view.nodes.iter().find(|node| node.selected))
@@ -252,13 +258,9 @@ impl Inspector {
                 .iter()
                 .any(|node| node.selected || node.connected)
         });
-        // What the last frame showed, which a new transition starts from, as a new
-        // d3 transition starts from the transform the last one set.
-        let shown = self.map.motion.fit.map(|fit| {
-            view.as_ref()
-                .and_then(|view| self.adjusted_viewport(view, fit))
-                .unwrap_or_else(|| self.map.motion.viewport(fit))
-        });
+        // The new graph may have different bounds. Start from the transform
+        // actually drawn on the previous frame, including an explicit Fit.
+        let shown = self.map.motion.shown.get();
         let open = self.map_is_open();
         let motion = &mut self.map.motion;
         let running = motion
