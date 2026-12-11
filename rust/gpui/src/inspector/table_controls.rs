@@ -6,6 +6,7 @@
 use super::Inspector;
 use super::table::RowHandle;
 use super::table_columns::{Column, cell};
+use crate::preferences::ResourceGrouping;
 use crate::table_sort::Column as SortColumn;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
@@ -41,6 +42,64 @@ pub(super) fn pin_id_of(id: &str) -> String {
 }
 
 impl Inspector {
+    fn set_grouping(&mut self, mode: ResourceGrouping, cx: &mut Context<Self>) {
+        if self.persisted.preferences.resource_grouping == mode {
+            return;
+        }
+        self.persisted.preferences.resource_grouping = mode;
+        if let Some(selected) = self.detail.resource() {
+            let position = self.with_table_order(|order| {
+                order.iter().position(|&i| {
+                    super::navigation_state::same_resource(&self.visible.all_rows()[i], selected)
+                })
+            });
+            if let Some(index) = position {
+                self.table_page = index / crate::model::PAGE_SIZE;
+            }
+        }
+        self.save_preferences(cx);
+    }
+
+    pub(super) fn grouping_controls(&self, cx: &mut Context<Self>) -> Div {
+        let choices = [
+            (ResourceGrouping::Owner, "Owner"),
+            (ResourceGrouping::OwnerKind, "Owner + kind"),
+            (ResourceGrouping::Flat, "Flat"),
+        ];
+        div()
+            .flex()
+            .p(px(2.))
+            .rounded(px(8.))
+            .border_1()
+            .border_color(Tokens::border())
+            .bg(Tokens::background())
+            .children(choices.map(|(mode, label)| {
+                let active = mode == self.persisted.preferences.resource_grouping;
+                let id = format!("grouping:{label}");
+                let focus = self.table_tab_stop(&id, cx);
+                div()
+                    .id(SharedString::from(id))
+                    .test_support()
+                    .role(gpui_kit::Role::Button)
+                    .aria_label(format!("Group resources: {label}"))
+                    .aria_description(if active { "pressed" } else { "unpressed" })
+                    .track_focus(&focus)
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
+                    .h(px(24.))
+                    .px(px(8.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(gpui_kit::transparent_black())
+                    .focus_visible(|style| style.border_color(Tokens::ring()))
+                    .hover(|style| style.bg(Tokens::muted()))
+                    .when(active, |button| button.bg(Tokens::secondary()))
+                    .child(ui::medium(ui::xs(label)))
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_grouping(mode, cx)))
+            }))
+    }
+
     fn toggle_sort(&mut self, column: SortColumn, cx: &mut Context<Self>) {
         self.table_sort = self.table_sort.toggled(column);
         cx.notify();
@@ -108,7 +167,7 @@ impl Inspector {
     }
 
     /// Group and type rows are ghost buttons (`text-xs/relaxed font-medium`):
-    /// groups 12px with `py-2`, types 11px with `py-1.5`; both keep the 1.625 leading.
+    /// groups 12px with `py-1`, types 11px with `py-1.5`; both keep the 1.625 leading.
     pub(super) fn group_row(&self, row: GroupRow, cx: &mut Context<Self>) -> impl IntoElement {
         let GroupRow {
             key,
@@ -138,7 +197,7 @@ impl Inspector {
             .gap(px(4.))
             .pl(px(inset))
             .pr(px(12.))
-            .py(px(if strong { 8. } else { 6. }))
+            .py(px(if strong { 4. } else { 6. }))
             .border_b_1()
             .border_color(Tokens::border())
             .bg(if strong {

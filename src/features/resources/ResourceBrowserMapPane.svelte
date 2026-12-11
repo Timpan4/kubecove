@@ -61,7 +61,7 @@
 </script>
 
 {#if mapPanelOpen}
-	<div class="h-full min-h-[400px] min-w-0" bind:this={mapPanelElement} tabindex="-1">
+	<div class="h-full min-h-0 min-w-0" bind:this={mapPanelElement} tabindex="-1">
 		{#if OwnershipMapComponent && !ownershipMapLoading.active}
 			<OwnershipMapComponent {...options} {onMapToggle} />
 		{:else if ownershipMapLoadError}

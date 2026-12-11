@@ -38,6 +38,14 @@ export const resourceTableActions = {
 		// The name is a native button: focusing it and pressing Enter or Space clicks it.
 		await resourceRow(page, step).getByRole("button", { name: `Open resource ${step.name}`, exact: true }).press(step.key);
 	},
+	async setResourceGrouping(page, step) {
+		await page.getByRole("button", { name: `Group resources: ${step.mode}`, exact: true }).click();
+	},
+	async expectResourceGrouping(page, step) {
+		await page.locator(`button[aria-label="Group resources: ${step.mode}"][aria-pressed=true]`).waitFor();
+		if (step.mode !== "Owner + kind") await page.locator("tr button[aria-expanded]").filter({ hasText: "Pods" }).first().waitFor({ state: "detached" });
+		if (step.mode === "Flat") await page.locator("tr button[aria-expanded]").first().waitFor({ state: "detached" });
+	},
 	async sortResourceTable(page, step) {
 		await activate(page, page.locator("thead").getByRole("button", { name: `Sort by ${step.column}`, exact: true }), step.key);
 	},

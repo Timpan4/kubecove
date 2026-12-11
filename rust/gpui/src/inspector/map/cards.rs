@@ -1,7 +1,9 @@
 //! Map cards: `OwnershipResourceNode.svelte`, `StandaloneKindGroupNode.svelte`
 //! and the selection ring. `z` is the flow zoom every length is scaled by.
 
+use super::super::clipped::Clipped;
 use crate::model::kind_visual;
+use crate::targets::TestSupportExt;
 use crate::theme::{Palette, Tokens, mix, oklch};
 use crate::topology::FlowNode;
 use crate::topology::node::{self, LifecycleTone, Rail, Tone};
@@ -31,7 +33,7 @@ pub(super) fn resource_card(
     z: f32,
     network: bool,
     metric: Option<&kubecove_lib::models::ResourceMetricSummary>,
-) -> Div {
+) -> Clipped {
     let s = |value: f32| px(value * z);
     let (icon, tone) = kind_visual(&resource.kind);
     let mut card = node::card(resource);
@@ -112,7 +114,7 @@ pub(super) fn resource_card(
                     .truncate(),
             )
     });
-    div()
+    let card = div()
         .relative()
         .flex()
         .flex_col()
@@ -191,7 +193,10 @@ pub(super) fn resource_card(
                 .pt(s(6.))
                 .child(marker)
                 .child(
-                    scaled_text(card.status, 12., z)
+                    scaled_text(card.status.clone(), 12., z)
+                        .id("map-node-status")
+                        .test_support()
+                        .aria_label(card.status)
                         .min_w_0()
                         .truncate()
                         .font_weight(FontWeight::SEMIBOLD)
@@ -214,7 +219,10 @@ pub(super) fn resource_card(
                 })
                 .children(restart),
         )
-        .when(node.dimmed, |card| card.opacity(0.35))
+        .when(node.dimmed, |card| card.opacity(0.35));
+    // Keep the focusable node and its glow mounted as the map fits the
+    // narrower pane. Only the inset card is confined to the node bounds.
+    Clipped::new(card.into_any_element(), Default::default())
 }
 
 pub(super) fn group_card(kind: &str, count: usize, expanded: bool, dimmed: bool, z: f32) -> Div {

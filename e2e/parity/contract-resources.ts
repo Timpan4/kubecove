@@ -5,6 +5,7 @@ const HEALTH_FILTER_LABELS = ["Total", "Healthy", "Unknown", "Not evaluated", "N
 const TABLE_COLUMNS = ["Name", "Status", "Context", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Owner", "Age"] as const;
 const SORT_COLUMNS = ["Name", "Status", "Context", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Age"] as const;
 const PANEL_CONTROLS = [
+    "Keep full map visible during selection",
     "Collapse ownership map", "Show ownership map", "Collapse resource table", "Show resource table",
 ] as const;
 const MAP_KEYS = ["Tab", "Shift+Tab", "Enter", "Space"] as const;
@@ -96,10 +97,13 @@ export const resourcesSteps = {
 	expectNoResource: resourceIdentity,
 	panelControl: (item) => ({ control: oneOf(PANEL_CONTROLS, item.control, "a panel control") }),
 	expectPanelControl: (item) => ({ control: oneOf(PANEL_CONTROLS, item.control, "a panel control"), present: boolean(item.present) }),
+	expectMapAboveTable: noPayload,
+	expectSelectedRowVisible: (item) => ({ name: string(item.name) }),
 	skipGraph: noPayload,
 	mapKey: (item) => ({ key: oneOf(MAP_KEYS, item.key, "a graph key") }),
 	expectMapFocus: (item) => ({ id: string(item.id) }),
 	expectNoMapFocus: (item) => ({ id: string(item.id) }),
+	expectMapNodeStatus: (item) => ({ id: string(item.id), status: string(item.status) }),
 	expectMapNodeInView: (item) => {
 		if (!isBoolean(item.inView)) throw new Error("Expected a boolean inView");
 		return { id: string(item.id), inView: item.inView };
@@ -117,6 +121,8 @@ export const resourcesSteps = {
 	},
 	resizeDetail: (item) => ({ key: oneOf(DETAIL_RESIZE_KEYS, item.key, "a detail resize key") }),
 	expectDetailResize: (item) => ({ value: count(item.value) }),
+	setResourceGrouping: (item) => ({ mode: oneOf(["Owner", "Owner + kind", "Flat"], item.mode, "a resource grouping") }),
+	expectResourceGrouping: (item) => ({ mode: oneOf(["Owner", "Owner + kind", "Flat"], item.mode, "a resource grouping") }),
 	sortResourceTable: (item) => {
 		return withOptional({
 			column: oneOf(SORT_COLUMNS, item.column, "a sortable table column"),

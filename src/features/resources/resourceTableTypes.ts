@@ -1,3 +1,4 @@
+import type { ResourceGrouping } from "@/lib/settings";
 import type { GitOpsOwnershipFilter } from "@/lib/gitops-ownership-evidence";
 import type { ResourceSummary } from "@/lib/types";
 import type {
@@ -24,6 +25,7 @@ export interface ResourceSort {
 }
 
 export interface ResourceTableState {
+	grouping?: ResourceGrouping;
 	search: string;
 	gitOpsFilter: string;
 	healthFilter: HealthFilter;
@@ -69,6 +71,7 @@ export interface ResourceTableProjection {
 }
 
 export interface ResourceTableModel {
+	grouping: ResourceGrouping;
 	scopedRows: ResourceSummary[];
 	filteredRows: ResourceSummary[];
 	displayRows: ResourceSummary[];
@@ -99,6 +102,7 @@ export type ResourceTableDisplay = Pick<
 	ResourceTableModel,
 	| "scopedRows"
 	| "filteredRows"
+	| "grouping"
 	| "displayRows"
 	| "totalRows"
 	| "pageCount"

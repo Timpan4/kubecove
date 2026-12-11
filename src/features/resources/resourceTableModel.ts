@@ -242,10 +242,11 @@ export function buildResourceTableMembership(
 export function buildResourceTableDisplayFromMembership(
 	membership: ResourceTableMembership,
 	sortedRows: ResourceSummary[],
-	state: Pick<ResourceTableState, "kindOrder" | "preferredGitOpsResourceKeys">,
+	state: Pick<ResourceTableState, "kindOrder" | "preferredGitOpsResourceKeys" | "grouping">,
 ): ResourceTableDisplay {
 	const kindOrder = state.kindOrder ?? DEFAULT_KIND_ORDER;
-	const displayRows = membership.groupedByGitOps
+	const grouping = state.grouping ?? "ownerKind";
+	const displayRows = grouping === "flat" ? sortedRows : membership.groupedByGitOps
 		? gitOpsGroupedRows(
 				sortedRows,
 				kindOrder,
@@ -279,6 +280,7 @@ export function buildResourceTableDisplayFromMembership(
 	}
 	return {
 		...membership,
+		grouping,
 		displayRows,
 		pageCount,
 		totalRows: displayRows.length,

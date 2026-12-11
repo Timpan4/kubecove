@@ -43,6 +43,15 @@ pub enum LogLayout {
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub enum ResourceGrouping {
+    Owner,
+    #[default]
+    OwnerKind,
+    Flat,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum DeliveryMode {
     #[default]
     Cards,
@@ -56,6 +65,7 @@ pub struct Preferences {
     pub show_usage_footer: bool,
     pub measure_working_set: bool,
     pub expand_timeline_by_default: bool,
+    pub resource_grouping: ResourceGrouping,
     pub show_ownership_map_by_default: bool,
     pub show_full_topology_on_selection: bool,
     #[serde(rename = "showUnavailableGitOpsProviders")]
@@ -87,6 +97,7 @@ impl Default for Preferences {
             show_usage_footer: false,
             measure_working_set: false,
             expand_timeline_by_default: false,
+            resource_grouping: ResourceGrouping::default(),
             show_ownership_map_by_default: true,
             show_full_topology_on_selection: false,
             show_unavailable_git_ops_providers: false,

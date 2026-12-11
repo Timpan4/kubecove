@@ -3,6 +3,26 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "resources.table-grouping",
+      "title": "Owner + kind is the default, Owner ignores collapsed kinds and Flat survives restart",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api-" },
+        { "action": "expectResourceGrouping", "mode": "Owner + kind" },
+        { "action": "expectResourceGroup", "label": "Owned by Argo CD: shop (partial evidence)", "expanded": true },
+        { "action": "toggleResourceGroup", "label": "Pods" },
+        { "action": "setResourceGrouping", "mode": "Owner" },
+        { "action": "expectResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
+        { "action": "sortResourceTable", "column": "Name" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "expectResourceGrouping", "mode": "Flat" },
+        { "action": "expectResourceOrder", "names": ["payments-api-secrets", "payments-api-config", "payments-api-7d9c9b7f8d-x4m8v", "payments-api-7d9c9b7f8d-k2r9p"] },
+        { "action": "restartClient" },
+        { "action": "openResources" },
+        { "action": "expectResourceGrouping", "mode": "Flat" }
+      ]
+    },
+    {
       "id": "resources.table-search-identity",
       "title": "Search matches API identity, GitOps owner terms and Helm release",
       "steps": [

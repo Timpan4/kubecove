@@ -17,6 +17,10 @@ export function buildResourceTableEntries(
 	collapsedGroups: Set<string>,
 	selectedResource?: ResourceSummary | null,
 ): ResourceTableEntry[] {
+	if (page.grouping === "flat") {
+		return page.pageRows.map((resource) => ({ type: "resource", key: resourceKey(resource), resource }));
+	}
+	const showKinds = page.grouping === "ownerKind";
 	const selected =
 		selectedResource && collapsedGroups.size
 			? page.rowForResource(selectedResource)
@@ -31,11 +35,11 @@ export function buildResourceTableEntries(
 	const pageGroups = groupedByGitOps
 		? pageGitOpsGroupCounts(pageRows, true, multiContext)
 		: new Map<string, number>();
-	const pageTypeGroups = pageTypeGroupCounts(
+	const pageTypeGroups = showKinds ? pageTypeGroupCounts(
 		pageRows,
 		groupedByGitOps,
 		multiContext,
-	);
+	) : null;
 	const entries: ResourceTableEntry[] = [];
 	let previous: ResourceSummary | null = null;
 	let previousGroupLabel: string | null = null;
@@ -53,7 +57,7 @@ export function buildResourceTableEntries(
 			groupKey !== selectedGroup &&
 			collapsedGroups.has(groupKey);
 		const typeCollapsed =
-			typeKey !== selectedType && collapsedGroups.has(typeKey);
+			showKinds && typeKey !== selectedType && collapsedGroups.has(typeKey);
 		const showGroup = groupedByGitOps && previousGroupLabel !== groupLabel;
 		const showType =
 			!previous ||
@@ -67,7 +71,7 @@ export function buildResourceTableEntries(
 				count: pageGroups.get(groupLabel) ?? 0,
 				collapsed: groupCollapsed,
 			});
-		if (showType && !groupCollapsed)
+		if (pageTypeGroups && showType && !groupCollapsed)
 			entries.push({
 				type: "type",
 				key: typeKey,

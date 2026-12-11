@@ -109,7 +109,12 @@ impl Inspector {
             ControlAction::ZoomOut => self.zoom_map(1. / ZOOM_STEP, cx),
             ControlAction::Fit => {
                 // xyflow's `fitView` without a duration jumps to the fit.
-                self.map.adjusted = None;
+                self.map.adjusted = self.map.cache.as_ref().and_then(|view| {
+                    let (width, height) = self.map.size.get();
+                    self.map_viewports(view)
+                        .0
+                        .zip(topology::fit_all(&view.nodes, width, height))
+                });
                 self.map.motion.stop();
                 cx.notify();
             }
@@ -299,12 +304,14 @@ impl Inspector {
                                 self.map.network,
                                 self.resource_metric(&resource.summary),
                             )
+                            .into_any_element()
                         }
                         FlowItem::Group {
                             kind,
                             members,
                             expanded,
-                        } => group_card(kind, members.len(), *expanded, node.dimmed, z),
+                        } => group_card(kind, members.len(), *expanded, node.dimmed, z)
+                            .into_any_element(),
                     };
                     let id = node_id(&node.item, &self.map);
                     let focus = self.map.node_focus(&node.item);
@@ -350,7 +357,7 @@ impl Inspector {
             )
             .relative()
             .flex_1()
-            .min_h(px(320.))
+            .min_h_0()
             .overflow_hidden()
             .child(edge_layer)
             .children(nodes)

@@ -538,8 +538,8 @@ impl Visible {
     pub(crate) fn search_matches(&self) -> &SearchMatches {
         &self.matches
     }
-    pub(crate) fn order(&self) -> &[usize] {
-        &self.order
+    pub(crate) fn order(&self, flat: bool) -> &[usize] {
+        if flat { &self.by_name } else { &self.order }
     }
 
     #[cfg(test)]

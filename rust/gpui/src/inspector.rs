@@ -197,6 +197,7 @@ pub struct Inspector {
     row_changes: row_changes::RowChanges,
     table_page: usize,
     table_rows: windowed::Windowed,
+    table_scroll: table::TableScroll,
     /// One focus handle per table row's name control, kept while the row is on the page.
     table_focus: std::cell::RefCell<std::collections::HashMap<String, gpui_kit::FocusHandle>>,
     timeline: timeline::State,
@@ -337,6 +338,7 @@ impl Inspector {
             row_changes: Default::default(),
             table_page: 0,
             table_rows: windowed::Windowed::unwrapped(),
+            table_scroll: table::TableScroll::default(),
             table_focus: Default::default(),
             timeline: Default::default(),
             observation: Default::default(),

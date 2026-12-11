@@ -128,9 +128,10 @@
 		kindOptions.every((kind) => selectedKindSet.has(kindKey(kind))),
 	);
 
-	function healthButtonClass(active: boolean) {
+	function healthButtonClass(active: boolean, wide = false) {
 		return [
-			"h-auto min-h-12 w-full flex-col items-start justify-center gap-0.5 bg-background/30 px-2.5 py-1.5 text-left font-normal hover:bg-background/50",
+			wide ? "min-w-[138px]" : "min-w-[124px]",
+			"h-7 flex-[1_0_20%] @min-[880px]:min-w-0 @min-[880px]:flex-auto justify-between gap-2 bg-background/30 px-2 py-1 text-left font-normal hover:bg-background/50",
 			active ? "border-primary/50 bg-primary/10" : "",
 		].join(" ");
 	}
@@ -157,7 +158,7 @@
 {/snippet}
 
 <section class="@container rounded-lg border bg-surface-1 p-2 shadow-sm" aria-label="Resource controls">
-	<div class="grid gap-2 @5xl:grid-cols-[auto_minmax(18rem,1fr)_auto] @5xl:items-center">
+	<div class="flex flex-wrap items-center gap-1.5">
 		<div class="flex min-w-0 flex-wrap items-center gap-2" aria-label="Current resource scope">
 			<ResourceScopeSelector
 				triggerLabel="Namespace"
@@ -220,7 +221,7 @@
 			{/if}
 		</div>
 
-		<InputGroup class="h-8 min-w-0 border bg-background/70">
+		<InputGroup class="h-8 min-w-0 flex-[1_1_12rem] border bg-background/70">
 			<InputGroupAddon align="inline-start">
 				<InputGroupText><Search class="size-4" /></InputGroupText>
 			</InputGroupAddon>
@@ -232,7 +233,7 @@
 			/>
 		</InputGroup>
 
-		<div class="flex min-w-0 flex-wrap items-center gap-2 @5xl:justify-end">
+		<div class="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
 			{#if gitOpsFilters.length > 0}
 				<Select
 					value={gitOpsFilter || "__all"}
@@ -267,8 +268,8 @@
 		</div>
 	</div>
 
-	<div class="mt-2 grid gap-2 border-t pt-2 @5xl:grid-cols-2 @5xl:items-stretch">
-		<div class="grid grid-cols-2 gap-2 @3xl:grid-cols-4 @7xl:grid-cols-7" aria-label="Resource health summary">
+	<div class="mt-1.5 grid gap-1.5">
+		<div class="flex flex-wrap gap-1.5" aria-label="Resource health summary">
 			<Button
 				type="button"
 				variant="outline"
@@ -318,7 +319,7 @@
 			<Button
 				type="button"
 				variant="outline"
-				class={healthButtonClass(healthFilter === "attention")}
+				class={healthButtonClass(healthFilter === "attention", true)}
 				aria-pressed={healthFilter === "attention"}
 				onclick={() => onHealthSelect("attention")}
 			>
@@ -330,7 +331,7 @@
 			<Button
 				type="button"
 				variant="outline"
-				class={healthButtonClass(healthFilter === "degraded")}
+				class={healthButtonClass(healthFilter === "degraded", true)}
 				aria-pressed={healthFilter === "degraded"}
 				onclick={() => onHealthSelect("degraded")}
 			>
@@ -342,7 +343,7 @@
 			<Button
 				type="button"
 				variant="outline"
-				class={healthButtonClass(healthFilter === "restarted")}
+				class={healthButtonClass(healthFilter === "restarted", true)}
 				aria-pressed={healthFilter === "restarted"}
 				onclick={() => onHealthSelect("restarted")}
 			>
@@ -353,8 +354,8 @@
 			</Button>
 		</div>
 
-		<div class="grid min-w-0 gap-2 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @5xl:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)] @7xl:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_minmax(12rem,auto)]">
-			<div role="group" aria-label="Resource metrics" class="rounded-md border bg-background/30 px-3 py-2 text-xs">
+		<div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-t pt-1.5">
+			<div role="group" aria-label="Resource metrics" class="min-w-0 text-[0.6875rem] leading-4">
 				<div class="font-semibold text-foreground">Resource metrics</div>
 				<div class="text-muted-foreground">{metricsCard.message}</div>
 				{#if metricsCard.contexts.length > 0}
@@ -364,12 +365,20 @@
 				{/if}
 			</div>
 
-			<div class="rounded-md border bg-background/30 px-3 py-2 text-xs">
+			<div class="min-w-0 text-[0.6875rem] leading-4">
 				<div class="font-semibold text-foreground">Custom Resources</div>
 				<div class="text-muted-foreground">{customResourcesStatus ?? "available"}</div>
 			</div>
 
-			<div class="flex items-center justify-end">{@render refreshControls()}</div>
+			<label class="flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
+				<input
+					type="checkbox"
+					checked={hideHistoricalReplicaSets}
+					onchange={(event) => onHideHistoricalReplicaSetsChange(event.currentTarget.checked)}
+				/>
+				Hide historical ReplicaSets
+			</label>
+			<div class="ml-auto flex items-center">{@render refreshControls()}</div>
 		</div>
 	</div>
 
@@ -385,12 +394,4 @@
 		</div>
 	{/if}
 
-	<label class="mt-2 flex w-fit items-center gap-2 border-t pt-2 text-xs text-muted-foreground">
-		<input
-			type="checkbox"
-			checked={hideHistoricalReplicaSets}
-			onchange={(event) => onHideHistoricalReplicaSetsChange(event.currentTarget.checked)}
-		/>
-		Hide historical ReplicaSets
-	</label>
 </section>

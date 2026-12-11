@@ -3,6 +3,7 @@
 #[cfg(test)]
 use super::owner_ref;
 use super::{PAGE_SIZE, Visible, identity_hash, ownership_group, type_label};
+use crate::preferences::ResourceGrouping;
 use crate::table_sort::{self, Sort};
 use kubecove_lib::models::ResourceSummary;
 use std::collections::{HashMap, HashSet};
@@ -134,6 +135,7 @@ fn page_from_order(
             multi_context,
             selected,
             view.collapsed,
+            ResourceGrouping::OwnerKind,
         ),
         rows: page_rows.iter().map(|row| (*row).clone()).collect(),
         total,
@@ -147,7 +149,12 @@ fn page_entries(
     multi_context: bool,
     selected: Option<&ResourceSummary>,
     collapsed: &HashSet<String>,
+    grouping: ResourceGrouping,
 ) -> Vec<Entry> {
+    if grouping == ResourceGrouping::Flat {
+        return (0..rows.len()).map(Entry::Row).collect();
+    }
+    let show_kinds = grouping == ResourceGrouping::OwnerKind;
     // The selected resource's groups stay open even when collapsed, as on the web.
     let selected = selected.map(|row| {
         let group = ownership_group(row, multi_context).0;
@@ -182,9 +189,10 @@ fn page_entries(
                 .as_ref()
                 .is_none_or(|(key, _)| *key != row_group_key)
             && collapsed.contains(&row_group_key);
-        let type_collapsed = selected
-            .as_ref()
-            .is_none_or(|(_, key)| *key != row_type_key)
+        let type_collapsed = show_kinds
+            && selected
+                .as_ref()
+                .is_none_or(|(_, key)| *key != row_type_key)
             && collapsed.contains(&row_type_key);
         if grouped_by_gitops && group_changed {
             entries.push(Entry::Group {
@@ -194,7 +202,7 @@ fn page_entries(
                 collapsed: group_collapsed,
             });
         }
-        if type_changed && !group_collapsed {
+        if show_kinds && type_changed && !group_collapsed {
             entries.push(Entry::Type {
                 key: row_type_key,
                 label: kind.clone(),
@@ -220,12 +228,12 @@ pub fn indexed_table_page(
 ) -> TablePage {
     let alternate;
     let order = if view.sort == Sort::default() {
-        visible.order()
+        visible.order(false)
     } else {
-        alternate = visible.sorted_order(view.sort, usage);
+        alternate = visible.sorted_order(view.sort, false, usage);
         &alternate
     };
-    let page = project_table_page(visible, view, order);
+    let page = project_table_page(visible, view, order, ResourceGrouping::OwnerKind);
     TablePage {
         entries: page.entries,
         rows: page
@@ -242,6 +250,7 @@ pub(crate) fn project_table_page(
     visible: &Visible,
     view: &TableView<'_>,
     order: &[usize],
+    grouping: ResourceGrouping,
 ) -> TablePage<usize> {
     let _profile = crate::frame_profile::scope("table", "project");
     let total = order.len();
@@ -252,7 +261,7 @@ pub(crate) fn project_table_page(
     let projected: Vec<_> = indices.iter().map(|&index| &rows[index]).collect();
     let selected = view
         .selected
-        .filter(|_| !view.collapsed.is_empty())
+        .filter(|_| grouping != ResourceGrouping::Flat && !view.collapsed.is_empty())
         .and_then(|selected| {
             let hash = identity_hash(selected);
             let identities = visible.source().row_identities();
@@ -268,6 +277,7 @@ pub(crate) fn project_table_page(
             visible.source().multi_context(),
             selected,
             view.collapsed,
+            grouping,
         ),
         rows: indices.to_vec(),
         total,

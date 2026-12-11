@@ -11,6 +11,33 @@ export const panelActions = {
 		const control = page.getByRole("button", { name: step.control, exact: true }).first();
 		await control.waitFor({ state: step.present ? "attached" : "detached" });
 	},
+	async expectMapAboveTable(page) {
+		await page.waitForFunction(() => {
+			const map = document.querySelector(".svelte-flow")?.getBoundingClientRect();
+			const table = document.querySelector('table[aria-label$="resource table"]');
+			const viewport = table?.closest(".scrollbar-classic")?.getBoundingClientRect();
+			if (!table || !map || !viewport || map.top < 0 || map.height < 80 || map.bottom > viewport.top) return false;
+			const header = table.querySelector("thead")?.getBoundingClientRect();
+			if (!header) return false;
+			const rows = Array.from(table.querySelectorAll('button[aria-label^="Open resource "]'));
+			return rows.filter((row) => {
+				const box = row.getBoundingClientRect();
+				return box.height > 0 && box.top >= header.bottom && box.bottom <= Math.min(viewport.bottom, window.innerHeight);
+			}).length >= 3;
+		});
+	},
+	async expectSelectedRowVisible(page, step) {
+		await page.waitForFunction((name) => {
+			const row = document.querySelector("tr[data-resource-selected='true']");
+			const button = row?.querySelector('button[aria-label^="Open resource "]');
+			const viewport = row?.closest(".scrollbar-classic");
+			if (!viewport || !button || button.getAttribute("aria-label") !== `Open resource ${name}`) return false;
+			const box = button.getBoundingClientRect();
+			const bounds = viewport.getBoundingClientRect();
+			return box.top >= bounds.top && box.bottom <= Math.min(bounds.top + viewport.clientHeight, window.innerHeight)
+				&& button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+		}, step.name);
+	},
 	async skipGraph(page) {
 		await page.getByRole("button", { name: "skip graph", exact: true }).click();
 	},
@@ -34,6 +61,10 @@ export const panelActions = {
 		await page.mouse.down();
 		await page.mouse.move(from.x + step.dx, from.y + step.dy, { steps: 10 });
 		await page.mouse.up();
+	},
+	async expectMapNodeStatus(page, step) {
+		const node = page.locator(`.svelte-flow__node[data-id="${step.id}"]`);
+		await node.getByText(step.status, { exact: true }).waitFor({ state: "visible" });
 	},
 	async expectMapNodeInView(page, step) {
 		// xyflow's viewport is the `.svelte-flow` container. A node is in view when its box overlaps that box.

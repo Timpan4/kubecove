@@ -140,13 +140,31 @@ pub(super) fn resource_id_of(
         namespace.unwrap_or("")
     )
 }
+/// Keep a generated Pod suffix legible when the shared prefix overflows.
+pub(super) fn name_text(row: &ResourceSummary) -> Div {
+    if row.kind == "Pod"
+        && let Some((prefix, suffix)) = row.name.rsplit_once('-')
+        && (4..=6).contains(&suffix.len())
+        && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    {
+        return div()
+            .flex()
+            .min_w_0()
+            .child(ui::medium(ui::sm(prefix.to_owned())).min_w_0().truncate())
+            .child(ui::medium(ui::sm(format!("-{suffix}"))).flex_none());
+    }
+    ui::medium(ui::sm(row.name.clone()))
+        .whitespace_nowrap()
+        .truncate()
+}
+
 /// Every cell clips to its column, so content cannot draw over a neighbour.
 pub(super) fn cell(column: Column, content: impl IntoElement) -> Div {
     let cell = div()
         .flex()
         .items_center()
         .px(px(10.))
-        .py(px(12.))
+        .py(px(6.))
         .child(content);
     match column {
         Column::Name => cell

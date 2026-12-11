@@ -3,7 +3,7 @@
 
 use super::resources::Panel;
 use super::table_columns::{
-    Column, EMPTY, READINESS_NOT_REPORTED, RESTART_COUNT_NOT_REPORTED, cell, ready_chip,
+    Column, EMPTY, READINESS_NOT_REPORTED, RESTART_COUNT_NOT_REPORTED, cell, name_text, ready_chip,
     ready_text, resource_id, restart_text, text_cell, value_cell,
 };
 use super::table_controls::{GroupRow, group_row_id, pin_id_of, sort_id};
@@ -12,6 +12,7 @@ use super::{Inspector, surface, timestamp_text};
 use crate::model::{
     Entry, OwnerRef, TableView, group_visual, kind_visual, owner_ref, project_table_page,
 };
+use crate::preferences::ResourceGrouping;
 use crate::table_sort;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
@@ -21,6 +22,12 @@ use gpui_kit::{
     prelude::*, px,
 };
 use kubecove_lib::models::ResourceSummary;
+
+#[derive(Default)]
+pub(super) struct TableScroll {
+    handle: gpui_kit::ScrollHandle,
+    revealed: Option<(SharedString, Option<String>, ResourceGrouping)>,
+}
 
 /// A rendered row's index in `Visible::all_rows`, its `resource_id` and API
 /// version. Row controls keep this instead of a copy of the row, and `table_row`
@@ -204,11 +211,7 @@ impl Inspector {
                                 cx.stop_propagation();
                             }
                         }))
-                        .child(
-                            ui::medium(ui::sm(row.name.clone()))
-                                .whitespace_nowrap()
-                                .truncate(),
-                        ),
+                        .child(name_text(row)),
                 )
                 .child(super::copyable::copy_button(
                     format!(
@@ -418,6 +421,10 @@ impl Inspector {
                     id: ids[*index].clone(),
                     api_version: row.api_version.clone(),
                 };
+                let selected = self
+                    .detail
+                    .resource()
+                    .is_some_and(|target| super::navigation_state::same_resource(row, target));
                 let tint = self.row_changes.tint(&handle.id);
                 let cells: Vec<AnyElement> = columns
                     .iter()
@@ -430,6 +437,8 @@ impl Inspector {
                 div()
                     .id(row_id)
                     .test_support()
+                    .aria_selected(selected)
+                    .when(selected, |row| row.bg(Tokens::secondary()))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if let Some(resource) = this.table_row(&handle) {
@@ -455,6 +464,20 @@ impl Inspector {
         }
     }
 
+    pub(super) fn with_table_order<T>(&self, read: impl FnOnce(&[usize]) -> T) -> T {
+        let flat = self.persisted.preferences.resource_grouping == ResourceGrouping::Flat;
+        if self.table_sort == table_sort::Sort::default() {
+            read(self.visible.order(flat))
+        } else {
+            let order =
+                self.visible
+                    .cached_order(self.table_sort, flat, self.metrics.revision, |row| {
+                        self.usage(row)
+                    });
+            read(&order)
+        }
+    }
+
     pub(super) fn table_panel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let _profile = crate::frame_profile::scope("table", "build");
         let view = TableView {
@@ -463,14 +486,14 @@ impl Inspector {
             collapsed: &self.collapsed_groups,
             selected: self.detail.resource(),
         };
-        let page = std::rc::Rc::new(if view.sort == table_sort::Sort::default() {
-            project_table_page(&self.visible, &view, self.visible.order())
-        } else {
-            let order = self
-                .visible
-                .cached_order(view.sort, self.metrics.revision, |row| self.usage(row));
-            project_table_page(&self.visible, &view, &order)
-        });
+        let page = std::rc::Rc::new(self.with_table_order(|order| {
+            project_table_page(
+                &self.visible,
+                &view,
+                order,
+                self.persisted.preferences.resource_grouping,
+            )
+        }));
         self.observe_row_changes(&page.rows, cx);
         self.table_page = self.table_page.min(page.page_count - 1);
         let contexts = self.workspace_contexts().len();
@@ -491,7 +514,9 @@ impl Inspector {
             Entry::Row(_) => None,
         }));
         live.extend(columns.iter().map(|column| sort_id(*column)));
-        self.table_focus.get_mut().retain(|id, _| live.contains(id));
+        self.table_focus
+            .get_mut()
+            .retain(|id, _| id.starts_with("grouping:") || live.contains(id));
         let min_width: f32 = columns.iter().map(|column| column.width()).sum();
         let header = div()
             .flex()
@@ -514,6 +539,23 @@ impl Inspector {
                     .into_any_element(),
             );
         }
+        // Reveal a newly selected row once. A watch update or manual scroll must
+        // not pull the table back to a selection the user has scrolled past.
+        let selected = self.detail.resource().and_then(|resource| {
+            page.rows.iter().position(|&i| {
+                super::navigation_state::same_resource(&self.visible.all_rows()[i], resource)
+            })
+        });
+        let selection = selected.map(|i| {
+            (
+                ids[i].clone(),
+                self.visible.all_rows()[page.rows[i]].api_version.clone(),
+                self.persisted.preferences.resource_grouping,
+            )
+        });
+        let changed = self.table_scroll.revealed != selection;
+        self.table_scroll.revealed = selection;
+        let mut reveal = None;
         let body = if page.entries.is_empty() {
             div().children(body).into_any_element()
         } else {
@@ -527,6 +569,15 @@ impl Inspector {
                     _ => super::windowed::row_id(std::mem::discriminant(entry)),
                 })
                 .collect();
+            if changed
+                && let Some(target) = selected
+                && let Some(index) = page
+                    .entries
+                    .iter()
+                    .position(|entry| matches!(entry, Entry::Row(i) if *i == target))
+            {
+                reveal = Some((index, heights.clone()));
+            }
             if let Some(tops) = self.table_rows.fixed_tops(0, &heights) {
                 let owner = cx.entity();
                 let page = page.clone();
@@ -574,16 +625,16 @@ impl Inspector {
             .child(
                 div()
                     .flex()
-                    .items_start()
-                    .justify_between()
+                    .items_center()
+                    .flex_wrap()
                     .gap(px(8.))
                     .px(px(12.))
-                    .py(px(8.))
+                    .py(px(6.))
                     .border_b_1()
                     .border_color(Tokens::border())
                     .child(
                         div()
-                            .min_w_0()
+                            .flex_grow(1.)
                             .child(
                                 div()
                                     .flex()
@@ -600,6 +651,7 @@ impl Inspector {
                                     .mt(px(2.)),
                             ),
                     )
+                    .child(self.grouping_controls(cx))
                     .child(
                         ui::ghost_icon("panel-right-close", 28., 14.)
                             .id("panel-control:Collapse resource table")
@@ -619,13 +671,36 @@ impl Inspector {
                     .flex_1()
                     .min_h_0()
                     .overflow_scroll()
+                    .track_scroll(&self.table_scroll.handle)
                     .child(
                         div()
                             .min_w(px(min_width))
                             .flex()
                             .flex_col()
                             .child(header)
-                            .child(body),
+                            .child(body)
+                            .when_some(reveal, |content, (index, heights)| {
+                                // The first render of a grouping measures new header heights.
+                                // Read the virtual row bounds after the body has been measured.
+                                let rows = self.table_rows.clone();
+                                let scroll = self.table_scroll.handle.clone();
+                                content.on_children_prepainted(move |bounds, window, _| {
+                                    let Some(tops) = rows.fixed_tops(0, &heights) else {
+                                        return;
+                                    };
+                                    let viewport = window.content_mask().bounds;
+                                    let top = bounds[1].top() + px(tops[index]);
+                                    let bottom = bounds[1].top() + px(tops[index + 1]);
+                                    if top < viewport.top() || bottom > viewport.bottom() {
+                                        let mut offset = scroll.offset();
+                                        offset.y +=
+                                            (viewport.top() + viewport.bottom() - top - bottom)
+                                                / 2.;
+                                        scroll.set_offset(offset);
+                                        window.refresh();
+                                    }
+                                })
+                            }),
                     ),
             )
             .child(

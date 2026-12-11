@@ -18,7 +18,7 @@ use std::collections::HashSet;
 /// xyflow's `minZoom` and `maxZoom` for the ownership map. The zoom controls disable at these limits.
 pub const MIN_ZOOM: f32 = 0.12;
 pub const MAX_ZOOM: f32 = 1.4;
-const WIDTH_FIT_PADDING: f32 = 0.08;
+const FIT_PADDING: f32 = 0.08;
 
 /// Map entries refer to the topology by index, so a built view does not
 /// borrow it and can outlive the frame it was built for.
@@ -462,13 +462,23 @@ pub fn view(
     }
 }
 
-/// `buildFlowTopologyFitPlan`: fits the selected path's width, or the whole
-/// graph's, and centers it.
+/// Match the web's initial fit. Keep a selected resource centered vertically
+/// when its path is taller than the panel.
 pub fn fit(nodes: &[FlowNode], width: f32, height: f32) -> Option<Viewport> {
+    fit_nodes(nodes, width, height, false)
+}
+
+/// The explicit Fit control includes all displayed nodes, even on a selected path.
+pub(crate) fn fit_all(nodes: &[FlowNode], width: f32, height: f32) -> Option<Viewport> {
+    fit_nodes(nodes, width, height, true)
+}
+
+fn fit_nodes(nodes: &[FlowNode], width: f32, height: f32, all: bool) -> Option<Viewport> {
     if width <= 0. || height <= 0. {
         return None;
     }
-    let has_path = nodes.iter().any(|node| node.selected || node.connected);
+    let selected = nodes.iter().find(|node| node.selected);
+    let has_path = !all && (selected.is_some() || nodes.iter().any(|node| node.connected));
     let mut bounds: Option<(f32, f32, f32, f32)> = None;
     for node in nodes {
         if has_path && !node.selected && !node.connected {
@@ -485,11 +495,19 @@ pub fn fit(nodes: &[FlowNode], width: f32, height: f32) -> Option<Viewport> {
         });
     }
     let (left, top, right, bottom) = bounds?;
-    let usable = (width * (1. - WIDTH_FIT_PADDING * 2.)).max(1.);
-    let zoom = Viewport::clamp_zoom(usable / (right - left).max(1.));
+    let width_zoom = width * (1. - FIT_PADDING * 2.) / (right - left).max(1.);
+    let height_zoom = height * (1. - FIT_PADDING * 2.) / (bottom - top).max(1.);
+    let zoom = Viewport::clamp_zoom(if !all && (selected.is_some() || height_zoom < MIN_ZOOM) {
+        width_zoom
+    } else {
+        width_zoom.min(height_zoom)
+    });
+    let center_y = selected
+        .filter(|_| !all && zoom > height_zoom)
+        .map_or((top + bottom) / 2., |node| node.y + node.height / 2.);
     Some(Viewport {
         x: width / 2. - (left + right) / 2. * zoom,
-        y: height / 2. - (top + bottom) / 2. * zoom,
+        y: height / 2. - center_y * zoom,
         zoom,
     })
 }

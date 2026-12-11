@@ -62,7 +62,7 @@ const RESOURCE_NODE_HANDLES = ownershipNodeHandles(SVELTE_TOPOLOGY_LAYOUT.nodeWi
 const STANDALONE_NODE_HANDLES = ownershipNodeHandles(SVELTE_STANDALONE_NODE_WIDTH, SVELTE_TOPOLOGY_LAYOUT.nodeHeight);
 const SVELTE_MIN_ZOOM = 0.12;
 const SVELTE_MAX_ZOOM = 1.4;
-const WIDTH_FIT_PADDING = 0.08;
+const FIT_PADDING = 0.08;
 const PAN_PADDING_RATIO = 0.42;
 const MIN_PAN_PADDING = 180;
 const MAX_PAN_PADDING = 720;
@@ -180,14 +180,19 @@ export function getFlowTopologyBounds(
 	return { left, top, right, bottom, width: right - left, height: bottom - top };
 }
 
-export function widthFitFlowTopologyViewport(
+function fitFlowTopologyViewport(
 	bounds: FlowTopologyBounds,
 	viewportSize: OwnershipMapViewportSize,
+	selectedY?: number,
 ): TopologyViewport {
-	const usableWidth = Math.max(1, viewportSize.width * (1 - WIDTH_FIT_PADDING * 2));
-	const zoom = clampMapZoom(usableWidth / Math.max(1, bounds.width));
+	const widthZoom = (viewportSize.width * (1 - FIT_PADDING * 2)) / Math.max(1, bounds.width);
+	const heightZoom = (viewportSize.height * (1 - FIT_PADDING * 2)) / Math.max(1, bounds.height);
+	// A tall graph cannot fit even at minimum zoom. Keep its columns readable
+	// and allow vertical panning. A selection anchors the view on that resource.
+	const fitWidth = selectedY !== undefined || heightZoom < SVELTE_MIN_ZOOM;
+	const zoom = clampMapZoom(fitWidth ? widthZoom : Math.min(widthZoom, heightZoom));
 	const centerX = bounds.left + bounds.width / 2;
-	const centerY = bounds.top + bounds.height / 2;
+	const centerY = selectedY !== undefined && zoom > heightZoom ? selectedY : bounds.top + bounds.height / 2;
 
 	return {
 		x: viewportSize.width / 2 - centerX * zoom,
@@ -538,8 +543,13 @@ export function prepareFlowTopologyFit(
 	const nodesToFit = focused ? selectedPathNodes : nodes;
 	const bounds = getFlowTopologyBounds(nodes, nodesToFit);
 	if (!bounds) return null;
+	const selected = selectedPathNodes.find((node) => node.data.selected);
+	const selectedTop = selected?.parentId
+		? absoluteTopologyNodePosition(new Map(nodes.map((node) => [node.id, node])), selected).y
+		: selected?.position.y;
 	return {
 		bounds,
+		selectedY: selected && selectedTop !== undefined ? selectedTop + nodeDimension(selected, "height") / 2 : undefined,
 		key: topologyViewportFitKey(nodes, nodesToFit, edges, selectedNodeId, focused),
 		focused,
 	};
@@ -553,7 +563,7 @@ export function flowTopologyFitForViewport(
 	if (!fit || viewportSize.width <= 0 || viewportSize.height <= 0) return null;
 	return {
 		key: `${viewportKey}::${fit.key}`,
-		viewport: widthFitFlowTopologyViewport(fit.bounds, viewportSize),
+		viewport: fitFlowTopologyViewport(fit.bounds, viewportSize, fit.selectedY),
 		focused: fit.focused,
 	};
 }

@@ -3,6 +3,53 @@
 	"context": "mock-dev",
 	"scenarios": [
 		{
+			"id": "resources.map-card-zoom",
+			"title": "The selected Pod keeps its status on the map when zoomed out",
+			"steps": [
+				{ "action": "openResources" },
+				{ "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+				{ "action": "expectDetail", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+				{ "action": "controlClock" },
+				{ "action": "advanceClock", "ms": 260 },
+				{ "action": "expectMapNodeInView", "id": "mock-dev:v1:Pod:payments:payments-api-7d9c9b7f8d-k2r9p", "inView": true },
+				{ "action": "clickMapControl", "control": "Zoom Out" },
+				{ "action": "expectMapNodeInView", "id": "mock-dev:v1:Pod:payments:payments-api-7d9c9b7f8d-k2r9p", "inView": true },
+				{ "action": "expectMapNodeStatus", "id": "mock-dev:v1:Pod:payments:payments-api-7d9c9b7f8d-k2r9p", "status": "Running" }
+			]
+		},
+		{
+			"id": "resources.map-above-table",
+			"title": "The map and at least three resource rows stay in view when details open",
+			"steps": [
+				{ "action": "openResources" },
+				{ "action": "expectMapAboveTable" },
+				{ "action": "search", "value": "payments-api" },
+				{ "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+				{ "action": "expectDetail", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+				{ "action": "expectMapAboveTable" },
+				{ "action": "expectSelectedRowVisible", "name": "payments-api" },
+				{ "action": "setResourceGrouping", "mode": "Flat" },
+				{ "action": "expectDetail", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+				{ "action": "expectSearch", "value": "payments-api" },
+				{ "action": "expectMapAboveTable" }
+			]
+		},
+		{
+			"id": "resources.regroup-selection",
+			"title": "Changing groups keeps the selected Pod in view in the unfiltered table",
+			"steps": [
+				{ "action": "openResources" },
+				{ "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+				{ "action": "expectDetail", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+				{ "action": "setResourceGrouping", "mode": "Flat" },
+				{ "action": "expectSelectedRowVisible", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+				{ "action": "setResourceGrouping", "mode": "Owner + kind" },
+				{ "action": "expectSelectedRowVisible", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+				{ "action": "setResourceGrouping", "mode": "Owner" },
+				{ "action": "expectSelectedRowVisible", "name": "payments-api-7d9c9b7f8d-k2r9p" }
+			]
+		},
+		{
 			"id": "resources.panels-collapse-restore",
 			"title": "The ownership map and resource table collapse and restore independently",
 			"steps": [
