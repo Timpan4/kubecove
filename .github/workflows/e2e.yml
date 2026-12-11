@@ -52,7 +52,7 @@ jobs:
         run: node scripts/ci-rust-cache-key.mjs e2e .github/workflows/e2e.yml e2e/lifecycle.ts rust ':!rust/gpui'
 
       - name: Setup Mr Boxington
-        uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1
+        uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1
         with:
           version: "1.30.0"
           working-directory: rust
@@ -114,7 +114,7 @@ jobs:
         run: node scripts/ci-rust-cache-key.mjs e2e .github/workflows/e2e.yml e2e/lifecycle.ts rust ':!rust/gpui'
 
       - name: Setup Mr Boxington
-        uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1
+        uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1
         with:
           version: "1.30.0"
           working-directory: rust
