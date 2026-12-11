@@ -205,6 +205,8 @@ impl Track {
 pub(super) struct Shown {
     overlay: Overlay,
     share: f32,
+    /// Only the initial transparent frame, never a reduced-motion frame.
+    pub starts_hidden: bool,
     exiting: bool,
     slide: (f32, f32),
 }
@@ -391,6 +393,7 @@ impl OverlayMotion {
             return open.then_some(Shown {
                 overlay,
                 share: 1.,
+                starts_hidden: false,
                 exiting: false,
                 slide: (0., 0.),
             });
@@ -398,6 +401,7 @@ impl OverlayMotion {
         let spec = overlay.spec();
         let reduce_motion = frame.reduce_motion;
         let slot = &mut frame.tracks[overlay as usize];
+        let entering = slot.is_none() && open;
         let mut track = match *slot {
             Some(track) if track.open == open => track,
             // The run turns around from where it is.
@@ -431,6 +435,7 @@ impl OverlayMotion {
         Some(Shown {
             overlay,
             share,
+            starts_hidden: entering && share == 0. && running,
             exiting: !open,
             slide: spec.slide,
         })

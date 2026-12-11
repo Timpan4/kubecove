@@ -1,9 +1,9 @@
 //! Long row lists inside an ancestor scroller, such as the page or the detail
 //! panel body, which `list` cannot own because it needs its own fixed height.
 //! A row renders when it intersects the scroller's clip, grown by the log
-//! list's overdraw, or when its height is unknown; the rows between rendered
-//! ones collapse into spacers of their measured height, so layout matches
-//! rendering every row. Heights are measured at prepaint and cached by a row
+//! list's overdraw, or when its height is unknown. A known minimum lets us
+//! defer measuring rows below that band and reserve space for them instead.
+//! Heights are measured at prepaint and cached by a row
 //! id that the caller derives from everything that sets the row's height.
 
 use super::{clipped::Clipped, timeline::RAIL_EXTENSION};
@@ -34,6 +34,7 @@ pub(super) struct Windowed {
 
 #[derive(Default)]
 struct Slot {
+    min_height: f32,
     /// The width the heights were measured at.
     width: f32,
     heights: HashMap<u64, f32>,
@@ -41,6 +42,14 @@ struct Slot {
     band: Option<(f32, f32, f32)>,
     scope: Option<u64>,
     scroll: f32,
+}
+
+pub(super) struct ScrollLayout {
+    pub scope: u64,
+    pub scroll: f32,
+    /// Upper bound on the visible bottom relative to this list before scrolling.
+    pub initial_end: f32,
+    pub min_height: f32,
 }
 
 /// Preserve the scroll extent with spacers between rendered rows.
@@ -134,13 +143,12 @@ fn uniform_range(count: usize, height: f32, start: f32, end: f32) -> Option<Rang
     Some(first..last + 1)
 }
 
-/// Row tops from the cached heights; unknown heights count as zero.
-fn row_tops(heights: &HashMap<u64, f32>, ids: &[u64]) -> Vec<f32> {
+fn row_tops(slot: &Slot, ids: &[u64]) -> Vec<f32> {
     let mut tops = Vec::with_capacity(ids.len() + 1);
     let mut top = 0.;
     tops.push(top);
     for id in ids {
-        top += heights.get(id).copied().unwrap_or(0.);
+        top += slot.heights.get(id).copied().unwrap_or(slot.min_height);
         tops.push(top);
     }
     tops
@@ -157,7 +165,7 @@ impl Windowed {
         let slot = slots.get(slot)?;
         ids.iter()
             .all(|id| slot.heights.contains_key(id))
-            .then(|| row_tops(&slot.heights, ids))
+            .then(|| row_tops(slot, ids))
     }
 
     pub(super) fn fixed_rows(
@@ -213,19 +221,13 @@ impl Windowed {
         })
     }
 
-    /// Retain geometry only for the current timeline's day groups.
-    pub(super) fn truncate(&self, count: usize) {
-        self.slots.borrow_mut().truncate(count);
-    }
-
     /// Reopening the same content can reuse its geometry. Translate its last
     /// window position by the ancestor's scroll change before choosing rows.
     pub(super) fn scrolled_rows(
         &self,
         slot: usize,
         ids: Vec<u64>,
-        scope: u64,
-        scroll: f32,
+        layout: &ScrollLayout,
         entity: EntityId,
         render: impl FnMut(usize) -> AnyElement,
     ) -> gpui_kit::Div {
@@ -234,18 +236,20 @@ impl Windowed {
             slots.resize_with(slot + 1, Slot::default);
         }
         let state = &mut slots[slot];
-        if state.scope != Some(scope) {
+        if state.scope != Some(layout.scope) {
             *state = Slot {
-                scope: Some(scope),
+                scope: Some(layout.scope),
+                min_height: layout.min_height,
+                band: Some((0., 0., layout.initial_end)),
                 ..Default::default()
             };
         }
         // The immutable scope includes every row and both expansion states.
         // Retain their geometry until the scope or measured width changes.
         if let Some((top, _, _)) = &mut state.band {
-            *top += scroll - state.scroll;
+            *top += layout.scroll - state.scroll;
         }
-        state.scroll = scroll;
+        state.scroll = layout.scroll;
         drop(slots);
         self.rows(slot, ids, entity, render)
     }
@@ -272,13 +276,27 @@ impl Windowed {
             slots.resize_with(slot + 1, Slot::default);
         }
         let state = &slots[slot];
-        let tops = row_tops(&state.heights, &ids);
+        let tops = row_tops(state, &ids);
         let band = state.band.map(|(top, clip_top, clip_bottom)| {
-            (clip_top - top - OVERDRAW, clip_bottom - top + OVERDRAW)
+            // scrolled_rows already translates the band by this frame's scroll.
+            // Keep a row on either side for the timeline rail and rounding.
+            let overdraw = if state.min_height > 0. {
+                state.min_height + RAIL_EXTENSION
+            } else {
+                OVERDRAW
+            };
+            (clip_top - top - overdraw, clip_bottom - top + overdraw)
         });
         let shown = |index: usize| {
+            if let Some((start, end)) = band {
+                if tops[index] > end && state.min_height > 0. {
+                    return false;
+                }
+                if tops[index + 1] >= start && tops[index] <= end {
+                    return true;
+                }
+            }
             !state.heights.contains_key(&ids[index])
-                || band.is_some_and(|(start, end)| tops[index + 1] >= start && tops[index] <= end)
         };
         let (plan, children) = row_children(&tops, shown, |index| {
             Clipped::new(
@@ -319,20 +337,12 @@ impl Windowed {
                 let clip = window.content_mask().bounds;
                 let (clip_top, clip_bottom) = (f32::from(clip.top()), f32::from(clip.bottom()));
                 state.band = Some((top, clip_top, clip_bottom));
-                // Redraw when a row in view did not render this frame.
-                let tops = row_tops(heights, &ids);
-                let rendered: Vec<bool> = {
-                    let mut rendered = vec![false; ids.len()];
-                    for index in plan.iter().flatten() {
-                        rendered[*index] = true;
-                    }
-                    rendered
-                };
+                // A spacer in the actual clip means the predicted band missed a row.
                 let missing = resized
-                    || (0..ids.len()).any(|index| {
-                        !rendered[index]
-                            && top + tops[index + 1] >= clip_top
-                            && top + tops[index] <= clip_bottom
+                    || plan.iter().zip(&bounds).any(|(index, bounds)| {
+                        index.is_none()
+                            && bounds.bottom() >= clip.top()
+                            && bounds.top() <= clip.bottom()
                     });
                 if missing {
                     window.on_next_frame(move |_, cx| cx.notify(entity));

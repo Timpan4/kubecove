@@ -18,11 +18,23 @@ export async function expectDetailScroll(page: Page, view: "events" | "timeline"
             height: viewport.clientHeight, before: element.getBoundingClientRect().top };
     });
     await page.mouse.move(geometry.x, geometry.y);
-    await page.mouse.wheel(0, geometry.height);
-    await page.waitForFunction(({ selector, before }) => {
+    await page.mouse.wheel(0, geometry.height * (view === "timeline" ? 3 : 1));
+    await page.waitForFunction(({ selector, before, view, height }) => {
         const element = document.querySelector(selector);
-        return element !== null && element.getBoundingClientRect().top < before;
-    }, { selector, before: geometry.before });
+        if (!element) return false;
+        const moved = before - element.getBoundingClientRect().top;
+        if (view === "events") return moved > 0;
+        if (moved <= 2 * height) return false;
+        return Array.from(element.querySelectorAll('summary [title^="Overflow event "]')).some(entry => {
+            const rect = entry.getBoundingClientRect();
+            return entry.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        });
+    }, { selector, view, before: geometry.before, height: geometry.height });
+    if (view === "timeline") {
+        const identity = page.getByText("Identity", { exact: true });
+        await identity.scrollIntoViewIfNeeded();
+        await identity.waitFor({ state: "visible" });
+    }
 }
 
 export async function expectResourceEvent(

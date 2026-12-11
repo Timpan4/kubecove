@@ -8,7 +8,7 @@ use super::Inspector;
 use super::detail::ResourceDetail;
 use super::events::{EventsLoad, badge, tone_colors};
 use super::loading::{LoadingDelays, Phase};
-use super::windowed::Windowed;
+use super::windowed::{ScrollLayout, row_id};
 use crate::incident::{self, SignalTone};
 use crate::incident_timeline::{self as entries, TimelineItem};
 use crate::preferences::TimestampTimezone;
@@ -16,7 +16,6 @@ use crate::targets::TestSupportExt;
 use crate::theme::{MONO, Palette, Tokens};
 use crate::ui;
 use gpui_kit::{Context, Div, FontWeight, Hsla, div, prelude::*, px};
-use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// `incidentToneClass`: the `border-l-4` color and background.
 fn signal_accent(tone: SignalTone) -> (Hsla, Hsla) {
@@ -359,35 +358,38 @@ fn entry(
         )
 }
 
+pub(super) struct Timeline {
+    pub section: Div,
+    pub near_end: bool,
+}
+
 /// `ResourceTimeline.svelte`: `section px-1 py-2`.
 pub(super) fn timeline(
     detail: &ResourceDetail,
     state: &State,
     timezone: TimestampTimezone,
     cx: &mut Context<Inspector>,
-) -> Div {
+) -> Timeline {
     let summary = &detail.data.summary;
     let model = state.model(detail, timezone);
     let items = &model.items;
     let groups = &model.groups;
     let hide_today =
         entries::hide_today_heading(groups.iter().map(|group| group.key.as_deref()), timezone);
-    let geometry = if matches!(detail.events.load, EventsLoad::Pending) {
-        Windowed::default()
-    } else {
-        state.rows.clone()
+    let geometry = &model.geometry;
+    let viewport = detail.timeline_viewport;
+    // The timestamp alone takes 12px of margin and 32px of height. Even
+    // before prepaint, rows beyond a whole window cannot be visible.
+    let mut layout = ScrollLayout {
+        scope: row_id((
+            f32::from(viewport.width).to_bits(),
+            f32::from(viewport.height).to_bits(),
+            hide_today,
+        )),
+        scroll: f32::from(detail.scroll.offset().y),
+        initial_end: f32::from(viewport.height.max(detail.scroll.bounds().size.height)),
+        min_height: 44.,
     };
-    geometry.truncate(groups.len());
-    let mut layout = DefaultHasher::new();
-    detail.timeline_layout.hash(&mut layout);
-    detail.events.layout_key.hash(&mut layout);
-    hide_today.hash(&mut layout);
-    for group in groups {
-        group.label.hash(&mut layout);
-        group.key.hash(&mut layout);
-    }
-    let layout = layout.finish();
-    let scroll = f32::from(detail.scroll.offset().y);
     let count = format!(
         "{} {}",
         items.len(),
@@ -456,9 +458,12 @@ pub(super) fn timeline(
             .mb(px(8.)),
         );
     if items.is_empty() {
-        return div().child(section.child(
-            ui::muted(ui::xs("No incident timeline entries for this resource.")).py(px(16.)),
-        ));
+        return Timeline {
+            section: div().child(section.child(
+                ui::muted(ui::xs("No incident timeline entries for this resource.")).py(px(16.)),
+            )),
+            near_end: true,
+        };
     }
     let entity = cx.entity_id();
     for (slot, group) in groups.iter().enumerate() {
@@ -482,7 +487,7 @@ pub(super) fn timeline(
             .map(|row| row.ids[usize::from(detail.events.is_open(&row.key))])
             .collect();
         // `flex-col gap-2.5`, as padding above every entry after the first.
-        let list = geometry.scrolled_rows(slot, ids, layout, scroll, entity, |index| {
+        let list = geometry.scrolled_rows(slot, ids, &layout, entity, |index| {
             let row = &group.rows[index];
             let open = detail.events.is_open(&row.key);
             div()
@@ -500,9 +505,15 @@ pub(super) fn timeline(
                 ))
                 .into_any_element()
         });
+        layout.initial_end -= layout.min_height * group.rows.len() as f32;
         section = section.child(list);
     }
-    div().child(section)
+    // Prepare the sections below the timeline a full screen before they can
+    // enter the clip. Wrapped and expanded entries only push them farther down.
+    Timeline {
+        section: div().child(section),
+        near_end: layout.initial_end - layout.scroll >= -f32::from(viewport.height),
+    }
 }
 
 impl Inspector {

@@ -12,7 +12,6 @@ use super::friendly_error;
 use super::logs_state::LogsState;
 use super::logs_tab::logs_tab;
 use super::revisions_tab::{RevisionsState, revisions_tab};
-use super::windowed::row_id;
 use super::yaml::{self, YamlApply, YamlMarks, yaml_tab};
 use crate::control_motion;
 use crate::targets::TestSupportExt;
@@ -113,7 +112,7 @@ fn available(tab: DetailTab, resource: &ResourceSummary) -> bool {
 
 pub(super) struct ResourceDetail {
     pub data: ResourceDetailsFull,
-    pub timeline_layout: u64,
+    pub timeline_viewport: gpui_kit::Size<gpui_kit::Pixels>,
     pub timeline_source: Arc<[u8]>,
     pub scroll: ScrollHandle,
     pub editor: Entity<EditorState>,
@@ -153,11 +152,6 @@ impl ResourceDetail {
         let timeline_source: Arc<[u8]> = serde_json::to_vec(&(&data.summary, &data.status))
             .expect("detail models serialize")
             .into();
-        let timeline_layout = row_id((
-            &timeline_source,
-            f32::from(viewport.width).to_bits(),
-            f32::from(viewport.height).to_bits(),
-        ));
         let (factory, syntax) = yaml::fold_factory();
         let editor = cx.new(|cx| {
             let mut editor = yaml::viewer(data.yaml.clone(), window, cx)
@@ -193,7 +187,7 @@ impl ResourceDetail {
             opened_health: data.summary.health_assessment.clone(),
             evidence_open: false,
             data,
-            timeline_layout,
+            timeline_viewport: viewport,
             timeline_source,
             scroll: ScrollHandle::default(),
             editor,

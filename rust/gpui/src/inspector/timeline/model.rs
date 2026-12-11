@@ -32,6 +32,7 @@ pub(super) struct Group {
 pub(super) struct Model {
     pub items: Vec<TimelineItem>,
     pub groups: Vec<Group>,
+    pub geometry: Windowed,
 }
 
 impl Model {
@@ -88,32 +89,42 @@ impl Model {
                 }
             })
             .collect();
-        Self { items, groups }
+        Self {
+            items,
+            groups,
+            geometry: Windowed::default(),
+        }
     }
 }
 
 struct Current {
     data: Arc<[u8]>,
-    events: Arc<[u8]>,
+    events: Option<Rc<Vec<ResourceEventSummary>>>,
     timezone: TimestampTimezone,
     model: Rc<Model>,
 }
 
 #[derive(Default)]
 pub(crate) struct State {
-    pub(super) rows: Windowed,
     current: RefCell<Option<Current>>,
 }
 
 impl State {
     pub(super) fn model(&self, detail: &ResourceDetail, timezone: TimestampTimezone) -> Rc<Model> {
         let mut current = self.current.borrow_mut();
+        let events = match &detail.events.load {
+            EventsLoad::Ready(events) => Some(events.clone()),
+            EventsLoad::Pending | EventsLoad::Failed(_) => None,
+        };
         if !matches!(detail.events.load, EventsLoad::Pending)
-            && let Some(previous) = &*current
+            && let Some(previous) = &mut *current
             && previous.data == detail.timeline_source
-            && previous.events == detail.events.layout_source
             && previous.timezone == timezone
+            && previous.events == events
         {
+            // After a reopen, compare by shared identity on subsequent frames.
+            previous.events = events;
+            previous.data = detail.timeline_source.clone();
             return previous.model.clone();
         }
         let conditions = crate::incident::condition_rows(detail.data.status.as_ref());
@@ -127,7 +138,7 @@ impl State {
         if !matches!(detail.events.load, EventsLoad::Pending) {
             *current = Some(Current {
                 data: detail.timeline_source.clone(),
-                events: detail.events.layout_source.clone(),
+                events,
                 timezone,
                 model: model.clone(),
             });
