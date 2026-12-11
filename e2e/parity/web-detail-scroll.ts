@@ -15,7 +15,7 @@ export async function expectDetailScroll(page: Page, view: "events" | "timeline"
         }
         const bounds = viewport.getBoundingClientRect();
         return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2,
-            height: viewport.clientHeight, before: element.getBoundingClientRect().top };
+            top: bounds.top, bottom: bounds.top + viewport.clientHeight, height: viewport.clientHeight, before: element.getBoundingClientRect().top };
     });
     await page.mouse.move(geometry.x, geometry.y);
     await page.mouse.wheel(0, geometry.height * (view === "timeline" ? 3 : 1));
@@ -32,8 +32,22 @@ export async function expectDetailScroll(page: Page, view: "events" | "timeline"
     }, { selector, view, before: geometry.before, height: geometry.height });
     if (view === "timeline") {
         const identity = page.getByText("Identity", { exact: true });
-        await identity.scrollIntoViewIfNeeded();
-        await identity.waitFor({ state: "visible" });
+        const step = geometry.height * 0.75;
+        const limit = await anchor.evaluate((el, step) => Math.ceil(el.getBoundingClientRect().height / step) + 10, step);
+        for (let i = 0; i < limit; i++) {
+            if (await identity.evaluate((el, { top, bottom }) => {
+                const rect = el.getBoundingClientRect();
+                const y = rect.top + rect.height / 2;
+                return y >= top && y < bottom && el.contains(document.elementFromPoint(rect.x + rect.width / 2, y));
+            }, geometry)) return;
+            const before = await anchor.evaluate(el => el.getBoundingClientRect().top);
+            await page.mouse.wheel(0, step);
+            await page.waitForFunction(({ selector, before }) => {
+                const el = document.querySelector(selector);
+                return el && el.getBoundingClientRect().top < before;
+            }, { selector, before }, { timeout: 2000 });
+        }
+        throw new Error("Wheel scrolling did not reach Identity after the timeline");
     }
 }
 

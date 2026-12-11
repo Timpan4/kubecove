@@ -2,7 +2,7 @@
 //! panel body, which `list` cannot own because it needs its own fixed height.
 //! A row renders when it intersects the scroller's clip, grown by the log
 //! list's overdraw, or when its height is unknown. A known minimum lets us
-//! defer measuring rows below that band and reserve space for them instead.
+//! defer measuring rows outside that band and reserve space for them instead.
 //! Heights are measured at prepaint and cached by a row
 //! id that the caller derives from everything that sets the row's height.
 
@@ -289,10 +289,15 @@ impl Windowed {
         });
         let shown = |index: usize| {
             if let Some((start, end)) = band {
-                if tops[index] > end && state.min_height > 0. {
-                    return false;
+                let in_band = tops[index + 1] >= start && tops[index] <= end;
+                if state.min_height > 0. {
+                    // Keep the unmeasured prefix at its estimated height until
+                    // scrolled into view, so it cannot move the destination.
+                    return in_band
+                        && (tops[index + 1] > start + state.min_height
+                            || state.heights.contains_key(&ids[index]));
                 }
-                if tops[index + 1] >= start && tops[index] <= end {
+                if in_band {
                     return true;
                 }
             }
@@ -348,5 +353,34 @@ impl Windowed {
                     window.on_next_frame(move |_, cx| cx.notify(entity));
                 }
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A cold jump must neither build the unmeasured prefix nor leave the
+    // destination blank. Clipping alone hides both failures from a screenshot.
+    #[test]
+    fn timeline_jump_only_builds_the_destination_band() {
+        let rows = Windowed::default();
+        let mut built = Vec::new();
+        let layout = ScrollLayout {
+            scope: 1,
+            scroll: -44_000.,
+            initial_end: 440.,
+            min_height: 44.,
+        };
+        let _list = rows.scrolled_rows(0, (0..2000).collect(), &layout, 1_u64.into(), |index| {
+            built.push(index);
+            div().into_any_element()
+        });
+        assert!(built.contains(&1000) && built.contains(&1009));
+        assert!(
+            built.len() <= 16,
+            "built {} rows for a ten-row clip",
+            built.len()
+        );
     }
 }

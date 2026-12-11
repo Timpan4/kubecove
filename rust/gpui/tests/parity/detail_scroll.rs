@@ -36,13 +36,22 @@ pub(super) fn verify(window: &mut Window, cx: &mut App, step: &Value) {
     );
     if timeline {
         assert!(window.find(anchor).bounds().top() < before - bounds.size.height * 2.);
-        assert!(
+        let warning_visible = |window: &Window| {
             window.elements().iter().any(|entry| {
                 entry
                     .label()
                     .is_some_and(|s| s.starts_with("Overflow event "))
                     && bounds.contains(&entry.bounds().center())
-            }),
+            })
+        };
+        for _ in 0..2 {
+            if warning_visible(window) {
+                break;
+            }
+            window.render_frame(cx);
+        }
+        assert!(
+            warning_visible(window),
             "scrolling past the initial timeline rows must reveal a warning"
         );
         // The metadata can mount before it is visible. Keep scrolling through
