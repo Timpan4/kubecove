@@ -34,12 +34,13 @@ export async function expectDetailScroll(page: Page, view: "events" | "timeline"
         const identity = page.getByText("Identity", { exact: true });
         const step = geometry.height * 0.75;
         const limit = await anchor.evaluate((el, step) => Math.ceil(el.getBoundingClientRect().height / step) + 10, step);
-        for (let i = 0; i < limit; i++) {
+        for (let i = 0; i <= limit; i++) {
             if (await identity.evaluate((el, { top, bottom }) => {
                 const rect = el.getBoundingClientRect();
                 const y = rect.top + rect.height / 2;
                 return y >= top && y < bottom && el.contains(document.elementFromPoint(rect.x + rect.width / 2, y));
             }, geometry)) return;
+            if (i === limit) break;
             const before = await anchor.evaluate(el => el.getBoundingClientRect().top);
             await page.mouse.wheel(0, step);
             await page.waitForFunction(({ selector, before }) => {

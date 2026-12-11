@@ -67,6 +67,9 @@ describe("browser mock inspection", () => {
 		const nameButton = await $(rowSelector).$('button[aria-label^="Open resource "]');
 		const suffixLayout = await browser.execute((button: HTMLElement) => {
 			const [prefix, suffix] = Array.from(button.children);
+			if (!prefix || !suffix) {
+				throw new Error("Expected separate prefix and suffix elements in the resource name button");
+			}
 			const box = suffix.getBoundingClientRect();
 			return {
 				truncated: prefix.scrollWidth > prefix.clientWidth && getComputedStyle(prefix).textOverflow === "ellipsis",
