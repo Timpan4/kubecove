@@ -275,6 +275,7 @@ pub fn view(
     selected: Option<&ResourceSummary>,
     expanded_kinds: &HashSet<String>,
     network: bool,
+    full: bool,
 ) -> View {
     let nodes: Vec<_> = prepared
         .graph
@@ -391,7 +392,7 @@ pub fn view(
         let (subtree, subtree_edges) = root_subtree(&graph, selected);
         // A rootless cycle, such as a self-loop, has no root subtree. The web keeps
         // the whole graph then (`rootSubtree.nodeIds.size === 0`) and only highlights.
-        let keep_all = !subtree.contains(&true);
+        let keep_all = full || !subtree.contains(&true);
         let keep: Vec<bool> = flow
             .iter()
             .zip(&graph_nodes)
@@ -429,7 +430,7 @@ pub fn view(
                 ))
             })
             .collect();
-        focused = kept.len() < topology_nodes;
+        focused = !full && kept.len() < topology_nodes;
 
         let (path, path_edges) = selected_path(&graph, selected);
         for (node, graph_node) in kept.iter_mut().zip(&kept_graph) {

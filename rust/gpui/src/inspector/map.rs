@@ -39,6 +39,12 @@ pub(super) enum TopologyLoad {
 
 type CachedEdges = (Rc<topology::View>, Rc<PreparedEdges>);
 
+#[derive(Clone, Copy)]
+enum Adjustment {
+    Manual(Viewport),
+    FitAll,
+}
+
 pub(super) struct MapState {
     pub topology: TopologyLoad,
     pub(super) read: reads::ReadState,
@@ -60,7 +66,7 @@ pub(super) struct MapState {
     /// The graph viewport's origin in window coordinates, measured with its size.
     origin: Rc<Cell<(f32, f32)>>,
     /// A pan or zoom, kept while the fitted viewport it started from is current.
-    adjusted: Option<(Viewport, Viewport)>,
+    adjusted: Option<(Viewport, Adjustment)>,
     /// The animated move from one fit to the next (`motion.rs`).
     motion: motion::Motion,
     /// The phases of the moving dashes and pulses (`flow.rs`).
@@ -178,6 +184,7 @@ impl MapState {
 
 /// Every input to the derived view is compared before reusing it.
 struct ViewInputs {
+    full: bool,
     expanded: HashSet<String>,
     network: bool,
     data: Rc<topology::Prepared>,
@@ -198,10 +205,12 @@ impl ViewInputs {
         &self,
         data: &Rc<topology::Prepared>,
         selected: Option<&ResourceSummary>,
+        full: bool,
         expanded: &HashSet<String>,
         network: bool,
     ) -> bool {
         Rc::ptr_eq(&self.data, data)
+            && self.full == full
             && self.expanded == *expanded
             && self.network == network
             && match (&self.selected, selected) {
@@ -232,11 +241,9 @@ impl Inspector {
         let view = topology.map(|topology| {
             let _span = crate::frame_profile::scope("map", "prepare_view");
             let rows = self.visible.generation();
-            let selected = if self.persisted.preferences.show_full_topology_on_selection {
-                None
-            } else {
-                self.detail.resource()
-            };
+            let selected = self.detail.resource();
+            let full =
+                selected.is_some() && self.persisted.preferences.show_full_topology_on_selection;
             let nodes = (topology.nodes.as_ptr() as usize, topology.nodes.len());
             let edges = (topology.edges.as_ptr() as usize, topology.edges.len());
             let mut prepared = self.map.prepared.borrow_mut();
@@ -299,7 +306,13 @@ impl Inspector {
             let mut built = cache.borrow_mut();
             match &*built {
                 Some((inputs, view))
-                    if inputs.matches(data, selected, &self.map.expanded, self.map.network) =>
+                    if inputs.matches(
+                        data,
+                        selected,
+                        full,
+                        &self.map.expanded,
+                        self.map.network,
+                    ) =>
                 {
                     view.clone()
                 }
@@ -310,8 +323,10 @@ impl Inspector {
                         selected,
                         &self.map.expanded,
                         self.map.network,
+                        full,
                     ));
                     let inputs = ViewInputs {
+                        full,
                         expanded: self.map.expanded.clone(),
                         network: self.map.network,
                         data: data.clone(),

@@ -10,7 +10,7 @@
 //! becomes its target from where the map is, as a second `setViewport` interrupts
 //! the first on the web. Time comes from the executor clock, so test drivers
 //! move it.
-use super::Inspector;
+use super::{Adjustment, Inspector};
 use crate::topology::{self, Viewport};
 use gpui_kit::{Context, SharedString, Window};
 use std::time::{Duration, Instant};
@@ -197,6 +197,22 @@ impl Motion {
 }
 
 impl Inspector {
+    // An explicit Fit follows all displayed bounds. Off-path changes need
+    // not affect the automatic fit, so do not reuse a saved transform here.
+    fn adjusted_viewport(&self, view: &topology::View, fit: Viewport) -> Option<Viewport> {
+        let (base, adjustment) = self.map.adjusted?;
+        if base != fit {
+            return None;
+        }
+        match adjustment {
+            Adjustment::Manual(current) => Some(current),
+            Adjustment::FitAll => {
+                let (width, height) = self.map.size.get();
+                topology::fit_all(&view.nodes, width, height)
+            }
+        }
+    }
+
     /// The fitted viewport and the viewport in use, which a pan, a zoom or a
     /// running transition may have moved.
     pub(super) fn map_viewports(
@@ -205,10 +221,10 @@ impl Inspector {
     ) -> (Option<Viewport>, Option<Viewport>) {
         let (width, height) = self.map.size.get();
         let fit = topology::fit(&view.nodes, width, height);
-        let current = match (self.map.adjusted, fit) {
-            (Some((base, current)), Some(fit)) if base == fit => Some(current),
-            _ => fit.map(|fit| self.map.motion.viewport(fit)),
-        };
+        let current = fit.map(|fit| {
+            self.adjusted_viewport(view, fit)
+                .unwrap_or_else(|| self.map.motion.viewport(fit))
+        });
         (fit, current)
     }
 
@@ -238,9 +254,10 @@ impl Inspector {
         });
         // What the last frame showed, which a new transition starts from, as a new
         // d3 transition starts from the transform the last one set.
-        let shown = self.map.motion.fit.map(|fit| match self.map.adjusted {
-            Some((base, current)) if base == fit => current,
-            _ => self.map.motion.viewport(fit),
+        let shown = self.map.motion.fit.map(|fit| {
+            view.as_ref()
+                .and_then(|view| self.adjusted_viewport(view, fit))
+                .unwrap_or_else(|| self.map.motion.viewport(fit))
         });
         let open = self.map_is_open();
         let motion = &mut self.map.motion;

@@ -60,6 +60,9 @@ describe("ownership map selection rendering", () => {
 				await browser.keys("Enter");
 				const technicalDetail = $("details[open] pre");
 				await expect(technicalDetail).toBeDisplayed();
+				// The disclosure scrolls independently in a compact map. Bring its
+				// first line into the clip before WebDriver reads the rendered text.
+				await technicalDetail.scrollIntoView({ block: "start" });
 				expect(await technicalDetail.getText()).toContain("Topology request unavailable");
 				expect(await browser.execute(() => {
 					const detail = document.querySelector("details[open] pre");

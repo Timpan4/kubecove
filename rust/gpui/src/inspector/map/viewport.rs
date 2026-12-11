@@ -1,7 +1,7 @@
 //! Pan, zoom, viewport culling and node focus for `OwnershipMap.svelte`.
 use super::cards::{group_card, resource_card, selection_ring};
 use super::paint::{PreparedEdges, edge_bounds};
-use super::{Inspector, ZOOM_STEP};
+use super::{Adjustment, Inspector, ZOOM_STEP};
 use crate::targets::TestSupportExt;
 use crate::{
     theme::Tokens,
@@ -109,12 +109,12 @@ impl Inspector {
             ControlAction::ZoomOut => self.zoom_map(1. / ZOOM_STEP, cx),
             ControlAction::Fit => {
                 // xyflow's `fitView` without a duration jumps to the fit.
-                self.map.adjusted = self.map.cache.as_ref().and_then(|view| {
-                    let (width, height) = self.map.size.get();
-                    self.map_viewports(view)
-                        .0
-                        .zip(topology::fit_all(&view.nodes, width, height))
-                });
+                self.map.adjusted = self
+                    .map
+                    .cache
+                    .as_ref()
+                    .and_then(|view| self.map_viewports(view).0)
+                    .map(|fit| (fit, Adjustment::FitAll));
                 self.map.motion.stop();
                 cx.notify();
             }
@@ -141,11 +141,11 @@ impl Inspector {
         let ratio = zoom / current.zoom;
         self.map.adjusted = Some((
             fit,
-            Viewport {
+            Adjustment::Manual(Viewport {
                 x: anchor_x - (anchor_x - current.x) * ratio,
                 y: anchor_y - (anchor_y - current.y) * ratio,
                 zoom,
-            },
+            }),
         ));
         cx.notify();
     }
@@ -178,11 +178,11 @@ impl Inspector {
         let (center_x, center_y) = (node.x + node.width / 2., node.y + node.height / 2.);
         self.map.adjusted = Some((
             fit,
-            Viewport {
+            Adjustment::Manual(Viewport {
                 x: width / 2. - center_x * zoom,
                 y: height / 2. - center_y * zoom,
                 zoom,
-            },
+            }),
         ));
     }
 
@@ -406,7 +406,7 @@ impl Inspector {
                     if let (Some(fit), Some(viewport)) = (fit, viewport)
                         && this.map.motion.running()
                     {
-                        this.map.adjusted = Some((fit, viewport));
+                        this.map.adjusted = Some((fit, Adjustment::Manual(viewport)));
                     }
                 }),
             )
@@ -426,11 +426,11 @@ impl Inspector {
                     }
                     this.map.adjusted = Some((
                         fit,
-                        Viewport {
+                        Adjustment::Manual(Viewport {
                             x: base.x + dx,
                             y: base.y + dy,
                             zoom: base.zoom,
-                        },
+                        }),
                     ));
                     cx.notify();
                 }),
