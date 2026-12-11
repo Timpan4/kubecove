@@ -7,11 +7,13 @@
 
 use super::{PreparedRows, Visible, order::Lanes};
 use crate::collate::Key;
+use crate::preferences::ResourceGrouping;
 use crate::table_sort::{Column, Sort, Usage, health_state};
 use kubecove_lib::models::ResourceSummary;
 use std::{cell::Ref, collections::HashMap};
 
 pub(super) struct AlternateOrder {
+    grouping: ResourceGrouping,
     sort: Sort,
     row_revision: u64,
     metrics_revision: u64,
@@ -232,6 +234,7 @@ impl Visible {
     pub(crate) fn cached_order(
         &self,
         sort: Sort,
+        grouping: ResourceGrouping,
         metrics_revision: u64,
         usage: impl Fn(&ResourceSummary) -> Usage,
     ) -> Ref<'_, [usize]> {
@@ -250,12 +253,14 @@ impl Visible {
             .as_ref()
             .is_some_and(|cached| {
                 cached.sort == sort
+                    && cached.grouping == grouping
                     && cached.row_revision == row_revision
                     && cached.metrics_revision == metrics_revision
             });
         if !cached {
-            let order = self.sorted_order(sort, usage);
+            let order = self.sorted_order(sort, grouping, usage);
             *self.alternate_order.borrow_mut() = Some(AlternateOrder {
+                grouping,
                 sort,
                 row_revision,
                 metrics_revision,
@@ -277,30 +282,40 @@ impl Visible {
     pub(crate) fn sorted_order(
         &self,
         sort: Sort,
+        grouping: ResourceGrouping,
         usage: impl Fn(&ResourceSummary) -> Usage,
     ) -> Vec<usize> {
         let _span = crate::frame_profile::scope("table", "sort");
         let source = &*self.source;
-        let ties = &source.sort.ties;
-        let mut keys: Vec<u128> = values(source, &self.indices, sort.column, usage)
-            .into_iter()
-            .zip(&self.indices)
-            .map(|(value, &row)| {
-                let value = if sort.desc { !value } else { value };
-                u128::from(value) << 32 | u128::from(ties[row])
-            })
-            .collect();
-        keys.sort_unstable();
-        let by_tie = &source.sort.by_tie;
-        let sequence: Vec<usize> = keys
-            .iter()
-            .map(|&key| by_tie[(key as u32) as usize] as usize)
-            .collect();
+        let sequence = if sort == Sort::default() {
+            self.by_name.clone()
+        } else {
+            let ties = &source.sort.ties;
+            let mut keys: Vec<u128> = values(source, &self.indices, sort.column, usage)
+                .into_iter()
+                .zip(&self.indices)
+                .map(|(value, &row)| {
+                    let value = if sort.desc { !value } else { value };
+                    u128::from(value) << 32 | u128::from(ties[row])
+                })
+                .collect();
+            keys.sort_unstable();
+            let by_tie = &source.sort.by_tie;
+            keys.iter()
+                .map(|&key| by_tie[(key as u32) as usize] as usize)
+                .collect()
+        };
+        if grouping == ResourceGrouping::Flat
+            || (grouping == ResourceGrouping::Owner && !self.grouped_by_gitops)
+        {
+            return sequence;
+        }
         let mut order = Vec::with_capacity(sequence.len());
         super::order::Grouping::default().order(
             &Lanes {
                 source,
                 grouped: self.grouped_by_gitops,
+                owner_only: grouping == ResourceGrouping::Owner,
                 preferred: &self.preferred,
                 lane_order: &self.lane_order,
             },

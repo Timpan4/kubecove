@@ -1,5 +1,10 @@
 import { sharedActions, type WebActions } from "./web-action";
 
+async function mapNode(page: import("playwright-core").Page, id: string) {
+	const escaped = await page.evaluate((value) => CSS.escape(value), id);
+	return page.locator(`.svelte-flow__node[data-id="${escaped}"]`);
+}
+
 const DETAIL_SEPARATOR = { name: "Resize details panel", exact: true } as const;
 
 /** Map and table collapse, graph focus, and the detail splitter (`ResourceBrowser.svelte`, `OwnershipMap.svelte`, `DetailPanelFrame.svelte`). */
@@ -11,6 +16,36 @@ export const panelActions = {
 		const control = page.getByRole("button", { name: step.control, exact: true }).first();
 		await control.waitFor({ state: step.present ? "attached" : "detached" });
 	},
+	async expectMapAboveTable(page) {
+		await page.waitForFunction(() => {
+			const map = document.querySelector(".svelte-flow")?.getBoundingClientRect();
+			const table = document.querySelector('table[aria-label$="resource table"]');
+			const viewport = table?.closest(".scrollbar-classic")?.getBoundingClientRect();
+			if (!table || !map || !viewport || map.top < 0 || map.height < 80 || map.bottom > viewport.top) return false;
+			const header = table.querySelector("thead")?.getBoundingClientRect();
+			if (!header) return false;
+			const rows = Array.from(table.querySelectorAll('button[aria-label^="Open resource "]'));
+			return rows.filter((row) => {
+				const box = row.getBoundingClientRect();
+				const x = box.left + box.width / 2;
+				return box.height > 0 && box.top >= header.bottom && box.bottom <= Math.min(viewport.bottom, window.innerHeight)
+					&& row.contains(document.elementFromPoint(x, box.top + 1))
+					&& row.contains(document.elementFromPoint(x, box.bottom - 1));
+			}).length >= 3;
+		});
+	},
+	async expectSelectedRowVisible(page, step) {
+		await page.waitForFunction((name) => {
+			const row = document.querySelector("tr[data-resource-selected='true']");
+			const button = row?.querySelector('button[aria-label^="Open resource "]');
+			const viewport = row?.closest(".scrollbar-classic");
+			if (!viewport || !button || button.getAttribute("aria-label") !== `Open resource ${name}`) return false;
+			const box = button.getBoundingClientRect();
+			const bounds = viewport.getBoundingClientRect();
+			return box.top >= bounds.top && box.bottom <= Math.min(bounds.top + viewport.clientHeight, window.innerHeight)
+				&& button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+		}, step.name);
+	},
 	async skipGraph(page) {
 		await page.getByRole("button", { name: "skip graph", exact: true }).click();
 	},
@@ -18,7 +53,7 @@ export const panelActions = {
 		await page.keyboard.press(step.key);
 	},
 	...sharedActions(["expectMapFocus", "expectNoMapFocus"], async (page, step) => {
-		const focused = await page.locator(`.svelte-flow__node[data-id="${step.id}"]`).evaluate((node) => node === document.activeElement);
+		const focused = await (await mapNode(page, step.id)).evaluate((node) => node === document.activeElement);
 		if (focused !== (step.action === "expectMapFocus")) {
 			const active = await page.evaluate(() => document.activeElement?.closest(".svelte-flow__node")?.getAttribute("data-id") ?? document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? "none");
 			throw new Error(`Graph node focus differs for ${step.id}; focused: ${active}`);
@@ -35,9 +70,13 @@ export const panelActions = {
 		await page.mouse.move(from.x + step.dx, from.y + step.dy, { steps: 10 });
 		await page.mouse.up();
 	},
+	async expectMapNodeStatus(page, step) {
+		const node = await mapNode(page, step.id);
+		await node.getByText(step.status, { exact: true }).waitFor({ state: "visible" });
+	},
 	async expectMapNodeInView(page, step) {
 		// xyflow's viewport is the `.svelte-flow` container. A node is in view when its box overlaps that box.
-		const inView = await page.locator(`.svelte-flow__node[data-id="${step.id}"]`).evaluate((node) => {
+		const inView = await (await mapNode(page, step.id)).evaluate((node) => {
 			const flow = node.closest(".svelte-flow");
 			if (!flow) throw new Error("Graph node has no flow container");
 			const a = node.getBoundingClientRect();

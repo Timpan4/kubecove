@@ -15,14 +15,41 @@ export async function expectDetailScroll(page: Page, view: "events" | "timeline"
         }
         const bounds = viewport.getBoundingClientRect();
         return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2,
-            height: viewport.clientHeight, before: element.getBoundingClientRect().top };
+            top: bounds.top, bottom: bounds.top + viewport.clientHeight, height: viewport.clientHeight, before: element.getBoundingClientRect().top };
     });
     await page.mouse.move(geometry.x, geometry.y);
-    await page.mouse.wheel(0, geometry.height);
-    await page.waitForFunction(({ selector, before }) => {
+    await page.mouse.wheel(0, geometry.height * (view === "timeline" ? 3 : 1));
+    await page.waitForFunction(({ selector, before, view, height }) => {
         const element = document.querySelector(selector);
-        return element !== null && element.getBoundingClientRect().top < before;
-    }, { selector, before: geometry.before });
+        if (!element) return false;
+        const moved = before - element.getBoundingClientRect().top;
+        if (view === "events") return moved > 0;
+        if (moved <= 2 * height) return false;
+        return Array.from(element.querySelectorAll('summary [title^="Overflow event "]')).some(entry => {
+            const rect = entry.getBoundingClientRect();
+            return entry.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        });
+    }, { selector, view, before: geometry.before, height: geometry.height });
+    if (view === "timeline") {
+        const identity = page.getByText("Identity", { exact: true });
+        const step = geometry.height * 0.75;
+        const limit = await anchor.evaluate((el, step) => Math.ceil(el.getBoundingClientRect().height / step) + 10, step);
+        for (let i = 0; i <= limit; i++) {
+            if (await identity.evaluate((el, { top, bottom }) => {
+                const rect = el.getBoundingClientRect();
+                const y = rect.top + rect.height / 2;
+                return y >= top && y < bottom && el.contains(document.elementFromPoint(rect.x + rect.width / 2, y));
+            }, geometry)) return;
+            if (i === limit) break;
+            const before = await anchor.evaluate(el => el.getBoundingClientRect().top);
+            await page.mouse.wheel(0, step);
+            await page.waitForFunction(({ selector, before }) => {
+                const el = document.querySelector(selector);
+                return el && el.getBoundingClientRect().top < before;
+            }, { selector, before }, { timeout: 2000 });
+        }
+        throw new Error("Wheel scrolling did not reach Identity after the timeline");
+    }
 }
 
 export async function expectResourceEvent(

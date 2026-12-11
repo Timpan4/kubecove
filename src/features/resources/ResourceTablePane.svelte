@@ -7,22 +7,25 @@
 	import { STATUS_BADGE_STYLES } from "@/components/status-badge-styles";
 	import type { ChipVariant } from "@/features/argo/status";
 	import { gitOpsOwnership } from "@/lib/gitops-ownership-evidence";
-	import { findResourceIndex, resourceKey } from "@/lib/resource-identity";
+	import { resourceKey } from "@/lib/resource-identity";
 	import { formatCpuMillicores, formatMemoryBytes, resourceMetricFor, type ResourceMetricIndex } from "@/lib/resource-metrics";
 	import type { ResourceSummary } from "@/lib/types";
 	import { cnfast } from "@/lib/utils";
 	import { EMPTY_PAGE_CLASS, ROW_CLASS, SELECTED_ROW_CLASS, STICKY_APP_GROUP_TOP, STICKY_TYPE_GROUP_TOP, TABLE_CLASS } from "./constants";
 	import { resourceReadyChip } from "./helpers";
 	import { CPU_USAGE_DESCRIPTION, MEMORY_USAGE_DESCRIPTION, READINESS_NOT_REPORTED, RESTART_COUNT_NOT_REPORTED } from "./operational-data";
+	import type { ResourceGrouping } from "@/lib/settings";
 	import type { ResourceSortColumn, ResourceTableModel, ResourceTablePage } from "./resourceTableTypes";
 	import ResourceTableStatus from "./ResourceTableStatus.svelte";
 
 	let {
-		tableModel, tablePanelOpen = $bindable(), tableHeadingElement = $bindable(),
+		tableModel, setGrouping, revealSelectedPage, tablePanelOpen = $bindable(), tableHeadingElement = $bindable(),
 		pageIndex = $bindable(), sortColumn = $bindable(), sortDesc = $bindable(),
 		collapsedGroups = $bindable(), selectedResource, metricsIndex, contexts, title,
 		pinnedResourceKeys, updatesCurrent, selectResource, onResourcePinToggle,
 	}: {
+		setGrouping: (grouping: ResourceGrouping) => void;
+		revealSelectedPage: () => void;
 		tableModel: ResourceTablePage & Pick<ResourceTableModel, "entries">;
 		tablePanelOpen: boolean;
 		tableHeadingElement: HTMLHeadingElement | undefined;
@@ -40,11 +43,15 @@
 		onResourcePinToggle: (resource: ResourceSummary) => void;
 	} = $props();
 
+	const groupings = [
+		["owner", "Owner"],
+		["ownerKind", "Owner + kind"],
+		["flat", "Flat"],
+	] as const;
 	const EMPTY_CELL = "—";
 	const multiContext = $derived(tableModel.multiContext);
 	const pinnedResourceKeySet = $derived(new Set(pinnedResourceKeys));
 	let tableViewportElement = $state<HTMLDivElement | null>(null);
-	let appliedSelectionScrollKey = $state("");
 	const pageMetrics = $derived(tableModel.pageRows.map((row) => resourceMetricFor(metricsIndex, row, row.metrics)));
 	const cpuVisible = $derived(pageMetrics.some((metric) => metric?.cpuMillicores !== undefined));
 	const memoryVisible = $derived(pageMetrics.some((metric) => metric?.memoryBytes !== undefined));
@@ -72,13 +79,15 @@
 	const tableStickyMeasureKey = $derived(
 		`${tablePanelOpen}:${tableModel.entries.length}:${tableVisibleColumnCount}`,
 	);
-	const selectedResourceKey = $derived(
-		selectedResource ? resourceKey(selectedResource) : "",
-	);
 	const selectedPageRow = $derived(
 		selectedResource
-			? tableModel.pageRows[findResourceIndex(tableModel.pageRows, selectedResource, (row) => row)]
+			? tableModel.rowForResource(selectedResource)
 			: undefined,
+	);
+	// A watch update can move the selected row without a request to jump back.
+	let groupToggle = $state(0);
+	const selectedResourceKey = $derived(
+		selectedResource ? `${resourceKey(selectedResource)}:${tableModel.grouping}:${sortColumn}:${sortDesc}:${pageIndex}:${groupToggle}` : "",
 	);
 	$effect(() => {
 		const measureKey = tableStickyMeasureKey;
@@ -98,17 +107,7 @@
 
 	$effect(() => {
 		const viewport = tableViewportElement;
-		const scrollKey = selectedResourceKey;
-		if (!scrollKey) {
-			appliedSelectionScrollKey = "";
-			return;
-		}
-		if (appliedSelectionScrollKey === scrollKey) return;
-		const entries = tableModel.entries;
-		if (!tablePanelOpen || !viewport || entries.length === 0) {
-			return;
-		}
-		appliedSelectionScrollKey = scrollKey;
+		if (!selectedResourceKey || !tablePanelOpen || !viewport) return;
 		let secondFrame: number | null = null;
 		const firstFrame = window.requestAnimationFrame(() => {
 			scrollSelectedTableRowIntoView(viewport);
@@ -127,6 +126,7 @@
 			sortColumn = column;
 			sortDesc = false;
 		}
+		revealSelectedPage();
 	}
 
 	function toggleGroup(key: string) {
@@ -134,13 +134,26 @@
 		if (next.has(key)) next.delete(key);
 		else next.add(key);
 		collapsedGroups = next;
+		groupToggle++;
 	}
 
 	function scrollSelectedTableRowIntoView(viewport: HTMLDivElement) {
 		const selectedRow = viewport.querySelector<HTMLElement>(
 			"tr[data-resource-selected='true']",
 		);
-		selectedRow?.scrollIntoView({ block: "center", inline: "nearest" });
+		if (!selectedRow) return;
+		const row = selectedRow.getBoundingClientRect();
+		const top = viewport.getBoundingClientRect().top;
+		const bottom = top + viewport.clientHeight;
+		let visibleTop = top;
+		for (const cell of viewport.querySelectorAll("thead th:first-child, [data-sticky]")) {
+			if (!(cell.compareDocumentPosition(selectedRow) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+			const bounds = cell.getBoundingClientRect();
+			if (bounds.top <= visibleTop + 1 && bounds.bottom > visibleTop) visibleTop = bounds.bottom;
+		}
+		if (row.top < visibleTop || row.bottom > bottom) {
+			viewport.scrollTop += (row.top + row.bottom - visibleTop - bottom) / 2;
+		}
 	}
 
 	function measureTableStickyOffsets(viewport: HTMLDivElement) {
@@ -168,10 +181,10 @@
 
 {#if tablePanelOpen}
 	<aside
-		class="flex h-full min-h-[400px] min-w-0 flex-col overflow-hidden rounded-lg border bg-surface-1 shadow-sm"
+		class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-surface-1 shadow-sm"
 	>
-		<div class="flex items-start justify-between gap-2 border-b px-3 py-2">
-			<div class="min-w-0">
+		<div class="flex flex-wrap items-center gap-2 border-b px-3 py-1.5">
+			<div class="mr-auto min-w-0">
 				<div class="flex min-w-0 items-center gap-2">
 					<Table2 class="size-4 shrink-0 text-muted-foreground" />
 					<h2 class="truncate text-sm font-semibold" bind:this={tableHeadingElement} tabindex="-1">Resource Table</h2>
@@ -179,6 +192,16 @@
 				<p class="mt-0.5 text-xs text-muted-foreground">
 					{tableModel.totalRows} resources{multiContext ? ` · ${contexts.length} contexts` : ""} · page {tableModel.safePageIndex + 1} of {tableModel.pageCount}
 				</p>
+			</div>
+			<div role="group" aria-label="Group resources" class="inline-flex items-center rounded-md border bg-background p-0.5">
+				{#each groupings as [mode, label] (mode)}
+					<Button
+						type="button" size="sm" variant={tableModel.grouping === mode ? "secondary" : "ghost"}
+						class="h-6 rounded-sm px-2 text-xs"
+						aria-label={`Group resources: ${label}`} aria-pressed={tableModel.grouping === mode}
+						onclick={() => setGrouping(mode)}
+					>{label}</Button>
+				{/each}
 			</div>
 			<Button
 				type="button"
@@ -247,7 +270,7 @@
 				<Button
 					type="button"
 					variant="ghost"
-					class="h-auto w-full justify-start rounded-none border-0 bg-muted/50 px-3 py-2 text-left text-inherit hover:bg-muted/60"
+					class="h-auto w-full justify-start rounded-none border-0 bg-muted/50 px-3 py-1 text-left text-inherit hover:bg-muted/60"
 					onclick={() => toggleGroup(entry.key)}
 					aria-expanded={!entry.collapsed}
 				>
@@ -270,6 +293,7 @@
 								<TableRow class="text-[0.72rem] font-bold uppercase text-foreground hover:bg-transparent">
 									<TableCell
 										colspan={tableVisibleColumnCount}
+										data-sticky="type-group"
 										class={cnfast("sticky z-10 !p-0 bg-card", STICKY_TYPE_GROUP_TOP)}
 									>
 				<Button
@@ -310,6 +334,7 @@
 									<TableCell class="font-medium">
 										<CopyableText
 											value={row.name}
+											keepSuffix={row.kind === "Pod" ? row.name.match(/-[a-z0-9]{4,6}$/i)?.[0].length : 0}
 											label="resource name"
 											onActivate={() => selectResource(row)}
 											actionLabel={`Open resource ${row.name}`}

@@ -191,6 +191,40 @@ fn leading_zero_names_share_a_rank() {
     assert_eq!(ranks, [0, 0, 1]);
 }
 
+// Full map used to drop the anchor as well as disabling subtree filtering.
+#[test]
+fn full_map_keeps_the_selected_end_of_a_tall_graph_in_view() {
+    let mut topology = ResourceTopology {
+        nodes: vec![node("owner", "Deployment"), node("other", "Service")],
+        edges: Vec::new(),
+        warnings: vec![],
+    };
+    for index in 0..50 {
+        let name = format!("pod-{index:02}");
+        topology.nodes.push(node(&name, "Pod"));
+        topology
+            .edges
+            .push(edge(&format!("edge-{index}"), "owner", &name));
+    }
+    let rows: Visible = topology.nodes.iter().map(|n| n.summary.clone()).collect();
+    let source = Source::new(&topology, &rows);
+    let prepared = crate::topology::prepare(&topology, &rows, &source, None, false);
+    let view = crate::topology::view(
+        &topology,
+        &prepared,
+        Some(&topology.nodes[2].summary),
+        &HashSet::new(),
+        false,
+        true,
+    );
+    assert!(!view.focused);
+    assert_eq!(view.nodes.len(), topology.nodes.len());
+    let selected = view.nodes.iter().find(|node| node.selected).unwrap();
+    let fit = crate::topology::fit(&view.nodes, 640., 160.).unwrap();
+    let center = fit.y + (selected.y + selected.height / 2.) * fit.zoom;
+    assert!((center - 80.).abs() < 1.);
+}
+
 // A selection inside a rootless cycle has no root subtree. Filtering by that
 // empty subtree removed every node, so selecting the resource emptied the map.
 #[test]
@@ -213,6 +247,7 @@ fn selecting_inside_a_rootless_cycle_keeps_the_graph() {
             &prepared,
             selected.map(|index| &topology.nodes[index].summary),
             &HashSet::new(),
+            false,
             false,
         )
     };

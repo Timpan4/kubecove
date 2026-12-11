@@ -35,7 +35,7 @@ pub fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) 
             }
         },
         "expectHealthTooltip" => {
-            let key = identity(step);
+            let key = table_identity(window, step, cx);
             let tooltip = window
                 .find(format!("health:{key}"))
                 .description()
@@ -54,8 +54,9 @@ pub fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) 
             );
         }
         "expectTimestampTooltip" => {
+            let key = table_identity(window, step, cx);
             assert_eq!(
-                window.find(format!("age:{}", identity(step))).description(),
+                window.find(format!("age:{key}")).description(),
                 Some(string(step, "value"))
             );
         }
@@ -106,14 +107,17 @@ fn session_row(window: &mut gpui_kit::Window, step: &Value) -> ElementId {
     rows.into_iter().next().expect("one row")
 }
 
-/// `kind:namespace:name`, the key native rows use in their test IDs.
-fn identity(step: &Value) -> String {
-    format!(
+/// Scroll the virtualized page to the resource before reading its tooltip.
+fn table_identity(window: &mut gpui_kit::Window, step: &Value, cx: &mut gpui_kit::App) -> String {
+    let key = format!(
         "{}:{}:{}",
         string(step, "kind"),
         string(step, "namespace"),
         string(step, "name")
-    )
+    );
+    detail::resolve_resource(window, &format!("resource:{key}"), cx)
+        .unwrap_or_else(|| panic!("resource table did not render {key}"));
+    key
 }
 
 /// `YYYY-MM-DD HH:MM:SS.mmm`, with ` UTC` when the preference is UTC.

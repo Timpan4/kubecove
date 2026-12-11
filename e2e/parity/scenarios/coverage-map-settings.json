@@ -36,6 +36,11 @@
 					"action": "coverageCheck",
 					"check": "map-focused"
 				},
+				{ "action": "panelControl", "control": "Keep full map visible during selection" },
+				{ "action": "coverageCheck", "check": "map-full-selection" },
+				{ "action": "expectDetail", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+				{ "action": "panelControl", "control": "Keep full map visible during selection" },
+				{ "action": "coverageCheck", "check": "map-focused" },
 				{
 					"action": "openSettings"
 				},

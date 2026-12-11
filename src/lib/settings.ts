@@ -34,7 +34,11 @@ export const DEFAULT_KUBECONFIG_ENV_VAR = "KUBECONFIG";
 export const SETTINGS_STORAGE_KEY = "kubecove-settings";
 const DEFAULT_KUBECONFIG_SOURCE_KEY = "kubeconfigSource=default";
 
+export type ResourceGrouping = "owner" | "ownerKind" | "flat";
+
 export interface SettingsState {
+	resourceGrouping: ResourceGrouping;
+	setResourceGrouping: (grouping: ResourceGrouping) => void;
 	showExactTimestamps: boolean;
 	showUsageFooter: boolean;
 	measureWorkingSet: boolean;
@@ -144,6 +148,10 @@ export function mergePersistedSettings<Persisted>(
 		showUsageFooter: booleanValue(saved.showUsageFooter, current.showUsageFooter),
 		measureWorkingSet: booleanValue(saved.measureWorkingSet, current.measureWorkingSet),
 		expandTimelineByDefault: booleanValue(saved.expandTimelineByDefault, current.expandTimelineByDefault),
+		resourceGrouping:
+			saved.resourceGrouping === "owner" || saved.resourceGrouping === "ownerKind" || saved.resourceGrouping === "flat"
+				? saved.resourceGrouping
+				: current.resourceGrouping,
 		showOwnershipMapByDefault:
 			booleanValue(saved.showOwnershipMapByDefault, current.showOwnershipMapByDefault),
 		showFullTopologyOnSelection:
@@ -291,6 +299,7 @@ export function partializeSettings(state: SettingsState): Partial<SettingsState>
 		showUsageFooter: state.showUsageFooter,
 		measureWorkingSet: state.measureWorkingSet,
 		expandTimelineByDefault: state.expandTimelineByDefault,
+		resourceGrouping: state.resourceGrouping,
 		showOwnershipMapByDefault: state.showOwnershipMapByDefault,
 		showFullTopologyOnSelection: state.showFullTopologyOnSelection,
 		showUnavailableGitOpsProviders: state.showUnavailableGitOpsProviders,
@@ -322,6 +331,8 @@ export const useSettingsState = createStore<SettingsState>()(
 			showUsageFooter: false,
 			measureWorkingSet: false,
 			expandTimelineByDefault: false,
+			resourceGrouping: "ownerKind",
+			setResourceGrouping: (resourceGrouping) => set({ resourceGrouping }),
 			showOwnershipMapByDefault: true,
 			showFullTopologyOnSelection: false,
 			showUnavailableGitOpsProviders: false,

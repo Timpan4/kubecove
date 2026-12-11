@@ -108,6 +108,7 @@
     "@codemirror/view": "6.43.15",
     "@puppeteer/browsers": "3.2.2",
     "axios": "1.20.0",
+    "css-what": "8.1.0",
     "deepmerge-ts": "8.0.1",
     "diff": "9.0.0",
     "follow-redirects": "1.16.2",

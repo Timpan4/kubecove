@@ -2,7 +2,7 @@
 use super::Inspector;
 use crate::targets::TestSupportExt;
 use crate::{metrics, ui};
-use gpui_kit::{Context, Div, Task, Window, prelude::*, px};
+use gpui_kit::{Context, Div, Task, Window, div, prelude::*};
 use kubecove_lib::models::{ResourceMetricSummary, ResourceMetricsSummary, ResourceSummary};
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
@@ -110,13 +110,11 @@ impl Inspector {
         } else {
             &[]
         };
-        ui::panel()
-            .flex_1()
-            .px(px(12.))
-            .py(px(8.))
-            .child(ui::semibold(ui::xs("Resource metrics")))
+        div()
+            .min_w_0()
+            .child(ui::semibold(ui::text("Resource metrics", 11., 16.)))
             .child(
-                ui::muted(ui::xs(message.to_owned()))
+                ui::muted(ui::text(message.to_owned(), 11., 16.))
                     .id("metrics-message")
                     .test_support()
                     .aria_label(message),
@@ -124,7 +122,7 @@ impl Inspector {
             .children(listed.iter().filter_map(|(context, issue)| {
                 let line = format!("{context}: {}", issue.as_deref()?);
                 Some(
-                    ui::muted(ui::xs(line.clone()))
+                    ui::muted(ui::text(line.clone(), 11., 16.))
                         .id(format!("metrics-context:{context}"))
                         .test_support()
                         .aria_label(line),

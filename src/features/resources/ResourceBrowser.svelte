@@ -16,6 +16,7 @@
 		type ArgoResourceFilter,
 	} from "@/features/gitops/argo-workspace-model";
 	import type { ArgoApplicationSummary } from "@/lib/gitops-types";
+	import type { ResourceGrouping } from "@/lib/settings";
 	import { settingsStore } from "@/lib/settings-store";
 	import { resourceKindOrder } from "@/lib/resource-kind-order";
 	import type { PathStateResourceBrowserState } from "@/lib/path-state";
@@ -198,6 +199,7 @@
 	));
 	const tableDisplay = $derived(buildResourceTableDisplayFromMembership(membership, sortedRows, {
 		preferredGitOpsResourceKeys: gitOpsFocusApplication ? focusedArgoResourceKeys : undefined,
+		grouping: $settingsStore.resourceGrouping,
 		kindOrder: resourceKindOrder($settingsStore.resourceKindLanes),
 	}));
 	const tablePage = $derived(buildResourceTablePage(tableDisplay, scope.pageIndex));
@@ -211,7 +213,16 @@
 		topologyQuery.data, membership.filteredRows, hideHistoricalReplicaSets,
 		topologyLinkKinds(scope.selectedKinds, defaultKinds),
 	));
-	const inspectorOpen = $derived(Boolean(selectedResource));
+	function setGrouping(grouping: ResourceGrouping) {
+		$settingsStore.setResourceGrouping(grouping);
+		revealSelectedPage();
+	}
+	function revealSelectedPage() {
+		if (!selectedResource) return;
+		const selected = tableDisplay.rowForResource(selectedResource);
+		const index = selected ? tableDisplay.displayRows.indexOf(selected) : -1;
+		if (index >= 0) scope.pageIndex = Math.floor(index / PAGE_SIZE);
+	}
 	const syncedTopologyNodeId = $derived(
 		resolveSyncedTopologyNodeId({
 			selectedTopologyNodeId: scope.selectedTopologyNodeId,
@@ -518,10 +529,8 @@
 			</div>
 		{/if}
 		<div
-			class={inspectorOpen && scope.mapPanelOpen && scope.tablePanelOpen
-				? "grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[minmax(400px,1fr)_minmax(400px,1fr)] gap-3"
-				: scope.mapPanelOpen && scope.tablePanelOpen
-					? "grid min-h-0 min-w-0 flex-1 gap-3 min-[1101px]:grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)]"
+			class={scope.mapPanelOpen && scope.tablePanelOpen
+				? "grid min-h-[500px] min-w-0 flex-1 grid-cols-1 grid-rows-[clamp(200px,min(41%,100%-390px),340px)_minmax(0,1fr)] gap-3"
 				: scope.mapPanelOpen
 					? "grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_3rem] gap-3"
 					: scope.tablePanelOpen
@@ -534,13 +543,14 @@
 				isLoading={topologyQuery.isPending && !topologyQuery.data}
 				isError={topologyQuery.isError && !topologyQuery.data} error={topologyQuery.error}
 				mode={scope.topologyMode} selectedNodeId={syncedTopologyNodeId} {showFullTopologyOnSelection}
+				onFullMapChange={$settingsStore.setShowFullTopologyOnSelection}
 				fitViewKey={reads.topologyFitViewKey} contexts={reads.contexts} mapContext={reads.mapContext}
 				onMapContextChange={(context) => { reads.selectMapContext(context); scope.selectedTopologyNodeId = null; }}
 				onModeChange={(mode) => { scope.topologyMode = mode; scope.selectedTopologyNodeId = null; }}
 				onNodeSelect={selectTopologyResource} onMapToggle={closeMapPanel}
 			/>
 			<ResourceTablePane
-				{tableModel} bind:tablePanelOpen={scope.tablePanelOpen} bind:tableHeadingElement bind:pageIndex={scope.pageIndex}
+				{tableModel} {setGrouping} {revealSelectedPage} bind:tablePanelOpen={scope.tablePanelOpen} bind:tableHeadingElement bind:pageIndex={scope.pageIndex}
 				bind:sortColumn={scope.sortColumn} bind:sortDesc={scope.sortDesc} bind:collapsedGroups={scope.collapsedGroups}
 				{selectedResource} metricsIndex={reads.metricsIndex} contexts={reads.contexts} {title}
 				{pinnedResourceKeys} {updatesCurrent} {selectResource} {onResourcePinToggle}

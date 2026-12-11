@@ -14,6 +14,7 @@
 		textClass = "",
 		onActivate,
 		actionLabel,
+		keepSuffix = 0,
 		active,
 	}: {
 		value: string;
@@ -22,6 +23,8 @@
 		textClass?: string;
 		onActivate?: () => void;
 		actionLabel?: string;
+		/** Keep this many trailing characters visible when the action label overflows. */
+		keepSuffix?: number;
 		active?: boolean;
 	} = $props();
 
@@ -54,13 +57,21 @@
 		<button
 			type="button"
 			class={`min-w-0 cursor-pointer truncate rounded-sm bg-transparent p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${textClass}`}
+			class:flex={keepSuffix > 0}
+			title={keepSuffix ? value : undefined}
 			aria-label={actionLabel ?? `Open ${label}: ${value}`}
 			aria-pressed={active}
 			onclick={(event: MouseEvent) => {
 				event.stopPropagation();
 				onActivate();
 			}}
-		>{value}</button>
+		>
+			{#if keepSuffix}
+				<span class="truncate">{value.slice(0, -keepSuffix)}</span><span class="shrink-0">{value.slice(-keepSuffix)}</span>
+			{:else}
+				{value}
+			{/if}
+		</button>
 	{:else}
 		<span class={`min-w-0 truncate ${textClass}`}>{value}</span>
 	{/if}

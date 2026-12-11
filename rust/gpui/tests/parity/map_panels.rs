@@ -12,6 +12,44 @@ pub(super) fn apply(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step:
                 .is_some();
             assert_eq!(present, step["present"].as_bool().expect("boolean field"));
         }
+        "expectMapAboveTable" => {
+            let map = window.find("map-viewport").bounds();
+            let table = window.find("resource-table").bounds();
+            assert!(map.top() >= gpui_kit::px(0.) && map.size.height >= gpui_kit::px(80.));
+            assert!(map.bottom() <= table.top());
+            let rows = window
+                .within("resource-table")
+                .elements()
+                .iter()
+                .filter(|element| {
+                    let bounds = element.bounds();
+                    element
+                        .label()
+                        .is_some_and(|label| label.starts_with("Open resource "))
+                        && bounds.size.height > gpui_kit::px(0.)
+                        && bounds.top() >= table.top()
+                        && bounds.bottom() <= table.bottom().min(window.viewport_size().height)
+                })
+                .count();
+            assert!(rows >= 3, "only {rows} resource names visible");
+        }
+        "expectSelectedRowVisible" => {
+            let table = window.find("resource-table").bounds();
+            let name = format!(":{}:", s("name"));
+            let visible = window
+                .within("resource-table")
+                .elements()
+                .iter()
+                .any(|element| {
+                    let bounds = element.bounds();
+                    element.selected() == Some(true)
+                        && matches!(element.path().last(), Some(gpui_kit::ElementId::Name(id)) if id.starts_with("row:resource:") && id.contains(&name))
+                        && bounds.size.height > gpui_kit::px(0.)
+                        && bounds.top() >= table.top()
+                        && bounds.bottom() <= table.bottom().min(window.viewport_size().height)
+                });
+            assert!(visible, "selected row outside table viewport: {name}");
+        }
         "skipGraph" => window.click("map-skip-graph", cx),
         "mapKey" => window.press(&s("key").replace('+', "-").to_lowercase(), cx),
         "expectMapFocus" => {
@@ -43,6 +81,13 @@ pub(super) fn apply(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step:
                 from.y + gpui_kit::px(step["dy"].as_f64().expect("number field") as f32),
             );
             window.drag(from, to, cx);
+        }
+        "expectMapNodeStatus" => {
+            let status = window
+                .within(format!("map-node:{}", s("id")))
+                .find("map-node-status");
+            assert!(status.visible());
+            assert_eq!(status.label(), Some(s("status")));
         }
         "expectMapNodeInView" => {
             let node = window.find(format!("map-node:{}", s("id"))).bounds();

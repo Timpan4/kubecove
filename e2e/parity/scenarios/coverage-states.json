@@ -378,6 +378,7 @@
 					"action": "selectNamespace",
 					"namespace": "payments"
 				},
+				{ "action": "clickMapControl", "control": "Fit View" },
 				{
 					"action": "coverageCheck",
 					"check": "map-viewport-settled"

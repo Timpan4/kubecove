@@ -135,7 +135,8 @@ pub(super) fn details_tab(
     // One wrapping badge row (the `HealthAssessmentBadge` group and its closed
     // `<details>` are flex items), the incident summary, then the metadata section.
     let ready_badge = |text: String| ui::status_badge(Tone::Neutral, text);
-    div()
+    let timeline = timeline(detail, timeline_rows, timezone, cx);
+    let column = div()
         .flex()
         .flex_col()
         .gap(px(12.))
@@ -183,7 +184,11 @@ pub(super) fn details_tab(
                 }),
         )
         .child(incident_summary(detail, loading))
-        .child(timeline(detail, timeline_rows, timezone, cx))
+        .child(timeline.section);
+    if !timeline.near_end {
+        return column;
+    }
+    column
         .when_some(status::conditions(detail, timezone), |column, section| {
             column.child(section)
         })

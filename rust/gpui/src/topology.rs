@@ -18,7 +18,7 @@ use std::collections::HashSet;
 /// xyflow's `minZoom` and `maxZoom` for the ownership map. The zoom controls disable at these limits.
 pub const MIN_ZOOM: f32 = 0.12;
 pub const MAX_ZOOM: f32 = 1.4;
-const WIDTH_FIT_PADDING: f32 = 0.08;
+const FIT_PADDING: f32 = 0.08;
 
 /// Map entries refer to the topology by index, so a built view does not
 /// borrow it and can outlive the frame it was built for.
@@ -275,6 +275,7 @@ pub fn view(
     selected: Option<&ResourceSummary>,
     expanded_kinds: &HashSet<String>,
     network: bool,
+    full: bool,
 ) -> View {
     let nodes: Vec<_> = prepared
         .graph
@@ -387,52 +388,43 @@ pub fn view(
     let selected = selected.and_then(|id| graph.index.get(id).copied());
     let mut focused = false;
     if let Some(selected) = selected {
-        // `filterFlowTopologyToSelectedRoot`, then `applyFlowTopologySelectionWithIndex`.
-        let (subtree, subtree_edges) = root_subtree(&graph, selected);
-        // A rootless cycle, such as a self-loop, has no root subtree. The web keeps
-        // the whole graph then (`rootSubtree.nodeIds.size === 0`) and only highlights.
-        let keep_all = !subtree.contains(&true);
-        let keep: Vec<bool> = flow
-            .iter()
-            .zip(&graph_nodes)
-            .map(|(node, graph_node)| match (&node.item, graph_node) {
-                _ if keep_all => true,
-                (FlowItem::Group { members, .. }, _) => {
-                    members.iter().any(|&member| subtree[member])
+        // Full map and rootless cycles retain the original graph and indices.
+        if !full {
+            let (subtree, subtree_edges) = root_subtree(&graph, selected);
+            if subtree.contains(&true) {
+                let mut remap = vec![None; flow.len()];
+                let mut next = 0;
+                for (index, node) in flow.iter().enumerate() {
+                    let keep = match &node.item {
+                        FlowItem::Group { members, .. } => {
+                            members.iter().any(|&member| subtree[member])
+                        }
+                        FlowItem::Resource(_) => graph_nodes[index].is_some_and(|id| subtree[id]),
+                    };
+                    if keep {
+                        remap[index] = Some(next);
+                        next += 1;
+                    }
                 }
-                (FlowItem::Resource(_), Some(graph_node)) => subtree[*graph_node],
-                (FlowItem::Resource(_), None) => false,
-            })
-            .collect();
-        let mut remap = vec![None; flow.len()];
-        let mut kept = Vec::new();
-        let mut kept_graph = Vec::new();
-        for (at, (node, graph_node)) in flow.into_iter().zip(graph_nodes).enumerate() {
-            if keep[at] {
-                remap[at] = Some(kept.len());
-                kept.push(node);
-                kept_graph.push(graph_node);
+                let mut indices = remap.iter();
+                flow.retain(|_| indices.next().is_some_and(Option::is_some));
+                let mut indices = remap.iter();
+                graph_nodes.retain(|_| indices.next().is_some_and(Option::is_some));
+                flow_edges.retain_mut(|(at, edge)| {
+                    let (Some(source), Some(target)) = (remap[edge.source], remap[edge.target])
+                    else {
+                        return false;
+                    };
+                    edge.source = source;
+                    edge.target = target;
+                    subtree_edges[*at]
+                });
             }
+            focused = flow.len() < topology_nodes;
         }
-        flow_edges = flow_edges
-            .into_iter()
-            .filter(|(at, _)| keep_all || subtree_edges[*at])
-            .filter_map(|(at, edge)| {
-                Some((
-                    at,
-                    FlowEdge {
-                        source: remap[edge.source]?,
-                        target: remap[edge.target]?,
-                        state: edge.state,
-                        progress: edge.progress,
-                    },
-                ))
-            })
-            .collect();
-        focused = kept.len() < topology_nodes;
 
         let (path, path_edges) = selected_path(&graph, selected);
-        for (node, graph_node) in kept.iter_mut().zip(&kept_graph) {
+        for (node, graph_node) in flow.iter_mut().zip(&graph_nodes) {
             match (&node.item, graph_node) {
                 (FlowItem::Group { members, .. }, _) => {
                     node.dimmed = !members.iter().any(|&member| path[member]);
@@ -452,7 +444,6 @@ pub fn view(
                 EdgeState::Inactive
             };
         }
-        flow = kept;
     }
     View {
         nodes: flow,
@@ -462,13 +453,23 @@ pub fn view(
     }
 }
 
-/// `buildFlowTopologyFitPlan`: fits the selected path's width, or the whole
-/// graph's, and centers it.
+/// Match the web's initial fit. Keep a selected resource centered vertically
+/// when its path is taller than the panel.
 pub fn fit(nodes: &[FlowNode], width: f32, height: f32) -> Option<Viewport> {
+    fit_nodes(nodes, width, height, false)
+}
+
+/// The explicit Fit control includes all displayed nodes, even on a selected path.
+pub(crate) fn fit_all(nodes: &[FlowNode], width: f32, height: f32) -> Option<Viewport> {
+    fit_nodes(nodes, width, height, true)
+}
+
+fn fit_nodes(nodes: &[FlowNode], width: f32, height: f32, all: bool) -> Option<Viewport> {
     if width <= 0. || height <= 0. {
         return None;
     }
-    let has_path = nodes.iter().any(|node| node.selected || node.connected);
+    let selected = nodes.iter().find(|node| node.selected);
+    let has_path = !all && (selected.is_some() || nodes.iter().any(|node| node.connected));
     let mut bounds: Option<(f32, f32, f32, f32)> = None;
     for node in nodes {
         if has_path && !node.selected && !node.connected {
@@ -485,11 +486,19 @@ pub fn fit(nodes: &[FlowNode], width: f32, height: f32) -> Option<Viewport> {
         });
     }
     let (left, top, right, bottom) = bounds?;
-    let usable = (width * (1. - WIDTH_FIT_PADDING * 2.)).max(1.);
-    let zoom = Viewport::clamp_zoom(usable / (right - left).max(1.));
+    let width_zoom = width * (1. - FIT_PADDING * 2.) / (right - left).max(1.);
+    let height_zoom = height * (1. - FIT_PADDING * 2.) / (bottom - top).max(1.);
+    let zoom = Viewport::clamp_zoom(if !all && (selected.is_some() || height_zoom < MIN_ZOOM) {
+        width_zoom
+    } else {
+        width_zoom.min(height_zoom)
+    });
+    let center_y = selected
+        .filter(|_| !all && zoom > height_zoom)
+        .map_or((top + bottom) / 2., |node| node.y + node.height / 2.);
     Some(Viewport {
         x: width / 2. - (left + right) / 2. * zoom,
-        y: height / 2. - (top + bottom) / 2. * zoom,
+        y: height / 2. - center_y * zoom,
         zoom,
     })
 }

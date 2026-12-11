@@ -53,7 +53,7 @@ impl Graph {
         let started = Instant::now();
         let source = topology::Source::new(&topology, &rows);
         let prepared = topology::prepare(&topology, &rows, &source, None, false);
-        let view = topology::view(&topology, &prepared, None, &HashSet::new(), true);
+        let view = topology::view(&topology, &prepared, None, &HashSet::new(), true, false);
         let layout_ms = started.elapsed().as_secs_f64() * 1000.;
 
         let mut index = vec![None; view.nodes.len()];

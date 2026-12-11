@@ -353,7 +353,11 @@ fn packed_sort_matches_the_web_comparison_sort() {
                     for desc in [false, true] {
                         let sort = Sort { column, desc };
                         let actual: Vec<_> = visible
-                            .sorted_order(sort, usage)
+                            .sorted_order(
+                                sort,
+                                crate::preferences::ResourceGrouping::OwnerKind,
+                                usage,
+                            )
                             .into_iter()
                             .map(|index| identity(&visible.all_rows()[index]))
                             .collect();
@@ -442,7 +446,11 @@ fn same_names_in_two_contexts_order_by_context_rank() {
     );
     let sorted = |column: Column, desc: bool| -> Vec<String> {
         visible
-            .sorted_order(Sort { column, desc }, |_| Default::default())
+            .sorted_order(
+                Sort { column, desc },
+                crate::preferences::ResourceGrouping::OwnerKind,
+                |_| Default::default(),
+            )
             .into_iter()
             .map(|index| visible.all_rows()[index].cluster.clone())
             .collect()

@@ -73,6 +73,12 @@ impl Inspector {
                     .bg(Tokens::border())
                     .opacity(0.7),
             );
+        // The pane renders only while a resource is open, so switching rows
+        // does not replay the enter. Keep the header and tab controls mounted
+        // while the first transparent frame establishes the split layout.
+        let motion = self
+            .overlay_motion
+            .sample(super::super::overlay_motion::Overlay::Detail, true);
         let aside = div()
             .flex_none()
             .w(px(super::super::resources::detail_width(self, window)))
@@ -81,13 +87,8 @@ impl Inspector {
             .border_color(Tokens::border())
             // `ResourceInspector.svelte`: `bg-surface-1` (= card).
             .bg(Tokens::card())
-            .child(self.detail_view(cx));
-        // The pane renders only while a resource is open, so the track starts
-        // with the pane and selecting another row does not replay the enter.
-        let aside = match self
-            .overlay_motion
-            .sample(super::super::overlay_motion::Overlay::Detail, true)
-        {
+            .child(self.detail_view(motion.is_some_and(|shown| shown.starts_hidden), cx));
+        let aside = match motion {
             Some(shown) => shown.surface(aside).into_any_element(),
             None => aside.into_any_element(),
         };
@@ -97,7 +98,7 @@ impl Inspector {
         ]
     }
 
-    pub(in crate::inspector) fn detail_view(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn detail_view(&self, starts_hidden: bool, cx: &mut Context<Self>) -> AnyElement {
         let (name, subtitle) = match &self.detail {
             Detail::Closed => return div().into_any_element(),
             Detail::Loading(loading) => {
@@ -272,6 +273,7 @@ impl Inspector {
                         summary.name
                     );
                     let content: AnyElement = match detail.tab {
+                        DetailTab::Details if starts_hidden => div().into_any_element(),
                         DetailTab::Details => details_tab(
                             detail,
                             &self.timeline,
