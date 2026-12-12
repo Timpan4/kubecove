@@ -53,7 +53,7 @@ export const shellActions = {
 		await page.getByRole("button", { name: "Create workspace", exact: true }).waitFor();
 	},
 	async expectNoWorkspaceShell(page) {
-		await page.getByRole("button", { name: "Search views, namespaces, and resources", exact: true }).waitFor({ state: "detached" });
+		await page.getByRole("button", { name: "Search views, namespaces, resources, and actions", exact: true }).waitFor({ state: "detached" });
 		if (await page.getByRole("tree").count()) throw new Error("Sidebar rendered without an open workspace");
 	},
 	async expectPaletteUnavailable(page) {

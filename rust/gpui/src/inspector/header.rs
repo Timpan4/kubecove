@@ -188,7 +188,7 @@ impl Inspector {
                             ui::outline_button()
                                 .id("open-palette")
                                 .test_support()
-                                .aria_label("Search views, namespaces, and resources")
+                                .aria_label("Search views, namespaces, resources, and actions")
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.toggle_palette(window, cx)
@@ -198,7 +198,7 @@ impl Inspector {
                                 .gap(px(8.))
                                 .bg(Tokens::card())
                                 .child(ui::icon("search", 14., Tokens::muted_foreground()))
-                                .child(ui::muted(ui::xs("Search resources...")))
+                                .child(ui::muted(ui::xs("Search resources & actions")))
                                 .child(
                                     div()
                                         .px(px(4.))

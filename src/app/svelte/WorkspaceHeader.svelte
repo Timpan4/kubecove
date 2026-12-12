@@ -99,11 +99,11 @@
 			variant="outline"
 			size="sm"
 			class="hidden gap-2 whitespace-nowrap bg-surface-1 px-3 text-xs font-normal text-muted-foreground shadow-xs [-webkit-app-region:no-drag] hover:bg-surface-2 hover:text-foreground hover:shadow-sm lg:inline-flex"
-			aria-label="Search views, namespaces, and resources"
+			aria-label="Search views, namespaces, resources, and actions"
 			onclick={onOpenSearch}
 		>
 			<Search class="size-3.5" aria-hidden="true" />
-			<span>Search resources...</span>
+			<span>Search resources & actions</span>
 			<kbd class="rounded border bg-muted px-1 py-px font-mono text-xs text-muted-foreground">
 				{SEARCH_SHORTCUT_HINT}
 			</kbd>

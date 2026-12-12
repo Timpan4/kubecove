@@ -20,6 +20,7 @@ pub(in crate::inspector) enum LeaveIntent {
         Option<super::super::detail::DetailTab>,
     ),
     Namespace(Option<String>),
+    WorkspaceKinds,
     IncidentResources(crate::incidents::Filter),
     Context(String),
     Workspace(u64),
@@ -214,6 +215,7 @@ impl Inspector {
                 self.open_resource_on(*resource, tab, window, cx)
             }
             LeaveIntent::Namespace(namespace) => self.select_namespace(namespace, window, cx),
+            LeaveIntent::WorkspaceKinds => self.back_to_kinds(window, cx),
             LeaveIntent::IncidentResources(filter) => {
                 self.open_incident_resources(filter, window, cx)
             }

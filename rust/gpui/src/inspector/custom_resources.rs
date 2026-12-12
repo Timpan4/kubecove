@@ -1,11 +1,13 @@
 //! Discovered kinds retain their API identity even before they contain objects.
 use super::sidebar_fold::Row;
 use super::sidebar_tree::ROW_HEIGHT;
-use super::{Inspector, Page, overlay_motion::Overlay, sidebar_discovery::ClusterRead};
+use super::{
+    Inspector, Page, exec::LeaveIntent, overlay_motion::Overlay, sidebar_discovery::ClusterRead,
+};
 use crate::backend::ScopeResult;
 use crate::targets::TestSupportExt;
 use crate::{theme::Tokens, ui};
-use gpui_kit::{AnyElement, Context, SharedString, deferred, div, prelude::*, px};
+use gpui_kit::{AnyElement, Context, SharedString, Window, deferred, div, prelude::*, px};
 use kubecove_lib::models::AppError;
 use std::time::Instant;
 
@@ -314,29 +316,68 @@ impl Inspector {
             .collect()
     }
 
-    pub(super) fn kinds_picker(&self, cx: &mut Context<Self>) -> AnyElement {
-        if let Some(kind) = self
-            .sidebar_tree
-            .selected
-            .as_ref()
-            .and_then(|path| path.rsplit('/').next())
-            && self
-                .kind_selection
-                .chosen
-                .as_ref()
-                .is_some_and(|chosen| chosen.len() == 1 && chosen.contains(kind))
-        {
-            let label = SharedString::from(format!("Kind {kind}"));
-            return ui::outline_badge(label.clone())
-                .id("fixed-kind-scope")
-                .test_support()
-                .aria_label(label)
-                .into_any_element();
+    fn fixed_kind(&self) -> Option<&str> {
+        if self.live.kind_locked {
+            return self.live.selected.as_ref().map(|kind| kind.kind.as_str());
         }
-        if self.live.kind_locked
-            && let Some(kind) = &self.live.selected
-        {
-            return ui::outline_badge(format!("Kind {}", kind.kind)).into_any_element();
+        if let Some(kind) = self.palette.kind {
+            return Some(kind);
+        }
+        let kind = self.sidebar_tree.selected.as_deref()?.rsplit('/').next()?;
+        let chosen = self.kind_selection.chosen.as_ref()?;
+        (chosen.len() == 1 && chosen.contains(kind)).then_some(kind)
+    }
+
+    pub(super) fn back_to_kinds(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.fixed_kind().is_none() || self.defer_exec_leave(LeaveIntent::WorkspaceKinds, cx) {
+            return;
+        }
+        // Keep both the sidebar namespace and any subsequent toolbar selection.
+        self.close_detail(cx);
+        self.set_page(Page::Resources);
+        self.sidebar_tree.cancel_reveal();
+        self.sidebar_tree.selected = None;
+        self.palette.kind = None;
+        self.live.selected = None;
+        self.live.kind_locked = false;
+        self.live.picker_open = false;
+        self.kind_selection
+            .search
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.restore_picker_kinds();
+        self.table_page = 0;
+        self.filter(cx);
+        self.load_topology(cx);
+    }
+
+    pub(super) fn kinds_picker(&self, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(kind) = self.fixed_kind() {
+            let label = SharedString::from(format!("Kind {kind}"));
+            return div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    ui::outline_badge(label.clone())
+                        .id("fixed-kind-scope")
+                        .test_support()
+                        .aria_label(label),
+                )
+                .child(
+                    ui::outline_button()
+                        .id("back-to-kinds")
+                        .test_support()
+                        .role(gpui_kit::Role::Button)
+                        .aria_label("Back to kinds")
+                        .h(px(24.))
+                        .px(px(8.))
+                        .cursor_pointer()
+                        .child(ui::xs("Back to kinds"))
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.back_to_kinds(window, cx)),
+                        ),
+                )
+                .into_any_element();
         }
         div()
             .relative()

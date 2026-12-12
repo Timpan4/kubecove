@@ -41,7 +41,7 @@ export const coverageActions = {
 		await page.keyboard.press(step.key);
 	},
 	async expectPaletteOpen(page, step) {
-		await page.getByPlaceholder("Search views, namespaces, and resources...").waitFor({ state: step.open ? "visible" : "hidden" });
+		await page.getByPlaceholder("Search views, namespaces, resources, and actions...").waitFor({ state: step.open ? "visible" : "hidden" });
 	},
 	async deleteSavedWorkspace(page, step) {
 		await page.getByRole("button", { name: `Delete ${step.name}`, exact: true }).click();

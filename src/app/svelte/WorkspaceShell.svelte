@@ -175,6 +175,12 @@
 	const fixedResourceKindScope = $derived(
 		selectedNode?.type === "kind",
 	);
+	function pickerNamespaces(namespaces: string[]) {
+		if (namespaces.length === 1 && namespaces[0] === selectedNode?.namespace) return namespaces[0];
+		// A cluster kind has no initial namespace. Resume the workspace scope unless the toolbar changed it.
+		if (!namespaces.length && !resourceBrowserNamespaces.length) return undefined;
+		return namespaces;
+	}
 	const useWorkspaceKinds = $derived(
 		!resourceGitOpsFocusApplication && (selectedNode === null || selectedNode.type === "namespace"),
 	);
@@ -378,6 +384,12 @@
 							availableKinds={resourceBrowserKinds}
 							defaultKinds={resourceGitOpsFocusApplication ? GITOPS_RESOURCE_KINDS : workspace.scope.kinds}
 							kindScopeLocked={fixedResourceKindScope}
+							onBackToKinds={(namespaces, search, gitOpsFilter, healthFilter) =>
+								applyWorkspaceNavigation({
+									type: "openResources",
+									namespaces: pickerNamespaces(namespaces),
+									search, gitOpsFilter, healthFilter,
+								})}
 							selectAddedKinds={!resourceBrowserScope.categoryKinds}
 							customResourcesEnabled={showCustomResources}
 							{customResourcesStatus}

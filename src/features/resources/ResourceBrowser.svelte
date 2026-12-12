@@ -59,6 +59,7 @@
 		availableKinds = initialKinds,
 		defaultKinds = initialKinds,
 		kindScopeLocked = false,
+		onBackToKinds,
 		selectAddedKinds = true,
 		customResourcesEnabled = true,
 		customResourcesStatus = null,
@@ -88,6 +89,7 @@
 		/** The workspace's default kinds. A selection that leaves one out also maps resources one edge from the selected kinds. */
 		defaultKinds?: ResourceKindSelection[];
 		kindScopeLocked?: boolean;
+		onBackToKinds: (namespaces: string[], search: string, gitOpsFilter: string, health: HealthFilter) => void;
 		/** Whether available kinds beyond the initial ones, such as discovered custom kinds, join the selection. */
 		selectAddedKinds?: boolean;
 		customResourcesEnabled?: boolean;
@@ -467,6 +469,7 @@
 	{#if topBarShown}
 		<ResourceBrowserTopBar
 			{kindScopeLocked}
+			onBackToKinds={() => onBackToKinds([...scope.selectedNamespaces], scope.search, scope.gitOpsFilter, scope.healthFilter)}
 			selectedNamespaces={scope.selectedNamespaces} selectedKinds={scope.selectedKinds}
 			namespaceOptions={namespaceOptions}
 			kindOptions={kindOptions}

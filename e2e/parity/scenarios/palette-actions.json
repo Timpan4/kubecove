@@ -3,6 +3,30 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "palette.discover-actions",
+      "title": "The unfiltered palette shows Actions before the navigation list and compares only grouped contexts",
+      "steps": [
+        { "action": "openPalette", "via": "shortcut" },
+        { "action": "expectPaletteActions" },
+        { "action": "expectNoPaletteEntry", "label": "Compare contexts" },
+        { "action": "paletteKey", "key": "Escape" },
+        { "action": "openLauncher" },
+        { "action": "nameWorkspace", "value": "Palette comparison" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "toggleWorkspaceNamespace", "namespace": "payments" },
+        { "action": "createWorkspace" },
+        { "action": "openResources" },
+        { "action": "openPalette", "via": "button" },
+        { "action": "expectPaletteActions" },
+        { "action": "expectPaletteEntry", "label": "Compare contexts" },
+        { "action": "searchPalette", "value": "compare contexts" },
+        { "action": "paletteKey", "key": "ArrowDown" },
+        { "action": "paletteKey", "key": "Enter" },
+        { "action": "expectCompareTotal", "title": "Compare contexts", "side": "mock-dev", "total": 9 },
+        { "action": "expectCompareTotal", "title": "Compare contexts", "side": "admin@solid-k8s", "total": 9 }
+      ]
+    },
+    {
       "id": "palette.context-and-settings",
       "title": "The palette toggles Settings back to Resources and switches only to a different configured context",
       "steps": [
@@ -42,6 +66,7 @@
         { "action": "search", "value": "payments-api" },
         { "action": "openResource", "kind": "Service", "name": "payments-api", "namespace": "payments" },
         { "action": "openPalette", "via": "shortcut" },
+        { "action": "expectPaletteActions" },
         { "action": "expectPaletteEntry", "label": "Open logs · Service payments/payments-api · mock-dev" },
         { "action": "expectNoPaletteEntry", "label": "Restart · Service payments/payments-api · mock-dev" },
         { "action": "expectNoPaletteEntry", "label": "Scale · Service payments/payments-api · mock-dev" },
@@ -80,6 +105,10 @@
         { "action": "expectPaletteActionRow", "row": "replicas" },
         { "action": "expectNoReview" },
         { "action": "editReplicas", "value": "3" },
+        { "action": "openPalette", "via": "shortcut" },
+        { "action": "choosePaletteEntry", "label": "Compare contexts" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "draftNoticeAction", "choice": "Stay" },
         { "action": "openPalette", "via": "shortcut" },
         { "action": "searchPalette", "value": "switch context" },
         { "action": "choosePaletteEntry", "label": "Switch context · admin@solid-k8s" },
