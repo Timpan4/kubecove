@@ -319,6 +319,8 @@ impl Inspector {
         };
         let resource = &detail.data.summary;
         let service = resource.kind == "Service";
+        let ports_loading = detail.forward.pod_ports.loading();
+        let start_disabled = self.sessions.action.running() || ports_loading;
         let known_ports: &[ResourceContainerPort] =
             if resource.kind == "Pod" && resource.dynamic != Some(true) {
                 &detail.data.container_ports
@@ -414,7 +416,7 @@ impl Inspector {
                     .items_center()
                     .gap(px(8.))
                     .child(
-                        button(Variant::Default, 28., self.sessions.action.running())
+                        button(Variant::Default, 28., start_disabled)
                             .id("forward-start")
                             .test_support()
                             .aria_label("Start")
@@ -424,9 +426,9 @@ impl Inspector {
                             } else {
                                 "Start"
                             }))
-                            .on_click(cx.listener(|this, _, window, cx| {
+                            .on_click(cx.listener(move |this, _, window, cx| {
                                 // A validation failure must not replace the running guard.
-                                if this.sessions.action.running() {
+                                if this.sessions.action.running() || ports_loading {
                                     return;
                                 }
                                 match this.forward_request(cx) {
@@ -454,7 +456,11 @@ impl Inspector {
                                 })),
                         )
                     })
-                    .child(ui::muted(ui::xs("Local URL appears after session starts."))),
+                    .child(ui::muted(ui::xs(if ports_loading {
+                        "Loading Pod ports…"
+                    } else {
+                        "Local URL appears after session starts."
+                    }))),
             )
             .when_some(
                 self.sessions.action.failure().map(str::to_owned),

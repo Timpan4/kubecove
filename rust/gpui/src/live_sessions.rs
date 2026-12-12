@@ -2,8 +2,8 @@
 //! `src/features/live-sessions/liveSessionReadModel.ts` and `helpers.ts`.
 
 use kubecove_lib::models::{
-    PodExecSessionStatus, PodExecSessionSummary, PortForwardRequest, PortForwardSessionStatus,
-    PortForwardSessionSummary,
+    PodExecSessionStatus, PodExecSessionSummary, PortForwardRequest, PortForwardScheme,
+    PortForwardSessionStatus, PortForwardSessionSummary,
 };
 
 /// The host's sessions and the kubeconfig source they must come from to be
@@ -104,7 +104,13 @@ pub fn forward_resolution(session: &PortForwardSessionSummary) -> String {
 /// `portForwardLocalUrl` in `helpers.ts`.
 pub fn local_url(session: &PortForwardSessionSummary) -> String {
     if session.local_url.is_empty() {
-        format!("http://{}:{}", session.local_address, session.local_port)
+        let scheme = session.browser_scheme.unwrap_or(PortForwardScheme::Http);
+        format!(
+            "{}://{}:{}",
+            scheme.as_str(),
+            session.local_address,
+            session.local_port
+        )
     } else {
         session.local_url.clone()
     }

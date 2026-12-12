@@ -81,6 +81,10 @@ export const liveSessionActions = {
 	},
 	async forwardControl(page, step) {
 		if (step.operation === "start") await page.getByRole("button", { name: "Start", exact: true }).click();
+		else if (step.operation === "tryStartWhileLoading") {
+			const start = page.getByRole("button", { name: "Start", exact: true });
+			if (!(await start.isDisabled())) throw new Error("Start enabled while Pod ports are loading");
+		}
 		else if (step.operation === "save") await page.getByRole("button", { name: "Save preset", exact: true }).click();
 		else if (step.operation === "restore") await page.getByRole("button", { name: "Start saved", exact: true }).first().click();
 		else {

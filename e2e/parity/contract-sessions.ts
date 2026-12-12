@@ -80,7 +80,7 @@ export const sessionsSteps = {
 	expectForwardBrowser: (item) => ({ url: plainString(item.url) }),
 	forwardControl: (item) => {
 		return withOptional({
-			operation: oneOf(["start", "save", "restore", "stop", "reconnect"], item.operation, "a forward control"),
+			operation: oneOf(["start", "tryStartWhileLoading", "save", "restore", "stop", "reconnect"], item.operation, "a forward control"),
 		}, {
 			target: item.target !== undefined ? string(item.target) : undefined,
 			local: item.local !== undefined ? string(item.local) : undefined,

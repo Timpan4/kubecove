@@ -551,8 +551,8 @@
 			{client}
 			{resource}
 			{kubeconfigSourceKey}
-			containerPorts={forwardIdentityMatches ? detailsQuery.data?.containerPorts : undefined}
-			portsReady={forwardIdentityMatches && detailsQuery.isSuccess && !detailsQuery.isFetching}
+			containerPorts={forwardIdentityMatches && detailsQuery.isSuccess ? detailsQuery.data?.containerPorts : undefined}
+			portsLoading={forwardPod && (detailsQuery.isPending || detailsQuery.isFetching)}
 			yaml={resourceYaml}
 			active={activeTab === "portForward"}
 		/>

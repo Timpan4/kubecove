@@ -171,7 +171,7 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
         "forwardControl" => {
             let op = string(step, "operation");
             match op {
-                "start" => window.click("forward-start", cx),
+                "start" | "tryStartWhileLoading" => window.click("forward-start", cx),
                 "save" => window.click("forward-save", cx),
                 "restore" => window.click("restore-forwards", cx),
                 "stop" | "reconnect" => click_forward_control(window, cx, step, op),

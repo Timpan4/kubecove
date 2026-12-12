@@ -33,7 +33,7 @@ export function podPortScheme(port: number, name?: string | null): PortForwardSc
 }
 
 export function portForwardLocalUrl(session: PortForwardSessionSummary): string {
-	return session.localUrl || `http://${session.localAddress}:${session.localPort}`;
+	return session.localUrl || `${session.browserScheme ?? "http"}://${session.localAddress}:${session.localPort}`;
 }
 
 export function portForwardSessionKey(

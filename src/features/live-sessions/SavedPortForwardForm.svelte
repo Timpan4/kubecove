@@ -35,6 +35,12 @@
 		? metadata.names(form.namespace.trim(), (row) => row.kind === "Service" && !resourceGroup(row))
 		: []);
 
+	const errorId = $props.id();
+	function validationAttributes(field: keyof SavedPortForwardFormValues) {
+		const invalid = error?.field === field;
+		return { "aria-invalid": invalid, "aria-describedby": invalid ? errorId : undefined };
+	}
+
 	function inputValue(event: Event): string {
 		// SAFETY: this handler is attached only to Input elements in this form.
 		return (event.currentTarget as HTMLInputElement).value;
@@ -43,7 +49,7 @@
 
 {#snippet fieldError(field: keyof SavedPortForwardFormValues)}
 	{#if error?.field === field}
-		<div id="saved-forward-error" role="alert" class="text-xs text-destructive">{error.message}</div>
+		<div id={errorId} role="alert" class="text-xs text-destructive">{error.message}</div>
 	{/if}
 {/snippet}
 
@@ -64,6 +70,7 @@
 				value={form.clusterContext}
 				placeholder="Cluster context"
 				label="Saved forward cluster context"
+				{...validationAttributes("clusterContext")}
 				options={contexts}
 				onChange={(value) => onValue("clusterContext", value)}
 			/>
@@ -75,6 +82,7 @@
 				value={form.namespace}
 				placeholder="Namespace"
 				label="Saved forward namespace"
+				{...validationAttributes("namespace")}
 				options={metadata.namespaces}
 				onChange={(value) => onValue("namespace", value)}
 			/>
@@ -86,6 +94,7 @@
 				value={form.serviceName}
 				placeholder="Service name"
 				label="Saved forward Service name"
+				{...validationAttributes("serviceName")}
 				options={services}
 				onChange={(value) => onValue("serviceName", value)}
 			/>
@@ -98,8 +107,7 @@
 				placeholder="Service port"
 				aria-label="Saved forward Service port"
 				inputmode="numeric"
-				aria-invalid={error?.field === "servicePort"}
-				aria-describedby={error?.field === "servicePort" ? "saved-forward-error" : undefined}
+				{...validationAttributes("servicePort")}
 				oninput={(event: Event) => onValue("servicePort", inputValue(event))}
 			/>
 			{@render fieldError("servicePort")}
@@ -111,8 +119,7 @@
 				placeholder="Local port (auto)"
 				aria-label="Saved forward local port"
 				inputmode="numeric"
-				aria-invalid={error?.field === "localPort"}
-				aria-describedby={error?.field === "localPort" ? "saved-forward-error" : undefined}
+				{...validationAttributes("localPort")}
 				oninput={(event: Event) => onValue("localPort", inputValue(event))}
 			/>
 			{@render fieldError("localPort")}

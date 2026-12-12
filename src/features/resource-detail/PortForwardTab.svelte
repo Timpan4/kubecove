@@ -59,7 +59,7 @@
 		resource,
 		kubeconfigSourceKey,
 		containerPorts,
-		portsReady,
+		portsLoading,
 		yaml,
 		active,
 	}: {
@@ -67,7 +67,7 @@
 		resource: ResourceSummary;
 		kubeconfigSourceKey?: string;
 		containerPorts?: ResourceDetailsFull["containerPorts"];
-		portsReady: boolean;
+		portsLoading: boolean;
 		yaml?: string;
 		active: boolean;
 	} = $props();
@@ -96,7 +96,7 @@
 		? (containerPorts ?? []).filter(({ protocol, port }) =>
 			protocol === "TCP" && Number.isInteger(port) && port > 0 && port <= 65535)
 		: []);
-	const podPorts = $derived(portsReady ? knownPorts : []);
+	const podPorts = $derived(portsLoading ? [] : knownPorts);
 	const sessionsQuery = createQuery<PortForwardSessionSummary[]>(() =>
 		portForwardQueryOptions(client, {
 			enabled: active,
@@ -117,6 +117,7 @@
 	});
 
 	async function startForward() {
+		if (starting || portsLoading) return;
 		error = null;
 		validationMessage = "";
 		rows.failure = null;
@@ -342,7 +343,7 @@
 		{/if}
 
 		<div class="flex flex-wrap items-center gap-2">
-			<Button onclick={startForward} disabled={starting}>
+			<Button onclick={startForward} disabled={starting || portsLoading}>
 				{#if starting}
 					<Spinner data-icon="inline-start" />
 				{:else}
@@ -353,7 +354,9 @@
 			{#if resource.kind === "Service"}
 				<Button type="button" variant="outline" onclick={saveServicePreset}>Save preset</Button>
 			{/if}
-			<span class="text-xs text-muted-foreground">Local URL appears after session starts.</span>
+			<span class="text-xs text-muted-foreground">
+				{portsLoading ? "Loading Pod ports…" : "Local URL appears after session starts."}
+			</span>
 		</div>
 
 		<div class="flex items-center justify-between gap-2">
