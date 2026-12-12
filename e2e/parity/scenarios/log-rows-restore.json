@@ -136,6 +136,9 @@
         { "action": "expectLiveSessionRow", "target": "payments/Pod/payments-api-7d9c9b7f8d-k2r9p", "status": "running", "controls": ["Show", "Stop"] },
         { "action": "liveSessionControl", "operation": "Stop", "target": "payments/Pod/payments-api-7d9c9b7f8d-k2r9p" },
         { "action": "expectPageText", "text": "Current workspace (1, partial)" },
+        { "action": "liveSessionControl", "operation": "Manage" },
+        { "action": "expectFriendlyError", "title": "The live-session target is unavailable", "next": "Check that the Pod or Service target exists, has a ready Pod, and the local port is free." },
+        { "action": "expectNoPageText", "text": "Reconnect" },
         { "action": "mockTiming", "control": { "operation": "release", "command": "list_port_forwards", "context": "" } },
         { "action": "advanceClock", "ms": 3500 },
         { "action": "expectLiveSessionCount", "count": 3 }
@@ -179,6 +182,7 @@
         { "action": "expectPageText", "text": "Live sessions unavailable. Review saved Service forwards." },
         { "action": "restorePromptControl", "control": "Review" },
         { "action": "expectFriendlyError", "title": "The live-session target is unavailable", "next": "Check that the Pod or Service target exists, has a ready Pod, and the local port is free." },
+        { "action": "expectPageText", "text": "Saved port forwards (read-only)" },
         { "action": "expectPageText", "text": "mock-dev/payments · Service/payments-api:80 · Local 18081" },
         { "action": "expectNoPageText", "text": "Start saved" },
         { "action": "expectNoPageText", "text": "Save forward" },

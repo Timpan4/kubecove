@@ -175,6 +175,7 @@ impl ForwardForm {
                 )))
                 .test_support()
                 .aria_label(label.clone())
+                .aria_selected(selected == Some(number))
                 .child(ui::xs(label))
                 .on_click(cx.listener(move |_, _, window, cx| {
                     remote.update(cx, |input, cx| {

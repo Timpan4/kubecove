@@ -54,7 +54,9 @@ export const liveSessionActions = {
 		if (JSON.stringify(options.map((text) => text.trim())) !== JSON.stringify(step.options)) {
 			throw new Error(`Unexpected container ports: ${options.join(", ")}`);
 		}
-		await picker.getByRole("button", { name: step.label, exact: true }).click();
+		const choice = picker.getByRole("button", { name: step.label, exact: true });
+		await choice.click();
+		await choice.and(picker.getByRole("button", { pressed: true })).waitFor();
 		await page.getByRole("textbox", { name: "Local port", exact: true }).fill(step.local);
 	},
 	async expectForwardError(page, step) {

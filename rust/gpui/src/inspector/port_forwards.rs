@@ -211,32 +211,37 @@ impl Inspector {
     }
 
     fn review_forward_rows(&self) -> gpui_kit::Div {
+        let presets = self.review_presets();
+        let title = "Saved port forwards (read-only)";
         div()
             .flex()
             .flex_col()
             .gap(px(8.))
-            .children(
-                self.review_presets()
-                    .iter()
-                    .enumerate()
-                    .map(|(index, preset)| {
-                        let request = &preset.request;
-                        let label = format!(
-                            "{}/{} · Service/{}:{} · Local {}",
-                            request.cluster_context,
-                            request.namespace,
-                            request.target_name.as_deref().unwrap_or_default(),
-                            request.remote_port,
-                            request
-                                .local_port
-                                .map_or_else(|| "Auto".into(), |port| port.to_string()),
-                        );
-                        ui::sm(label.clone())
-                            .id(("review-preset", index))
-                            .test_support()
-                            .aria_label(label)
-                    }),
-            )
+            .when(!presets.is_empty(), |body| {
+                body.child(
+                    ui::semibold(ui::sm(title))
+                        .id("review-presets-title")
+                        .test_support()
+                        .aria_label(title),
+                )
+            })
+            .children(presets.iter().enumerate().map(|(index, preset)| {
+                let request = &preset.request;
+                let label = format!(
+                    "{}/{} · Service/{}:{} · Local {}",
+                    request.cluster_context,
+                    request.namespace,
+                    request.target_name.as_deref().unwrap_or_default(),
+                    request.remote_port,
+                    request
+                        .local_port
+                        .map_or_else(|| "Auto".into(), |port| port.to_string()),
+                );
+                ui::sm(label.clone())
+                    .id(("review-preset", index))
+                    .test_support()
+                    .aria_label(label)
+            }))
     }
 
     pub(super) fn port_forwards_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {

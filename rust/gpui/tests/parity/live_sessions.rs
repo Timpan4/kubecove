@@ -140,6 +140,11 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
                 .collect();
             assert_eq!(step["options"], serde_json::json!(options));
             super::locate::click_label(window, "detail-body", string(step, "label"), cx);
+            window.render_frame(cx);
+            for (index, label) in options.iter().enumerate() {
+                let choice = window.find(format!("forward-pod-port:{index}"));
+                assert_eq!(choice.selected(), Some(*label == string(step, "label")));
+            }
             replace_text(window, cx, "forward-local", string(step, "local"));
         }
         "expectForwardError" => {

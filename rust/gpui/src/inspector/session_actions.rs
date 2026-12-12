@@ -150,7 +150,7 @@ impl Inspector {
         );
     }
     pub(super) fn stop_exec_id(&mut self, id: String, cx: &mut Context<Self>) {
-        if self.sessions.action.running() {
+        if self.sessions.action.running() || self.exec.stopping_for_leave() {
             return;
         }
         let read = self.backend.stop_exec(id);
@@ -347,6 +347,14 @@ impl Inspector {
         cx.notify();
     }
     pub(super) fn restore_forwards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sessions.forward_inventory().is_some() {
+            self.start_workspace_forwards(window, cx);
+        }
+    }
+
+    // Workspace entry must not inherit the previous workspace's failed poll.
+    // Every request gets a fresh listener inventory before it can start.
+    pub(super) fn start_workspace_forwards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.sessions.action.running() {
             return;
         }
@@ -363,7 +371,7 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.sessions.action.running() {
+        if self.sessions.action.running() || self.sessions.forward_inventory().is_none() {
             return;
         }
         let Some(saved) = self
@@ -382,10 +390,6 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Auto-start can bypass the review-only controls after a failed refresh.
-        if self.sessions.load.settled().is_some() && self.sessions.forward_inventory().is_none() {
-            return;
-        }
         let backend = self.backend.clone();
         self.run_forward_action(
             Box::pin(async move {

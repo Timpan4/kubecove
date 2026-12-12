@@ -161,7 +161,7 @@
 				["Exec sessions", podExec.available ? visibleExecSessions.length : "Unavailable"],
 			]}
 		/>
-		<RetainedSessions items={retained} {showKubeconfigSourceLabels} />
+		<RetainedSessions items={retained} partial={!portForwards.available || !podExec.available} {showKubeconfigSourceLabels} />
 		{#if liveSessionActionError}
 			<FriendlyError
 				error={liveSessionActionError}
