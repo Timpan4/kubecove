@@ -3,6 +3,52 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "yaml-apply.draft-guard-same-resource",
+      "title": "Selecting the current resource cancels a stale destination without discarding the draft",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "editReplicas", "value": "3" },
+        { "action": "openSettings" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "openPalette", "via": "shortcut" },
+        { "action": "searchPalette", "value": "payments-api" },
+        { "action": "choosePaletteResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "expectNoYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "closeDetail" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "draftNoticeAction", "choice": "Stay" }
+      ]
+    },
+    {
+      "id": "yaml-apply.draft-guard-delayed-review",
+      "title": "A late context inventory cannot replace a newer draft destination",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "editReplicas", "value": "3" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "list_port_forwards", "context": "" } },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "draftNoticeAction", "choice": "Discard" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "list_port_forwards", "context": "" } },
+        { "action": "showYaml" },
+        { "action": "editYaml" },
+        { "action": "replaceYamlDraft", "value": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: payments-api\n  namespace: payments\n  labels:\n    draft: kept\n" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "list_port_forwards", "context": "" } },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "draftNoticeAction", "choice": "Discard" },
+        { "action": "expectHelmRelease", "name": "grafana", "namespace": "monitoring" }
+      ]
+    },
+    {
       "id": "yaml-apply.lint-failure",
       "title": "A failed lint of the YAML draft shows the friendly lint failure until a later lint succeeds",
       "steps": [

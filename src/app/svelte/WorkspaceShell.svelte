@@ -80,6 +80,7 @@
 		onPathStateConsumed = () => {},
 		liveSessionCleanupMessage = null,
 		onDismissLiveSessionCleanup = () => {},
+		beginNavigation,
 		onOpenLauncher,
 		onChangeClusterContext,
 	}: {
@@ -89,6 +90,7 @@
 		onPathStateConsumed?: () => void;
 		liveSessionCleanupMessage?: string | null;
 		onDismissLiveSessionCleanup?: () => void;
+		beginNavigation: () => () => boolean;
 		onOpenLauncher: () => void;
 		onChangeClusterContext: (clusterContext: string) => void;
 	} = $props();
@@ -109,6 +111,7 @@
 		isEphemeralContextOverride: () => isEphemeralContextOverride,
 		initialPathState: initialSnapshot(),
 		onPathStateConsumed: () => onPathStateConsumed(),
+		beginNavigation: () => beginNavigation(),
 		onOpenLauncher: () => onOpenLauncher(),
 		onChangeClusterContext: (clusterContext) => onChangeClusterContext(clusterContext),
 		onViewNavigate: () => onDismissLiveSessionCleanup(),

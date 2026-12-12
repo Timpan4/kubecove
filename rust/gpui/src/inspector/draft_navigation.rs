@@ -13,6 +13,7 @@ impl Inspector {
 
     pub(super) fn can_leave(&mut self, cx: &mut Context<Self>) -> bool {
         // A later refusal, including a window close, supersedes the earlier one.
+        self.cancel_workspace_check();
         let _ = self.take_draft_navigation();
         if self.dirty(cx) {
             self.notice = Some(Self::UNSAVED_DRAFT_NOTICE.into());

@@ -69,7 +69,7 @@ export function syncYamlDraftNotice(): void {
 	else if (refusal.resume && !canDiscardCurrentDrafts()) refusal = {};
 }
 
-function hasBlockingDraft(): boolean {
+export function hasBlockingDraft(): boolean {
 	for (const entry of openDrafts) {
 		if (entry.dirty()) return true;
 	}

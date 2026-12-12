@@ -257,6 +257,19 @@ impl Inspector {
         self.close_palette(window, cx);
         match chosen {
             Chosen::Resource(resource) => {
+                if self.dirty(cx)
+                    && self.detail.resource().is_some_and(|current| {
+                        super::navigation_state::same_resource(current, &resource)
+                    })
+                {
+                    self.cancel_workspace_check();
+                    let _ = self.take_draft_navigation();
+                    if self.notice.as_deref() == Some(Self::UNSAVED_DRAFT_NOTICE) {
+                        self.notice = None;
+                    }
+                    cx.notify();
+                    return;
+                }
                 self.navigate_or_defer(window, cx, move |this, window, cx| {
                     if CLUSTER_KINDS.contains(&resource.kind.as_str()) {
                         this.open_cluster_scope(window, cx);

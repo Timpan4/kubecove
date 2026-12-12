@@ -214,7 +214,7 @@ impl Inspector {
                 this.exec.leave = LeaveDialog::Closed;
                 cx.notify();
                 if this.workspace_leave_scope(&intent).as_ref() != Some(&scope)
-                    || !this.can_leave(cx)
+                    || this.dirty(cx)
                 {
                     return;
                 }

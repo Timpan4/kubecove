@@ -48,6 +48,12 @@ pub(super) enum LeaveDialog {
 }
 
 impl Inspector {
+    pub(in crate::inspector) fn cancel_workspace_check(&mut self) {
+        if matches!(self.exec.leave, LeaveDialog::Checking { .. }) {
+            self.exec.leave = LeaveDialog::Closed;
+        }
+    }
+
     /// Returns true when the caller must not leave now: an unsaved YAML draft refuses first,
     /// so exec sessions are never stopped for a navigation the draft then blocks.
     pub(in crate::inspector) fn defer_exec_leave(
@@ -64,11 +70,6 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> Option<LeaveIntent> {
         let intent = self.guard_draft_leave(intent, cx)?;
-        // A page navigation can supersede an in-flight scope check. Never
-        // transfer a workspace approval to a different navigation.
-        if matches!(self.exec.leave, LeaveDialog::Checking { .. }) {
-            self.exec.leave = LeaveDialog::Closed;
-        }
         if let LeaveDialog::Stopping {
             intent: pending, ..
         } = &mut self.exec.leave
@@ -113,7 +114,7 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_leave(cx) {
+        if self.dirty(cx) {
             return;
         }
         if review.is_none() && !self.exec.tabs.iter().any(|tab| tab.blocks_leave()) {
@@ -143,7 +144,7 @@ impl Inspector {
                 let current = this
                     .update(cx, |this, cx| {
                         review.covers_open_tabs(this)
-                            && this.can_leave(cx)
+                            && !this.dirty(cx)
                             && matches!(&this.exec.leave, LeaveDialog::Stopping { intent, .. }
                             if this.workspace_leave_scope(intent) == scope)
                     })
@@ -184,7 +185,7 @@ impl Inspector {
                     Ok(notice)
                         if stopped_all
                             && scope == this.workspace_leave_scope(&intent)
-                            && this.can_leave(cx) =>
+                            && !this.dirty(cx) =>
                     {
                         if let Some(message) = notice {
                             this.session_cleanup.notice = Some(message);

@@ -16,7 +16,7 @@
 	import WorkspaceLauncher from "@/features/workspaces/WorkspaceLauncher.svelte";
 	import { invalidatePodExecQueries } from "@/features/live-sessions/podExecLifecycle";
 	import { confirmWorkspaceSessionStop, verifyWorkspaceSessionsStopped } from "@/features/live-sessions/workspaceSessionGuard";
-	import { canLeaveYamlDraft } from "@/features/resource-detail/yamlDraftGuard.svelte";
+	import { clearYamlDraftNotice, hasBlockingDraft } from "@/features/resource-detail/yamlDraftGuard.svelte";
 	import StopExecSessionsDialog from "@/features/live-sessions/StopExecSessionsDialog.svelte";
 	import { invalidatePortForwardQueries } from "@/features/live-sessions/portForwardLifecycle";
 	import ForegroundLoadingBar from "./ForegroundLoadingBar.svelte";
@@ -134,8 +134,13 @@
 		},
 	});
 
-	let transitionReview = 0;
-	let reviewingSessions = false;
+	let navigationRevision = 0;
+	// A detail navigation also supersedes any workspace inventory still in flight.
+	function beginNavigation() {
+		clearYamlDraftNotice();
+		const revision = ++navigationRevision;
+		return () => revision === navigationRevision;
+	}
 	function reportStopped({ stoppedPortForwards: forwards, stoppedPodExecSessions: execs }: { stoppedPortForwards: number; stoppedPodExecSessions: number }) {
 		if (forwards + execs > 0) {
 			liveSessionCleanupMessage = `Stopped ${forwards} port ${forwards === 1 ? "forward" : "forwards"} and ${execs} exec ${execs === 1 ? "session" : "sessions"} outside this workspace.`;
@@ -143,10 +148,9 @@
 	}
 	function requestWorkspaceTransition(destination: Extract<WorkspaceDestination, { type: "launcher" | "context" }>) {
 		const saved = $selectedWorkspace;
-		if (!saved || reviewingSessions || workspaceTransition.isPending() || !canLeaveYamlDraft()) return;
-		reviewingSessions = true;
-		const review = ++transitionReview;
-		const current = () => review === transitionReview && canLeaveYamlDraft();
+		if (!saved || workspaceTransition.isPending() || hasBlockingDraft()) return;
+		const review = navigationRevision;
+		const current = () => review === navigationRevision && !hasBlockingDraft();
 		let allowedClusterContexts: string[] = [];
 		if (destination.type === "context") {
 			allowedClusterContexts = destination.clusterContext === saved.scope.clusterContext
@@ -158,6 +162,7 @@
 			: { allowedClusterContexts, kubeconfigSourceKey: $settingsStore.kubeconfigSourceKey };
 		let stopped = "";
 		void confirmWorkspaceSessionStop(liveSessionClient, scope, current, (counts) => {
+			if (!current()) return;
 			reportStopped(counts);
 			stopped = liveSessionCleanupMessage ?? "";
 		})
@@ -176,7 +181,6 @@
 				}
 			})
 			.finally(() => {
-				reviewingSessions = false;
 				void invalidatePortForwardQueries((options) => queryClient.invalidateQueries(options));
 				void invalidatePodExecQueries((options) => queryClient.invalidateQueries(options));
 			});
@@ -286,7 +290,7 @@
 		const previous = cleanupSettings;
 		if (previous === cleanupKey) return;
 		cleanupSettings = cleanupKey;
-		transitionReview++;
+		navigationRevision++;
 		if (previous === undefined || keepLiveSessions) return;
 
 		let cancelled = false;
@@ -344,6 +348,7 @@
 				onPathStateConsumed={() => (initialWorkspacePathState = null)}
 				{liveSessionCleanupMessage}
 				onDismissLiveSessionCleanup={() => (liveSessionCleanupMessage = null)}
+				{beginNavigation}
 				onOpenLauncher={closeWorkspace}
 				onChangeClusterContext={changeWorkspaceContext}
 			/>

@@ -8,7 +8,7 @@ import type { SavedWorkspace } from "@/lib/workspace-model";
 import { getSettingsSnapshot } from "@/lib/settings-store";
 import { schedulePathStateWrite, flushPathStateWrite, type PathStateDetailTab, type PathStateResourceDetailState, type PathStateSurfacesState, type PathStateWorkspaceSnapshot } from "@/lib/path-state";
 import { confirmStoppingExecSessions, hasOpenExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
-import { canLeaveYamlDraft, clearYamlDraftNotice } from "@/features/resource-detail/yamlDraftGuard.svelte";
+import { canLeaveYamlDraft, clearYamlDraftNotice, hasBlockingDraft } from "@/features/resource-detail/yamlDraftGuard.svelte";
 import { installYamlDraftCloseGuard } from "@/features/resource-detail/yamlDraftCloseGuard";
 import { workspaceStore } from "@/features/workspaces/workspaceStore";
 import type { HealthFilter } from "@/features/resources/helpers";
@@ -26,6 +26,7 @@ interface WorkspaceNavigationOptions {
 	isEphemeralContextOverride: () => boolean;
 	initialPathState: PathStateWorkspaceSnapshot | null;
 	onPathStateConsumed: () => void;
+	beginNavigation: () => () => boolean;
 	onOpenLauncher: () => void;
 	onChangeClusterContext: (clusterContext: string) => void;
 	onViewNavigate?: () => void;
@@ -33,7 +34,7 @@ interface WorkspaceNavigationOptions {
 }
 
 export function workspaceNavigationController({
-	getWorkspace, isEphemeralContextOverride, initialPathState, onPathStateConsumed, onOpenLauncher, onChangeClusterContext, onViewNavigate, currentTitle,
+	getWorkspace, isEphemeralContextOverride, initialPathState, onPathStateConsumed, beginNavigation, onOpenLauncher, onChangeClusterContext, onViewNavigate, currentTitle,
 }: WorkspaceNavigationOptions) {
 	const session = isEphemeralContextOverride() ? null : rememberedWorkspacePath(getWorkspace());
 	const initialPathSnapshot = workspacePathForWorkspace(
@@ -59,7 +60,7 @@ export function workspaceNavigationController({
 	const initialDetailPathState = initialPathSnapshot?.detail ?? null;
 	const initialSurfacesPathState = initialPathSnapshot?.surfaces ?? null;
 	let navigation = $state.raw<WorkspaceNavigationState>(initialNavigation);
-	let leaveRevision = 0;
+	let disposed = false;
 	let sidebarNavigationRevision = $state(0);
 	let expandedSections = $state<string[]>(
 		initialPathSnapshot?.expandedSections ??
@@ -102,7 +103,7 @@ export function workspaceNavigationController({
 		};
 		document.addEventListener("visibilitychange", flushWhenHidden);
 		return () => {
-			leaveRevision++;
+			disposed = true;
 			clearYamlDraftNotice();
 			flushPathStateWrite();
 			stopRbacHandoff();
@@ -115,6 +116,7 @@ export function workspaceNavigationController({
 	});
 
 	function returnFromRbacVerifier() {
+		beginNavigation();
 		if (rbacVerifierReturnNavigation) navigation = rbacVerifierReturnNavigation;
 		rbacVerifierHandoff = undefined;
 		rbacVerifierReturnNavigation = null;
@@ -122,6 +124,12 @@ export function workspaceNavigationController({
 	}
 
 	function applyWorkspaceNavigation(intent: WorkspaceNavigationIntent, revealSidebar = true, onCommit?: () => void) {
+		// Path synchronization is passive. Only a new destination cancels a pending leave.
+		if (intent.type === "updateResourceBrowserPath" || intent.type === "clearHelmTarget" || intent.type === "clearGitOpsTarget") {
+			commitWorkspaceNavigation(intent, revealSidebar);
+			return;
+		}
+		const currentRequest = beginNavigation();
 		const current = navigation.focusedResource;
 		const next = navigateWorkspace(navigation, intent).focusedResource;
 		const leavesFocusedResource =
@@ -130,12 +138,14 @@ export function workspaceNavigationController({
 			onCommit?.();
 			commitWorkspaceNavigation(intent, revealSidebar);
 		};
-		if (!leavesFocusedResource) return commit();
+		if (!leavesFocusedResource) {
+			if (intent.type === "selectResource" && current && hasBlockingDraft()) return;
+			return commit();
+		}
 		if (!canLeaveYamlDraft(() => applyWorkspaceNavigation(intent, revealSidebar, onCommit))) return;
-		const revision = ++leaveRevision;
 		if (!hasOpenExecSessions()) return commit();
 		void confirmStoppingExecSessions().then((stop) => {
-			if (stop && revision === leaveRevision && !hasOpenExecSessions() && canLeaveYamlDraft()) commit();
+			if (stop && !disposed && currentRequest() && !hasOpenExecSessions() && !hasBlockingDraft()) commit();
 		});
 	}
 
@@ -156,16 +166,16 @@ export function workspaceNavigationController({
 	}
 
 	function openLauncher() {
+		beginNavigation();
 		if (!canLeaveYamlDraft(openLauncher)) return;
-		leaveRevision++;
 		if (!isEphemeralContextOverride()) rememberPath(currentPathState());
 		onOpenLauncher();
 	}
 
 	function changeClusterContext(clusterContext: string) {
+		beginNavigation();
 		if (clusterContext === getWorkspace().scope.clusterContext) return;
 		if (!canLeaveYamlDraft(() => changeClusterContext(clusterContext))) return;
-		leaveRevision++;
 		onChangeClusterContext(clusterContext);
 	}
 
