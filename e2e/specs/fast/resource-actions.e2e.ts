@@ -26,7 +26,7 @@ describe("resource Actions review", () => {
 		await $("button=Open resources").click();
 		await $('input[aria-label="Search resources"]').waitForDisplayed();
 		await $('input[aria-label="Search resources"]').setValue("payments-api");
-		await $('//tr[td[normalize-space()="Deployment"]]//button[@aria-label="Open resource payments-api"]').click();
+		await $('tr[data-resource-kind="Deployment"] button[aria-label="Open resource payments-api"]').click();
 		await $('[role="tab"]=Actions').click();
 	});
 
@@ -39,7 +39,7 @@ describe("resource Actions review", () => {
 		await $("button=Back to app").click();
 		await $('input[aria-label="Search resources"]').waitForDisplayed();
 		await $('input[aria-label="Search resources"]').setValue("payments-api");
-		await $('//tr[td[normalize-space()="Deployment"]]//button[@aria-label="Open resource payments-api"]').click();
+		await $('tr[data-resource-kind="Deployment"] button[aria-label="Open resource payments-api"]').click();
 		await $('[role="tab"]=Actions').click();
 	}
 
@@ -115,7 +115,7 @@ describe("resource Actions review", () => {
 		await $("button=Back to app").click();
 		await $('input[aria-label="Search resources"]').waitForDisplayed();
 		await $('input[aria-label="Search resources"]').setValue("payments-api");
-		await $('//tr[td[normalize-space()="Deployment"]]//button[@aria-label="Open resource payments-api"]').click();
+		await $('tr[data-resource-kind="Deployment"] button[aria-label="Open resource payments-api"]').click();
 		await $('[role="tab"]=Actions').click();
 
 		await $('[data-resource-action="delete"]').$("button=Delete").click();

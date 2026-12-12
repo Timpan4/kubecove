@@ -52,7 +52,9 @@ describe("rollout progress and realtime recovery", () => {
 		try {
 			await expect(harness.$("table")).toExist();
 			const columns = await harness.$$("thead th").map((header) => header.getText());
-			expect(columns.slice(0, 4)).toEqual(["Name", "Status", "Namespace", "Kind"]);
+			expect(columns.slice(0, 4)).toEqual(["Name", "Status", "Namespace", "Ready"]);
+			await expect(harness.$('[data-sticky="app-group"]')).toHaveText(expect.stringContaining("layercove"));
+			await expect(harness.$$('[data-sticky="type-group"]')).toBeElementsArrayOfSize(4);
 			await expect(harness.$("tbody")).toHaveText(expect.stringContaining("Terminating"));
 			await expect(harness.$("tbody")).toHaveText(expect.stringContaining("Rolling out"));
 			await expect(harness.$("tbody")).not.toHaveText(expect.stringContaining("layercove-new-pod"));
