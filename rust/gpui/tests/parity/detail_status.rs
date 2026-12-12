@@ -12,6 +12,8 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             };
             reveal(window, "detail-body", id, cx);
             if let Some(key) = step["key"].as_str() {
+                use gpui_kit::InputEvent;
+
                 resource_table::tab_to(window, id, cx);
                 let keystroke =
                     gpui_kit::Keystroke::parse(if key == "Enter" { "enter" } else { "space" })
