@@ -25,7 +25,7 @@ function isString<Value>(value: Value): value is Value & string {
 	return String(value) === value;
 }
 
-export function podPortScheme(port: number, name?: string): PortForwardScheme | undefined {
+export function podPortScheme(port: number, name?: string | null): PortForwardScheme | undefined {
 	const protocol = name?.split("-")[0];
 	if (protocol === "http" || protocol === "https") return protocol;
 	if (port === 443 || port === 8443) return "https";

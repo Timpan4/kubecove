@@ -47,12 +47,7 @@
 			<h2 class="truncate text-sm font-semibold">{resource.name}</h2>
 			<div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 				<span class="truncate">{resource.kind} / {resource.namespace ?? "cluster"}</span>
-				<!-- The target context is visible with several contexts and announced with one. -->
-				{#if workspaceReadContext.clusterContexts.length > 1}
-					<Badge variant="outline" class="max-w-40 shrink-0 truncate" title={resource.cluster}><span class="sr-only">{"Context: "}</span>{resource.cluster}</Badge>
-				{:else}
-					<span class="sr-only">Context: {resource.cluster}</span>
-				{/if}
+				<Badge variant="outline" class="max-w-40 shrink-0 truncate" title={resource.cluster}><span class="sr-only">{"Context: "}</span>{resource.cluster}</Badge>
 			</div>
 		</div>
 		<div class="flex shrink-0 items-center gap-1">
@@ -78,7 +73,7 @@
 			</Button>
 		</div>
 	</header>
-	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+	<div class="min-h-0 flex-1 overflow-hidden p-4">
 		{#key resourceKey(resource)}
 			<DeferredSurface load={loadResourceDetail} label="resource details">
 				{#snippet children(ResourceDetailPanel)}

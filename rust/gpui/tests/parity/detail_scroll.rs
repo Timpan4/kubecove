@@ -10,6 +10,12 @@ pub(super) fn verify(window: &mut Window, cx: &mut App, step: &Value) {
     } else {
         "events-search"
     };
+    let tab = if timeline {
+        "show-details"
+    } else {
+        "show-events"
+    };
+    let tab_top = window.find(tab).bounds().top();
     let before = window.find(anchor).bounds().top();
     let bounds = window.find("detail-body").bounds();
     let position = point(
@@ -34,6 +40,8 @@ pub(super) fn verify(window: &mut Window, cx: &mut App, step: &Value) {
         window.find(anchor).bounds().top() < before,
         "detail content did not move after wheel input"
     );
+    assert_eq!(window.find(tab).bounds().top(), tab_top);
+    assert!(window.find(tab).bounds().bottom() <= bounds.top());
     if timeline {
         assert!(window.find(anchor).bounds().top() < before - bounds.size.height * 2.);
         let warning_visible = |window: &Window| {

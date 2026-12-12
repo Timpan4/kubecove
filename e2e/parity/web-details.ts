@@ -42,7 +42,12 @@ export const detailsActions = {
 		const header = page.locator("div.border-b").filter({ hasText: "compared with" });
 		await header.locator("span.font-medium", { hasText: new RegExp(`^${escapeRegExp(step.selected)}$`) }).waitFor();
 		await header.getByRole("combobox", { name: "Comparison revision" }).filter({ hasText: new RegExp(`^\\s*${escapeRegExp(step.comparison)}\\s*$`) }).waitFor();
-		await containsLines(page.getByRole("tabpanel").locator("pre"), step.contains);
+		const diff = page.getByRole("tabpanel").locator("pre");
+		await containsLines(diff, step.contains);
+		if (await page.getByRole("tabpanel").getByText("Container images", { exact: true }).count()
+			&& await diff.evaluate(el => el.scrollWidth > el.clientWidth)) {
+			throw new Error("The revision image tag requires horizontal scrolling");
+		}
 	},
 	async reviewAction(page, step) {
 		await page.getByRole("button", { name: step.label, exact: true }).click();

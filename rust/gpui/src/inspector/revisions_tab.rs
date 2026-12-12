@@ -1,6 +1,5 @@
 //! Revisions tab of a workload's detail panel, mirroring
-//! `DeploymentRevisionsTab.svelte` and `deployment-revisions-model.ts` at the
-//! `lg:` two-column layout.
+//! `DeploymentRevisionsTab.svelte` and its pane-width breakpoint.
 
 use super::Inspector;
 use super::controls::diff_pre;
@@ -226,6 +225,7 @@ fn revision_button(
         .id(SharedString::from(format!("revision:{text}")))
         .test_support()
         .aria_label(text.clone())
+        .flex_none()
         .cursor_pointer()
         .w_full()
         .p(px(12.))
@@ -269,6 +269,7 @@ fn revision_button(
 
 pub(super) fn revisions_tab(
     detail: &ResourceDetail,
+    width: f32,
     loading: &super::loading::LoadingDelays,
     cx: &mut Context<Inspector>,
 ) -> AnyElement {
@@ -349,8 +350,13 @@ pub(super) fn revisions_tab(
     }
     let selected = state.find(state.selected.as_deref());
     let comparison = state.find(state.comparison.as_deref());
+    let stacked = width < 608.;
     let pane = div()
-        .flex_1()
+        .when_else(
+            stacked,
+            |pane| pane.w_full().flex_none(),
+            |pane| pane.flex_1(),
+        )
         .min_w_0()
         .rounded(px(8.))
         .border_1()
@@ -419,12 +425,18 @@ pub(super) fn revisions_tab(
     body.child(
         div()
             .flex()
+            .when(stacked, |layout| layout.flex_col())
             .items_start()
             .gap(px(12.))
             .p(px(4.))
             .child(
                 div()
-                    .w(px(240.))
+                    .id("revision-list")
+                    .when_else(
+                        stacked,
+                        |list| list.w_full().max_h(px(208.)).overflow_y_scroll(),
+                        |list| list.w(px(240.)),
+                    )
                     .flex_none()
                     .flex()
                     .flex_col()

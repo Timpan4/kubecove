@@ -248,6 +248,13 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                     .as_str()
                 )
             );
+            if window.try_find("revision-status").is_some() {
+                let width = window.find("revision-diff").bounds().size.width;
+                assert!(
+                    width >= gpui_kit::px(240.),
+                    "image comparison too narrow: {width:?}"
+                );
+            }
             contains_lines(
                 window.find("revision-diff").label(),
                 &strings(step, "contains"),

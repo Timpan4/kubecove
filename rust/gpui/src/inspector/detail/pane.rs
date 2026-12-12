@@ -79,15 +79,16 @@ impl Inspector {
         let motion = self
             .overlay_motion
             .sample(super::super::overlay_motion::Overlay::Detail, true);
+        let width = super::super::resources::detail_width(self, window);
         let aside = div()
             .flex_none()
-            .w(px(super::super::resources::detail_width(self, window)))
+            .w(px(width))
             .h_full()
             .border_l_1()
             .border_color(Tokens::border())
             // `ResourceInspector.svelte`: `bg-surface-1` (= card).
             .bg(Tokens::card())
-            .child(self.detail_view(motion.is_some_and(|shown| shown.starts_hidden), cx));
+            .child(self.detail_view(width, motion.is_some_and(|shown| shown.starts_hidden), cx));
         let aside = match motion {
             Some(shown) => shown.surface(aside).into_any_element(),
             None => aside.into_any_element(),
@@ -98,7 +99,7 @@ impl Inspector {
         ]
     }
 
-    fn detail_view(&self, starts_hidden: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn detail_view(&self, width: f32, starts_hidden: bool, cx: &mut Context<Self>) -> AnyElement {
         let (name, subtitle) = match &self.detail {
             Detail::Closed => return div().into_any_element(),
             Detail::Loading(loading) => {
@@ -123,17 +124,13 @@ impl Inspector {
             _ => None,
         };
         let resource = self.detail.resource().cloned();
-        // With several workspace contexts the header names the row's context.
-        let context_badge = resource
-            .as_ref()
-            .filter(|_| self.workspace_contexts().len() > 1)
-            .map(|resource| {
-                ui::outline_badge(resource.cluster.clone())
-                    .flex_none()
-                    .id("detail-context")
-                    .test_support()
-                    .aria_label(format!("Context: {}", resource.cluster))
-            });
+        let context_badge = resource.as_ref().map(|resource| {
+            ui::outline_badge(resource.cluster.clone())
+                .flex_none()
+                .id("detail-context")
+                .test_support()
+                .aria_label(format!("Context: {}", resource.cluster))
+        });
         let header = div()
             .flex()
             .items_start()
@@ -171,8 +168,7 @@ impl Inspector {
                             .on_click(cx.listener(|this, _, _, cx| this.close_detail(cx))),
                     ),
             );
-        // `TabsList variant="line" class="flex-wrap"`: an `h-8 p-[3px] gap-1` row of
-        // 25px `px-1.5 text-xs font-medium` triggers; narrow panes wrap tabs.
+        // Let wrapped tabs reserve their own height above the scrolling panel.
         // `TabsTrigger.svelte`: one line under the row slides to the active tab.
         let line = control_motion::Slide::new();
         let tabs = div()
@@ -237,160 +233,163 @@ impl Inspector {
         let loading = self
             .loading
             .phase("detail", matches!(self.detail, Detail::Loading(_)));
-        let body: AnyElement =
-            match &self.detail {
-                Detail::Closed => unreachable!("closed detail returned early"),
-                _ if loading.shown() => {
-                    ui::muted(ui::xs("Loading resource details...")).into_any_element()
-                }
-                Detail::Loading(_) => div().into_any_element(),
-                _ if !loading.ready() => div().into_any_element(),
-                Detail::Failed(failed) => {
-                    let permission = friendly_error::resource_permission(&failed.resource, "get")
-                        .map(|target| feedback::Permission {
+        let body: AnyElement = match &self.detail {
+            Detail::Closed => unreachable!("closed detail returned early"),
+            _ if loading.shown() => {
+                ui::muted(ui::xs("Loading resource details...")).into_any_element()
+            }
+            Detail::Loading(_) => div().into_any_element(),
+            _ if !loading.ready() => div().into_any_element(),
+            Detail::Failed(failed) => {
+                let permission =
+                    friendly_error::resource_permission(&failed.resource, "get").map(|target| {
+                        feedback::Permission {
                             cluster: failed.resource.cluster.clone(),
                             target,
-                        });
-                    self.friendly_failure(
-                        "detail-error",
-                        Some(failed.error.kind),
-                        &failed.error.message,
-                        friendly_error::Context {
-                            operation: Some(friendly_error::Operation::Details),
-                            fallback_title: Some("Failed to load details"),
-                            ..Default::default()
-                        },
-                        permission,
+                        }
+                    });
+                self.friendly_failure(
+                    "detail-error",
+                    Some(failed.error.kind),
+                    &failed.error.message,
+                    friendly_error::Context {
+                        operation: Some(friendly_error::Operation::Details),
+                        fallback_title: Some("Failed to load details"),
+                        ..Default::default()
+                    },
+                    permission,
+                    cx,
+                )
+            }
+            Detail::Ready(detail) => {
+                let summary = &detail.data.summary;
+                let identity = format!(
+                    "{} {} {}",
+                    summary.kind,
+                    summary.namespace.as_deref().unwrap_or("Cluster"),
+                    summary.name
+                );
+                let content: AnyElement = match detail.tab {
+                    DetailTab::Details if starts_hidden => div().into_any_element(),
+                    DetailTab::Details => details_tab(
+                        detail,
+                        &self.timeline,
+                        self.persisted.preferences.timestamp_timezone,
+                        &self.loading,
                         cx,
                     )
-                }
-                Detail::Ready(detail) => {
-                    let summary = &detail.data.summary;
-                    let identity = format!(
-                        "{} {} {}",
-                        summary.kind,
-                        summary.namespace.as_deref().unwrap_or("Cluster"),
-                        summary.name
-                    );
-                    let content: AnyElement = match detail.tab {
-                        DetailTab::Details if starts_hidden => div().into_any_element(),
-                        DetailTab::Details => details_tab(
-                            detail,
-                            &self.timeline,
-                            self.persisted.preferences.timestamp_timezone,
-                            &self.loading,
-                            cx,
-                        )
-                        .into_any_element(),
-                        DetailTab::Forward => self.forward_tab(cx).into_any_element(),
-                        DetailTab::Exec => self.exec_view(cx),
-                        DetailTab::Events => events_tab(
-                            detail,
-                            self.persisted.preferences.timestamp_timezone,
-                            &self.loading,
-                            cx,
+                    .into_any_element(),
+                    DetailTab::Forward => self.forward_tab(cx).into_any_element(),
+                    DetailTab::Exec => self.exec_view(cx),
+                    DetailTab::Events => events_tab(
+                        detail,
+                        self.persisted.preferences.timestamp_timezone,
+                        &self.loading,
+                        cx,
+                    ),
+                    DetailTab::Logs => logs_tab(
+                        detail,
+                        &self.persisted.preferences,
+                        &self.loading,
+                        &self.overlay_motion,
+                        cx,
+                    ),
+                    DetailTab::Revisions => revisions_tab(detail, width - 25., &self.loading, cx),
+                    DetailTab::Argo => self.argo_detail_tab(detail, cx),
+                    DetailTab::Actions => actions_tab(detail, &self.loading, cx),
+                    DetailTab::Yaml => {
+                        yaml_tab(self, detail, &self.persisted.preferences, cx).into_any_element()
+                    }
+                };
+                let content = crate::frame_profile::element(
+                    match detail.tab {
+                        DetailTab::Details => "detail.details",
+                        DetailTab::Forward => "detail.forward",
+                        DetailTab::Exec => "detail.exec",
+                        DetailTab::Events => "detail.events",
+                        DetailTab::Logs => "detail.logs",
+                        DetailTab::Revisions => "detail.revisions",
+                        DetailTab::Argo => "detail.argo",
+                        DetailTab::Actions => "detail.actions",
+                        DetailTab::Yaml => "detail.yaml",
+                    },
+                    content,
+                );
+                // The whole body replaces the detail indicator; a tab's
+                // content replaces that tab's own.
+                let reveal = self.loading.reveal("detail").or_else(|| {
+                    self.loading.reveal(match detail.tab {
+                        DetailTab::Events => "events",
+                        DetailTab::Revisions => "revisions",
+                        _ => return None,
+                    })
+                });
+                div()
+                    .flex()
+                    .flex_col()
+                    .when_else(
+                        detail.tab == DetailTab::Yaml,
+                        |body| body.flex_grow_1().flex_shrink_0(),
+                        |body| body.flex_1().min_h_0(),
+                    )
+                    .when_some(reveal, |body, opacity| body.opacity(opacity))
+                    .when(
+                        matches!(
+                            detail.tab,
+                            DetailTab::Details
+                                | DetailTab::Events
+                                | DetailTab::Argo
+                                | DetailTab::Forward
+                                | DetailTab::Revisions
                         ),
-                        DetailTab::Logs => logs_tab(
-                            detail,
-                            &self.persisted.preferences,
-                            &self.loading,
-                            &self.overlay_motion,
-                            cx,
-                        ),
-                        DetailTab::Revisions => revisions_tab(detail, &self.loading, cx),
-                        DetailTab::Argo => self.argo_detail_tab(detail, cx),
-                        DetailTab::Actions => actions_tab(detail, &self.loading, cx),
-                        DetailTab::Yaml => yaml_tab(self, detail, &self.persisted.preferences, cx)
-                            .into_any_element(),
-                    };
-                    let content = crate::frame_profile::element(
-                        match detail.tab {
-                            DetailTab::Details => "detail.details",
-                            DetailTab::Forward => "detail.forward",
-                            DetailTab::Exec => "detail.exec",
-                            DetailTab::Events => "detail.events",
-                            DetailTab::Logs => "detail.logs",
-                            DetailTab::Revisions => "detail.revisions",
-                            DetailTab::Argo => "detail.argo",
-                            DetailTab::Actions => "detail.actions",
-                            DetailTab::Yaml => "detail.yaml",
-                        },
-                        content,
-                    );
-                    // The whole body replaces the detail indicator; a tab's
-                    // content replaces that tab's own.
-                    let reveal = self.loading.reveal("detail").or_else(|| {
-                        self.loading.reveal(match detail.tab {
-                            DetailTab::Events => "events",
-                            DetailTab::Revisions => "revisions",
-                            _ => return None,
-                        })
-                    });
-                    div()
-                        .flex()
-                        .flex_col()
-                        .when_else(
-                            detail.tab == DetailTab::Yaml,
-                            |body| body.flex_grow_1().flex_shrink_0(),
-                            |body| body.flex_1().min_h_0(),
-                        )
-                        .when_some(reveal, |body, opacity| body.opacity(opacity))
-                        .when(
-                            matches!(
-                                detail.tab,
-                                DetailTab::Details
-                                    | DetailTab::Events
-                                    | DetailTab::Argo
-                                    | DetailTab::Forward
-                            ),
-                            |body| body.flex_none(),
-                        )
-                        .child(
-                            div()
-                                .id("detail-identity")
-                                .test_support()
-                                .aria_label(identity)
-                                .absolute()
-                                .size_0(),
-                        )
-                        .when(
-                            matches!(detail.tab, DetailTab::Details | DetailTab::Events),
-                            |body| {
-                                body.children(
-                                    [
-                                        (
-                                            "events-watch-warning",
-                                            "Events watch failed",
-                                            &detail.events.watch_error,
-                                        ),
-                                        (
-                                            "events-refresh-warning",
-                                            "Events refresh failed",
-                                            &detail.events.refresh_error,
-                                        ),
-                                    ]
-                                    .into_iter()
-                                    .filter_map(
-                                        |(id, heading, error)| {
-                                            let message = SharedString::from(format!(
-                                                "{heading}: {}",
-                                                error.as_ref()?
-                                            ));
-                                            Some(
-                                                ui::muted(ui::xs(message.clone()))
-                                                    .id(id)
-                                                    .test_support()
-                                                    .aria_label(message),
-                                            )
-                                        },
+                        |body| body.flex_none(),
+                    )
+                    .child(
+                        div()
+                            .id("detail-identity")
+                            .test_support()
+                            .aria_label(identity)
+                            .absolute()
+                            .size_0(),
+                    )
+                    .when(
+                        matches!(detail.tab, DetailTab::Details | DetailTab::Events),
+                        |body| {
+                            body.children(
+                                [
+                                    (
+                                        "events-watch-warning",
+                                        "Events watch failed",
+                                        &detail.events.watch_error,
                                     ),
-                                )
-                            },
-                        )
-                        .child(content)
-                        .into_any_element()
-                }
-            };
+                                    (
+                                        "events-refresh-warning",
+                                        "Events refresh failed",
+                                        &detail.events.refresh_error,
+                                    ),
+                                ]
+                                .into_iter()
+                                .filter_map(
+                                    |(id, heading, error)| {
+                                        let message = SharedString::from(format!(
+                                            "{heading}: {}",
+                                            error.as_ref()?
+                                        ));
+                                        Some(
+                                            ui::muted(ui::xs(message.clone()))
+                                                .id(id)
+                                                .test_support()
+                                                .aria_label(message),
+                                        )
+                                    },
+                                ),
+                            )
+                        },
+                    )
+                    .child(content)
+                    .into_any_element()
+            }
+        };
         let scroll = match &self.detail {
             Detail::Ready(detail) => Some(&detail.scroll),
             _ => None,
@@ -402,8 +401,16 @@ impl Inspector {
             .size_full()
             // `ResourceInspector.svelte`: `section bg-surface-1`.
             .bg(Tokens::card())
-            .child(header)
-            // Tabs scroll with the body, as inside the web's `p-4` scroller (`Tabs gap-3`).
+            .child(header.flex_none())
+            .child(
+                div()
+                    .flex_none()
+                    .pt(px(16.))
+                    .pl(px(16.))
+                    .pr(px(8.))
+                    .pb(px(12.))
+                    .child(tabs),
+            )
             .child(
                 div()
                     .id("detail-body")
@@ -416,12 +423,9 @@ impl Inspector {
                     .when_some(scroll, |body, scroll| body.track_scroll(scroll))
                     // The web capture shows content 8px from the panel's right
                     // edge despite `p-4`; the rest of the inset is the panel frame.
-                    .pt(px(16.))
                     .pb(px(16.))
                     .pl(px(16.))
                     .pr(px(8.))
-                    .gap(px(12.))
-                    .child(tabs)
                     .child(body),
             )
             .into_any_element()

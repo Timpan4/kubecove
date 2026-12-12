@@ -32,6 +32,10 @@ export async function expectLogToolbarFit(page: Page, state: "Live" | "Paused" |
 		[node, ...node.children].some((part) => part.scrollWidth > part.clientWidth),
 	);
 	if (clipped || !/· \d+ lines?/.test(await status.textContent() ?? "")) throw new Error("Missing or clipped log status");
+	if (!await controls.action.evaluate(el => {
+		const rect = el.getBoundingClientRect();
+		return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.top + 2));
+	})) throw new Error("Inspector tabs obscure the log action");
 	const names = ["status", ...Object.keys(controls)];
 	for (const [index, name] of names.entries()) {
 		if (!inside(boxes[name], boxes.panel) || !boxes[name].width) throw new Error(`Log ${name} leaves the detail panel: ${JSON.stringify(boxes)}`);

@@ -94,7 +94,7 @@
 	});
 </script>
 
-<TabsContent value="revisions" class="min-h-0 overflow-auto">
+<TabsContent value="revisions" class="@container min-h-0 overflow-auto">
 	{#if loading.active}
 		{#if loading.shown}<p class="p-4 text-sm text-muted-foreground">Loading {resource.kind} revisions…</p>{/if}
 	{:else if viewState === "error"}
@@ -118,11 +118,12 @@
 		{:else if viewState === "empty"}
 			<p class="p-4 text-sm text-muted-foreground">{stateful ? "No owned ControllerRevisions were found." : "No controller-owned ReplicaSet revisions were found."}</p>
 		{:else}
-		<div class="grid min-h-0 gap-3 p-1 lg:grid-cols-[15rem_minmax(0,1fr)]">
-			<div class="space-y-2">
+		<div class="grid min-h-0 grid-cols-1 gap-3 p-1 @min-[38rem]:grid-cols-[15rem_minmax(0,1fr)]">
+			<div class="max-h-52 min-w-0 space-y-2 overflow-y-auto @min-[38rem]:max-h-none">
 				{#each revisions as revision (revision.name)}
 					<button
 						type="button"
+						aria-pressed={selectedRevision?.name === revision.name}
 						class="w-full rounded-md border p-3 text-left text-sm hover:bg-muted/50 {selectedRevision?.name === revision.name ? 'border-primary bg-primary/5' : 'border-border'}"
 						onclick={() => (selectedRevisionName = revision.name)}
 					>
@@ -139,7 +140,7 @@
 			<div class="min-w-0 rounded-md border">
 				{#if stateful && viewState === "single"}
 					<p class="p-3 text-sm">Container images</p>
-					<pre class="overflow-auto p-3 text-xs">{selectedText ?? "Image summary unavailable."}</pre>
+					<pre class="whitespace-pre-wrap break-all p-3 text-xs">{selectedText ?? "Image summary unavailable."}</pre>
 				{:else if viewState === "single"}
 					<p class="p-4 text-sm text-muted-foreground">
 						Only one revision is available; there is no other pod template to compare.
@@ -174,7 +175,7 @@
 					{:else if stateful && selectedText === comparison}
 						<p class="p-3 text-sm">No image changes.</p>
 					{:else}
-						<pre class="overflow-auto p-3 text-xs leading-5">{#each diffLines as line}<span class={diffLineClassName(line.type)}>{line.text}{"\n"}</span>{/each}</pre>
+						<pre class="overflow-auto p-3 text-xs leading-5" class:whitespace-pre-wrap={stateful} class:break-all={stateful}>{#each diffLines as line}<span class={diffLineClassName(line.type)}>{line.text}{"\n"}</span>{/each}</pre>
 					{/if}
 				{/if}
 			</div>

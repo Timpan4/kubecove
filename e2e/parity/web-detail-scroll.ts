@@ -30,6 +30,11 @@ export async function expectDetailScroll(page: Page, view: "events" | "timeline"
             return entry.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
         });
     }, { selector, view, before: geometry.before, height: geometry.height });
+    const tab = page.getByRole("tab", { name: view === "events" ? "Events" : "Details", exact: true, selected: true });
+    if (!await tab.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    })) throw new Error("Scrolling moved the active tab out of reach");
     if (view === "timeline") {
         const identity = page.getByText("Identity", { exact: true });
         const step = geometry.height * 0.75;

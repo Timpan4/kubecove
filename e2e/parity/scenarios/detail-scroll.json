@@ -3,6 +3,22 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "logs.narrow-reload",
+      "title": "At minimum inspector width the YAML tab leaves the previous log Reload control reachable",
+      "steps": [
+        { "action": "coverageScript", "script": "logs-options" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "resizeDetail", "key": "Home" },
+        { "action": "showTab", "tab": "Logs" },
+        { "action": "expectLogLines", "lines": ["Selected app tail 200 since any"] },
+        { "action": "coverageClick", "label": "Previous container" },
+        { "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] },
+        { "action": "coverageClick", "label": "Reload" },
+        { "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] }
+      ]
+    },
+    {
       "id": "events.scroll-overflow",
       "title": "A long event list scrolls through the detail pane",
       "steps": [

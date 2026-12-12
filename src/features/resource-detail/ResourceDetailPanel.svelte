@@ -375,20 +375,39 @@
 		if (tab === "argo") return isArgoApplication;
 		return true;
 	}
+	let tabRail: HTMLDivElement;
+	let railWidth = $state(0);
+	$effect(() => {
+		if (!activeTab || !railWidth) return;
+		const selected = tabRail.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+		if (!selected) return;
+		const rail = tabRail.getBoundingClientRect();
+		const tab = selected.getBoundingClientRect();
+		if (tab.left < rail.left) tabRail.scrollLeft += tab.left - rail.left;
+		else if (tab.right > rail.right) tabRail.scrollLeft += tab.right - rail.right;
+	});
 </script>
 
 <Tabs value={activeTab} onValueChange={tabChanged} class="h-full min-h-0 gap-3">
-	<TabsList variant="line" class="flex-wrap justify-start">
-		<TabsTrigger value="details">Details</TabsTrigger>
-		<TabsTrigger value="events">Events</TabsTrigger>
-		{#if canShowLogs}<TabsTrigger value="logs">Logs</TabsTrigger>{/if}
-		{#if canShowExec}<TabsTrigger value="exec">Exec</TabsTrigger>{/if}
-		{#if canShowPortForward}<TabsTrigger value="portForward">Forward</TabsTrigger>{/if}
-		{#if canShowRevisions}<TabsTrigger value="revisions">Revisions</TabsTrigger>{/if}
-		{#if isArgoApplication}<TabsTrigger value="argo">Argo CD</TabsTrigger>{/if}
-		<TabsTrigger value="operations">Actions</TabsTrigger>
-		<TabsTrigger value="yaml">YAML</TabsTrigger>
-	</TabsList>
+	<div class="min-w-0 shrink-0 overflow-x-auto" bind:this={tabRail} bind:clientWidth={railWidth}>
+		<TabsList variant="line" class="justify-start">
+			<TabsTrigger value="details">Details</TabsTrigger>
+			<TabsTrigger value="events">Events</TabsTrigger>
+			{#if canShowLogs}<TabsTrigger value="logs">Logs</TabsTrigger>{/if}
+			{#if canShowExec}<TabsTrigger value="exec">Exec</TabsTrigger>{/if}
+			{#if canShowPortForward}<TabsTrigger value="portForward">Forward</TabsTrigger>{/if}
+			{#if canShowRevisions}<TabsTrigger value="revisions">Revisions</TabsTrigger>{/if}
+			{#if isArgoApplication}<TabsTrigger value="argo">Argo CD</TabsTrigger>{/if}
+			<TabsTrigger value="operations">Actions</TabsTrigger>
+			<TabsTrigger value="yaml">YAML</TabsTrigger>
+		</TabsList>
+	</div>
+	<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain">
+		{@render panels()}
+	</div>
+</Tabs>
+
+{#snippet panels()}
 
 	{#if watches.resourceError}
 		<p class="text-muted-foreground text-xs">
@@ -538,4 +557,4 @@
 	<TabsContent value="operations">
 		{#if visitedTabs.has("operations")}<ResourceActionsTab {client} resource={detailResource} {kubeconfigSourceKey} {actionFilterRequest} />{/if}
 	</TabsContent>
-</Tabs>
+{/snippet}
