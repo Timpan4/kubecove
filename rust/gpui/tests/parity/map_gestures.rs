@@ -119,7 +119,10 @@ fn drag_from_node(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
     let area = window.find("map-viewport").bounds();
     let height = window.viewport_size().height;
     let offset = |point: gpui_kit::Point<gpui_kit::Pixels>| {
-        gpui_kit::point(point.x + px(80.), point.y + px(60.))
+        gpui_kit::point(
+            point.x + px(80.),
+            point.y + (area.size.height / 4.).min(px(60.)),
+        )
     };
     // The whole drag stays inside the map and the window, so it lands on the map.
     let inside =

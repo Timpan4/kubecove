@@ -121,7 +121,9 @@ impl Inspector {
             .test_support()
             .role(gpui_kit::Role::Button)
             .aria_label("GitOps details")
-            .aria_description(if expanded { "expanded" } else { "collapsed" })
+            .aria_expanded(expanded)
+            .track_focus(&state.details_focus)
+            .focus_visible(|style| style.bg(Tokens::muted()))
             .child(ui::icon(
                 if expanded {
                     "chevron-up"

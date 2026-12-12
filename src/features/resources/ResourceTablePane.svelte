@@ -58,9 +58,10 @@
 	let tableWidth = $state(0);
 	// In the split view these values already appear in the pinned group rows.
 	const groupedLabels = $derived(tableWidth < 1100 && tableModel.groupedByGitOps && tableModel.grouping === "ownerKind");
+	const showKind = $derived(!groupedLabels || sortColumn === "kind");
 	const showOwner = $derived(tableModel.columnVisibility.gitOps && !groupedLabels);
 	const tableVisibleColumnCount = $derived(
-		5 + Number(!groupedLabels) + Number(multiContext) +
+		5 + Number(showKind) + Number(multiContext) +
 			Number(tableModel.columnVisibility.ready) +
 			Number(tableModel.columnVisibility.restarts) +
 			Number(cpuVisible) +
@@ -71,7 +72,7 @@
 		250 +
 			130 + (multiContext ? 130 : 0) +
 			105 +
-			(groupedLabels ? 0 : 100) +
+			(showKind ? 100 : 0) +
 			(tableModel.columnVisibility.ready ? 70 : 0) +
 			(tableModel.columnVisibility.restarts ? 75 : 0) +
 			(cpuVisible ? 65 : 0) +
@@ -229,7 +230,7 @@
 					<col style="width: 130px;" />
 					{#if multiContext}<col style="width: 130px;" />{/if}
 					<col style="width: 105px;" />
-					{#if !groupedLabels}<col style="width: 100px;" />{/if}
+					{#if showKind}<col style="width: 100px;" />{/if}
 					{#if tableModel.columnVisibility.ready}<col style="width: 70px;" />{/if}
 					{#if tableModel.columnVisibility.restarts}<col style="width: 75px;" />{/if}
 					{#if cpuVisible}<col style="width: 65px;" />{/if}
@@ -244,7 +245,7 @@
 						<TableHead>{@render SortButton("status", "Status")}</TableHead>
 						{#if multiContext}<TableHead>{@render SortButton("context", "Context")}</TableHead>{/if}
 						<TableHead>{@render SortButton("namespace", "Namespace")}</TableHead>
-						{#if !groupedLabels}<TableHead>{@render SortButton("kind", "Kind")}</TableHead>{/if}
+						{#if showKind}<TableHead>{@render SortButton("kind", "Kind")}</TableHead>{/if}
 						{#if tableModel.columnVisibility.ready}<TableHead>{@render SortButton("ready", "Ready")}</TableHead>{/if}
 						{#if tableModel.columnVisibility.restarts}<TableHead>{@render SortButton("restarts", "Restarts")}</TableHead>{/if}
 						{#if cpuVisible}<TableHead>{@render SortButton("cpu", "CPU", CPU_USAGE_DESCRIPTION)}</TableHead>{/if}
@@ -338,7 +339,7 @@
 									}}
 								>
 									<TableCell class="font-medium">
-										{#if groupedLabels}<span class="sr-only">{row.kind}</span>{/if}
+										{#if !showKind}<span class="sr-only">{row.kind}</span>{/if}
 										<CopyableText
 											value={row.name}
 											keepSuffix={row.kind === "Pod" ? row.name.match(/-[a-z0-9]{4,6}$/i)?.[0].length : 0}
@@ -355,7 +356,7 @@
 								<TableCell>
 									<span class="block min-w-0 truncate" title={row.namespace ?? EMPTY_CELL}>{row.namespace ?? EMPTY_CELL}</span>
 								</TableCell>
-								{#if !groupedLabels}
+								{#if showKind}
 									<TableCell>
 										<span class="block min-w-0 truncate" title={row.kind}>{row.kind}</span>
 									</TableCell>

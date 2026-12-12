@@ -52,6 +52,7 @@ pub(super) struct MapState {
     node_ids: Vec<SharedString>,
     pub(super) expanded: HashSet<String>,
     warnings_open: bool,
+    warnings_focus: FocusHandle,
     pub network: bool,
     /// The workspace context chosen in the "Map context" select (`map_context.rs`).
     pub(super) context: Option<String>,
@@ -151,6 +152,7 @@ impl MapState {
             node_ids: Vec::new(),
             expanded: HashSet::new(),
             warnings_open: false,
+            warnings_focus: cx.focus_handle().tab_stop(true),
             network: false,
             context: None,
             context_open: false,
@@ -623,7 +625,10 @@ impl Inspector {
                                     .id("panel-control:Topology warnings")
                                     .test_support()
                                     .role(gpui_kit::Role::Button)
-                                    .aria_label("Topology warnings")
+                                    .aria_label(format!("Topology warnings ({})", warnings.len()))
+                                    .aria_expanded(self.map.warnings_open)
+                                    .track_focus(&self.map.warnings_focus)
+                                    .focus_visible(|style| style.bg(Tokens::muted()))
                                     .flex_none()
                                     .flex()
                                     .items_center()

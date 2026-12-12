@@ -198,6 +198,10 @@
 				{
 					"action": "openResources"
 				},
+				{ "action": "clickMapControl", "control": "Zoom In" },
+				{ "action": "skipGraph" },
+				{ "action": "mapKey", "key": "Tab" },
+				{ "action": "mapKey", "key": "Enter" },
 				{
 					"action": "coverageText",
 					"text": "Browser mock ownership map includes curated support-resource ownership.",

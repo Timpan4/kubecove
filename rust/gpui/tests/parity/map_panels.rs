@@ -15,7 +15,11 @@ pub(super) fn apply(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step:
         "expectMapBesideTable" => {
             let map = window.find("map-viewport").bounds();
             let table = window.find("resource-table").bounds();
-            assert!(map.right() < table.left() && map.top() < table.bottom());
+            assert!(
+                map.right() < table.left()
+                    && map.top() < table.bottom()
+                    && map.bottom() > table.top()
+            );
             let share = f32::from(map.size.width) / f32::from(map.size.width + table.size.width);
             assert!((share - 0.42).abs() < 0.01, "map share {share}");
         }

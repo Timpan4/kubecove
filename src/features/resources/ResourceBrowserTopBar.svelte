@@ -271,7 +271,7 @@
 				</Button>
 			{/if}
 		</div>
-		<Button type="button" size="sm" variant="outline" aria-label="Filters" aria-expanded={filtersOpen} onclick={() => (filtersOpen = !filtersOpen)}>
+		<Button type="button" size="sm" variant="outline" aria-label="Filters" aria-description={extraCount ? `Active filters: ${extraCount}` : undefined} aria-expanded={filtersOpen} onclick={() => (filtersOpen = !filtersOpen)}>
 			<SlidersHorizontal data-icon="inline-start" /> Filters
 			{#if extraCount}<span class="text-primary">{extraCount}</span>{/if}
 		</Button>

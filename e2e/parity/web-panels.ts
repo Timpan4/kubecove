@@ -20,7 +20,7 @@ export const panelActions = {
 		await page.waitForFunction(() => {
 			const map = document.querySelector(".svelte-flow")?.getBoundingClientRect();
 			const table = document.querySelector('table[aria-label$="resource table"]')?.closest("aside")?.getBoundingClientRect();
-			return map && table && map.right < table.left && map.top < table.bottom
+			return map && table && map.right < table.left && map.top < table.bottom && map.bottom > table.top
 				&& Math.abs(map.width / (map.width + table.width) - 0.42) < 0.01;
 		});
 	},

@@ -163,9 +163,11 @@
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-2 text-xs text-muted-foreground">
 			<HealthAssessmentBadge assessment={app.healthAssessment} {loading} />
 			<Badge variant="outline">{inspector?.connected ? "Connected Argo CD API" : "Kubernetes Application status"}</Badge>
-			{#if reconciledAt && !connectionMessage}
-				<span class="flex items-center gap-1.5"><Wifi class="size-3 text-emerald-400" /> Reconciled <TimestampText value={reconciledAt} precision="millisecond" /></span>
-			{/if}
+			<span role="status" class="empty:sr-only">
+				{#if reconciledAt && !connectionMessage}
+					<span class="flex items-center gap-1.5"><Wifi class="size-3 text-emerald-400" /> Reconciled <TimestampText value={reconciledAt} precision="millisecond" /></span>
+				{/if}
+			</span>
 		</div>
 		<div class="overflow-x-auto">
 			<div class="resource-tone-argo-surface grid min-w-[54rem] grid-cols-[minmax(9rem,1fr)_auto_minmax(6rem,0.55fr)_auto_minmax(7rem,0.65fr)_auto_minmax(21rem,1.2fr)] items-center gap-2 p-2.5">

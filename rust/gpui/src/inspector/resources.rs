@@ -320,10 +320,11 @@ impl Inspector {
         .test_support()
         .role(gpui_kit::Role::Button)
         .aria_label("Filters")
-        .aria_description(if self.filters.extras_open {
-            "expanded"
-        } else {
-            "collapsed"
+        .aria_expanded(self.filters.extras_open)
+        .track_focus(&self.filters.extras_focus)
+        .focus_visible(|style| style.border_color(Tokens::ring()))
+        .when(extra_count > 0, |button| {
+            button.aria_description(format!("Active filters: {extra_count}"))
         })
         .on_click(cx.listener(|this, _, _, cx| {
             this.filters.extras_open = !this.filters.extras_open;

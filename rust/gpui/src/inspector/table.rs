@@ -507,7 +507,11 @@ impl Inspector {
                 .iter()
                 .any(|entry| matches!(entry, Entry::Group { .. }))
         {
-            columns.retain(|col| !matches!(col, Column::Kind | Column::Owner));
+            columns.retain(|col| match col {
+                Column::Kind => self.table_sort.column == table_sort::Column::Kind,
+                Column::Owner => false,
+                _ => true,
+            });
         }
         // Each page row's id, formatted once for the row's cells and controls.
         let ids: std::rc::Rc<[SharedString]> = page
