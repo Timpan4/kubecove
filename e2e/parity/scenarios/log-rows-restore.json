@@ -118,6 +118,39 @@
       ]
     },
     {
+      "id": "forward-restore.inventory-failure",
+      "title": "After a restart a failed forward inventory leaves saved presets available for review only",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Service", "namespace": "payments", "name": "payments-api" },
+        { "action": "showTab", "tab": "Forward" },
+        { "action": "configureForward", "remote": "80", "local": "18081" },
+        { "action": "forwardControl", "operation": "save" },
+        { "action": "closeDetail" },
+        { "action": "openPage", "page": "Workspace Overview" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "list_port_forwards", "context": "" } },
+        { "action": "restartClient" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "list_port_forwards", "context": "" } },
+        { "action": "mockTiming", "control": { "operation": "fail", "command": "list_port_forwards", "context": "", "kind": "liveSessionTargetUnavailable" } },
+        { "action": "expectPageText", "text": "Live sessions unavailable. Review saved Service forwards." },
+        { "action": "restorePromptControl", "control": "Review" },
+        { "action": "expectFriendlyError", "title": "The live-session target is unavailable", "next": "Check that the Pod or Service target exists, has a ready Pod, and the local port is free." },
+        { "action": "expectPageText", "text": "mock-dev/payments · Service/payments-api:80 · Local 18081" },
+        { "action": "expectNoPageText", "text": "Start saved" },
+        { "action": "expectNoPageText", "text": "Save forward" },
+        { "action": "expectNoPageText", "text": "Start" },
+        { "action": "expectNoPageText", "text": "Edit" },
+        { "action": "expectNoPageText", "text": "Delete" },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "list_port_forwards", "context": "" } },
+        { "action": "advanceClock", "ms": 3500 },
+        { "action": "expectRestorePrompt", "visible": true, "count": 1 },
+        { "action": "expectPageText", "text": "Save forward" },
+        { "action": "expectPageText", "text": "Start" },
+        { "action": "expectPageText", "text": "Edit" },
+        { "action": "expectPageText", "text": "Delete" }
+      ]
+    },
+    {
       "id": "forward-restore.prompt-review-skip",
       "title": "The saved forward prompt on a workspace offers Review and Skip, and Skip hides it for that workspace",
       "steps": [

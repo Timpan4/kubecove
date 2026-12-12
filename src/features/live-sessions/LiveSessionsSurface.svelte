@@ -305,6 +305,7 @@
 	}}
 	{rows}
 	portForwards={{
+		available: portForwardsQuery.data !== undefined,
 		sessions: visiblePortForwardSessions,
 		title: portForwardSessionTitle,
 		resolution: portForwardSessionResolution,
@@ -333,7 +334,7 @@
 		stop: stopExecSession,
 	}}
 />
-{#if portForwardsQuery.isError && liveSessionsQuery.data === undefined && workspace.portForwards?.length}
+{#if portForwardsQuery.isError && portForwardsQuery.data === undefined && workspace.portForwards?.length}
 	<ul class="mx-auto w-full max-w-7xl space-y-2 px-4 text-sm">
 		{#each workspace.portForwards as preset (preset.id)}
 			<li>{preset.clusterContext}/{preset.namespace} · Service/{preset.serviceName}:{preset.servicePort} · Local {preset.localPort ?? "Auto"}</li>

@@ -49,6 +49,7 @@
 	};
 
 	type PortForwardViewModel = {
+		available: boolean;
 		sessions: PortForwardSessionSummary[];
 		title: (session: PortForwardSessionSummary) => string;
 		resolution: (session: PortForwardSessionSummary) => string;
@@ -123,6 +124,7 @@
 </script>
 
 <SurfaceFrame icon={Link2} title="Live Sessions" query={liveSessionsQuery} errorLabel="Live sessions unavailable">
+	{#if portForwards.available}
 		<div class="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background/50 px-3 py-2">
 			<Field orientation="horizontal" class="w-auto">
 				<FieldLabel class="items-center gap-2 text-xs text-muted-foreground">
@@ -149,10 +151,11 @@
 				Start saved
 			</Button>
 		</div>
-		<h2 class="text-sm font-semibold">Current workspace ({visiblePortForwardSessions.length + visibleExecSessions.length})</h2>
+	{/if}
+		<h2 class="text-sm font-semibold">Current workspace{#if portForwards.available} ({visiblePortForwardSessions.length + visibleExecSessions.length}){/if}</h2>
 		<StatGrid
 			stats={[
-				["Port forwards", visiblePortForwardSessions.length],
+				["Port forwards", portForwards.available ? visiblePortForwardSessions.length : "Unavailable"],
 				["Exec sessions", visibleExecSessions.length],
 			]}
 		/>
@@ -169,6 +172,7 @@
 				<AlertDescription>{savedPortForwardActionMessage}</AlertDescription>
 			</Alert>
 		{/if}
+	{#if portForwards.available}
 		<Card size="sm" elevation="flat">
 			<CardHeader>
 				<CardTitle>Port forwards</CardTitle>
@@ -358,6 +362,7 @@
 				</div>
 			</CardContent>
 		</Card>
+	{/if}
 		<Card size="sm" elevation="flat">
 			<CardHeader>
 				<CardTitle>Pod exec sessions</CardTitle>

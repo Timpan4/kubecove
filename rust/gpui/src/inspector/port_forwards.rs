@@ -206,19 +206,28 @@ impl Inspector {
                     Operation::Surface,
                     cx,
                 ))
-                .children(self.review_presets().iter().map(|preset| {
-                    let request = &preset.request;
-                    ui::sm(format!(
-                        "{}/{} · Service/{}:{} · Local {}",
-                        request.cluster_context,
-                        request.namespace,
-                        request.target_name.as_deref().unwrap_or_default(),
-                        request.remote_port,
-                        request
-                            .local_port
-                            .map_or_else(|| "Auto".into(), |port| port.to_string()),
-                    ))
-                }))
+                .children(
+                    self.review_presets()
+                        .iter()
+                        .enumerate()
+                        .map(|(index, preset)| {
+                            let request = &preset.request;
+                            let label = format!(
+                                "{}/{} · Service/{}:{} · Local {}",
+                                request.cluster_context,
+                                request.namespace,
+                                request.target_name.as_deref().unwrap_or_default(),
+                                request.remote_port,
+                                request
+                                    .local_port
+                                    .map_or_else(|| "Auto".into(), |port| port.to_string()),
+                            );
+                            ui::sm(label.clone())
+                                .id(("review-preset", index))
+                                .test_support()
+                                .aria_label(label)
+                        }),
+                )
                 .into_any_element(),
             (Some(Ok(sessions)), None) => {
                 let contexts = self.workspace_contexts();
@@ -278,7 +287,7 @@ impl Inspector {
                             .child(surface::small_button(
                                 Some("play"),
                                 "Start saved",
-                            ).id("restore-forwards").test_support().on_click(cx.listener(|this, _, window, cx| this.restore_forwards(window, cx)))),
+                            ).id("restore-forwards").test_support().aria_label("Start saved").on_click(cx.listener(|this, _, window, cx| this.restore_forwards(window, cx)))),
                     )
                     .child(ui::semibold(ui::sm(format!("Current workspace ({})", counts.0 + counts.1))))
                     .child(
@@ -329,7 +338,7 @@ impl Inspector {
                                     .child(surface::small_button(
                                         Some("plus"),
                                         "Save forward",
-                                    ).id("save-forward").test_support().on_click(cx.listener(|this, _, window, cx| this.open_preset_form(None, window, cx)))),
+                                    ).id("save-forward").test_support().aria_label("Save forward").on_click(cx.listener(|this, _, window, cx| this.open_preset_form(None, window, cx)))),
                             )
                             .children(self.preset_form(cx))
                             .child(table(

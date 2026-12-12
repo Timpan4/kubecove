@@ -18,9 +18,12 @@ export function seedsWorkspace(scenario: Scenario): boolean {
  */
 export async function storeReloadHolds(page: Page, steps: Step[], index: number): Promise<void> {
     const step = steps[index];
-    if (step?.action !== "configureShellRead" || step.phase === "ready") return;
+    const restart = step?.action === "restartClient";
+    if (!restart && (step?.action !== "configureShellRead" || step.phase === "ready")) return;
+    // The native mock survives restart. Reapply the same adjacent holds to the fresh web module.
+    const candidates = restart ? steps.slice(0, index).reverse() : steps.slice(index + 1);
     const holds: TimingControl[] = [];
-    for (const next of steps.slice(index + 1)) {
+    for (const next of candidates) {
         if (next.action !== "mockTiming" || next.control.operation !== "hold") break;
         holds.push(next.control);
     }
