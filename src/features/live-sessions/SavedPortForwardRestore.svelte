@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { useQueryClient } from "@tanstack/svelte-query";
+	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import { Cable, Eye, Play, X } from "lucide-svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
 	import {
@@ -15,7 +15,9 @@
 	import { getSettingsSnapshot, settingsStore } from "@/lib/settings-store";
 	import type { TauriClient } from "@/lib/tauri";
 	import type { SavedWorkspace } from "@/lib/workspace-model";
+	import { isReusablePortForwardSession, savedPortForwardMatchesSession } from "./helpers";
 	import {
+		portForwardQueryOptions,
 		savedPortForwardStartFailureMessage,
 		shouldAutoStartSavedPortForwards,
 		shouldShowSavedPortForwardRestorePrompt,
@@ -39,9 +41,14 @@
 	const autoStartedWorkspaceIds = new Set<string>();
 	const autoStart = $derived($settingsStore.autoStartSavedPortForwards);
 	const kubeconfigSourceKey = $derived($settingsStore.kubeconfigSourceKey);
-	const savedCount = $derived(workspace.portForwards?.length ?? 0);
+	// Observe the header's shared session query without scheduling another poll.
+	const forwards = createQuery(() => portForwardQueryOptions(client, { enabled: false }));
+	const savedCount = $derived((workspace.portForwards ?? []).filter((preset) =>
+		!forwards.data?.some((session) => isReusablePortForwardSession(session) &&
+			savedPortForwardMatchesSession(preset, session, kubeconfigSourceKey)),
+	).length);
 	const showPrompt = $derived(
-		shouldShowSavedPortForwardRestorePrompt({
+		savedCount > 0 && shouldShowSavedPortForwardRestorePrompt({
 			workspace,
 			autoStart,
 			dismissedWorkspaceId,

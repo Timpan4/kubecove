@@ -106,4 +106,20 @@ test("owns workspace and kubeconfig-source filtering for display arrays", () => 
 	expect(model.items.map((item) => item.session.id)).toEqual(["port-1"]);
 	expect(model.portForwards.map((item) => item.id)).toEqual(["port-1"]);
 	expect(model.podExecSessions).toEqual([]);
+
+	const retained = buildLiveSessionReadModel(
+		[
+			portForward,
+			{ ...portForward, id: "kept", clusterContext: "prod" },
+			{ ...portForward, id: "unknown", clusterContext: "prod", kubeconfigSourceKey: undefined },
+		],
+		[
+			{ ...podExec, clusterContext: "prod" },
+			{ ...podExec, id: "shell", clusterContext: "prod", kubeconfigSourceKey: portForward.kubeconfigSourceKey },
+		],
+		{ workspace, kubeconfigSource: portForward.kubeconfigSourceKey, includeRetained: true },
+	);
+	expect(retained.items.map((item) => item.session.id)).toEqual(["port-1"]);
+	expect(retained.retained.map((item) => item.session.id)).toEqual(["shell", "kept"]);
+	expect(retained.counts.total).toEqual(1);
 });

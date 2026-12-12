@@ -13,7 +13,8 @@
 		Spinner,
 		buttonClass,
 	} from "@/components/ui/svelte";
-	import { buildLiveSessionReadModel } from "@/features/live-sessions/liveSessionReadModel";
+	import { buildLiveSessionReadModel, type LiveSessionScope } from "@/features/live-sessions/liveSessionReadModel";
+	import RetainedSessions from "@/features/live-sessions/RetainedSessions.svelte";
 	import { refreshLiveSessionQueries, trackLiveSessionUi } from "@/features/live-sessions/sessionPolling.svelte";
 	import { openExecSessions, showOpenExecSession } from "@/features/live-sessions/openExecSessions.svelte";
 	import { podExecCommandText } from "@/features/live-sessions/podExecHelpers";
@@ -30,7 +31,7 @@
 	import { createTauriClient } from "@/lib/tauri";
 	import type { PodExecSessionSummary, PortForwardSessionSummary } from "@/lib/types";
 
-	let { onOpenManager }: { onOpenManager: () => void } = $props();
+	let { sessionScope, onOpenManager }: { sessionScope: LiveSessionScope; onOpenManager: () => void } = $props();
 
 	const client = createTauriClient();
 	const queryClient = useQueryClient();
@@ -51,12 +52,13 @@
 		buildLiveSessionReadModel(
 			portForwardsQuery.data ?? [],
 			execSessionsQuery.data ?? [],
+			sessionScope,
 		),
 	);
 	const portForwardSessions = $derived(liveSessionModel.portForwards);
 	const execSessions = $derived(liveSessionModel.podExecSessions);
 	const showableExecSessionIds = $derived(new Set(openExecSessions().map((session) => session.id)));
-	const sessionCount = $derived(liveSessionModel.counts.total);
+	const sessionCount = $derived(liveSessionModel.counts.total + liveSessionModel.retained.length);
 	const loading = loadingDelay(() => portForwardsQuery.isLoading || execSessionsQuery.isLoading);
 	const fetching = loadingDelay(() => portForwardsQuery.isFetching || execSessionsQuery.isFetching);
 	const showKubeconfigSourceLabels = $derived(
@@ -146,7 +148,7 @@
 					<div class="min-w-0">
 						<div class="truncate text-sm font-semibold">Live sessions</div>
 						<div class="text-xs text-muted-foreground">
-							Active port-forwards and Pod exec sessions
+							Current workspace ({liveSessionModel.counts.total})
 						</div>
 					</div>
 					{#if fetching.shown}
@@ -174,6 +176,7 @@
 										<Terminal class="size-3 shrink-0" />
 										<span class="truncate">{execSessionLabel(session)}</span>
 									</div>
+									<div class="break-all text-xs text-muted-foreground">Context: {session.clusterContext}</div>
 									<div class="truncate font-mono text-xs text-muted-foreground">
 										{podExecCommandText(session.command)}
 									</div>
@@ -234,6 +237,7 @@
 							<div class="flex min-w-0 items-center justify-between gap-2">
 								<div class="min-w-0">
 									<div class="truncate text-xs font-medium">{sessionLabel(session)}</div>
+									<div class="break-all text-xs text-muted-foreground">Context: {session.clusterContext}</div>
 									<div class="truncate font-mono text-xs text-muted-foreground">
 										{localUrl}
 									</div>
@@ -303,6 +307,7 @@
 							</div>
 						</div>
 					{/each}
+					<RetainedSessions items={liveSessionModel.retained} {showKubeconfigSourceLabels} />
 					{#if sessionCount === 0}
 						<div class="text-sm text-muted-foreground">Loading active sessions...</div>
 					{/if}

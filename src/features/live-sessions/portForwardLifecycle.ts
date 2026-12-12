@@ -27,6 +27,7 @@ import {
 } from "./helpers";
 import {
 	parseSavedPortForwardForm,
+	type SavedForwardFieldError,
 	type SavedPortForwardFormValues,
 } from "./portForwardForms";
 
@@ -69,11 +70,11 @@ export type UpdateSavedPortForward = (
 export function parseSavedPortForwardForWorkspace(
 	values: SavedPortForwardFormValues,
 	workspace: SavedWorkspace,
-): SavePortForwardInput | string {
+): SavePortForwardInput | SavedForwardFieldError {
 	const parsed = parseSavedPortForwardForm(values);
-	if (!(parsed instanceof Object)) return parsed;
+	if ("field" in parsed) return parsed;
 	if (!workspaceScopeContexts(workspace.scope).includes(parsed.clusterContext)) {
-		return "Cluster context must be in the current workspace scope.";
+		return { field: "clusterContext", message: "Cluster context must be in the current workspace scope." };
 	}
 	return parsed;
 }

@@ -84,7 +84,11 @@
 		buildLiveSessionReadModel(
 			portForwardsQuery.data ?? [],
 			execSessionsQuery.data ?? [],
-			{ workspace, kubeconfigSource: kubeconfigSourceKey },
+			{
+				workspace,
+				kubeconfigSource: kubeconfigSourceKey,
+				includeRetained: $settingsStore.keepLiveSessionsOnWorkspaceSwitch,
+			},
 		),
 	);
 	const visiblePortForwardSessions = $derived(liveSessionReadModel.portForwards);
@@ -164,7 +168,7 @@
 		const form = savedForwardForm;
 		if (form.mode === "closed") return;
 		const parsed = parseSavedPortForwardForWorkspace(form.values, workspace);
-		if (isValidationMessage(parsed)) {
+		if ("field" in parsed) {
 			savedForwardForm = { ...form, error: parsed };
 			return;
 		}
@@ -184,10 +188,6 @@
 			resetSavedPortForwardForm();
 		}
 		savedPortForwardActionMessage = `Deleted ${savedPortForwardLabel(portForward)}.`;
-	}
-
-	function isValidationMessage<Value>(value: Value): value is Extract<Value, string> {
-		return Object(value) !== value;
 	}
 
 	function copyPortForwardUrl(session: PortForwardSessionSummary): Promise<boolean> {
@@ -291,6 +291,7 @@
 </script>
 
 <LiveSessionsView
+	retained={liveSessionReadModel.retained}
 	status={{
 		query: liveSessionsQuery,
 		actionError: rows.failure?.error ?? null,

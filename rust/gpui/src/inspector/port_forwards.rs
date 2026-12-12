@@ -85,11 +85,18 @@ impl SessionAction {
 }
 
 impl Inspector {
-    /// `ActiveLiveSessionsButton`'s count: every port forward and exec session
-    /// on the host, without the workspace filter the page applies.
+    /// Retention includes other contexts, always within the active source.
     pub(super) fn live_session_count(&self) -> Option<usize> {
         let sessions = self.sessions.load.data()?;
-        let (forwards, execs) = sessions.for_contexts(&self.workspace_contexts());
+        let (forwards, execs) = if self
+            .persisted
+            .preferences
+            .keep_live_sessions_on_workspace_switch
+        {
+            sessions.for_source(|_| true)
+        } else {
+            sessions.for_contexts(&self.workspace_contexts())
+        };
         Some(forwards.len() + execs.len())
     }
 
@@ -191,7 +198,8 @@ impl Inspector {
                 self.page_read_failure("Live sessions unavailable", error, Operation::Surface, cx)
             }
             (Some(Ok(sessions)), None) => {
-                let (forwards, exec) = sessions.for_contexts(&self.workspace_contexts());
+                let contexts = self.workspace_contexts();
+                let (forwards, exec) = sessions.for_contexts(&contexts);
                 let counts = (forwards.len(), exec.len());
                 let forward_rows = self.forward_rows(sessions, cx);
                 let exec_rows = self.exec_rows(sessions, cx);
@@ -249,6 +257,7 @@ impl Inspector {
                                 "Start saved",
                             ).id("restore-forwards").test_support().on_click(cx.listener(|this, _, window, cx| this.restore_forwards(window, cx)))),
                     )
+                    .child(ui::semibold(ui::sm(format!("Current workspace ({})", counts.0 + counts.1))))
                     .child(
                         // `StatGrid`: `xl:grid-cols-5`, two cards filled.
                         div()
@@ -260,6 +269,7 @@ impl Inspector {
                             .child(div().flex_1())
                             .child(div().flex_1()),
                     )
+                    .children(self.retained_sessions(sessions, &contexts))
                     .child(
                         card()
                             .child(

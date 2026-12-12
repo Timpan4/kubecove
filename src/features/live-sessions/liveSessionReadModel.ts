@@ -2,18 +2,24 @@ import type {
 	PodExecSessionSummary,
 	PortForwardSessionSummary,
 } from "@/lib/types";
-import type { SavedWorkspace } from "@/lib/workspace-model";
-import { podExecSessionsForWorkspace } from "./podExecLifecycle";
-import { portForwardSessionsForWorkspace } from "./portForwardLifecycle";
+import { kubeconfigSourceKey } from "@/lib/settings";
+import { type SavedWorkspace, workspaceScopeContexts } from "@/lib/workspace-model";
 
 export type LiveSessionReadItem =
 	| { kind: "portForward"; session: PortForwardSessionSummary }
 	| { kind: "podExec"; session: PodExecSessionSummary };
 
+export interface LiveSessionScope {
+	workspace: SavedWorkspace;
+	kubeconfigSource?: string;
+	includeRetained?: boolean;
+}
+
 export interface LiveSessionReadModel {
 	portForwards: PortForwardSessionSummary[];
 	podExecSessions: PodExecSessionSummary[];
 	items: LiveSessionReadItem[];
+	retained: LiveSessionReadItem[];
 	counts: {
 		portForwards: number;
 		podExec: number;
@@ -24,29 +30,25 @@ export interface LiveSessionReadModel {
 export function buildLiveSessionReadModel(
 	portForwards: PortForwardSessionSummary[],
 	podExecSessions: PodExecSessionSummary[],
-	options?: {
-		workspace: SavedWorkspace;
-		kubeconfigSource?: string;
-	},
+	options?: LiveSessionScope,
 ): LiveSessionReadModel {
-	const visiblePortForwards = options
-		? portForwardSessionsForWorkspace(
-				portForwards,
-				options.workspace,
-				options.kubeconfigSource,
-			)
-		: portForwards;
-	const visiblePodExecSessions = options
-		? podExecSessionsForWorkspace(
-				podExecSessions,
-				options.workspace,
-				options.kubeconfigSource,
-			)
-		: podExecSessions;
+	const contexts = options && workspaceScopeContexts(options.workspace.scope);
+	const source = options?.kubeconfigSource?.startsWith("kubeconfigEnv=")
+		? options.kubeconfigSource
+		: kubeconfigSourceKey(options?.kubeconfigSource);
 	const items: LiveSessionReadItem[] = [];
-	for (const session of visiblePortForwards) items.push({ kind: "portForward", session });
-	for (const session of visiblePodExecSessions) items.push({ kind: "podExec", session });
-	items.sort((a, b) => a.session.startedAt.localeCompare(b.session.startedAt));
+	const retained: LiveSessionReadItem[] = [];
+	function add(item: LiveSessionReadItem) {
+		if (options && item.session.kubeconfigSourceKey !== source) return;
+		if (!contexts || contexts.includes(item.session.clusterContext)) items.push(item);
+		else if (options?.includeRetained) retained.push(item);
+	}
+	for (const session of portForwards) add({ kind: "portForward", session });
+	for (const session of podExecSessions) add({ kind: "podExec", session });
+	const oldestFirst = (a: LiveSessionReadItem, b: LiveSessionReadItem) =>
+		a.session.startedAt.localeCompare(b.session.startedAt);
+	items.sort(oldestFirst);
+	retained.sort(oldestFirst);
 
 	const sortedPortForwards: PortForwardSessionSummary[] = [];
 	const sortedPodExecSessions: PodExecSessionSummary[] = [];
@@ -59,6 +61,7 @@ export function buildLiveSessionReadModel(
 		portForwards: sortedPortForwards,
 		podExecSessions: sortedPodExecSessions,
 		items,
+		retained,
 		counts: {
 			portForwards: sortedPortForwards.length,
 			podExec: sortedPodExecSessions.length,

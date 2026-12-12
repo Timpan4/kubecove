@@ -2,7 +2,7 @@
 //! `src/features/live-sessions/liveSessionReadModel.ts` and `helpers.ts`.
 
 use kubecove_lib::models::{
-    PodExecSessionStatus, PodExecSessionSummary, PortForwardSessionStatus,
+    PodExecSessionStatus, PodExecSessionSummary, PortForwardRequest, PortForwardSessionStatus,
     PortForwardSessionSummary,
 };
 
@@ -41,11 +41,17 @@ impl LiveSessions {
         &self,
         contexts: &[String],
     ) -> (Vec<&PortForwardSessionSummary>, Vec<&PodExecSessionSummary>) {
+        self.for_source(|cluster| contexts.iter().any(|context| context == cluster))
+    }
+
+    pub fn for_source(
+        &self,
+        include: impl Fn(&str) -> bool,
+    ) -> (Vec<&PortForwardSessionSummary>, Vec<&PodExecSessionSummary>) {
         let source = active_source(self.source_key.as_deref());
         // ADR 0003's 2026-10-22 amendment excludes sessions without a source key.
         let visible = |cluster: &str, key: Option<&String>| {
-            contexts.iter().any(|context| context == cluster)
-                && key.is_some_and(|key| *key == source)
+            key.is_some_and(|key| *key == source) && include(cluster)
         };
         let mut forwards: Vec<_> = self
             .port_forwards
@@ -61,6 +67,17 @@ impl LiveSessions {
         exec.sort_by(|a, b| a.started_at.cmp(&b.started_at));
         (forwards, exec)
     }
+}
+
+pub fn matches_preset(session: &PortForwardSessionSummary, request: &PortForwardRequest) -> bool {
+    session.cluster_context == request.cluster_context
+        && Some(&session.target_kind) == request.target_kind.as_ref()
+        && Some(&session.target_name) == request.target_name.as_ref()
+        && session.namespace == request.namespace
+        && i64::from(session.remote_port) == request.remote_port
+        && request
+            .local_port
+            .is_none_or(|p| p == i64::from(session.local_port))
 }
 
 /// `portForwardSessionTitle` in `LiveSessionsSurface.svelte`.

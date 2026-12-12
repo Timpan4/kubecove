@@ -132,9 +132,16 @@ describe("port forward lifecycle", () => {
 			label: "API",
 		};
 
-		expect(parseSavedPortForwardForWorkspace(values, workspace)).toBe(
-			"Cluster context must be in the current workspace scope.",
-		);
+		expect(parseSavedPortForwardForWorkspace(values, workspace)).toEqual({
+			field: "clusterContext",
+			message: "Cluster context must be in the current workspace scope.",
+		});
+		expect(parseSavedPortForwardForWorkspace(
+			{ ...values, clusterContext: "prod", servicePort: " " }, workspace,
+		)).toEqual({ field: "servicePort", message: "Service port is required" });
+		expect(parseSavedPortForwardForWorkspace(
+			{ ...values, clusterContext: "prod", localPort: "1023" }, workspace,
+		)).toEqual({ field: "localPort", message: "Local port must be between 1024 and 65535" });
 		expect(
 			parseSavedPortForwardForWorkspace(
 				{ ...values, clusterContext: "prod" },

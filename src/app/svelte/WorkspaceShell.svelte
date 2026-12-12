@@ -281,7 +281,11 @@
 		class="flex h-full min-w-0 flex-col overflow-hidden xl:rounded-xl xl:border xl:border-sidebar-border xl:bg-background"
 	>
 		<WorkspaceHeader
-			clusterContext={workspace.scope.clusterContext}
+			sessionScope={{
+				workspace,
+				kubeconfigSource: workspaceReadContext.kubeconfigSourceKey,
+				includeRetained: $settingsStore.keepLiveSessionsOnWorkspaceSwitch,
+			}}
 			locationLabel={resourceBrowserScope.canQuery ? "Resources" : title}
 			focusApplicationName={resourceGitOpsFocusApplication?.name}
 			onOpenNavigation={() => (controller.navigationOpen = true)}

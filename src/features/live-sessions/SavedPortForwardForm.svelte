@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { Save, X } from "lucide-svelte";
-	import FriendlyError from "@/components/FriendlyError.svelte";
 	import { Button, Input } from "@/components/ui/svelte";
 	import MetadataField from "@/features/resources/MetadataField.svelte";
 	import { resourceGroup, targetMetadata } from "@/features/resources/targetMetadata.svelte";
 	import { type SavedWorkspace, workspaceScopeContexts } from "@/lib/workspace-model";
-	import type { SavedPortForwardFormValues } from "./portForwardForms";
+	import type { SavedForwardFieldError, SavedPortForwardFormValues } from "./portForwardForms";
 
 	let {
 		workspace,
@@ -20,7 +19,7 @@
 		workspace: SavedWorkspace;
 		kubeconfigSourceKey?: string;
 		form: SavedPortForwardFormValues;
-		error: string | null;
+		error: SavedForwardFieldError | null;
 		editing: boolean;
 		onValue: (key: keyof SavedPortForwardFormValues, value: string) => void;
 		onCancel: () => void;
@@ -42,57 +41,83 @@
 	}
 </script>
 
+{#snippet fieldError(field: keyof SavedPortForwardFormValues)}
+	{#if error?.field === field}
+		<div id="saved-forward-error" role="alert" class="text-xs text-destructive">{error.message}</div>
+	{/if}
+{/snippet}
+
 <div class="rounded-md border bg-muted/20 p-3">
 	<div class="grid gap-3 md:grid-cols-3">
-		<Input
-			value={form.label}
-			placeholder="Label"
-			aria-label="Saved forward label"
-			oninput={(event: Event) => onValue("label", inputValue(event))}
-		/>
-		<MetadataField
-			value={form.clusterContext}
-			placeholder="Cluster context"
-			label="Saved forward cluster context"
-			options={contexts}
-			onChange={(value) => onValue("clusterContext", value)}
-		/>
-		<MetadataField
-			value={form.namespace}
-			placeholder="Namespace"
-			label="Saved forward namespace"
-			options={metadata.namespaces}
-			onChange={(value) => onValue("namespace", value)}
-		/>
-		<MetadataField
-			value={form.serviceName}
-			placeholder="Service name"
-			label="Saved forward Service name"
-			options={services}
-			onChange={(value) => onValue("serviceName", value)}
-		/>
-		<Input
-			value={form.servicePort}
-			placeholder="Service port"
-			aria-label="Saved forward Service port"
-			inputmode="numeric"
-			oninput={(event: Event) => onValue("servicePort", inputValue(event))}
-		/>
-		<Input
-			value={form.localPort}
-			placeholder="Local port (auto)"
-			aria-label="Saved forward local port"
-			inputmode="numeric"
-			oninput={(event: Event) => onValue("localPort", inputValue(event))}
-		/>
+		<div class="min-w-0 space-y-1">
+			<div class="text-xs font-medium">Label (optional)</div>
+			<Input
+				value={form.label}
+				placeholder="Label"
+				aria-label="Saved forward label"
+				oninput={(event: Event) => onValue("label", inputValue(event))}
+			/>
+		</div>
+		<div class="min-w-0 space-y-1">
+			<div class="text-xs font-medium">Cluster context</div>
+			<MetadataField
+				value={form.clusterContext}
+				placeholder="Cluster context"
+				label="Saved forward cluster context"
+				options={contexts}
+				onChange={(value) => onValue("clusterContext", value)}
+			/>
+			{@render fieldError("clusterContext")}
+		</div>
+		<div class="min-w-0 space-y-1">
+			<div class="text-xs font-medium">Namespace</div>
+			<MetadataField
+				value={form.namespace}
+				placeholder="Namespace"
+				label="Saved forward namespace"
+				options={metadata.namespaces}
+				onChange={(value) => onValue("namespace", value)}
+			/>
+			{@render fieldError("namespace")}
+		</div>
+		<div class="min-w-0 space-y-1">
+			<div class="text-xs font-medium">Service name</div>
+			<MetadataField
+				value={form.serviceName}
+				placeholder="Service name"
+				label="Saved forward Service name"
+				options={services}
+				onChange={(value) => onValue("serviceName", value)}
+			/>
+			{@render fieldError("serviceName")}
+		</div>
+		<div class="min-w-0 space-y-1">
+			<div class="text-xs font-medium">Service port (1–65535)</div>
+			<Input
+				value={form.servicePort}
+				placeholder="Service port"
+				aria-label="Saved forward Service port"
+				inputmode="numeric"
+				aria-invalid={error?.field === "servicePort"}
+				aria-describedby={error?.field === "servicePort" ? "saved-forward-error" : undefined}
+				oninput={(event: Event) => onValue("servicePort", inputValue(event))}
+			/>
+			{@render fieldError("servicePort")}
+		</div>
+		<div class="min-w-0 space-y-1">
+			<div class="text-xs font-medium">Local port (1024–65535 or blank)</div>
+			<Input
+				value={form.localPort}
+				placeholder="Local port (auto)"
+				aria-label="Saved forward local port"
+				inputmode="numeric"
+				aria-invalid={error?.field === "localPort"}
+				aria-describedby={error?.field === "localPort" ? "saved-forward-error" : undefined}
+				oninput={(event: Event) => onValue("localPort", inputValue(event))}
+			/>
+			{@render fieldError("localPort")}
+		</div>
 	</div>
-	{#if error}
-		<FriendlyError
-			class="mt-3"
-			{error}
-			context={{ operation: "portForward", fallbackTitle: "Check saved forward" }}
-		/>
-	{/if}
 	<div class="mt-3 flex justify-end gap-2">
 		<Button type="button" variant="outline" size="sm" onclick={onCancel}>
 			<X data-icon="inline-start" />

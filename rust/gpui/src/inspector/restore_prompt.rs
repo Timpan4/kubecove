@@ -7,6 +7,7 @@ use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
 use gpui_kit::{AnyElement, Context, Window, div, prelude::*, px};
+use kubecove_lib::models::PortForwardSessionStatus;
 
 #[derive(Default)]
 pub(super) struct RestorePrompt {
@@ -42,11 +43,26 @@ impl Inspector {
         {
             return None;
         }
-        let count = self
+        let presets = self
             .persisted
             .saved_forward_presets
-            .get(&self.preset_key())
-            .map_or(0, Vec::len);
+            .get(&self.preset_key())?;
+        let (forwards, _) = self
+            .sessions
+            .load
+            .data()?
+            .for_contexts(&self.workspace_contexts());
+        let count = presets
+            .iter()
+            .filter(|preset| {
+                !forwards.iter().any(|session| {
+                    matches!(
+                        session.status,
+                        PortForwardSessionStatus::Listening | PortForwardSessionStatus::Connected
+                    ) && crate::live_sessions::matches_preset(session, &preset.request)
+                })
+            })
+            .count();
         (count > 0).then_some(count)
     }
 

@@ -229,8 +229,10 @@
         { "action": "presetControl", "operation": "edit", "label": "Parity preset" },
         { "action": "configurePreset", "label": "Edited preset", "context": "mock-dev", "namespace": "payments", "service": "payments-api", "remote": "80", "local": "18082" },
         { "action": "presetControl", "operation": "save" },
+        { "action": "expectRestorePrompt", "visible": true, "count": 1 },
         { "action": "presetControl", "operation": "start", "label": "Edited preset" },
         { "action": "expectForwardState", "target": "Service/payments-api:80", "local": "18082", "status": "listening", "count": 1 },
+        { "action": "expectRestorePrompt", "visible": false },
         { "action": "forwardControl", "operation": "stop", "target": "Service/payments-api:80" },
         { "action": "presetControl", "operation": "remove", "label": "Edited preset" },
         { "action": "presetControl", "operation": "absent", "label": "Edited preset" }
@@ -573,6 +575,39 @@
         { "action": "expectPageText", "text": "Stopped 3 port forwards and 1 exec session outside this workspace." },
         { "action": "openPage", "page": "Port Forwards" },
         { "action": "expectForwardState", "target": "Pod/payments-api-7d9c9b7f8d-k2r9p:9090", "local": "19090", "status": "stopped", "count": 0 }
+      ]
+    },
+    {
+      "id": "live-sessions.retained-outside-context",
+      "title": "The badge, popover and manager account for retained forwards and exec sessions separately from a temporary context",
+      "steps": [
+        { "action": "openSettings" },
+        { "action": "showSettingsSection", "section": "Live sessions" },
+        { "action": "toggleSetting", "setting": "Keep live sessions across workspace switches" },
+        { "action": "closeSettings" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Forward" },
+        { "action": "configureForward", "remote": "9090", "local": "19090" },
+        { "action": "forwardControl", "operation": "start" },
+        { "action": "expectForwardState", "target": "Pod/payments-api-7d9c9b7f8d-k2r9p:9090", "local": "19090", "status": "listening", "count": 1 },
+        { "action": "closeDetail" },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "admin@solid-k8s" },
+        { "action": "expectLiveSessionCount", "count": 4 },
+        { "action": "openLiveSessionPopover" },
+        { "action": "expectPageText", "text": "Other contexts (4)" },
+        { "action": "expectPageText", "text": "mock-dev · payments/Pod/payments-api-7d9c9b7f8d-k2r9p:9090" },
+        { "action": "liveSessionControl", "operation": "Manage" },
+        { "action": "expectPageText", "text": "No active port forwards" },
+        { "action": "expectPageText", "text": "No active exec sessions" },
+        { "action": "expectPageText", "text": "Other contexts (4)" },
+        { "action": "expectPageText", "text": "mock-dev · monitoring/Service/grafana:80" },
+        { "action": "expectPageText", "text": "mock-dev · payments/Pod/payments-api-7d9c9b7f8d-k2r9p · Exec" },
+        { "action": "chooseClusterContext", "context": "mock-dev" },
+        { "action": "openPage", "page": "Port Forwards" },
+        { "action": "expectForwardState", "target": "Pod/payments-api-7d9c9b7f8d-k2r9p:9090", "local": "19090", "status": "listening", "count": 1 },
+        { "action": "expectNoPageText", "text": "Other contexts (4)" }
       ]
     },
     {

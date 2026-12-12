@@ -398,15 +398,7 @@ impl Inspector {
                         .for_contexts(std::slice::from_ref(&request.cluster_context))
                         .0
                         .into_iter()
-                        .find(|s| {
-                            Some(&s.target_kind) == request.target_kind.as_ref()
-                                && Some(&s.target_name) == request.target_name.as_ref()
-                                && s.namespace == request.namespace
-                                && i64::from(s.remote_port) == request.remote_port
-                                && request
-                                    .local_port
-                                    .is_none_or(|p| p == i64::from(s.local_port))
-                        });
+                        .find(|s| crate::live_sessions::matches_preset(s, &request));
                     if let Some(previous) = previous {
                         if !matches!(
                             previous.status,

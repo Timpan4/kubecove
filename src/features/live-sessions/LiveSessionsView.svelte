@@ -37,6 +37,8 @@
 	import StatGrid from "@/components/StatGrid.svelte";
 	import SurfaceFrame from "@/components/SurfaceFrame.svelte";
 	import SavedPortForwardForm from "./SavedPortForwardForm.svelte";
+	import RetainedSessions from "./RetainedSessions.svelte";
+	import type { LiveSessionReadItem } from "./liveSessionReadModel";
 	import type { SavedPortForwardFormState, SavedPortForwardFormValues } from "./portForwardForms";
 
 	type LiveSessionStatus = {
@@ -78,12 +80,14 @@
 	};
 
 	let {
+		retained,
 		status,
 		rows,
 		portForwards,
 		savedForwards,
 		podExec,
 	}: {
+		retained: LiveSessionReadItem[];
 		status: LiveSessionStatus;
 		rows: LiveSessionRowActions;
 		portForwards: PortForwardViewModel;
@@ -145,12 +149,14 @@
 				Start saved
 			</Button>
 		</div>
+		<h2 class="text-sm font-semibold">Current workspace ({visiblePortForwardSessions.length + visibleExecSessions.length})</h2>
 		<StatGrid
 			stats={[
 				["Port forwards", visiblePortForwardSessions.length],
 				["Exec sessions", visibleExecSessions.length],
 			]}
 		/>
+		<RetainedSessions items={retained} {showKubeconfigSourceLabels} />
 		{#if liveSessionActionError}
 			<FriendlyError
 				error={liveSessionActionError}
@@ -189,6 +195,7 @@
 								<TableRow>
 									<TableCell class="truncate px-3 py-2">
 										<div class="truncate font-medium">{portForwardSessionTitle(session)}</div>
+										<div class="truncate text-xs text-muted-foreground" title={session.clusterContext}>Context: {session.clusterContext}</div>
 										{#if showKubeconfigSourceLabels && session.kubeconfigSourceLabel}
 											<div class="truncate text-xs text-muted-foreground">{session.kubeconfigSourceLabel}</div>
 										{/if}
@@ -377,6 +384,7 @@
 								<TableRow>
 								<TableCell class="truncate px-3 py-2">
 									<div class="truncate font-medium">{session.podName}</div>
+									<div class="truncate text-xs text-muted-foreground" title={session.clusterContext}>Context: {session.clusterContext}</div>
 									{#if showKubeconfigSourceLabels && session.kubeconfigSourceLabel}
 										<div class="truncate text-xs text-muted-foreground">{session.kubeconfigSourceLabel}</div>
 									{/if}
