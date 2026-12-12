@@ -2,15 +2,16 @@
 	import { portForwardLocalUrl } from "./helpers";
 	import type { LiveSessionReadItem } from "./liveSessionReadModel";
 
-	let { items, showKubeconfigSourceLabels }: {
+	let { items, showKubeconfigSourceLabels, partial = false }: {
 		items: LiveSessionReadItem[];
+		partial?: boolean;
 		showKubeconfigSourceLabels: boolean;
 	} = $props();
 </script>
 
 {#if items.length}
 	<section class="space-y-2 rounded-md border p-3 text-xs">
-		<h3 class="font-semibold">Other contexts ({items.length})</h3>
+		<h3 class="font-semibold">Other contexts ({items.length}{partial ? ", partial" : ""})</h3>
 		<p class="text-muted-foreground">Switch to the listed context to manage these sessions.</p>
 		{#each items as item (item.kind + item.session.id)}
 			{@const session = item.session}

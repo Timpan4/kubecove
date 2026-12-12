@@ -214,7 +214,7 @@ impl Backend for NativeBackend {
             mode.inventory(
                 Some(access.source_key().to_owned()),
                 access.source_label().is_some(),
-                commands::list_port_forwards(State::new(&port_forwards)).await?,
+                commands::list_port_forwards(State::new(&port_forwards)).await,
                 commands::list_pod_exec_sessions(State::new(&exec_sessions)),
             )
             .await

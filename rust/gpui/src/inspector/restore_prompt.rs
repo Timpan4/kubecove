@@ -40,8 +40,8 @@ impl Inspector {
         {
             return None;
         }
-        let load = &self.sessions.load;
-        let (Ok(sessions), None) = (load.settled()?, load.refresh_error()) else {
+        let _ = self.sessions.load.settled()?;
+        let Some(sessions) = self.sessions.forward_inventory() else {
             return (!self.review_presets().is_empty())
                 .then(|| "Live sessions unavailable. Review saved Service forwards.".into());
         };
@@ -60,8 +60,7 @@ impl Inspector {
 
     pub(super) fn restore_prompt(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let text = self.restore_prompt_message()?;
-        let can_start =
-            self.sessions.load.data().is_some() && self.sessions.load.refresh_error().is_none();
+        let can_start = self.sessions.forward_inventory().is_some();
         let controls = div()
             .flex()
             .flex_wrap()
@@ -177,7 +176,7 @@ impl Inspector {
         let Some(id) = self.launcher.active else {
             return;
         };
-        if self.sessions.action.running() {
+        if self.sessions.action.running() || self.sessions.forward_inventory().is_none() {
             return;
         }
         self.restore_prompt.error = None;

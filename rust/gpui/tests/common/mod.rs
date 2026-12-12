@@ -49,7 +49,7 @@ pub struct Fixture {
     #[serde(default)]
     coverage: HashMap<String, HashMap<String, serde_json::Value>>,
     #[serde(skip)]
-    coverage_state: coverage::CoverageState,
+    coverage_state: std::sync::Arc<coverage::CoverageState>,
     #[serde(rename = "overflowEvents", default)]
     overflow_events: Vec<ResourceEventSummary>,
     #[serde(rename = "pageReads", default)]
@@ -467,16 +467,15 @@ impl Backend for Fixture {
         let execs = self.session_controls.execs(&sessions.exec_sessions);
         let forwards =
             self.coverage_read("list_port_forwards", Box::pin(async move { Ok(forwards) }));
-        let exec = self.coverage_read("list_pod_exec_sessions", Box::pin(async move { Ok(execs) }));
-        let exec = self.timing.wrap("list_pod_exec_sessions", "", exec);
-        self.timing.wrap(
-            "list_port_forwards",
-            "",
-            Box::pin(async move {
-                mode.inventory(source_key, show_labels, forwards.await?, exec)
-                    .await
-            }),
-        )
+        let forwards = self.timing.wrap("list_port_forwards", "", forwards);
+        let timing = self.timing.clone();
+        let exec = self
+            .deferred_coverage_read("list_pod_exec_sessions", Box::pin(async move { Ok(execs) }));
+        Box::pin(async move {
+            let exec = async move { timing.wrap("list_pod_exec_sessions", "", exec).await };
+            mode.inventory(source_key, show_labels, forwards.await, exec)
+                .await
+        })
     }
     fn log_stream(&self, target: LogTarget) -> Read<LogStream> {
         self.detail_tabs.log_stream(target, &self.coverage_script())

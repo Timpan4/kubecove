@@ -382,6 +382,10 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Auto-start can bypass the review-only controls after a failed refresh.
+        if self.sessions.load.settled().is_some() && self.sessions.forward_inventory().is_none() {
+            return;
+        }
         let backend = self.backend.clone();
         self.run_forward_action(
             Box::pin(async move {

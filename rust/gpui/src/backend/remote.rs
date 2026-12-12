@@ -577,7 +577,7 @@ impl Backend for DesktopBackend {
             mode.inventory(
                 Some(sources.source_key),
                 sources.show_source_labels,
-                invoke(remote.clone(), "list_port_forwards", json!({})).await?,
+                invoke(remote.clone(), "list_port_forwards", json!({})).await,
                 invoke(remote, "list_pod_exec_sessions", json!({})),
             )
             .await

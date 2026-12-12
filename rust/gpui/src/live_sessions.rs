@@ -19,21 +19,17 @@ impl SessionRead {
         self,
         source_key: Option<String>,
         show_source_labels: bool,
-        port_forwards: Vec<PortForwardSessionSummary>,
+        forwards: Result<Vec<PortForwardSessionSummary>, AppError>,
         exec: impl Future<Output = Result<Vec<PodExecSessionSummary>, AppError>>,
     ) -> Result<LiveSessions, AppError> {
+        let (port_forwards, forward_error) = self.rows(forwards)?;
         let (exec_sessions, exec_error) = if self == Self::Forwards {
             (Vec::new(), None)
         } else {
-            match exec.await {
-                Ok(rows) => (rows, None),
-                Err(error) if self == Self::Display => {
-                    (Vec::new(), Some((error.kind, error.message)))
-                }
-                Err(error) => return Err(error),
-            }
+            self.rows(exec.await)?
         };
         Ok(LiveSessions {
+            forward_error,
             port_forwards,
             exec_sessions,
             exec_error,
@@ -41,7 +37,22 @@ impl SessionRead {
             show_source_labels,
         })
     }
+
+    fn rows<T>(
+        self,
+        result: Result<Vec<T>, AppError>,
+    ) -> Result<(Vec<T>, InventoryError), AppError> {
+        match result {
+            Ok(rows) => Ok((rows, None)),
+            Err(error) if self == Self::Display => {
+                Ok((Vec::new(), Some((error.kind, error.message))))
+            }
+            Err(error) => Err(error),
+        }
+    }
 }
+
+type InventoryError = Option<(AppErrorKind, String)>;
 
 /// The host's sessions and the kubeconfig source they must come from to be
 /// shown, like the web's `settings.kubeconfigSourceKey`.
@@ -49,7 +60,8 @@ impl SessionRead {
 pub struct LiveSessions {
     pub port_forwards: Vec<PortForwardSessionSummary>,
     pub exec_sessions: Vec<PodExecSessionSummary>,
-    pub exec_error: Option<(AppErrorKind, String)>,
+    pub forward_error: InventoryError,
+    pub exec_error: InventoryError,
     pub source_key: Option<String>,
     pub show_source_labels: bool,
 }
@@ -74,6 +86,10 @@ fn source_filter(source: Option<&str>) -> impl Fn(&str) -> bool + Copy {
 }
 
 impl LiveSessions {
+    pub(crate) fn partial(&self) -> bool {
+        self.forward_error.is_some() || self.exec_error.is_some()
+    }
+
     /// `buildLiveSessionReadModel`: sessions in any of `contexts`, the
     /// workspace's contexts, from the active source, oldest first.
     pub fn for_contexts(

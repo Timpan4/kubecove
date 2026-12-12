@@ -31,17 +31,20 @@ fn port_scheme(port: &ResourceContainerPort) -> Option<PortForwardScheme> {
     }
 }
 
-// One TCP destination per number. Prefer HTTPS, then HTTP, then the first declaration.
-fn pod_ports(ports: &[ResourceContainerPort]) -> Vec<&ResourceContainerPort> {
-    let mut choices: Vec<&ResourceContainerPort> = Vec::new();
-    let rank = |port: &ResourceContainerPort| match port_scheme(port) {
+fn scheme_rank(port: &ResourceContainerPort) -> u8 {
+    match port_scheme(port) {
         Some(PortForwardScheme::Https) => 2,
         Some(PortForwardScheme::Http) => 1,
         None => 0,
-    };
+    }
+}
+
+// One TCP destination per number. Prefer HTTPS, then HTTP, then the first declaration.
+fn pod_ports(ports: &[ResourceContainerPort]) -> Vec<&ResourceContainerPort> {
+    let mut choices: Vec<&ResourceContainerPort> = Vec::new();
     for port in ports.iter().filter(|p| p.protocol == "TCP" && p.port > 0) {
         if let Some(current) = choices.iter_mut().find(|p| p.port == port.port) {
-            if rank(port) > rank(current) {
+            if scheme_rank(port) > scheme_rank(current) {
                 *current = port;
             }
         } else {
@@ -191,9 +194,10 @@ impl ForwardForm {
 }
 
 fn named_scheme(ports: &[ResourceContainerPort], remote: u16) -> Option<PortForwardScheme> {
-    pod_ports(ports)
-        .into_iter()
-        .find(|port| port.port == remote)
+    ports
+        .iter()
+        .filter(|port| port.port == remote && port.port > 0 && port.protocol == "TCP")
+        .max_by_key(|port| scheme_rank(port))
         .and_then(port_scheme)
 }
 
@@ -328,7 +332,8 @@ impl Inspector {
                     .ok_or("Local port must be between 1024 and 65535")?,
             )
         };
-        let browser_scheme = if resource.kind == "Pod"
+        let browser_scheme = if matches!(detail.forward.pod_ports, Fetch::Ready(()))
+            && resource.kind == "Pod"
             && resource.dynamic != Some(true)
             && pod_uid(&detail.data).is_some()
         {

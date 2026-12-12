@@ -139,7 +139,7 @@
 	});
 
 	async function startForward() {
-		if (starting || portsLoading) return;
+		if (starting || portsLoading || serviceLoading) return;
 		error = null;
 		validationMessage = "";
 		rows.failure = null;
@@ -162,7 +162,7 @@
 				client,
 				resource,
 				remotePort: parsed.remotePort,
-				browserScheme: resource.kind === "Pod"
+				browserScheme: resource.kind === "Pod" && portsAvailable
 					? podPortNameScheme(portName(parsed.remotePort))
 					: undefined,
 				localPort: parsed.localPort,
@@ -182,7 +182,7 @@
 		validationMessage = "";
 		saveMessage = "";
 		saveError = null;
-		if (resource.kind !== "Service") return;
+		if (resource.kind !== "Service" || serviceLoading) return;
 		const activeWorkspace = $selectedWorkspace;
 		if (!activeWorkspace) {
 			saveError = "Open a workspace before saving port-forward presets.";
@@ -365,7 +365,7 @@
 		{/if}
 
 		<div class="flex flex-wrap items-center gap-2">
-			<Button onclick={startForward} disabled={starting || portsLoading}>
+			<Button onclick={startForward} disabled={starting || portsLoading || serviceLoading}>
 				{#if starting}
 					<Spinner data-icon="inline-start" />
 				{:else}
@@ -374,7 +374,7 @@
 				Start
 			</Button>
 			{#if resource.kind === "Service"}
-				<Button type="button" variant="outline" onclick={saveServicePreset}>Save preset</Button>
+				<Button type="button" variant="outline" onclick={saveServicePreset} disabled={serviceLoading}>Save preset</Button>
 			{/if}
 			<span class="text-xs text-muted-foreground">
 				{portsLoading ? "Loading Pod ports…" : "Local URL appears after session starts."}

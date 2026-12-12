@@ -118,6 +118,50 @@
       ]
     },
     {
+      "id": "live-session-header.forward-inventory-failure",
+      "title": "Exec Stop remains available when the port-forward inventory fails",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "list_port_forwards", "context": "" } },
+        { "action": "advanceClock", "ms": 3500 },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "list_port_forwards", "context": "" } },
+        { "action": "mockTiming", "control": { "operation": "fail", "command": "list_port_forwards", "context": "", "kind": "liveSessionTargetUnavailable" } },
+        { "action": "openLiveSessionPopover" },
+        { "action": "expectPageText", "text": "Port forwards unavailable" },
+        { "action": "expectPageText", "text": "Current workspace (2, partial)" },
+        { "action": "expectLiveSessionRow", "target": "payments/Pod/payments-api-7d9c9b7f8d-k2r9p", "status": "running", "controls": ["Show", "Stop"] },
+        { "action": "liveSessionControl", "operation": "Stop", "target": "payments/Pod/payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "expectPageText", "text": "Current workspace (1, partial)" },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "list_port_forwards", "context": "" } },
+        { "action": "advanceClock", "ms": 3500 },
+        { "action": "expectLiveSessionCount", "count": 3 }
+      ]
+    },
+    {
+      "id": "live-session-header.exec-inventory-failure",
+      "title": "Forward Stop remains available when the exec inventory fails",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "list_pod_exec_sessions", "context": "" } },
+        { "action": "advanceClock", "ms": 3500 },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "list_pod_exec_sessions", "context": "" } },
+        { "action": "mockTiming", "control": { "operation": "fail", "command": "list_pod_exec_sessions", "context": "", "kind": "liveSessionTargetUnavailable" } },
+        { "action": "openLiveSessionPopover" },
+        { "action": "expectPageText", "text": "Exec sessions unavailable" },
+        { "action": "expectPageText", "text": "Current workspace (2, partial)" },
+        { "action": "expectLiveSessionRow", "target": "monitoring/Service/grafana:80", "status": "listening", "controls": ["Reconnect", "Copy", "Stop"] },
+        { "action": "liveSessionControl", "operation": "Stop", "target": "monitoring/Service/grafana:80" },
+        { "action": "expectPageText", "text": "Current workspace (1, partial)" },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "list_pod_exec_sessions", "context": "" } },
+        { "action": "advanceClock", "ms": 3500 },
+        { "action": "expectLiveSessionCount", "count": 2 }
+      ]
+    },
+    {
       "id": "forward-restore.inventory-failure",
       "title": "After a restart a failed forward inventory leaves saved presets available for review only",
       "steps": [
@@ -183,6 +227,8 @@
         { "action": "closeDetail" },
         { "action": "openPage", "page": "Workspace Overview" },
         { "action": "mockTiming", "control": { "operation": "hold", "command": "list_pod_exec_sessions", "context": "" } },
+        { "action": "advanceClock", "ms": 3500 },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "list_pod_exec_sessions", "context": "" } },
         { "action": "restartClient" },
         { "action": "mockTiming", "control": { "operation": "expectPending", "command": "list_pod_exec_sessions", "context": "" } },
         { "action": "mockTiming", "control": { "operation": "fail", "command": "list_pod_exec_sessions", "context": "", "kind": "liveSessionTargetUnavailable" } },

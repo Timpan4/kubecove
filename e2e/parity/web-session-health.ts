@@ -30,8 +30,8 @@ const exactTimestamp = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}( UTC)?$/;
 
 export const sessionHealthActions = {
 	async openLiveSessionPopover(page) {
-		if (await page.getByRole("button", { name: /^Open live sessions \(\d+ active\)$/ }).getAttribute("aria-expanded") !== "true") {
-			await page.getByRole("button", { name: /^Open live sessions \(\d+ active\)$/ }).click();
+		if (await page.getByRole("button", { name: /^Open live sessions \(\d+ active(?:, partial)?\)$/ }).getAttribute("aria-expanded") !== "true") {
+			await page.getByRole("button", { name: /^Open live sessions \(\d+ active(?:, partial)?\)$/ }).click();
 		}
 	},
 	async expectLiveSessionRow(page, step) {

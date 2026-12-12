@@ -32,10 +32,12 @@ impl Inspector {
     /// The header's count button, with its popover anchored beneath it while open.
     pub(super) fn live_session_control(&self, count: usize, cx: &mut Context<Self>) -> Div {
         let open = self.sessions.popover;
+        let partial = self.sessions.load.data().is_some_and(LiveSessions::partial);
+        let qualifier = if partial { ", partial" } else { "" };
         let trigger = div()
             .id("live-sessions")
             .test_support()
-            .aria_label(format!("Open live sessions ({count} active)"))
+            .aria_label(format!("Open live sessions ({count} active{qualifier})"))
             .flex()
             .items_center()
             .gap(px(4.))
@@ -48,7 +50,11 @@ impl Inspector {
             .hover(|button| button.bg(Tokens::muted()))
             .child(ui::icon("cable", 12., Tokens::muted_foreground()))
             .child(ui::muted(ui::medium(ui::text(
-                count.to_string(),
+                if partial {
+                    format!("{count}+")
+                } else {
+                    count.to_string()
+                },
                 12.,
                 19.5,
             ))))
@@ -72,11 +78,26 @@ impl Inspector {
 
     fn live_session_panel(&self, cx: &mut Context<Self>) -> ObservedElement<Stateful<Div>> {
         let mut rows: Vec<AnyElement> = Vec::new();
-        let mut current = 0;
+        let mut heading = "Current workspace".to_owned();
         if let Some(sessions) = self.sessions.load.data() {
             let contexts = self.workspace_contexts();
             let (forwards, execs) = sessions.for_contexts(&contexts);
-            current = forwards.len() + execs.len();
+            let current = forwards.len() + execs.len();
+            let qualifier = if sessions.partial() { ", partial" } else { "" };
+            heading = format!("Current workspace ({current}{qualifier})");
+            for (title, error) in [
+                ("Port forwards unavailable", &sessions.forward_error),
+                ("Exec sessions unavailable", &sessions.exec_error),
+            ] {
+                if let Some((kind, message)) = error {
+                    rows.push(self.partial_read_failure(
+                        title,
+                        &kubecove_lib::models::AppError::new(message.clone(), *kind),
+                        super::friendly_error::Operation::Surface,
+                        cx,
+                    ));
+                }
+            }
             for session in execs {
                 rows.push(
                     self.exec_control_row(session, sessions.show_source_labels, cx)
@@ -128,7 +149,12 @@ impl Inspector {
                             .flex_col()
                             .gap(px(2.))
                             .child(ui::semibold(ui::sm("Live sessions")).truncate())
-                            .child(ui::muted(ui::xs(format!("Current workspace ({current})")))),
+                            .child(
+                                ui::muted(ui::xs(heading.clone()))
+                                    .id("live-session-count")
+                                    .test_support()
+                                    .aria_label(heading),
+                            ),
                     )
                     .child(
                         surface::small_button(Some("cable"), "Manage")
@@ -184,7 +210,8 @@ impl Inspector {
         if count == 0 {
             return None;
         }
-        let heading = format!("Other contexts ({count})");
+        let qualifier = if sessions.partial() { ", partial" } else { "" };
+        let heading = format!("Other contexts ({count}{qualifier})");
         let mut list = div()
             .id("retained-sessions")
             .test_support()

@@ -232,6 +232,7 @@ impl Inspector {
                 None => Ok(LiveSessions {
                     port_forwards: Vec::new(),
                     exec_sessions: Vec::new(),
+                    forward_error: None,
                     exec_error: None,
                     source_key: None,
                     show_source_labels: false,

@@ -20,12 +20,23 @@ export async function storeReloadHolds(page: Page, steps: Step[], index: number)
     const step = steps[index];
     const restart = step?.action === "restartClient";
     if (!restart && (step?.action !== "configureShellRead" || step.phase === "ready")) return;
-    // The native mock survives restart. Reapply the same adjacent holds to the fresh web module.
-    const candidates = restart ? steps.slice(0, index).reverse() : steps.slice(index + 1);
+    // A restart preserves all active holds, even across intervening assertions.
     const holds: TimingControl[] = [];
-    for (const next of candidates) {
-        if (next.action !== "mockTiming" || next.control.operation !== "hold") break;
-        holds.push(next.control);
+    if (restart) {
+        const active = new Map<string, TimingControl>();
+        for (const prior of steps.slice(0, index)) {
+            if (prior.action !== "mockTiming") continue;
+            const control = prior.control;
+            const key = JSON.stringify([control.command, control.context]);
+            if (control.operation === "hold") active.set(key, control);
+            if (["release", "fail", "failOnce"].includes(control.operation)) active.delete(key);
+        }
+        holds.push(...active.values());
+    } else {
+        for (const next of steps.slice(index + 1)) {
+            if (next.action !== "mockTiming" || next.control.operation !== "hold") break;
+            holds.push(next.control);
+        }
     }
     if (holds.length) await page.evaluate(([key, value]) => sessionStorage.setItem(key, value), [STARTUP_HOLDS_KEY, JSON.stringify(holds)]);
 }

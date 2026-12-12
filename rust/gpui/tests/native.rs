@@ -472,6 +472,7 @@ impl Backend for Controlled {
                     .collect(),
                 exec_sessions: vec![],
                 exec_error: None,
+                forward_error: None,
                 source_key: Some("kubeconfigSource=active".into()),
                 show_source_labels: false,
             })

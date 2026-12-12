@@ -22,11 +22,18 @@ pub(super) struct SessionsState {
     pub(super) scope_contexts: Option<Vec<String>>,
     /// `ActiveLiveSessionsButton`'s popover, open from the header count.
     pub(super) popover: bool,
+    cleanup_source: Option<String>,
     poll: Option<Task<()>>,
     pub(super) rows: super::windowed::Windowed,
 }
 
 impl SessionsState {
+    pub(super) fn forward_inventory(&self) -> Option<&LiveSessions> {
+        self.load
+            .data()
+            .filter(|s| s.forward_error.is_none() && self.load.refresh_error().is_none())
+    }
+
     pub(super) fn new() -> Self {
         Self {
             form: None,
@@ -34,6 +41,7 @@ impl SessionsState {
             action: SessionAction::Idle,
             scope_contexts: None,
             popover: false,
+            cleanup_source: None,
             poll: None,
             rows: Default::default(),
         }
@@ -141,19 +149,26 @@ impl Inspector {
         let contexts = self.workspace_contexts();
         let state = &mut self.sessions;
         state.scope_contexts = Some(contexts.clone());
-        let previous_source = state.load.data().and_then(|s| s.source_key.clone());
+        let previous_source = state.cleanup_source.clone();
         let backend = self.backend.clone();
         let executor = cx.background_executor().clone();
         let source = backend.clone();
         let read_sessions = move || {
             let source = source.clone();
-            crate::read_retry::read(executor.clone(), move || {
-                source.live_sessions(crate::backend::SessionRead::Display)
-            })
+            crate::read_retry::read_with_partial(
+                executor.clone(),
+                move || source.live_sessions(crate::backend::SessionRead::Display),
+                |sessions| {
+                    sessions.forward_error.as_ref().map(|(kind, message)| {
+                        kubecove_lib::models::AppError::new(message.clone(), *kind)
+                    })
+                },
+            )
         };
         let read = async move {
             let sessions = read_sessions().await?;
             if !keep
+                && !sessions.partial()
                 && previous_source.is_some()
                 && previous_source != sessions.source_key
                 && let Some(source) = &sessions.source_key
@@ -181,6 +196,12 @@ impl Inspector {
                         .or(load.failure())
                         .is_some_and(|old| old.kind == new.kind && old.message == new.message),
                 };
+                // Keep a source change pending until both lists can be checked.
+                if let Ok(sessions) = &result
+                    && (keep || !sessions.partial() || this.sessions.cleanup_source.is_none())
+                {
+                    this.sessions.cleanup_source = sessions.source_key.clone();
+                }
                 this.sessions.load.settle(result);
                 if !unchanged {
                     cx.notify();
@@ -243,7 +264,7 @@ impl Inspector {
                 let contexts = self.workspace_contexts();
                 let (forwards, exec) = sessions.for_contexts(&contexts);
                 let counts = (forwards.len(), exec.len());
-                let can_manage_presets = self.sessions.load.refresh_error().is_none();
+                let can_manage_presets = self.sessions.forward_inventory().is_some();
                 let forward_rows = self.forward_rows(sessions, cx);
                 let exec_rows = self.exec_rows(sessions, cx);
                 div()
@@ -300,7 +321,15 @@ impl Inspector {
                                 "Start saved",
                             ).id("restore-forwards").test_support().aria_label("Start saved").on_click(cx.listener(|this, _, window, cx| this.restore_forwards(window, cx)))),
                     ))
-                    .when_some(sessions.exec_error.as_ref(), |body, (kind, message)| {
+                    .when_some(sessions.forward_error.as_ref(), |body, (kind, message)| {
+                        body.child(self.page_read_failure(
+                            if sessions.exec_error.is_some() { "Live sessions unavailable" } else { "Port forwards unavailable" },
+                            &kubecove_lib::models::AppError::new(message.clone(), *kind),
+                            Operation::Surface,
+                            cx,
+                        ))
+                    })
+                    .when_some(sessions.exec_error.as_ref().filter(|_| sessions.forward_error.is_none()), |body, (kind, message)| {
                         body.child(self.page_read_failure(
                             "Exec sessions unavailable",
                             &kubecove_lib::models::AppError::new(message.clone(), *kind),
@@ -308,7 +337,7 @@ impl Inspector {
                             cx,
                         ))
                     })
-                    .child(ui::semibold(ui::sm(if sessions.exec_error.is_some() {
+                    .child(ui::semibold(ui::sm(if sessions.partial() {
                         "Current workspace".to_owned()
                     } else {
                         format!("Current workspace ({})", counts.0 + counts.1)
@@ -318,14 +347,14 @@ impl Inspector {
                         div()
                             .flex()
                             .gap(px(12.))
-                            .child(stat("Port forwards", counts.0))
+                            .when(sessions.forward_error.is_none(), |grid| grid.child(stat("Port forwards", counts.0)))
                             .when(sessions.exec_error.is_none(), |grid| grid.child(stat("Exec sessions", counts.1)))
                             .child(div().flex_1())
                             .child(div().flex_1())
                             .child(div().flex_1()),
                     )
                     .children(self.retained_sessions(sessions, &contexts))
-                    .child(
+                    .when(sessions.forward_error.is_none(), |body| body.child(
                         card()
                             .child(
                                 card_title(
@@ -339,7 +368,7 @@ impl Inspector {
                                 forward_rows,
                                 "No active port forwards",
                             )),
-                    )
+                    ))
                     .when(can_manage_presets, |body| body.child(
                         card()
                             .child(

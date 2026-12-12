@@ -155,7 +155,9 @@ impl Inspector {
                     .children(self.permission_return(cx))
                     .gap(px(4.))
                     .when_some(
-                        self.live_session_count().filter(|count| *count > 0),
+                        self.live_session_count().filter(|count| {
+                            *count > 0 || self.sessions.load.data().is_some_and(|s| s.partial())
+                        }),
                         |row, count| row.child(self.live_session_control(count, cx)),
                     )
                     .children(self.update_control(cx))
