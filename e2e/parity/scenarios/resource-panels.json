@@ -22,11 +22,15 @@
 			]
 		},
 		{
-			"id": "resources.map-above-table",
-			"title": "The map and at least three resource rows stay in view when details open",
+			"id": "resources.map-layout",
+			"title": "The map sits beside the table until details open, then stacks above three visible rows",
 			"steps": [
 				{ "action": "openResources" },
-				{ "action": "expectMapAboveTable" },
+				{ "action": "expectMapBesideTable" },
+				{ "action": "expectStickyResourceGroups" },
+				{ "action": "setTopologyMode", "mode": "Network Flow" },
+				{ "action": "expectMapBesideTable" },
+				{ "action": "setTopologyMode", "mode": "Ownership" },
 				{ "action": "search", "value": "payments-api" },
 				{ "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
 				{ "action": "expectDetail", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
@@ -35,7 +39,9 @@
 				{ "action": "setResourceGrouping", "mode": "Flat" },
 				{ "action": "expectDetail", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
 				{ "action": "expectSearch", "value": "payments-api" },
-				{ "action": "expectMapAboveTable" }
+				{ "action": "expectMapAboveTable" },
+				{ "action": "closeDetail" },
+				{ "action": "expectMapBesideTable" }
 			]
 		},
 		{

@@ -374,6 +374,7 @@
           "action": "expectArgoWorkspace",
           "name": "tenant-ledger"
         },
+        { "action": "panelControl", "control": "GitOps details" },
         {
           "action": "copyArgoValue",
           "control": "repository value",

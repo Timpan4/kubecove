@@ -11,6 +11,7 @@
         { "action": "expectArgoWorkspace", "name": "platform-argocd" },
         { "action": "expectResource", "kind": "Deployment", "name": "argocd-server", "namespace": "argocd" },
         { "action": "expectNoResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "panelControl", "control": "Filters" },
         { "action": "filterArgoResources", "filter": "Prune" },
         { "action": "expectNoResource", "kind": "Deployment", "name": "argocd-server", "namespace": "argocd" },
         { "action": "clearResourceFilters" },
@@ -42,6 +43,7 @@
         { "action": "openPage", "page": "GitOps" },
         { "action": "openGitOpsResources", "kind": "Application", "name": "platform-metrics", "namespace": "argocd" },
         { "action": "expectArgoWorkspace", "name": "platform-metrics" },
+        { "action": "panelControl", "control": "Filters" },
         { "action": "filterArgoResources", "filter": "All managed" },
         { "action": "search", "value": "metrics-gateway-cache" },
         { "action": "expectResource", "kind": "PersistentVolumeClaim", "name": "metrics-gateway-cache", "namespace": "platform" }

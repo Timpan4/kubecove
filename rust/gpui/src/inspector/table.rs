@@ -1,6 +1,8 @@
 //! Resource table panel, mirroring the table in `ResourceBrowser.svelte`
 //! (`TABLE_CLASS`, sortable headers, group rows, `ResourceTableStatus` and the pager).
 
+mod sticky;
+
 use super::resources::Panel;
 use super::table_columns::{
     Column, EMPTY, READINESS_NOT_REPORTED, RESTART_COUNT_NOT_REPORTED, cell, name_text, ready_chip,
@@ -356,6 +358,7 @@ impl Inspector {
             ),
         };
         self.row_cell(column, row, handle, &text, ready, cx)
+            .py(px(8.))
             .id(SharedString::from(id))
             .test_support()
             .aria_label(text)
@@ -477,7 +480,7 @@ impl Inspector {
         }
     }
 
-    pub(super) fn table_panel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn table_panel(&mut self, width: f32, cx: &mut Context<Self>) -> impl IntoElement {
         let _profile = crate::frame_profile::scope("table", "build");
         let view = TableView {
             page: self.table_page,
@@ -496,7 +499,16 @@ impl Inspector {
         self.observe_row_changes(&page.rows, cx);
         self.table_page = self.table_page.min(page.page_count - 1);
         let contexts = self.workspace_contexts().len();
-        let columns = self.columns(&page.rows, contexts > 1);
+        let mut columns = self.columns(&page.rows, contexts > 1);
+        if width < 1100.
+            && self.persisted.preferences.resource_grouping == ResourceGrouping::OwnerKind
+            && page
+                .entries
+                .iter()
+                .any(|entry| matches!(entry, Entry::Group { .. }))
+        {
+            columns.retain(|col| !matches!(col, Column::Kind | Column::Owner));
+        }
         // Each page row's id, formatted once for the row's cells and controls.
         let ids: std::rc::Rc<[SharedString]> = page
             .rows
@@ -518,7 +530,10 @@ impl Inspector {
             .retain(|id, _| id.starts_with("grouping:") || live.contains(id));
         let min_width: f32 = columns.iter().map(|column| column.width()).sum();
         let header = div()
+            .flex_none()
+            .h(px(sticky::HEADER))
             .flex()
+            .items_center()
             .bg(Tokens::card())
             .border_b_2()
             .border_color(Tokens::border())
@@ -548,7 +563,7 @@ impl Inspector {
         }
         let mut reveal = None;
         let body = if page.entries.is_empty() {
-            div().children(body).into_any_element()
+            div().child(header).children(body).into_any_element()
         } else {
             let heights: Vec<u64> = page
                 .entries
@@ -574,17 +589,18 @@ impl Inspector {
                 let owner = cx.entity();
                 let page = page.clone();
                 let ids = ids.clone();
-                super::windowed::Windowed::fixed_rows(tops, move |index, _, app| {
+                sticky::rows(tops, header, page.clone(), move |index, _, app| {
                     owner.update(app, |this, cx| {
                         this.table_entry(&page, &columns, &ids, index, cx)
                     })
                 })
                 .into_any_element()
             } else {
-                self.table_rows
-                    .rows(0, heights, cx.entity_id(), |index| {
+                div()
+                    .child(header)
+                    .child(self.table_rows.rows(0, heights, cx.entity_id(), |index| {
                         self.table_entry(&page, &columns, &ids, index, cx)
-                    })
+                    }))
                     .into_any_element()
             }
         };
@@ -621,7 +637,7 @@ impl Inspector {
                     .flex_wrap()
                     .gap(px(8.))
                     .px(px(12.))
-                    .py(px(6.))
+                    .py(px(10.))
                     .border_b_1()
                     .border_color(Tokens::border())
                     .child(
@@ -667,13 +683,14 @@ impl Inspector {
                     .child(
                         div()
                             .min_w(px(min_width))
+                            .flex_none()
                             .flex()
                             .flex_col()
-                            .child(header)
                             .child(body)
                             .when_some(reveal, |content, (index, heights)| {
                                 // The first render of a grouping measures new header heights.
                                 // Read the virtual row bounds after the body has been measured.
+                                let page = page.clone();
                                 let rows = self.table_rows.clone();
                                 let scroll = self.table_scroll.handle.clone();
                                 content.on_children_prepainted(move |bounds, window, _| {
@@ -681,18 +698,25 @@ impl Inspector {
                                         return;
                                     };
                                     let viewport = window.content_mask().bounds;
-                                    let top = bounds[1].top() + px(tops[index]);
-                                    let bottom = bounds[1].top() + px(tops[index + 1]);
-                                    if top < viewport.top() || bottom > viewport.bottom() {
+                                    let top = bounds[0].top() + px(sticky::HEADER + tops[index]);
+                                    let bottom =
+                                        bounds[0].top() + px(sticky::HEADER + tops[index + 1]);
+                                    let visible_top = viewport.top()
+                                        + px(sticky::inset(&page.entries, &tops, index));
+                                    if top < visible_top || bottom > viewport.bottom() {
                                         let mut offset = scroll.offset();
-                                        offset.y +=
-                                            (viewport.top() + viewport.bottom() - top - bottom)
-                                                / 2.;
+                                        offset.y += if top < visible_top {
+                                            visible_top - top
+                                        } else {
+                                            viewport.bottom() - bottom
+                                        };
                                         scroll.set_offset(offset);
                                         window.refresh();
                                     }
                                 })
-                            }),
+                            })
+                            .id("table-content")
+                            .test_support(),
                     ),
             )
             .child(

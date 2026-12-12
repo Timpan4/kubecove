@@ -91,6 +91,10 @@ pub(super) fn apply(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step:
             }
         }
         "expectMetricsCard" => {
+            if window.try_find("metrics-message").is_none() {
+                window.click("panel-control:Filters", cx);
+                window.render_frame(cx);
+            }
             assert_eq!(window.find("metrics-message").label(), Some(s("message")));
             let contexts: Vec<String> = window
                 .elements()

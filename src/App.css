@@ -467,58 +467,29 @@
     --topology-chip-color: var(--muted-foreground);
   }
 
+  /* Match the GPUI map cards. Keep the low-chroma stops in OKLCH so
+     conversion to Lab does not lose the warm hue during interpolation. */
+  .svelte-ownership-resource-node {
+    --node-tone: var(--resource-tone-color, var(--primary));
+    --topology-node-border: color-mix(in oklch, var(--node-tone) 40%, var(--border));
+    --topology-node-bg: linear-gradient(
+      135deg,
+      color-mix(in oklch, var(--node-tone) 15%, oklch(0.31008 0.00528 56.043)),
+      color-mix(in oklch, var(--node-tone) 5%, oklch(0.216 0.006 56.043))
+    );
+  }
+
   .resource-topology-node-connected {
-    --topology-node-border: color-mix(in oklch, var(--primary) 62%, var(--border));
-    position: relative;
+    --linked: color-mix(in oklch, var(--primary) 30%, transparent);
+    box-shadow: 0 0 0 1px var(--linked), 0 0 7px 1px var(--linked);
   }
 
   .resource-topology-node-selected {
-    --topology-node-border: var(--primary);
-    position: relative;
+    box-shadow: 0 0 0 2px var(--primary), 0 0 10px 2px color-mix(in oklch, var(--primary) 42%, transparent);
   }
 
-  /* Selection glow uses a finite transition, never an infinite animation:
-     continuously-running animation inside the node card subtree can make
-     WKWebView rasterize the scaled card content blank. */
-  .resource-topology-node {
-    position: relative;
-  }
-
-  .resource-topology-node::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    opacity: 0;
-    box-shadow: 0 0 10px color-mix(in oklch, var(--primary) 42%, transparent);
-    transition: opacity 360ms ease;
-  }
-
-  .resource-topology-node-connected::after {
-    opacity: 1;
-    box-shadow: 0 0 7px color-mix(in oklch, var(--primary) 30%, transparent);
-  }
-
-  .resource-topology-node-selected::after {
-    opacity: 1;
-  }
-
-  .svelte-ownership-resource-node {
-    --topology-node-border: color-mix(
-      in oklch,
-      var(--resource-tone-color, var(--primary)) 50%,
-      var(--border)
-    );
-    --topology-node-border-top: var(--topology-node-border);
-    --topology-node-border-right: var(--topology-node-border);
-    --topology-node-border-bottom: var(--topology-node-border);
-    --topology-node-border-left: var(--topology-node-border);
-    --topology-node-bg: color-mix(
-      in oklch,
-      var(--resource-tone-color, var(--primary)) 14%,
-      var(--surface-2)
-    );
+  .svelte-flow__node:focus-visible .resource-topology-node-selected {
+    box-shadow: 0 0 0 3px var(--primary), 0 0 14px 3px color-mix(in oklch, var(--primary) 65%, transparent);
   }
 
   .svelte-ownership-resource-node::before {
@@ -559,6 +530,7 @@
 
   .svelte-ownership-resource-node .resource-topology-status-dot {
     background: var(--topology-chip-color, var(--muted-foreground));
+    box-shadow: 0 0 8px color-mix(in oklch, var(--topology-chip-color) 62%, transparent);
   }
 
 }
@@ -659,12 +631,6 @@
   100% {
     stroke-dashoffset: -1;
     opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .resource-topology-node::after {
-    transition: none;
   }
 }
 

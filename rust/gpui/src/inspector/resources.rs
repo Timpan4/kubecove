@@ -244,27 +244,33 @@ impl Inspector {
             .into_any_element()
     }
 
-    /// Keep the map above the table while both are open. A collapsed
-    /// panel leaves its restore strip beside the remaining panel.
+    /// Only the inspector changes the split direction. Collapsed panels
+    /// retain a side strip regardless of the inspector.
     fn panels(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let map_open = self.map_is_open();
         let both = map_open && self.table_open;
+        let stacked = both && !matches!(self.detail, Detail::Closed);
+        let width = page_width(self, window) - 32.;
+        let table_width = if both && !stacked {
+            (width - 12.) * 0.58
+        } else if !map_open {
+            width - 60.
+        } else {
+            width
+        };
         div()
             .flex()
             .flex_1()
-            .min_h(px(if both { 500. } else { 400. }))
+            .min_w_0()
+            .min_h(px(if stacked { 610. } else { 400. }))
             .gap(px(12.))
-            .when(both, |panels| panels.flex_col())
+            .when(stacked, |panels| panels.flex_col())
             .child(if map_open {
                 div()
                     .min_w_0()
-                    .when(both, |map| {
-                        map.flex_none()
-                            .h(gpui_kit::relative(0.41))
-                            .min_h(px(200.))
-                            .max_h(px(340.))
-                    })
-                    .when(!both, |map| map.flex_1())
+                    .flex_1()
+                    .when(both, |map| map.flex_grow(42.))
+                    .when(stacked, |map| map.min_h(px(190.)))
                     .child(self.map_panel(window, cx))
                     .into_any_element()
             } else {
@@ -275,7 +281,9 @@ impl Inspector {
                     .flex_1()
                     .min_h_0()
                     .min_w_0()
-                    .child(self.table_panel(cx))
+                    .when(both, |table| table.flex_grow(58.))
+                    .when(stacked, |table| table.min_h(px(408.)))
+                    .child(self.table_panel(table_width, cx))
                     .into_any_element()
             } else {
                 self.panel_strip(Panel::Table, cx)
@@ -293,6 +301,34 @@ impl Inspector {
         let compact = width < 880.;
         let health = &self.filters.summary;
         let has_filters = self.filters_active(cx);
+        let extra_count = usize::from(self.filters.hide_historical_replicasets)
+            + usize::from(
+                self.gitops_page
+                    .workspace
+                    .as_ref()
+                    .is_some_and(|app| app.filtered()),
+            );
+        let filters = super::surface::small_button(
+            Some("sliders-horizontal"),
+            if extra_count == 0 {
+                "Filters".to_owned()
+            } else {
+                format!("Filters {extra_count}")
+            },
+        )
+        .id("panel-control:Filters")
+        .test_support()
+        .role(gpui_kit::Role::Button)
+        .aria_label("Filters")
+        .aria_description(if self.filters.extras_open {
+            "expanded"
+        } else {
+            "collapsed"
+        })
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.filters.extras_open = !this.filters.extras_open;
+            cx.notify();
+        }));
         let selectors = div()
             .flex()
             .flex_wrap()
@@ -312,18 +348,20 @@ impl Inspector {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(6.))
+            .gap(px(8.))
             .child(selectors)
             .child(
                 div()
                     .flex_grow(1.)
-                    .flex_basis(px(192.))
+                    .flex_basis(px(144.))
                     .min_w_0()
                     .child(self.search_input()),
             )
             .when(has_filters || !self.filters.owners.is_empty(), |row| {
                 row.child(owners)
-            });
+            })
+            .child(filters)
+            .child(self.live_control(cx));
         let stats = vec![
             self.health_stat(HealthFilter::All, "Total", health.total, None, cx),
             self.health_stat(
@@ -363,7 +401,7 @@ impl Inspector {
                 cx,
             ),
         ];
-        let summary = div().flex().flex_wrap().gap(px(6.)).mt(px(6.)).children(
+        let summary = div().flex().flex_wrap().gap(px(8.)).mt(px(10.)).children(
             stats.into_iter().enumerate().map(|(index, stat)| {
                 div()
                     .flex_grow(1.)
@@ -389,17 +427,10 @@ impl Inspector {
                 "Custom Resources",
                 self.custom_status().unwrap_or("available"),
             ))
-            .child(self.historical_toggle(cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_grow(1.)
-                    .justify_end()
-                    .child(self.live_control(cx)),
-            );
+            .child(self.historical_toggle(cx));
         div()
             .flex_none()
-            .p(px(8.))
+            .p(px(12.))
             .rounded(px(10.))
             .border_1()
             .border_color(Tokens::border())
@@ -407,8 +438,10 @@ impl Inspector {
             .shadow_sm()
             .child(controls)
             .child(summary)
-            .child(extras)
-            .children(self.application_resource_filters(cx))
+            .when(self.filters.extras_open, |bar| {
+                bar.child(extras)
+                    .children(self.application_resource_filters(cx))
+            })
     }
 
     /// The web's empty states, checked before the load state. Without a cluster

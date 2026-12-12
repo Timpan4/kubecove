@@ -55,24 +55,28 @@
 	const pageMetrics = $derived(tableModel.pageRows.map((row) => resourceMetricFor(metricsIndex, row, row.metrics)));
 	const cpuVisible = $derived(pageMetrics.some((metric) => metric?.cpuMillicores !== undefined));
 	const memoryVisible = $derived(pageMetrics.some((metric) => metric?.memoryBytes !== undefined));
+	let tableWidth = $state(0);
+	// In the split view these values already appear in the pinned group rows.
+	const groupedLabels = $derived(tableWidth < 1100 && tableModel.groupedByGitOps && tableModel.grouping === "ownerKind");
+	const showOwner = $derived(tableModel.columnVisibility.gitOps && !groupedLabels);
 	const tableVisibleColumnCount = $derived(
-		6 + Number(multiContext) +
+		5 + Number(!groupedLabels) + Number(multiContext) +
 			Number(tableModel.columnVisibility.ready) +
 			Number(tableModel.columnVisibility.restarts) +
 			Number(cpuVisible) +
 			Number(memoryVisible) +
-			Number(tableModel.columnVisibility.gitOps),
+			Number(showOwner),
 	);
 	const tableMinWidth = $derived(
 		250 +
 			130 + (multiContext ? 130 : 0) +
 			105 +
-			100 +
+			(groupedLabels ? 0 : 100) +
 			(tableModel.columnVisibility.ready ? 70 : 0) +
 			(tableModel.columnVisibility.restarts ? 75 : 0) +
 			(cpuVisible ? 65 : 0) +
 			(memoryVisible ? 85 : 0) +
-			(tableModel.columnVisibility.gitOps ? 110 : 0) +
+			(showOwner ? 110 : 0) +
 			65 +
 			40,
 	);
@@ -152,7 +156,7 @@
 			if (bounds.top <= visibleTop + 1 && bounds.bottom > visibleTop) visibleTop = bounds.bottom;
 		}
 		if (row.top < visibleTop || row.bottom > bottom) {
-			viewport.scrollTop += (row.top + row.bottom - visibleTop - bottom) / 2;
+			viewport.scrollTop += row.top < visibleTop ? row.top - visibleTop : row.bottom - bottom;
 		}
 	}
 
@@ -163,10 +167,10 @@
 		const appGroupHeight = appGroupCell
 			? Math.round(appGroupCell.getBoundingClientRect().height)
 			: 0;
-		viewport.style.setProperty("--sticky-app-top", `${Math.max(headerHeight - 1, 0)}px`);
+		viewport.style.setProperty("--sticky-app-top", `${headerHeight}px`);
 		viewport.style.setProperty(
 			"--sticky-type-top",
-			`${Math.max(headerHeight + appGroupHeight - 2, 0)}px`,
+			`${headerHeight + appGroupHeight}px`,
 		);
 	}
 
@@ -183,7 +187,7 @@
 	<aside
 		class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-surface-1 shadow-sm"
 	>
-		<div class="flex flex-wrap items-center gap-2 border-b px-3 py-1.5">
+		<div class="flex flex-wrap items-center gap-2 border-b px-3 py-2.5">
 			<div class="mr-auto min-w-0">
 				<div class="flex min-w-0 items-center gap-2">
 					<Table2 class="size-4 shrink-0 text-muted-foreground" />
@@ -216,6 +220,7 @@
 		</div>
 		<div
 			bind:this={tableViewportElement}
+			bind:clientWidth={tableWidth}
 			class="scrollbar-classic h-full min-h-0 flex-1 overflow-auto [&_[data-slot=table-container]]:overflow-visible"
 		>
 			<Table aria-label={`${title} resource table`} class={TABLE_CLASS} style={`min-width: ${tableMinWidth}px;`}>
@@ -224,12 +229,12 @@
 					<col style="width: 130px;" />
 					{#if multiContext}<col style="width: 130px;" />{/if}
 					<col style="width: 105px;" />
-					<col style="width: 100px;" />
+					{#if !groupedLabels}<col style="width: 100px;" />{/if}
 					{#if tableModel.columnVisibility.ready}<col style="width: 70px;" />{/if}
 					{#if tableModel.columnVisibility.restarts}<col style="width: 75px;" />{/if}
 					{#if cpuVisible}<col style="width: 65px;" />{/if}
 					{#if memoryVisible}<col style="width: 85px;" />{/if}
-					{#if tableModel.columnVisibility.gitOps}<col style="width: 110px;" />{/if}
+					{#if showOwner}<col style="width: 110px;" />{/if}
 					<col style="width: 65px;" />
 					<col style="width: 40px;" />
 				</colgroup>
@@ -239,12 +244,12 @@
 						<TableHead>{@render SortButton("status", "Status")}</TableHead>
 						{#if multiContext}<TableHead>{@render SortButton("context", "Context")}</TableHead>{/if}
 						<TableHead>{@render SortButton("namespace", "Namespace")}</TableHead>
-						<TableHead>{@render SortButton("kind", "Kind")}</TableHead>
+						{#if !groupedLabels}<TableHead>{@render SortButton("kind", "Kind")}</TableHead>{/if}
 						{#if tableModel.columnVisibility.ready}<TableHead>{@render SortButton("ready", "Ready")}</TableHead>{/if}
 						{#if tableModel.columnVisibility.restarts}<TableHead>{@render SortButton("restarts", "Restarts")}</TableHead>{/if}
 						{#if cpuVisible}<TableHead>{@render SortButton("cpu", "CPU", CPU_USAGE_DESCRIPTION)}</TableHead>{/if}
 						{#if memoryVisible}<TableHead>{@render SortButton("memory", "Memory", MEMORY_USAGE_DESCRIPTION)}</TableHead>{/if}
-						{#if tableModel.columnVisibility.gitOps}<TableHead>Owner</TableHead>{/if}
+						{#if showOwner}<TableHead>Owner</TableHead>{/if}
 						<TableHead>{@render SortButton("age", "Age")}</TableHead>
 						<TableHead><span class="sr-only">Pin</span></TableHead>
 					</TableRow>
@@ -270,7 +275,7 @@
 				<Button
 					type="button"
 					variant="ghost"
-					class="h-auto w-full justify-start rounded-none border-0 bg-muted/50 px-3 py-1 text-left text-inherit hover:bg-muted/60"
+					class="h-auto w-full justify-start rounded-none border-0 bg-muted/50 px-3 py-2 text-left text-inherit hover:bg-muted/60"
 					onclick={() => toggleGroup(entry.key)}
 					aria-expanded={!entry.collapsed}
 				>
@@ -300,7 +305,7 @@
 					type="button"
 					variant="ghost"
 					class={cnfast(
-						"h-auto w-full justify-start rounded-none border-0 bg-card py-1.5 pr-3 text-left text-[0.6875rem] text-inherit hover:bg-muted/40",
+						"h-auto w-full justify-start rounded-none border-0 bg-card py-2 pr-3 text-left text-[0.6875rem] text-inherit hover:bg-muted/40",
 						tableModel.groupedByGitOps ? "pl-6" : "pl-3",
 					)}
 					onclick={() => toggleGroup(entry.key)}
@@ -324,6 +329,7 @@
 								{@const metric = resourceMetricFor(metricsIndex, row, row.metrics)}
 								{@const rowSelected = row === selectedPageRow}
 								<TableRow
+									data-resource-kind={row.kind}
 									data-resource-selected={rowSelected ? "true" : undefined}
 									class={cnfast(ROW_CLASS, "cursor-pointer", rowSelected && SELECTED_ROW_CLASS)}
 									onclick={(event: MouseEvent) => {
@@ -332,6 +338,7 @@
 									}}
 								>
 									<TableCell class="font-medium">
+										{#if groupedLabels}<span class="sr-only">{row.kind}</span>{/if}
 										<CopyableText
 											value={row.name}
 											keepSuffix={row.kind === "Pod" ? row.name.match(/-[a-z0-9]{4,6}$/i)?.[0].length : 0}
@@ -348,9 +355,11 @@
 								<TableCell>
 									<span class="block min-w-0 truncate" title={row.namespace ?? EMPTY_CELL}>{row.namespace ?? EMPTY_CELL}</span>
 								</TableCell>
-								<TableCell>
-									<span class="block min-w-0 truncate" title={row.kind}>{row.kind}</span>
-								</TableCell>
+								{#if !groupedLabels}
+									<TableCell>
+										<span class="block min-w-0 truncate" title={row.kind}>{row.kind}</span>
+									</TableCell>
+								{/if}
 									{#if tableModel.columnVisibility.ready}
 										<TableCell>
 											{@const ready = resourceReadyChip(row)}
@@ -385,7 +394,7 @@
 									{#if memoryVisible}
 											<TableCell title={MEMORY_USAGE_DESCRIPTION} aria-label={`Memory usage ${formatMemoryBytes(metric?.memoryBytes)}`}>{formatMemoryBytes(metric?.memoryBytes)}</TableCell>
 									{/if}
-									{#if tableModel.columnVisibility.gitOps}
+									{#if showOwner}
 										<TableCell>
 											{@const owner = gitOpsOwnership(row)?.ownerName ?? row.helmRelease ?? EMPTY_CELL}
 											<span class="block min-w-0 truncate" title={owner}>{owner}</span>

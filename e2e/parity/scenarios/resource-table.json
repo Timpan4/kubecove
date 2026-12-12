@@ -164,6 +164,7 @@
       "title": "A row owned only through its ownerRef groups and filters under its parent's GitOps owner, and follows a live owner change",
       "steps": [
         { "action": "openResources" },
+        { "action": "setResourceGrouping", "mode": "Owner" },
         { "action": "search", "value": "checkout-worker" },
         { "action": "expectResourceGroup", "label": "Owned by Argo CD: shop (partial evidence)", "expanded": true },
         { "action": "expectResource", "kind": "Pod", "name": "checkout-worker-6bfbd7d5dd-9qj2f", "namespace": "payments" },
@@ -186,6 +187,7 @@
       "title": "A row owned only through its ownerRef inherits a parent whose GitOps owner comes only from its Argo CD name annotation",
       "steps": [
         { "action": "openResources" },
+        { "action": "setResourceGrouping", "mode": "Owner" },
         { "action": "search", "value": "checkout-worker" },
         { "action": "replayLiveData", "script": "annotation-ownership" },
         { "action": "expectResourceGroup", "label": "Owned by Argo CD: checkout-legacy (partial evidence)", "expanded": true },
@@ -207,6 +209,7 @@
       "title": "Clicking any cell of a resource row opens its detail",
       "steps": [
         { "action": "openResources" },
+        { "action": "setResourceGrouping", "mode": "Owner" },
         { "action": "search", "value": "payments-api-7d9c9b7f8d" },
         { "action": "openResourceRow", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments", "column": "Namespace" },
         { "action": "expectDetail", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
@@ -263,6 +266,7 @@
       "title": "Each page admits the columns its rows report, Helm-only rows admit no Owner column, and cells show the reported values",
       "steps": [
         { "action": "openResources" },
+        { "action": "setResourceGrouping", "mode": "Owner" },
         { "action": "expectResourceColumns", "columns": ["Name", "Status", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Owner", "Age"] },
         { "action": "coverageClick", "label": "Next" },
         { "action": "expectResourceColumns", "columns": ["Name", "Status", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Age"] },

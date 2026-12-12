@@ -199,6 +199,9 @@ mod text_fit {
     /// The Kind column fits "Deployment" without an ellipsis.
     fn deployment_kind_fits(fixture: &Path) {
         let (mut cx, handle) = open(fixture);
+        act(&mut cx, handle, |window, cx| {
+            window.click("grouping:Owner", cx)
+        });
         search(&mut cx, handle, "argocd-server");
         act(&mut cx, handle, |window, _| {
             let value = window

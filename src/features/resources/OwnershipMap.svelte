@@ -184,7 +184,7 @@
 <svelte:window onfocus={() => (windowActive = true)} onblur={() => (windowActive = false)} />
 
 <div class="@container relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-surface-1 shadow-sm">
-	<div class="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+	<div class="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-3">
 		<div class="flex min-w-0 items-center gap-2">
 			{#if onMapToggle}
 				<Button
@@ -282,7 +282,7 @@
 			{#if topology && error}{@render mapRefreshError()}{/if}
 		</div>
 	{:else}
-		<p class="border-b px-3 py-1.5 text-[0.6875rem] text-muted-foreground">
+		<p class="sr-only focus-within:not-sr-only focus-within:border-b focus-within:px-3 focus-within:py-1.5 text-[0.6875rem] text-muted-foreground">
 			Drag to pan. Scroll or use controls to zoom. Press Tab to reach graph nodes, or
 			<Button
 				variant="link"
@@ -331,21 +331,21 @@
 						{viewportHeight}
 						viewportKey={fitViewportKey}
 					/>
-					<Controls position="top-left" orientation="horizontal" showLock={false} />
+					<Controls title="Drag to pan. Scroll or use the controls to zoom." position="top-left" orientation="horizontal" showLock={false} />
 				</SvelteFlow>
 			{/if}
 			<div class="absolute inset-x-0 bottom-0" bind:this={afterGraphElement} tabindex="-1"></div>
 			{#if error}{@render mapRefreshError()}{/if}
 		</div>
 		{#if topology.warnings.length > 0}
-			<div class="flex gap-2 border-t px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">
-				<div class="shrink-0 font-semibold text-foreground">Topology warnings</div>
+			<details class="shrink-0 border-t px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">
+				<summary class="cursor-pointer font-semibold text-foreground">Topology warnings ({topology.warnings.length})</summary>
 				<div class="max-h-12 min-w-0 overflow-auto">
 					{#each topology.warnings as warning}
 						<div class="break-words">{warning}</div>
 					{/each}
 				</div>
-			</div>
+			</details>
 		{/if}
 	{/if}
 </div>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import { Search, X } from "lucide-svelte";
+	import { Search, SlidersHorizontal, X } from "lucide-svelte";
 	import {
 		Badge,
 		Button,
@@ -94,6 +94,8 @@
 		onClearFilters: () => void;
 	} = $props();
 
+	let filtersOpen = $state(false);
+	const extraCount = $derived(Number(argoFilter !== "none") + Number(hideHistoricalReplicaSets));
 	const hasFilters = $derived(Boolean(search || gitOpsFilter || healthFilter !== "all" || argoFilter !== "none" || contextFilter.length));
 	const contextScopeOptions = $derived(contexts.map((context) => ({ key: context, label: context })));
 	// Rank order is kept; selecting every context, or none, clears the filter.
@@ -159,8 +161,8 @@
 	<Button type="button" variant="outline" size="sm" class={argoButtonClass(argoFilter === filter)} aria-pressed={argoFilter === filter} onclick={() => onArgoFilterSelect(filter)}><span class={`size-1.5 rounded-full ${dotClass}`}></span><span>{label}</span><strong class="tabular-nums">{count}</strong></Button>
 {/snippet}
 
-<section class="@container rounded-lg border bg-surface-1 p-2 shadow-sm" aria-label="Resource controls">
-	<div class="flex flex-wrap items-center gap-1.5">
+<section class="@container rounded-lg border shrink-0 bg-surface-1 p-3 shadow-sm" aria-label="Resource controls">
+	<div class="flex flex-wrap items-center gap-2">
 		<div class="flex min-w-0 flex-wrap items-center gap-2" aria-label="Current resource scope">
 			<ResourceScopeSelector
 				triggerLabel="Namespace"
@@ -224,7 +226,7 @@
 			{/if}
 		</div>
 
-		<InputGroup class="h-8 min-w-0 flex-[1_1_12rem] border bg-background/70">
+		<InputGroup class="h-8 min-w-0 flex-[1_1_9rem] border bg-background/70">
 			<InputGroupAddon align="inline-start">
 				<InputGroupText><Search class="size-4" /></InputGroupText>
 			</InputGroupAddon>
@@ -232,7 +234,7 @@
 				aria-label="Search resources"
 				class="h-7 text-xs"
 				bind:value={search}
-				placeholder="Search by name, namespace, kind, owner, GitOps owner, Helm release..."
+				placeholder="Search resources..."
 			/>
 		</InputGroup>
 
@@ -269,95 +271,100 @@
 				</Button>
 			{/if}
 		</div>
+		<Button type="button" size="sm" variant="outline" aria-label="Filters" aria-expanded={filtersOpen} onclick={() => (filtersOpen = !filtersOpen)}>
+			<SlidersHorizontal data-icon="inline-start" /> Filters
+			{#if extraCount}<span class="text-primary">{extraCount}</span>{/if}
+		</Button>
+		{@render refreshControls()}
 	</div>
 
-	<div class="mt-1.5 grid gap-1.5">
-		<div class="flex flex-wrap gap-1.5" aria-label="Resource health summary">
-			<Button
-				type="button"
-				variant="outline"
-				class={healthButtonClass(healthFilter === "all")}
-				aria-pressed={healthFilter === "all"}
-				onclick={() => onHealthSelect("all")}
-			>
-				<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Total</span>
-				<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.total)}`}>{healthSummary.total}</strong>
-			</Button>
-			<Button
-				type="button"
-				variant="outline"
-				class={healthButtonClass(healthFilter === "healthy")}
-				aria-pressed={healthFilter === "healthy"}
-				onclick={() => onHealthSelect("healthy")}
-			>
-				<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Healthy</span>
-				<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.healthy, "success")}`}>
-					{healthSummary.healthy}
-				</strong>
-			</Button>
-			<Button
-				type="button"
-				variant="outline"
-				class={healthButtonClass(healthFilter === "unknown")}
-				aria-pressed={healthFilter === "unknown"}
-				onclick={() => onHealthSelect("unknown")}
-			>
-				<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Unknown</span>
-				<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.unknown)}`}>
-					{healthSummary.unknown}
-				</strong>
-			</Button>
-			<Button
-				type="button"
-				variant="outline"
-				class={healthButtonClass(healthFilter === "notEvaluated")}
-				aria-pressed={healthFilter === "notEvaluated"}
-				onclick={() => onHealthSelect("notEvaluated")}
-			>
-				<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Not evaluated</span>
-				<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.notEvaluated)}`}>
-					{healthSummary.notEvaluated}
-				</strong>
-			</Button>
-			<Button
-				type="button"
-				variant="outline"
-				class={healthButtonClass(healthFilter === "attention", true)}
-				aria-pressed={healthFilter === "attention"}
-				onclick={() => onHealthSelect("attention")}
-			>
-				<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Needs attention</span>
-				<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.attention, "warning")}`}>
-					{healthSummary.attention}
-				</strong>
-			</Button>
-			<Button
-				type="button"
-				variant="outline"
-				class={healthButtonClass(healthFilter === "degraded", true)}
-				aria-pressed={healthFilter === "degraded"}
-				onclick={() => onHealthSelect("degraded")}
-			>
-				<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Degraded</span>
-				<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.degraded, "danger")}`}>
-					{healthSummary.degraded}
-				</strong>
-			</Button>
-			<Button
-				type="button"
-				variant="outline"
-				class={healthButtonClass(healthFilter === "restarted", true)}
-				aria-pressed={healthFilter === "restarted"}
-				onclick={() => onHealthSelect("restarted")}
-			>
-				<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Restart evidence</span>
-				<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.restartEvidence, "info")}`}>
-					{healthSummary.restartEvidence}
-				</strong>
-			</Button>
-		</div>
+	<div class="mt-2.5 flex flex-wrap gap-2" aria-label="Resource health summary">
+		<Button
+			type="button"
+			variant="outline"
+			class={healthButtonClass(healthFilter === "all")}
+			aria-pressed={healthFilter === "all"}
+			onclick={() => onHealthSelect("all")}
+		>
+			<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Total</span>
+			<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.total)}`}>{healthSummary.total}</strong>
+		</Button>
+		<Button
+			type="button"
+			variant="outline"
+			class={healthButtonClass(healthFilter === "healthy")}
+			aria-pressed={healthFilter === "healthy"}
+			onclick={() => onHealthSelect("healthy")}
+		>
+			<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Healthy</span>
+			<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.healthy, "success")}`}>
+				{healthSummary.healthy}
+			</strong>
+		</Button>
+		<Button
+			type="button"
+			variant="outline"
+			class={healthButtonClass(healthFilter === "unknown")}
+			aria-pressed={healthFilter === "unknown"}
+			onclick={() => onHealthSelect("unknown")}
+		>
+			<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Unknown</span>
+			<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.unknown)}`}>
+				{healthSummary.unknown}
+			</strong>
+		</Button>
+		<Button
+			type="button"
+			variant="outline"
+			class={healthButtonClass(healthFilter === "notEvaluated")}
+			aria-pressed={healthFilter === "notEvaluated"}
+			onclick={() => onHealthSelect("notEvaluated")}
+		>
+			<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Not evaluated</span>
+			<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.notEvaluated)}`}>
+				{healthSummary.notEvaluated}
+			</strong>
+		</Button>
+		<Button
+			type="button"
+			variant="outline"
+			class={healthButtonClass(healthFilter === "attention", true)}
+			aria-pressed={healthFilter === "attention"}
+			onclick={() => onHealthSelect("attention")}
+		>
+			<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Needs attention</span>
+			<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.attention, "warning")}`}>
+				{healthSummary.attention}
+			</strong>
+		</Button>
+		<Button
+			type="button"
+			variant="outline"
+			class={healthButtonClass(healthFilter === "degraded", true)}
+			aria-pressed={healthFilter === "degraded"}
+			onclick={() => onHealthSelect("degraded")}
+		>
+			<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Degraded</span>
+			<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.degraded, "danger")}`}>
+				{healthSummary.degraded}
+			</strong>
+		</Button>
+		<Button
+			type="button"
+			variant="outline"
+			class={healthButtonClass(healthFilter === "restarted", true)}
+			aria-pressed={healthFilter === "restarted"}
+			onclick={() => onHealthSelect("restarted")}
+		>
+			<span class="min-w-0 truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">Restart evidence</span>
+			<strong class={`shrink-0 tabular-nums ${countClass(healthSummary.restartEvidence, "info")}`}>
+				{healthSummary.restartEvidence}
+			</strong>
+		</Button>
+	</div>
 
-		<div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-t pt-1.5">
+	{#if filtersOpen}
+		<div class="mt-2 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-t pt-1.5">
 			<div role="group" aria-label="Resource metrics" class="min-w-0 text-[0.6875rem] leading-4">
 				<div class="font-semibold text-foreground">Resource metrics</div>
 				<div class="text-muted-foreground">{metricsCard.message}</div>
@@ -381,11 +388,10 @@
 				/>
 				Hide historical ReplicaSets
 			</label>
-			<div class="ml-auto flex items-center">{@render refreshControls()}</div>
 		</div>
-	</div>
+	{/if}
 
-	{#if argoSummary}
+	{#if filtersOpen && argoSummary}
 		<div class="mt-2 flex min-w-0 flex-wrap items-center gap-2 border-t pt-2" aria-label="Argo CD resource filters">
 			<div class="mr-1 flex items-center gap-1.5 text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground"><span class="size-1.5 rounded-full bg-sky-400"></span>Argo CD resources</div>
 			{@render ArgoFilterButton("allManaged", "All managed", argoSummary.total, "bg-muted-foreground")}
