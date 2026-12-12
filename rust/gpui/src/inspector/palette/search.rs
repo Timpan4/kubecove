@@ -115,6 +115,11 @@ impl Inspector {
                         true
                     }
                 };
+                // The warm read can reorder results after a user has picked a target.
+                let selected = this
+                    .palette
+                    .active
+                    .map(|index| this.palette.hit_id(this.palette.hits[index]));
                 rows.extend(
                     std::mem::take(&mut this.palette.resources)
                         .into_iter()
@@ -135,6 +140,16 @@ impl Inspector {
                 };
                 this.set_palette_resources(rows);
                 this.refresh_palette(cx);
+                if let Some(id) = selected
+                    && let Some(index) = this
+                        .palette
+                        .hits
+                        .iter()
+                        .position(|hit| this.palette.hit_id(*hit) == id)
+                {
+                    this.palette.active = Some(index);
+                    this.reveal_palette_selection();
+                }
             });
         });
         self.palette.search = SearchRead::Loading { _read: read.into() };

@@ -13,6 +13,24 @@ export const paletteActions = {
 	async searchPalette(page, step) {
 		await paletteInput(page).fill(step.value);
 	},
+	async filterPalette(page, step) {
+		const tab = page.getByRole("dialog").getByRole("button", { name: step.filter, exact: true });
+		await tab.click();
+		if (await tab.getAttribute("aria-pressed") !== "true") throw new Error("Palette filter did not change");
+	},
+	async togglePalettePreview(page) {
+		const toggle = page.getByRole("dialog").getByRole("button", { name: /^(Hide preview|Preview)$/ });
+		await toggle.getByText(/Alt \+ P|⌥ P/).waitFor();
+		await toggle.click();
+	},
+	async expectPalettePreview(page, step) {
+		const preview = page.getByRole("dialog").getByRole("region", { name: "Selection preview" });
+		if (step.title) await preview.getByRole("heading", { name: step.title, exact: true }).waitFor();
+		else await preview.waitFor({ state: "hidden" });
+	},
+	async openPalettePreview(page) {
+		await page.getByRole("dialog").getByRole("region", { name: "Selection preview" }).getByRole("button").click();
+	},
 	async expectPaletteResource(page, step) {
 		await paletteResource(page, step).waitFor();
 	},

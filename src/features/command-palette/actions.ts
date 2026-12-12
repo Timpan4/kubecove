@@ -14,6 +14,7 @@ export interface PaletteDetailTarget {
 export interface PaletteCommand {
 	id: string;
 	label: string;
+	target?: { command: DetailCommand; resource: ResourceSummary } | { command: "context"; name: string };
 	run: () => void;
 }
 
@@ -35,6 +36,7 @@ export function detailCommands(
 		commands.push({
 			id: `action:${command}:${resourceKey(resource)}`,
 			label: `${title} · ${kind} ${namespace}/${name} · ${cluster}`,
+			target: { command, resource },
 			run: () => open(command),
 		});
 	};
@@ -57,7 +59,7 @@ export function contextCommands(
 		if (!name || name === current) continue;
 		if (!`switch context ${name.toLowerCase()}`.includes(term)) continue;
 		const label = `Switch context · ${name}`;
-		commands.push({ id: `action:context:${name}`, label, run: () => change(name) });
+		commands.push({ id: `action:context:${name}`, label, target: { command: "context", name }, run: () => change(name) });
 		if (commands.length === 8) break;
 	}
 	return commands;

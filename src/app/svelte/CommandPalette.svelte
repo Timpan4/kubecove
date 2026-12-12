@@ -1,15 +1,10 @@
 <script lang="ts">
 	import { createQuery, skipToken, useQueryClient } from "@tanstack/svelte-query";
-	import { onMount, type Snippet } from "svelte";
-	import { Box, Folder, PanelsTopLeft } from "lucide-svelte";
+	import { onMount } from "svelte";
+	import PaletteDialog from "@/features/command-palette/PaletteDialog.svelte";
 	import {
-		CommandDialog,
-		CommandEmpty,
-		CommandGroup,
-		CommandInput,
-		CommandItem,
-		CommandList,
-	} from "@/components/ui/svelte";
+		commandResult, namespaceResult, navigationResult, resourceResult, type PaletteFilter, type Category, type Result,
+	} from "@/features/command-palette/presentation";
 	import {
 		buildArgoSearchResources,
 		buildPaletteResourceSearchIndex,
@@ -27,7 +22,6 @@
 		type PaletteCommand,
 		type PaletteDetailTarget,
 	} from "@/features/command-palette/actions";
-	import { resourceKey } from "@/lib/resource-identity";
 	import { shouldToggleCommandPaletteShortcut } from "@/features/command-palette/shortcut";
 	import {
 		filterResourceSearchIndex,
@@ -92,6 +86,7 @@
 	const client = createTauriClient();
 	const queryClient = useQueryClient();
 	let query = $state("");
+	let filter = $state<PaletteFilter>("All");
 	const showUnavailableGitOpsProviders = $derived(
 		$settingsStore.showUnavailableGitOpsProviders,
 	);
@@ -211,7 +206,7 @@
 	const visibleNavigation = $derived(matches.filter((entry) => !entry.action));
 	const namespaceIndex = $derived(buildNamespaceSearchIndex(namespacesQuery.data ?? []));
 	const visibleNamespaces = $derived(
-		hasQuery
+		filter === "Namespaces" || (filter === "All" && hasQuery)
 			? filterNamespaces(namespaceIndex, query)
 			: [],
 	);
@@ -240,13 +235,32 @@
 		);
 	});
 	const visibleResources = $derived(
-		hasQuery
+		filter === "Resources" || (filter === "All" && hasQuery)
 			? filterResourceSearchIndex(resourceSearchIndex, query, "", RESOURCE_RESULT_CAP)
 			: [],
 	);
-	const hasResults = $derived(
-		visibleCommands.length > 0 || matches.length > 0 || visibleNamespaces.length > 0 || visibleResources.length > 0,
-	);
+	const groups = $derived.by(() => {
+		const groups: { category: Category; items: Result[] }[] = [];
+		if (!open) return groups;
+		const context = workspace.scope.clusterContext;
+		if (visibleResources.length) {
+			groups.push({ category: "Resources", items: visibleResources.map((row) => resourceResult(row, () => selectResource(row))) });
+		}
+		if (visibleNamespaces.length) {
+			groups.push({ category: "Namespaces", items: visibleNamespaces.map((ns) => namespaceResult(ns, context, () => selectNamespace(ns))) });
+		}
+		const destination = (entry: PaletteNavigationEntry) => navigationResult(entry, context, () => selectNavigation(entry));
+		if (filter === "Actions" || filter === "All") {
+			const items = visibleCommands.map((command) =>
+				commandResult(command, context, workspaceReadContext.clusterContexts, () => selectCommand(command)));
+			for (const entry of headerActions.toReversed()) items.push(destination(entry));
+			if (items.length) groups.push({ category: "Actions", items });
+		}
+		if ((filter === "Views" || filter === "All") && visibleNavigation.length) {
+			groups.push({ category: "Views", items: visibleNavigation.map(destination) });
+		}
+		return groups;
+	});
 
 	onMount(() => {
 		const handler = (event: KeyboardEvent) => {
@@ -266,6 +280,7 @@
 	function close() {
 		open = false;
 		query = "";
+		filter = "All";
 	}
 
 	function selectNavigation(entry: PaletteNavigationEntry) {
@@ -293,91 +308,12 @@
 
 </script>
 
-{#snippet group(label: string, items: Snippet)}
-	<CommandGroup value={label}>
-		<div role="group" aria-label={label}>
-			<div class="px-2 py-1 text-xs font-medium text-muted-foreground">{label}</div>
-			{@render items()}
-		</div>
-	</CommandGroup>
-{/snippet}
-
-{#snippet navigationItem(entry: PaletteNavigationEntry)}
-	<CommandItem value={entry.id} onSelect={() => selectNavigation(entry)}>
-		<PanelsTopLeft class="shrink-0 text-muted-foreground" />
-		<span class="truncate">{entry.label}</span>
-	</CommandItem>
-{/snippet}
-
-<CommandDialog
-	{open}
-	onOpenChange={(next: boolean) => {
-		open = next;
-		if (!next) query = "";
-	}}
-	title="Search"
-	description="Search views, namespaces, resources, and actions"
-	shouldFilter={false}
->
-	<CommandInput
-		value={query}
-		oninput={(event: Event) => {
-			query = event.currentTarget instanceof HTMLInputElement ? event.currentTarget.value : "";
-		}}
-		placeholder="Search views, namespaces, resources, and actions..."
+{#if open}
+	<PaletteDialog
+		{groups}
+		bind:query
+		bind:filter
+		context={workspace.scope.clusterContext}
+		{close}
 	/>
-	<CommandList>
-		{#if !hasResults}
-			<CommandEmpty>No results found.</CommandEmpty>
-		{/if}
-		{#if visibleResources.length > 0}
-			{#snippet resources()}
-				{#each visibleResources as resource}
-					<CommandItem value={`resource:${resourceKey(resource)}`} onSelect={() => selectResource(resource)}>
-						<Box class="shrink-0 text-muted-foreground" />
-						<span class="truncate">{resource.name}</span>
-						<span class="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-							<span>{resource.cluster}</span>
-							{#if resource.namespace}<span>{resource.namespace}</span>{/if}
-							<span>{resource.kind}</span>
-						</span>
-					</CommandItem>
-				{/each}
-			{/snippet}
-			{@render group("Resources", resources)}
-		{/if}
-		{#if visibleNamespaces.length > 0}
-			{#snippet namespaces()}
-				{#each visibleNamespaces as namespace}
-					<CommandItem value={`namespace:${namespace}`} onSelect={() => selectNamespace(namespace)}>
-						<Folder class="shrink-0 text-muted-foreground" />
-						<span class="truncate">{namespace}</span>
-					</CommandItem>
-				{/each}
-			{/snippet}
-			{@render group("Namespaces", namespaces)}
-		{/if}
-		{#if headerActions.length > 0 || visibleCommands.length > 0}
-			{#snippet actions()}
-				{#each headerActions as entry}
-					{@render navigationItem(entry)}
-				{/each}
-				{#each visibleCommands as command (command.id)}
-					<CommandItem value={command.id} onSelect={() => selectCommand(command)}>
-						<PanelsTopLeft class="shrink-0 text-muted-foreground" />
-						<span class="truncate" title={command.label}>{command.label}</span>
-					</CommandItem>
-				{/each}
-			{/snippet}
-			{@render group("Actions", actions)}
-		{/if}
-		{#if visibleNavigation.length > 0}
-			{#snippet destinations()}
-				{#each visibleNavigation as entry}
-					{@render navigationItem(entry)}
-				{/each}
-			{/snippet}
-			{@render group("Go to", destinations)}
-		{/if}
-	</CommandList>
-</CommandDialog>
+{/if}

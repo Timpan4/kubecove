@@ -139,6 +139,7 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         }
         "paletteKey" => window.press(
             match string(step, "key") {
+                "Alt+p" => "alt-p",
                 "ArrowDown" => "down",
                 "ArrowUp" => "up",
                 "Enter" => "enter",

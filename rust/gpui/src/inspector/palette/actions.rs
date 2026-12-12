@@ -8,7 +8,7 @@ use gpui_kit::component::select::{SearchableVec, SelectEvent};
 use gpui_kit::{Context, SharedString, Window};
 
 #[derive(Clone, PartialEq, Eq)]
-enum Action {
+pub(super) enum Action {
     Context(String),
     CompareContexts,
     Logs,
@@ -20,7 +20,7 @@ enum Action {
 pub(super) struct Command {
     pub id: String,
     pub label: String,
-    action: Action,
+    pub(super) action: Action,
     source: u64,
 }
 

@@ -213,12 +213,9 @@ pub fn filter_navigation(entries: &[NavEntry], query: &str) -> Vec<usize> {
         .collect()
 }
 
-/// `filterNamespaces` capped at [`NAMESPACE_CAP`]; empty without a query.
+/// `filterNamespaces` capped at [`NAMESPACE_CAP`]. The caller decides when to browse with an empty query.
 pub fn filter_namespaces<'a>(namespaces: &'a [String], query: &str) -> Vec<&'a str> {
     let term = query.trim().to_lowercase();
-    if term.is_empty() {
-        return vec![];
-    }
     namespaces
         .iter()
         .filter(|namespace| namespace.to_lowercase().contains(&term))
@@ -249,12 +246,9 @@ pub fn search_text(resource: &ResourceSummary) -> String {
     .to_lowercase()
 }
 
-/// `filterResourceSearchIndex` capped at [`RESOURCE_CAP`]; empty without a query.
+/// `filterResourceSearchIndex` capped at [`RESOURCE_CAP`]. The caller decides when to browse with an empty query.
 pub fn filter_resources(index: &[String], query: &str) -> Vec<usize> {
     let term = query.trim().to_lowercase();
-    if term.is_empty() {
-        return vec![];
-    }
     index
         .iter()
         .enumerate()

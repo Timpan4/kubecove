@@ -1,24 +1,20 @@
-//! Command palette, mirroring `CommandPalette.svelte` inside the shadcn
-//! `CommandDialog` (`top-[20%] max-w-lg rounded-lg border bg-surface-2`).
+//! Command palette state, keyboard navigation and guarded dispatch.
 //! Search reads use the shared backend and are cancelled when the palette closes.
 
 mod actions;
+mod presentation;
+mod results;
 mod search;
+mod view;
 
-use super::{Inspector, Page, overlay_motion::Shown};
+use super::{Inspector, Page};
 use crate::backend::CLUSTER_KINDS;
 use crate::palette::{self, Destination, NavEntry};
-use crate::targets::TestSupportExt;
-use crate::theme::Tokens;
-use crate::ui;
 use gpui_kit::component::{
     WindowExt,
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
 };
-use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, KeyDownEvent, ScrollHandle, SharedString, Subscription,
-    Window, div, prelude::*, px,
-};
+use gpui_kit::{Context, Entity, KeyDownEvent, ScrollHandle, Subscription, Window, prelude::*};
 use kubecove_lib::models::ResourceSummary;
 
 /// `SEARCH_SHORTCUT_HINT` in `WorkspaceHeader.svelte`.
@@ -37,16 +33,39 @@ enum Hit {
     Command(usize),
 }
 
-const GROUPS: [&str; 4] = ["Resources", "Namespaces", "Actions", "Go to"];
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Filter {
+    All,
+    Actions,
+    Views,
+    Resources,
+    Namespaces,
+}
+
+impl Filter {
+    fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Actions => "Actions",
+            Self::Views => "Views",
+            Self::Resources => "Resources",
+            Self::Namespaces => "Namespaces",
+        }
+    }
+
+    fn includes(self, group: Self) -> bool {
+        self == Self::All || self == group
+    }
+}
 
 impl Hit {
     /// The `CommandGroup` the hit renders in.
-    fn group(self) -> usize {
+    fn group(self) -> Filter {
         match self {
-            Hit::Resource(_) => 0,
-            Hit::Namespace(_) => 1,
-            Hit::Header(_) | Hit::Command(_) => 2,
-            Hit::Nav(_) => 3,
+            Hit::Resource(_) => Filter::Resources,
+            Hit::Namespace(_) => Filter::Namespaces,
+            Hit::Header(_) | Hit::Command(_) => Filter::Actions,
+            Hit::Nav(_) => Filter::Views,
         }
     }
 }
@@ -71,8 +90,11 @@ pub(super) struct PaletteState {
     index: Vec<String>,
     namespaces: Vec<String>,
     hits: Vec<Hit>,
+    // Reject clicks from an earlier render after a search or source change.
+    revision: u64,
     namespace_hits: Vec<String>,
-    /// The keyboard-highlighted hit; cmdk's default selection draws no highlight.
+    filter: Filter,
+    preview: bool,
     active: Option<usize>,
     /// Arrow keys scroll the highlighted hit into view, as cmdk does.
     scroll: ScrollHandle,
@@ -83,8 +105,7 @@ pub(super) struct PaletteState {
 impl PaletteState {
     pub(super) fn new(window: &mut Window, cx: &mut Context<Inspector>) -> Self {
         let query = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("Search views, namespaces, resources, and actions...")
+            InputState::new(window, cx).placeholder("Search commands, views, and resources…")
         });
         let change = cx.subscribe_in(&query, window, |this, _, event, _, cx| {
             if matches!(event, InputEvent::Change) {
@@ -120,7 +141,10 @@ impl PaletteState {
             index: vec![],
             namespaces: vec![],
             hits: vec![],
+            revision: 0,
             namespace_hits: vec![],
+            filter: Filter::All,
+            preview: false,
             active: None,
             scroll: ScrollHandle::new(),
             search: search::SearchRead::default(),
@@ -165,6 +189,8 @@ impl Inspector {
         });
         let state = &mut self.palette;
         state.open = true;
+        state.filter = Filter::All;
+        state.preview = false;
         state.scroll.set_offset(Default::default());
         state.nav = palette::navigation(true, self.page == Page::Settings);
         state.resources = resources;
@@ -187,6 +213,8 @@ impl Inspector {
     pub(super) fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let state = &mut self.palette;
         state.open = false;
+        state.preview = false;
+        state.filter = Filter::All;
         state.search = search::SearchRead::default();
         // The rows snapshot is only needed while the palette is open.
         state.resources = vec![];
@@ -206,10 +234,16 @@ impl Inspector {
             vec![]
         };
         let state = &mut self.palette;
-        state.namespace_hits = palette::filter_namespaces(&state.namespaces, &query)
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
+        let searching = !query.trim().is_empty();
+        let show = |group| state.filter == group || (searching && state.filter == Filter::All);
+        state.namespace_hits = if show(Filter::Namespaces) {
+            palette::filter_namespaces(&state.namespaces, &query)
+                .into_iter()
+                .map(str::to_owned)
+                .collect()
+        } else {
+            Vec::new()
+        };
         let (header, navigation): (Vec<_>, Vec<_>) = palette::filter_navigation(&state.nav, &query)
             .into_iter()
             .partition(|&index| {
@@ -218,15 +252,23 @@ impl Inspector {
                     Destination::Settings | Destination::Launcher
                 )
             });
-        state.hits = palette::filter_resources(&state.index, &query)
+        let resources = if show(Filter::Resources) {
+            palette::filter_resources(&state.index, &query)
+        } else {
+            Vec::new()
+        };
+        state.revision += 1;
+        state.hits = resources
             .into_iter()
             .map(Hit::Resource)
             .chain((0..state.namespace_hits.len()).map(Hit::Namespace))
-            .chain(header.into_iter().map(Hit::Header))
             .chain((0..state.commands.len()).map(Hit::Command))
+            .chain(header.into_iter().rev().map(Hit::Header))
             .chain(navigation.into_iter().map(Hit::Nav))
+            .filter(|hit| state.filter.includes(hit.group()))
             .collect();
-        state.active = None;
+        state.active = (!state.hits.is_empty()).then_some(0);
+        state.scroll.set_offset(Default::default());
         cx.notify();
     }
 
@@ -371,10 +413,39 @@ impl Inspector {
         }
     }
 
+    fn reveal_palette_selection(&self) {
+        let state = &self.palette;
+        if let Some(position) = state.active {
+            let item = if state.filter == Filter::All {
+                list_child(&state.hits, position)
+            } else {
+                position
+            };
+            state.scroll.scroll_to_item(item);
+        }
+    }
+
+    fn toggle_palette_preview(&mut self, cx: &mut Context<Self>) {
+        if self.palette.active.is_some() {
+            self.palette.preview = !self.palette.preview;
+            self.reveal_palette_selection();
+            cx.notify();
+        }
+    }
+
     fn palette_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let count = self.palette.hits.len();
         let active = self.palette.active;
+        let modifiers = event.keystroke.modifiers;
         match event.keystroke.key.as_str() {
+            "p" if modifiers.alt
+                && !modifiers.control
+                && !modifiers.platform
+                && !modifiers.shift =>
+            {
+                self.toggle_palette_preview(cx)
+            }
+            "escape" if self.palette.preview => self.palette.preview = false,
             "escape" => self.close_palette(window, cx),
             "down" | "up" if count > 0 => {
                 let next = if event.keystroke.key == "down" {
@@ -383,9 +454,7 @@ impl Inspector {
                     active.map_or(count - 1, |index| (index + count - 1) % count)
                 };
                 self.palette.active = Some(next);
-                self.palette
-                    .scroll
-                    .scroll_to_item(list_child(&self.palette.hits, next));
+                self.reveal_palette_selection();
             }
             "enter" => {
                 if let Some(hit) = self.palette.hits.get(active.unwrap_or(0)).copied() {
@@ -396,227 +465,6 @@ impl Inspector {
         }
         cx.stop_propagation();
         cx.notify();
-    }
-
-    /// `CommandItem`: `flex items-center gap-2 rounded-sm text-xs`. The dialog's
-    /// `[cmdk-item]` padding selectors match nothing in Bits UI, so rows are as
-    /// tall as their 24px icon.
-    fn palette_item(&self, hit: Hit, position: usize, cx: &mut Context<Self>) -> AnyElement {
-        let state = &self.palette;
-        let rendered = match hit {
-            Hit::Command(index) => Some(state.commands[index].clone()),
-            _ => None,
-        };
-        let (id, label, description, icon) = match hit {
-            Hit::Resource(index) => {
-                let row = &state.resources[index];
-                let namespace = row.namespace.as_deref().unwrap_or("");
-                (
-                    // The search keeps same-named rows of other contexts and API groups.
-                    format!(
-                        "palette-resource:{}:{}:{}:{namespace}:{}",
-                        row.cluster,
-                        row.api_version.as_deref().unwrap_or_default(),
-                        row.kind,
-                        row.name
-                    ),
-                    row.name.clone(),
-                    Some(format!("{} {namespace}", row.kind)),
-                    "box",
-                )
-            }
-            Hit::Namespace(index) => {
-                let namespace = &state.namespace_hits[index];
-                (
-                    format!("palette-namespace:{namespace}"),
-                    namespace.clone(),
-                    None,
-                    "folder",
-                )
-            }
-            Hit::Header(index) | Hit::Nav(index) => {
-                let entry = &state.nav[index];
-                (
-                    format!("palette-entry:{}", entry.id),
-                    entry.label.clone(),
-                    None,
-                    "panels-top-left",
-                )
-            }
-            Hit::Command(index) => {
-                let command = &state.commands[index];
-                (
-                    command.id.clone(),
-                    command.label.clone(),
-                    None,
-                    "panels-top-left",
-                )
-            }
-        };
-        let trailing = match hit {
-            Hit::Resource(index) => {
-                let row = &state.resources[index];
-                Some(
-                    div()
-                        .ml_auto()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .gap(px(8.))
-                        .text_color(Tokens::muted_foreground())
-                        .child(row.cluster.clone())
-                        .children(row.namespace.clone())
-                        .child(row.kind.clone()),
-                )
-            }
-            _ => None,
-        };
-        div()
-            .id(SharedString::from(id))
-            .test_support()
-            .role(gpui_kit::Role::ListBoxOption)
-            .aria_label(label.clone())
-            .aria_selected(state.active == Some(position))
-            .when_some(description, |row, description| {
-                row.aria_description(description)
-            })
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .h(px(24.))
-            .rounded(px(4.))
-            .text_size(px(12.))
-            .line_height(px(16.))
-            .cursor_default()
-            .when(state.active == Some(position), |row| {
-                row.bg(Tokens::muted())
-            })
-            .child(ui::icon(icon, 24., Tokens::muted_foreground()).flex_none())
-            .child(div().min_w_0().truncate().child(label))
-            .children(trailing)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                if let Hit::Command(index) = hit
-                    && this.palette.commands.get(index) != rendered.as_ref()
-                {
-                    return;
-                }
-                this.choose(hit, window, cx);
-            }))
-            .into_any_element()
-    }
-
-    pub(super) fn palette_overlay(&mut self, shown: Shown, cx: &mut Context<Self>) -> AnyElement {
-        let mut groups: [Vec<AnyElement>; GROUPS.len()] = Default::default();
-        for position in 0..self.palette.hits.len() {
-            let hit = self.palette.hits[position];
-            groups[hit.group()].push(self.palette_item(hit, position, cx));
-        }
-        let empty = self.palette.hits.is_empty();
-        let search_loading = self
-            .loading
-            .phase("palette-search", self.palette.search.loading());
-        let list = div()
-            .id("palette-list")
-            .test_support()
-            .max_h(px(320.))
-            .overflow_y_scroll()
-            .track_scroll(&self.palette.scroll)
-            // Rows are direct children so `list_child` can scroll to one.
-            .children(
-                GROUPS
-                    .into_iter()
-                    .zip(groups)
-                    .filter(|(_, items)| !items.is_empty())
-                    .flat_map(|(label, items)| {
-                        let heading = ui::muted(ui::medium(ui::xs(label)))
-                            .id(SharedString::from(format!("palette-heading:{label}")))
-                            .test_support()
-                            .aria_label(label)
-                            .pt(px(8.))
-                            .pb(px(4.))
-                            .px(px(8.));
-                        std::iter::once(heading.into_any_element())
-                            .chain(items)
-                            .chain(std::iter::once(div().h(px(4.)).into_any_element()))
-                    }),
-            )
-            .when(empty && search_loading.ready(), |list| {
-                list.child(
-                    ui::muted(ui::xs("No results found."))
-                        .id("palette-empty")
-                        .test_support()
-                        .aria_label("No results found.")
-                        .py(px(24.))
-                        .text_center(),
-                )
-            })
-            .when_some(
-                if search_loading.shown() {
-                    Some("Loading resources...".into())
-                } else {
-                    self.palette
-                        .search
-                        .message()
-                        .filter(|_| search_loading.ready())
-                },
-                |list, message| list.child(ui::muted(ui::xs(message)).p(px(12.))),
-            );
-        let overlay = div()
-            .id("palette")
-            .absolute()
-            .inset_0()
-            .bg(gpui_kit::black().opacity(0.8))
-            .on_mouse_down(
-                gpui_kit::MouseButton::Left,
-                cx.listener(|this, _, window, cx| this.close_palette(window, cx)),
-            )
-            .child(
-                div()
-                    .id("palette-dialog")
-                    .test_support()
-                    .role(gpui_kit::Role::Dialog)
-                    .aria_label("Search")
-                    .absolute()
-                    .top(gpui_kit::relative(0.2))
-                    .left_0()
-                    .right_0()
-                    .mx_auto()
-                    .w(px(512.))
-                    .overflow_hidden()
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(Tokens::border())
-                    .bg(Tokens::card())
-                    .shadow_2xl()
-                    .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx: &mut App| {
-                        cx.stop_propagation()
-                    })
-                    .capture_key_down(cx.listener(Self::palette_key))
-                    .child(self.palette_input())
-                    .child(list),
-            );
-        shown.surface(overlay).into_any_element()
-    }
-
-    /// `CommandInput`: `flex h-10 items-center gap-2 border-b px-3`.
-    fn palette_input(&self) -> Div {
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .h(px(40.))
-            .px(px(12.))
-            .border_b_1()
-            .border_color(Tokens::border())
-            .child(ui::icon("search", 16., Tokens::muted_foreground()))
-            .child(
-                Input::new(&self.palette.query)
-                    .id("palette-query")
-                    .aria_label("Search views, namespaces, resources, and actions")
-                    .appearance(false)
-                    .text_sm()
-                    .flex_1(),
-            )
     }
 }
 

@@ -199,9 +199,14 @@ async function show(page: Page, view: View) {
 			await page.getByRole("heading", { level: 2, name: "General", exact: true }).waitFor();
 			return;
 		case "palette":
+		case "palette-preview":
 			await paletteButton(page).click();
 			await paletteInput(page).fill("payments");
 			await page.getByRole("option").first().waitFor();
+			if (view === "palette-preview") {
+				await page.getByRole("button", { name: "Preview", exact: true }).click();
+				await page.getByRole("region", { name: "Selection preview" }).waitFor();
+			}
 			return;
 		case "gitops":
 		case "gitops-list":

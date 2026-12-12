@@ -1,5 +1,5 @@
 import type { JsonObject } from "../../src/lib/types";
-import { type StepParsers, boolean, count, isBoolean, isString, object, oneOf, optionalBoolean, string, strings, noPayload, withOptional } from "./contract-values";
+import { type StepParsers, boolean, count, isBoolean, isString, object, oneOf, optionalBoolean, plainString, string, strings, noPayload, withOptional } from "./contract-values";
 
 const FILTERS = ["Degraded", "Needs attention", "Healthy", "Unknown", "Not evaluated", "Restart evidence"] as const;
 
@@ -134,6 +134,10 @@ export const overviewSteps = {
 	openPalette: (item) => ({ via: oneOf(["button", "shortcut"], item.via, "how the palette opens") }),
 	expectPaletteEntry: (item) => ({ label: string(item.label) }),
 	expectPaletteActions: noPayload,
+	filterPalette: (item) => ({ filter: oneOf(["All", "Views", "Actions", "Resources", "Namespaces"], item.filter, "a palette filter") }),
+	togglePalettePreview: noPayload,
+	expectPalettePreview: (item) => ({ title: plainString(item.title) }),
+	openPalettePreview: noPayload,
 	expectPaletteActionRow: (item) => ({ row: oneOf(["replicas", "restart"], item.row, "a workload action row") }),
 	expectNoPaletteEntry: (item) => ({ label: string(item.label) }),
 	choosePaletteEntry: (item) => ({ label: string(item.label) }),
