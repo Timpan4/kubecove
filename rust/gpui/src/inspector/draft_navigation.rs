@@ -65,6 +65,10 @@ impl Inspector {
         intent: LeaveIntent,
         cx: &mut Context<Self>,
     ) -> Option<LeaveIntent> {
+        if !intent.still_available(self) {
+            cx.notify();
+            return None;
+        }
         if self.can_leave(cx) {
             return self.queue_during_stop(intent);
         }
@@ -121,6 +125,13 @@ impl Inspector {
             return;
         }
         let pending = self.take_draft_navigation();
+        if pending
+            .as_ref()
+            .is_some_and(|intent| !intent.still_available(self))
+        {
+            cx.notify();
+            return;
+        }
         if matches!(&self.detail, Detail::Ready(detail) if detail.yaml.dirty(detail.editor.read(cx).value().as_ref()))
         {
             self.reset_yaml_apply(window, cx);

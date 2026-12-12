@@ -345,13 +345,13 @@
 		appliedTargetResourceKey = targetResourceKey;
 	});
 
-	function selectNamespaces(selection: () => string[]) {
+	function selectNamespaces(selection: () => string[], valid?: () => boolean) {
 		onScopeChange(() => {
 			scope.selectedNamespaces = selection();
 			scope.namespacesEdited = true;
 			scope.pageIndex = 0;
 			scope.selectedTopologyNodeId = null;
-		});
+		}, valid);
 	}
 
 	function toggleNamespace(namespace: string, checked: boolean) {
@@ -360,7 +360,7 @@
 			namespaceOptions.map((option) => option.name),
 			namespace,
 			checked,
-		));
+		), () => !checked || namespaceOptions.some((option) => option.name === namespace));
 	}
 
 	function toggleKind(kind: ResourceKindSelection, checked: boolean) {

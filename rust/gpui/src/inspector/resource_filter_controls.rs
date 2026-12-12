@@ -1,8 +1,8 @@
 //! Toolbar controls for the resource filters in `resource_filters.rs`, laid
 //! out as `ResourceBrowserTopBar.svelte` lays them out.
-use super::Inspector;
 use super::overlay_motion::{Overlay, Shown};
 use super::resource_filters::{HealthFilter, namespace_label, next_namespace_selection};
+use super::{Inspector, exec::LeaveIntent};
 use crate::targets::TestSupportExt;
 use crate::{theme::Tokens, ui};
 use gpui_kit::component::input::Input;
@@ -200,12 +200,16 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.navigate_or_defer(window, cx, move |this, window, cx| {
-            this.apply_namespace_toggle(namespace, checked, window, cx);
-        });
+        let intent = LeaveIntent::ToggleNamespace {
+            name: namespace,
+            checked,
+        };
+        if let Some(intent) = self.guard_exec_leave(intent, cx) {
+            self.leave_for(intent, window, cx);
+        }
     }
 
-    fn apply_namespace_toggle(
+    pub(super) fn apply_namespace_toggle(
         &mut self,
         namespace: String,
         checked: bool,

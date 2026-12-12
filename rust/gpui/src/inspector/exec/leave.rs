@@ -25,11 +25,31 @@ pub(in crate::inspector) enum LeaveIntent {
         Option<super::super::detail::DetailTab>,
     ),
     Namespace(Option<String>),
+    ToggleNamespace {
+        name: String,
+        checked: bool,
+    },
     WorkspaceKinds,
     IncidentResources(crate::incidents::Filter),
     Context(String),
     Workspace(u64),
     Launcher,
+}
+
+impl LeaveIntent {
+    fn changes_workspace(&self) -> bool {
+        matches!(self, Self::Launcher | Self::Workspace(_) | Self::Context(_))
+    }
+
+    pub(in crate::inspector) fn still_available(&self, inspector: &Inspector) -> bool {
+        match self {
+            Self::ToggleNamespace {
+                name,
+                checked: true,
+            } => inspector.namespaces.iter().any(|item| item.name == *name),
+            _ => true,
+        }
+    }
 }
 
 /// Only the original destination owns the session approval. A later one
@@ -153,7 +173,7 @@ impl Inspector {
                 .all(|tab| !tab.blocks_leave() || reviewed_tabs.contains(&tab.key));
             let current = |this: &Self, cx: &App| {
                 matches!(&this.exec.leave, LeaveDialog::Stopping { after: AfterStop::Approved(intent), .. }
-                    if this.workspace_leave_scope(intent) == scope)
+                    if intent.still_available(this) && this.workspace_leave_scope(intent) == scope)
                     && !this.dirty(cx)
                     && tabs_covered(this)
             };
@@ -216,7 +236,7 @@ impl Inspector {
                     Ok(outcome) => outcome,
                     Err(message) => {
                         let reason = match &after {
-                            AfterStop::Review(LeaveIntent::Navigate(_) | LeaveIntent::Page(_)) => "Cannot leave this view.",
+                            AfterStop::Review(intent) if !intent.changes_workspace() => "Cannot leave this view.",
                             _ => "Cannot switch workspace.",
                         };
                         this.session_cleanup.notice = Some(format!("{reason} {message}"));
@@ -238,7 +258,7 @@ impl Inspector {
                         return;
                     }
                 };
-                if !stopped_all || scope != this.workspace_leave_scope(&intent) {
+                if !stopped_all || !intent.still_available(this) || scope != this.workspace_leave_scope(&intent) {
                     cx.notify();
                     return;
                 }
@@ -282,15 +302,10 @@ impl Inspector {
     ) {
         // A discarded draft is never approval to stop sessions. Rebuild the
         // workspace review or check the current resource's tabs from scratch.
-        match intent {
-            LeaveIntent::Launcher | LeaveIntent::Workspace(_) | LeaveIntent::Context(_) => {
-                self.request_workspace_leave(intent, window, cx);
-            }
-            _ => {
-                if let Some(intent) = self.guard_exec_leave(intent, cx) {
-                    self.leave_for(intent, window, cx);
-                }
-            }
+        if intent.changes_workspace() {
+            self.request_workspace_leave(intent, window, cx);
+        } else if let Some(intent) = self.guard_exec_leave(intent, cx) {
+            self.leave_for(intent, window, cx);
         }
     }
 
@@ -308,6 +323,9 @@ impl Inspector {
                 self.open_resource_on(*resource, tab, window, cx)
             }
             LeaveIntent::Namespace(namespace) => self.select_namespace(namespace, window, cx),
+            LeaveIntent::ToggleNamespace { name, checked } => {
+                self.apply_namespace_toggle(name, checked, window, cx)
+            }
             LeaveIntent::WorkspaceKinds => self.back_to_kinds(window, cx),
             LeaveIntent::IncidentResources(filter) => {
                 self.open_incident_resources(filter, window, cx)

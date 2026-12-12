@@ -25,6 +25,26 @@
       ]
     },
     {
+      "id": "navigation.namespace-during-failed-forward-stop",
+      "title": "A failed stop reports the replacement namespace selection as a blocked view change",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "selectNamespace", "namespace": "payments" },
+        { "action": "expectNamespaceTrigger", "label": "payments" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "stop_port_forward", "context": "" } },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 1 exec session?", "choice": "stop" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "stop_port_forward", "context": "" } },
+        { "action": "openPalette", "via": "button" },
+        { "action": "searchPalette", "value": "monitoring" },
+        { "action": "choosePaletteEntry", "label": "monitoring" },
+        { "action": "mockTiming", "control": { "operation": "failOnce", "command": "stop_port_forward", "context": "", "kind": "transport" } },
+        { "action": "expectPageText", "text": "Cannot leave this view. Scripted read: transport" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "mock-dev" },
+        { "action": "expectNamespaceTrigger", "label": "payments" }
+      ]
+    },
+    {
       "id": "navigation.settings-during-failed-forward-stop",
       "title": "Settings waits for an approved forward stop and stays on the resource list if it fails",
       "steps": [
