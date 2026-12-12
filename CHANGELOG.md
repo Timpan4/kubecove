@@ -4,16 +4,24 @@ All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
 ## 0.17.0 - 2026-12-12
+### Added
+
+- View StatefulSet logs and compare revisions, including container image changes (#905, #906).
+- Inspect Pod diagnostics and ConfigMap previews, and see known GitOps ownership when reviewing a deletion (#905).
+- Choose a Pod's TCP port from suggestions, open previous container logs and filter logs by a custom time range (#905).
+
 ### Improved
 
-- Keep the resource table visible with Details open and add grouping controls (#904).
+- Keep the resource table visible while inspecting an item. Group rows by owner, by owner and kind, or use a flat table (#904).
+- Find actions and Compare contexts in the command palette. Return to the multi-kind picker without losing filters (#905, #906).
+- Review affected live sessions before switching workspaces or contexts, and find retained sessions under their original context (#905, #906).
+- Keep timestamps and range inputs in the same time zone. Keep HTTPS links consistent across the inspector and live sessions (#906).
 
 ### Fixed
 
-- Inspector layout, live session visibility and guarded navigation (#906).
-- Unify YAML/Actions draft guard with Stay/Discard, restore Settings route, and auto-clear session banner (#893).
-- Group Compare crash, keep header context switch ephemeral, and confirm workspace delete (#891).
-- Bind resource-action reviews to resolved connection (#888).
+- Switching contexts no longer rewrites a saved workspace. Group comparison opens reliably, and deleting a workspace asks for confirmation (#891).
+- Stay preserves unsaved YAML and action edits. Discard continues the requested navigation while keeping separate session confirmations intact (#893, #906).
+- Require a new resource action review when the resolved Kubernetes connection changes (#888).
 
 ## 0.16.4 - 2026-11-25
 ### Release
