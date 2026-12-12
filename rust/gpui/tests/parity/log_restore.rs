@@ -43,6 +43,15 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
                 string(step, "line")
             );
         }
+        "expectLogRangeTooltip" => {
+            let expected = format!("{} to {} (UTC)", string(step, "start"), string(step, "end"));
+            let trigger = window.find("log-tail");
+            let title = trigger.description().expect("range tooltip");
+            assert!(
+                title.contains(expected.as_str()),
+                "missing {expected} in {title}"
+            );
+        }
         "expectLogTimestampTooltip" => {
             let position = row_position(window, string(step, "line"));
             let value = string(step, "value");

@@ -258,7 +258,10 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         "searchPalette" => replace_text(window, cx, "palette-query", string(step, "value")),
         "expectPaletteActions" => {
             let prompt = Some("Search views, namespaces, resources, and actions");
-            assert_eq!(window.find("open-palette").label(), prompt);
+            assert_eq!(
+                window.find("open-palette").label(),
+                Some("Search resources & actions")
+            );
             assert_eq!(window.find("palette-query").label(), prompt);
             let heading = window.find("palette-heading:Actions");
             assert_eq!(heading.label(), Some("Actions"));

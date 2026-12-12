@@ -33,6 +33,13 @@ export const logRowAndRestoreActions = {
 		await logRow(page, step.line).getByRole("button", { name: "Copy line", exact: true }).click();
 		if (!(await page.locator("html").getAttribute("data-log-copy"))?.includes(step.contains)) throw new Error("Wrong log clipboard value");
 	},
+	async expectLogRangeTooltip(page, step) {
+		const trigger = page.getByRole("button", { name: "Log tail and time window", exact: true });
+		const title = await trigger.getAttribute("title");
+		if (!title?.includes(`${step.start} to ${step.end} (UTC)`)) {
+			throw new Error(`Range tooltip lost the UTC bounds: ${title}`);
+		}
+	},
 	async expectLogTimestampTooltip(page, step) {
 		// Every layout keeps the time in a `<time>` inside its `[data-log-row]`, titled with the exact timestamp.
 		const row = page.locator("[data-log-row]").filter({ has: page.getByText(step.line, { exact: true }) });

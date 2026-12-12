@@ -397,7 +397,7 @@
 					}}
 				/>
 			{/if}
-			<div class="relative flex min-h-0 flex-1 flex-col">
+			<div class="relative flex min-h-24 flex-1 flex-col">
 				<div
 					bind:this={logViewport}
 					data-log-viewport

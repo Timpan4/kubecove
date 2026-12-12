@@ -133,8 +133,6 @@ fn row(step: &Value) -> String {
     }
 }
 
-/// The first detail tab, at the top of the scrolling detail body.
-const DETAIL_TOP: &str = "show-details";
 /// The RBAC page's scrolling content, below the fixed workspace header.
 const RBAC_TOP: &str = "page";
 

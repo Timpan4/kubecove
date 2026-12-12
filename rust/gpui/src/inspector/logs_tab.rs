@@ -102,7 +102,8 @@ fn tail_menu(
         .id("log-tail-menu")
         .occlude()
         .absolute()
-        .top(px(32.))
+        .top(gpui_kit::relative(1.))
+        .mt(px(4.))
         .right_0()
         .w(px(288.))
         .flex()
@@ -256,14 +257,25 @@ fn toolbar(
         ));
     let tail = div()
         .relative()
+        .min_w_0()
+        .max_w_full()
         .child(
             button(Variant::Outline, 28., false)
                 .id("log-tail")
                 .test_support()
                 .aria_label("Log tail and time window")
+                .max_w_full()
+                .min_w_0()
+                .h_auto()
+                .min_h(px(28.))
+                .when_some(logs.view.range_title(timezone), |button, title| {
+                    button
+                        .aria_description(title.clone())
+                        .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
+                })
                 .pr(px(6.))
                 .font_weight(FontWeight::NORMAL)
-                .child(logs.tail_label())
+                .child(div().min_w_0().whitespace_normal().child(logs.tail_label()))
                 .child(ui::icon("chevron-down", 14., Tokens::foreground()))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if let Some(logs) = this.logs_state() {
@@ -317,6 +329,7 @@ fn toolbar(
                 .ml_auto()
                 .flex()
                 .flex_wrap()
+                .min_w_0()
                 .max_w_full()
                 .flex_none()
                 .items_center()
@@ -556,7 +569,7 @@ fn viewport(logs: &LogsState, connecting: bool, cx: &mut Context<Inspector>) -> 
         .flex()
         .flex_col()
         .flex_1()
-        .min_h_0()
+        .min_h(px(96.))
         .overflow_hidden()
         .rounded(px(8.))
         .border_1()
@@ -708,8 +721,8 @@ pub(super) fn logs_tab(
     div()
         .flex()
         .flex_col()
-        .flex_1()
-        .min_h_0()
+        .flex_grow_1()
+        .flex_shrink_0()
         .gap(px(6.))
         .child(toolbar(
             logs,

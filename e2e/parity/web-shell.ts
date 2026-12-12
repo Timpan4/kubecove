@@ -83,9 +83,9 @@ export const shellActions = {
 			const health = page.getByText("Resource Health", { exact: true });
 			await health.waitFor();
 			await page.waitForFunction(({ card, health, before }) => {
-				const a = card.getBoundingClientRect();
-				const b = health.getBoundingClientRect();
-				return a.height > 0 && b.height > 0 && (before ? a.bottom <= b.top : b.bottom <= a.top);
+				const a = card.closest('[data-slot="card"]')?.getBoundingClientRect();
+				const b = health.closest('[data-slot="card"]')?.getBoundingClientRect();
+				return a && b && a.height > 0 && b.height > 0 && (before ? a.bottom <= b.top : b.bottom <= a.top);
 			}, { card: await comparison.elementHandle(), health: await health.elementHandle(), before: step.beforeHealth });
 		}
 	},

@@ -28,12 +28,16 @@
 		{ value: "3600", label: "1h", seconds: 3600 },
 	] as const;
 	let open = $state(false);
+	let draftZone: TimestampTimezone | undefined;
 	const zone = $derived(timezone === "utc" ? "UTC" : "local time");
 	const start = $derived(timeRange ? logRangeInput(timeRange.start, timezone) : "");
 	const end = $derived(timeRange ? logRangeInput(timeRange.end, timezone) : "");
 	let from = $state("");
 	let until = $state("");
 	let invalid = $state(false);
+	const rangeTitle = $derived(timeRange && (timezone === "local"
+		? `${start} to ${end} (local time, end excluded)\n${timeRange.start} to ${timeRange.end} (UTC)`
+		: `${start} to ${end} (UTC, end excluded)`));
 	const since = $derived(sinceOptions.find((option) => option.seconds === logSinceSeconds) ?? sinceOptions[0]);
 	const tail = $derived(logTailLines > 0 ? `Last ${logTailLines}` : "New only");
 
@@ -47,7 +51,8 @@
 	}
 
 	function setOpen(next: boolean) {
-		if (next) {
+		if (next && draftZone !== timezone) {
+			draftZone = timezone;
 			from = start;
 			until = end;
 			invalid = false;
@@ -71,7 +76,7 @@
 		type="button"
 		class={buttonClass({ variant: "outline", className: "shrink-0 font-normal" })}
 		aria-label="Log tail and time window"
-		title={timeRange ? `${start} to ${end} (${zone}, end excluded)` : undefined}
+		title={rangeTitle}
 	>
 		{tail} · {timeRange ? "Custom" : since.label}
 		<ChevronDown data-icon="inline-end" />

@@ -88,7 +88,12 @@ impl Inspector {
             .border_color(Tokens::border())
             // `ResourceInspector.svelte`: `bg-surface-1` (= card).
             .bg(Tokens::card())
-            .child(self.detail_view(width, motion.is_some_and(|shown| shown.starts_hidden), cx));
+            .child(self.detail_view(
+                width,
+                window.viewport_size().height < px(600.),
+                motion.is_some_and(|shown| shown.starts_hidden),
+                cx,
+            ));
         let aside = match motion {
             Some(shown) => shown.surface(aside).into_any_element(),
             None => aside.into_any_element(),
@@ -99,7 +104,13 @@ impl Inspector {
         ]
     }
 
-    fn detail_view(&self, width: f32, starts_hidden: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn detail_view(
+        &self,
+        width: f32,
+        short: bool,
+        starts_hidden: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let (name, subtitle) = match &self.detail {
             Detail::Closed => return div().into_any_element(),
             Detail::Loading(loading) => {
@@ -168,7 +179,6 @@ impl Inspector {
                             .on_click(cx.listener(|this, _, _, cx| this.close_detail(cx))),
                     ),
             );
-        // Let wrapped tabs reserve their own height above the scrolling panel.
         // `TabsTrigger.svelte`: one line under the row slides to the active tab.
         let line = control_motion::Slide::new();
         let tabs = div()
@@ -328,7 +338,7 @@ impl Inspector {
                     .flex()
                     .flex_col()
                     .when_else(
-                        detail.tab == DetailTab::Yaml,
+                        matches!(detail.tab, DetailTab::Yaml | DetailTab::Logs),
                         |body| body.flex_grow_1().flex_shrink_0(),
                         |body| body.flex_1().min_h_0(),
                     )
@@ -394,6 +404,13 @@ impl Inspector {
             Detail::Ready(detail) => Some(&detail.scroll),
             _ => None,
         };
+        // In short windows let wrapped tabs scroll away with the body.
+        let tabs = div().flex_none().pt(px(16.)).pb(px(12.)).child(tabs);
+        let (pinned_tabs, scrolling_tabs) = if short {
+            (None, Some(tabs))
+        } else {
+            (Some(tabs.pl(px(16.)).pr(px(8.))), None)
+        };
         div()
             .id("detail")
             .flex()
@@ -402,15 +419,7 @@ impl Inspector {
             // `ResourceInspector.svelte`: `section bg-surface-1`.
             .bg(Tokens::card())
             .child(header.flex_none())
-            .child(
-                div()
-                    .flex_none()
-                    .pt(px(16.))
-                    .pl(px(16.))
-                    .pr(px(8.))
-                    .pb(px(12.))
-                    .child(tabs),
-            )
+            .children(pinned_tabs)
             .child(
                 div()
                     .id("detail-body")
@@ -426,6 +435,7 @@ impl Inspector {
                     .pb(px(16.))
                     .pl(px(16.))
                     .pr(px(8.))
+                    .children(scrolling_tabs)
                     .child(body),
             )
             .into_any_element()

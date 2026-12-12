@@ -31,6 +31,7 @@ export const paletteActions = {
 		const dialog = page.getByRole("dialog");
 		const actions = dialog.getByRole("group", { name: "Actions", exact: true });
 		await actions.getByText("Actions", { exact: true }).waitFor();
+		if (await dialog.locator('[role="group"] [role="group"]').count()) throw new Error("Palette options have nested groups");
 		await dialog.getByRole("group", { name: "Go to", exact: true }).getByRole("option").first().waitFor();
 		await page.waitForFunction(() => {
 			const list = document.querySelector('[role="dialog"] [role="listbox"]');

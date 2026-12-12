@@ -13,6 +13,7 @@ pub(super) struct LogView {
     pub range: Option<LogTimeRange>,
     pub from: Entity<InputState>,
     pub until: Entity<InputState>,
+    draft_zone: Option<TimestampTimezone>,
     pub invalid: bool,
     pub notice: Option<String>,
     pub saving: bool,
@@ -36,6 +37,7 @@ impl LogView {
             range: None,
             from: input(),
             until: input(),
+            draft_zone: None,
             invalid: false,
             notice: None,
             saving: false,
@@ -46,8 +48,12 @@ impl LogView {
         self.previous || self.range.is_some()
     }
 
-    // Rebuild the draft from the applied instants, including after a timezone change.
+    // A draft is only meaningful in the timezone it was typed in.
     pub fn edit_range(&mut self, zone: TimestampTimezone, window: &mut Window, cx: &mut App) {
+        if self.draft_zone == Some(zone) {
+            return;
+        }
+        self.draft_zone = Some(zone);
         let range = self.range.as_ref();
         for (field, instant) in [
             (&self.from, range.map(|r| &r.start)),
@@ -61,23 +67,36 @@ impl LogView {
         self.invalid = false;
     }
 
+    pub fn range_title(&self, zone: TimestampTimezone) -> Option<String> {
+        let range = self.range.as_ref()?;
+        let start = range_input(&range.start, zone)?;
+        let end = range_input(&range.end, zone)?;
+        Some(match zone {
+            TimestampTimezone::Utc => format!("{start} to {end} (UTC, end excluded)"),
+            TimestampTimezone::Local => format!(
+                "{start} to {end} (local time, end excluded)\n{} to {} (UTC)",
+                range.start, range.end
+            ),
+        })
+    }
+
     fn parse(&self, zone: TimestampTimezone, cx: &App) -> Option<LogTimeRange> {
         let utc = |field: &Entity<InputState>, applied: Option<&str>| {
             let value = field.read(cx).value();
+            let text = value.trim().replace('T', " ");
             // The prefilled wall time alone cannot identify which occurrence was applied.
             if let Some(instant) = applied
-                && range_input(instant, zone).as_deref() == Some(value.as_str())
+                && range_input(instant, zone).as_deref() == Some(text.as_str())
             {
                 return Some(instant.to_owned());
             }
-            let text = value.trim();
+            let text = text.as_str();
             let text = match zone {
                 TimestampTimezone::Utc => text.strip_suffix('Z').unwrap_or(text),
                 TimestampTimezone::Local => text,
-            }
-            .replace(' ', "T");
-            let format = "%Y-%m-%dT%H:%M:%S";
-            let date = NaiveDateTime::parse_from_str(&text, format).ok()?;
+            };
+            let format = "%Y-%m-%d %H:%M:%S";
+            let date = NaiveDateTime::parse_from_str(text, format).ok()?;
             if text.len() != 19 || date.format(format).to_string() != text || text.ends_with(":60")
             {
                 return None;

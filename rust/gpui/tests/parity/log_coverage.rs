@@ -1,4 +1,5 @@
 use super::*;
+use gpui_kit::test::TestEventExt;
 use gpui_kit::{InputEvent, ScrollDelta, ScrollEvent, point, px};
 
 pub(super) fn check(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, check: &str) {
@@ -73,11 +74,43 @@ pub(super) fn check(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, check
             assert!(long.size.height > short.size.height);
         }
         "log-scroll-back" => {
+            // Scroll the outer pane at its left padding, outside the nested log list.
+            let panel = window.find("detail-body").bounds();
+            let bottom = window.find("log-viewport").bounds().bottom();
+            if bottom > panel.bottom() {
+                let position = panel.origin + point(px(4.), px(4.));
+                window.pointer_move(position, None, cx);
+                window.dispatch_event(
+                    ScrollEvent {
+                        position,
+                        delta: ScrollDelta::Pixels(point(px(0.), panel.bottom() - bottom)),
+                        ..Default::default()
+                    }
+                    .to_platform_input(),
+                    cx,
+                );
+                window.render_frame(cx);
+            }
             let bounds = window.find("log-viewport").bounds();
-            let elements = window.elements();
-            let row = elements.iter().find(|element| matches!(element.path().last(), Some(gpui_kit::ElementId::NamedInteger(name, _)) if name.as_ref() == "log-row")).expect("a visible log row");
+            assert!(bounds.size.height >= px(96.));
+            let check_row = |window: &gpui_kit::Window, position: usize| {
+                let row = window.find(("log-row", position));
+                let viewport = window.find("log-viewport").bounds();
+                let clip = viewport.intersect(&window.find("detail-body").bounds());
+                assert!(
+                    row.visible()
+                        && row.bounds().top() >= clip.top()
+                        && row.bounds().bottom()
+                            <= clip.bottom().min(window.viewport_size().height),
+                    "row {position} {:?} outside {clip:?}",
+                    row.bounds()
+                );
+                row.bounds().size.height
+            };
+            let row_height = check_row(window, 199);
             // The scenario requests the production default tail of 200 lines.
-            let delta = row.bounds().size.height * 200.;
+            let delta = row_height * 200.;
+            window.pointer_move(bounds.center(), None, cx);
             window.dispatch_event(
                 ScrollEvent {
                     position: bounds.center(),
@@ -88,6 +121,7 @@ pub(super) fn check(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, check
                 cx,
             );
             window.render_frame(cx);
+            check_row(window, 0);
         }
         "log-jump" => {
             assert_eq!(window.find("log-jump").label(), Some("1 new line"));

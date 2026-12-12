@@ -134,6 +134,10 @@ export const yamlSteps = {
 	toggleLogExpandAll: noPayload,
 	expectLogRowOpen: (item) => ({ line: string(item.line), open: boolean(item.open) }),
 	copyLogLine: (item) => ({ line: string(item.line), contains: string(item.contains) }),
+	expectLogRangeTooltip: (item) => ({
+		start: utcTimestamp(string(item.start)),
+		end: utcTimestamp(string(item.end)),
+	}),
 	expectLogTimestampTooltip: (item) => withOptional(
 		{ line: string(item.line), value: item.local === true ? utcTimestamp(string(item.value)) : string(item.value) },
 		{ local: optionalBoolean(item.local) },
@@ -147,7 +151,7 @@ export const yamlSteps = {
 	},
 	restorePromptControl: (item) => ({ control: oneOf(["Start saved", "Review", "Skip", "Auto-start"], item.control, "a restore prompt control") }),
 	expectRevisionStatus: (item) => ({ text: string(item.text), forbidden: boolean(item.forbidden) }),
-	selectRevision: (item) => ({ label: string(item.label) }),
+	selectRevision: (item) => withOptional({ label: string(item.label) }, { belowFold: optionalBoolean(item.belowFold) }),
 	reviewAction: (item) => ({ label: string(item.label) }),
 	expectRevisionDiff: (item) => ({ selected: string(item.selected), comparison: string(item.comparison), contains: strings(item.contains, false) }),
 	expectReview: (item) => ({ title: string(item.title), description: string(item.description), contains: strings(item.contains, false) }),

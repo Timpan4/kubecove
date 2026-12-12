@@ -463,6 +463,7 @@ pub(super) fn revisions_tab(
                         |list| list.w_full().max_h(px(208.)).overflow_y_scroll(),
                         |list| list.w(px(240.)),
                     )
+                    .test_support()
                     .flex_none()
                     .flex()
                     .flex_col()

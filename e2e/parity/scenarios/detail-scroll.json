@@ -3,6 +3,19 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "logs.short-narrow-scroll",
+      "title": "At minimum inspector width a short window still scrolls between the last and first log rows",
+      "steps": [
+        { "action": "coverageScript", "script": "logs-stream" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "resizeDetail", "key": "Home" },
+        { "action": "resizeViewport", "width": 800, "height": 360 },
+        { "action": "showTab", "tab": "Logs" },
+        { "action": "coverageCheck", "check": "log-scroll-back" }
+      ]
+    },
+    {
       "id": "logs.narrow-reload",
       "title": "At minimum inspector width the YAML tab leaves the previous log Reload control reachable",
       "steps": [

@@ -186,7 +186,8 @@ impl Inspector {
                             ui::outline_button()
                                 .id("open-palette")
                                 .test_support()
-                                .aria_label("Search views, namespaces, resources, and actions")
+                                .aria_label("Search resources & actions")
+                                .aria_description("Also searches views and namespaces")
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.toggle_palette(window, cx)

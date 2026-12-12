@@ -99,7 +99,8 @@
 			variant="outline"
 			size="sm"
 			class="hidden gap-2 whitespace-nowrap bg-surface-1 px-3 text-xs font-normal text-muted-foreground shadow-xs [-webkit-app-region:no-drag] hover:bg-surface-2 hover:text-foreground hover:shadow-sm lg:inline-flex"
-			aria-label="Search views, namespaces, resources, and actions"
+			aria-label="Search resources & actions"
+			aria-description="Also searches views and namespaces"
 			onclick={onOpenSearch}
 		>
 			<Search class="size-3.5" aria-hidden="true" />

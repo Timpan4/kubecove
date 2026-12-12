@@ -190,6 +190,9 @@ const handlers = {
 			revisions: forbidden ? [] : [
 				{ name: "ledger-87bbc6", revision: "12", createdAt: now, images: "ledger: example/ledger:1.2\nproxy: registry.example.internal/platform/payments/ledger/sidecars/telemetry-proxy@sha256:1e98caf91e98caf91e98caf91e98caf91e98caf91e98caf91e98caf91e98caf9" },
 				{ name: "ledger-765d9c", revision: "11", createdAt: "2026-06-28T09:30:00Z", images: "ledger: example/ledger:1.1" },
+				{ name: "ledger-b53130", revision: "10", createdAt: "2026-06-27T09:30:00Z", images: "ledger: example/ledger:1.0" },
+				{ name: "ledger-3c184a", revision: "9", createdAt: "2026-06-26T09:30:00Z", images: "ledger: example/ledger:0.9" },
+				{ name: "ledger-cf5536", revision: "8", createdAt: "2026-06-25T09:30:00Z", images: "ledger: example/ledger:0.8" },
 			],
 		};
 	},

@@ -20,9 +20,9 @@ function offsetMs(date: Date): number {
 
 function utc(value: string, zone: TimestampTimezone, applied?: string): string | undefined {
 	// A repeated local time loses its offset in the editor. Its unchanged value still has a known instant.
-	if (applied && value && value === logRangeInput(applied, zone)) return applied;
 	const text = value.trim().replace("T", " ");
 	const wall = zone === "utc" ? text.replace(/Z$/, "") : text;
+	if (applied && wall && wall === logRangeInput(applied, zone)) return applied;
 	if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(wall)) return;
 	const date = new Date(wall.replace(" ", "T") + (zone === "utc" ? "Z" : ""));
 	if (!Number.isFinite(date.getTime())) return;

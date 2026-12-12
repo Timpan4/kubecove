@@ -42,9 +42,11 @@ export const timingActions = {
 		}
 		await page.evaluate(`import('/src/lib/tauri-dev-mock-timing.ts').then(m => m.mockTiming.control(${JSON.stringify(step.control)}))`);
 		if (step.control.operation === "release" && step.control.command === "list_port_forwards") {
-			// Complete the released inventory and its promise continuations before checking the next dialog.
-			await page.waitForFunction(control => !window.__kubecoveTiming.pending(control.command, control.context), step.control);
-			await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+			// Use a separate browser task after the released read settles, even with a paused page clock.
+			await waitFor("released session inventory", () => page.evaluate(
+				control => !window.__kubecoveTiming.pending(control.command, control.context, control.namespace),
+				step.control,
+			));
 		}
 		if (step.control.operation === "expectNoRetry") await page.clock.resume();
 	},

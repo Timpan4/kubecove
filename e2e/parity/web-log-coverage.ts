@@ -93,10 +93,23 @@ export async function checkLogCoverage(page: Page, check: string): Promise<void>
 			// The same one CSS pixel tolerance used for tail-following in ResourceLogsPane.
 			return Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop) <= 1;
 		}, await viewport.elementHandle());
+		await viewport.scrollIntoViewIfNeeded();
+		const checkRow = async (index: number) => {
+			const row = viewport.locator("[data-log-row]").nth(index - 1);
+			await row.waitFor();
+			if (!await row.evaluate((element) => {
+				const view = element.closest("[data-log-viewport]")?.getBoundingClientRect();
+				const box = element.getBoundingClientRect();
+				return view && view.height >= 96 && box.top >= view.top && box.bottom <= view.bottom &&
+					element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+			})) throw new Error(`Log row ${index} is clipped or obscured`);
+		};
+		await checkRow(200);
 		const height = await viewport.evaluate((element) => element.scrollHeight);
 		await viewport.hover();
 		await page.mouse.wheel(0, -height);
 		await page.waitForFunction((element) => element?.scrollTop === 0, await viewport.elementHandle());
+		await checkRow(1);
 	} else if (check === "log-jump") {
 		await page.getByRole("button", { name: /1 new line/ }).click();
 		const newest = page.getByText("Newest controlled line", { exact: true });

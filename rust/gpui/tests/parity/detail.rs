@@ -1,6 +1,52 @@
 use super::*;
 use gpui_kit::{Bounds, ElementId, Pixels, Point, point};
 
+/// Shape the unbroken suffix with the same metrics as `image_diff`. The row box
+/// alone cannot tell whether its text overflows or ends below a clipped line.
+fn assert_digest_fits(window: &mut gpui_kit::Window, text: &str, row: Bounds<Pixels>) {
+    let run = gpui_kit::TextRun {
+        len: text.len(),
+        font: gpui_kit::font(kubecove_gpui::theme::MONO),
+        color: gpui_kit::black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let lines = window
+        .text_system()
+        .shape_text(
+            text.to_owned().into(),
+            px(12.),
+            &[run],
+            Some(row.size.width),
+            None,
+        )
+        .expect("shape the revision image line");
+    let [line] = lines.as_slice() else {
+        panic!("expected one logical image line")
+    };
+    assert_eq!(line.text.as_ref(), text);
+    let height = px(20.);
+    let tolerance = px(1. / window.scale_factor());
+    assert!(
+        !line.wrap_boundaries().is_empty(),
+        "image digest did not wrap"
+    );
+    for index in text
+        .char_indices()
+        .map(|(index, _)| index)
+        .chain([text.len()])
+    {
+        let end = line
+            .position_for_index(index, height)
+            .expect("image character");
+        assert!(
+            end.x <= row.size.width + tolerance && end.y + height <= row.size.height + tolerance,
+            "image at byte {index} exceeds its row: {end:?} in {row:?}"
+        );
+    }
+}
+
 fn tab_id(label: &str) -> String {
     if label == "Argo CD" {
         "show-argo".into()
@@ -233,10 +279,30 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         }
         "selectRevision" => {
             let id = format!("revision:{}", string(step, "label"));
-            reveal(window, DETAIL_TOP, &id, cx);
-            window.click(id, cx);
+            reveal(window, "detail-body", "revision-list", cx);
+            let list = window.find("revision-list").bounds();
+            let row = window.find(id.clone()).bounds();
+            if step["belowFold"] == true {
+                assert!(
+                    row.top() >= list.bottom(),
+                    "revision starts inside the list"
+                );
+            }
+            if list.contains(&row.center()) {
+                reveal(window, "detail-body", &id, cx);
+                window.click(id, cx);
+            } else {
+                locate::click_in(window, "revision-list", id.into(), cx);
+            }
         }
         "expectRevisionDiff" => {
+            reveal(window, "detail-body", "revision-diff", cx);
+            let pane = window.find("revision-diff").bounds();
+            let body = window.find("detail-body").bounds();
+            assert!(
+                body.contains(&pane.center()),
+                "revision comparison is unreachable"
+            );
             assert_eq!(
                 window.find("revision-header").label(),
                 Some(
@@ -250,13 +316,9 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             );
             let expected = strings(step, "contains");
             for line in expected.iter().filter(|s| s.contains("@sha256:")) {
-                let pane = window.find("revision-diff").bounds();
                 let rendered = window.find_by_label(line).bounds();
                 assert!(rendered.left() >= pane.left() && rendered.right() <= pane.right());
-                assert!(
-                    rendered.size.height > gpui_kit::px(20.),
-                    "image digest did not wrap"
-                );
+                assert_digest_fits(window, line, rendered);
             }
             contains_lines(window.find("revision-diff").label(), &expected);
         }

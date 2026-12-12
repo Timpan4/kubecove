@@ -73,7 +73,7 @@
 			</Button>
 		</div>
 	</header>
-	<div class="min-h-0 flex-1 overflow-hidden p-4">
+	<div class="min-h-0 flex-1 overflow-auto p-4">
 		{#key resourceKey(resource)}
 			<DeferredSurface load={loadResourceDetail} label="resource details">
 				{#snippet children(ResourceDetailPanel)}

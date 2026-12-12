@@ -3,13 +3,33 @@ import type { WebActions } from "./web-action";
 import { revisionButton } from "./web-delivery-helpers";
 import { expectDetailScroll, expectResourceEvent } from "./web-detail-scroll";
 import type { Locator, Page } from "playwright-core";
+async function openDetailTab(page: Page, name: string) {
+	const tab = page.getByRole("tab", { name, exact: true });
+	if (name === "YAML") {
+		const exposed = (el: Element) => {
+			const rect = el.getBoundingClientRect();
+			return el.contains(document.elementFromPoint(rect.right - 3, rect.top + rect.height / 2));
+		};
+		await tab.waitFor();
+		const arrow = page.getByRole("button", { name: "Scroll tabs right", exact: true });
+		while (!await tab.evaluate(exposed)) {
+			const before = await tab.evaluate(el => el.getBoundingClientRect().right);
+			if (!await arrow.isVisible() || !await arrow.isEnabled()) throw new Error("YAML is clipped at the end of the tab strip");
+			await arrow.click();
+			const after = await tab.evaluate(el => el.getBoundingClientRect().right);
+			if (after >= before) throw new Error("The inspector tab strip did not advance");
+		}
+	}
+	await tab.click();
+}
+
 /** Details metadata controls are matched by visible text, the same text the native driver labels. */
 export const detailsActions = {
 	async clickDetailControl(page, step) {
 		await page.getByText(step.label, { exact: true }).first().click();
 	},
 	async showYaml(page) {
-		await page.getByRole("tab", { name: "YAML", exact: true }).click();
+		await openDetailTab(page, "YAML");
 	},
 	async expectYaml(page, step) {
 		// Resource details can supply preview text before the YAML command finishes.
@@ -22,23 +42,7 @@ export const detailsActions = {
 		}, { selector, fragments: step.contains });
 	},
 	async showTab(page, step) {
-		const tab = page.getByRole("tab", { name: step.tab, exact: true });
-		if (step.tab === "YAML") {
-			const exposed = (el: Element) => {
-				const rect = el.getBoundingClientRect();
-				return el.contains(document.elementFromPoint(rect.right - 3, rect.top + rect.height / 2));
-			};
-			await tab.waitFor();
-			const arrow = page.getByRole("button", { name: "Scroll tabs right", exact: true });
-			while (!await tab.evaluate(exposed)) {
-				const before = await tab.evaluate(el => el.getBoundingClientRect().right);
-				if (!await arrow.isVisible() || !await arrow.isEnabled()) throw new Error("YAML is clipped at the end of the tab strip");
-				await arrow.click();
-				const after = await tab.evaluate(el => el.getBoundingClientRect().right);
-				if (after >= before) throw new Error("The inspector tab strip did not advance");
-			}
-		}
-		await tab.click();
+		await openDetailTab(page, step.tab);
 	},
 	async filterEvents(page, step) {
 		await page.getByRole("radiogroup", { name: "Filter events by type" }).getByRole("radio", { name: step.filter, exact: true }).click();
@@ -59,7 +63,12 @@ export const detailsActions = {
 		await pane.getByText("Permission denied to list ControllerRevisions.", { exact: true }).waitFor({ state: step.forbidden ? "visible" : "hidden" });
 	},
 	async selectRevision(page, step) {
-		await revisionButton(page, step.label).click();
+		const row = revisionButton(page, step.label);
+		if (step.belowFold && !await row.evaluate(el => {
+			const list = el.parentElement;
+			return list && el.getBoundingClientRect().top >= list.getBoundingClientRect().bottom;
+		})) throw new Error("Revision must start below the scrollable history");
+		await row.click();
 	},
 	async expectRevisionDiff(page, step) {
 		const header = page.locator("div.border-b").filter({ hasText: "compared with" });
@@ -67,6 +76,11 @@ export const detailsActions = {
 		await header.getByRole("combobox", { name: "Comparison revision" }).filter({ hasText: new RegExp(`^\\s*${escapeRegExp(step.comparison)}\\s*$`) }).waitFor();
 		const diff = page.getByRole("tabpanel").locator("pre");
 		await containsLines(diff, step.contains);
+		await diff.scrollIntoViewIfNeeded();
+		if (!await diff.evaluate(el => {
+			const rect = el.getBoundingClientRect();
+			return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+		})) throw new Error("Revision diff is unreachable in the inspector");
 		if (step.contains.some(line => line.includes("@sha256:"))) {
 			const panel = page.getByRole("tabpanel", { name: "Revisions" });
 			const selected = panel.getByRole("button", { pressed: true }).filter({ hasText: step.selected });
@@ -76,10 +90,10 @@ export const detailsActions = {
 				const pre = pane.querySelector("pre");
 				if (!button || !pre) throw new Error("Missing revision selection or diff");
 				const list = button.parentElement?.getBoundingClientRect();
-				const diff = pre.getBoundingClientRect();
+				const card = pre.parentElement?.getBoundingClientRect();
 				const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
 				const stacked = pane.clientWidth < 38 * rem;
-				return { fits: pre.scrollWidth <= pre.clientWidth, placed: list && (stacked ? list.bottom <= diff.top : list.right <= diff.left) };
+				return { fits: pre.scrollWidth <= pre.clientWidth, placed: list && card && (stacked ? list.bottom <= card.top : list.right <= card.left) };
 			});
 			if (!layout.fits || !layout.placed) throw new Error("Revision list or image digest does not fit the inspector");
 		}

@@ -44,17 +44,27 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 "status {:?} does not start with {state}",
                 status.label()
             );
+            let panel = window.find("detail-body").bounds();
+            let clip = status
+                .bounds()
+                .intersect(&panel)
+                .intersect(&gpui_kit::Bounds {
+                    origin: Default::default(),
+                    size: window.viewport_size(),
+                });
             // The parity driver's NoopTextSystem gives each glyph 0.6 em. Allow a pixel for snapping.
             for id in ["log-status-state", "log-status-count", "log-status-zone"] {
                 let part = window.find(id);
                 let label = part.label().expect("visible status text");
                 let width = label.chars().count() as f32 * kubecove_gpui::theme::XS_FONT_SIZE * 0.6;
                 assert!(
-                    f32::from(part.bounds().size.width) + 1. >= width,
-                    "clipped {label}"
+                    part.visible()
+                        && part.bounds().intersect(&clip) == part.bounds()
+                        && f32::from(part.bounds().size.width) + 1. >= width,
+                    "clipped {label}: {:?} inside {clip:?}",
+                    part.bounds()
                 );
             }
-            let panel = window.find("detail-body").bounds();
             let action = if state == "Snapshot" {
                 "log-reload"
             } else {

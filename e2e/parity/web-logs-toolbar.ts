@@ -29,9 +29,33 @@ export async function expectLogToolbarFit(page: Page, state: keyof typeof action
 		if (!box) throw new Error(`Log toolbar ${name} has no box`);
 		boxes[name] = box;
 	}
-	const clipped = await status.evaluate((node) =>
-		[node, ...node.children].some((part) => part.scrollWidth > part.clientWidth),
-	);
+	const clipped = await status.evaluate((node) => {
+		const box = node.getBoundingClientRect();
+		let left = Math.max(0, box.left);
+		let top = Math.max(0, box.top);
+		let right = Math.min(innerWidth, box.right);
+		let bottom = Math.min(innerHeight, box.bottom);
+		for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+			const style = getComputedStyle(parent);
+			const rect = parent.getBoundingClientRect();
+			if (style.overflowX !== "visible") {
+				left = Math.max(left, rect.left + parent.clientLeft);
+				right = Math.min(right, rect.left + parent.clientLeft + parent.clientWidth);
+			}
+			if (style.overflowY !== "visible") {
+				top = Math.max(top, rect.top + parent.clientTop);
+				bottom = Math.min(bottom, rect.top + parent.clientTop + parent.clientHeight);
+			}
+		}
+		const range = document.createRange();
+		return [...node.children].some((part) => {
+			if (!part.textContent?.trim()) return false;
+			range.selectNodeContents(part);
+			const fragments = [...range.getClientRects()];
+			return !fragments.length || part.scrollWidth > part.clientWidth ||
+				fragments.some((r) => r.left < left - 1 || r.right > right + 1 || r.top < top - 1 || r.bottom > bottom + 1);
+		});
+	});
 	if (clipped || !/· \d+ lines?/.test(await status.textContent() ?? "")) throw new Error("Missing or clipped log status");
 	for (const [name, control] of Object.entries(controls)) {
 		if (!await control.evaluate(el => {
