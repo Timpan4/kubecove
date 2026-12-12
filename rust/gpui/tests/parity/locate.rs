@@ -78,6 +78,16 @@ pub fn click_in(window: &mut Window, area: &'static str, target: ElementId, cx: 
             cx,
         );
         window.render_frame(cx);
+        if area == "revision-list" {
+            let list = window.find(area).bounds();
+            let clip = list.intersect(&window.find("detail-body").bounds());
+            let row = window.find(target.clone()).bounds();
+            assert_eq!(clip, bounds, "scrolling revisions moved the inspector");
+            assert!(
+                clip.contains(&row.center()),
+                "revision {target:?} at {row:?} is outside {clip:?}"
+            );
+        }
     }
     window.click(target, cx);
 }

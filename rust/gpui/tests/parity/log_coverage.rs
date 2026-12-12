@@ -120,7 +120,9 @@ pub(super) fn check(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, check
             // GPUI only knows the heights of measured rows. Scroll through
             // successive batches and require progress on every wheel event.
             window.pointer_move(bounds.center(), None, cx);
-            for (target, direction) in [(0usize, 1.), (199, -1.)] {
+            // Exercise both directions, then leave the reader scrolled back.
+            // The next arrival must offer Jump instead of following the tail.
+            for (target, direction) in [(0usize, 1.), (199, -1.), (0, 1.)] {
                 let mut previous = None;
                 for _ in 0..=200 {
                     let viewport = window.find("log-viewport").bounds();

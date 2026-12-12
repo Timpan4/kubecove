@@ -12,8 +12,8 @@ use crate::ui;
 use crate::unified_diff::{self, DiffLine};
 use gpui_kit::component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_kit::{
-    AnyElement, AppContext, Context, Div, Entity, SharedString, Stateful, Subscription, Window,
-    div, prelude::*, px,
+    AnyElement, AppContext, Context, Div, Entity, ScrollHandle, SharedString, Stateful,
+    Subscription, Window, div, prelude::*, px,
 };
 use kubecove_lib::models::AppErrorKind;
 mod history;
@@ -41,6 +41,7 @@ impl gpui_kit::component::searchable_list::SearchableListItem for RevisionChoice
 pub(super) struct RevisionsState {
     /// The revisions read, which owns its task.
     load: Query<History, AppErrorKind>,
+    scroll: ScrollHandle,
     selected: Option<String>,
     comparison: Option<String>,
     picker: Option<Entity<Choices>>,
@@ -85,6 +86,7 @@ impl RevisionsState {
         });
         Self {
             load: Query::default(),
+            scroll: ScrollHandle::new(),
             selected: None,
             comparison: None,
             picker: Some(picker),
@@ -460,7 +462,25 @@ pub(super) fn revisions_tab(
                     .id("revision-list")
                     .when_else(
                         stacked,
-                        |list| list.w_full().max_h(px(208.)).overflow_y_scroll(),
+                        |list| {
+                            let scroll = state.scroll.clone();
+                            list.w_full()
+                                .max_h(px(208.))
+                                .overflow_y_scroll()
+                                .track_scroll(&scroll)
+                                .on_scroll(move |event, window, cx| {
+                                    // GPUI applies the delta before bubbling but clamps only at layout.
+                                    let mut offset = scroll.offset();
+                                    let min = -scroll.max_offset().y;
+                                    let delta = event.delta.pixel_delta(window.line_height()).y;
+                                    let before = (offset.y - delta).clamp(min, px(0.));
+                                    offset.y = offset.y.clamp(min, px(0.));
+                                    scroll.set_offset(offset);
+                                    if offset.y != before {
+                                        cx.stop_propagation();
+                                    }
+                                })
+                        },
                         |list| list.w(px(240.)),
                     )
                     .test_support()
