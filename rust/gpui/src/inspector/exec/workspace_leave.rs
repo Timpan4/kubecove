@@ -112,17 +112,27 @@ impl WorkspaceReview {
 
     // Only the IDs in the review may be stopped, even if a different listener
     // starts during terminal shutdown or while a stop request is in flight.
-    pub(super) async fn finish(&self, backend: &dyn Backend) -> Result<Option<String>, String> {
-        if self.scope.keep {
+    pub(super) async fn finish(
+        &self,
+        backend: &dyn Backend,
+        mut current: impl FnMut() -> bool,
+    ) -> Result<Option<String>, String> {
+        if self.scope.keep || !current() {
             return Ok(None);
         }
         let latest = self.recheck(backend).await?;
         let mut forwards = 0;
         let mut execs = 0;
         for id in latest.forwards {
+            if !current() {
+                return Ok(None);
+            }
             forwards += usize::from(backend.stop_forward(id).await.map_err(|e| e.message)?);
         }
         for id in latest.execs {
+            if !current() {
+                return Ok(None);
+            }
             execs += usize::from(backend.stop_exec(id).await.map_err(|e| e.message)?);
         }
         let remaining = self.recheck(backend).await?;
@@ -182,9 +192,6 @@ impl Inspector {
         let Some(intent) = self.guard_draft_leave(intent, cx) else {
             return;
         };
-        if matches!(self.exec.leave, LeaveDialog::Stopping { .. }) {
-            return;
-        }
         self.check_workspace_sessions(intent, None, window, cx);
     }
 
@@ -213,11 +220,12 @@ impl Inspector {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.exec.leave = LeaveDialog::Closed;
                 cx.notify();
-                if this.workspace_leave_scope(&intent).as_ref() != Some(&scope)
-                    || this.dirty(cx)
-                {
+                if this.workspace_leave_scope(&intent).as_ref() != Some(&scope) {
                     return;
                 }
+                let Some(intent) = this.guard_draft_leave(intent, cx) else {
+                    return;
+                };
                 let sessions = match result {
                     Ok(sessions) => sessions,
                     Err(error) => {

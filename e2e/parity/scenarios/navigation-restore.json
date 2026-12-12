@@ -3,6 +3,44 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "navigation.passive-restore-during-review",
+      "title": "A restored detail does not supersede a requested context while the inventory loads",
+      "steps": [
+        { "action": "openPalette", "via": "shortcut" },
+        { "action": "searchPalette", "value": "payments-api" },
+        { "action": "expectPaletteResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "list_resource_scope", "context": "mock-dev" } },
+        { "action": "choosePaletteResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "list_resource_scope", "context": "mock-dev" } },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "list_port_forwards", "context": "" } },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "list_port_forwards", "context": "" } },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "list_resource_scope", "context": "mock-dev" } },
+        { "action": "expectResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "list_port_forwards", "context": "" } },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 1 exec session?", "choice": "stop" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "admin@solid-k8s" }
+      ]
+    },
+    {
+      "id": "navigation.replace-during-stop",
+      "title": "A context chosen while approved terminal stops finish gets its own workspace review",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "coverageScript", "script": "stop-pending-empty" },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 1 exec session?", "choice": "stop" },
+        { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[stopping session]", "absent": "[session stopped]" },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "coverageScript", "script": "empty" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "admin@solid-k8s" }
+      ]
+    },
+    {
       "id": "navigation.restore-custom-detail",
       "title": "Returning to a workspace restores the selected custom resource and its Events tab",
       "steps": [

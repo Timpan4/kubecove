@@ -23,6 +23,16 @@
         { "action": "paletteKey", "key": "ArrowDown" },
         { "action": "paletteKey", "key": "Enter" },
         { "action": "expectCompareTotal", "title": "Compare contexts", "side": "mock-dev", "total": 9 },
+        { "action": "expectCompareTotal", "title": "Compare contexts", "side": "admin@solid-k8s", "total": 9 },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api", "context": "mock-dev" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "editReplicas", "value": "3" },
+        { "action": "openPalette", "via": "shortcut" },
+        { "action": "choosePaletteEntry", "label": "Compare contexts" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "draftNoticeAction", "choice": "Discard" },
+        { "action": "expectCompareTotal", "title": "Compare contexts", "side": "mock-dev", "total": 9 },
         { "action": "expectCompareTotal", "title": "Compare contexts", "side": "admin@solid-k8s", "total": 9 }
       ]
     },

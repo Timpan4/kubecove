@@ -262,7 +262,7 @@ impl Inspector {
                         super::navigation_state::same_resource(current, &resource)
                     })
                 {
-                    self.cancel_workspace_check();
+                    self.supersede_navigation();
                     let _ = self.take_draft_navigation();
                     if self.notice.as_deref() == Some(Self::UNSAVED_DRAFT_NOTICE) {
                         self.notice = None;

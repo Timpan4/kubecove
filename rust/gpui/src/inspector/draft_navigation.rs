@@ -13,7 +13,7 @@ impl Inspector {
 
     pub(super) fn can_leave(&mut self, cx: &mut Context<Self>) -> bool {
         // A later refusal, including a window close, supersedes the earlier one.
-        self.cancel_workspace_check();
+        self.supersede_navigation();
         let _ = self.take_draft_navigation();
         if self.dirty(cx) {
             self.notice = Some(Self::UNSAVED_DRAFT_NOTICE.into());
@@ -37,13 +37,13 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> Option<LeaveIntent> {
         if self.can_leave(cx) {
-            return Some(intent);
+            return self.queue_during_stop(intent);
         }
         self.remember_navigation(intent, cx);
         None
     }
 
-    fn remember_navigation(&mut self, intent: LeaveIntent, cx: &App) {
+    pub(super) fn remember_navigation(&mut self, intent: LeaveIntent, cx: &App) {
         if self.can_discard_open_drafts(cx)
             && let Detail::Ready(detail) = &mut self.detail
         {
@@ -66,10 +66,8 @@ impl Inspector {
         cx: &mut Context<Self>,
         navigate: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        if self.can_leave(cx) {
-            navigate(self, window, cx);
-        } else {
-            self.defer_navigation(navigate, cx);
+        if let Some(intent) = self.guard_exec_leave(LeaveIntent::Navigate(Box::new(navigate)), cx) {
+            self.leave_for(intent, window, cx);
         }
     }
 

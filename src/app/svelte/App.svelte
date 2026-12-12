@@ -16,7 +16,7 @@
 	import WorkspaceLauncher from "@/features/workspaces/WorkspaceLauncher.svelte";
 	import { invalidatePodExecQueries } from "@/features/live-sessions/podExecLifecycle";
 	import { confirmWorkspaceSessionStop, verifyWorkspaceSessionsStopped } from "@/features/live-sessions/workspaceSessionGuard";
-	import { clearYamlDraftNotice, hasBlockingDraft } from "@/features/resource-detail/yamlDraftGuard.svelte";
+	import { canLeaveYamlDraft, clearYamlDraftNotice, hasBlockingDraft } from "@/features/resource-detail/yamlDraftGuard.svelte";
 	import StopExecSessionsDialog from "@/features/live-sessions/StopExecSessionsDialog.svelte";
 	import { invalidatePortForwardQueries } from "@/features/live-sessions/portForwardLifecycle";
 	import ForegroundLoadingBar from "./ForegroundLoadingBar.svelte";
@@ -150,7 +150,8 @@
 		const saved = $selectedWorkspace;
 		if (!saved || workspaceTransition.isPending() || hasBlockingDraft()) return;
 		const review = navigationRevision;
-		const current = () => review === navigationRevision && !hasBlockingDraft();
+		const current = () => review === navigationRevision &&
+			canLeaveYamlDraft(() => requestWorkspaceTransition(destination));
 		let allowedClusterContexts: string[] = [];
 		if (destination.type === "context") {
 			allowedClusterContexts = destination.clusterContext === saved.scope.clusterContext

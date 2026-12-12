@@ -282,6 +282,18 @@ impl Inspector {
             return;
         }
         self.close_detail(cx);
+        self.load_closed_detail(resource, tab, window, cx);
+    }
+
+    /// Passive restoration fills an empty pane without cancelling a pending workspace review.
+    pub(super) fn load_closed_detail(
+        &mut self,
+        resource: ResourceSummary,
+        tab: Option<DetailTab>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        debug_assert!(matches!(self.detail, Detail::Closed));
         self.visit_resource(&resource, cx);
         let read = self.backend.details(resource.clone());
         let read = self.timings.measure("get_resource_details", read);

@@ -233,11 +233,15 @@ impl Inspector {
         }
     }
 
-    fn open_workspace_entry(&mut self, entry: &Entry, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_workspace_entry(
+        &mut self,
+        entry: &Entry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.can_leave(cx) {
-            let entry = entry.clone();
-            self.defer_navigation(
-                move |this, window, cx| this.open_workspace_entry(&entry, window, cx),
+            self.remember_navigation(
+                super::exec::LeaveIntent::ResolveEntry(Box::new(entry.clone())),
                 cx,
             );
             return;
@@ -279,8 +283,10 @@ impl Inspector {
             })
             .cloned();
         if let Some(resource) = resource {
-            self.open_page(Page::Resources, cx);
-            self.open_resource(resource, window, cx);
+            self.navigate_or_defer(window, cx, move |this, window, cx| {
+                this.open_page(Page::Resources, cx);
+                this.open_resource(resource, window, cx);
+            });
         } else {
             self.notice = Some("This Kubernetes object is no longer available. Refresh the view and select the current object if it still exists.".into());
             cx.notify();

@@ -16,6 +16,7 @@ type Navigation = Box<dyn FnOnce(&mut Inspector, &mut Window, &mut Context<Inspe
 pub(in crate::inspector) enum LeaveIntent {
     /// Compound navigation, such as selecting a sidebar branch and its kinds.
     Navigate(Navigation),
+    ResolveEntry(Box<crate::workspaces::entries::Entry>),
     Close,
     Page(PageDestination),
     /// The resource and the tab `open_resource_on` asked for.
@@ -31,6 +32,14 @@ pub(in crate::inspector) enum LeaveIntent {
     Launcher,
 }
 
+/// Only the original destination owns the session approval. A later one
+/// must start its own review once the in-flight backend calls settle.
+pub(super) enum AfterStop {
+    Approved(LeaveIntent),
+    Review(LeaveIntent),
+    Stay,
+}
+
 pub(super) enum LeaveDialog {
     Closed,
     /// The dialog asks before this navigation stops the open sessions.
@@ -42,15 +51,29 @@ pub(super) enum LeaveDialog {
     /// The intent runs once every session stopped; a failure keeps the user on the Pod,
     /// where the failed terminal shows the error.
     Stopping {
-        intent: LeaveIntent,
+        after: AfterStop,
         _stop: InFlight,
     },
 }
 
 impl Inspector {
-    pub(in crate::inspector) fn cancel_workspace_check(&mut self) {
-        if matches!(self.exec.leave, LeaveDialog::Checking { .. }) {
-            self.exec.leave = LeaveDialog::Closed;
+    pub(in crate::inspector) fn supersede_navigation(&mut self) {
+        match &mut self.exec.leave {
+            LeaveDialog::Checking { .. } => self.exec.leave = LeaveDialog::Closed,
+            LeaveDialog::Stopping { after, .. } => *after = AfterStop::Stay,
+            _ => {}
+        }
+    }
+
+    pub(in crate::inspector) fn queue_during_stop(
+        &mut self,
+        intent: LeaveIntent,
+    ) -> Option<LeaveIntent> {
+        if let LeaveDialog::Stopping { after, .. } = &mut self.exec.leave {
+            *after = AfterStop::Review(intent);
+            None
+        } else {
+            Some(intent)
         }
     }
 
@@ -70,18 +93,6 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> Option<LeaveIntent> {
         let intent = self.guard_draft_leave(intent, cx)?;
-        if let LeaveDialog::Stopping {
-            intent: pending, ..
-        } = &mut self.exec.leave
-        {
-            if !matches!(
-                pending,
-                LeaveIntent::Launcher | LeaveIntent::Workspace(_) | LeaveIntent::Context(_)
-            ) {
-                *pending = intent;
-            }
-            return None;
-        }
         if self.exec.tabs.iter().any(|tab| tab.blocks_leave()) {
             self.exec.leave = LeaveDialog::Confirming(intent, None);
             cx.notify();
@@ -141,24 +152,19 @@ impl Inspector {
                     .iter()
                     .all(|(_, _, result)| matches!(result, Ok(true)))
             {
-                let current = this
-                    .update(cx, |this, cx| {
+                review.finish(backend.as_ref(), || {
+                    this.update(cx, |this, cx| {
                         review.covers_open_tabs(this)
                             && !this.dirty(cx)
-                            && matches!(&this.exec.leave, LeaveDialog::Stopping { intent, .. }
-                            if this.workspace_leave_scope(intent) == scope)
-                    })
-                    .unwrap_or(false);
-                if current {
-                    review.finish(backend.as_ref()).await
-                } else {
-                    Err("The workspace changed during review.".into())
-                }
+                            && matches!(&this.exec.leave, LeaveDialog::Stopping { after: AfterStop::Approved(intent), .. }
+                                if this.workspace_leave_scope(intent) == scope)
+                    }).unwrap_or(false)
+                }).await
             } else {
                 Ok(None)
             };
             let _ = this.update_in(cx, |this, window, cx| {
-                let LeaveDialog::Stopping { intent, .. } =
+                let LeaveDialog::Stopping { after, .. } =
                     std::mem::replace(&mut this.exec.leave, LeaveDialog::Closed)
                 else {
                     return;
@@ -170,6 +176,20 @@ impl Inspector {
                     }
                 }
                 this.load_sessions(cx);
+                let intent = match after {
+                    AfterStop::Approved(intent) => intent,
+                    AfterStop::Review(next) => {
+                        if stopped_all && !this.dirty(cx) {
+                            this.resume_navigation(next, window, cx);
+                        }
+                        cx.notify();
+                        return;
+                    }
+                    AfterStop::Stay => {
+                        cx.notify();
+                        return;
+                    }
+                };
                 if review.as_ref().is_some_and(|r| !r.covers_open_tabs(this)) {
                     this.session_cleanup.notice = Some(
                         "Cannot switch workspace. Live sessions changed. Please try switching again.".into()
@@ -199,7 +219,7 @@ impl Inspector {
             });
         });
         self.exec.leave = LeaveDialog::Stopping {
-            intent,
+            after: AfterStop::Approved(intent),
             _stop: stop.into(),
         };
         cx.notify();
@@ -214,6 +234,7 @@ impl Inspector {
         // A discarded draft is never approval to stop sessions. Rebuild the
         // workspace review or check the current resource's tabs from scratch.
         match intent {
+            LeaveIntent::ResolveEntry(_) => self.leave_for(intent, window, cx),
             LeaveIntent::Launcher | LeaveIntent::Workspace(_) | LeaveIntent::Context(_) => {
                 self.request_workspace_leave(intent, window, cx);
             }
@@ -225,7 +246,7 @@ impl Inspector {
         }
     }
 
-    pub(super) fn leave_for(
+    pub(in crate::inspector) fn leave_for(
         &mut self,
         intent: LeaveIntent,
         window: &mut Window,
@@ -233,6 +254,7 @@ impl Inspector {
     ) {
         match intent {
             LeaveIntent::Navigate(navigate) => navigate(self, window, cx),
+            LeaveIntent::ResolveEntry(entry) => self.open_workspace_entry(&entry, window, cx),
             LeaveIntent::Close => self.close_detail(cx),
             LeaveIntent::Page(destination) => self.navigate_page(destination, cx),
             LeaveIntent::Resource(resource, tab) => {

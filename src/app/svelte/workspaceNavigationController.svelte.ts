@@ -1,12 +1,13 @@
 import { onMount } from "svelte";
 import { markStartup } from "@/lib/startup-marks";
-import { resourceKey } from "@/lib/resource-identity";
+import { findResourceIndex, resourceKey } from "@/lib/resource-identity";
 import { nodeIdToString, type TreeNodeId } from "@/lib/tree-nav";
 import type { ResourceSummary } from "@/lib/types";
 import type { ArgoApplicationSummary } from "@/lib/gitops-types";
 import type { SavedWorkspace } from "@/lib/workspace-model";
 import { getSettingsSnapshot } from "@/lib/settings-store";
 import { schedulePathStateWrite, flushPathStateWrite, type PathStateDetailTab, type PathStateResourceDetailState, type PathStateSurfacesState, type PathStateWorkspaceSnapshot } from "@/lib/path-state";
+import { pendingWorkspaceStop } from "@/features/live-sessions/workspaceSessionGuard";
 import { confirmStoppingExecSessions, hasOpenExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
 import { canLeaveYamlDraft, clearYamlDraftNotice, hasBlockingDraft } from "@/features/resource-detail/yamlDraftGuard.svelte";
 import { installYamlDraftCloseGuard } from "@/features/resource-detail/yamlDraftCloseGuard";
@@ -138,13 +139,17 @@ export function workspaceNavigationController({
 			onCommit?.();
 			commitWorkspaceNavigation(intent, revealSidebar);
 		};
-		if (!leavesFocusedResource) {
-			if (intent.type === "selectResource" && current && hasBlockingDraft()) return;
-			return commit();
+		if (intent.type === "selectResource" && !leavesFocusedResource && current && hasBlockingDraft()) return;
+		if (leavesFocusedResource && !canLeaveYamlDraft(() => applyWorkspaceNavigation(intent, revealSidebar, onCommit))) return;
+		const cleanup = pendingWorkspaceStop();
+		if (cleanup) {
+			void cleanup.then(() => {
+				if (!disposed && currentRequest()) applyWorkspaceNavigation(intent, revealSidebar, onCommit);
+			});
+			return;
 		}
-		if (!canLeaveYamlDraft(() => applyWorkspaceNavigation(intent, revealSidebar, onCommit))) return;
-		if (!hasOpenExecSessions()) return commit();
-		void confirmStoppingExecSessions().then((stop) => {
+		if (!leavesFocusedResource || !hasOpenExecSessions()) return commit();
+		void confirmStoppingExecSessions(() => !disposed && currentRequest() && !hasBlockingDraft()).then((stop) => {
 			if (stop && !disposed && currentRequest() && !hasOpenExecSessions() && !hasBlockingDraft()) commit();
 		});
 	}
@@ -317,9 +322,16 @@ export function workspaceNavigationController({
 		resource: ResourceSummary,
 		source: "explicit" | "restore" = "explicit",
 	) {
-		applyWorkspaceNavigation({ type: "focusResource", resource }, true, () => {
-			if (source === "explicit") workspaceStore.recordRecentResource(getWorkspace().id, resource);
-		});
+		if (source === "restore") {
+			// A list finishing its read only fills in the existing selection.
+			const target = navigation.restoreTargetResource ?? navigation.focusedResource;
+			if (target && findResourceIndex([resource], target, (row) => row) === 0) {
+				commitWorkspaceNavigation({ type: "focusResource", resource }, false);
+			}
+			return;
+		}
+		applyWorkspaceNavigation({ type: "focusResource", resource }, true, () =>
+			workspaceStore.recordRecentResource(getWorkspace().id, resource));
 	}
 
 	function togglePinnedResource(resource: ResourceSummary) {

@@ -200,13 +200,18 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_leave(cx) {
-            self.defer_navigation(
-                move |this, window, cx| this.toggle_namespace(namespace, checked, window, cx),
-                cx,
-            );
-            return;
-        }
+        self.navigate_or_defer(window, cx, move |this, window, cx| {
+            this.apply_namespace_toggle(namespace, checked, window, cx);
+        });
+    }
+
+    fn apply_namespace_toggle(
+        &mut self,
+        namespace: String,
+        checked: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let available: Vec<String> = self
             .namespaces
             .iter()
@@ -218,11 +223,9 @@ impl Inspector {
     }
 
     fn select_all_namespaces(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.can_leave(cx) {
-            self.defer_navigation(Self::select_all_namespaces, cx);
-            return;
-        }
-        self.set_namespace_selection(Vec::new(), window, cx);
+        self.navigate_or_defer(window, cx, |this, window, cx| {
+            this.set_namespace_selection(Vec::new(), window, cx);
+        });
     }
 
     fn set_namespace_selection(
