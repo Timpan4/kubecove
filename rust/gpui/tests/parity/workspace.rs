@@ -256,6 +256,27 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             assert!(window.find("palette-dialog").visible());
         }
         "searchPalette" => replace_text(window, cx, "palette-query", string(step, "value")),
+        "filterPalette" => {
+            let id = format!("palette-filter:{}", string(step, "filter"));
+            window.click(id.clone(), cx);
+            window.render_frame(cx);
+            assert_eq!(window.find(id).selected(), Some(true));
+        }
+        "togglePalettePreview" => {
+            assert!(window.find("palette-preview-shortcut").visible());
+            window.click("palette-preview-toggle", cx);
+        }
+        "expectPalettePreview" => {
+            let title = step["title"].as_str().unwrap();
+            if title.is_empty() {
+                assert!(window.try_find("palette-preview-title").is_none());
+            } else {
+                let heading = window.find("palette-preview-title");
+                assert!(heading.visible());
+                assert_eq!(heading.label(), Some(title));
+            }
+        }
+        "openPalettePreview" => window.click("palette-preview-open", cx),
         "expectPaletteActions" => {
             let prompt = Some("Search views, namespaces, resources, and actions");
             assert_eq!(

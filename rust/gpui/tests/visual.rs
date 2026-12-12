@@ -537,11 +537,16 @@ mod visual {
                 "settings" => act(&mut cx, handle, |window, cx| {
                     window.click("open-settings", cx)
                 }),
-                "palette" => {
+                "palette" | "palette-preview" => {
                     act(&mut cx, handle, |window, cx| {
                         window.click("open-palette", cx)
                     });
                     act(&mut cx, handle, |window, cx| window.input("payments", cx));
+                    if view == "palette-preview" {
+                        act(&mut cx, handle, |window, cx| {
+                            window.click("palette-preview-toggle", cx)
+                        });
+                    }
                 }
                 "gitops" | "gitops-list" | "flux" => {
                     act(&mut cx, handle, |window, cx| window.click("nav:GitOps", cx));

@@ -468,7 +468,7 @@ impl Inspector {
             .overlay_motion
             .sample(Overlay::Palette, self.palette.open)
         {
-            overlays.push(self.palette_overlay(shown, cx));
+            overlays.push(self.palette_overlay(shown, window, cx));
         }
         overlays
     }
