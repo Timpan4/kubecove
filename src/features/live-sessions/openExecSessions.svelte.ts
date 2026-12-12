@@ -1,11 +1,12 @@
 import { SvelteMap } from "svelte/reactivity";
+import type { ExecStart } from "./execReview";
 
 // Exec sessions live only while their Pod's Exec tab stays open. Open tabs register
 // their running sessions here so actions that would close the tab can ask first,
 // and the Live sessions view can bring a session's tab back into view.
 export interface OpenExecSession {
 	/** Unique per start, including restarts in an existing tab. */
-	startKey: symbol;
+	startKey: ExecStart;
 	id: string | null;
 	podName: string;
 	container: string;
@@ -81,7 +82,7 @@ export function askToStopSessions(
 }
 
 export function coversExecStarts(reviewed: OpenExecSession[], current: OpenExecSession[]): boolean {
-	const allowed = new Map(reviewed.map((session) => [session.startKey, session.id]));
+	const allowed = new Map(reviewed.map((session) => [session.startKey, session.id ?? session.startKey.id]));
 	return current.every(({ startKey, id }) => {
 		const previous = allowed.get(startKey);
 		return previous === null || previous === id;

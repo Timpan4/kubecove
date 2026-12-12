@@ -20,6 +20,7 @@
 		PopoverTrigger,
 	} from "@/components/ui/svelte";
 	import { podExecCommandLabel, podExecTarget } from "@/features/live-sessions";
+	import { ExecStart } from "@/features/live-sessions/execReview";
 	import { registerOpenExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
 	import { settingsStore } from "@/lib/settings-store";
 	import type { TauriClient } from "@/lib/tauri";
@@ -30,7 +31,7 @@
 
 	interface ExecSessionTab {
 		key: number;
-		startKey: symbol;
+		startKey: ExecStart;
 		container: string;
 		command: string[];
 		sessionId: string | null;
@@ -101,7 +102,7 @@
 	);
 
 	function openSession(container: string, command: string[]) {
-		const tab: ExecSessionTab = { key: nextKey++, startKey: Symbol("terminal"), container, command, sessionId: null, status: "starting" };
+		const tab: ExecSessionTab = { key: nextKey++, startKey: new ExecStart(), container, command, sessionId: null, status: "starting" };
 		tabs.push(tab);
 		activeKey = tab.key;
 		menuOpen = false;
@@ -110,7 +111,7 @@
 	function restartSession(tab: ExecSessionTab) {
 		const terminal = terminals[tab.key];
 		if (!terminal || hasSession(tab)) return;
-		tab.startKey = Symbol("terminal");
+		tab.startKey = new ExecStart();
 		tab.status = "starting";
 		terminal.restart();
 	}
@@ -294,6 +295,7 @@
 			{#each tabs as tab (tab.key)}
 				<ExecSessionTerminal
 					bind:this={terminals[tab.key]}
+					startKey={tab.startKey}
 					bind:sessionId={tab.sessionId}
 					bind:status={tab.status}
 					{client}

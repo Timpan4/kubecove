@@ -34,6 +34,13 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 window.click(id, cx);
             }
         }
+        // Native refreshes only the Forward picker. Details still shows the original read.
+        "expectCachedPodDetails" => {
+            assert_eq!(
+                window.find("metadata-card:Identity").label(),
+                Some("Identity")
+            );
+        }
         "expectRawPodStatus" => {
             let payload = window.try_find("details-raw-pod-status-value");
             assert_eq!(payload.is_some(), step["open"] == true);

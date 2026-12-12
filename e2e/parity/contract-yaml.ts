@@ -26,10 +26,13 @@ function position<Value>(value: Value): [number, number] {
 }
 
 export const yamlSteps = {
-	toggleDetailDisclosure: (item) => ({
-		label: string(item.label),
-		key: item.key === undefined ? undefined : oneOf(["Enter", "Space"] as const, item.key, "a disclosure key"),
-	}),
+	toggleDetailDisclosure: (item) => {
+		const label = string(item.label);
+		const key = item.key === undefined ? undefined : oneOf(["Enter", "Space"] as const, item.key, "a disclosure key");
+		if (key && label !== "Raw Pod status") throw new Error("Keyboard disclosure requires Raw Pod status");
+		return { label, key };
+	},
+	expectCachedPodDetails: noPayload,
 	expectRawPodStatus: (item) => {
 		const open = boolean(item.open);
 		return { open, contains: open ? strings(item.contains, false) : [] };

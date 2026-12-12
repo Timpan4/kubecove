@@ -23,7 +23,7 @@
         { "action": "forwardControl", "operation": "start" },
         { "action": "expectForwardState", "target": "Pod/todo-web-54b7f7bdbc-5g7dz:5432", "local": "15432", "status": "listening", "count": 1 },
         { "action": "showTab", "tab": "Details" },
-        { "action": "expectNoPageText", "text": "Failed to load details" },
+        { "action": "expectCachedPodDetails" },
         { "action": "showTab", "tab": "Forward" },
         { "action": "expectPageText", "text": "sidecar (9001)" },
         { "action": "mockTiming", "control": { "operation": "expectRequests", "count": 2, "command": "get_resource_details", "context": "mock-dev" } }

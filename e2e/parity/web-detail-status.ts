@@ -6,6 +6,10 @@ export const detailStatusActions = {
 		if (step.key) await control.press(step.key);
 		else await control.click();
 	},
+	async expectCachedPodDetails(page) {
+		await page.getByText("Could not refresh details. Showing the last successful read.", { exact: true }).waitFor();
+		await page.getByText("Identity", { exact: true }).first().waitFor();
+	},
 	async expectRawPodStatus(page, step) {
 		const summary = page.locator("summary", { hasText: "Raw Pod status" });
 		await summary.waitFor({ state: "visible" });

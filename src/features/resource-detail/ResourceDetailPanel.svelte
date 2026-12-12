@@ -229,6 +229,13 @@
 		const uid = detailsQuery.data?.metadata?.uid;
 		return String(uid) === uid ? uid : undefined;
 	});
+	// The query key names the Pod. A recreated Pod can have the same name.
+	const forwardIdentityMatches = $derived.by(() => {
+		const data = detailsQuery.data;
+		if (!forwardPod || !data || !resource.uid) return false;
+		const uid = data.summary.uid ?? eventsUid;
+		return uid === resource.uid && (eventsUid === undefined || eventsUid === uid);
+	});
 	// Events are matched by UID, so wait for the details read that supplies it.
 	const eventsReady = $derived(
 		!detailsEnabled || detailsQuery.isSuccess || detailsQuery.isError,
@@ -492,15 +499,15 @@
 	</TabsContent>{/if}
 
 	{#if canShowPortForward && visitedTabs.has("portForward")}<TabsContent value="portForward">
-		{#if forwardPod && detailsQuery.isError && !detailsQuery.isFetching}
+		{#if forwardPod && !detailsQuery.isFetching && (detailsQuery.isError || (detailsQuery.data && !forwardIdentityMatches))}
 			<p class="text-muted-foreground text-xs">Pod port suggestions unavailable. Enter a port manually.</p>
 		{/if}
 		<PortForwardTab
 			{client}
 			{resource}
 			{kubeconfigSourceKey}
-			containerPorts={forwardPod ? detailsQuery.data?.containerPorts : undefined}
-			portsReady={detailsQuery.isSuccess && !detailsQuery.isFetching}
+			containerPorts={forwardIdentityMatches ? detailsQuery.data?.containerPorts : undefined}
+			portsReady={forwardIdentityMatches && detailsQuery.isSuccess && !detailsQuery.isFetching}
 			yaml={resourceYaml}
 			active={activeTab === "portForward"}
 		/>

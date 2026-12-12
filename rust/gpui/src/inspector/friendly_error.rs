@@ -180,7 +180,11 @@ pub(crate) fn resource_permission(
         .filter(|s| !s.is_empty());
     let descriptor = if provided.is_none() || resource.namespaced.is_none() {
         resource.api_version.as_deref().and_then(|api| {
-            let (group, version) = api.split_once('/').unwrap_or(("", api));
+            let (group, version) = match api.split_once('/') {
+                Some(("", _)) => return None,
+                Some(parts) => parts,
+                None => ("", api),
+            };
             kubecove_lib::commands::builtin_kinds::builtin_kind(&resource.kind).filter(|kind| {
                 kind.table
                     && kind.group == group
