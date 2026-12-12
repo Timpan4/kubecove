@@ -147,7 +147,9 @@ impl Inspector {
         let source = backend.clone();
         let read_sessions = move || {
             let source = source.clone();
-            crate::read_retry::read(executor.clone(), move || source.live_sessions())
+            crate::read_retry::read(executor.clone(), move || {
+                source.live_sessions(crate::backend::SessionRead::Display)
+            })
         };
         let read = async move {
             let sessions = read_sessions().await?;
@@ -298,14 +300,26 @@ impl Inspector {
                                 "Start saved",
                             ).id("restore-forwards").test_support().aria_label("Start saved").on_click(cx.listener(|this, _, window, cx| this.restore_forwards(window, cx)))),
                     ))
-                    .child(ui::semibold(ui::sm(format!("Current workspace ({})", counts.0 + counts.1))))
+                    .when_some(sessions.exec_error.as_ref(), |body, (kind, message)| {
+                        body.child(self.page_read_failure(
+                            "Exec sessions unavailable",
+                            &kubecove_lib::models::AppError::new(message.clone(), *kind),
+                            Operation::Surface,
+                            cx,
+                        ))
+                    })
+                    .child(ui::semibold(ui::sm(if sessions.exec_error.is_some() {
+                        "Current workspace".to_owned()
+                    } else {
+                        format!("Current workspace ({})", counts.0 + counts.1)
+                    })))
                     .child(
                         // `StatGrid`: `xl:grid-cols-5`, two cards filled.
                         div()
                             .flex()
                             .gap(px(12.))
                             .child(stat("Port forwards", counts.0))
-                            .child(stat("Exec sessions", counts.1))
+                            .when(sessions.exec_error.is_none(), |grid| grid.child(stat("Exec sessions", counts.1)))
                             .child(div().flex_1())
                             .child(div().flex_1())
                             .child(div().flex_1()),
@@ -365,7 +379,7 @@ impl Inspector {
                             )),
                     ))
                     .when(!can_manage_presets, |body| body.child(self.review_forward_rows()))
-                    .child(
+                    .when(sessions.exec_error.is_none(), |body| body.child(
                         card()
                             .child(
                                 card_title(
@@ -379,7 +393,7 @@ impl Inspector {
                                 exec_rows,
                                 "No active exec sessions",
                             )),
-                    )
+                    ))
                     .into_any_element()
             }
         };

@@ -1,5 +1,5 @@
 use crate::gitops::GitOpsInventory;
-pub use crate::live_sessions::LiveSessions;
+pub use crate::live_sessions::{LiveSessions, SessionRead};
 use kubecove_lib::{
     commands::{
         self, ArgoConnectionStore, BackendCancellationRegistry, ClusterAccess, ClusterLiveStore,
@@ -354,7 +354,7 @@ pub trait Backend: Send + Sync + 'static {
     /// `list_incident_cockpit` for the context's workspace kinds in every namespace.
     fn incidents(&self, context: String) -> Read<IncidentCockpitSummary>;
     /// The host's port forwards and exec sessions with the active kubeconfig source.
-    fn live_sessions(&self) -> Read<LiveSessions>;
+    fn live_sessions(&self, mode: SessionRead) -> Read<LiveSessions>;
     fn start_forward(
         &self,
         request: kubecove_lib::models::PortForwardRequest,

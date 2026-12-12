@@ -61,6 +61,8 @@
 		kubeconfigSourceKey,
 		containerPorts,
 		portsLoading,
+		portsAvailable,
+		serviceLoading,
 		yaml,
 		active,
 	}: {
@@ -69,6 +71,8 @@
 		kubeconfigSourceKey?: string;
 		containerPorts?: ResourceDetailsFull["containerPorts"];
 		portsLoading: boolean;
+		portsAvailable: boolean;
+		serviceLoading: boolean;
 		yaml?: string;
 		active: boolean;
 	} = $props();
@@ -98,8 +102,7 @@
 			protocol === "TCP" && Number.isInteger(port) && port > 0 && port <= 65535)
 		: []);
 	// One TCP destination per number. Prefer HTTPS, then HTTP, then the first declaration.
-	const podPorts = $derived.by(() => {
-		if (portsLoading) return [];
+	const namedPorts = $derived.by(() => {
 		const choices = new Map<number, (typeof knownPorts)[number]>();
 		for (const port of knownPorts) {
 			const current = choices.get(port.port);
@@ -111,6 +114,10 @@
 		}
 		return Array.from(choices.values());
 	});
+	const podPorts = $derived(portsAvailable && !portsLoading ? namedPorts : []);
+	function portName(port: number) {
+		return namedPorts.find((p) => p.port === port)?.name;
+	}
 	const selectedPort = $derived(/^\d+$/.test(remotePort.trim()) ? Number(remotePort) : undefined);
 	const sessionsQuery = createQuery<PortForwardSessionSummary[]>(() =>
 		portForwardQueryOptions(client, {
@@ -156,7 +163,7 @@
 				resource,
 				remotePort: parsed.remotePort,
 				browserScheme: resource.kind === "Pod"
-					? podPortNameScheme(podPorts.find((p) => p.port === parsed.remotePort)?.name)
+					? podPortNameScheme(portName(parsed.remotePort))
 					: undefined,
 				localPort: parsed.localPort,
 				kubeconfigSource: kubeconfigSourceKey,
@@ -229,7 +236,7 @@
 		if (session.targetKind !== "Pod" || !isReusablePortForwardSession(session)
 			|| session.localAddress !== "127.0.0.1" || !Number.isInteger(session.localPort)
 			|| session.localPort < 1 || session.localPort > 65535) return;
-		const scheme = session.browserScheme ?? podPortScheme(session.remotePort);
+		const scheme = session.browserScheme ?? podPortScheme(session.remotePort, portName(session.remotePort));
 		if (scheme === "http" || scheme === "https") return `${scheme}://127.0.0.1:${session.localPort}`;
 	}
 
@@ -263,7 +270,7 @@
 		</EmptyHeader>
 	</Empty>
 {:else}
-	<div class="flex flex-col gap-3">
+	<div class="flex flex-col gap-3" aria-busy={serviceLoading}>
 		<Alert>
 			<Cable />
 			<AlertTitle>Guarded port-forward</AlertTitle>

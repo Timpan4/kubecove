@@ -443,7 +443,7 @@ impl Backend for Controlled {
             Box::pin(async move { Ok(serde_json::from_value(summary).unwrap()) }),
         )
     }
-    fn live_sessions(&self) -> Read<LiveSessions> {
+    fn live_sessions(&self, _mode: kubecove_gpui::backend::SessionRead) -> Read<LiveSessions> {
         let session = |id: &str, context: &str, source: &str| {
             json!({
                 "id": id, "clusterContext": context, "kubeconfigSourceKey": source,
@@ -471,6 +471,7 @@ impl Backend for Controlled {
                     .map(|forward| serde_json::from_value(forward).unwrap())
                     .collect(),
                 exec_sessions: vec![],
+                exec_error: None,
                 source_key: Some("kubeconfigSource=active".into()),
                 show_source_labels: false,
             })

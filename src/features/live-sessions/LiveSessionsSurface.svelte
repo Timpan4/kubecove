@@ -332,6 +332,7 @@
 		setFormValue: setSavedPortForwardFormValue,
 	}}
 	podExec={{
+		available: execSessionsQuery.data !== undefined,
 		sessions: visibleExecSessions,
 		stop: stopExecSession,
 	}}

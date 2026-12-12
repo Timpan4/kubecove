@@ -172,6 +172,29 @@
       ]
     },
     {
+      "id": "forward-restore.exec-inventory-failure",
+      "title": "A failed exec inventory does not block review and start of saved Service forwards",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Service", "namespace": "payments", "name": "payments-api" },
+        { "action": "showTab", "tab": "Forward" },
+        { "action": "configureForward", "remote": "80", "local": "18081" },
+        { "action": "forwardControl", "operation": "save" },
+        { "action": "closeDetail" },
+        { "action": "openPage", "page": "Workspace Overview" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "list_pod_exec_sessions", "context": "" } },
+        { "action": "restartClient" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "list_pod_exec_sessions", "context": "" } },
+        { "action": "mockTiming", "control": { "operation": "fail", "command": "list_pod_exec_sessions", "context": "", "kind": "liveSessionTargetUnavailable" } },
+        { "action": "expectRestorePrompt", "visible": true, "count": 1 },
+        { "action": "restorePromptControl", "control": "Review" },
+        { "action": "expectFriendlyError", "title": "The live-session target is unavailable", "next": "Check that the Pod or Service target exists, has a ready Pod, and the local port is free." },
+        { "action": "restorePromptControl", "control": "Start saved" },
+        { "action": "expectForwardState", "target": "Service/payments-api:80", "local": "18081", "status": "listening", "resolved": "payments-api-7d9c9b7f8d-k2r9p:8080", "count": 1 },
+        { "action": "expectRestorePrompt", "visible": false }
+      ]
+    },
+    {
       "id": "forward-restore.prompt-start-saved",
       "title": "Start saved in the workspace prompt starts its saved Service forwards and closes the prompt",
       "steps": [

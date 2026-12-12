@@ -71,11 +71,15 @@ export const liveSessionActions = {
 		if (!(await open.isDisabled())) throw new Error("Cannot open a server listener on the browser host");
 	},
 	async configureForward(page, step) {
-		const remote = page.getByRole("tabpanel", { name: "Forward" }).getByRole("textbox", { name: /^(Pod|Service) port$/ });
-		if (await remote.count()) await remote.fill(step.remote);
+		const form = page.getByRole("tabpanel", { name: "Forward" }).locator('[aria-busy="false"]').filter({ hasText: "Guarded port-forward" });
+		const remote = form.getByRole("textbox", { name: /^(Pod|Service) port$/ });
+		const picker = form.getByRole("combobox", { name: "Service port", exact: true });
+		await remote.or(picker).waitFor();
+		if (await remote.isVisible()) await remote.fill(step.remote);
 		else {
-			await page.getByRole("combobox", { name: "Service port", exact: true }).click();
-			await page.getByRole("option").filter({ hasText: step.remote }).first().click();
+			await picker.click();
+			const port = escapeRegExp(step.remote);
+			await page.getByRole("option", { name: new RegExp(`^(?:${port}|.*\\(${port}\\))$`) }).click();
 		}
 		await page.getByRole("textbox", { name: "Local port", exact: true }).fill(step.local);
 	},

@@ -107,7 +107,10 @@ impl WorkspaceReview {
     }
 
     async fn recheck(&self, backend: &dyn Backend) -> Result<Self, String> {
-        let sessions = backend.live_sessions().await.map_err(|e| e.message)?;
+        let sessions = backend
+            .live_sessions(crate::backend::SessionRead::Complete)
+            .await
+            .map_err(|e| e.message)?;
         let latest = Self::registry(self.scope.clone(), sessions);
         if !self.covers(&latest) {
             return Err("Live sessions changed. Please try switching again.".into());
@@ -227,13 +230,17 @@ impl Inspector {
             return;
         };
         // Retention still needs the tab check, but no host inventory.
-        let read = (!scope.keep).then(|| self.backend.live_sessions());
+        let read = (!scope.keep).then(|| {
+            self.backend
+                .live_sessions(crate::backend::SessionRead::Complete)
+        });
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = match read {
                 Some(read) => read.await,
                 None => Ok(LiveSessions {
                     port_forwards: Vec::new(),
                     exec_sessions: Vec::new(),
+                    exec_error: None,
                     source_key: None,
                     show_source_labels: false,
                 }),

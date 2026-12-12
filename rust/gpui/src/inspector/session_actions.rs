@@ -387,7 +387,10 @@ impl Inspector {
             Box::pin(async move {
                 let mut started = Vec::new();
                 for request in requests {
-                    let sessions = match backend.live_sessions().await {
+                    let sessions = match backend
+                        .live_sessions(crate::backend::SessionRead::Forwards)
+                        .await
+                    {
                         Ok(sessions) => sessions,
                         Err(error) => {
                             started.push(Err(error));

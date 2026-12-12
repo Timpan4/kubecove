@@ -30,8 +30,10 @@ export function podPortNameScheme(name?: string | null): PortForwardScheme | und
 	if (protocol === "http" || protocol === "https") return protocol;
 }
 
-// Numeric fallback for browser mocks and older session records. Live starts use the host's port table.
-export function podPortScheme(port: number): PortForwardScheme | undefined {
+// Legacy sessions can still use the matching Pod's port name before numeric defaults.
+export function podPortScheme(port: number, name?: string | null): PortForwardScheme | undefined {
+	const named = podPortNameScheme(name);
+	if (named) return named;
 	if (port === 443 || port === 8443) return "https";
 	if ([80, 3000, 8000, 8080].includes(port)) return "http";
 }
@@ -153,14 +155,14 @@ export function savedPortForwardMatchesSession(
 	kubeconfigSource?: string,
 ): boolean {
 	return (
-		portForwardSessionMatchesKubeconfigSource(session, kubeconfigSource) &&
-		session.clusterContext === portForward.clusterContext &&
-		session.namespace === portForward.namespace &&
 		session.targetKind === "Service" &&
 		session.targetName === portForward.serviceName &&
+		session.clusterContext === portForward.clusterContext &&
+		session.namespace === portForward.namespace &&
 		session.remotePort === portForward.servicePort &&
 		(portForward.localPort === undefined ||
-			session.localPort === portForward.localPort)
+			session.localPort === portForward.localPort) &&
+		portForwardSessionMatchesKubeconfigSource(session, kubeconfigSource)
 	);
 }
 

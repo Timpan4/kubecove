@@ -77,6 +77,7 @@
 	};
 
 	type PodExecViewModel = {
+		available: boolean;
 		sessions: PodExecSessionSummary[];
 		stop: (sessionId: string) => Promise<boolean>;
 	};
@@ -153,11 +154,11 @@
 			</Button>
 		</div>
 	{/if}
-		<h2 class="text-sm font-semibold">Current workspace{#if portForwards.available} ({visiblePortForwardSessions.length + visibleExecSessions.length}){/if}</h2>
+		<h2 class="text-sm font-semibold">Current workspace{#if portForwards.available && podExec.available} ({visiblePortForwardSessions.length + visibleExecSessions.length}){/if}</h2>
 		<StatGrid
 			stats={[
 				["Port forwards", portForwards.available ? visiblePortForwardSessions.length : "Unavailable"],
-				["Exec sessions", visibleExecSessions.length],
+				["Exec sessions", podExec.available ? visibleExecSessions.length : "Unavailable"],
 			]}
 		/>
 		<RetainedSessions items={retained} {showKubeconfigSourceLabels} />
@@ -366,6 +367,7 @@
 			</CardContent>
 		</Card>
 	{/if}
+		{#if podExec.available}
 		<Card size="sm" elevation="flat">
 			<CardHeader>
 				<CardTitle>Pod exec sessions</CardTitle>
@@ -420,4 +422,5 @@
 				</Table>
 			</CardContent>
 		</Card>
-	</SurfaceFrame>
+		{/if}
+</SurfaceFrame>

@@ -407,7 +407,7 @@
 			<Button size="icon-sm" variant="ghost" aria-label="Scroll tabs left"
 				disabled={railOffset <= 0} onclick={() => scrollTabs(-1)}><ChevronLeft /></Button>
 		{/if}
-		<div class="min-w-0 flex-1 overflow-x-auto" bind:this={tabRail} bind:clientWidth={viewportWidth}
+		<div class="min-w-0 flex-1 overflow-x-auto overflow-y-hidden pb-1" bind:this={tabRail} bind:clientWidth={viewportWidth}
 			onscroll={() => (railOffset = tabRail.scrollLeft)}>
 			<div class="w-max" bind:clientWidth={tabsWidth}>
 				<TabsList variant="line" class="justify-start">
@@ -551,7 +551,9 @@
 			{client}
 			{resource}
 			{kubeconfigSourceKey}
-			containerPorts={forwardIdentityMatches && detailsQuery.isSuccess && !detailsQuery.isPaused ? detailsQuery.data?.containerPorts : undefined}
+			containerPorts={forwardIdentityMatches && !detailsQuery.isPaused ? detailsQuery.data?.containerPorts : undefined}
+			portsAvailable={detailsQuery.isSuccess}
+			serviceLoading={resource.kind === "Service" && detailsEnabled && detailsQuery.isFetching}
 			portsLoading={forwardPod && detailsQuery.isFetching}
 			yaml={resourceYaml}
 			active={activeTab === "portForward"}

@@ -459,32 +459,22 @@ impl Backend for Fixture {
             ),
         )
     }
-    fn live_sessions(&self) -> Read<LiveSessions> {
+    fn live_sessions(&self, mode: kubecove_gpui::backend::SessionRead) -> Read<LiveSessions> {
         let sessions = &self.live_sessions;
-        let sessions = LiveSessions {
-            port_forwards: self.session_controls.list(&sessions.port_forwards),
-            exec_sessions: self.session_controls.execs(&sessions.exec_sessions),
-            source_key: sessions.source_key.clone(),
-            show_source_labels: sessions.show_source_labels,
-        };
-        let forwards = self.coverage_read(
-            "list_port_forwards",
-            Box::pin(async move { Ok(sessions.port_forwards) }),
-        );
-        let exec = self.coverage_read(
-            "list_pod_exec_sessions",
-            Box::pin(async move { Ok(sessions.exec_sessions) }),
-        );
+        let source_key = sessions.source_key.clone();
+        let show_labels = sessions.show_source_labels;
+        let forwards = self.session_controls.list(&sessions.port_forwards);
+        let execs = self.session_controls.execs(&sessions.exec_sessions);
+        let forwards =
+            self.coverage_read("list_port_forwards", Box::pin(async move { Ok(forwards) }));
+        let exec = self.coverage_read("list_pod_exec_sessions", Box::pin(async move { Ok(execs) }));
+        let exec = self.timing.wrap("list_pod_exec_sessions", "", exec);
         self.timing.wrap(
             "list_port_forwards",
             "",
             Box::pin(async move {
-                Ok(LiveSessions {
-                    port_forwards: forwards.await?,
-                    exec_sessions: exec.await?,
-                    source_key: sessions.source_key,
-                    show_source_labels: sessions.show_source_labels,
-                })
+                mode.inventory(source_key, show_labels, forwards.await?, exec)
+                    .await
             }),
         )
     }

@@ -206,17 +206,18 @@ impl Backend for NativeBackend {
         })
     }
 
-    fn live_sessions(&self) -> Read<LiveSessions> {
+    fn live_sessions(&self, mode: SessionRead) -> Read<LiveSessions> {
         let (port_forwards, exec_sessions) =
             (self.port_forwards.clone(), self.exec_sessions.clone());
         self.read(async move {
             let access = ClusterAccess::resolve(None)?;
-            Ok(LiveSessions {
-                port_forwards: commands::list_port_forwards(State::new(&port_forwards)).await?,
-                exec_sessions: commands::list_pod_exec_sessions(State::new(&exec_sessions)).await?,
-                source_key: Some(access.source_key().to_owned()),
-                show_source_labels: access.source_label().is_some(),
-            })
+            mode.inventory(
+                Some(access.source_key().to_owned()),
+                access.source_label().is_some(),
+                commands::list_port_forwards(State::new(&port_forwards)).await?,
+                commands::list_pod_exec_sessions(State::new(&exec_sessions)),
+            )
+            .await
         })
     }
 

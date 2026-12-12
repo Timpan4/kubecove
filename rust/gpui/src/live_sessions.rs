@@ -2,9 +2,46 @@
 //! `src/features/live-sessions/liveSessionReadModel.ts` and `helpers.ts`.
 
 use kubecove_lib::models::{
-    PodExecSessionStatus, PodExecSessionSummary, PortForwardRequest, PortForwardScheme,
-    PortForwardSessionStatus, PortForwardSessionSummary,
+    AppError, AppErrorKind, PodExecSessionStatus, PodExecSessionSummary, PortForwardRequest,
+    PortForwardScheme, PortForwardSessionStatus, PortForwardSessionSummary,
 };
+
+/// Cleanup must see both inventories, while a saved forward only needs listeners.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SessionRead {
+    Complete,
+    Display,
+    Forwards,
+}
+
+impl SessionRead {
+    pub async fn inventory(
+        self,
+        source_key: Option<String>,
+        show_source_labels: bool,
+        port_forwards: Vec<PortForwardSessionSummary>,
+        exec: impl Future<Output = Result<Vec<PodExecSessionSummary>, AppError>>,
+    ) -> Result<LiveSessions, AppError> {
+        let (exec_sessions, exec_error) = if self == Self::Forwards {
+            (Vec::new(), None)
+        } else {
+            match exec.await {
+                Ok(rows) => (rows, None),
+                Err(error) if self == Self::Display => {
+                    (Vec::new(), Some((error.kind, error.message)))
+                }
+                Err(error) => return Err(error),
+            }
+        };
+        Ok(LiveSessions {
+            port_forwards,
+            exec_sessions,
+            exec_error,
+            source_key,
+            show_source_labels,
+        })
+    }
+}
 
 /// The host's sessions and the kubeconfig source they must come from to be
 /// shown, like the web's `settings.kubeconfigSourceKey`.
@@ -12,6 +49,7 @@ use kubecove_lib::models::{
 pub struct LiveSessions {
     pub port_forwards: Vec<PortForwardSessionSummary>,
     pub exec_sessions: Vec<PodExecSessionSummary>,
+    pub exec_error: Option<(AppErrorKind, String)>,
     pub source_key: Option<String>,
     pub show_source_labels: bool,
 }

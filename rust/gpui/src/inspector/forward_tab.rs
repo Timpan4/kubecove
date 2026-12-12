@@ -190,7 +190,17 @@ impl ForwardForm {
     }
 }
 
-fn pod_browser_url(session: &PortForwardSessionSummary) -> Option<String> {
+fn named_scheme(ports: &[ResourceContainerPort], remote: u16) -> Option<PortForwardScheme> {
+    pod_ports(ports)
+        .into_iter()
+        .find(|port| port.port == remote)
+        .and_then(port_scheme)
+}
+
+fn pod_browser_url(
+    session: &PortForwardSessionSummary,
+    ports: &[ResourceContainerPort],
+) -> Option<String> {
     if session.target_kind != "Pod"
         || !matches!(
             session.status,
@@ -203,6 +213,7 @@ fn pod_browser_url(session: &PortForwardSessionSummary) -> Option<String> {
     }
     let scheme = session
         .browser_scheme
+        .or_else(|| named_scheme(ports, session.remote_port))
         .or_else(|| PortForwardScheme::from_port(session.remote_port))?;
     Some(format!(
         "{}://127.0.0.1:{}",
@@ -222,9 +233,12 @@ fn field(label: &str, input: impl IntoElement, help: &str) -> Div {
 }
 
 fn pod_uid(data: &ResourceDetailsFull) -> Option<&str> {
-    data.metadata["uid"]
-        .as_str()
-        .or(data.summary.uid.as_deref())
+    let metadata = data.metadata["uid"].as_str();
+    let summary = data.summary.uid.as_deref();
+    if metadata.is_some() && summary.is_some() && metadata != summary {
+        return None;
+    }
+    metadata.or(summary).filter(|uid| !uid.is_empty())
 }
 
 impl Inspector {
@@ -252,15 +266,20 @@ impl Inspector {
                 detail.forward.pod_ports = match result {
                     Ok(data)
                         if same_resource(&data.summary, &detail.data.summary)
+                            && pod_uid(&data).is_some()
                             && pod_uid(&data) == pod_uid(&detail.data) =>
                     {
                         detail.data.container_ports = data.container_ports;
                         Fetch::Ready(())
                     }
-                    Ok(_) => Fetch::Failed(AppError::new(
-                        "Pod identity changed",
-                        AppErrorKind::Validation,
-                    )),
+                    Ok(_) => {
+                        // A later read failure must not revive the previous Pod's scheme.
+                        detail.data.container_ports.clear();
+                        Fetch::Failed(AppError::new(
+                            "Pod identity changed",
+                            AppErrorKind::Validation,
+                        ))
+                    }
                     Err(error) => Fetch::Failed(error),
                 };
                 cx.notify();
@@ -311,12 +330,9 @@ impl Inspector {
         };
         let browser_scheme = if resource.kind == "Pod"
             && resource.dynamic != Some(true)
-            && matches!(form.pod_ports, Fetch::Ready(()) | Fetch::Idle)
+            && pod_uid(&detail.data).is_some()
         {
-            pod_ports(&detail.data.container_ports)
-                .into_iter()
-                .find(|port| port.port == remote)
-                .and_then(port_scheme)
+            named_scheme(&detail.data.container_ports, remote)
         } else {
             None
         };
@@ -345,12 +361,14 @@ impl Inspector {
         let service = resource.kind == "Service";
         let ports_loading = detail.forward.pod_ports.loading();
         let start_disabled = self.sessions.action.running() || ports_loading;
-        let known_ports: &[ResourceContainerPort] =
-            if resource.kind == "Pod" && resource.dynamic != Some(true) {
-                &detail.data.container_ports
-            } else {
-                &[]
-            };
+        let known_ports: &[ResourceContainerPort] = if resource.kind == "Pod"
+            && resource.dynamic != Some(true)
+            && pod_uid(&detail.data).is_some()
+        {
+            &detail.data.container_ports
+        } else {
+            &[]
+        };
         let ports = match detail.forward.pod_ports {
             Fetch::Idle | Fetch::Ready(()) => known_ports,
             _ => &[],
@@ -526,7 +544,7 @@ impl Inspector {
             .children(
                 sessions
                     .into_iter()
-                    .map(|s| self.forward_card(s, pod_browser_url(s), cx)),
+                    .map(|s| self.forward_card(s, pod_browser_url(s, known_ports), cx)),
             )
     }
 }
