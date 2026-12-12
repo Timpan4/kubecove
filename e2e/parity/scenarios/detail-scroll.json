@@ -14,10 +14,15 @@
         { "action": "expectLogLines", "lines": ["Selected app tail 200 since any"] },
         { "action": "coverageClick", "label": "Previous container" },
         { "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] },
-        { "action": "coverageClick", "label": "Reload" },
-        { "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] },
         { "action": "showTab", "tab": "YAML" },
         { "action": "showTab", "tab": "Logs" },
+        { "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] },
+        { "action": "coverageScript", "script": "logs-failed" },
+        { "action": "coverageClick", "label": "Reload" },
+        { "action": "coverageText", "text": "Log stream error", "visible": true },
+        { "action": "expectLogLines", "lines": [] },
+        { "action": "coverageScript", "script": "logs-options" },
+        { "action": "coverageClick", "label": "Reload" },
         { "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] }
       ]
     },

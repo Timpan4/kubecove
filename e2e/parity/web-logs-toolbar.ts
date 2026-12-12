@@ -1,6 +1,7 @@
 import type { Page } from "playwright-core";
 
 type Box = { x: number; y: number; width: number; height: number };
+const actionLabels = { Live: "Pause", Paused: "Resume", Snapshot: "Reload" } as const;
 
 function disjoint(a: Box, b: Box): boolean {
 	return a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
@@ -10,14 +11,14 @@ function inside(inner: Box, outer: Box): boolean {
 	return inner.x >= outer.x && inner.x + inner.width <= outer.x + outer.width;
 }
 
-export async function expectLogToolbarFit(page: Page, state: "Live" | "Paused" | "Snapshot"): Promise<void> {
+export async function expectLogToolbarFit(page: Page, state: keyof typeof actionLabels): Promise<void> {
 	const tabpanel = page.getByRole("tabpanel");
 	const status = tabpanel.locator("[data-log-status]").filter({ hasText: state });
 	const controls = {
 		container: page.getByRole("combobox", { name: "Log container", exact: true }),
 		previous: page.getByRole("button", { name: "Previous container", exact: true }),
 		tail: page.getByRole("button", { name: "Log tail and time window", exact: true }),
-		action: tabpanel.getByRole("button", { name: state === "Snapshot" ? "Reload" : state === "Paused" ? "Resume" : "Pause", exact: true }),
+		action: tabpanel.getByRole("button", { name: actionLabels[state], exact: true }),
 	};
 	// The detail panel is the inspector section around the tab panel.
 	const panel = tabpanel.locator("xpath=ancestor::section[1]");

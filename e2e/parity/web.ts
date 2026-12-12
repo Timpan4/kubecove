@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { chromeExecutable, freePort, readinessTimeoutMs, startIdentity, stopGroup, waitFor } from "../../.agents/skills/verify-kubecove/scripts/processes";
 import { mergeActionMaps } from "./action-maps";
+import { LOG_TIME_ZONE, usesLocalLogTime } from "./log-clock";
 import { type Action, type Contract, type Step, requireRegisteredActions } from "./contract";
 import type { WebActions } from "./web-action";
 import { startCodeCoverage } from "./web-coverage-map";
@@ -100,7 +101,7 @@ type Browser = Awaited<ReturnType<typeof chromium.launch>>;
 
 async function runScenario(browser: Browser, port: number, artifacts: string, scenarioIndex: number, scenario: Contract["scenarios"][number], signal: AbortSignal): Promise<WebResult> {
 	// Each page has its own browser context, so its storage and in-memory mocks stay isolated.
-	const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+	const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, timezoneId: usesLocalLogTime(scenario) ? LOG_TIME_ZONE : undefined });
 	const browserLog: string[] = [];
 	page.on("console", (message) => browserLog.push(`${message.type()}: ${message.text()}`));
 	page.on("pageerror", (error) => browserLog.push(`pageerror: ${error.message}`));

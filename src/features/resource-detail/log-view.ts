@@ -7,6 +7,15 @@ export function logRangeInput(instant: string, zone: TimestampTimezone): string 
 	return formatExactTimestamp(instant, zone, "second")?.replace(/ UTC$/, "").padStart(19, "0") ?? "";
 }
 
+// Like getTimezoneOffset, but retain historical offsets that include seconds.
+function offsetMs(date: Date): number {
+	const wall = new Date(0);
+	// Date.UTC would map years 0000–0099 into the twentieth century.
+	wall.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+	wall.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+	return date.getTime() - wall.getTime();
+}
+
 function utc(value: string, zone: TimestampTimezone): string | undefined {
 	const text = value.trim().replace("T", " ");
 	const wall = zone === "utc" ? text.replace(/Z$/, "") : text;
@@ -17,12 +26,11 @@ function utc(value: string, zone: TimestampTimezone): string | undefined {
 	// Round-trip to reject calendar overflow, 24:00 and skipped local times.
 	if (iso.length !== 24 || logRangeInput(iso, zone) !== wall) return;
 	if (zone === "local") {
-		// Date silently picks one occurrence of a repeated hour. Check the offsets
-		// on either side of the transition, including half-hour clock changes.
+		// Date picks one occurrence. Reject a second instant with the same wall time.
+		const offset = offsetMs(date);
 		for (const delta of [-86_400_000, 86_400_000]) {
-			const offset = new Date(date.getTime() + delta).getTimezoneOffset();
-			const shift = offset - date.getTimezoneOffset();
-			if (shift && logRangeInput(new Date(date.getTime() + shift * 60_000).toISOString(), zone) === wall) return;
+			const shift = offsetMs(new Date(date.getTime() + delta)) - offset;
+			if (shift && logRangeInput(new Date(date.getTime() + shift).toISOString(), zone) === wall) return;
 		}
 	}
 	return iso.replace(".000Z", "Z");

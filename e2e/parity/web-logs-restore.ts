@@ -1,4 +1,5 @@
 import type { WebActions } from "./web-action";
+import { localClock } from "./log-clock";
 import { expectLogToolbarFit } from "./web-logs-toolbar";
 import type { Page } from "playwright-core";
 import { tabTo } from "./web-keyboard";
@@ -10,12 +11,6 @@ function logRow(page: Page, line: string) {
 
 function restorePrompt(page: Page) {
     return page.getByRole("alert").filter({ hasText: "Saved port forwards available" });
-}
-
-// Run in the browser so the expected time uses its timezone, even on a remote driver.
-function localClock(utc: string) {
-	const date = new Date(utc);
-	return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, -1).replace("T", " ");
 }
 
 export const logRowAndRestoreActions = {
@@ -44,9 +39,11 @@ export const logRowAndRestoreActions = {
 		await row.waitFor();
 		const time = row.locator("time").first();
 		const title = await time.getAttribute("title");
-		const expected = step.local ? await page.evaluate(localClock, step.value) : step.value;
-		if (title !== expected || (await time.textContent())?.trim() !== expected.slice(11)) {
-			throw new Error(`Expected log timestamp ${expected}, got ${title ?? "missing"}`);
+		const clock = (await time.textContent())?.trim();
+		const expected = step.local ? localClock(step.value) : step.value;
+		const expectedClock = expected.slice(11);
+		if (title !== expected || clock !== expectedClock) {
+			throw new Error(`Log timestamp for "${step.line}": expected title "${expected}" and clock "${expectedClock}", got title "${title ?? "missing"}" and clock "${clock ?? "missing"}"`);
 		}
 	},
 	async expectRestorePrompt(page, step) {
@@ -88,7 +85,7 @@ export const logRowAndRestoreActions = {
 		await expectLogToolbarFit(page, step.state);
 	},
 	async fillLocalLogTime(page, step) {
-		const local = await page.evaluate(localClock, step.utc);
+		const local = localClock(step.utc);
 		await page.getByLabel(`Log ${step.field} local time`, { exact: true }).fill(local.slice(0, 19));
 	},
 	async filterLogs(page, step) {
