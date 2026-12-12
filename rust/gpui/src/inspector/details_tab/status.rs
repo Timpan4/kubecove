@@ -361,7 +361,8 @@ fn raw_pod_status(payload: &Value, detail: &ResourceDetail, cx: &mut Context<Ins
         .tab_index(0)
         .focus_visible(|style| style.bg(Tokens::border()))
         .on_key_down(cx.listener(|this, event: &gpui_kit::KeyDownEvent, _, cx| {
-            if matches!(event.keystroke.key.as_str(), "enter" | "space")
+            if !event.is_held
+                && matches!(event.keystroke.key.as_str(), "enter" | "space")
                 && let Some(detail) = this.details_status_detail()
             {
                 detail.raw_status_open = !detail.raw_status_open;

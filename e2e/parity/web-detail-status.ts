@@ -2,7 +2,9 @@ import type { WebActions } from "./web-action";
 
 export const detailStatusActions = {
 	async toggleDetailDisclosure(page, step) {
-		await page.getByText(step.label, { exact: true }).first().click();
+		const control = page.getByText(step.label, { exact: true }).first();
+		if (step.key) await control.press(step.key);
+		else await control.click();
 	},
 	async expectRawPodStatus(page, step) {
 		const summary = page.locator("summary", { hasText: "Raw Pod status" });

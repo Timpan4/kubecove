@@ -18,7 +18,7 @@ declare global {
 
 export function requiredPermissionForResource(resource: ResourceSummary, verb: string): RbacAccessReviewTarget | null {
 	const descriptor = builtinTarget(resource);
-	const plural = resource.plural?.trim() ?? descriptor?.plural;
+	const plural = resource.plural?.trim() || descriptor?.plural;
 	const operation = verb.trim();
 	if (!plural || !operation) return null;
 	const namespace = resource.namespace?.trim() || null;

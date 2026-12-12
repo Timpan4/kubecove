@@ -17,8 +17,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::{AppContext, Context, Div, Entity, Window, div, prelude::*, px};
 use kubecove_lib::models::{
-    PortForwardRequest, PortForwardSessionStatus, PortForwardSessionSummary, ResourceContainerPort,
-    ResourceDetailsFull,
+    AppError, AppErrorKind, PortForwardRequest, PortForwardSessionStatus,
+    PortForwardSessionSummary, ResourceContainerPort, ResourceDetailsFull,
 };
 
 const PORTS_UNAVAILABLE: &str = "Pod port suggestions unavailable. Enter a port manually.";
@@ -27,7 +27,7 @@ pub(super) struct ForwardForm {
     pub remote: Entity<InputState>,
     pub local: Entity<InputState>,
     pub service_port: Option<Entity<SelectState<SearchableVec<gpui_kit::SharedString>>>>,
-    pub(super) pod_ports: Fetch<Vec<ResourceContainerPort>>,
+    pub(super) pod_ports: Fetch<(), AppError>,
     _subscriptions: Vec<gpui_kit::Subscription>,
 }
 impl ForwardForm {
@@ -223,9 +223,14 @@ impl Inspector {
                         if same_resource(&data.summary, &detail.data.summary)
                             && pod_uid(&data) == pod_uid(&detail.data) =>
                     {
-                        Fetch::Ready(data.container_ports)
+                        detail.data.container_ports = data.container_ports;
+                        Fetch::Ready(())
                     }
-                    _ => Fetch::Failed(PORTS_UNAVAILABLE.into()),
+                    Ok(_) => Fetch::Failed(AppError::new(
+                        "Pod identity changed",
+                        AppErrorKind::Validation,
+                    )),
+                    Err(error) => Fetch::Failed(error),
                 };
                 cx.notify();
             });
@@ -291,11 +296,14 @@ impl Inspector {
         };
         let resource = &detail.data.summary;
         let service = resource.kind == "Service";
-        let ports: &[ResourceContainerPort] = match &detail.forward.pod_ports {
-            Fetch::Idle if resource.kind == "Pod" && resource.dynamic != Some(true) => {
+        let known_ports: &[ResourceContainerPort] =
+            if resource.kind == "Pod" && resource.dynamic != Some(true) {
                 &detail.data.container_ports
-            }
-            Fetch::Ready(ports) => ports,
+            } else {
+                &[]
+            };
+        let ports = match detail.forward.pod_ports {
+            Fetch::Idle | Fetch::Ready(()) => known_ports,
             _ => &[],
         };
         let sessions: Vec<_> = self.sessions.load.data().map_or_default(|sessions| {
@@ -354,15 +362,19 @@ impl Inspector {
                             "Remote TCP port to forward."
                         },
                     ))
-                    .when_some(detail.forward.pod_ports.failure(), |fields, message| {
-                        fields.child(
-                            div()
-                                .id("forward-ports-unavailable")
-                                .test_support()
-                                .aria_label(message.to_owned())
-                                .child(ui::muted(ui::xs(message.to_owned()))),
-                        )
-                    })
+                    .when(
+                        matches!(detail.forward.pod_ports, Fetch::Failed(_)),
+                        |fields| {
+                            let message = PORTS_UNAVAILABLE;
+                            fields.child(
+                                div()
+                                    .id("forward-ports-unavailable")
+                                    .test_support()
+                                    .aria_label(message.to_owned())
+                                    .child(ui::muted(ui::xs(message.to_owned()))),
+                            )
+                        },
+                    )
                     .child(field(
                         "Local port",
                         Input::new(&detail.forward.local)
@@ -456,7 +468,7 @@ impl Inspector {
             .children(
                 sessions
                     .into_iter()
-                    .map(|s| self.forward_card(s, pod_browser_url(ports, s), cx)),
+                    .map(|s| self.forward_card(s, pod_browser_url(known_ports, s), cx)),
             )
     }
 }

@@ -58,6 +58,7 @@
 		resource,
 		kubeconfigSourceKey,
 		containerPorts,
+		portsReady,
 		yaml,
 		active,
 	}: {
@@ -65,6 +66,7 @@
 		resource: ResourceSummary;
 		kubeconfigSourceKey?: string;
 		containerPorts?: ResourceDetailsFull["containerPorts"];
+		portsReady: boolean;
 		yaml?: string;
 		active: boolean;
 	} = $props();
@@ -88,10 +90,12 @@
 		(resource.kind === "Pod" || resource.kind === "Service") && Boolean(resource.namespace),
 	);
 	const servicePorts = $derived(resource.kind === "Service" ? extractServicePortOptions(yaml) : []);
-	const podPorts = $derived(resource.kind === "Pod"
+	// Existing links retain their last known scheme while a refresh hides stale choices.
+	const knownPorts = $derived(resource.kind === "Pod"
 		? (containerPorts ?? []).filter(({ protocol, port }) =>
 			protocol === "TCP" && Number.isInteger(port) && port > 0 && port <= 65535)
 		: []);
+	const podPorts = $derived(portsReady ? knownPorts : []);
 	const sessionsQuery = createQuery<PortForwardSessionSummary[]>(() =>
 		portForwardQueryOptions(client, {
 			enabled: active,
@@ -206,7 +210,7 @@
 			|| session.localAddress !== "127.0.0.1" || !Number.isInteger(session.localPort)
 			|| session.localPort < 1 || session.localPort > 65535) return;
 		const port = session.remotePort;
-		const name = podPorts.find((p) => p.port === port)?.name?.split("-")[0];
+		const name = knownPorts.find((p) => p.port === port)?.name?.split("-")[0];
 		const address = `127.0.0.1:${session.localPort}`;
 		if (name === "http" || name === "https") return `${name}://${address}`;
 		if (port === 443 || port === 8443) return `https://${address}`;

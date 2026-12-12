@@ -26,7 +26,10 @@ function position<Value>(value: Value): [number, number] {
 }
 
 export const yamlSteps = {
-	toggleDetailDisclosure: (item) => ({ label: string(item.label) }),
+	toggleDetailDisclosure: (item) => ({
+		label: string(item.label),
+		key: item.key === undefined ? undefined : oneOf(["Enter", "Space"] as const, item.key, "a disclosure key"),
+	}),
 	expectRawPodStatus: (item) => {
 		const open = boolean(item.open);
 		return { open, contains: open ? strings(item.contains, false) : [] };

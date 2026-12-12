@@ -74,9 +74,9 @@
         { "action": "showTab", "tab": "Details" },
         { "action": "expectPageText", "text": "Raw Pod status" },
         { "action": "expectRawPodStatus", "open": false },
-        { "action": "toggleDetailDisclosure", "label": "Raw Pod status" },
+        { "action": "toggleDetailDisclosure", "label": "Raw Pod status", "key": "Enter" },
         { "action": "expectRawPodStatus", "open": true, "contains": ["initContainerStatuses", "ephemeralContainerStatuses", "\"exitCode\": 1", "\"imageID\": \"sha256:abc123\"", "back-off restarting failed container"] },
-        { "action": "toggleDetailDisclosure", "label": "Raw Pod status" },
+        { "action": "toggleDetailDisclosure", "label": "Raw Pod status", "key": "Space" },
         { "action": "expectRawPodStatus", "open": false }
       ]
     },

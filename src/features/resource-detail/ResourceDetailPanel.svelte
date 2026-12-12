@@ -222,7 +222,7 @@
 		// A missed watch update can leave finished init containers in the cached ports.
 		// Only entering Forward triggers this read. An initial load already covers it.
 		untrack(() => {
-			if (detailsQuery.data) void detailsQuery.refetch();
+			if (!detailsQuery.isFetching && (detailsQuery.data || detailsQuery.isError)) void detailsQuery.refetch();
 		});
 	});
 	const eventsUid = $derived.by(() => {
@@ -499,7 +499,8 @@
 			{client}
 			{resource}
 			{kubeconfigSourceKey}
-			containerPorts={forwardPod && detailsQuery.isSuccess && !detailsQuery.isFetching ? detailsQuery.data?.containerPorts : undefined}
+			containerPorts={forwardPod ? detailsQuery.data?.containerPorts : undefined}
+			portsReady={detailsQuery.isSuccess && !detailsQuery.isFetching}
 			yaml={resourceYaml}
 			active={activeTab === "portForward"}
 		/>

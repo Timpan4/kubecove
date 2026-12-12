@@ -11,7 +11,26 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 other => panic!("unknown detail disclosure: {other}"),
             };
             reveal(window, "detail-body", id, cx);
-            window.click(id, cx);
+            if let Some(key) = step["key"].as_str() {
+                resource_table::tab_to(window, id, cx);
+                let keystroke =
+                    gpui_kit::Keystroke::parse(if key == "Enter" { "enter" } else { "space" })
+                        .unwrap();
+                for is_held in [false, true] {
+                    window.dispatch_event(
+                        gpui_kit::KeyDownEvent {
+                            keystroke: keystroke.clone(),
+                            is_held,
+                            prefer_character_input: false,
+                        }
+                        .to_platform_input(),
+                        cx,
+                    );
+                }
+                window.dispatch_event(gpui_kit::KeyUpEvent { keystroke }.to_platform_input(), cx);
+            } else {
+                window.click(id, cx);
+            }
         }
         "expectRawPodStatus" => {
             let payload = window.try_find("details-raw-pod-status-value");

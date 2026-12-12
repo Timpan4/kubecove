@@ -30,7 +30,7 @@
 
 	interface ExecSessionTab {
 		key: number;
-		tabKey: symbol;
+		startKey: symbol;
 		container: string;
 		command: string[];
 		sessionId: string | null;
@@ -84,7 +84,7 @@
 			sessions: () =>
 				tabs.flatMap((tab) =>
 					hasSession(tab)
-						? [{ tabKey: tab.tabKey, id: tab.sessionId, podName: resource.name, container: tab.container, command: tab.command }]
+						? [{ startKey: tab.startKey, id: tab.sessionId, podName: resource.name, container: tab.container, command: tab.command }]
 						: [],
 				),
 			show: (sessionId) => {
@@ -94,17 +94,25 @@
 				onShow();
 			},
 			stopAll: async () => {
-				const stopped = await Promise.all(tabs.map((tab) => terminals[tab.key]?.stop() ?? true));
+				const stopped = await Promise.all(tabs.filter(hasSession).map((tab) => terminals[tab.key]?.stop() ?? false));
 				return stopped.every(Boolean);
 			},
 		}),
 	);
 
 	function openSession(container: string, command: string[]) {
-		const tab: ExecSessionTab = { key: nextKey++, tabKey: Symbol("terminal"), container, command, sessionId: null, status: "starting" };
+		const tab: ExecSessionTab = { key: nextKey++, startKey: Symbol("terminal"), container, command, sessionId: null, status: "starting" };
 		tabs.push(tab);
 		activeKey = tab.key;
 		menuOpen = false;
+	}
+
+	function restartSession(tab: ExecSessionTab) {
+		const terminal = terminals[tab.key];
+		if (!terminal || hasSession(tab)) return;
+		tab.startKey = Symbol("terminal");
+		tab.status = "starting";
+		terminal.restart();
 	}
 
 	function closeTab(key: number) {
@@ -274,7 +282,7 @@
 							class="text-muted-foreground"
 							aria-label={`Restart ${podExecCommandLabel(activeTab.command)} in ${containerLabel(activeTab.container)}`}
 							title="Restart session"
-							onclick={() => terminals[activeTab.key]?.restart()}
+							onclick={() => restartSession(activeTab)}
 						>
 							<Play />
 						</Button>

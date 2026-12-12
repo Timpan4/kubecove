@@ -65,7 +65,7 @@
 					<span>Loading details</span>
 				</div>
 			{/if}
-		{:else if detailsQuery.isError}
+		{:else if detailsQuery.isError && !detailsQuery.data}
 			<FriendlyError
 				error={detailsQuery.error}
 				context={{
@@ -77,6 +77,9 @@
 			/>
 		{:else}
 				<div class="flex flex-col gap-3">
+					{#if detailsQuery.isError}
+						<p class="text-muted-foreground text-xs">Could not refresh details. Showing the last successful read.</p>
+					{/if}
 					<div class="flex flex-wrap gap-2">
 						<Badge variant="outline">{detailResource.kind}</Badge>
 						<Badge variant="outline">{detailResource.namespace ?? "cluster"}</Badge>

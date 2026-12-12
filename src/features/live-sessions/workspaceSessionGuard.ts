@@ -3,6 +3,7 @@ import { forwardStartGeneration } from "./portForwardLifecycle";
 import type { LiveSessionCleanupRequest } from "@/lib/types";
 import {
 	askToStopSessions,
+	coversExecStarts,
 	openExecSessions,
 	stopOpenExecSessions,
 } from "./openExecSessions.svelte";
@@ -27,7 +28,6 @@ async function affectedSessions(client: TauriClient, scope: LiveSessionCleanupRe
 	}
 	// Open tabs stop on teardown even when retention keeps the host's other sessions.
 	const tabs = openExecSessions();
-	const tabKeys = new Set(tabs.map((tab) => tab.tabKey));
 	const localIds = new Set(tabs.map((tab) => tab.id));
 	const execIds = new Set<string>();
 	for (const session of execs) {
@@ -35,7 +35,7 @@ async function affectedSessions(client: TauriClient, scope: LiveSessionCleanupRe
 			execIds.add(session.id);
 		}
 	}
-	return { forwardIds, execIds, tabs, tabKeys };
+	return { forwardIds, execIds, tabs };
 }
 
 // Read again after the old view is suspended and cancellation has settled.
@@ -58,13 +58,18 @@ export async function confirmWorkspaceSessionStop(
 	let stoppedPortForwards = 0;
 	let stoppedPodExecSessions = 0;
 	if (!forwardIds.size && !execIds.size && !tabs.length) return { stoppedPortForwards, stoppedPodExecSessions };
+	// A closing tab may disappear before its host stop is observed. Keep its
+	// reviewed ID even though the prompt counts that terminal only once.
+	const reviewedIds = new Set(execIds);
+	for (const tab of tabs) if (tab.id) reviewedIds.add(tab.id);
 	const confirmed = await askToStopSessions(tabs, forwardIds.size, execIds.size + tabs.length, scope !== null);
 	if (!confirmed || !current()) return null;
 
 	const check = async () => {
 		const latest = await affectedSessions(client, scope);
-		if (!includesAll(forwardIds, latest.forwardIds) || !includesAll(execIds, latest.execIds) ||
-			!includesAll(approved.tabKeys, latest.tabKeys)) throw changed();
+		if (!includesAll(forwardIds, latest.forwardIds) || !includesAll(reviewedIds, latest.execIds) ||
+			!coversExecStarts(tabs, latest.tabs)) throw changed();
+		for (const tab of latest.tabs) if (tab.id) reviewedIds.add(tab.id);
 		return latest;
 	};
 	let latest = await check();
