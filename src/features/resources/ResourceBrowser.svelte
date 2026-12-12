@@ -74,8 +74,7 @@
 		pinnedResourceKeys = [],
 		onResourceSelect = () => {},
 		onResourcePinToggle = () => {},
-		onResourceClose = () => {},
-		canCloseResource = () => true,
+		onScopeChange = (apply: () => void) => apply(),
 		onArgoApplicationInspect = () => {},
 		onPathStateChange = () => {},
 	}: {
@@ -105,9 +104,8 @@
 		pinnedResourceKeys?: string[];
 		onResourceSelect?: (resource: ResourceSummary, source?: "explicit" | "restore") => void;
 		onResourcePinToggle?: (resource: ResourceSummary) => void;
-		onResourceClose?: () => void;
-		/** False keeps the selection and the scope, such as while the open YAML draft has unsaved changes. */
-		canCloseResource?: () => boolean;
+		/** Commit the new scope only after the open detail can close. */
+		onScopeChange?: (apply: () => void) => void;
 		onArgoApplicationInspect?: (app: ArgoApplicationSummary) => void;
 		onPathStateChange?: (state: PathStateResourceBrowserState) => void;
 	} = $props();
@@ -347,17 +345,21 @@
 		appliedTargetResourceKey = targetResourceKey;
 	});
 
+	function selectNamespaces(namespaces: string[]) {
+		onScopeChange(() => {
+			scope.selectedNamespaces = namespaces;
+			scope.pageIndex = 0;
+			scope.selectedTopologyNodeId = null;
+		});
+	}
+
 	function toggleNamespace(namespace: string, checked: boolean) {
-		if (!canCloseResource()) return;
-		scope.selectedNamespaces = nextNamespaceSelection(
+		selectNamespaces(nextNamespaceSelection(
 			scope.selectedNamespaces,
 			namespaceOptions.map((option) => option.name),
 			namespace,
 			checked,
-		);
-		scope.pageIndex = 0;
-		onResourceClose();
-		scope.selectedTopologyNodeId = null;
+		));
 	}
 
 	function toggleKind(kind: ResourceKindSelection, checked: boolean) {
@@ -370,13 +372,13 @@
 	}
 
 	function applyKindSelection(selection: KindPickerSelection) {
-		if (!canCloseResource()) return;
-		scope.kindMode = selection === "all" ? "all" : "explicit";
-		scope.selectedKinds = selection === "all" ? [...kindOptions] : selection;
-		onKindSelectionChange?.(selection);
-		scope.pageIndex = 0;
-		onResourceClose();
-		scope.selectedTopologyNodeId = null;
+		onScopeChange(() => {
+			scope.kindMode = selection === "all" ? "all" : "explicit";
+			scope.selectedKinds = selection === "all" ? [...kindOptions] : selection;
+			onKindSelectionChange?.(selection);
+			scope.pageIndex = 0;
+			scope.selectedTopologyNodeId = null;
+		});
 	}
 
 	function selectHealth(filter: HealthFilter) {
@@ -489,13 +491,7 @@
 			onContextFilterChange={(next) => { scope.contextFilter = next; scope.pageIndex = 0; }}
 			{customResourcesStatus}
 			{refreshControls}
-			onAllNamespacesSelect={() => {
-				if (!canCloseResource()) return;
-				scope.selectedNamespaces = [];
-				scope.pageIndex = 0;
-				onResourceClose();
-				scope.selectedTopologyNodeId = null;
-			}}
+			onAllNamespacesSelect={() => selectNamespaces([])}
 			onAllKindsSelect={() => applyKindSelection("all")}
 			onNamespaceToggle={toggleNamespace}
 			onKindToggle={toggleKind}

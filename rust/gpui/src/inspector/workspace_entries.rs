@@ -179,6 +179,13 @@ impl Inspector {
         target: ApplicationTarget,
         cx: &mut Context<Self>,
     ) {
+        if !self.can_leave(cx) {
+            self.defer_navigation(
+                move |this, _, cx| this.open_gitops_application(target, cx),
+                cx,
+            );
+            return;
+        }
         self.open_gitops(Focus::Section, cx);
         if self.page != Page::GitOps {
             return;
@@ -228,6 +235,11 @@ impl Inspector {
 
     fn open_workspace_entry(&mut self, entry: &Entry, window: &mut Window, cx: &mut Context<Self>) {
         if !self.can_leave(cx) {
+            let entry = entry.clone();
+            self.defer_navigation(
+                move |this, window, cx| this.open_workspace_entry(&entry, window, cx),
+                cx,
+            );
             return;
         }
         // The web's `openEntryPoint` opens a namespace in the current context,

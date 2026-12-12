@@ -8,7 +8,7 @@ import type { SavedWorkspace } from "@/lib/workspace-model";
 import { getSettingsSnapshot } from "@/lib/settings-store";
 import { schedulePathStateWrite, flushPathStateWrite, type PathStateDetailTab, type PathStateResourceDetailState, type PathStateSurfacesState, type PathStateWorkspaceSnapshot } from "@/lib/path-state";
 import { confirmStoppingExecSessions, hasOpenExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
-import { canLeaveYamlDraft } from "@/features/resource-detail/yamlDraftGuard.svelte";
+import { canLeaveYamlDraft, clearYamlDraftNotice } from "@/features/resource-detail/yamlDraftGuard.svelte";
 import { installYamlDraftCloseGuard } from "@/features/resource-detail/yamlDraftCloseGuard";
 import { workspaceStore } from "@/features/workspaces/workspaceStore";
 import type { HealthFilter } from "@/features/resources/helpers";
@@ -59,6 +59,7 @@ export function workspaceNavigationController({
 	const initialDetailPathState = initialPathSnapshot?.detail ?? null;
 	const initialSurfacesPathState = initialPathSnapshot?.surfaces ?? null;
 	let navigation = $state.raw<WorkspaceNavigationState>(initialNavigation);
+	let leaveRevision = 0;
 	let sidebarNavigationRevision = $state(0);
 	let expandedSections = $state<string[]>(
 		initialPathSnapshot?.expandedSections ??
@@ -80,12 +81,13 @@ export function workspaceNavigationController({
 		markStartup("workspace-ready");
 		if (initialPathSnapshot) onPathStateConsumed();
 		const stopRbacHandoff = onOpenRbacVerifier((handoff) => {
-			rbacVerifierReturnNavigation = { ...navigation };
-			rbacVerifierReturnLabel = `Return to ${currentTitle()}`;
-			rbacVerifierHandoff = handoff;
 			applyWorkspaceNavigation({
 				type: "selectNode",
 				node: { type: "kind", section: "rbac", kind: "Bindings" },
+			}, true, () => {
+				rbacVerifierReturnNavigation = { ...navigation };
+				rbacVerifierReturnLabel = `Return to ${currentTitle()}`;
+				rbacVerifierHandoff = handoff;
 			});
 		});
 		const closeNarrowNavigation = () => {
@@ -100,6 +102,8 @@ export function workspaceNavigationController({
 		};
 		document.addEventListener("visibilitychange", flushWhenHidden);
 		return () => {
+			leaveRevision++;
+			clearYamlDraftNotice();
 			flushPathStateWrite();
 			stopRbacHandoff();
 			window.removeEventListener("resize", closeNarrowNavigation);
@@ -117,18 +121,21 @@ export function workspaceNavigationController({
 		rbacVerifierReturnLabel = undefined;
 	}
 
-	function applyWorkspaceNavigation(intent: WorkspaceNavigationIntent, revealSidebar = true) {
+	function applyWorkspaceNavigation(intent: WorkspaceNavigationIntent, revealSidebar = true, onCommit?: () => void) {
 		const current = navigation.focusedResource;
 		const next = navigateWorkspace(navigation, intent).focusedResource;
 		const leavesFocusedResource =
 			current !== null && (next === null || resourceKey(next) !== resourceKey(current));
-		if (leavesFocusedResource && !canLeaveYamlDraft()) return;
-		if (!leavesFocusedResource || !hasOpenExecSessions()) {
+		const commit = () => {
+			onCommit?.();
 			commitWorkspaceNavigation(intent, revealSidebar);
-			return;
-		}
+		};
+		if (!leavesFocusedResource) return commit();
+		if (!canLeaveYamlDraft(() => applyWorkspaceNavigation(intent, revealSidebar, onCommit))) return;
+		const revision = ++leaveRevision;
+		if (!hasOpenExecSessions()) return commit();
 		void confirmStoppingExecSessions().then((stop) => {
-			if (stop) commitWorkspaceNavigation(intent, revealSidebar);
+			if (stop && revision === leaveRevision && !hasOpenExecSessions() && canLeaveYamlDraft()) commit();
 		});
 	}
 
@@ -149,13 +156,16 @@ export function workspaceNavigationController({
 	}
 
 	function openLauncher() {
-		if (!canLeaveYamlDraft()) return;
+		if (!canLeaveYamlDraft(openLauncher)) return;
+		leaveRevision++;
 		if (!isEphemeralContextOverride()) rememberPath(currentPathState());
 		onOpenLauncher();
 	}
 
 	function changeClusterContext(clusterContext: string) {
-		if (clusterContext === getWorkspace().scope.clusterContext || !canLeaveYamlDraft()) return;
+		if (clusterContext === getWorkspace().scope.clusterContext) return;
+		if (!canLeaveYamlDraft(() => changeClusterContext(clusterContext))) return;
+		leaveRevision++;
 		onChangeClusterContext(clusterContext);
 	}
 
@@ -195,21 +205,6 @@ export function workspaceNavigationController({
 		initialHealthFilter: HealthFilter = "all",
 		gitOpsFocusApplication: ArgoApplicationSummary | null = null,
 	) {
-		if (namespace && !Array.isArray(namespace)) {
-			workspaceStore.recordRecentNamespace(
-				getWorkspace().id,
-				getWorkspace().scope.clusterContext,
-				namespace,
-			);
-		}
-		if (gitOpsFocusApplication) {
-			workspaceStore.recordRecentApplication(
-				getWorkspace().id,
-				gitOpsFocusApplication.cluster,
-				gitOpsFocusApplication.name,
-				gitOpsFocusApplication.namespace,
-			);
-		}
 		applyWorkspaceNavigation({
 			type: "openResources",
 			namespaces: namespace,
@@ -217,6 +212,18 @@ export function workspaceNavigationController({
 			gitOpsFilter: initialGitOpsFilter,
 			healthFilter: initialHealthFilter,
 			gitOpsFocusApplication,
+		}, true, () => {
+			if (namespace && !Array.isArray(namespace)) {
+				workspaceStore.recordRecentNamespace(getWorkspace().id, getWorkspace().scope.clusterContext, namespace);
+			}
+			if (gitOpsFocusApplication) {
+				workspaceStore.recordRecentApplication(
+					getWorkspace().id,
+					gitOpsFocusApplication.cluster,
+					gitOpsFocusApplication.name,
+					gitOpsFocusApplication.namespace,
+				);
+			}
 		});
 	}
 
@@ -238,12 +245,11 @@ export function workspaceNavigationController({
 	}
 
 	function openArgo(argoApp?: string, namespace?: string, cluster = getWorkspace().scope.clusterContext) {
-		if (argoApp) {
-			workspaceStore.recordRecentApplication(getWorkspace().id, cluster, argoApp, namespace);
-		}
 		applyWorkspaceNavigation({
 			type: "openArgo",
 			application: argoApp ? { name: argoApp, namespace, cluster } : undefined,
+		}, true, () => {
+			if (argoApp) workspaceStore.recordRecentApplication(getWorkspace().id, cluster, argoApp, namespace);
 		});
 	}
 
@@ -257,24 +263,21 @@ export function workspaceNavigationController({
 
 	function selectNode(nodeId: TreeNodeId, revealSidebar = true) {
 		navigationOpen = false;
-		if (nodeId.type === "namespace" && nodeId.namespace) {
-			workspaceStore.recordRecentNamespace(
-				getWorkspace().id,
-				getWorkspace().scope.clusterContext,
-				nodeId.namespace,
-			);
-		}
-		// Selecting Custom Resources also lists its kinds.
-		const key = nodeIdToString(nodeId);
-		if (nodeId.type === "section" && nodeId.section === "discovered" && !expandedSections.includes(key)) {
-			expandedSections = [...expandedSections, key];
-		}
-		applyWorkspaceNavigation({ type: "selectNode", node: nodeId }, revealSidebar);
+		applyWorkspaceNavigation({ type: "selectNode", node: nodeId }, revealSidebar, () => {
+			if (nodeId.type === "namespace" && nodeId.namespace) {
+				workspaceStore.recordRecentNamespace(getWorkspace().id, getWorkspace().scope.clusterContext, nodeId.namespace);
+			}
+			// Selecting Custom Resources also lists its kinds.
+			const key = nodeIdToString(nodeId);
+			if (nodeId.type === "section" && nodeId.section === "discovered" && !expandedSections.includes(key)) {
+				expandedSections = [...expandedSections, key];
+			}
+		});
 	}
 
 	function selectResource(resource: ResourceSummary, nodeId: TreeNodeId) {
-		workspaceStore.recordRecentResource(getWorkspace().id, resource);
-		applyWorkspaceNavigation({ type: "selectResource", resource, node: nodeId });
+		applyWorkspaceNavigation({ type: "selectResource", resource, node: nodeId }, true, () =>
+			workspaceStore.recordRecentResource(getWorkspace().id, resource));
 	}
 
 	function detailPathStateForTab(activeTab: PathStateDetailTab): PathStateResourceDetailState {
@@ -294,19 +297,19 @@ export function workspaceNavigationController({
 	}
 
 	function inspectResource(resource: ResourceSummary, detailTab?: PathStateDetailTab) {
-		resourceDetailPathState = detailTab ? detailPathStateForTab(detailTab) : null;
-		workspaceStore.recordRecentResource(getWorkspace().id, resource);
-		applyWorkspaceNavigation({ type: "inspectResource", resource });
+		applyWorkspaceNavigation({ type: "inspectResource", resource }, true, () => {
+			resourceDetailPathState = detailTab ? detailPathStateForTab(detailTab) : null;
+			workspaceStore.recordRecentResource(getWorkspace().id, resource);
+		});
 	}
 
 	function focusResource(
 		resource: ResourceSummary,
 		source: "explicit" | "restore" = "explicit",
 	) {
-		if (source === "explicit") {
-			workspaceStore.recordRecentResource(getWorkspace().id, resource);
-		}
-		applyWorkspaceNavigation({ type: "focusResource", resource });
+		applyWorkspaceNavigation({ type: "focusResource", resource }, true, () => {
+			if (source === "explicit") workspaceStore.recordRecentResource(getWorkspace().id, resource);
+		});
 	}
 
 	function togglePinnedResource(resource: ResourceSummary) {
@@ -314,12 +317,7 @@ export function workspaceNavigationController({
 	}
 
 	function openEntryPoint(resource: ResourceSummary) {
-		workspaceStore.recordRecentResource(getWorkspace().id, resource);
-		applyWorkspaceNavigation({
-			type: "selectResource",
-			resource,
-			node: treeNodeForResource(resource),
-		});
+		selectResource(resource, treeNodeForResource(resource));
 	}
 
 	return {

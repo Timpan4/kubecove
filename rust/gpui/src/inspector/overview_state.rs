@@ -89,6 +89,10 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         if !self.can_leave(cx) {
+            self.defer_navigation(
+                move |this, window, cx| this.open_overview_resources(namespace, health, window, cx),
+                cx,
+            );
             return;
         }
         self.select_namespace(namespace, window, cx);

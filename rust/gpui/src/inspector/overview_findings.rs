@@ -38,6 +38,18 @@ fn cell(width: f32, content: Div) -> Div {
         .min_w_0()
 }
 impl Inspector {
+    pub(super) fn open_overview_resource(
+        &mut self,
+        resource: ResourceSummary,
+        window: &mut gpui_kit::Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.navigate_or_defer(window, cx, move |this, window, cx| {
+            this.open_page(super::Page::Resources, cx);
+            this.open_resource(resource, window, cx);
+        });
+    }
+
     pub(super) fn overview_problem_table(
         &self,
         rows: &[ResourceSummary],
@@ -197,11 +209,7 @@ impl Inspector {
                     true,
                     cx,
                     move |this, window, cx| {
-                        if !this.can_leave(cx) {
-                            return;
-                        }
-                        this.open_page(super::Page::Resources, cx);
-                        this.open_resource(target.clone(), window, cx);
+                        this.open_overview_resource(target.clone(), window, cx);
                     },
                 )
                 .border_0()
@@ -292,11 +300,7 @@ impl Inspector {
                         true,
                         cx,
                         move |this, window, cx| {
-                            if !this.can_leave(cx) {
-                                return;
-                            }
-                            this.open_page(super::Page::Resources, cx);
-                            this.open_resource(target.clone(), window, cx);
+                            this.open_overview_resource(target.clone(), window, cx);
                         },
                     )
                     .border_0()
@@ -321,12 +325,8 @@ impl Inspector {
                 true,
                 cx,
                 move |this, window, cx| {
-                    if !this.can_leave(cx) {
-                        return;
-                    }
                     if let Some(target) = application.clone() {
-                        this.open_page(super::Page::Resources, cx);
-                        this.open_resource(target, window, cx);
+                        this.open_overview_resource(target, window, cx);
                     }
                 },
             )

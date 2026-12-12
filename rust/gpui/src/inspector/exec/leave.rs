@@ -11,7 +11,11 @@ use crate::ui;
 use gpui_kit::{AnyElement, Context, Window, div, prelude::*, px};
 use kubecove_lib::models::ResourceSummary;
 
+type Navigation = Box<dyn FnOnce(&mut Inspector, &mut Window, &mut Context<Inspector>)>;
+
 pub(in crate::inspector) enum LeaveIntent {
+    /// Compound navigation, such as selecting a sidebar branch and its kinds.
+    Navigate(Navigation),
     Close,
     Page(PageDestination),
     /// The resource and the tab `open_resource_on` asked for.
@@ -59,9 +63,7 @@ impl Inspector {
         intent: LeaveIntent,
         cx: &mut Context<Self>,
     ) -> Option<LeaveIntent> {
-        if !self.can_leave(cx) {
-            return None;
-        }
+        let intent = self.guard_draft_leave(intent, cx)?;
         // A page navigation can supersede an in-flight scope check. Never
         // transfer a workspace approval to a different navigation.
         if matches!(self.exec.leave, LeaveDialog::Checking { .. }) {
@@ -202,6 +204,26 @@ impl Inspector {
         cx.notify();
     }
 
+    pub(in crate::inspector) fn resume_navigation(
+        &mut self,
+        intent: LeaveIntent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // A discarded draft is never approval to stop sessions. Rebuild the
+        // workspace review or check the current resource's tabs from scratch.
+        match intent {
+            LeaveIntent::Launcher | LeaveIntent::Workspace(_) | LeaveIntent::Context(_) => {
+                self.request_workspace_leave(intent, window, cx);
+            }
+            _ => {
+                if let Some(intent) = self.guard_exec_leave(intent, cx) {
+                    self.leave_for(intent, window, cx);
+                }
+            }
+        }
+    }
+
     pub(super) fn leave_for(
         &mut self,
         intent: LeaveIntent,
@@ -209,6 +231,7 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         match intent {
+            LeaveIntent::Navigate(navigate) => navigate(self, window, cx),
             LeaveIntent::Close => self.close_detail(cx),
             LeaveIntent::Page(destination) => self.navigate_page(destination, cx),
             LeaveIntent::Resource(resource, tab) => {

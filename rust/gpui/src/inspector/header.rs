@@ -39,7 +39,6 @@ impl Inspector {
     /// `compact` shows the menu button that opens the navigation drawer.
     pub(super) fn header(&self, cx: &mut Context<Self>, compact: bool) -> impl IntoElement {
         let _profile = crate::frame_profile::scope("header", "build");
-        let dirty = self.dirty(cx);
         let location = self.shell_title();
         // The web's search and settings controls belong to the shell, which needs an open workspace.
         let workspace = self.workspace_open();
@@ -85,7 +84,6 @@ impl Inspector {
                             .child(
                                 Select::new(&self.context_picker)
                                     .id("context")
-                                    .disabled(dirty)
                                     // `SelectTrigger` default size is `h-7`; the call site adds `text-xs`.
                                     .h(px(28.))
                                     .text_xs()

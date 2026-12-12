@@ -260,6 +260,10 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         if !self.can_leave(cx) {
+            self.defer_navigation(
+                move |this, window, cx| this.activate_navigation(target, custom, window, cx),
+                cx,
+            );
             return;
         }
         self.navigation_open = false;

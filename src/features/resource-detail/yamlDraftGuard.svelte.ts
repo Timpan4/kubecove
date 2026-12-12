@@ -14,7 +14,7 @@ interface DraftEntry {
 }
 
 const openDrafts = new SvelteSet<DraftEntry>();
-let refused = $state(false);
+let refusal = $state.raw<{ resume?: () => void } | null>(null);
 
 /** Returns the unregister function. Unregistering clears the notice, as closing the GPUI detail does. */
 export function registerYamlDraft(
@@ -26,19 +26,15 @@ export function registerYamlDraft(
 	openDrafts.add(entry);
 	return () => {
 		openDrafts.delete(entry);
-		refused = false;
+		clearYamlDraftNotice();
 	};
 }
 
-/** True when no open draft has unsaved changes. Otherwise shows the notice and returns false. */
-export function canLeaveYamlDraft(): boolean {
-	for (const entry of openDrafts) {
-		if (entry.dirty()) {
-			refused = true;
-			return false;
-		}
-	}
-	return true;
+/** Only explicit navigation supplies a continuation. Close-window and relaunch checks never do. */
+export function canLeaveYamlDraft(resume?: () => void): boolean {
+	if (!hasBlockingDraft()) return true;
+	refusal = resume && canDiscardCurrentDrafts() ? { resume } : {};
+	return false;
 }
 
 function canDiscardCurrentDrafts(): boolean {
@@ -51,17 +47,26 @@ function canDiscardCurrentDrafts(): boolean {
 	return anyDirty;
 }
 
-/** Discards all registered dirty drafts when none are locked by an in-flight apply, and clears the notice. */
+/** Take the request before resetting editors, which also clear the notice. */
 export function discardOpenDrafts(): void {
-	if (!canDiscardCurrentDrafts()) return;
+	if (!refusal || !canDiscardCurrentDrafts()) return;
+	const { resume } = refusal;
+	clearYamlDraftNotice();
 	for (const entry of openDrafts) {
 		if (entry.dirty()) entry.discard();
 	}
-	refused = false;
+	if (!hasBlockingDraft()) resume?.();
 }
 
 export function clearYamlDraftNotice(): void {
-	refused = false;
+	refusal = null;
+}
+
+/** An intervening apply invalidates the request even if it later fails. */
+export function syncYamlDraftNotice(): void {
+	if (!refusal) return;
+	if (!hasBlockingDraft()) clearYamlDraftNotice();
+	else if (refusal.resume && !canDiscardCurrentDrafts()) refusal = {};
 }
 
 function hasBlockingDraft(): boolean {
@@ -73,13 +78,10 @@ function hasBlockingDraft(): boolean {
 
 export const yamlDraftNotice = {
 	get current(): string | null {
-		if (!refused || !hasBlockingDraft()) return null;
+		if (!refusal || !hasBlockingDraft()) return null;
 		return canDiscardCurrentDrafts() ? UNSAVED_YAML_DRAFT_NOTICE : APPLYING_DRAFT_NOTICE;
 	},
 	get canDiscard(): boolean {
-		return refused && canDiscardCurrentDrafts();
-	},
-	get hasBlockingDraft(): boolean {
-		return hasBlockingDraft();
+		return !!refusal && canDiscardCurrentDrafts();
 	},
 };

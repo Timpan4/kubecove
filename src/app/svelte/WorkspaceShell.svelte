@@ -45,7 +45,6 @@
 	import { kubeconfigSourcesQueryOptions } from "@/lib/kubeconfig-sources-query";
 	import type { PathStateWorkspaceSnapshot } from "@/lib/path-state";
 	import SavedPortForwardRestore from "@/features/live-sessions/SavedPortForwardRestore.svelte";
-	import { canLeaveYamlDraft } from "@/features/resource-detail/yamlDraftGuard.svelte";
 	import YamlDraftNotice from "@/features/resource-detail/YamlDraftNotice.svelte";
 	import NamespaceList from "@/features/resources/NamespaceList.svelte";
 	import ResourceBrowser from "@/features/resources/ResourceBrowser.svelte";
@@ -405,10 +404,9 @@
 							onPathStateChange={(pathState) =>
 								applyWorkspaceNavigation({ type: "updateResourceBrowserPath", pathState })}
 							onResourceSelect={focusResource}
-							canCloseResource={canLeaveYamlDraft}
 							onResourcePinToggle={togglePinnedResource}
-							onResourceClose={() =>
-								applyWorkspaceNavigation({ type: "clearResource" })}
+							onScopeChange={(apply) =>
+								applyWorkspaceNavigation({ type: "clearResource" }, true, apply)}
 							onArgoApplicationInspect={(app) =>
 								inspectResource(gitOpsSelectionResource({ type: "argoApp", item: app }), "argo")}
 						/>

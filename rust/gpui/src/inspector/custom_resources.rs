@@ -70,6 +70,7 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         if !self.can_leave(cx) {
+            self.defer_navigation(Self::select_custom_resources, cx);
             return;
         }
         self.live.custom_open = true;
@@ -295,21 +296,22 @@ impl Inspector {
                     .hover(|row| row.bg(Tokens::muted()))
                     .child(ui::xs(label))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        if !this.can_leave(cx) {
-                            return;
-                        }
-                        this.close_detail(cx);
-                        if this.scope.namespace.is_some() {
-                            this.select_namespace(None, window, cx);
-                        }
-                        this.set_page(Page::Resources);
-                        this.sidebar_tree.selected = Some(path.clone());
-                        this.palette.kind = None;
-                        this.live.selected = Some(kind.clone());
-                        this.kind_selection.chosen = None;
-                        this.live.kind_locked = true;
-                        this.live.picker_open = false;
-                        this.filter(cx);
+                        let kind = kind.clone();
+                        let path = path.clone();
+                        this.navigate_or_defer(window, cx, move |this, window, cx| {
+                            this.close_detail(cx);
+                            if this.scope.namespace.is_some() {
+                                this.select_namespace(None, window, cx);
+                            }
+                            this.set_page(Page::Resources);
+                            this.sidebar_tree.selected = Some(path);
+                            this.palette.kind = None;
+                            this.live.selected = Some(kind);
+                            this.kind_selection.chosen = None;
+                            this.live.kind_locked = true;
+                            this.live.picker_open = false;
+                            this.filter(cx);
+                        });
                     }));
                 Row::new(row.into_any_element(), ROW_HEIGHT)
             })

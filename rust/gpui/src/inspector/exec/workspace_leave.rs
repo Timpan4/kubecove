@@ -179,7 +179,10 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_leave(cx) || matches!(self.exec.leave, LeaveDialog::Stopping { .. }) {
+        let Some(intent) = self.guard_draft_leave(intent, cx) else {
+            return;
+        };
+        if matches!(self.exec.leave, LeaveDialog::Stopping { .. }) {
             return;
         }
         self.check_workspace_sessions(intent, None, window, cx);

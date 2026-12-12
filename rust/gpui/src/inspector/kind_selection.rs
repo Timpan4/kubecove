@@ -223,6 +223,7 @@ impl Inspector {
     pub(super) fn toggle_kind(&mut self, key: String, cx: &mut Context<Self>) {
         let _span = crate::frame_profile::scope("kinds", "toggle");
         if !self.can_leave(cx) {
+            self.defer_navigation(move |this, _, cx| this.toggle_kind(key, cx), cx);
             return;
         }
         let all = self
@@ -356,6 +357,7 @@ impl Inspector {
 
     fn select_all_kinds(&mut self, cx: &mut Context<Self>) {
         if !self.can_leave(cx) {
+            self.defer_navigation(|this, _, cx| this.select_all_kinds(cx), cx);
             return;
         }
         let options = self.available_kind_keys();

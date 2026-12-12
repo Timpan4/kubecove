@@ -127,6 +127,10 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         if !self.can_leave(cx) {
+            self.defer_navigation(
+                move |this, window, cx| this.tree_select(path, namespace, kinds, window, cx),
+                cx,
+            );
             return;
         }
         let namespaced = namespace.is_some();
@@ -159,6 +163,10 @@ impl Inspector {
         self.sidebar_tree.cancel_reveal();
         // A refused leave changes nothing, so the open draft keeps its target.
         if !self.can_leave(cx) {
+            self.defer_navigation(
+                move |this, window, cx| this.activate_row(row, window, cx),
+                cx,
+            );
             return;
         }
         self.navigation_open = false;

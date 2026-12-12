@@ -257,14 +257,16 @@ impl Inspector {
         self.close_palette(window, cx);
         match chosen {
             Chosen::Resource(resource) => {
-                if CLUSTER_KINDS.contains(&resource.kind.as_str()) {
-                    self.open_cluster_scope(window, cx);
-                } else {
-                    self.select_namespace(None, window, cx);
-                    self.kind_selection.chosen = None;
-                    self.filter(cx);
-                }
-                self.open_resource(*resource, window, cx);
+                self.navigate_or_defer(window, cx, move |this, window, cx| {
+                    if CLUSTER_KINDS.contains(&resource.kind.as_str()) {
+                        this.open_cluster_scope(window, cx);
+                    } else {
+                        this.select_namespace(None, window, cx);
+                        this.kind_selection.chosen = None;
+                        this.filter(cx);
+                    }
+                    this.open_resource(*resource, window, cx);
+                })
             }
             Chosen::Namespace(namespace) => self.select_namespace(Some(namespace), window, cx),
             Chosen::Nav(destination) => self.go_to(destination, window, cx),
@@ -286,6 +288,17 @@ impl Inspector {
     }
 
     fn go_to(&mut self, destination: Destination, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(
+            destination,
+            Destination::Resources(_) | Destination::Rbac(_)
+        ) && !self.can_leave(cx)
+        {
+            self.defer_navigation(
+                move |this, window, cx| this.go_to(destination, window, cx),
+                cx,
+            );
+            return;
+        }
         if destination != Destination::Settings {
             self.palette.kind = None;
         }

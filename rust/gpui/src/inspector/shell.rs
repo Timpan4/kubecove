@@ -52,8 +52,13 @@ impl Render for Inspector {
         });
         let drawer = self.navigation_drawer(workspace && compact, window, cx);
         self.drop_closed_namespace_kinds();
-        if self.notice.as_deref() == Some(Self::UNSAVED_DRAFT_NOTICE) && !self.dirty(cx) {
-            self.notice = None;
+        if self.notice.as_deref() == Some(Self::UNSAVED_DRAFT_NOTICE)
+            && !self.can_discard_open_drafts(cx)
+        {
+            let _ = self.take_draft_navigation();
+            if !self.dirty(cx) {
+                self.notice = None;
+            }
         }
         let probe = self.presentation_frame(started, cx.entity_id());
         let foreground_bar = self.foreground_bar(window, cx);
@@ -152,6 +157,7 @@ impl Render for Inspector {
                                                     .test_support()
                                                     .child(ui::xs("Stay"))
                                                     .on_click(cx.listener(|this, _, _, cx| {
+                                                        let _ = this.take_draft_navigation();
                                                         this.notice = None;
                                                         cx.notify();
                                                     })),

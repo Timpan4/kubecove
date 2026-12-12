@@ -201,6 +201,10 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         if !self.can_leave(cx) {
+            self.defer_navigation(
+                move |this, window, cx| this.toggle_namespace(namespace, checked, window, cx),
+                cx,
+            );
             return;
         }
         let available: Vec<String> = self
@@ -215,6 +219,7 @@ impl Inspector {
 
     fn select_all_namespaces(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.can_leave(cx) {
+            self.defer_navigation(Self::select_all_namespaces, cx);
             return;
         }
         self.set_namespace_selection(Vec::new(), window, cx);
