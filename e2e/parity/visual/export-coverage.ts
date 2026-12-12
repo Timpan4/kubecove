@@ -22,6 +22,10 @@ export async function exportCoverageLogs(client: TauriClient) {
 			{ script: "logs-options", container: "sidecar", previous: true },
 			{ script: "logs-options", container: "app", timeRange: range },
 			{ script: "logs-options", container: "app", previous: true, timeRange: range },
+			{ script: "logs-options", container: "app", timeRange: { start: "2026-04-04T14:45:00Z", end: "2026-04-04T15:15:00Z" } },
+			{ script: "logs-options", container: "app", timeRange: { start: "2026-04-04T14:15:00Z", end: "2026-04-04T15:15:00Z" } },
+			{ script: "logs-options", container: "app", timeRange: { start: "2026-04-04T15:15:00Z", end: "2026-04-04T15:45:00Z" } },
+			{ script: "logs-options", container: "app", timeRange: { start: "2026-04-04T15:15:00Z", end: "2026-04-04T16:00:00Z" } },
 		]) {
 			configureCoverage(script);
 			const request = { clusterContext: "mock-dev", namespace: "payments", podName: "payments-api-7d9c9b7f8d-k2r9p", tailLines: 200, batchLines: true, ...options };

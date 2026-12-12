@@ -102,6 +102,7 @@ export const yamlSteps = {
 		return { lines: strings(item.lines, true) };
 	},
 	expectLogToolbarFit: (item) => ({ state: oneOf(["Live", "Paused", "Snapshot"], item.state, "a log toolbar state") }),
+	setLogTimezone: (item) => ({ zone: oneOf(["local", "utc"], item.zone, "a log timezone") }),
 	fillLocalLogTime: (item) => ({ field: oneOf(["start", "end"], item.field, "a log range endpoint"), utc: string(item.utc) }),
 	filterLogs: (item) => ({ value: item.value === "" ? "" : string(item.value) }),
 	editReplicas: (item) => ({ value: string(item.value) }),

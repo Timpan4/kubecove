@@ -18,6 +18,15 @@ pub(super) struct LogView {
     pub saving: bool,
 }
 
+fn range_input(instant: &str, zone: TimestampTimezone) -> Option<String> {
+    let date = DateTime::parse_from_rfc3339(instant).ok()?;
+    let wall = match zone {
+        TimestampTimezone::Utc => date.naive_utc(),
+        TimestampTimezone::Local => date.with_timezone(&Local).naive_local(),
+    };
+    Some(wall.format("%Y-%m-%d %H:%M:%S").to_string())
+}
+
 impl LogView {
     pub fn new(window: &mut Window, cx: &mut App) -> Self {
         let mut input =
@@ -45,12 +54,7 @@ impl LogView {
             (&self.until, range.map(|r| &r.end)),
         ] {
             let value = instant
-                .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-                .map(|date| match zone {
-                    TimestampTimezone::Utc => date.naive_utc(),
-                    TimestampTimezone::Local => date.with_timezone(&Local).naive_local(),
-                })
-                .map(|date| date.format("%Y-%m-%d %H:%M:%S").to_string())
+                .and_then(|s| range_input(s, zone))
                 .unwrap_or_default();
             field.update(cx, |input, cx| input.set_value(value, window, cx));
         }
@@ -58,8 +62,14 @@ impl LogView {
     }
 
     fn parse(&self, zone: TimestampTimezone, cx: &App) -> Option<LogTimeRange> {
-        let utc = |field: &Entity<InputState>| {
+        let utc = |field: &Entity<InputState>, applied: Option<&str>| {
             let value = field.read(cx).value();
+            // The prefilled wall time alone cannot identify which occurrence was applied.
+            if let Some(instant) = applied
+                && range_input(instant, zone).as_deref() == Some(value.as_str())
+            {
+                return Some(instant.to_owned());
+            }
             let text = value.trim();
             let text = match zone {
                 TimestampTimezone::Utc => text.strip_suffix('Z').unwrap_or(text),
@@ -82,8 +92,9 @@ impl LogView {
             let wire = instant.format("%Y-%m-%dT%H:%M:%SZ").to_string();
             (wire.len() == 20).then_some(wire)
         };
-        let start = utc(&self.from)?;
-        let end = utc(&self.until)?;
+        let range = self.range.as_ref();
+        let start = utc(&self.from, range.map(|r| r.start.as_str()))?;
+        let end = utc(&self.until, range.map(|r| r.end.as_str()))?;
         (start < end).then_some(LogTimeRange { start, end })
     }
 }
@@ -116,6 +127,14 @@ impl LogsState {
 }
 
 impl Inspector {
+    /// Settings navigation closes the inspector. Parity changes the timezone in place
+    /// so the same applied log range can be reopened in another timezone.
+    #[doc(hidden)]
+    pub fn set_log_timezone_for_parity(&mut self, zone: TimestampTimezone, cx: &mut Context<Self>) {
+        self.persisted.preferences.timestamp_timezone = zone;
+        cx.notify();
+    }
+
     pub(super) fn toggle_previous(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(logs) = self.logs_state() else {
             return;

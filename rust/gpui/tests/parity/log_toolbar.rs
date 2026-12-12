@@ -11,6 +11,12 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             reveal(window, "detail-body", "log-download", cx);
             window.click("log-download", cx);
         }
+        "setLogTimezone" => {
+            let zone = serde_json::from_value(step["zone"].clone()).unwrap();
+            map_gestures::inspector(window, cx).update(cx, |inspector, cx| {
+                inspector.set_log_timezone_for_parity(zone, cx)
+            });
+        }
         "fillLocalLogTime" => {
             let field = string(step, "field");
             let id = if field == "start" {

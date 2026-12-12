@@ -16,7 +16,9 @@ function offsetMs(date: Date): number {
 	return date.getTime() - wall.getTime();
 }
 
-function utc(value: string, zone: TimestampTimezone): string | undefined {
+function utc(value: string, zone: TimestampTimezone, applied?: string): string | undefined {
+	// A repeated local time loses its offset in the editor. Its unchanged value still has a known instant.
+	if (applied && value && value === logRangeInput(applied, zone)) return applied;
 	const text = value.trim().replace("T", " ");
 	const wall = zone === "utc" ? text.replace(/Z$/, "") : text;
 	if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(wall)) return;
@@ -36,9 +38,9 @@ function utc(value: string, zone: TimestampTimezone): string | undefined {
 	return iso.replace(".000Z", "Z");
 }
 
-export function parseLogRange(from: string, until: string, zone: TimestampTimezone): LogTimeRange | undefined {
-	const start = utc(from, zone);
-	const end = utc(until, zone);
+export function parseLogRange(from: string, until: string, zone: TimestampTimezone, applied?: LogTimeRange): LogTimeRange | undefined {
+	const start = utc(from, zone, applied?.start);
+	const end = utc(until, zone, applied?.end);
 	if (start && end && start < end) return { start, end };
 }
 

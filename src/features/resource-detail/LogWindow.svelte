@@ -56,7 +56,7 @@
 	}
 
 	function applyRange() {
-		const range = parseLogRange(from, until, timezone);
+		const range = parseLogRange(from, until, timezone, timeRange);
 		invalid = !range;
 		if (!range) return;
 		timeRange = range;

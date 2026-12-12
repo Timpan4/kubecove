@@ -61,6 +61,14 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
                 "timestamp tooltip of {}",
                 string(step, "line")
             );
+            // The compact GPUI clock omits the date and the toolbar's UTC suffix.
+            let clock = expected.split_once(' ').unwrap().1.trim_end_matches(" UTC");
+            assert_eq!(
+                window.find(("log-clock", position)).label(),
+                Some(clock),
+                "visible clock of {}",
+                string(step, "line")
+            );
         }
         "expectRestorePrompt" => {
             let visible = step["visible"].as_bool().expect("visible flag");

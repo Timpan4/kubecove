@@ -84,6 +84,9 @@ export const logRowAndRestoreActions = {
 	async expectLogToolbarFit(page, step) {
 		await expectLogToolbarFit(page, step.state);
 	},
+	async setLogTimezone(page, step) {
+		await page.evaluate(`import('/src/lib/tauri-dev-mock-coverage.ts').then(m => m.setLogTimezone('${step.zone}'))`);
+	},
 	async fillLocalLogTime(page, step) {
 		const local = localClock(step.utc);
 		await page.getByLabel(`Log ${step.field} local time`, { exact: true }).fill(local.slice(0, 19));

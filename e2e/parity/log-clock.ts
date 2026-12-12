@@ -4,7 +4,7 @@ import type { Scenario } from "./contract";
 export const LOG_TIME_ZONE = "Australia/Lord_Howe";
 
 export function usesLocalLogTime(scenario: Scenario): boolean {
-	return scenario.steps.some((step) => step.action === "fillLocalLogTime" || (step.action === "expectLogTimestampTooltip" && step.local));
+	return scenario.steps.some((step) => step.action === "setLogTimezone" || step.action === "fillLocalLogTime" || (step.action === "expectLogTimestampTooltip" && step.local));
 }
 
 // Compute expectations independently of both the browser and the runner's local zone.
