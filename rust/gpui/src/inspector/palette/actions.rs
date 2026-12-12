@@ -78,7 +78,7 @@ impl Inspector {
                 }
             }
         }
-        if "compare contexts".contains(&term) && self.workspace_contexts().len() > 1 {
+        if "compare contexts".contains(&term) && self.has_multiple_workspace_contexts() {
             commands.push(Command {
                 id: "palette-compare-contexts".into(),
                 label: "Compare contexts".into(),

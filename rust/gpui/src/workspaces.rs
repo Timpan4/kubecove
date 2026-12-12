@@ -83,11 +83,25 @@ impl SavedKind {
 }
 
 impl SavedWorkspace {
+    fn context_names(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(&self.context)
+            .chain(&self.group)
+            .map(String::as_str)
+            .filter(|name| !name.is_empty())
+    }
+
+    pub(crate) fn has_multiple_contexts(&self) -> bool {
+        let mut names = self.context_names();
+        names
+            .next()
+            .is_some_and(|first| names.any(|name| name != first))
+    }
+
     /// `workspaceScopeContexts`.
     pub fn contexts(&self) -> Vec<&str> {
         let mut unique = Vec::<&str>::with_capacity(self.group.len() + 1);
-        for context in std::iter::once(&self.context).chain(&self.group) {
-            if !context.is_empty() && !unique.contains(&context.as_str()) {
+        for context in self.context_names() {
+            if !unique.contains(&context) {
                 unique.push(context);
             }
         }

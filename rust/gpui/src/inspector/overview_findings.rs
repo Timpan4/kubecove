@@ -228,7 +228,7 @@ impl Inspector {
                     "{} in {}{}",
                     row.kind,
                     row.namespace.as_deref().unwrap_or("cluster scope"),
-                    if self.workspace_contexts().len() > 1 {
+                    if self.has_multiple_workspace_contexts() {
                         format!(" on {}", row.cluster)
                     } else {
                         String::new()

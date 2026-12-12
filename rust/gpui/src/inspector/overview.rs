@@ -41,7 +41,7 @@ impl Inspector {
         let model = &projection.model;
         let health = projection.health;
         let has_data = matches!(self.overview_load(), Load::Ready) || !rows.is_empty();
-        let multi_context = self.workspace_contexts().len() > 1;
+        let multi_context = self.has_multiple_workspace_contexts();
         let width = super::resources::page_width(self, window).min(1280.) - 48.;
         // The approved Svelte layout puts the 20rem rail beside the table at @6xl.
         let wide = width >= 1152.;
