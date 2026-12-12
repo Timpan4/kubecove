@@ -15,6 +15,12 @@ interface DraftEntry {
 
 const openDrafts = new SvelteSet<DraftEntry>();
 let refusal = $state.raw<{ resume?: () => void } | null>(null);
+let closeRefusalRevision = 0;
+
+/** A refused close or relaunch supersedes older reviews, even after Discard or Stay. */
+export function yamlDraftCloseRevision(): number {
+	return closeRefusalRevision;
+}
 
 /** Returns the unregister function. Unregistering clears the notice, as closing the GPUI detail does. */
 export function registerYamlDraft(
@@ -33,6 +39,7 @@ export function registerYamlDraft(
 /** Only explicit navigation supplies a continuation. Close-window and relaunch checks never do. */
 export function canLeaveYamlDraft(resume?: () => void): boolean {
 	if (!hasBlockingDraft()) return true;
+	if (!resume) closeRefusalRevision++;
 	refusal = resume && canDiscardCurrentDrafts() ? { resume } : {};
 	return false;
 }

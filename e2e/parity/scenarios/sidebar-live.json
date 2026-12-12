@@ -56,6 +56,7 @@
         { "action": "openKindPicker" },
         { "action": "toggleKind", "kind": "Deployment", "checked": true },
         { "action": "closeKindPicker" },
+        { "action": "search", "value": "" },
         { "action": "expectResource", "kind": "Deployment", "namespace": "monitoring", "name": "grafana" },
         { "action": "expectNoResource", "kind": "Deployment", "namespace": "argocd", "name": "argocd-server" }
       ]

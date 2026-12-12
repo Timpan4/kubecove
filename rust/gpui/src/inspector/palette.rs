@@ -301,17 +301,21 @@ impl Inspector {
     }
 
     fn go_to(&mut self, destination: Destination, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(
-            destination,
-            Destination::Resources(_) | Destination::Rbac(_)
-        ) && !self.can_leave(cx)
-        {
-            self.defer_navigation(
-                move |this, window, cx| this.go_to(destination, window, cx),
-                cx,
-            );
+        if destination == Destination::Launcher {
+            self.open_launcher(window, cx);
             return;
         }
+        self.navigate_or_defer(window, cx, move |this, window, cx| {
+            this.go_to_reviewed(destination, window, cx);
+        });
+    }
+
+    fn go_to_reviewed(
+        &mut self,
+        destination: Destination,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if destination != Destination::Settings {
             self.palette.kind = None;
         }

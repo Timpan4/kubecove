@@ -179,13 +179,6 @@ impl Inspector {
         target: ApplicationTarget,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_leave(cx) {
-            self.defer_navigation(
-                move |this, _, cx| this.open_gitops_application(target, cx),
-                cx,
-            );
-            return;
-        }
         self.open_gitops(Focus::Section, cx);
         if self.page != Page::GitOps {
             return;
@@ -239,13 +232,18 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_leave(cx) {
-            self.remember_navigation(
-                super::exec::LeaveIntent::ResolveEntry(Box::new(entry.clone())),
-                cx,
-            );
-            return;
-        }
+        let entry = entry.clone();
+        self.navigate_or_defer(window, cx, move |this, window, cx| {
+            this.resolve_workspace_entry(&entry, window, cx);
+        });
+    }
+
+    fn resolve_workspace_entry(
+        &mut self,
+        entry: &Entry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // The web's `openEntryPoint` opens a namespace in the current context,
         // whichever context it was visited in. Namespace entries carry no kind
         // to resolve as a resource.
@@ -283,10 +281,8 @@ impl Inspector {
             })
             .cloned();
         if let Some(resource) = resource {
-            self.navigate_or_defer(window, cx, move |this, window, cx| {
-                this.open_page(Page::Resources, cx);
-                this.open_resource(resource, window, cx);
-            });
+            self.open_page(Page::Resources, cx);
+            self.open_resource(resource, window, cx);
         } else {
             self.notice = Some("This Kubernetes object is no longer available. Refresh the view and select the current object if it still exists.".into());
             cx.notify();

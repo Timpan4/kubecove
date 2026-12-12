@@ -28,10 +28,10 @@ impl Inspector {
         if self.page == Page::ClusterOverview {
             return;
         }
-        if !self.can_leave(cx) {
-            self.defer_navigation(Self::open_cluster_overview, cx);
-            return;
-        }
+        self.navigate_or_defer(window, cx, Self::show_cluster_overview);
+    }
+
+    fn show_cluster_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_detail(cx);
         self.set_page(Page::ClusterOverview);
         self.table_page = 0;

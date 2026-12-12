@@ -69,10 +69,10 @@ impl Inspector {
         window: &mut gpui_kit::Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_leave(cx) {
-            self.defer_navigation(Self::select_custom_resources, cx);
-            return;
-        }
+        self.navigate_or_defer(window, cx, Self::show_custom_resources);
+    }
+
+    fn show_custom_resources(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.live.custom_open = true;
         // Leaving a namespace rediscovers the present kinds; `fill_custom_selection` runs when they land.
         self.select_namespace(None, window, cx);

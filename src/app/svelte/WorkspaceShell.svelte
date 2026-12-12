@@ -177,10 +177,8 @@
 	const fixedResourceKindScope = $derived(
 		selectedNode?.type === "kind",
 	);
-	function pickerNamespaces(namespaces: string[]) {
-		if (namespaces.length === 1 && namespaces[0] === selectedNode?.namespace) return namespaces[0];
-		// A cluster kind has no initial namespace. Resume the workspace scope unless the toolbar changed it.
-		if (!namespaces.length && !resourceBrowserNamespaces.length) return undefined;
+	function pickerNamespaces(namespaces: string[] | undefined) {
+		if (namespaces?.length === 1 && namespaces[0] === selectedNode?.namespace) return namespaces[0];
 		return namespaces;
 	}
 	const useWorkspaceKinds = $derived(

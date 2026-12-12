@@ -16,6 +16,11 @@ pub(super) struct LeaveScope {
     keep: bool,
 }
 
+pub(super) enum Cleanup {
+    Complete(Option<String>),
+    Cancelled,
+}
+
 pub(super) struct WorkspaceReview {
     scope: LeaveScope,
     source: Option<String>,
@@ -116,22 +121,25 @@ impl WorkspaceReview {
         &self,
         backend: &dyn Backend,
         mut current: impl FnMut() -> bool,
-    ) -> Result<Option<String>, String> {
-        if self.scope.keep || !current() {
-            return Ok(None);
+    ) -> Result<Cleanup, String> {
+        if !current() {
+            return Ok(Cleanup::Cancelled);
+        }
+        if self.scope.keep {
+            return Ok(Cleanup::Complete(None));
         }
         let latest = self.recheck(backend).await?;
         let mut forwards = 0;
         let mut execs = 0;
         for id in latest.forwards {
             if !current() {
-                return Ok(None);
+                return Ok(Cleanup::Cancelled);
             }
             forwards += usize::from(backend.stop_forward(id).await.map_err(|e| e.message)?);
         }
         for id in latest.execs {
             if !current() {
-                return Ok(None);
+                return Ok(Cleanup::Cancelled);
             }
             execs += usize::from(backend.stop_exec(id).await.map_err(|e| e.message)?);
         }
@@ -139,8 +147,11 @@ impl WorkspaceReview {
         if !remaining.forwards.is_empty() || !remaining.execs.is_empty() {
             return Err("Live sessions changed. Please try switching again.".into());
         }
-        Ok(super::super::session_cleanup::stopped_notice(
-            forwards, execs,
+        if !current() {
+            return Ok(Cleanup::Cancelled);
+        }
+        Ok(Cleanup::Complete(
+            super::super::session_cleanup::stopped_notice(forwards, execs),
         ))
     }
 }

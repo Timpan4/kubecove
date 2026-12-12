@@ -8,7 +8,7 @@ import type { SavedWorkspace } from "@/lib/workspace-model";
 import { getSettingsSnapshot } from "@/lib/settings-store";
 import { schedulePathStateWrite, flushPathStateWrite, type PathStateDetailTab, type PathStateResourceDetailState, type PathStateSurfacesState, type PathStateWorkspaceSnapshot } from "@/lib/path-state";
 import { pendingWorkspaceStop } from "@/features/live-sessions/workspaceSessionGuard";
-import { confirmStoppingExecSessions, hasOpenExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
+import { confirmStoppingExecSessions, getSessionStopErrorReporter, hasOpenExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
 import { canLeaveYamlDraft, clearYamlDraftNotice, hasBlockingDraft } from "@/features/resource-detail/yamlDraftGuard.svelte";
 import { installYamlDraftCloseGuard } from "@/features/resource-detail/yamlDraftCloseGuard";
 import { workspaceStore } from "@/features/workspaces/workspaceStore";
@@ -37,6 +37,7 @@ interface WorkspaceNavigationOptions {
 export function workspaceNavigationController({
 	getWorkspace, isEphemeralContextOverride, initialPathState, onPathStateConsumed, beginNavigation, onOpenLauncher, onChangeClusterContext, onViewNavigate, currentTitle,
 }: WorkspaceNavigationOptions) {
+	const reportStopError = getSessionStopErrorReporter();
 	const session = isEphemeralContextOverride() ? null : rememberedWorkspacePath(getWorkspace());
 	const initialPathSnapshot = workspacePathForWorkspace(
 		getWorkspace(),
@@ -117,11 +118,24 @@ export function workspaceNavigationController({
 	});
 
 	function returnFromRbacVerifier() {
-		beginNavigation();
-		if (rbacVerifierReturnNavigation) navigation = rbacVerifierReturnNavigation;
-		rbacVerifierHandoff = undefined;
-		rbacVerifierReturnNavigation = null;
-		rbacVerifierReturnLabel = undefined;
+		const target = rbacVerifierReturnNavigation;
+		if (!target) return;
+		applyWorkspaceNavigation({ type: "returnFromRbac", target }, false, () => {
+			rbacVerifierHandoff = undefined;
+			rbacVerifierReturnNavigation = null;
+			rbacVerifierReturnLabel = undefined;
+		});
+	}
+
+	function guardDraft(current: () => boolean, retry: () => void) {
+		if (canLeaveYamlDraft(retry)) return true;
+		// Discard may come after a stop that was already running when we asked.
+		void pendingWorkspaceStop()?.catch((error) => {
+			if (disposed || !current()) return;
+			clearYamlDraftNotice();
+			reportStopError(error instanceof Error ? error : new Error(String(error)));
+		});
+		return false;
 	}
 
 	function applyWorkspaceNavigation(intent: WorkspaceNavigationIntent, revealSidebar = true, onCommit?: () => void) {
@@ -131,6 +145,11 @@ export function workspaceNavigationController({
 			return;
 		}
 		const currentRequest = beginNavigation();
+		const active = () => !disposed && currentRequest();
+		const retry = () => applyWorkspaceNavigation(intent, revealSidebar, onCommit);
+		const failed = (error: Error) => {
+			if (active()) reportStopError(error);
+		};
 		const current = navigation.focusedResource;
 		const next = navigateWorkspace(navigation, intent).focusedResource;
 		const leavesFocusedResource =
@@ -140,17 +159,18 @@ export function workspaceNavigationController({
 			commitWorkspaceNavigation(intent, revealSidebar);
 		};
 		if (intent.type === "selectResource" && !leavesFocusedResource && current && hasBlockingDraft()) return;
-		if (leavesFocusedResource && !canLeaveYamlDraft(() => applyWorkspaceNavigation(intent, revealSidebar, onCommit))) return;
+		const canLeave = () => active() && (!leavesFocusedResource || guardDraft(currentRequest, retry));
+		if (!canLeave()) return;
 		const cleanup = pendingWorkspaceStop();
 		if (cleanup) {
 			void cleanup.then(() => {
-				if (!disposed && currentRequest()) applyWorkspaceNavigation(intent, revealSidebar, onCommit);
-			});
+				if (active()) retry();
+			}, (error) => failed(error instanceof Error ? error : new Error(String(error))));
 			return;
 		}
 		if (!leavesFocusedResource || !hasOpenExecSessions()) return commit();
-		void confirmStoppingExecSessions(() => !disposed && currentRequest() && !hasBlockingDraft()).then((stop) => {
-			if (stop && !disposed && currentRequest() && !hasOpenExecSessions() && !hasBlockingDraft()) commit();
+		void confirmStoppingExecSessions(canLeave, failed).then((stop) => {
+			if (stop && canLeave() && !hasOpenExecSessions()) commit();
 		});
 	}
 
@@ -171,16 +191,16 @@ export function workspaceNavigationController({
 	}
 
 	function openLauncher() {
-		beginNavigation();
-		if (!canLeaveYamlDraft(openLauncher)) return;
+		const current = beginNavigation();
+		if (!guardDraft(current, openLauncher)) return;
 		if (!isEphemeralContextOverride()) rememberPath(currentPathState());
 		onOpenLauncher();
 	}
 
 	function changeClusterContext(clusterContext: string) {
-		beginNavigation();
+		const current = beginNavigation();
 		if (clusterContext === getWorkspace().scope.clusterContext) return;
-		if (!canLeaveYamlDraft(() => changeClusterContext(clusterContext))) return;
+		if (!guardDraft(current, () => changeClusterContext(clusterContext))) return;
 		onChangeClusterContext(clusterContext);
 	}
 
@@ -323,9 +343,12 @@ export function workspaceNavigationController({
 		source: "explicit" | "restore" = "explicit",
 	) {
 		if (source === "restore") {
-			// A list finishing its read only fills in the existing selection.
-			const target = navigation.restoreTargetResource ?? navigation.focusedResource;
-			if (target && findResourceIndex([resource], target, (row) => row) === 0) {
+			// Only an unopened restore target may resolve a missing API version.
+			const { focusedResource, restoreTargetResource } = navigation;
+			const matches = focusedResource
+				? resourceKey(resource) === resourceKey(focusedResource)
+				: restoreTargetResource && findResourceIndex([resource], restoreTargetResource, (row) => row) === 0;
+			if (matches) {
 				commitWorkspaceNavigation({ type: "focusResource", resource }, false);
 			}
 			return;

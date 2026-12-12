@@ -23,6 +23,7 @@ interface ScopeOptions {
 }
 
 interface BrowserScope extends Omit<PathStateResourceBrowserState, "collapsedGroups"> {
+	namespacesEdited: boolean;
 	kindMode: "default" | "explicit" | "all";
 	collapsedGroups: Set<string>;
 	filterSearch: string;
@@ -38,6 +39,7 @@ export function resourceBrowserScope(
 ) {
 	const scope = $state<BrowserScope>({
 		selectedNamespaces: [],
+		namespacesEdited: false,
 		selectedKinds: [],
 		kindMode: "default",
 		search: "",
@@ -79,6 +81,7 @@ export function resourceBrowserScope(
 	$effect.pre(() => {
 		if (appliedScopeKey === incomingScopeKey) return;
 		const pathState = initialPathStateConsumed || options.kindScopeLocked ? null : options.initialPathState;
+		scope.namespacesEdited = false;
 		scope.selectedNamespaces = pathState ? [...pathState.selectedNamespaces] : [...options.initialNamespaces];
 		// Read picker memory only on navigation. Feeding it into incomingScopeKey
 		// would reset the search, sort and panels every time a checkbox changes.

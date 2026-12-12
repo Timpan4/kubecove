@@ -88,7 +88,7 @@
 		/** The workspace's default kinds. A selection that leaves one out also maps resources one edge from the selected kinds. */
 		defaultKinds?: ResourceKindSelection[];
 		kindScopeLocked?: boolean;
-		onBackToKinds: (namespaces: string[], search: string, gitOpsFilter: string, health: HealthFilter) => void;
+		onBackToKinds: (namespaces: string[] | undefined, search: string, gitOpsFilter: string, health: HealthFilter) => void;
 		/** Whether available kinds beyond the initial ones, such as discovered custom kinds, join the selection. */
 		selectAddedKinds?: boolean;
 		customResourcesEnabled?: boolean;
@@ -345,16 +345,17 @@
 		appliedTargetResourceKey = targetResourceKey;
 	});
 
-	function selectNamespaces(namespaces: string[]) {
+	function selectNamespaces(selection: () => string[]) {
 		onScopeChange(() => {
-			scope.selectedNamespaces = namespaces;
+			scope.selectedNamespaces = selection();
+			scope.namespacesEdited = true;
 			scope.pageIndex = 0;
 			scope.selectedTopologyNodeId = null;
 		});
 	}
 
 	function toggleNamespace(namespace: string, checked: boolean) {
-		selectNamespaces(nextNamespaceSelection(
+		selectNamespaces(() => nextNamespaceSelection(
 			scope.selectedNamespaces,
 			namespaceOptions.map((option) => option.name),
 			namespace,
@@ -363,16 +364,17 @@
 	}
 
 	function toggleKind(kind: ResourceKindSelection, checked: boolean) {
-		const key = kindKey(kind);
-		applyKindSelection(
-			checked
-				? [...scope.selectedKinds, kind]
-				: scope.selectedKinds.filter((item) => kindKey(item) !== key),
-		);
+		applyKindSelection(() => {
+			const key = kindKey(kind);
+			const selected = scope.kindMode === "all" ? kindOptions : scope.selectedKinds;
+			if (!checked) return selected.filter((item) => kindKey(item) !== key);
+			return selected.some((item) => kindKey(item) === key) ? selected : [...selected, kind];
+		});
 	}
 
-	function applyKindSelection(selection: KindPickerSelection) {
+	function applyKindSelection(next: () => KindPickerSelection) {
 		onScopeChange(() => {
+			const selection = next();
 			scope.kindMode = selection === "all" ? "all" : "explicit";
 			scope.selectedKinds = selection === "all" ? [...kindOptions] : selection;
 			onKindSelectionChange?.(selection);
@@ -471,7 +473,9 @@
 	{#if topBarShown}
 		<ResourceBrowserTopBar
 			{kindScopeLocked}
-			onBackToKinds={() => onBackToKinds([...scope.selectedNamespaces], scope.search, scope.gitOpsFilter, scope.healthFilter)}
+			onBackToKinds={() => onBackToKinds(
+				!scope.namespacesEdited && !initialNamespaces.length ? undefined : [...scope.selectedNamespaces],
+				scope.search, scope.gitOpsFilter, scope.healthFilter)}
 			selectedNamespaces={scope.selectedNamespaces} selectedKinds={scope.selectedKinds}
 			namespaceOptions={namespaceOptions}
 			kindOptions={kindOptions}
@@ -491,8 +495,8 @@
 			onContextFilterChange={(next) => { scope.contextFilter = next; scope.pageIndex = 0; }}
 			{customResourcesStatus}
 			{refreshControls}
-			onAllNamespacesSelect={() => selectNamespaces([])}
-			onAllKindsSelect={() => applyKindSelection("all")}
+			onAllNamespacesSelect={() => selectNamespaces(() => [])}
+			onAllKindsSelect={() => applyKindSelection(() => "all")}
 			onNamespaceToggle={toggleNamespace}
 			onKindToggle={toggleKind}
 			onHealthSelect={selectHealth}

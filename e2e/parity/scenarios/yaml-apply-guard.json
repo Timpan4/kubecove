@@ -43,6 +43,7 @@
         { "action": "openPage", "page": "Helm" },
         { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
         { "action": "mockTiming", "control": { "operation": "release", "command": "list_port_forwards", "context": "" } },
+        { "action": "expectNoPageText", "text": "Stop 2 port forwards and 1 exec session?" },
         { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
         { "action": "draftNoticeAction", "choice": "Discard" },
         { "action": "expectHelmRelease", "name": "grafana", "namespace": "monitoring" }

@@ -126,13 +126,7 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_leave(cx) {
-            self.defer_navigation(
-                move |this, window, cx| this.tree_select(path, namespace, kinds, window, cx),
-                cx,
-            );
-            return;
-        }
+        // Both activate_row and the command palette guard the entire selection.
         let namespaced = namespace.is_some();
         self.select_namespace(namespace, window, cx);
         self.search
@@ -163,13 +157,12 @@ impl Inspector {
         self.sidebar_tree.cancel_reveal();
         // A refused leave changes nothing, so the open draft keeps its target.
         self.navigation_open = false;
-        if !self.can_leave(cx) {
-            self.defer_navigation(
-                move |this, window, cx| this.activate_row(row, window, cx),
-                cx,
-            );
-            return;
-        }
+        self.navigate_or_defer(window, cx, move |this, window, cx| {
+            this.select_row_target(row, window, cx);
+        });
+    }
+
+    fn select_row_target(&mut self, row: RowTarget, window: &mut Window, cx: &mut Context<Self>) {
         let RowTarget {
             path: target,
             label,

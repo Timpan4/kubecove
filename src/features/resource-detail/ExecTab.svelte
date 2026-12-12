@@ -21,7 +21,7 @@
 	} from "@/components/ui/svelte";
 	import { podExecCommandLabel, podExecTarget } from "@/features/live-sessions";
 	import { ExecStart } from "@/features/live-sessions/execReview";
-	import { registerOpenExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
+	import { registerOpenExecSessions, stopExecGroup } from "@/features/live-sessions/openExecSessions.svelte";
 	import { settingsStore } from "@/lib/settings-store";
 	import type { TauriClient } from "@/lib/tauri";
 	import type { PodExecSessionStatus, ResourceSummary } from "@/lib/types";
@@ -94,10 +94,7 @@
 				activeKey = tab.key;
 				onShow();
 			},
-			stopAll: async () => {
-				const stopped = await Promise.all(tabs.filter(hasSession).map((tab) => terminals[tab.key]?.stop() ?? false));
-				return stopped.every(Boolean);
-			},
+			stopAll: () => stopExecGroup(tabs.filter(hasSession), (tab) => terminals[tab.key]?.stop() ?? false),
 		}),
 	);
 

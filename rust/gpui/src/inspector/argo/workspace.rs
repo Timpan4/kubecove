@@ -70,13 +70,17 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_leave(cx) {
-            self.defer_navigation(
-                move |this, window, cx| this.open_application_resources(app, window, cx),
-                cx,
-            );
-            return;
-        }
+        self.navigate_or_defer(window, cx, move |this, window, cx| {
+            this.show_application_resources(app, window, cx);
+        });
+    }
+
+    fn show_application_resources(
+        &mut self,
+        app: ArgoApplicationSummary,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.visit_scope(
             crate::workspaces::entries::EntryKind::App,
             app.cluster.clone(),
