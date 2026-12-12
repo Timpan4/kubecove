@@ -316,7 +316,7 @@
 			<div class="flex justify-end"><Button variant="ghost" size="sm" disabled={review.status === "executing"} aria-label="Close review" onclick={() => session.closeReview()}>{reviewBusy ? "Cancel check" : "Close review"}</Button></div>
 			{#if review.error}<p class="mt-3 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive" role="alert">Could not complete the check or confirm the action. {#if review.executionAttempted}Refresh this resource before retrying. {/if}{review.error}</p>{/if}
 			{#if reviewBusy}<div class="flex items-center gap-2 py-8 text-sm text-muted-foreground"><Spinner />{review.status === "executing" ? "Applying the reviewed action" : "Checking with the API server"}</div>{:else if review.preview}
-				{#if review.action === "delete"}<DeleteReviewSummary preview={review.preview} />{/if}
+				{#if review.action === "delete"}<DeleteReviewSummary preview={review.preview} {resource} />{/if}
 				<div class={review.action === "delete" ? "mt-3 rounded-md border bg-muted/15" : "mt-4 rounded-md border bg-muted/15"}>
 					{#if review.action === "delete"}
 						<button type="button" class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium" aria-expanded={diffOpen} onclick={() => (diffOpen = !diffOpen)}><ChevronRight class={diffOpen ? "size-3.5 rotate-90 text-muted-foreground" : "size-3.5 text-muted-foreground"} aria-hidden="true" />API server result</button>

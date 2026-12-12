@@ -1,18 +1,26 @@
 <script lang="ts">
 	import { Badge } from "@/components/ui/svelte";
-	import type { ResourceActionPreview } from "@/lib/types";
+	import { gitOpsOwnership } from "@/lib/gitops-ownership-evidence";
+	import type { ResourceActionPreview, ResourceSummary } from "@/lib/types";
 
 	// The exact delete target and what follows it, shown above the folded
 	// dry-run diff so the user can confirm the target without typing its name.
-	let { preview }: { preview: ResourceActionPreview } = $props();
+	let { preview, resource }: { preview: ResourceActionPreview; resource: ResourceSummary } = $props();
 
 	const target = $derived(preview.target);
 	const controller = $derived(preview.controller);
-	const consequence = $derived(
-		controller
-			? `${controller.kind} ${controller.name} controls this ${target.kind}. It may create a replacement if still needed.`
-			: "No controlling owner was found. Other automation, such as GitOps, may recreate this resource.",
-	);
+	const consequence = $derived.by(() => {
+		const sameTarget = resource.cluster === target.clusterContext && resource.kind === target.kind &&
+			resource.name === target.name && resource.namespace === (target.namespace ?? null) &&
+			resource.apiVersion === target.apiVersion && (!resource.uid || resource.uid === preview.uid);
+		const owner = sameTarget ? gitOpsOwnership(resource)?.label : null;
+		if (controller) {
+			const warning = `${controller.kind} ${controller.name} controls this ${target.kind}. It may create a replacement if still needed.`;
+			return owner ? `${warning} ${owner}.` : warning;
+		}
+		if (owner) return `${owner}. GitOps reconciliation may recreate this resource.`;
+		return "No controlling owner was found. Other automation, such as GitOps, may recreate this resource.";
+	});
 </script>
 
 <section class="mt-4 rounded-md border bg-card px-4 py-3" aria-label="Delete target">
