@@ -120,9 +120,9 @@ export async function stopExecGroup<T>(items: T[], stop: (item: T) => Promise<bo
 export async function stopOpenExecSessions(reviewed: OpenExecSession[]): Promise<boolean> {
 	if (stopping || !coversExecStarts(reviewed, openExecSessions())) return false;
 	try {
-		stopping = stopExecGroup([...openTabs.values()], (tab) => tab.stopAll())
-			.then((stopped) => stopped && !hasOpenExecSessions());
-		return await stopping;
+		stopping = stopExecGroup([...openTabs.values()], (tab) => tab.stopAll());
+		// New starts block this destination, but do not turn completed stops into failures for other waiters.
+		return (await stopping) && !hasOpenExecSessions();
 	} finally {
 		stopping = null;
 	}

@@ -50,10 +50,19 @@ export async function verifyWorkspaceSessionsStopped(client: TauriClient, scope:
 
 type StopCounts = { stoppedPortForwards: number; stoppedPodExecSessions: number };
 
-// A superseded cleanup fulfills with null. A failed stop rejects for every waiter.
-let cleanup: Promise<StopCounts | null> | null = null;
+// Share only dispatched stops. Subsequent reads belong to the original destination.
+let dispatched: Promise<boolean> | null = null;
+async function trackStop(stop: Promise<boolean>): Promise<boolean> {
+	dispatched = stop;
+	try {
+		return await stop;
+	} finally {
+		if (dispatched === stop) dispatched = null;
+	}
+}
+
 export function pendingWorkspaceStop() {
-	return cleanup ?? pendingExecStop()?.then((stopped) => {
+	return dispatched ?? pendingExecStop()?.then((stopped) => {
 		if (!stopped) throw execStopError();
 	}) ?? null;
 }
@@ -99,42 +108,34 @@ export async function confirmWorkspaceSessionStop(
 			throw error;
 		}
 	}
-	const stop = async () => {
-		let remaining = latest;
-		if (remaining.tabs.length) {
-			if (!(await stopOpenExecSessions(tabs))) throw execStopError();
-			if (!current()) return null;
-			const checked = await readCurrent(check());
-			if (!checked || !current()) return null;
-			remaining = checked;
-			if (remaining.tabs.length) throw changed();
-		}
-		// Scope-wide cleanup after navigation could stop a listener created during
-		// terminal shutdown. Target only reviewed IDs, even if the registry changes.
-		for (const id of remaining.forwardIds) {
-			if (!current()) return null;
-			if (await stopPodPortForward(client, id)) {
-				stoppedPortForwards++;
-				onStopped?.({ stoppedPortForwards, stoppedPodExecSessions });
-			}
-		}
-		for (const id of remaining.execIds) {
-			if (!current()) return null;
-			if (await stopPodExecSession(client, id)) {
-				stoppedPodExecSessions++;
-				onStopped?.({ stoppedPortForwards, stoppedPodExecSessions });
-			}
-		}
+	let remaining = latest;
+	if (remaining.tabs.length) {
+		if (!(await stopOpenExecSessions(tabs))) throw execStopError();
 		if (!current()) return null;
-		if (await readCurrent(verifyWorkspaceSessionsStopped(client, scope)) === null) return null;
-		return { stoppedPortForwards, stoppedPodExecSessions };
-	};
-	cleanup = stop();
-	try {
-		return await cleanup;
-	} finally {
-		cleanup = null;
+		const checked = await readCurrent(check());
+		if (!checked || !current()) return null;
+		remaining = checked;
+		if (remaining.tabs.length) throw changed();
 	}
+	// Scope-wide cleanup after navigation could stop a listener created during
+	// terminal shutdown. Target only reviewed IDs, even if the registry changes.
+	for (const id of remaining.forwardIds) {
+		if (!current()) return null;
+		if (await trackStop(stopPodPortForward(client, id))) {
+			stoppedPortForwards++;
+			onStopped?.({ stoppedPortForwards, stoppedPodExecSessions });
+		}
+	}
+	for (const id of remaining.execIds) {
+		if (!current()) return null;
+		if (await trackStop(stopPodExecSession(client, id))) {
+			stoppedPodExecSessions++;
+			onStopped?.({ stoppedPortForwards, stoppedPodExecSessions });
+		}
+	}
+	if (!current()) return null;
+	if (await readCurrent(verifyWorkspaceSessionsStopped(client, scope)) === null) return null;
+	return { stoppedPortForwards, stoppedPodExecSessions };
 }
 
 function includesAll<T>(reviewed: Set<T>, latest: Set<T>): boolean {
