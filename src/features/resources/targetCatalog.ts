@@ -41,7 +41,7 @@ function isBuiltinKind(kind: string): kind is AnyKind {
 export function builtinTarget(row: ResourceSummary) {
 	if (!isBuiltinKind(row.kind)) return;
 	const [group, plural] = builtin[row.kind];
-	if (row.apiVersion !== (group ? `${group}/v1` : "v1") || resourceGroup(row) !== group) return;
+	if (row.apiVersion !== (group ? `${group}/v1` : "v1") || resourceGroup(row).trim() !== group) return;
 	return { plural, namespaced: SUPPORTED_KINDS.some((kind) => kind === row.kind) };
 }
 

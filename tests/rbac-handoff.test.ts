@@ -81,6 +81,18 @@ describe("RBAC denied-action handoff", () => {
 		expect(requiredPermissionForResource({ ...pod, apiVersion: "v1", namespace: "payments" }, "get")?.kind).toBe("resource");
 	});
 
+	test("a padded built-in group still requires a namespace and resolves the canonical plural", () => {
+		const row = {
+			cluster: "dev", kind: "Deployment", apiVersion: "apps/v1", group: "apps ",
+			name: "api", namespace: null, age: "", health: "unknown", plural: "deployments",
+		} as const;
+		expect(requiredPermissionForResource(row, "get")).toBeNull();
+		expect(requiredPermissionForResource({ ...row, namespace: "payments", plural: undefined }, "get")).toEqual({
+			kind: "resource", name: "api", namespace: "payments", resource: "deployments", apiGroup: "apps", verb: "get",
+		});
+		expect(requiredPermissionForResource({ ...row, group: "other ", namespace: "payments" }, "get")).toBeNull();
+	});
+
 	test("builds a target only from explicit resource API identity", () => {
 		expect(
 			requiredPermissionForResource(
