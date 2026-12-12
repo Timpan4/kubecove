@@ -18,6 +18,7 @@ import { createSavedPortForward } from "../src/lib/workspaces";
 
 const baseSession: PortForwardSessionSummary = {
 	id: "port-forward-1",
+	kubeconfigSourceKey: "kubeconfigEnv=KUBECONFIG",
 	clusterContext: "kind-dev",
 	namespace: "payments",
 	targetKind: "Pod",
