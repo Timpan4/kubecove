@@ -233,6 +233,7 @@ const handlers = {
 	stop_stream: (args) => {
 		const id = args.streamId ?? args.id ?? "";
 		if (!id.startsWith("mock-logs-")) return stopMockWatch(id);
+		if (!activeLogStreams.delete(id)) return false;
 		stopCoverageLogStream(id);
 		return true;
 	},
@@ -306,7 +307,12 @@ function resourceFromArgs(args: MockArgs): ResourceSummary {
 }
 
 function detailsFor(args: MockArgs): ResourceDetailsFull {
-	const summary = resourceFromArgs(args);
+	const row = resourceFromArgs(args);
+	// Match the action preview's identity without changing inventory ownership.
+	const summary = row.namespace === "payments" &&
+		((row.kind === "Deployment" && row.name === "payments-api") ||
+		 (row.kind === "Pod" && row.name === "payments-api-7d9c9b7f8d-k2r9p"))
+		? { ...row, uid: "mock-uid-1" } : row;
 	const yaml = yamlFor(args);
 	return {
 		summary,
@@ -434,17 +440,31 @@ function incidents(cluster = "mock-dev"): IncidentCockpitSummary {
 }
 
 let nextLogStream = 0;
+const activeLogStreams = new Set<string>();
+
+function logStreamId() {
+	const id = `mock-logs-${++nextLogStream}`;
+	activeLogStreams.add(id);
+	return id;
+}
+
+function withinLogRange(stamp: string, range: MockLogOptions["timeRange"]) {
+	const time = Date.parse(stamp);
+	return !range || (time >= Date.parse(range.start) && time < Date.parse(range.end));
+}
 
 function startStatefulSetLogs({ request, channel }: MockArgs): string {
 	if (request?.targetName !== "ledger" || request.namespace !== "tenant-ledger") throw new Error("Unknown StatefulSet");
-	const streamId = `mock-logs-${++nextLogStream}`;
+	const streamId = logStreamId();
 	const source = { podName: "ledger-0", container: "ledger" };
 	const line = `2026-06-29T10:00:00Z ${request.clusterContext === "mock-dev" ? "ledger-0 ready" : "ledger-0 standby"}`;
 	send(channel, { type: "started", streamId, label: "StatefulSet logs" });
 	send(channel, { type: "status", streamId, status: "connected", message: "Streaming 1 pod container" });
 	const range = request.timeRange;
 	const stamp = line.split(" ", 1)[0];
-	if (!range || (stamp >= range.start && stamp < range.end)) {
+	const fresh = request.sinceSeconds === undefined ||
+		Date.parse(stamp) >= Date.parse("2026-06-29T10:10:00Z") - request.sinceSeconds * 1000;
+	if (request.tailLines !== 0 && fresh && withinLogRange(stamp, range)) {
 		send(channel, request.batchLines ? { type: "logLines", streamId, lines: [line], source } : { type: "logLine", streamId, line, source });
 	}
 	if (range) send(channel, { type: "stopped", streamId });
@@ -457,7 +477,7 @@ function startLogStream(
 	batchLines = false,
 	request: MockLogOptions = {},
 ): string {
-	const streamId = `mock-logs-${++nextLogStream}`;
+	const streamId = logStreamId();
 	const controlled = coverageLogs(request, streamId);
 	if (controlled) { registerCoverageLogStream(streamId, (message) => send(channel, message)); for (const message of controlled) send(channel, message); return streamId; }
 	send(channel, { type: "started", streamId, label: aggregate ? "Mock aggregate logs" : "Mock pod logs" });
@@ -475,7 +495,7 @@ function startLogStream(
 	for (const [index, line] of lines.entries()) {
 		if (index < lines.length - tail) continue;
 		const stamp = line.split(" ", 1)[0];
-		if (request.timeRange && (stamp < request.timeRange.start || stamp >= request.timeRange.end)) continue;
+		if (!withinLogRange(stamp, request.timeRange)) continue;
 		const source = sources[index % sources.length];
 		send(channel, batchLines
 			? { type: "logLines", streamId, lines: [line], source }

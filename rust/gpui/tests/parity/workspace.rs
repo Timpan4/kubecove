@@ -259,14 +259,17 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         "expectPaletteActionRow" => {
             let row = string(step, "row");
             assert_eq!(window.find("show-actions").selected(), Some(true));
-            window.find(format!("action-row-{row}"));
-            let other = if row == "restart" {
-                "replicas"
-            } else {
-                "restart"
-            };
-            assert!(window.try_find(format!("action-row-{other}")).is_none());
-            assert!(window.try_find("action-row-rollout").is_none());
+            let rows: Vec<_> = window
+                .elements()
+                .iter()
+                .filter_map(|element| match element.path().last()? {
+                    gpui_kit::ElementId::Name(id) => {
+                        id.strip_prefix("action-row-").map(str::to_owned)
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(rows, [row]);
         }
         "expectPaletteResource" => assert!(palette_resource(window, step).is_some()),
         "expectNoPaletteResource" => assert!(palette_resource(window, step).is_none()),

@@ -36,10 +36,12 @@ export function coverageLogs(request: Partial<PodLogStreamRequest>, streamId: st
 		} else {
 			const prefix = request.previous ? "Previous" : "Selected";
 			const range = request.timeRange;
-			for (const stamp of ["2026-06-29T10:00:00Z", "2026-06-29T10:00:02Z"]) {
-				if (range && (stamp < range.start || stamp >= range.end)) continue;
-				if (stamp.endsWith("02Z") && !range) continue;
-				messages.push({ type: "logLine", streamId, line: `${stamp} ${prefix} ${selected}${range ? " in range" : ""}` });
+			const stamps = ["2026-06-29T10:00:00Z"];
+			if (range) stamps.push("2026-06-29T10:00:02Z", "2026-06-29T10:00:03Z");
+			for (const stamp of stamps) {
+				if (range && (Date.parse(stamp) < Date.parse(range.start) || Date.parse(stamp) >= Date.parse(range.end))) continue;
+				const line = `${stamp} ${prefix} ${selected}${range ? " in range" : ""}`;
+				messages.push(request.batchLines ? { type: "logLines", streamId, lines: [line] } : { type: "logLine", streamId, line });
 			}
 		}
 		if (request.previous || request.timeRange) messages.push({ type: "stopped", streamId });
@@ -92,7 +94,7 @@ export function coverageTopology(data: ResourceTopology): ResourceTopology {
 	return data;
 }
 export function coverageSessions<Item extends { kubeconfigSourceKey?: string }>(items: Item[]): Item[] {
-	if (script === "empty") return [];
+	if (script === "empty" || script === "stop-pending-empty") return [];
 	if (script === "foreign") return items.map((item) => ({ ...item, kubeconfigSourceKey: "foreign-coverage-source" }));
 	return items;
 }
@@ -104,5 +106,5 @@ export function coverageStopForward(id: string, sessions: { id: string }[]): voi
 /** "stop-failed" refuses exec stops and "stop-pending" holds them until the next script. */
 export async function coverageStopExec(): Promise<void> {
 	if (script === "stop-failed") throw new Error("Controlled stop failure");
-	if (script === "stop-pending") await new Promise<void>((resolve) => pending.push(resolve));
+	if (script === "stop-pending" || script === "stop-pending-empty") await new Promise<void>((resolve) => pending.push(resolve));
 }

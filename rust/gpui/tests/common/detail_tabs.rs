@@ -81,6 +81,7 @@ struct StatefulSetCase {
     namespace: String,
     name: String,
     logs: Vec<StreamMessage>,
+    recent: Vec<StreamMessage>,
     revisions: StatefulSetRevisions,
 }
 
@@ -231,7 +232,11 @@ impl DetailTabs {
                 }) else {
                     return ready(missing("StatefulSet logs"));
                 };
-                case.logs.clone()
+                if request.since_seconds == Some(300) || request.tail_lines == Some(0) {
+                    case.recent.clone()
+                } else {
+                    case.logs.clone()
+                }
             }
             LogTarget::Aggregate(_) => self.logs.aggregate.clone(),
         };

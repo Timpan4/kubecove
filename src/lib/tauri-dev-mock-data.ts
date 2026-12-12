@@ -173,7 +173,8 @@ export const resources: ResourceSummary[] = [
 	res("Pod", "traefik-6d89b8d6f8-mk7r5", "traefik", "healthy", "1/1", "Running", 0, "platform"),
 	res("Service", "traefik", "traefik", "healthy", undefined, "LoadBalancer", 0, "platform"),
 	res("Secret", "traefik-gateway-tls", "traefik", "unknown", undefined, "Redacted", 0, "platform"),
-	res("Deployment", "payments-api", "payments", "healthy", "3/3", "Synced", 0, "shop"),
+	// Typed Deployment summaries carry apps/v1 but omit dynamic discovery fields.
+	res("Deployment", "payments-api", "payments", "healthy", "3/3", "Synced", 0, "shop", { plural: undefined, namespaced: undefined }),
 	res("Pod", "payments-api-7d9c9b7f8d-k2r9p", "payments", "attention", "1/1", "Running", 2, "shop", {
 		// Partial completeness drives the table's Partial marker in parity scenarios.
 		healthAssessment: { ...mockHealthAssessment("needsAttention", "attention"), completeness: "partial" },

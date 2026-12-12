@@ -57,7 +57,7 @@ impl Fixture {
                     AppErrorKind::Cluster,
                 ))
             }),
-            "stop-pending" => {
+            "stop-pending" | "stop-pending-empty" => {
                 let (sender, receiver) = tokio::sync::oneshot::channel();
                 self.coverage_state.pending.lock().unwrap().push(sender);
                 Box::pin(async move {

@@ -426,8 +426,7 @@ fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> 
                     ]
                     .into_iter()
                     .map(|(id, icon, label, copy)| {
-                        let enabled =
-                            !logs.visible.is_empty() && (copy || logs.view.saving.is_none());
+                        let enabled = !logs.visible.is_empty() && (copy || !logs.view.saving);
                         icon_button(icon, Tokens::muted_foreground())
                             .id(id)
                             .test_support()

@@ -111,21 +111,30 @@ impl LogsState {
                 }
             }),
             cx.subscribe_in(&tail_input, window, |this, state, event, window, cx| {
-                if matches!(event, InputEvent::Change) {
-                    // `setTailLines`: non-numeric input reads as zero.
-                    let value = state.read(cx).value().trim().parse::<f64>().unwrap_or(0.);
-                    let lines = if value.is_finite() {
-                        value.max(0.).floor() as i64
-                    } else {
-                        0
-                    };
-                    if let Some(logs) = this.logs_state() {
-                        let lines = lines.clamp(i64::from(logs.view.snapshot()), 1000);
-                        if logs.tail_lines != lines {
-                            logs.tail_lines = lines;
-                            this.restart_logs(window, cx);
-                        }
-                    }
+                let Some(logs) = this.logs_state() else {
+                    return;
+                };
+                let text = state.read(cx).value();
+                // Allow clearing the field while typing, as in LogWindow.svelte.
+                if matches!(event, InputEvent::Focus)
+                    || (matches!(event, InputEvent::Change) && text.is_empty())
+                {
+                    return;
+                }
+                let value = text
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|n| n.is_finite())
+                    .unwrap_or(0.);
+                let lines = (value.floor() as i64).clamp(i64::from(logs.view.snapshot()), 1000);
+                let normalized = lines.to_string();
+                if text.as_str() != normalized {
+                    state.update(cx, |input, cx| input.set_value(normalized, window, cx));
+                }
+                if logs.tail_lines != lines {
+                    logs.tail_lines = lines;
+                    this.restart_logs(window, cx);
                 }
             }),
         ];
@@ -625,6 +634,17 @@ impl Inspector {
                     return;
                 }
             }
+            // Only a terminal event confirms completion. An aborted registry task
+            // drops the sender without one, so let re-entry retry even a snapshot.
+            let _ = this.update(cx, |this, cx| {
+                if let Some(logs) = this.logs_state() {
+                    logs.task = None;
+                    logs.status = LogStatus::Error;
+                    logs.message = "Log stream failed".into();
+                    logs.error = Some("Log stream ended unexpectedly. Retry the read.".into());
+                    cx.notify();
+                }
+            });
         }));
         cx.notify();
     }

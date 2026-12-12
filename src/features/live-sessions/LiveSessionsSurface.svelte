@@ -108,7 +108,7 @@
 	function newSavedPortForwardForm(): SavedPortForwardFormValues {
 		return {
 			clusterContext: workspace.scope.clusterContext,
-			namespace: workspace.scope.namespaces[0] ?? "",
+			namespace: "",
 			serviceName: "",
 			servicePort: "",
 			localPort: "",
@@ -152,9 +152,11 @@
 	) {
 		if (savedForwardForm.mode === "closed" || savedForwardForm.values[key] === value) return;
 		const values = { ...savedForwardForm.values, [key]: value };
-		if (key === "clusterContext") values.namespace = "";
-		if (key === "clusterContext" || key === "namespace") values.serviceName = "";
-		if (key === "clusterContext" || key === "namespace" || key === "serviceName") values.servicePort = "";
+		if (savedForwardForm.values[key].trim() !== value.trim()) {
+			if (key === "clusterContext") values.namespace = "";
+			if (key === "clusterContext" || key === "namespace") values.serviceName = "";
+			if (key === "clusterContext" || key === "namespace" || key === "serviceName") values.servicePort = "";
+		}
 		savedForwardForm = { ...savedForwardForm, values, error: null };
 	}
 

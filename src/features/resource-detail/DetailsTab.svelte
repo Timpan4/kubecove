@@ -1,5 +1,6 @@
 <script lang="ts">
 	let advancedMetadataOpen = $state(false);
+	let rawStatusKey = $state<string | null>(null);
 	import { ExternalLink } from "lucide-svelte";
 	import ResourceTimeline from "./ResourceTimeline.svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
@@ -35,7 +36,7 @@
 		conditionRows,
 		containerRows,
 		metadataRows,
-		statusRows,
+		statusDetails,
 		curatedMetadata,
 		visibleMetadataLabels,
 		visibleMetadataAnnotations,
@@ -513,7 +514,7 @@
 					</div>
 					{/if}
 				</details>
-				{#if statusRows.length > 0}
+				{#if statusDetails.rows.length > 0}
 					<section class="flex flex-col gap-2">
 						<div class="text-xs font-semibold uppercase text-muted-foreground">Status details</div>
 						<div class="overflow-hidden rounded-md border bg-background/80">
@@ -525,7 +526,7 @@
 									</TableRow>
 								</TableHeader>
 								<TableBody>
-									{#each statusRows as row (row.key)}
+									{#each statusDetails.rows as row (row.key)}
 										<TableRow>
 											<TableCell>{row.key}</TableCell>
 											<TableCell>
@@ -537,6 +538,20 @@
 							</Table>
 						</div>
 					</section>
+				{/if}
+				{#if statusDetails.raw}
+					<details
+						class="rounded-md border bg-background/30"
+						open={rawStatusKey === resourceKey}
+						ontoggle={(event) => { rawStatusKey = event.currentTarget.open ? resourceKey : null; }}
+					>
+						<summary class="cursor-pointer px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
+							Raw Pod status
+						</summary>
+						{#if rawStatusKey === resourceKey}
+							<pre class="whitespace-pre-wrap break-all border-t bg-background/80 p-3 font-mono text-xs">{JSON.stringify(statusDetails.raw, null, 2)}</pre>
+						{/if}
+					</details>
 				{/if}
 			</div>
 		{/if}

@@ -52,7 +52,8 @@ export function workspaceNavigationController({
 	}
 
 	function initialWorkspaceNavigation() {
-		return createWorkspaceNavigation(getWorkspace(), initialPathSnapshot);
+		const initial = createWorkspaceNavigation(getWorkspace(), initialPathSnapshot);
+		return isEphemeralContextOverride() ? navigateWorkspace(initial, { type: "changeCluster" }) : initial;
 	}
 	const initialNavigation = initialWorkspaceNavigation();
 	const initialDetailPathState = initialPathSnapshot?.detail ?? null;

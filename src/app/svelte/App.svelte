@@ -85,8 +85,7 @@
 	let launcherView = $state<"workspaces" | "settings">("workspaces");
 	let pathStateReady = $state(false);
 	let lastDiagnosticsEnabled: boolean | null = null;
-	let liveSessionScopeInitialized = false;
-	let lastLiveSessionCleanupKey = "";
+	let cleanupSettings: string | undefined;
 
 	const workspaceTransition = createWorkspaceTransitionCoordinator<WorkspaceDestination>({
 		suspend: async () => {
@@ -136,9 +135,16 @@
 	});
 
 	let transitionReview = 0;
+	let reviewingSessions = false;
+	function reportStopped({ stoppedPortForwards: forwards, stoppedPodExecSessions: execs }: { stoppedPortForwards: number; stoppedPodExecSessions: number }) {
+		if (forwards + execs > 0) {
+			liveSessionCleanupMessage = `Stopped ${forwards} port ${forwards === 1 ? "forward" : "forwards"} and ${execs} exec ${execs === 1 ? "session" : "sessions"} outside this workspace.`;
+		}
+	}
 	function requestWorkspaceTransition(destination: Extract<WorkspaceDestination, { type: "launcher" | "context" }>) {
 		const saved = $selectedWorkspace;
-		if (!saved || workspaceTransition.isPending() || !canLeaveYamlDraft()) return;
+		if (!saved || reviewingSessions || workspaceTransition.isPending() || !canLeaveYamlDraft()) return;
+		reviewingSessions = true;
 		const review = ++transitionReview;
 		const current = () => review === transitionReview && canLeaveYamlDraft();
 		let allowedClusterContexts: string[] = [];
@@ -151,11 +157,18 @@
 			? null
 			: { allowedClusterContexts, kubeconfigSourceKey: $settingsStore.kubeconfigSourceKey };
 		void confirmWorkspaceSessionStop(liveSessionClient, scope, current)
-			.then((stop) => {
-				if (stop && current()) void workspaceTransition.request(destination);
+			.then(async (result) => {
+				if (!result || !current()) return;
+				reportStopped(result);
+				await workspaceTransition.request(destination);
 			})
 			.catch((error) => {
 				if (current()) liveSessionCleanupMessage = `Cannot switch workspace. ${error instanceof Error ? error.message : String(error)}`;
+			})
+			.finally(() => {
+				reviewingSessions = false;
+				void invalidatePortForwardQueries((options) => queryClient.invalidateQueries(options));
+				void invalidatePodExecQueries((options) => queryClient.invalidateQueries(options));
 			});
 	}
 
@@ -258,21 +271,14 @@
 		const keepLiveSessions =
 			$settingsStore.keepLiveSessionsOnWorkspaceSwitch;
 		const kubeconfigSourceKey = $settingsStore.kubeconfigSourceKey;
-		const cleanupKey = JSON.stringify({
-			workspaceId: workspace?.id ?? null,
-			allowedClusterContexts,
-			keepLiveSessions,
-			kubeconfigSourceKey,
-		});
-		if (lastLiveSessionCleanupKey === cleanupKey) return;
-		lastLiveSessionCleanupKey = cleanupKey;
+		// Reviewed navigation already stopped exact session IDs. Only a source
+		// or retention preference change requires independent scope cleanup.
+		const cleanupKey = JSON.stringify([keepLiveSessions, kubeconfigSourceKey]);
+		const previous = cleanupSettings;
+		if (previous === cleanupKey) return;
+		cleanupSettings = cleanupKey;
 		transitionReview++;
-
-		if (!liveSessionScopeInitialized) {
-			liveSessionScopeInitialized = true;
-			return;
-		}
-		if (keepLiveSessions) return;
+		if (previous === undefined || keepLiveSessions) return;
 
 		let cancelled = false;
 		void stopLiveSessionsOutsideScope(liveSessionClient, {
@@ -289,11 +295,7 @@
 						queryClient.invalidateQueries(options),
 					),
 				]);
-				const stopped =
-					result.stoppedPortForwards + result.stoppedPodExecSessions;
-				if (stopped > 0) {
-					liveSessionCleanupMessage = `Stopped ${result.stoppedPortForwards} port ${result.stoppedPortForwards === 1 ? "forward" : "forwards"} and ${result.stoppedPodExecSessions} exec ${result.stoppedPodExecSessions === 1 ? "session" : "sessions"} outside this workspace.`;
-				}
+				reportStopped(result);
 			})
 			.catch((error) => {
 				if (cancelled) return;

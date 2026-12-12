@@ -58,6 +58,9 @@ describe("browser heap observations", () => {
 		}
 		await sample("resources-open");
 		await $('[aria-label="Open workspaces"]').click();
+		const leave = await $("button=Stop and leave");
+		await leave.waitForDisplayed();
+		await leave.click();
 		await $("#workspace-name").waitForDisplayed();
 		await sample("inactive-at-launcher");
 		await writeFile(join(artifacts, "browser-query-heap.json"), `${JSON.stringify({ engine: "Chromium-browser-mocks", measurement: "Runtime.queryObjects(Query.prototype) and Query.state.data", limitations: ["Normal mixed browser mocks only", "CDP object inspection can trigger collection", "JSON bytes are not heap ownership sizes", "Counts include retained Query objects outside the query cache", "Native WebKit heap is unavailable separately"], samples }, null, 2)}\n`);

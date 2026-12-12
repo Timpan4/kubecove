@@ -45,10 +45,35 @@ pub async fn list_stateful_set_revisions(
         .labels(&owner.selector)
         .limit(MAX_REVISIONS);
     match api.list(&params).await {
-        Ok(page) => {
+        Ok(mut page) => {
             result.truncated = page.metadata.continue_.is_some_and(|s| !s.is_empty())
                 || page.items.len() > MAX_REVISIONS as usize;
-            result.revisions = summarize(&owner, page.items);
+            let current = result.current_revision.as_deref();
+            let update = result.update_revision.as_deref();
+            let rollout = [current, update.filter(|_| update != current)];
+            if result.truncated {
+                page.items.truncate(MAX_REVISIONS as usize);
+                for name in rollout.into_iter().flatten() {
+                    if page
+                        .items
+                        .iter()
+                        .any(|item| item.metadata.name.as_deref() == Some(name))
+                    {
+                        continue;
+                    }
+                    // A list grant does not imply get. Keep the partial page when
+                    // the named revision is inaccessible or has already gone.
+                    match api.get_opt(name).await {
+                        Ok(Some(item)) if item.metadata.name.as_deref() == Some(name) => {
+                            page.items.push(item);
+                        }
+                        Ok(_) => {}
+                        Err(kube::Error::Api(status)) if status.code == 403 => {}
+                        Err(error) => return Err(AppError::from(error)),
+                    }
+                }
+            }
+            result.revisions = summarize(&owner, page.items, rollout);
         }
         Err(kube::Error::Api(status)) if status.code == 403 => result.forbidden = true,
         Err(error) => return Err(AppError::from(error)),
@@ -57,7 +82,7 @@ pub async fn list_stateful_set_revisions(
 }
 
 fn valid_name(name: &str) -> bool {
-    !name.is_empty()
+    !matches!(name, "" | "." | "..")
         && name.len() <= 253
         && name
             .bytes()
@@ -67,19 +92,29 @@ fn valid_name(name: &str) -> bool {
 fn summarize(
     owner: &StatefulSetTarget,
     mut items: Vec<ControllerRevision>,
+    rollout: [Option<&str>; 2],
 ) -> Vec<StatefulSetRevision> {
-    items.truncate(MAX_REVISIONS as usize);
-    items.retain(|item| owner.owns(&item.metadata));
+    items.retain(|item| {
+        owner.owns(&item.metadata) && item.metadata.name.as_deref().is_some_and(valid_name)
+    });
     items.sort_unstable_by(|a, b| {
         b.revision
             .cmp(&a.revision)
             .then_with(|| a.metadata.name.cmp(&b.metadata.name))
     });
+    // Drop the oldest non-rollout rows first, preserving numeric sort order.
+    while items.len() > MAX_REVISIONS as usize {
+        let index = items
+            .iter()
+            .rposition(|item| !rollout.contains(&item.metadata.name.as_deref()))
+            .unwrap_or(items.len() - 1);
+        items.remove(index);
+    }
     items
         .into_iter()
         .filter_map(|item| {
             Some(StatefulSetRevision {
-                name: item.metadata.name.filter(|name| valid_name(name))?,
+                name: item.metadata.name?,
                 revision: item.revision.map(|n| n.to_string()),
                 created_at: k8s_creation_timestamp_to_rfc3339(&item.metadata.creation_timestamp),
                 images: image_summary(&item.data.0),

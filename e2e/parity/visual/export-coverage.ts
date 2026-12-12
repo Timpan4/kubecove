@@ -35,7 +35,7 @@ export async function exportCoverageLogs(client: TauriClient) {
 export async function exportCoverage(client: TauriClient, base: { helm: HelmReleaseList; rbac: RbacInspectionSummary; incidents: IncidentCockpitSummary; topology: ResourceTopology; sessions: { portForwards: PortForwardSessionSummary[]; execSessions: PodExecSessionSummary[] } }) {
 	const responses: Record<string, Record<string, { result?: object; error?: string }>> = {};
 	try {
-		for (const script of ["empty", "partial", "failed", "many", "foreign", "enrichment-failed", "attention-only", "stop-failed"]) {
+		for (const script of ["empty", "partial", "failed", "many", "foreign", "enrichment-failed", "attention-only", "stop-failed", "stop-pending-empty"]) {
 			configureCoverage(script);
 			const entries: Record<string, { result?: object; error?: string }> = {};
 			for (const command of ["list_resource_topology", "list_helm_releases", "get_helm_release_details", "list_rbac_inspection", "list_incident_cockpit", "get_kubeconfig_sources", "set_kubeconfig_env_var", "list_port_forwards", "list_pod_exec_sessions"]) {

@@ -58,7 +58,11 @@
 		? `Current · ${history.currentRevision ?? "Unknown"} | Update · ${history.updateRevision ?? "Unknown"}`
 		: null);
 	const viewState = $derived(
-		deploymentRevisionViewState(revisionsQuery.isPending, revisionsQuery.isError, revisions),
+		deploymentRevisionViewState(
+			revisionsQuery.isPending,
+			revisionsQuery.isError && revisionsQuery.data === undefined,
+			revisions,
+		),
 	);
 	const loading = loadingDelay(() => viewState === "loading");
 	const selectedRevision = $derived(
@@ -70,10 +74,10 @@
 	const comparisonOptions = $derived(
 		revisions.filter((revision) => revision.name !== selectedRevisionName),
 	);
-	const selectedText = $derived(selectedRevision && comparisonText(selectedRevision));
-	const comparison = $derived(comparisonRevision && comparisonText(comparisonRevision));
+	const selectedText = $derived(selectedRevision ? comparisonText(selectedRevision) : null);
+	const comparison = $derived(comparisonRevision ? comparisonText(comparisonRevision) : null);
 	const diffLines = $derived(
-		selectedText != null && comparison != null
+		selectedText !== null && comparison !== null
 			? (stateful ? buildRevisionImageDiff : buildCompactUnifiedDiff)(comparison, selectedText)
 			: [],
 	);
@@ -83,6 +87,7 @@
 			revisions,
 			selectedRevisionName,
 			comparisonRevisionName,
+			history,
 		);
 		selectedRevisionName = selection.selectedName;
 		comparisonRevisionName = selection.comparisonName;
@@ -101,6 +106,9 @@
 			{/if}
 		</p>
 	{:else}
+		{#if revisionsQuery.isError}
+			<p class="px-3 py-2 text-sm text-destructive">Unable to refresh {resource.kind} revisions. Showing the last loaded history.</p>
+		{/if}
 		{#if status}<p class="break-all px-3 py-2 text-sm">{status}</p>{/if}
 		{#if history?.truncated}
 			<p class="px-3 py-2 text-sm text-muted-foreground">Partial history. More ControllerRevisions may exist.</p>
@@ -161,7 +169,7 @@
 						</Select>
 					</div>
 					{#if stateful}<p class="px-3 pt-2 text-xs text-muted-foreground">Container images</p>{/if}
-					{#if stateful && (selectedText == null || comparison == null)}
+					{#if stateful && (selectedText === null || comparison === null)}
 						<p class="p-3 text-sm">Image summary unavailable for one or both revisions.</p>
 					{:else if stateful && selectedText === comparison}
 						<p class="p-3 text-sm">No image changes.</p>

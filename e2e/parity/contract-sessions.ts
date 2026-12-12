@@ -74,7 +74,7 @@ export const sessionsSteps = {
 	requestLauncher: noPayload,
 	confirmSessionLeave: (item) => ({ title: string(item.title), choice: oneOf(["stay", "stop"], item.choice, "a leave choice") }),
 	configureForward: (item) => ({ remote: string(item.remote), local: item.local === undefined ? "" : plainString(item.local) }),
-	pickPodPort: (item) => ({ options: strings(item.options, false), label: string(item.label), local: string(item.local) }),
+	pickPodPort: (item) => ({ options: strings(item.options, false), label: string(item.label), local: plainString(item.local) }),
 	expectForwardError: (item) => ({ message: string(item.message) }),
 	expectForwardBrowser: (item) => ({ url: plainString(item.url) }),
 	forwardControl: (item) => {

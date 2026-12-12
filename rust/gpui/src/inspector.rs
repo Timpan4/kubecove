@@ -290,13 +290,10 @@ impl Inspector {
                 let SelectEvent::Confirm(Some(context)) = event else {
                     return;
                 };
-                // Picking the currently viewed context is a no-op (keeping any cluster group).
-                if this.effective_context().as_deref() != Some(context.as_ref()) {
-                    // Keep the picker on the committed view until the session check finishes.
-                    let current = SharedString::from(this.scope.context.clone());
-                    this.context_picker.update(cx, |picker, cx| {
-                        picker.set_selected_value(&current, window, cx)
-                    });
+                if let Some(current) = this.effective_context()
+                    && current != context.as_ref()
+                {
+                    this.show_context_in_picker(current, window, cx);
                     this.request_workspace_leave(
                         exec::LeaveIntent::Context(context.to_string()),
                         window,

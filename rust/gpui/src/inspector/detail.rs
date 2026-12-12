@@ -138,6 +138,7 @@ pub(super) struct ResourceDetail {
     pub opened_health: HealthAssessment,
     /// Whether the Details tab's health evidence disclosure is open.
     pub evidence_open: bool,
+    pub raw_status_open: bool,
     pub argo: Option<ArgoTab>,
     pub actions: Option<ActionsState>,
     pub forward: super::forward_tab::ForwardForm,
@@ -193,6 +194,7 @@ impl ResourceDetail {
             forward,
             opened_health: data.summary.health_assessment.clone(),
             evidence_open: false,
+            raw_status_open: false,
             data,
             timeline_viewport: viewport,
             timeline_source,

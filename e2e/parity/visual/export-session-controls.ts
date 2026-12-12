@@ -7,7 +7,7 @@ export async function exportSessionControls(client: TauriClient, resources: Reso
     const forwardRequests: PortForwardRequest[] = [
         { clusterContext: "mock-dev", namespace: "payments", targetKind: "Pod", targetName: "payments-api-7d9c9b7f8d-k2r9p", remotePort: 9090, localPort: 19090 },
         { clusterContext: "mock-dev", namespace: "payments", targetKind: "Pod", targetName: "payments-api-7d9c9b7f8d-k2r9p", remotePort: 9090, localPort: 19091 },
-        { clusterContext: "mock-dev", namespace: "todo", targetKind: "Pod", targetName: "todo-web-54b7f7bdbc-5g7dz", remotePort: 8181, localPort: 18181 },
+        { clusterContext: "mock-dev", namespace: "todo", targetKind: "Pod", targetName: "todo-web-54b7f7bdbc-5g7dz", remotePort: 8181 },
         { clusterContext: "mock-dev", namespace: "todo", targetKind: "Pod", targetName: "todo-web-54b7f7bdbc-5g7dz", remotePort: 5432, localPort: 15432 },
         { clusterContext: "mock-dev", namespace: "payments", targetKind: "Service", targetName: "payments-api", remotePort: 80, localPort: 18081 },
         { clusterContext: "mock-dev", namespace: "payments", targetKind: "Service", targetName: "payments-api", remotePort: 80, localPort: 18082 },

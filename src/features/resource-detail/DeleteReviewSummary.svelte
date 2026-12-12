@@ -12,7 +12,7 @@
 	const consequence = $derived.by(() => {
 		const sameTarget = resource.cluster === target.clusterContext && resource.kind === target.kind &&
 			resource.name === target.name && resource.namespace === (target.namespace ?? null) &&
-			resource.apiVersion === target.apiVersion && (!resource.uid || resource.uid === preview.uid);
+			resource.apiVersion === target.apiVersion && Boolean(resource.uid) && resource.uid === preview.uid;
 		const owner = sameTarget ? gitOpsOwnership(resource)?.label : null;
 		if (controller) {
 			const warning = `${controller.kind} ${controller.name} controls this ${target.kind}. It may create a replacement if still needed.`;

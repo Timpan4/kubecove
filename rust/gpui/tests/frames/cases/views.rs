@@ -7,7 +7,18 @@ pub(super) mod parity_scroll;
 
 pub(super) fn open_launcher(driver: &mut Driver) {
     driver.act(|window, cx| window.click("header-workspaces", cx));
-    driver.act(|window, cx| window.click("exec-leave-confirm", cx));
+    let start = std::time::Instant::now();
+    loop {
+        if driver.read(|window| window.try_find("launcher-body").is_some()) {
+            return;
+        }
+        assert!(start.elapsed().as_secs() < 5, "launcher did not open");
+        driver.act(|window, cx| {
+            if window.try_find("exec-leave-confirm").is_some() {
+                window.click("exec-leave-confirm", cx);
+            }
+        });
+    }
 }
 
 pub(super) fn reveal_detail(window: &mut gpui_kit::Window, id: &str, cx: &mut gpui_kit::App) {

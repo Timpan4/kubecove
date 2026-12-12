@@ -1,7 +1,27 @@
-use super::{locate, number, replace_text, string};
+use super::{locate, number, replace_text, reveal, runner::check_in_window, string};
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
-use gpui_kit::{App, ElementId, Window, point};
+use gpui_kit::{AnyWindowHandle, App, ElementId, TestAppContext, Window, point};
 use serde_json::Value;
+
+const PRESET_FIELDS: [(&str, &str); 6] = [
+    ("preset-label", "label"),
+    ("preset-context", "context"),
+    ("preset-namespace", "namespace"),
+    ("preset-service", "service"),
+    ("preset-remote", "remote"),
+    ("preset-local", "local"),
+];
+
+pub(super) fn fill_preset(cx: &mut TestAppContext, handle: AnyWindowHandle, step: &Value) {
+    // GPUI dispatches Change at the end of the window update. Let each parent
+    // clear its dependent fields before typing into them, as separate edits do.
+    for (id, key) in PRESET_FIELDS {
+        check_in_window(cx, handle, |window, cx| {
+            reveal(window, "page", id, cx);
+            replace_text(window, cx, id, string(step, key));
+        });
+    }
+}
 
 fn forward_port_and_status(description: &str) -> Option<(&str, &str)> {
     let mut parts = description.split_whitespace();
@@ -37,6 +57,7 @@ fn click_forward_control(window: &mut Window, cx: &mut App, step: &Value, op: &s
         "multiple forwards match {target} with local port {local:?}"
     );
     let control = format!("{op}-forward:{session}");
+    reveal(window, area, &control, cx);
     let target = window.find(control.clone()).bounds();
     let body = window.find(area).bounds();
     let top = target.top().max(body.top());
@@ -64,20 +85,16 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
             Some(string(step, "value"))
         ),
         "configurePreset" => {
-            for (id, key) in [
-                ("preset-label", "label"),
-                ("preset-context", "context"),
-                ("preset-namespace", "namespace"),
-                ("preset-service", "service"),
-                ("preset-remote", "remote"),
-                ("preset-local", "local"),
-            ] {
-                replace_text(window, cx, id, string(step, key));
+            for (id, key) in PRESET_FIELDS {
+                assert_eq!(window.find(id).value(), Some(string(step, key)), "{id}");
             }
         }
         "presetControl" => match string(step, "operation") {
             "add" => window.click("save-forward", cx),
-            "save" => window.click("preset-save", cx),
+            "save" => {
+                reveal(window, "page", "preset-save", cx);
+                window.click("preset-save", cx);
+            }
             "absent" => assert!(window.find_all_by_label(string(step, "label")).is_empty()),
             operation => {
                 assert_eq!(window.find("preset:0").label(), Some(string(step, "label")));

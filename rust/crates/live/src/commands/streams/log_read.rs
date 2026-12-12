@@ -5,7 +5,7 @@
 use super::{
     clamp_tail_lines,
     log_window::{LogRange, log_params},
-    logs::{LOG_LINE_TRUNCATION_NOTICE, read_log_line},
+    logs::{LOG_LINE_TRUNCATION_NOTICE, read_windowed_line},
     validate_pod_log_stream_request,
 };
 use crate::commands::ClusterAccess;
@@ -107,10 +107,7 @@ async fn read_newest_lines(
         bytes: 0,
         truncated: false,
     };
-    while let Some(line) = read_log_line(reader).await? {
-        if range.is_some_and(|window| !window.contains(&line)) {
-            continue;
-        }
+    while let Some(line) = read_windowed_line(reader, range).await? {
         tail.bytes += line.len();
         tail.lines.push_back(line);
         while tail.bytes > budget && tail.lines.len() > 1 {
@@ -186,6 +183,26 @@ fn no_containers() -> AppError {
 mod tests {
     use super::*;
     use futures_util::io::{BufReader, Cursor};
+
+    // A non-UTF-8 payload after the exclusive end cannot invalidate or evict the tail.
+    #[tokio::test]
+    async fn newest_ignores_invalid_bytes_after_the_window() {
+        let range = super::super::log_window::validate_range(
+            Some(&crate::models::LogTimeRange {
+                start: "2026-06-29T10:00:00Z".into(),
+                end: "2026-06-29T10:01:00Z".into(),
+            }),
+            None,
+        )
+        .unwrap();
+        let input = b"2026-06-29T10:00:00Z ok\n2026-06-29T10:01:00Z \xff\n";
+        let mut reader = BufReader::new(&input[..]);
+        let tail = read_newest_lines(&mut reader, MAX_LOG_READ_BYTES, range)
+            .await
+            .unwrap();
+        assert_eq!(Vec::from(tail.lines), ["2026-06-29T10:00:00Z ok"]);
+        assert!(!tail.truncated);
+    }
 
     async fn newest(input: &str, budget: usize) -> NewestLines {
         read_newest_lines(

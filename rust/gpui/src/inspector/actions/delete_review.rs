@@ -12,7 +12,8 @@ use kubecove_lib::models::{ResourceActionPreview, ResourceSummary};
 fn consequence(preview: &ResourceActionPreview, resource: &ResourceSummary) -> String {
     let kind = &preview.target.kind;
     let same_target = crate::actions::target(resource) == preview.target
-        && resource.uid.as_ref().is_none_or(|uid| uid == &preview.uid);
+        && !preview.uid.is_empty()
+        && resource.uid.as_ref() == Some(&preview.uid);
     let owner = crate::model::owner_ref(resource)
         .filter(|_| same_target)
         .map(|owner| owner.label());

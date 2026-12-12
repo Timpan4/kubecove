@@ -47,7 +47,7 @@
 		},
 		{
 			"id": "rbac.scoped-target-picker",
-			"title": "Choosing a discovered resource binds its API group and scopes the optional name without running a review",
+			"title": "Built-in resources bind the API group and scope loaded names without running a review",
 			"steps": [
 				{ "action": "openResources" },
 				{ "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
@@ -70,6 +70,28 @@
 				{ "action": "coverageClick", "label": "ServiceAccount" },
 				{ "action": "pickFormOption", "label": "ServiceAccount namespace", "option": "payments" },
 				{ "action": "expectFormValue", "label": "ServiceAccount namespace", "value": "payments" }
+			]
+		},
+		{
+			"id": "rbac.source-change-resets-verifier",
+			"title": "Changing kubeconfig sources clears the manual identity and target even when mock-dev stays selected",
+			"steps": [
+				{ "action": "openPage", "page": "RBAC" },
+				{ "action": "coverageClick", "label": "Investigate identity" },
+				{ "action": "coverageFill", "label": "Identity name", "value": "old-user" },
+				{ "action": "pickFormOption", "label": "Resource", "option": "deployments.apps" },
+				{ "action": "expectFormValue", "label": "Identity name", "value": "old-user" },
+				{ "action": "expectFormValue", "label": "Resource", "value": "deployments" },
+				{ "action": "openSettings" },
+				{ "action": "showSettingsSection", "section": "Kubeconfig" },
+				{ "action": "addPastedKubeconfigPaths", "value": "/fixtures/mock-added.kubeconfig" },
+				{ "action": "expectSettingsText", "value": "/fixtures/mock-added.kubeconfig" },
+				{ "action": "closeSettings" },
+				{ "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "mock-dev" },
+				{ "action": "openPage", "page": "RBAC" },
+				{ "action": "expectRbacIdentity", "identity": "system:serviceaccount:argocd:argocd-application-controller" },
+				{ "action": "expectFormValue", "label": "Resource", "value": "pods" },
+				{ "action": "expectFormValue", "label": "API group, blank for core", "value": "" }
 			]
 		}
 	]

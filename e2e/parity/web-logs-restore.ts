@@ -63,11 +63,11 @@ export const logRowAndRestoreActions = {
 		]);
 		try {
 			const path = await download.path();
-			if (!path || download.suggestedFilename() !== "kubecove-logs.txt" || await Bun.file(path).text() !== step.text) {
-				throw new Error("Download differs from visible log rows");
-			}
+			if (!path) throw new Error("The log download has no local file");
+			if (download.suggestedFilename() !== "kubecove-logs.txt") throw new Error("Unexpected log filename");
+			if (await Bun.file(path).text() !== step.text) throw new Error("Download differs from visible log rows");
 		} finally {
-			await download.delete();
+			await download.delete().catch(() => undefined);
 		}
 	},
 	async expectLogLines(page, step) {

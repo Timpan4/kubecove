@@ -305,11 +305,10 @@ fn finalizers(value: &Value) -> String {
     }
 }
 
-/// Only omit Pod fields already shown in the conditions and container tables.
-pub(super) fn status_details(detail: &ResourceDetail) -> Option<Div> {
-    let Some(Value::Object(status)) = detail.data.status.as_ref() else {
-        return None;
-    };
+/// Keep the full payload behind a disclosure when Pod tables summarize any arrays.
+pub(super) fn status_details(detail: &ResourceDetail, cx: &mut Context<Inspector>) -> Option<Div> {
+    let payload = detail.data.status.as_ref()?;
+    let status = payload.as_object().filter(|status| !status.is_empty())?;
     let summary = &detail.data.summary;
     let pod = summary.kind == "Pod" && summary.dynamic != Some(true);
     let rows: Vec<_> = status
@@ -339,7 +338,58 @@ pub(super) fn status_details(detail: &ResourceDetail) -> Option<Div> {
             ]
         })
         .collect();
-    (!rows.is_empty()).then(|| section("Status details", table(&["Status", "Value"], rows)))
+    let has_summary = rows.len() < status.len();
+    let mut column = div().flex().flex_col().gap(px(12.));
+    if !rows.is_empty() {
+        column = column.child(section("Status details", table(&["Status", "Value"], rows)));
+    }
+    if has_summary {
+        column = column.child(raw_pod_status(payload, detail.raw_status_open, cx));
+    }
+    Some(column)
+}
+
+fn raw_pod_status(payload: &Value, open: bool, cx: &mut Context<Inspector>) -> Div {
+    let toggle = div()
+        .id("details-raw-pod-status")
+        .test_support()
+        .aria_label("Raw Pod status")
+        .cursor_pointer()
+        .px(px(12.))
+        .py(px(8.))
+        .on_click(cx.listener(|this, _, _, cx| {
+            if let Some(detail) = this.details_status_detail() {
+                detail.raw_status_open = !detail.raw_status_open;
+                cx.notify();
+            }
+        }))
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .child(ui::icon(
+            if open {
+                "chevron-down"
+            } else {
+                "chevron-right"
+            },
+            12.,
+            Tokens::foreground(),
+        ))
+        .child(ui::muted(ui::semibold(ui::caps("Raw Pod status", 12.))));
+    div()
+        .rounded(px(8.))
+        .border_1()
+        .border_color(Tokens::border())
+        .bg(Tokens::background().opacity(0.3))
+        .child(toggle)
+        .when(open, |block| {
+            let text = raw_status_value(payload);
+            block.child(labelled(
+                "details-raw-pod-status-value".into(),
+                text.clone(),
+                ui::xs(text).font_family(MONO).p(px(12.)),
+            ))
+        })
 }
 
 fn raw_status_value(value: &Value) -> String {

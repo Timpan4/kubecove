@@ -237,7 +237,9 @@ impl Inspector {
             Hit::Namespace(index) => Chosen::Namespace(state.namespace_hits[index].clone()),
             Hit::Nav(index) => Chosen::Nav(state.nav[index].destination),
             Hit::Command(index) => {
-                let command = &state.commands[index];
+                let Some(command) = state.commands.get(index) else {
+                    return;
+                };
                 // A source or detail may have changed since the list was drawn.
                 if !self
                     .palette_commands(&state.query.read(cx).value())
@@ -356,6 +358,10 @@ impl Inspector {
     /// tall as their 24px icon.
     fn palette_item(&self, hit: Hit, position: usize, cx: &mut Context<Self>) -> AnyElement {
         let state = &self.palette;
+        let rendered = match hit {
+            Hit::Command(index) => Some(state.commands[index].clone()),
+            _ => None,
+        };
         let (id, label, description, icon) = match hit {
             Hit::Resource(index) => {
                 let row = &state.resources[index];
@@ -443,7 +449,14 @@ impl Inspector {
             .child(ui::icon(icon, 24., Tokens::muted_foreground()).flex_none())
             .child(div().min_w_0().truncate().child(label))
             .children(trailing)
-            .on_click(cx.listener(move |this, _, window, cx| this.choose(hit, window, cx)))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if let Hit::Command(index) = hit
+                    && this.palette.commands.get(index) != rendered.as_ref()
+                {
+                    return;
+                }
+                this.choose(hit, window, cx);
+            }))
             .into_any_element()
     }
 

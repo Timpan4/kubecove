@@ -7,6 +7,7 @@
 		stopStream,
 		type TauriClient,
 	} from "@/lib/tauri";
+	import { diagnosticLog } from "@/lib/diagnostics";
 	import { settingsStore } from "@/lib/settings-store";
 	import { onDestroy, untrack } from "svelte";
 	import { SvelteSet } from "svelte/reactivity";
@@ -222,11 +223,15 @@
 		flushFrame ??= requestAnimationFrame(flushLogLines);
 	}
 
-	function togglePause() {
+	function flushQueuedLines() {
 		if (flushFrame !== null) {
 			cancelAnimationFrame(flushFrame);
 			flushLogLines();
 		}
+	}
+
+	function togglePause() {
+		flushQueuedLines();
 		if (!logPaused) {
 			logPaused = true;
 			return;
@@ -374,7 +379,9 @@
 			if (streamId && !stopped) {
 				stopped = true;
 				void stopStream(owner, streamId).catch((cause: unknown) => {
-					if (!cancelled) logError = cause;
+					diagnosticLog("logs.stop.error", {
+						error: cause instanceof Error ? cause.message : String(cause),
+					});
 				});
 			}
 			if (!closed) {
@@ -400,6 +407,7 @@
 				queueLogLines(event.type === "logLine" ? [event.line] : event.lines, event.source);
 				return;
 			}
+			if (finite && (event.type === "error" || event.type === "stopped")) flushQueuedLines();
 			if (event.type === "error") {
 				logStatus = "error";
 				logMessage = "Log stream error";
@@ -423,7 +431,8 @@
 				if (cancelled || closed) stop();
 			})
 			.catch((cause: unknown) => {
-				if (cancelled) return;
+				if (cancelled || closed) return;
+				if (finite) flushQueuedLines();
 				logStatus = "error";
 				logMessage = "Log stream failed";
 				logError = cause;

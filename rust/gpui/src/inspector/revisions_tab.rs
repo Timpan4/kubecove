@@ -5,7 +5,7 @@
 use super::Inspector;
 use super::controls::diff_pre;
 use super::detail::{Detail, ResourceDetail};
-use super::request::Fetch;
+use super::request::Query;
 use crate::targets::ObservedElement;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
@@ -41,7 +41,7 @@ impl gpui_kit::component::searchable_list::SearchableListItem for RevisionChoice
 
 pub(super) struct RevisionsState {
     /// The revisions read, which owns its task.
-    load: Fetch<History, AppErrorKind>,
+    load: Query<History, AppErrorKind>,
     selected: Option<String>,
     comparison: Option<String>,
     picker: Option<Entity<Choices>>,
@@ -60,38 +60,57 @@ fn label(revision: &Revision) -> String {
 }
 
 impl RevisionsState {
-    fn revisions(&self) -> &[Revision] {
-        self.load
-            .ready()
-            .map(|history| history.rows.as_slice())
-            .unwrap_or_default()
+    fn new(window: &mut Window, cx: &mut Context<Inspector>) -> Self {
+        let picker = cx.new(|cx| {
+            SelectState::new(
+                SearchableVec::new(Vec::<RevisionChoice>::new()),
+                None,
+                window,
+                cx,
+            )
+        });
+        let subscription = cx.subscribe_in(&picker, window, |this, _, event, window, cx| {
+            let SelectEvent::Confirm(Some(chosen)) = event else {
+                return;
+            };
+            if let Some(state) = this.revisions_state() {
+                let name = state
+                    .find(Some(chosen.as_ref()))
+                    .map(|revision| revision.name.clone());
+                if name.is_some() && name != state.comparison {
+                    state.comparison = name;
+                    state.reconcile(window, cx);
+                    cx.notify();
+                }
+            }
+        });
+        Self {
+            load: Query::default(),
+            selected: None,
+            comparison: None,
+            picker: Some(picker),
+            diff: Vec::new(),
+            diff_text: SharedString::default(),
+            _subscription: Some(subscription),
+        }
     }
 
     fn find(&self, name: Option<&str>) -> Option<&Revision> {
-        self.revisions()
+        self.load
+            .data()?
+            .rows
             .iter()
             .find(|revision| Some(revision.name.as_str()) == name)
     }
 
     /// `reconcileRevisionSelection`, then the comparison options and diff.
     fn reconcile(&mut self, window: &mut Window, cx: &mut Context<Inspector>) {
-        let revisions = self.revisions();
-        let selected = if self.find(self.selected.as_deref()).is_some() {
-            self.selected.clone()
-        } else {
-            revisions.first().map(|revision| revision.name.clone())
+        let Some(history) = self.load.data() else {
+            return;
         };
-        let comparison = if self
-            .find(self.comparison.as_deref())
-            .is_some_and(|revision| Some(&revision.name) != selected.as_ref())
-        {
-            self.comparison.clone()
-        } else {
-            revisions
-                .iter()
-                .find(|revision| Some(&revision.name) != selected.as_ref())
-                .map(|revision| revision.name.clone())
-        };
+        let (selected, comparison) =
+            history.selection(self.selected.as_deref(), self.comparison.as_deref());
+        let revisions = &history.rows;
         let options: Vec<RevisionChoice> = revisions
             .iter()
             .filter(|revision| Some(&revision.name) != selected.as_ref())
@@ -108,11 +127,7 @@ impl RevisionsState {
                 .and_then(|row| row.comparison.as_deref()),
         ) {
             (Some(selected), Some(comparison)) => {
-                if self
-                    .load
-                    .ready()
-                    .is_some_and(|history| history.status.is_some())
-                {
+                if history.rollout.is_some() {
                     unified_diff::revision_images(comparison, selected)
                 } else {
                     unified_diff::compact(comparison, selected)
@@ -157,33 +172,10 @@ impl Inspector {
         };
         let stateful = detail.data.summary.kind == "StatefulSet";
         if detail.revisions.as_ref().is_some_and(|state| {
-            state.load.loading() || (!stateful && !matches!(state.load, Fetch::Failed(_)))
+            state.load.fetching() || (!stateful && state.load.data().is_some())
         }) {
             return;
         }
-        let picker = cx.new(|cx| {
-            SelectState::new(
-                SearchableVec::new(Vec::<RevisionChoice>::new()),
-                None,
-                window,
-                cx,
-            )
-        });
-        let subscription = cx.subscribe_in(&picker, window, |this, _, event, window, cx| {
-            let SelectEvent::Confirm(Some(chosen)) = event else {
-                return;
-            };
-            if let Some(state) = this.revisions_state() {
-                let name = state
-                    .find(Some(chosen.as_ref()))
-                    .map(|revision| revision.name.clone());
-                if name.is_some() && name != state.comparison {
-                    state.comparison = name;
-                    state.reconcile(window, cx);
-                    cx.notify();
-                }
-            }
-        });
         let resource = detail.data.summary.clone();
         let read: crate::backend::Read<History> = if stateful {
             let read = self.timings.measure(
@@ -202,24 +194,20 @@ impl Inspector {
             let result = read.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Some(state) = this.revisions_state() {
-                    state.load = match result {
-                        Ok(revisions) => Fetch::Ready(revisions),
-                        Err(error) => Fetch::Failed(error.kind),
-                    };
-                    state.reconcile(window, cx);
+                    let refreshed = result.is_ok();
+                    state.load.settle(result.map_err(|error| error.kind));
+                    if refreshed {
+                        state.reconcile(window, cx);
+                    }
                 }
                 cx.notify();
             });
         });
-        detail.revisions = Some(RevisionsState {
-            load: Fetch::start(task),
-            selected: None,
-            comparison: None,
-            picker: Some(picker),
-            diff: Vec::new(),
-            diff_text: SharedString::default(),
-            _subscription: Some(subscription),
-        });
+        let state = detail
+            .revisions
+            .get_or_insert_with(|| RevisionsState::new(window, cx));
+        state.load.clear_failure();
+        state.load.start(task);
     }
 }
 
@@ -287,17 +275,17 @@ pub(super) fn revisions_tab(
     let Some(state) = detail.revisions.as_ref() else {
         return div().into_any_element();
     };
-    let phase = loading.phase("revisions", state.load.loading());
+    let phase = loading.phase("revisions", state.load.pending());
     let kind = detail.data.summary.kind.as_str();
     let stateful = kind == "StatefulSet";
-    let history = match &state.load {
+    let history = match state.load.settled() {
         // DeploymentRevisionsTab.svelte checks the loading state first.
         _ if phase.shown() => {
             return ui::muted(note(&format!("Loading {kind} revisions…"))).into_any_element();
         }
         _ if !phase.ready() => return div().into_any_element(),
-        Fetch::Idle | Fetch::Loading { .. } => return div().into_any_element(),
-        Fetch::Failed(error) => {
+        None => return div().into_any_element(),
+        Some(Err(error)) => {
             let message = if stateful && *error == AppErrorKind::Forbidden {
                 "Permission denied to get StatefulSets.".to_owned()
             } else {
@@ -309,11 +297,20 @@ pub(super) fn revisions_tab(
                 .text_color(Tokens::destructive())
                 .into_any_element();
         }
-        Fetch::Ready(history) => history,
+        Some(Ok(history)) => history,
     };
     let revisions = &history.rows;
     let body = div()
-        .when_some(history.status.clone(), |body, status| {
+        .when(state.load.refresh_error().is_some(), |body| {
+            body.child(
+                note(&format!(
+                    "Unable to refresh {kind} revisions. Showing the last loaded history."
+                ))
+                .text_color(Tokens::destructive()),
+            )
+        })
+        .when_some(history.rollout.as_ref(), |body, rollout| {
+            let status = rollout.status();
             body.child(
                 note(&status)
                     .id("revision-status")

@@ -38,7 +38,11 @@ async fn pod_evidence_keeps_container_identity_and_omits_literals_and_probe_payl
         "spec": {
             "nodeName": "worker-a",
             "volumes": [{"name": "settings", "configMap": {"name": "sample"}}],
-            "initContainers": [{"name": "setup", "image": "example/setup"}],
+            "initContainers": [
+                {"name": "setup", "image": "example/setup", "ports": [{"containerPort": 8000}]},
+                {"name": "proxy", "restartPolicy": "Always", "ports": [{"containerPort": 8001}]},
+                {"name": "waiting", "restartPolicy": "Always", "ports": [{"containerPort": 8002}]}
+            ],
             "containers": [{
                 "name": "app", "image": "example/app:v2",
                 "ports": [{"containerPort": 8080, "name": "http"}],
@@ -52,13 +56,21 @@ async fn pod_evidence_keeps_container_identity_and_omits_literals_and_probe_payl
                 "resources": {"requests": {"cpu": "50m"}, "limits": {"memory": "128Mi"}}
             }, {"name": "dns", "ports": [{"containerPort": 53, "protocol": "UDP"}]}]
         },
-        "status": {"podIP": "10.1.2.3", "conditions": [{"type":"Ready", "status":"True"}]}
+        "status": {
+            "podIP": "10.1.2.3", "conditions": [{"type":"Ready", "status":"True"}],
+            "initContainerStatuses": [
+                {"name": "proxy", "state": {"running": {}}},
+                {"name": "setup", "state": {"terminated": {"exitCode": 0}}},
+                {"name": "waiting", "state": {"waiting": {"reason": "CrashLoopBackOff"}}}
+            ]
+        }
     })).await;
     assert_eq!(
         details["containerPorts"],
         json!([
             {"container":"app","port":8080,"name":"http","protocol":"TCP"},
-            {"container":"dns","port":53,"protocol":"UDP"}
+            {"container":"dns","port":53,"protocol":"UDP"},
+            {"container":"proxy","port":8001,"protocol":"TCP"}
         ])
     );
     assert_eq!(details["status"]["conditions"][0]["type"], "Ready");
@@ -67,6 +79,9 @@ async fn pod_evidence_keeps_container_identity_and_omits_literals_and_probe_payl
         "worker-a",
         "10.1.2.3",
         "example/setup",
+        "8000/TCP",
+        "8001/TCP",
+        "8002/TCP",
         "example/app:v2",
         "8080/TCP",
         "53/UDP",

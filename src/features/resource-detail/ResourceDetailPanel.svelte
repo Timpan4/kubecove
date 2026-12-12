@@ -69,6 +69,7 @@
 	import {
 		buildCuratedMetadata,
 		formatObjectRows,
+		formatStatusRows,
 		visibleMetadataBadges,
 	} from "./metadata-details";
 
@@ -263,7 +264,7 @@
 	const visibleMetadataAnnotations = $derived(
 		visibleMetadataBadges(curatedMetadata.annotations, metadataAnnotationsExpanded),
 	);
-	const statusRows = $derived(formatObjectRows(
+	const statusDetails = $derived(formatStatusRows(
 		detailsQuery.data?.status ?? {},
 		detailResource.kind === "Pod" && !detailResource.dynamic,
 	));
@@ -397,7 +398,7 @@
 		{conditionRows}
 		{containerRows}
 		{metadataRows}
-		{statusRows}
+		{statusDetails}
 		{curatedMetadata}
 		{visibleMetadataLabels}
 		{visibleMetadataAnnotations}

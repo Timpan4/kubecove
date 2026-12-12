@@ -50,17 +50,24 @@ export async function exportDetailTabs(client: TauriClient, resources: ResourceS
 		pod: await streamMessages(client, "start_pod_log_stream", { batchLines: true }),
 		aggregate: await streamMessages(client, "start_aggregated_log_stream", { batchLines: true }),
 	};
-	const statefulSets = [];
-	for (const row of resources) {
-		if (row.kind !== "StatefulSet" || row.dynamic || !row.namespace) continue;
+	const targets = resources.filter((row) =>
+		row.kind === "StatefulSet" && !row.dynamic && row.namespace && (!row.apiVersion || row.apiVersion === "apps/v1")
+	);
+	const statefulSets = await Promise.all(targets.map(async (row) => {
 		const { name, namespace, cluster } = row;
 		const request = { clusterContext: cluster, namespace, targetName: name, targetKind: row.kind, batchLines: true };
-		statefulSets.push({
-			name, namespace, cluster,
-			revisions: await client.invoke<StatefulSetRevisions>("list_stateful_set_revisions", { clusterContext: cluster, name, namespace }),
-			logs: await streamMessages(client, "start_aggregated_log_stream", request),
-		});
-	}
+		const recent = { ...request, sinceSeconds: 300 };
+		try {
+			const [history, allLogs, recentLogs] = await Promise.all([
+				client.invoke<StatefulSetRevisions>("list_stateful_set_revisions", { clusterContext: cluster, name, namespace }),
+				streamMessages(client, "start_aggregated_log_stream", request),
+				streamMessages(client, "start_aggregated_log_stream", recent),
+			]);
+			return { name, namespace, cluster, revisions: history, logs: allLogs, recent: recentLogs };
+		} catch (error) {
+			throw new Error(`StatefulSet ${cluster}/${namespace}/${name}: ${errorMessage(error)}`, { cause: error });
+		}
+	}));
 	const revisions = await client.invoke<DeploymentRevision[]>("list_deployment_revisions", { clusterContext, name: focus.name, namespace: focus.namespace });
 	const { name, namespace } = emptyTemplateRevisions;
 	const revisionCases = [

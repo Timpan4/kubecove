@@ -76,6 +76,7 @@ export function detailStatusFor(summary: ResourceSummary): JsonObject {
 		containerStatuses: [
 			{
 				name: "app",
+				imageID: "sha256:abc123",
 				ready: true,
 				restartCount: 1,
 				state: { running: { startedAt: SAMPLED_AT } },

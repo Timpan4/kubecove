@@ -1,4 +1,4 @@
-import type { DeploymentRevision, StatefulSetRevision } from "@/lib/types";
+import type { DeploymentRevision, StatefulSetRevision, StatefulSetRevisions } from "@/lib/types";
 
 export type WorkloadRevision = DeploymentRevision | StatefulSetRevision;
 
@@ -26,21 +26,24 @@ export function deploymentRevisionViewState(
 }
 
 export function revisionLabel(revision: WorkloadRevision): string {
-	return revision.revision == null ? revision.name : `Revision ${revision.revision}`;
+	return revision.revision === null || revision.revision === undefined
+		? revision.name
+		: `Revision ${revision.revision}`;
 }
 
 export function reconcileRevisionSelection(
 	revisions: WorkloadRevision[],
 	selectedName: string | null,
 	comparisonName: string | null,
+	rollout?: Pick<StatefulSetRevisions, "updateRevision" | "currentRevision">,
 ): DeploymentRevisionSelection {
-	const selected = revisions.some((revision) => revision.name === selectedName)
-		? selectedName
-		: (revisions[0]?.name ?? null);
-	const comparison = revisions.some(
-		(revision) => revision.name === comparisonName && revision.name !== selected,
-	)
-		? comparisonName
-		: (revisions.find((revision) => revision.name !== selected)?.name ?? null);
+	function choose(choice: string | null, preferred?: string | null, exclude?: string | null) {
+		for (const name of [choice, preferred]) {
+			if (name && name !== exclude && revisions.some((row) => row.name === name)) return name;
+		}
+		return revisions.find((row) => row.name !== exclude)?.name ?? null;
+	}
+	const selected = choose(selectedName, rollout?.updateRevision);
+	const comparison = choose(comparisonName, rollout?.currentRevision, selected);
 	return { selectedName: selected, comparisonName: comparison };
 }

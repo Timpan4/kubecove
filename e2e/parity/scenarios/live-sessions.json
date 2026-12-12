@@ -13,7 +13,7 @@
         { "action": "pickPodPort", "options": ["web · https-ui (8181)", "sidecar (9001)"], "label": "web · https-ui (8181)", "local": "0" },
         { "action": "forwardControl", "operation": "start" },
         { "action": "expectForwardError", "message": "Local port must be between 1024 and 65535" },
-        { "action": "pickPodPort", "options": ["web · https-ui (8181)", "sidecar (9001)"], "label": "web · https-ui (8181)", "local": "18181" },
+        { "action": "pickPodPort", "options": ["web · https-ui (8181)", "sidecar (9001)"], "label": "web · https-ui (8181)", "local": "" },
         { "action": "forwardControl", "operation": "start" },
         { "action": "expectForwardState", "target": "Pod/todo-web-54b7f7bdbc-5g7dz:8181", "local": "18181", "status": "listening", "count": 1 },
         { "action": "expectForwardBrowser", "url": "https://127.0.0.1:18181" },
@@ -441,6 +441,26 @@
         { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "mock-dev" },
         { "action": "openPage", "page": "Port Forwards" },
         { "action": "expectForwardState", "target": "Service/grafana:80", "local": "13000", "status": "stopped", "count": 0 }
+      ]
+    },
+    {
+      "id": "live-sessions.changed-during-terminal-stop",
+      "title": "Listeners appearing during terminal shutdown remain running and block the workspace switch",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "coverageScript", "script": "stop-pending-empty" },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 1 exec session?", "choice": "stop" },
+        { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[stopping session]", "absent": "[session stopped]" },
+        { "action": "coverageScript", "script": "base" },
+        { "action": "expectPageText", "text": "Cannot switch workspace. Live sessions changed. Please try switching again." },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "mock-dev" },
+        { "action": "openPage", "page": "Port Forwards" },
+        { "action": "expectForwardState", "target": "Service/grafana:80", "local": "13000", "status": "listening", "count": 1 }
       ]
     },
     {

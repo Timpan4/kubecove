@@ -260,7 +260,7 @@ pub(super) fn details_tab(
             |column, section| column.child(section),
         )
         .child(metadata::advanced_metadata(detail, cx))
-        .when_some(status::status_details(detail), |column, section| {
+        .when_some(status::status_details(detail, cx), |column, section| {
             column.child(section)
         })
 }

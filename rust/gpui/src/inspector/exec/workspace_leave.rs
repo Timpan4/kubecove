@@ -2,12 +2,12 @@
 //! periodically refreshed list can omit a newly started or retained session.
 use super::super::Inspector;
 use super::leave::{LeaveDialog, LeaveIntent};
-use crate::backend::LiveSessions;
+use crate::backend::{Backend, LiveSessions};
 use gpui_kit::{Context, Window};
 use kubecove_lib::models::PortForwardSessionStatus;
 use std::collections::HashSet;
 
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub(super) struct LeaveScope {
     workspace: u64,
     origin: Vec<String>,
@@ -21,10 +21,18 @@ pub(super) struct WorkspaceReview {
     source: Option<String>,
     forwards: HashSet<String>,
     execs: HashSet<String>,
-    starting: HashSet<usize>,
+    tabs: HashSet<usize>,
 }
 
 impl WorkspaceReview {
+    pub(super) fn covers_open_tabs(&self, inspector: &Inspector) -> bool {
+        inspector
+            .exec
+            .tabs
+            .iter()
+            .all(|tab| !tab.blocks_leave() || self.tabs.contains(&tab.key))
+    }
+
     pub(super) fn description(&self) -> &'static str {
         if self.scope.keep {
             "Leaving this view stops the open exec sessions."
@@ -35,7 +43,7 @@ impl WorkspaceReview {
 
     pub(super) fn title(&self) -> String {
         let forwards = self.forwards.len();
-        let execs = self.execs.len() + self.starting.len();
+        let execs = self.execs.len() + self.tabs.len();
         let mut items = Vec::new();
         if forwards > 0 {
             items.push(format!(
@@ -57,7 +65,73 @@ impl WorkspaceReview {
             && self.source == latest.source
             && latest.forwards.is_subset(&self.forwards)
             && latest.execs.is_subset(&self.execs)
-            && latest.starting.is_subset(&self.starting)
+            && latest.tabs.is_subset(&self.tabs)
+    }
+
+    fn registry(scope: LeaveScope, sessions: LiveSessions) -> Self {
+        let outside = |context: &str, source: Option<&str>| {
+            !scope.destination.iter().any(|c| c == context)
+                || source.is_none()
+                || source != sessions.source_key.as_deref()
+        };
+        let forwards = sessions
+            .port_forwards
+            .into_iter()
+            .filter(|s| {
+                s.status != PortForwardSessionStatus::Stopped
+                    && outside(&s.cluster_context, s.kubeconfig_source_key.as_deref())
+            })
+            .map(|s| s.id)
+            .collect();
+        let execs: HashSet<_> = sessions
+            .exec_sessions
+            .into_iter()
+            .filter(|s| {
+                !s.status.is_terminal()
+                    && outside(&s.cluster_context, s.kubeconfig_source_key.as_deref())
+            })
+            .map(|s| s.id)
+            .collect();
+        Self {
+            scope,
+            source: sessions.source_key,
+            forwards,
+            execs,
+            tabs: HashSet::new(),
+        }
+    }
+
+    async fn recheck(&self, backend: &dyn Backend) -> Result<Self, String> {
+        let sessions = backend.live_sessions().await.map_err(|e| e.message)?;
+        let latest = Self::registry(self.scope.clone(), sessions);
+        if !self.covers(&latest) {
+            return Err("Live sessions changed. Please try switching again.".into());
+        }
+        Ok(latest)
+    }
+
+    // Only the IDs in the review may be stopped, even if a different listener
+    // starts during terminal shutdown or while a stop request is in flight.
+    pub(super) async fn finish(&self, backend: &dyn Backend) -> Result<Option<String>, String> {
+        if self.scope.keep {
+            return Ok(None);
+        }
+        let latest = self.recheck(backend).await?;
+        let mut forwards = 0;
+        let mut execs = 0;
+        for id in latest.forwards {
+            forwards += usize::from(backend.stop_forward(id).await.map_err(|e| e.message)?);
+        }
+        for id in latest.execs {
+            execs += usize::from(backend.stop_exec(id).await.map_err(|e| e.message)?);
+        }
+        let remaining = self.recheck(backend).await?;
+        if !remaining.forwards.is_empty() || !remaining.execs.is_empty() {
+            return Err("Live sessions changed. Please try switching again.".into());
+        }
+        Ok(super::super::session_cleanup::stopped_notice(
+            forwards, execs,
+        ))
     }
 }
 
@@ -89,44 +163,14 @@ impl Inspector {
     }
 
     fn workspace_review(&self, scope: LeaveScope, sessions: LiveSessions) -> WorkspaceReview {
-        let outside = |context: &str, source: Option<&str>| {
-            !scope.destination.iter().any(|c| c == context)
-                || source.is_none()
-                || source != sessions.source_key.as_deref()
-        };
-        let forwards = sessions
-            .port_forwards
-            .into_iter()
-            .filter(|s| {
-                s.status != PortForwardSessionStatus::Stopped
-                    && outside(&s.cluster_context, s.kubeconfig_source_key.as_deref())
-            })
-            .map(|s| s.id)
-            .collect();
-        let mut execs: HashSet<_> = sessions
-            .exec_sessions
-            .into_iter()
-            .filter(|s| {
-                !s.status.is_terminal()
-                    && outside(&s.cluster_context, s.kubeconfig_source_key.as_deref())
-            })
-            .map(|s| s.id)
-            .collect();
-        let mut starting = HashSet::new();
+        let mut review = WorkspaceReview::registry(scope, sessions);
         for tab in self.exec.tabs.iter().filter(|tab| tab.blocks_leave()) {
+            review.tabs.insert(tab.key);
             if let Some(id) = tab.session_id() {
-                execs.insert(id.to_owned());
-            } else {
-                starting.insert(tab.key);
+                review.execs.remove(id);
             }
         }
-        WorkspaceReview {
-            scope,
-            source: sessions.source_key,
-            forwards,
-            execs,
-            starting,
-        }
+        review
     }
 
     pub(in crate::inspector) fn request_workspace_leave(
@@ -182,7 +226,7 @@ impl Inspector {
                 let review = this.workspace_review(scope, sessions);
                 if let Some(approved) = approved {
                     if approved.covers(&review) {
-                        this.stop_tabs_and_leave(intent, window, cx);
+                        this.stop_tabs_and_leave(intent, Some(approved), window, cx);
                     } else {
                         this.session_cleanup.notice = Some(
                             "Cannot switch workspace. Live sessions changed. Please try switching again.".into()
@@ -190,7 +234,7 @@ impl Inspector {
                     }
                 } else if review.forwards.is_empty()
                     && review.execs.is_empty()
-                    && review.starting.is_empty()
+                    && review.tabs.is_empty()
                 {
                     this.leave_for(intent, window, cx);
                 } else {

@@ -1,4 +1,4 @@
-import { listPodExecSessions, listPortForwards, type TauriClient } from "@/lib/tauri";
+import { listPodExecSessions, listPortForwards, stopPodExecSession, stopPodPortForward, type TauriClient } from "@/lib/tauri";
 import type { LiveSessionCleanupRequest } from "@/lib/types";
 import {
 	askToStopSessions,
@@ -34,21 +34,42 @@ export async function confirmWorkspaceSessionStop(
 	client: TauriClient,
 	scope: LiveSessionCleanupRequest | null,
 	current: () => boolean,
-): Promise<boolean> {
-	const { forwardIds, execIds, tabs } = await affectedSessions(client, scope);
-	if (!current()) return false;
-	if (!forwardIds.size && !execIds.size) return true;
+): Promise<{ stoppedPortForwards: number; stoppedPodExecSessions: number } | null> {
+	const approved = await affectedSessions(client, scope);
+	if (!current()) return null;
+	const { forwardIds, execIds, tabs } = approved;
+	let stoppedPortForwards = 0;
+	let stoppedPodExecSessions = 0;
+	if (!forwardIds.size && !execIds.size) return { stoppedPortForwards, stoppedPodExecSessions };
 	const confirmed = await askToStopSessions(tabs, forwardIds.size, execIds.size, scope !== null);
-	if (!confirmed || !current()) return false;
+	if (!confirmed || !current()) return null;
 
-	// A new listener may have started while the prompt was open. A count alone
-	// cannot distinguish that listener from a reviewed one that has since ended.
-	const latest = await affectedSessions(client, scope);
-	if (!current()) return false;
-	if (!includesAll(forwardIds, latest.forwardIds) || !includesAll(execIds, latest.execIds)) {
-		throw new Error("Live sessions changed. Please try switching again.");
+	const changed = () => new Error("Live sessions changed. Please try switching again.");
+	const check = async () => {
+		const latest = await affectedSessions(client, scope);
+		if (!includesAll(forwardIds, latest.forwardIds) || !includesAll(execIds, latest.execIds)) throw changed();
+		return latest;
+	};
+	let latest = await check();
+	if (!current()) return null;
+	if (latest.tabs.length) {
+		if (!(await stopOpenExecSessions())) return null;
+		latest = await check();
+		if (latest.tabs.length) throw changed();
 	}
-	return !latest.tabs.length || (await stopOpenExecSessions());
+	// Scope-wide cleanup after navigation could stop a listener created during
+	// terminal shutdown. Target only reviewed IDs, even if the registry changes.
+	for (const id of latest.forwardIds) {
+		if (!current()) return null;
+		if (await stopPodPortForward(client, id)) stoppedPortForwards++;
+	}
+	for (const id of latest.execIds) {
+		if (!current()) return null;
+		if (await stopPodExecSession(client, id)) stoppedPodExecSessions++;
+	}
+	const remaining = await check();
+	if (remaining.forwardIds.size || remaining.execIds.size) throw changed();
+	return { stoppedPortForwards, stoppedPodExecSessions };
 }
 
 function includesAll(reviewed: Set<string>, latest: Set<string>): boolean {

@@ -2,7 +2,7 @@
 use super::{Inspector, logs_state::LogsState};
 use chrono::NaiveDateTime;
 use gpui_kit::{
-    App, AppContext, ClipboardItem, Context, Entity, Task, Window, component::input::InputState,
+    App, AppContext, ClipboardItem, Context, Entity, Window, component::input::InputState,
 };
 use kubecove_lib::models::LogTimeRange;
 use std::fmt::Write;
@@ -14,7 +14,7 @@ pub(super) struct LogView {
     pub until: Entity<InputState>,
     pub invalid: bool,
     pub notice: Option<String>,
-    pub saving: Option<Task<()>>,
+    pub saving: bool,
 }
 
 impl LogView {
@@ -28,7 +28,7 @@ impl LogView {
             until: input(),
             invalid: false,
             notice: None,
-            saving: None,
+            saving: false,
         }
     }
 
@@ -125,23 +125,34 @@ impl Inspector {
         if copy {
             cx.write_to_clipboard(ClipboardItem::new_string(logs.visible_text()));
             logs.view.notice = Some("Copied visible logs.".into());
-        } else if logs.view.saving.is_none() {
+        } else if !logs.view.saving {
             let read = backend.export_logs(logs.visible_text());
+            let origin = logs.filter.entity_id();
             logs.view.notice = None;
-            logs.view.saving = Some(cx.spawn_in(window, async move |this, cx| {
+            logs.view.saving = true;
+            // The explicit save outlives this detail panel. Only its originating
+            // view owns the button state and success notice.
+            cx.spawn_in(window, async move |this, cx| {
                 let result = read.await;
                 let _ = this.update(cx, |this, cx| {
-                    if let Some(logs) = this.logs_state() {
-                        logs.view.saving = None;
+                    if let Some(logs) = this
+                        .logs_state()
+                        .filter(|logs| logs.filter.entity_id() == origin)
+                    {
+                        logs.view.saving = false;
                         logs.view.notice = match result {
                             Ok(true) => Some("Saved visible logs.".into()),
                             Ok(false) => None,
                             Err(error) => Some(error.message),
                         };
                         cx.notify();
+                    } else if let Err(error) = result {
+                        this.notice = Some(error.message);
+                        cx.notify();
                     }
                 });
-            }));
+            })
+            .detach();
         }
         cx.notify();
     }

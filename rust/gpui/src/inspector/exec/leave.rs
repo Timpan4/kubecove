@@ -99,20 +99,21 @@ impl Inspector {
         if let Some(review) = review {
             self.check_workspace_sessions(intent, Some(review), window, cx);
         } else {
-            self.stop_tabs_and_leave(intent, window, cx);
+            self.stop_tabs_and_leave(intent, None, window, cx);
         }
     }
 
     pub(super) fn stop_tabs_and_leave(
         &mut self,
         intent: LeaveIntent,
+        review: Option<Box<WorkspaceReview>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if !self.can_leave(cx) {
             return;
         }
-        if !self.exec.tabs.iter().any(|tab| tab.blocks_leave()) {
+        if review.is_none() && !self.exec.tabs.iter().any(|tab| tab.blocks_leave()) {
             self.leave_for(intent, window, cx);
             return;
         }
@@ -131,6 +132,27 @@ impl Inspector {
                 let result = backend.stop_exec(id.clone()).await;
                 results.push((key, id, result));
             }
+            let outcome = if let Some(review) = review.as_ref()
+                && results
+                    .iter()
+                    .all(|(_, _, result)| matches!(result, Ok(true)))
+            {
+                let current = this
+                    .update(cx, |this, cx| {
+                        review.covers_open_tabs(this)
+                            && this.can_leave(cx)
+                            && matches!(&this.exec.leave, LeaveDialog::Stopping { intent, .. }
+                            if this.workspace_leave_scope(intent) == scope)
+                    })
+                    .unwrap_or(false);
+                if current {
+                    review.finish(backend.as_ref()).await
+                } else {
+                    Err("The workspace changed during review.".into())
+                }
+            } else {
+                Ok(None)
+            };
             let _ = this.update_in(cx, |this, window, cx| {
                 let LeaveDialog::Stopping { intent, .. } =
                     std::mem::replace(&mut this.exec.leave, LeaveDialog::Closed)
@@ -144,10 +166,30 @@ impl Inspector {
                     }
                 }
                 this.load_sessions(cx);
-                if stopped_all && scope == this.workspace_leave_scope(&intent) && this.can_leave(cx)
-                {
-                    this.exec.clear();
-                    this.leave_for(intent, window, cx);
+                if review.as_ref().is_some_and(|r| !r.covers_open_tabs(this)) {
+                    this.session_cleanup.notice = Some(
+                        "Cannot switch workspace. Live sessions changed. Please try switching again.".into()
+                    );
+                    cx.notify();
+                    return;
+                }
+                match outcome {
+                    Err(message) => {
+                        this.session_cleanup.notice =
+                            Some(format!("Cannot switch workspace. {message}"))
+                    }
+                    Ok(notice)
+                        if stopped_all
+                            && scope == this.workspace_leave_scope(&intent)
+                            && this.can_leave(cx) =>
+                    {
+                        if let Some(message) = notice {
+                            this.session_cleanup.notice = Some(message);
+                        }
+                        this.exec.clear();
+                        this.leave_for(intent, window, cx);
+                    }
+                    Ok(_) => {}
                 }
                 cx.notify();
             });

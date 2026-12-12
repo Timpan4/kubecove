@@ -11,9 +11,12 @@ pub(super) struct LogRange {
 }
 
 impl LogRange {
-    pub(super) fn contains(self, line: &str) -> bool {
-        line.split_once(' ')
-            .and_then(|(stamp, _)| stamp.parse::<Timestamp>().ok())
+    pub(super) fn contains(self, line: impl AsRef<[u8]>) -> bool {
+        let line = line.as_ref();
+        line.iter()
+            .position(|byte| *byte == b' ')
+            .and_then(|end| std::str::from_utf8(&line[..end]).ok())
+            .and_then(|stamp| stamp.parse::<Timestamp>().ok())
             .is_some_and(|stamp| self.start <= stamp && stamp < self.end)
     }
 }

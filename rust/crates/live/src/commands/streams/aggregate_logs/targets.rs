@@ -133,14 +133,23 @@ fn map_label_selector(selector: &BTreeMap<String, String>) -> String {
         .join(",")
 }
 
+struct PodContainers {
+    uid: Option<String>,
+    names: Vec<String>,
+}
+
 #[derive(Default)]
 pub(super) struct PodSources {
     target: Option<StatefulSetTarget>,
-    containers: BTreeMap<String, Vec<String>>,
+    containers: BTreeMap<String, PodContainers>,
     total: usize,
 }
 
 impl PodSources {
+    pub(super) fn uid(&self, name: &str) -> Option<&str> {
+        self.containers.get(name)?.uid.as_deref()
+    }
+
     pub(super) fn total(&self) -> usize {
         self.total
     }
@@ -170,7 +179,9 @@ impl PodSources {
     pub(super) fn apply(&mut self, event: WatchEvent<Pod>) -> bool {
         match event {
             WatchEvent::Added(pod) | WatchEvent::Modified(pod) => self.update(&pod),
-            WatchEvent::Deleted(pod) => pod_name(&pod).is_some_and(|name| self.remove(name)),
+            WatchEvent::Deleted(pod) => pod_name(&pod).is_some_and(|name| {
+                self.uid(name) == pod.metadata.uid.as_deref() && self.remove(name)
+            }),
             WatchEvent::Bookmark(_) | WatchEvent::Error(_) => false,
         }
     }
@@ -198,27 +209,35 @@ impl PodSources {
             .iter()
             .map(|container| container.name.trim())
             .filter(|name| !name.is_empty());
-        let previous = self.containers.get(name).map_or(&[][..], Vec::as_slice);
-        if containers.clone().eq(previous.iter().map(String::as_str)) {
+        let previous = self.containers.get(name);
+        let same_pod = previous.is_none_or(|entry| entry.uid == pod.metadata.uid);
+        let previous = previous.map_or(&[][..], |entry| entry.names.as_slice());
+        if same_pod && containers.clone().eq(previous.iter().map(String::as_str)) {
             return false;
         }
         let mut containers = containers.map(str::to_owned).collect::<Vec<_>>();
         containers.sort_unstable();
-        if containers.as_slice() == previous {
+        if same_pod && containers.as_slice() == previous {
             return false;
         }
         self.total = self.total - previous.len() + containers.len();
         if containers.is_empty() {
             self.containers.remove(name);
         } else {
-            self.containers.insert(name.to_owned(), containers);
+            self.containers.insert(
+                name.to_owned(),
+                PodContainers {
+                    uid: pod.metadata.uid.clone(),
+                    names: containers,
+                },
+            );
         }
         true
     }
 
     fn remove(&mut self, name: &str) -> bool {
         if let Some(previous) = self.containers.remove(name) {
-            self.total -= previous.len();
+            self.total -= previous.names.len();
             true
         } else {
             false
@@ -228,7 +247,12 @@ impl PodSources {
     pub(super) fn selected(&self) -> Vec<LogSourceKey> {
         self.containers
             .iter()
-            .flat_map(|(pod, containers)| containers.iter().map(move |container| (pod, container)))
+            .flat_map(|(pod, containers)| {
+                containers
+                    .names
+                    .iter()
+                    .map(move |container| (pod, container))
+            })
             .take(MAX_AGGREGATED_LOG_SOURCES)
             .map(|(pod, container)| LogSourceKey {
                 pod_name: pod.clone(),

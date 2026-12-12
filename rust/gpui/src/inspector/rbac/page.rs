@@ -136,6 +136,17 @@ fn search_placeholder(view: RbacView) -> String {
 }
 
 impl Inspector {
+    pub(in crate::inspector) fn reset_rbac_source(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // A new source can reuse the same context name. Only saved workspace reviews survive.
+        let reviews = std::mem::take(&mut self.rbac.reviews);
+        self.rbac = RbacState::new(window, cx);
+        self.rbac.reviews = reviews;
+    }
+
     pub(in crate::inspector) fn reset_rbac_target_scope(
         &mut self,
         window: &mut Window,

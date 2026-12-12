@@ -209,7 +209,8 @@ impl Inspector {
     }
 
     /// Applies the workspace's remembered page and filters before its scope loads.
-    /// A workspace opened for the first time starts on Overview with no filters.
+    /// A temporary context starts in Resources, as the web's changeCluster intent does.
+    /// A newly opened workspace starts on Overview.
     pub(super) fn restore_workspace_memory(
         &mut self,
         id: u64,
@@ -223,7 +224,12 @@ impl Inspector {
             .get(&id)
             .filter(|saved| saved.context == context)
             .cloned();
-        self.page = saved.as_ref().map_or(Page::Overview, |saved| saved.page);
+        let initial_page = if self.launcher.context_override.is_some() {
+            Page::Resources
+        } else {
+            Page::Overview
+        };
+        self.page = saved.as_ref().map_or(initial_page, |saved| saved.page);
         // The Helm context and release are this workspace's own, never the previous workspace's.
         self.helm_page
             .restore(saved.as_ref().and_then(|saved| saved.helm.clone()));
@@ -282,7 +288,11 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         // Cluster-scoped rows such as Nodes join `visible` only when their own read lands.
-        if self.navigation.pending_detail.is_none()
+        let Some((target, _)) = &self.navigation.pending_detail else {
+            return;
+        };
+        if self.kind_selection.restoring(&target.kind)
+            || self.observation.pending_kind(target)
             || self.observation.loading()
             || matches!(*self.observation.status(), Load::Loading)
             || (self.wants_cluster_rows() && self.cluster_loading())

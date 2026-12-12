@@ -212,10 +212,8 @@ impl Inspector {
         if self.palette.open {
             self.close_palette(window, cx);
         }
-        // The web clears the selected workspace when the launcher opens. Its shell, detail and
-        // live sessions go with it. The record keeps the view state that its next open restores.
+        // The leave guard already finished stopping the reviewed sessions.
         if self.workspace_open() {
-            self.stop_sessions_outside_workspace(cx);
             self.remember_workspace(cx);
             self.store_active_reviews();
             self.close_detail(cx);

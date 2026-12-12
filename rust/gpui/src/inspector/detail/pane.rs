@@ -338,7 +338,10 @@ impl Inspector {
                         .when(
                             matches!(
                                 detail.tab,
-                                DetailTab::Details | DetailTab::Events | DetailTab::Argo
+                                DetailTab::Details
+                                    | DetailTab::Events
+                                    | DetailTab::Argo
+                                    | DetailTab::Forward
                             ),
                             |body| body.flex_none(),
                         )

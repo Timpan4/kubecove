@@ -3,7 +3,7 @@ use k8s_openapi::api::apps::v1::StatefulSet;
 use kube::core::{ObjectMeta, Selector};
 
 /// The selector narrows a namespaced list. Only a controlling owner reference
-/// to the same incarnation of the StatefulSet establishes ownership.
+/// to the same incarnation of the `StatefulSet` establishes ownership.
 pub struct StatefulSetTarget {
     name: String,
     uid: String,

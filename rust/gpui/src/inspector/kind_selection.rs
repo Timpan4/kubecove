@@ -34,6 +34,10 @@ pub(super) struct KindRead {
 }
 
 impl KindSelection {
+    pub(super) fn restoring(&self, kind: &str) -> bool {
+        self.reads.get(kind).is_some_and(|read| read.loading)
+    }
+
     /// Whether a checked kind's rows for the watch `id` are still loading.
     pub(super) fn loading(&self, id: &str) -> bool {
         self.reads.values().any(|read| {

@@ -27,6 +27,10 @@ function position<Value>(value: Value): [number, number] {
 
 export const yamlSteps = {
 	toggleDetailDisclosure: (item) => ({ label: string(item.label) }),
+	expectRawPodStatus: (item) => {
+		const open = boolean(item.open);
+		return { open, contains: open ? strings(item.contains, false) : [] };
+	},
 	expectNoPageText: (item) => ({ text: string(item.text) }),
 	clickDetailControl: (item) => ({ label: string(item.label) }),
 	expectYamlDiagnostic: (item) => ({

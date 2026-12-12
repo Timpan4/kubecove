@@ -56,7 +56,7 @@ function detailEvidence(summary: ResourceSummary): Pick<ResourceDetailsFull, "de
 		};
 	}
 	if (summary.kind !== "Pod" || !summary.name.startsWith("payments-api-")) return {};
-	const { nodeName, containers } = paymentsPodSpec;
+	const { nodeName, containers, volumes } = paymentsPodSpec;
 	return {
 		containerPorts: containers.flatMap((container) => container.ports.map(({ name, containerPort, protocol }) => (
 			{ container: container.name, name, port: containerPort, protocol }
@@ -71,18 +71,27 @@ function detailEvidence(summary: ResourceSummary): Pick<ResourceDetailsFull, "de
 				rows: [
 					{ label: "Image", value: container.image },
 					...container.ports.map((p) => ({ label: "Port", value: `${p.name} · ${p.containerPort}/${p.protocol}` })),
-					...(container.name === "app" ? [
-						{ label: "Requests", value: "cpu 100m" },
-						{ label: "Limits", value: "memory 256Mi" },
-						{ label: "Readiness", value: "HTTP · http" },
-						{ label: "Environment", value: "MODE · Literal" },
-						{ label: "Environment", value: "AUTH · Secret payments-auth/token" },
+					...(container.resources ? [
+						{ label: "Requests", value: resourceQuantities(container.resources.requests) },
+						{ label: "Limits", value: resourceQuantities(container.resources.limits) },
 					] : []),
+					...(container.readinessProbe ? [
+						{ label: "Readiness", value: `HTTP · ${container.readinessProbe.httpGet.port}` },
+					] : []),
+					...(container.env ?? []).map(({ name, valueFrom }) => {
+						const secret = valueFrom?.secretKeyRef;
+						const source = secret ? `Secret ${secret.name}/${secret.key}` : "Literal";
+						return { label: "Environment", value: `${name} · ${source}` };
+					}),
 				],
 			})),
-			{ title: "Volumes", rows: [{ label: "settings", value: "ConfigMap payments-api-config" }] },
+			{ title: "Volumes", rows: volumes.map(({ name, configMap }) => ({ label: name, value: `ConfigMap ${configMap.name}` })) },
 		],
 	};
+}
+
+function resourceQuantities(resources: Record<string, string>): string {
+	return Object.entries(resources).map(([name, amount]) => `${name} ${amount}`).join(", ");
 }
 
 const health: HealthAssessment = {

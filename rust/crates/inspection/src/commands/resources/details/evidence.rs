@@ -59,10 +59,17 @@ pub(super) fn project(kind: &str, document: &Value) -> Evidence {
                 ("ephemeralContainers", "Ephemeral container"),
             ] {
                 for container in items(&spec[field]) {
+                    // A completed init container still declares ports. Only a running
+                    // init container (including a restartable sidecar) can serve them.
+                    let suggest_ports = field != "initContainers"
+                        || items(&status["initContainerStatuses"]).any(|entry| {
+                            entry["name"] == container["name"]
+                                && entry["state"]["running"].is_object()
+                        });
                     evidence.sections.push(container_section(
                         container,
                         title,
-                        &mut evidence.ports,
+                        suggest_ports.then_some(&mut evidence.ports),
                     ));
                 }
             }
@@ -84,7 +91,7 @@ pub(super) fn project(kind: &str, document: &Value) -> Evidence {
 fn container_section(
     container: &Value,
     title: &str,
-    ports: &mut Vec<ResourceContainerPort>,
+    mut ports: Option<&mut Vec<ResourceContainerPort>>,
 ) -> ResourceDetailSection {
     let name = text(container, "name");
     let mut rows = vec![row(
@@ -106,12 +113,14 @@ fn container_section(
             None => format!("{port}/{protocol}"),
         };
         rows.push(row("Port", value));
-        ports.push(ResourceContainerPort {
-            container: name.into(),
-            port,
-            name: port_name.map(str::to_owned),
-            protocol: protocol.into(),
-        });
+        if let Some(ports) = ports.as_deref_mut() {
+            ports.push(ResourceContainerPort {
+                container: name.into(),
+                port,
+                name: port_name.map(str::to_owned),
+                protocol: protocol.into(),
+            });
+        }
     }
     for (field, label) in [("requests", "Requests"), ("limits", "Limits")] {
         if let Some(resources) = container["resources"][field]

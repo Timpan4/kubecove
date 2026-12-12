@@ -65,6 +65,22 @@
       ]
     },
     {
+      "id": "details-status.pod-diagnostics",
+      "title": "Raw Pod status reveals complete container diagnostics on demand",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "metrics-gateway-9f6d4f7c9-7j2p4" },
+        { "action": "openResource", "kind": "Pod", "name": "metrics-gateway-9f6d4f7c9-7j2p4", "namespace": "platform" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectPageText", "text": "Raw Pod status" },
+        { "action": "expectRawPodStatus", "open": false },
+        { "action": "toggleDetailDisclosure", "label": "Raw Pod status" },
+        { "action": "expectRawPodStatus", "open": true, "contains": ["initContainerStatuses", "ephemeralContainerStatuses", "\"exitCode\": 1", "\"imageID\": \"sha256:abc123\"", "back-off restarting failed container"] },
+        { "action": "toggleDetailDisclosure", "label": "Raw Pod status" },
+        { "action": "expectRawPodStatus", "open": false }
+      ]
+    },
+    {
       "id": "details-status.pod-evidence",
       "title": "Pod placement and container settings show sources without literal values or raw container status",
       "steps": [

@@ -24,13 +24,13 @@
         { "action": "openResources" },
         { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
         { "action": "showTab", "tab": "YAML" },
-        { "action": "expectYamlVisibleLines", "lines": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] },
+        { "action": "expectYamlVisibleLines", "lines": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43] },
         { "action": "foldYamlLine", "line": 10 },
-        { "action": "expectYamlVisibleLines", "lines": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 15, 16] },
+        { "action": "expectYamlVisibleLines", "lines": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 39, 40, 41, 42, 43] },
         { "action": "foldYamlLine", "line": 3 },
-        { "action": "expectYamlVisibleLines", "lines": [1, 2, 3, 8, 9, 10, 14, 15, 16] },
+        { "action": "expectYamlVisibleLines", "lines": [1, 2, 3, 8, 9, 10, 39, 40, 41, 42, 43] },
         { "action": "foldYamlLine", "line": 8 },
-        { "action": "expectYamlVisibleLines", "lines": [1, 2, 3, 8, 16] },
+        { "action": "expectYamlVisibleLines", "lines": [1, 2, 3, 8, 43] },
         { "action": "editYaml" },
         { "action": "replaceYamlDraft", "value": "kind: Pod\nspec:\n  replicas: 2\n  paused: true" },
         { "action": "expectYamlVisibleLines", "lines": [1, 2, 3, 4] },
@@ -46,10 +46,10 @@
         { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
         { "action": "showTab", "tab": "YAML" },
         { "action": "foldYamlLine", "line": 10 },
-        { "action": "expectYamlVisibleLines", "lines": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 15, 16] },
+        { "action": "expectYamlVisibleLines", "lines": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 39, 40, 41, 42, 43] },
         { "action": "showTab", "tab": "Details" },
         { "action": "showTab", "tab": "YAML" },
-        { "action": "expectYamlVisibleLines", "lines": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 15, 16] }
+        { "action": "expectYamlVisibleLines", "lines": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 39, 40, 41, 42, 43] }
       ]
     }
   ]

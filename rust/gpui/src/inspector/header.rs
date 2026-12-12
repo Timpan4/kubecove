@@ -6,9 +6,22 @@ use crate::targets::TestSupportExt;
 use crate::theme::{MONO, Palette, Tokens};
 use crate::ui;
 use gpui_kit::component::select::Select;
-use gpui_kit::{Context, FontWeight, div, prelude::*, px};
+use gpui_kit::{Context, FontWeight, SharedString, Window, div, prelude::*, px};
 
 impl Inspector {
+    /// Programmatic selection changes need a redraw, including rollback during review.
+    pub(super) fn show_context_in_picker(
+        &self,
+        context: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.context_picker.update(cx, |picker, cx| {
+            picker.set_selected_value(&SharedString::from(context), window, cx);
+            cx.notify();
+        });
+    }
+
     pub(super) fn shell_title(&self) -> String {
         match self.page {
             Page::Overview => self.workspace_name.to_string(),

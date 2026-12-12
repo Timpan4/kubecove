@@ -3,7 +3,9 @@ use super::{IdentityKind, IdentitySource, Inspector, Verifier};
 use crate::inspector::controls::metadata;
 use gpui_kit::component::input::InputState;
 use gpui_kit::{App, Context, Div, Entity, Window};
-use std::collections::BTreeMap;
+use kubecove_lib::commands::builtin_kinds::BUILTIN_KINDS;
+use kubecove_lib::models::{DiscoveredResourceKind, ResourceSummary};
+use std::collections::{BTreeMap, HashMap};
 
 fn resource_key(group: &str, plural: &str) -> String {
     if group.is_empty() {
@@ -13,22 +15,80 @@ fn resource_key(group: &str, plural: &str) -> String {
     }
 }
 
-fn resources(view: &Inspector) -> BTreeMap<String, bool> {
-    let mut resources = BTreeMap::new();
+fn discovered(view: &Inspector) -> &[DiscoveredResourceKind] {
     if view.observation.contexts().first() == Some(&view.scope.context) {
-        for kind in view.live.catalog.iter().take(view.live.primary_catalog_len) {
-            resources.insert(resource_key(&kind.group, &kind.plural), kind.namespaced);
-        }
+        &view.live.catalog[..view.live.primary_catalog_len]
+    } else {
+        &[]
+    }
+}
+
+fn row_group(row: &ResourceSummary) -> Option<&str> {
+    let group = metadata::group(row);
+    if let Some(version) = &row.api_version
+        && version.split_once('/').map_or("", |(group, _)| group) != group
+    {
+        return None;
+    }
+    Some(group)
+}
+
+fn resources(view: &Inspector) -> BTreeMap<String, bool> {
+    // list_resource_kinds only discovers CRDs. The typed catalog also covers
+    // cluster-scoped targets outside the current namespace's loaded rows.
+    let mut resources = BTreeMap::new();
+    for kind in BUILTIN_KINDS.iter().filter(|kind| kind.table) {
+        resources.insert(resource_key(kind.group, kind.plural), kind.namespaced);
+    }
+    if view.settings.integrations.scope_reread {
+        return resources;
+    }
+    for kind in discovered(view) {
+        resources.insert(resource_key(&kind.group, &kind.plural), kind.namespaced);
     }
     for row in view.target_rows(&view.scope.context) {
-        if let Some(plural) = &row.plural {
-            resources.insert(
-                resource_key(metadata::group(row), plural),
-                row.namespaced.unwrap_or(row.namespace.is_some()),
-            );
+        if let (Some(plural), Some(group)) = (&row.plural, row_group(row)) {
+            resources
+                .entry(resource_key(group, plural))
+                .or_insert(row.namespaced.unwrap_or(row.namespace.is_some()));
         }
     }
     resources
+}
+
+fn resource_names(view: &Inspector, namespace: &str, group: &str, plural: &str) -> Vec<String> {
+    let builtin = BUILTIN_KINDS
+        .iter()
+        .find(|kind| kind.table && kind.group == group && kind.plural == plural)
+        .map(|kind| (kind.kind, kind.api_version()));
+    let mut by_kind = HashMap::new();
+    if let Some((kind, version)) = &builtin {
+        by_kind.insert((*kind, version.as_str()), plural);
+    }
+    for kind in discovered(view).iter().filter(|kind| kind.group == group) {
+        by_kind.insert(
+            (kind.kind.as_str(), kind.api_version.as_str()),
+            kind.plural.as_str(),
+        );
+    }
+    let mut names: Vec<_> = view
+        .target_rows(&view.scope.context)
+        .filter(|row| {
+            if row.namespace.as_deref().unwrap_or_default() != namespace
+                || row_group(row) != Some(group)
+            {
+                return false;
+            }
+            row.plural.as_deref().or_else(|| {
+                let version = row.api_version.as_deref()?;
+                by_kind.get(&(row.kind.as_str(), version)).copied()
+            }) == Some(plural)
+        })
+        .map(|row| row.name.clone())
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    names
 }
 
 #[derive(Clone, Copy)]
@@ -49,7 +109,11 @@ impl Picker {
         }
         match self {
             Self::IdentityNamespace | Self::Namespace => {
-                let mut names = view.target_namespaces(&data.cluster);
+                let mut names = if view.settings.integrations.scope_reread {
+                    Default::default()
+                } else {
+                    view.target_namespaces(&data.cluster)
+                };
                 for item in &data.namespace_access {
                     if item.cluster == data.cluster {
                         names.insert(item.namespace.clone());
@@ -58,23 +122,15 @@ impl Picker {
                 names.into_iter().collect()
             }
             Self::Resource => resources(view).into_keys().collect(),
+            Self::Name if view.settings.integrations.scope_reread => vec![],
             Self::Name => {
                 let verifier = &view.rbac.verifier;
-                let plural = verifier.resource.read(cx).value();
-                let group = verifier.api_group.read(cx).value();
-                let namespace = verifier.target_namespace.read(cx).value();
-                let mut names: Vec<_> = view
-                    .target_rows(&data.cluster)
-                    .filter(|row| {
-                        row.namespace.as_deref().unwrap_or_default() == namespace.trim()
-                            && row.plural.as_deref() == Some(plural.trim())
-                            && metadata::group(row) == group.trim()
-                    })
-                    .map(|row| row.name.clone())
-                    .collect();
-                names.sort_unstable();
-                names.dedup();
-                names
+                resource_names(
+                    view,
+                    verifier.target_namespace.read(cx).value().trim(),
+                    verifier.api_group.read(cx).value().trim(),
+                    verifier.resource.read(cx).value().trim(),
+                )
             }
         }
     }

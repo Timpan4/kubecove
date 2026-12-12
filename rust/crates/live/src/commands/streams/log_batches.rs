@@ -1,4 +1,4 @@
-use super::{log_window::LogRange, logs::read_log_line};
+use super::{log_window::LogRange, logs::read_windowed_line};
 use crate::models::{
     CHANNEL_MESSAGE_ENVELOPE_BYTES, LogLineSource, MAX_WEBSOCKET_MESSAGE_BYTES, StreamMessage,
 };
@@ -51,7 +51,7 @@ pub(super) async fn read_log_batches(
     let mut bytes = 0;
     loop {
         // Keep partial-line state alive when a pending read flushes ready lines.
-        let read = read_log_line(reader);
+        let read = read_windowed_line(reader, range);
         tokio::pin!(read);
         let result = poll_fn(|cx| {
             let result = read.as_mut().poll(cx);
@@ -69,9 +69,6 @@ pub(super) async fn read_log_batches(
         };
         match result {
             Ok(Some(line)) => {
-                if range.is_some_and(|window| !window.contains(&line)) {
-                    continue;
-                }
                 // One six-byte unit covers each line's quotes and array separator.
                 let line_bytes = line.len() + 1;
                 if !lines.is_empty() && bytes + line_bytes > budget {
@@ -106,6 +103,43 @@ mod tests {
     use crate::models::{AggregatedLogStreamRequest, PodLogStreamRequest};
     use futures_util::{StreamExt, TryStreamExt, io::BufReader, stream};
     use std::{cell::RefCell, task::Context};
+
+    // Out-of-window bytes must not fail the snapshot or hide a later matching line.
+    // Invalid UTF-8 within the window must still fail after flushing earlier rows.
+    #[tokio::test]
+    async fn filters_timestamp_bytes_before_decoding_log_payloads() {
+        let window = super::super::log_window::validate_range(
+            Some(&crate::models::LogTimeRange {
+                start: "2026-06-29T10:00:00Z".into(),
+                end: "2026-06-29T10:01:00Z".into(),
+            }),
+            None,
+        )
+        .unwrap();
+        let input =
+            b"2026-06-29T09:59:59Z \xff\n2026-06-29T10:00:00Z ok\n2026-06-29T10:01:00Z \xff\n";
+        let mut lines = Vec::new();
+        let mut reader = BufReader::new(&input[..]);
+        read_log_batches(&mut reader, "logs", None, window, |batch| {
+            lines.extend(batch);
+            true
+        })
+        .await
+        .unwrap();
+        assert_eq!(lines, ["2026-06-29T10:00:00Z ok"]);
+
+        let mut reader =
+            BufReader::new(&b"2026-06-29T10:00:00Z ok\n2026-06-29T10:00:01Z \xff\n"[..]);
+        lines.clear();
+        let error = read_log_batches(&mut reader, "logs", None, window, |batch| {
+            lines.extend(batch);
+            true
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(lines, ["2026-06-29T10:00:00Z ok"]);
+    }
 
     // Failure modes: omitted/false opt-in breaks old clients, aggregate requests
     // lose the flag, or splitting batches loses ordering, empty lines, or source.

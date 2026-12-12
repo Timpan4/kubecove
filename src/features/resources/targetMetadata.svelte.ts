@@ -1,15 +1,10 @@
 import { useQueryClient } from "@tanstack/svelte-query";
 import { createSubscriber } from "svelte/reactivity";
 import { queryKeys, queryMatchers } from "@/lib/queryKeys";
-import type { DiscoveredResourceKind, NamespaceSummary, ResourceScopeResult, ResourceSummary } from "@/lib/types";
+import type { DiscoveredResourceKind, NamespaceSummary, ResourceScopeResult } from "@/lib/types";
+import { targetCatalog } from "./targetCatalog";
 
-export function resourceKey(group: string, plural: string): string {
-	return group ? `${plural}.${group}` : plural;
-}
-
-export function resourceGroup(row: ResourceSummary): string {
-	return row.group ?? (row.apiVersion?.includes("/") ? row.apiVersion.split("/")[0] ?? "" : "");
-}
+export { resourceGroup, resourceKey } from "./targetCatalog";
 
 // Observe only reads the workspace already makes. A picker must never initiate discovery or a list.
 export function targetMetadata(context: () => string, source: () => string | undefined) {
@@ -29,34 +24,19 @@ export function targetMetadata(context: () => string, source: () => string | und
 	});
 	const metadata = $derived.by(() => {
 		scope.subscribe();
-		const namespaces = new Set<string>();
-		const rows: ResourceSummary[] = [];
-		const resources = new Map<string, boolean>();
+		const catalog = targetCatalog(scope.cluster, client.getQueryData<DiscoveredResourceKind[]>(scope.kinds) ?? []);
 		if (scope.cluster) {
-			for (const ns of client.getQueryData<NamespaceSummary[]>(scope.namespaces) ?? []) namespaces.add(ns.name);
-			for (const kind of client.getQueryData<DiscoveredResourceKind[]>(scope.kinds) ?? []) {
-				resources.set(resourceKey(kind.group, kind.plural), kind.namespaced);
-			}
+			for (const ns of client.getQueryData<NamespaceSummary[]>(scope.namespaces) ?? []) catalog.namespaces.add(ns.name);
 			for (const [, data] of client.getQueriesData<Pick<ResourceScopeResult, "resources">>({ predicate: scope.lists })) {
-				for (const row of data?.resources ?? []) {
-					if (row.cluster !== scope.cluster) continue;
-					if (row.namespace) namespaces.add(row.namespace);
-					if (row.plural) resources.set(resourceKey(resourceGroup(row), row.plural), row.namespaced ?? !!row.namespace);
-					rows.push(row);
-				}
+				for (const row of data?.resources ?? []) catalog.add(row);
 			}
 		}
-		return { rows, namespaces: [...namespaces].sort(), resources };
+		return { catalog, namespaces: [...catalog.namespaces].sort() };
 	});
 	return {
 		get namespaces() { return metadata.namespaces; },
-		get resources() { return metadata.resources; },
-		names(namespace: string, matches: (row: ResourceSummary) => boolean) {
-			const names = new Set<string>();
-			for (const row of metadata.rows) {
-				if ((row.namespace ?? "") === namespace && matches(row)) names.add(row.name);
-			}
-			return [...names].sort();
-		},
+		get resources() { return metadata.catalog.resources; },
+		get names() { return metadata.catalog.names; },
+		get resourceNames() { return metadata.catalog.resourceNames; },
 	};
 }

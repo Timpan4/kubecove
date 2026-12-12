@@ -61,14 +61,10 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             format!("workspace-group:{}", string(step, "context")).into(),
             cx,
         ),
-        // The header's searchable Cluster Context picker.
+        // Let the search event filter the list before confirming its highlighted row.
         "chooseClusterContext" => {
-            window.render_frame(cx);
             window.within("context").click("input", cx);
-            window.render_frame(cx);
             window.input(string(step, "context"), cx);
-            window.render_frame(cx);
-            window.press("enter", cx);
         }
         "expectOverviewHealth" => assert_eq!(
             window.find("overview-description:Resource Health").label(),
@@ -101,4 +97,10 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         _ => return false,
     }
     true
+}
+
+pub(super) fn finish(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
+    if step["action"] == "chooseClusterContext" {
+        window.press("enter", cx);
+    }
 }

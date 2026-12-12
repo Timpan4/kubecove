@@ -141,10 +141,7 @@ impl Inspector {
         let context = request
             .map(|p| p.cluster_context.clone())
             .unwrap_or_else(|| self.scope.context.clone());
-        let namespace = request
-            .map(|p| p.namespace.clone())
-            .or_else(|| self.scope_workspace()?.namespaces.first().cloned())
-            .unwrap_or_default();
+        let namespace = request.map(|p| p.namespace.clone()).unwrap_or_default();
         let service = request
             .and_then(|p| p.target_name.clone())
             .unwrap_or_default();

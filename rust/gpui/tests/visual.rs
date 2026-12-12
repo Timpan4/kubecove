@@ -95,7 +95,9 @@ mod visual {
             window.click("header-workspaces", cx)
         });
         act(cx, handle, |window, cx| {
-            window.click("exec-leave-confirm", cx)
+            if window.try_find("exec-leave-confirm").is_some() {
+                window.click("exec-leave-confirm", cx);
+            }
         });
     }
 

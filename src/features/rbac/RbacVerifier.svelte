@@ -3,7 +3,7 @@
 	import TimestampText from "@/components/TimestampText.svelte";
 	import { Button, Input } from "@/components/ui/svelte";
 	import MetadataField from "@/features/resources/MetadataField.svelte";
-	import { resourceGroup, resourceKey, targetMetadata } from "@/features/resources/targetMetadata.svelte";
+	import { resourceKey, targetMetadata } from "@/features/resources/targetMetadata.svelte";
 	import type { RbacInspectionSummary } from "@/lib/types";
 	import { cnfast } from "@/lib/utils";
 	import { identityLabel, type InspectorIdentity } from "./observedPermissions";
@@ -22,11 +22,7 @@
 		return [...names].sort();
 	});
 	const resources = $derived([...metadata.resources.keys()].sort());
-	const names = $derived.by(() => {
-		const plural = model.resource.trim();
-		const group = model.apiGroup.trim();
-		return metadata.names(model.namespace.trim(), (row) => row.plural === plural && resourceGroup(row) === group);
-	});
+	const names = $derived(metadata.resourceNames(model.namespace.trim(), model.apiGroup.trim(), model.resource.trim()));
 
 	function pickResource(key: string) {
 		const dot = key.indexOf(".");
