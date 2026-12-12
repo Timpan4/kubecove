@@ -98,9 +98,19 @@ export async function checkLogCoverage(page: Page, check: string): Promise<void>
 			const row = viewport.locator("[data-log-row]").nth(index - 1);
 			await row.waitFor();
 			if (!await row.evaluate((element) => {
-				const view = element.closest("[data-log-viewport]")?.getBoundingClientRect();
+				const viewport = element.closest("[data-log-viewport]");
+				if (!viewport) return false;
+				const view = viewport.getBoundingClientRect();
+				let top = Math.max(0, view.top);
+				let bottom = Math.min(innerHeight, view.bottom);
+				for (let parent = viewport.parentElement; parent; parent = parent.parentElement) {
+					if (getComputedStyle(parent).overflowY === "visible") continue;
+					const y = parent.getBoundingClientRect().top + parent.clientTop;
+					top = Math.max(top, y);
+					bottom = Math.min(bottom, y + parent.clientHeight);
+				}
 				const box = element.getBoundingClientRect();
-				return view && view.height >= 96 && box.top >= view.top && box.bottom <= view.bottom &&
+				return bottom - top >= 96 && box.top >= top && box.bottom <= bottom &&
 					element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
 			})) throw new Error(`Log row ${index} is clipped or obscured`);
 		};

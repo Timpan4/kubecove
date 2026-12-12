@@ -8,7 +8,8 @@ function disjoint(a: Box, b: Box): boolean {
 }
 
 function inside(inner: Box, outer: Box): boolean {
-	return inner.x >= outer.x && inner.x + inner.width <= outer.x + outer.width;
+	return inner.x >= outer.x && inner.x + inner.width <= outer.x + outer.width &&
+		inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height;
 }
 
 export async function expectLogToolbarFit(page: Page, state: keyof typeof actionLabels): Promise<void> {
@@ -60,9 +61,9 @@ export async function expectLogToolbarFit(page: Page, state: keyof typeof action
 	for (const [name, control] of Object.entries(controls)) {
 		if (!await control.evaluate(el => {
 			const rect = el.getBoundingClientRect();
-			const x = rect.x + rect.width / 2;
-			return [rect.top + 2, rect.top + rect.height / 2, rect.bottom - 2]
-				.every(y => el.contains(document.elementFromPoint(x, y)));
+			const xs = [rect.left + 4, rect.x + rect.width / 2, rect.right - 4];
+			return [rect.top + 3, rect.top + rect.height / 2, rect.bottom - 3]
+				.every(y => xs.every(x => el.contains(document.elementFromPoint(x, y))));
 		})) throw new Error(`Inspector obscures the log ${name} control`);
 	}
 	const names = ["status", ...Object.keys(controls)];

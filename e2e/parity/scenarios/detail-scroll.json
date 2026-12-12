@@ -75,6 +75,8 @@
           "action": "expectDetailScroll",
           "view": "events"
         },
+        { "action": "resizeViewport", "width": 1440, "height": 520, "preserveEventScroll": true },
+        { "action": "resizeViewport", "width": 1440, "height": 900, "preserveEventScroll": true },
         { "action": "showTab", "tab": "Details" },
         { "action": "expectDetailScroll", "view": "timeline" }
       ]

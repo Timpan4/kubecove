@@ -74,7 +74,7 @@ export const overviewSteps = {
 	openNamespaceList: noPayload,
 	openNavigationDrawer: noPayload,
 	expectNamespaceRow: (item) => ({ name: string(item.name), age: string(item.age) }),
-	resizeViewport: (item) => ({ width: count(item.width), height: count(item.height) }),
+	resizeViewport: (item) => withOptional({ width: count(item.width), height: count(item.height) }, { preserveEventScroll: optionalBoolean(item.preserveEventScroll) }),
 	expectNavigationDrawer: (item) => {
 		if (!isBoolean(item.open)) throw new Error("Expected drawer state");
 		return { open: item.open };

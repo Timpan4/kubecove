@@ -40,6 +40,7 @@ fn tail_menu(
     timezone: TimestampTimezone,
     cx: &mut Context<Inspector>,
 ) -> Stateful<Div> {
+    let timezone = logs.view.edit_zone(timezone);
     let zone = match timezone {
         TimestampTimezone::Utc => "UTC",
         TimestampTimezone::Local => "local time",

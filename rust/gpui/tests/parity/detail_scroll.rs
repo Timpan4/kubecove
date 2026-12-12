@@ -3,6 +3,10 @@ use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{App, InputEvent, ScrollDelta, ScrollEvent, Window, point, px};
 use serde_json::Value;
 
+pub(super) fn event_offset(window: &Window) -> gpui_kit::Pixels {
+    window.find("detail-body").bounds().top() - window.find("events-search").bounds().top()
+}
+
 pub(super) fn verify(window: &mut Window, cx: &mut App, step: &Value) {
     let timeline = super::string(step, "view") == "timeline";
     let anchor = if timeline {
@@ -79,5 +83,7 @@ pub(super) fn verify(window: &mut Window, cx: &mut App, step: &Value) {
                 "reached the bottom of Details without seeing the Identity card"
             );
         }
+        assert_eq!(window.find(tab).bounds().top(), tab_top);
+        assert!(window.find(tab).visible());
     }
 }

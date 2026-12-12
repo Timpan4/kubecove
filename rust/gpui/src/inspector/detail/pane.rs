@@ -404,13 +404,14 @@ impl Inspector {
             Detail::Ready(detail) => Some(&detail.scroll),
             _ => None,
         };
-        // In short windows let wrapped tabs scroll away with the body.
-        let tabs = div().flex_none().pt(px(16.)).pb(px(12.)).child(tabs);
-        let (pinned_tabs, scrolling_tabs) = if short {
-            (None, Some(tabs))
-        } else {
-            (Some(tabs.pl(px(16.)).pr(px(8.))), None)
-        };
+        // Keep the content origin stable across resizes. Tighten the rail's
+        // padding in short windows without reparenting it into the scroller.
+        let tabs = div()
+            .flex_none()
+            .pl(px(16.))
+            .pr(px(8.))
+            .when(!short, |rail| rail.pt(px(16.)).pb(px(12.)))
+            .child(tabs);
         div()
             .id("detail")
             .flex()
@@ -419,7 +420,7 @@ impl Inspector {
             // `ResourceInspector.svelte`: `section bg-surface-1`.
             .bg(Tokens::card())
             .child(header.flex_none())
-            .children(pinned_tabs)
+            .child(tabs)
             .child(
                 div()
                     .id("detail-body")
@@ -435,7 +436,6 @@ impl Inspector {
                     .pb(px(16.))
                     .pl(px(16.))
                     .pr(px(8.))
-                    .children(scrolling_tabs)
                     .child(body),
             )
             .into_any_element()

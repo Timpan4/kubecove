@@ -11,7 +11,17 @@ export const navigationActions = {
 		await row.getByRole("cell", { name: step.age, exact: true }).first().waitFor();
 	},
 	async resizeViewport(page, step) {
+		const offset = () => page.getByLabel("Filter resource events", { exact: true }).evaluate(input => {
+			for (let pane = input.parentElement; pane; pane = pane.parentElement) {
+				if (["scroll", "auto"].includes(getComputedStyle(pane).overflowY)) return pane.scrollTop;
+			}
+			throw new Error("Missing Events scroller");
+		});
+		const before = step.preserveEventScroll ? await offset() : undefined;
 		await page.setViewportSize({ width: step.width, height: step.height });
+		if (before !== undefined && (before <= 0 || Math.abs(await offset() - before) > 1)) {
+			throw new Error("Resizing lost the scrolled Events position");
+		}
 	},
 	async openNavigationDrawer(page) {
 		await page.getByRole("button", { name: "Open workspace navigation", exact: true }).click();

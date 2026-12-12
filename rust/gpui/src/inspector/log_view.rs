@@ -67,6 +67,10 @@ impl LogView {
         self.invalid = false;
     }
 
+    pub fn edit_zone(&self, current: TimestampTimezone) -> TimestampTimezone {
+        self.draft_zone.unwrap_or(current)
+    }
+
     pub fn range_title(&self, zone: TimestampTimezone) -> Option<String> {
         let range = self.range.as_ref()?;
         let start = range_input(&range.start, zone)?;
@@ -168,7 +172,7 @@ impl Inspector {
         let Some(logs) = self.logs_state() else {
             return;
         };
-        let Some(range) = logs.view.parse(zone, cx) else {
+        let Some(range) = logs.view.parse(logs.view.edit_zone(zone), cx) else {
             logs.view.invalid = true;
             cx.notify();
             return;

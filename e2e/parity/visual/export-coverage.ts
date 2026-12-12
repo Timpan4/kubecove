@@ -1,6 +1,8 @@
 import type { TauriClient } from "../../../src/lib/tauri";
 import { configureCoverage, coverageHelm, coverageIncidents, coverageNextLog, coverageRbac, coverageSessions, coverageTopology } from "../../../src/lib/tauri-dev-mock-coverage";
 import type { HelmReleaseList, IncidentCockpitSummary, PodExecSessionSummary, PortForwardSessionSummary, RbacInspectionSummary, ResourceTopology } from "../../../src/lib/types";
+import { parseContract } from "../contract";
+import logView from "../scenarios/log-view.json";
 import { streamMessages } from "./export-detail-tabs";
 
 export async function exportCoverageLogs(client: TauriClient) {
@@ -15,6 +17,9 @@ export async function exportCoverageLogs(client: TauriClient) {
 				cases.push({ script, request, messages, next: script === "logs-stream" && started ? coverageNextLog(started.streamId) : undefined });
 			}
 		}
+		const overlap = parseContract(logView).scenarios.find(scenario => scenario.id === "logs.local-range-overlap");
+		const ranges = overlap?.steps.filter(step => step.action === "expectLogRangeTooltip");
+		if (!ranges?.length) throw new Error("Missing overlap range expectations");
 		const range = { start: "2026-06-29T10:00:01Z", end: "2026-06-29T10:00:03Z" };
 		for (const { script, ...options } of [
 			{ script: "logs-failed", container: "app", previous: true },
@@ -22,10 +27,7 @@ export async function exportCoverageLogs(client: TauriClient) {
 			{ script: "logs-options", container: "sidecar", previous: true },
 			{ script: "logs-options", container: "app", timeRange: range },
 			{ script: "logs-options", container: "app", previous: true, timeRange: range },
-			{ script: "logs-options", container: "app", timeRange: { start: "2026-04-04T14:45:00Z", end: "2026-04-04T15:15:00Z" } },
-			{ script: "logs-options", container: "app", timeRange: { start: "2026-04-04T14:15:00Z", end: "2026-04-04T15:15:00Z" } },
-			{ script: "logs-options", container: "app", timeRange: { start: "2026-04-04T15:15:00Z", end: "2026-04-04T15:45:00Z" } },
-			{ script: "logs-options", container: "app", timeRange: { start: "2026-04-04T15:15:00Z", end: "2026-04-04T16:00:00Z" } },
+			...ranges.map(({ start, end }) => ({ script: "logs-options", container: "app", timeRange: { start, end } })),
 		]) {
 			configureCoverage(script);
 			const request = { clusterContext: "mock-dev", namespace: "payments", podName: "payments-api-7d9c9b7f8d-k2r9p", tailLines: 200, batchLines: true, ...options };

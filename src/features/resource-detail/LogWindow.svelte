@@ -28,8 +28,9 @@
 		{ value: "3600", label: "1h", seconds: 3600 },
 	] as const;
 	let open = $state(false);
-	let draftZone: TimestampTimezone | undefined;
-	const zone = $derived(timezone === "utc" ? "UTC" : "local time");
+	let draftZone = $state<TimestampTimezone>();
+	const editZone = $derived(open && draftZone ? draftZone : timezone);
+	const zone = $derived(editZone === "utc" ? "UTC" : "local time");
 	const start = $derived(timeRange ? logRangeInput(timeRange.start, timezone) : "");
 	const end = $derived(timeRange ? logRangeInput(timeRange.end, timezone) : "");
 	let from = $state("");
@@ -61,7 +62,7 @@
 	}
 
 	function applyRange() {
-		const range = parseLogRange(from, until, timezone, timeRange);
+		const range = parseLogRange(from, until, editZone, timeRange);
 		invalid = !range;
 		if (!range) return;
 		timeRange = range;
@@ -121,7 +122,7 @@
 			<Input class="h-7 w-48 text-xs" aria-label="Log end {zone}" placeholder="YYYY-MM-DD HH:mm:ss" bind:value={until} />
 		</label>
 		{#if invalid}
-			<p role="alert" class="text-destructive">{timezone === "utc"
+			<p role="alert" class="text-destructive">{editZone === "utc"
 				? "Enter valid UTC times with start before end."
 				: "Enter valid, unambiguous local times with start before end."}</p>
 		{/if}
