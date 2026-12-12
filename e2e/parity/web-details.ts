@@ -39,6 +39,7 @@ export const detailsActions = {
 	async expectYaml(page, step) {
 		// Resource details can supply preview text before the YAML command finishes.
 		const selector = '[role="tabpanel"]:not([hidden]) [data-resource-yaml][aria-busy="false"] .cm-content';
+		await page.locator(selector).waitFor({ state: "visible" });
 		// The editor can render only a slice of its document. Use the same view as the lint driver.
 		await page.waitForFunction(({ selector, fragments }) => {
 			type Content = HTMLElement & { cmTile?: { root: { view: { state: { doc: { toString(): string } } } } } };
