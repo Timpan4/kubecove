@@ -91,13 +91,8 @@ impl Inspector {
         } else {
             "Kubernetes Application status"
         };
+        let expanded = state.details_open;
         let actions = div()
-            .child(
-                ui::xs(transport)
-                    .id("argo-workspace-transport")
-                    .test_support()
-                    .aria_label(transport),
-            )
             .flex()
             .flex_wrap()
             .gap(px(6.))
@@ -121,49 +116,146 @@ impl Inspector {
                         this.open_resource_on(resource.clone(), Some(DetailTab::Argo), window, cx)
                     })),
             );
-        let title = div()
+        let details = dui::sm_button(Variant::Ghost, "GitOps details")
+            .id("panel-control:GitOps details")
+            .test_support()
+            .role(gpui_kit::Role::Button)
+            .aria_label("GitOps details")
+            .aria_description(if expanded { "expanded" } else { "collapsed" })
+            .child(ui::icon(
+                if expanded {
+                    "chevron-up"
+                } else {
+                    "chevron-down"
+                },
+                12.,
+                Tokens::muted_foreground(),
+            ))
+            .on_click(cx.listener(|this, _, _, cx| {
+                if let Some(state) = &mut this.gitops_page.workspace {
+                    state.details_open = !state.details_open;
+                    cx.notify();
+                }
+            }));
+        let header = div()
+            .px(px(16.))
+            .py(px(12.))
+            .border_b_1()
+            .border_color(Tokens::border())
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(6.))
-            .child(copyable("argo-workspace-name", &app.name, false, cx))
-            .child(surface::health_badge(&app.health_assessment));
-        let raw = div()
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .mt(px(4.))
-            .child(ui::muted(ui::text("Raw Argo:", 11., 16.5)))
-            .child(dui::tinted_badge(raw_tone(health), health.to_owned()))
-            .child(dui::tinted_badge(raw_tone(sync), sync.to_owned()));
-        let reconciled = div()
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .mt(px(2.))
-            .child(ui::icon("wifi", 12., Palette::emerald400()))
-            .child(ui::muted(ui::xs(message)));
-        let identity = div()
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .items_center()
-            .gap(px(10.))
+            .gap(px(12.))
             .child(
                 div()
+                    .min_w_0()
+                    .flex_grow(1.)
                     .flex()
+                    .flex_wrap()
                     .items_center()
-                    .justify_center()
-                    .size(px(32.))
-                    .rounded(px(8.))
-                    .child(ui::icon("git-branch", 16., Tokens::primary())),
+                    .gap(px(10.))
+                    .child(ui::icon("git-branch", 16., Tokens::primary()))
+                    .child(copyable("argo-workspace-name", &app.name, false, cx))
+                    .child(dui::tinted_badge(raw_tone(health), health.to_owned()))
+                    .child(dui::tinted_badge(raw_tone(sync), sync.to_owned()))
+                    .child(details),
             )
-            .child(div().min_w_0().child(title).child(raw).child(reconciled));
-        let header = div().px(px(12.)).py(px(10.)).border_b_1().border_color(Tokens::border())
-            .flex().flex_wrap().items_start().gap(px(12.))
-            .child(identity).child(actions)
-            .child(ui::muted(ui::text("Sync unavailable here until operation progress tracking is wired to this overview.", 11., 16.5))
-                .w_full().text_align(gpui_kit::TextAlign::Right));
+            .child(actions);
+        let mut panel = div()
+            .flex_none()
+            .rounded(px(10.))
+            .border_1()
+            .border_color(Tokens::border())
+            .bg(Tokens::card())
+            .overflow_hidden()
+            .child(header);
+        if expanded || !matches!(state.snapshot, Snapshot::Ready(_)) {
+            panel = panel.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(10.))
+                    .px(px(16.))
+                    .pt(px(8.))
+                    .when(expanded, |row| {
+                        row.child(surface::health_badge(&app.health_assessment))
+                            .child(
+                                ui::xs(transport)
+                                    .id("argo-workspace-transport")
+                                    .test_support()
+                                    .aria_label(transport),
+                            )
+                    })
+                    .child(ui::muted(ui::xs(message))),
+            );
+        }
+        if !expanded {
+            let revision = if resolved.len() > 8 && resolved.bytes().all(|c| c.is_ascii_hexdigit())
+            {
+                &resolved[..8]
+            } else {
+                resolved
+            };
+            let release = if configured == resolved {
+                configured.to_owned()
+            } else {
+                format!("{configured}  {revision}")
+            };
+            let [total, pending, ..] = state.counts;
+            let arrow = || ui::icon("arrow-right", 16., Tokens::muted_foreground());
+            let route = div()
+                .flex()
+                .items_center()
+                .min_w(px(656.))
+                .gap(px(16.))
+                .px(px(16.))
+                .py(px(12.))
+                .child(
+                    summary("Repository", copyable("argo-source-path", path, false, cx))
+                        .flex_grow(1.35),
+                )
+                .child(arrow())
+                .child(summary(
+                    "Release",
+                    ui::medium(ui::text(release, 13., 20.)).truncate(),
+                ))
+                .child(arrow())
+                .child(summary(
+                    "Cluster target",
+                    copyable("argo-target", destination, false, cx),
+                ))
+                .child(arrow())
+                .child(
+                    summary(
+                        "Managed resources",
+                        div()
+                            .flex()
+                            .gap(px(8.))
+                            .when(pending > 0, |row| {
+                                row.child(
+                                    ui::text(format!("{pending} need sync"), 13., 20.)
+                                        .text_color(Palette::amber300()),
+                                )
+                            })
+                            .child(ui::text(
+                                format!("{} of {total} current", total - pending),
+                                13.,
+                                20.,
+                            )),
+                    )
+                    .min_w(px(190.))
+                    .flex_grow(1.2),
+                );
+            return Some(
+                panel.child(
+                    div()
+                        .id("argo-workspace-summary")
+                        .overflow_x_scroll()
+                        .child(route),
+                ),
+            );
+        }
         let cards = div().id("argo-workspace-route").overflow_x_scroll().child(
             div()
                 .flex()
@@ -192,17 +284,21 @@ impl Inspector {
                 .child(result_card(state.counts).min_w(px(384.)).flex_grow(1.2)),
         );
         Some(
-            div()
-                .flex_none()
-                .rounded(px(10.))
-                .border_1()
-                .border_color(Tokens::border())
-                .bg(Tokens::card())
-                .overflow_hidden()
-                .child(header)
-                .child(cards),
+            panel.child(cards).child(
+                ui::muted(ui::xs("Sync is unavailable in this overview."))
+                    .px(px(16.))
+                    .pb(px(8.)),
+            ),
         )
     }
+}
+
+fn summary(label: &'static str, content: Div) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .child(ui::caps(label, 11.).mb(px(4.)))
+        .child(content)
 }
 
 /// `RouteCard`: `rounded-md border bg-surface-1/50 p-2.5`.

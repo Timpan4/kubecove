@@ -74,6 +74,7 @@
         { "action": "closeDetail" },
         { "action": "openGitOpsResources", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
         { "action": "expectArgoWorkspace", "name": "tenant-ledger" },
+        { "action": "panelControl", "control": "GitOps details" },
         { "action": "expectArgoWorkspaceTransport", "text": "Connected Argo CD API" }
       ]
     },

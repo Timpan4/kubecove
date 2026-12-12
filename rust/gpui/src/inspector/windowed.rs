@@ -93,7 +93,7 @@ fn row_children(
 /// A block `height` high whose rows `build` chooses at prepaint, from the
 /// band of the block the ancestor scroller's clip shows: `(start, end)` from
 /// the block's top, or `None` when the clip is empty.
-fn clipped_rows(
+pub(super) fn clipped_rows(
     height: f32,
     build: impl FnOnce(Option<(f32, f32)>, &mut Window, &mut App) -> Vec<AnyElement> + 'static,
 ) -> gpui_kit::Div {

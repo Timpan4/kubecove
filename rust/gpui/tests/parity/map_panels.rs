@@ -12,6 +12,48 @@ pub(super) fn apply(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step:
                 .is_some();
             assert_eq!(present, step["present"].as_bool().expect("boolean field"));
         }
+        "expectMapBesideTable" => {
+            let map = window.find("map-viewport").bounds();
+            let table = window.find("resource-table").bounds();
+            assert!(map.right() < table.left() && map.top() < table.bottom());
+            let share = f32::from(map.size.width) / f32::from(map.size.width + table.size.width);
+            assert!((share - 0.42).abs() < 0.01, "map share {share}");
+        }
+        "expectStickyResourceGroups" => {
+            use gpui_kit::{ScrollDelta, point, px};
+            let positions = |window: &mut gpui_kit::Window| {
+                let mut groups: Vec<_> = window
+                    .within("resource-table")
+                    .elements()
+                    .iter()
+                    .filter(|item| matches!(item.description(), Some("expanded" | "collapsed")))
+                    .map(|item| item.bounds().top())
+                    .collect();
+                groups.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                (
+                    window.find("sort:Name").bounds().top(),
+                    groups[0],
+                    groups[1],
+                )
+            };
+            let before = positions(window);
+            window.scroll(
+                "resource-table",
+                ScrollDelta::Pixels(point(px(0.), px(-16.))),
+                cx,
+            );
+            window.render_frame(cx);
+            assert!(
+                window.find("table-content").bounds().top()
+                    < window.find("resource-table").bounds().top()
+            );
+            assert_eq!(positions(window), before);
+            window.scroll(
+                "resource-table",
+                ScrollDelta::Pixels(point(px(0.), px(16.))),
+                cx,
+            );
+        }
         "expectMapAboveTable" => {
             let map = window.find("map-viewport").bounds();
             let table = window.find("resource-table").bounds();
@@ -50,7 +92,10 @@ pub(super) fn apply(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step:
                 });
             assert!(visible, "selected row outside table viewport: {name}");
         }
-        "skipGraph" => window.click("map-skip-graph", cx),
+        "skipGraph" => {
+            super::resource_table::tab_to(window, "map-skip-graph", cx);
+            window.press("enter", cx);
+        }
         "mapKey" => window.press(&s("key").replace('+', "-").to_lowercase(), cx),
         "expectMapFocus" => {
             let focused: Vec<String> = window

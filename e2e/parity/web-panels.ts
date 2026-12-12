@@ -16,6 +16,32 @@ export const panelActions = {
 		const control = page.getByRole("button", { name: step.control, exact: true }).first();
 		await control.waitFor({ state: step.present ? "attached" : "detached" });
 	},
+	async expectMapBesideTable(page) {
+		await page.waitForFunction(() => {
+			const map = document.querySelector(".svelte-flow")?.getBoundingClientRect();
+			const table = document.querySelector('table[aria-label$="resource table"]')?.closest("aside")?.getBoundingClientRect();
+			return map && table && map.right < table.left && map.top < table.bottom
+				&& Math.abs(map.width / (map.width + table.width) - 0.42) < 0.01;
+		});
+	},
+	async expectStickyResourceGroups(page) {
+		const table = page.locator('table[aria-label$="resource table"]');
+		await table.locator('[data-sticky="type-group"]').first().waitFor();
+		await table.evaluate((element) => { element.closest(".scrollbar-classic")!.scrollTop = 16; });
+		await page.waitForFunction(() => {
+			const table = document.querySelector('table[aria-label$="resource table"]');
+			const viewport = table?.closest(".scrollbar-classic");
+			if (!viewport?.scrollTop) return false;
+			let y = viewport.getBoundingClientRect().top;
+			for (const selector of ["th", "[data-sticky=app-group]", "[data-sticky=type-group]"]) {
+				const box = table?.querySelector(selector)?.getBoundingClientRect();
+				if (!box || Math.abs(box.top - y) > 2) return false;
+				y = box.bottom;
+			}
+			return true;
+		});
+		await table.evaluate((element) => { element.closest(".scrollbar-classic")!.scrollTop = 0; });
+	},
 	async expectMapAboveTable(page) {
 		await page.waitForFunction(() => {
 			const map = document.querySelector(".svelte-flow")?.getBoundingClientRect();
@@ -47,7 +73,9 @@ export const panelActions = {
 		}, step.name);
 	},
 	async skipGraph(page) {
-		await page.getByRole("button", { name: "skip graph", exact: true }).click();
+		const skip = page.getByRole("button", { name: "skip graph", exact: true });
+		await skip.focus();
+		await skip.press("Enter");
 	},
 	async mapKey(page, step) {
 		await page.keyboard.press(step.key);

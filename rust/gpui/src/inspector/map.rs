@@ -51,6 +51,7 @@ pub(super) struct MapState {
     pub(super) read: reads::ReadState,
     node_ids: Vec<SharedString>,
     pub(super) expanded: HashSet<String>,
+    warnings_open: bool,
     pub network: bool,
     /// The workspace context chosen in the "Map context" select (`map_context.rs`).
     pub(super) context: Option<String>,
@@ -149,6 +150,7 @@ impl MapState {
             read: Default::default(),
             node_ids: Vec::new(),
             expanded: HashSet::new(),
+            warnings_open: false,
             network: false,
             context: None,
             context_open: false,
@@ -350,7 +352,12 @@ impl Inspector {
                 view.as_ref().map_or(0, |view| view.topology_nodes)
             ),
         };
-        let compact = self.section_width(window) < 600.;
+        let compact = self.section_width(window)
+            < if self.table_open && self.detail.resource().is_none() {
+                1440.
+            } else {
+                600.
+            };
         let counts = if compact && view.as_ref().is_some_and(|view| view.focused) {
             subtitle
                 .rsplit_once(" / ")
@@ -429,7 +436,7 @@ impl Inspector {
             .justify_between()
             .gap(px(8.))
             .px(px(12.))
-            .py(px(8.))
+            .py(px(12.))
             .border_b_1()
             .border_color(Tokens::border())
             .child(
@@ -554,17 +561,9 @@ impl Inspector {
                 let mut body = vec![
                     div()
                         .flex()
-                        .flex_wrap()
-                        .px(px(12.))
-                        .py(px(6.))
-                        .border_b_1()
-                        .border_color(Tokens::border())
-                        .child(ui::muted(ui::text(
-                            "Drag to pan. Scroll or use controls to zoom. Press Tab to reach graph nodes, or\u{a0}",
-                            11.,
-                            16.,
-                        )))
-                        // Button `variant="link"`: `text-primary`.
+                        .items_center()
+                        .when(!self.map.skip_link.as_ref().is_some_and(|focus| focus.is_focused(window)), |hint| hint.h(px(0.)).overflow_hidden())
+                        .child(ui::muted(ui::text("Drag to pan. Scroll to zoom. Tab to reach nodes or ",11.,16.)))
                         .child(
                             ui::text("skip graph", 11., 16.)
                                 .id("map-skip-graph")
@@ -619,8 +618,33 @@ impl Inspector {
                             .py(px(4.))
                             .border_t_1()
                             .border_color(Tokens::border())
-                            .child(ui::semibold(ui::text("Topology warnings", 11., 16.)).flex_none())
                             .child(
+                                div()
+                                    .id("panel-control:Topology warnings")
+                                    .test_support()
+                                    .role(gpui_kit::Role::Button)
+                                    .aria_label("Topology warnings")
+                                    .flex_none()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.))
+                                    .cursor_pointer()
+                                    .child(ui::semibold(ui::text(
+                                        format!("Topology warnings ({})", warnings.len()),
+                                        11.,
+                                        16.,
+                                    )))
+                                    .child(ui::icon(
+                                        if self.map.warnings_open { "chevron-down" } else { "chevron-right" },
+                                        12.,
+                                        Tokens::muted_foreground(),
+                                    ))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.map.warnings_open = !this.map.warnings_open;
+                                        cx.notify();
+                                    })),
+                            )
+                            .when(self.map.warnings_open, |row| row.child(
                                 div()
                                     .min_w_0()
                                     .max_h(px(48.))
@@ -632,7 +656,7 @@ impl Inspector {
                                             .test_support()
                                             .aria_label(warning.clone())
                                     })),
-                            )
+                            ))
                             .into_any_element(),
                     );
                 }

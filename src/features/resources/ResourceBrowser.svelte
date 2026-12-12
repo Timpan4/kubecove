@@ -549,7 +549,9 @@
 		{/if}
 		<div
 			class={scope.mapPanelOpen && scope.tablePanelOpen
-				? "grid min-h-[500px] min-w-0 flex-1 grid-cols-1 grid-rows-[clamp(200px,min(41%,100%-390px),340px)_minmax(0,1fr)] gap-3"
+				? selectedResource
+					? "grid min-h-[610px] min-w-0 flex-1 grid-cols-1 grid-rows-[minmax(190px,42fr)_minmax(408px,58fr)] gap-3"
+					: "grid min-h-[380px] min-w-0 flex-1 grid-cols-[minmax(0,42fr)_minmax(0,58fr)] grid-rows-[minmax(0,1fr)] gap-3"
 				: scope.mapPanelOpen
 					? "grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_3rem] gap-3"
 					: scope.tablePanelOpen

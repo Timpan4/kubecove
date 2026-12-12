@@ -492,7 +492,8 @@ fn fit_nodes(nodes: &[FlowNode], width: f32, height: f32, all: bool) -> Option<V
         width_zoom
     } else {
         width_zoom.min(height_zoom)
-    });
+    })
+    .min(1.);
     let center_y = selected
         .filter(|_| !all && zoom > height_zoom)
         .map_or((top + bottom) / 2., |node| node.y + node.height / 2.);
