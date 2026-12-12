@@ -360,19 +360,10 @@ fn raw_pod_status(payload: &Value, detail: &ResourceDetail, cx: &mut Context<Ins
         .track_focus(&detail.raw_status_focus)
         .tab_index(0)
         .focus_visible(|style| style.bg(Tokens::border()))
-        .on_key_down(cx.listener(|this, event: &gpui_kit::KeyDownEvent, _, cx| {
-            if !event.is_held
-                && matches!(event.keystroke.key.as_str(), "enter" | "space")
-                && let Some(detail) = this.details_status_detail()
-            {
-                detail.raw_status_open = !detail.raw_status_open;
-                cx.stop_propagation();
-                cx.notify();
-            }
-        }))
         .cursor_pointer()
         .px(px(12.))
         .py(px(8.))
+        // GPUI sends one click on Enter or Space release, including after key repeats.
         .on_click(cx.listener(|this, _, _, cx| {
             if let Some(detail) = this.details_status_detail() {
                 detail.raw_status_open = !detail.raw_status_open;
