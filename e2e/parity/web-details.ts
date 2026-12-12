@@ -12,6 +12,8 @@ export const detailsActions = {
 		await page.getByRole("tab", { name: "YAML", exact: true }).click();
 	},
 	async expectYaml(page, step) {
+		// Resource details can supply preview text before the YAML command finishes.
+		await page.getByRole("tabpanel", { name: "YAML", exact: true }).locator('[data-resource-yaml][aria-busy="false"]').waitFor();
 		for (const fragment of step.contains) await page.getByText(fragment, { exact: false }).first().waitFor();
 	},
 	async showTab(page, step) {
