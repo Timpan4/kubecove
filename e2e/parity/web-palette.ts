@@ -36,6 +36,7 @@ export const paletteActions = {
 		if (!await first.evaluate((item) => {
 			const list = item.closest('[role="listbox"]');
 			return list && list.querySelector('[role="option"]') === item &&
+				item.getBoundingClientRect().top >= list.getBoundingClientRect().top &&
 				item.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom;
 		})) throw new Error("Actions must be visible first without scrolling");
 	},

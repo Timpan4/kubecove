@@ -125,8 +125,8 @@ impl Inspector {
         };
         let resource = self.detail.resource().cloned();
         let context_badge = resource.as_ref().map(|resource| {
-            ui::outline_badge(resource.cluster.clone())
-                .flex_none()
+            ui::truncated_outline_badge(resource.cluster.clone(), px((width * 0.32).min(160.)))
+                .min_w_0()
                 .id("detail-context")
                 .test_support()
                 .aria_label(format!("Context: {}", resource.cluster))

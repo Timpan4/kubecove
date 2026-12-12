@@ -74,6 +74,11 @@ export const shellActions = {
 	},
 	async expectCompareTotal(page, step) {
 		const comparison = page.getByText(step.title, { exact: true }).locator("..");
+		if (step.beforeHealth !== undefined) {
+			const health = page.getByText("Resource Health", { exact: true });
+			const [a, b] = await Promise.all([comparison.boundingBox(), health.boundingBox()]);
+			if (!a || !b || a.y === b.y || (a.y < b.y) !== step.beforeHealth) throw new Error("Unexpected Compare position relative to Resource Health");
+		}
 		const side = comparison.getByText(step.side, { exact: true }).locator("..");
 		await side.getByText(new RegExp(`^${step.total} total /`)).waitFor();
 	},

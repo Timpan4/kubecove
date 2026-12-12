@@ -55,7 +55,9 @@
         {
           "action": "expectDetailScroll",
           "view": "events"
-        }
+        },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectDetailScroll", "view": "timeline" }
       ]
     },
     {

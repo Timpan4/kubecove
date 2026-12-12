@@ -52,7 +52,7 @@ export const overviewSteps = {
 		});
 	},
 	expectOverviewScope: (item) => ({ labels: strings(item.labels, false) }),
-	expectCompareTotal: (item) => ({ title: string(item.title), side: string(item.side), total: count(item.total) }),
+	expectCompareTotal: (item) => withOptional({ title: string(item.title), side: string(item.side), total: count(item.total) }, { beforeHealth: optionalBoolean(item.beforeHealth) }),
 	retryOverview: noPayload,
 	expectOverviewRetry: noPayload,
 	dragKind: (item) => ({ kind: string(item.kind), target: string(item.target) }),

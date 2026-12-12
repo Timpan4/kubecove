@@ -376,6 +376,11 @@
 		if (tab === "argo") return isArgoApplication;
 		return true;
 	}
+	let panelScroll: HTMLDivElement;
+	$effect(() => {
+		if (activeTab) panelScroll.scrollTop = 0;
+	});
+
 	let tabRail: HTMLDivElement;
 	let railWidth = $state(0);
 	let tabsWidth = $state(0);
@@ -423,7 +428,7 @@
 				disabled={railOffset + viewportWidth >= tabsWidth - 1} onclick={() => scrollTabs(1)}><ChevronRight /></Button>
 		{/if}
 	</div>
-	<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain">
+	<div bind:this={panelScroll} class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain">
 		{@render panels()}
 	</div>
 </Tabs>

@@ -13,6 +13,7 @@ export async function expectDetailScroll(page: Page, view: "events" | "timeline"
         if (!viewport || viewport.scrollHeight <= viewport.clientHeight) {
             throw new Error("Detail pane has no scrollable overflow");
         }
+        if (viewport.scrollTop !== 0) throw new Error("The new tab inherited another panel’s scroll offset");
         const bounds = viewport.getBoundingClientRect();
         return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2,
             top: bounds.top, bottom: bounds.top + viewport.clientHeight, height: viewport.clientHeight, before: element.getBoundingClientRect().top };

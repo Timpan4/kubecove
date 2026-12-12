@@ -235,6 +235,9 @@ impl Inspector {
             Detail::Ready(detail) => {
                 detail.secrets = Default::default();
                 let previous = std::mem::replace(&mut detail.tab, tab);
+                if previous != tab {
+                    detail.scroll.set_offset(Default::default());
+                }
                 if previous == DetailTab::Forward && previous != tab {
                     detail.forward.pod_ports = Default::default();
                 }

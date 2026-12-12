@@ -40,6 +40,12 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         }
         "expectCompareTotal" => {
             let id = format!("compare:{}:{}", string(step, "title"), string(step, "side"));
+            if let Some(before) = step["beforeHealth"].as_bool() {
+                let compare = window.find(id.clone()).bounds().top();
+                let health = window.find("overview-health:Degraded").bounds().top();
+                assert_ne!(compare, health);
+                assert_eq!(compare < health, before);
+            }
             assert!(seek(window, cx, "page", &id));
             assert!(
                 window
