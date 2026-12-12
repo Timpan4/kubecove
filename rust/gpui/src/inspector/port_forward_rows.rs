@@ -305,11 +305,15 @@ impl Inspector {
                 Some(session.started_at.clone()),
                 text(super::incident_guide::timestamp(&session.started_at)),
             ),
-            xs_button("square", "Stop", true)
-                .id(SharedString::from(format!("stop-exec:{id}")))
-                .test_support()
-                .on_click(cx.listener(move |this, _, _, cx| this.stop_exec_id(id.clone(), cx)))
-                .into_any_element(),
+            if self.exec.session_stop_owned(&id) {
+                text("Stopping…")
+            } else {
+                xs_button("square", "Stop", true)
+                    .id(SharedString::from(format!("stop-exec:{id}")))
+                    .test_support()
+                    .on_click(cx.listener(move |this, _, _, cx| this.stop_exec_id(id.clone(), cx)))
+                    .into_any_element()
+            },
         ]
     }
 }

@@ -2,6 +2,7 @@
 	import "@xterm/xterm/css/xterm.css";
 
 	import { onMount } from "svelte";
+	import { SvelteSet } from "svelte/reactivity";
 	import { ChevronDown, Play, Plus, RotateCcw, Square, TerminalSquare, X } from "lucide-svelte";
 	import {
 		Alert,
@@ -80,7 +81,7 @@
 		$settingsStore.showKubeconfigSourceLabels ? $settingsStore.kubeconfigSourceLabel || null : null,
 	);
 
-	let stoppingForLeave = $state(false);
+	const stoppingForLeave = new SvelteSet<number>();
 
 	onMount(() =>
 		registerOpenExecSessions({
@@ -97,11 +98,12 @@
 				onShow();
 			},
 			stopAll: async () => {
-				stoppingForLeave = true;
+				const reviewed = tabs.filter(hasSession);
+				for (const tab of reviewed) stoppingForLeave.add(tab.key);
 				try {
-					return await stopExecGroup(tabs.filter(hasSession), (tab) => terminals[tab.key]?.stop() ?? false);
+					return await stopExecGroup(reviewed, (tab) => terminals[tab.key]?.stop() ?? false);
 				} finally {
-					stoppingForLeave = false;
+					stoppingForLeave.clear();
 				}
 			},
 		}),
@@ -237,7 +239,7 @@
 							class="text-muted-foreground {selected ? '' : 'opacity-0 group-hover/session:opacity-100 focus-visible:opacity-100'}"
 							aria-label={`${hasSession(tab) ? "Stop and close" : "Close"} ${tabLabel(tab)}`}
 							title={hasSession(tab) ? "Stop and close" : "Close"}
-							disabled={stoppingForLeave}
+							disabled={stoppingForLeave.has(tab.key)}
 							onclick={() => closeTab(tab.key)}
 						>
 							<X />
@@ -272,7 +274,7 @@
 					>
 						<RotateCcw />
 					</Button>
-					{#if !stoppingForLeave && hasSession(activeTab)}
+					{#if !stoppingForLeave.has(activeTab.key) && hasSession(activeTab)}
 						<Button
 							variant="ghost"
 							size="icon-sm"
@@ -283,7 +285,7 @@
 						>
 							<Square />
 						</Button>
-					{:else if !stoppingForLeave}
+					{:else if !stoppingForLeave.has(activeTab.key)}
 						<Button
 							variant="ghost"
 							size="icon-sm"

@@ -129,7 +129,6 @@ impl Inspector {
                     cx,
                 ))
             });
-        let stopping = self.exec.stopping_for_leave();
         let tabs = self.exec.tabs.iter().map(|tab| {
             let key = tab.key;
             div()
@@ -167,7 +166,7 @@ impl Inspector {
                             cx.notify();
                         })),
                 )
-                .when(!stopping, |row| {
+                .when(!self.exec.tab_stop_owned(tab), |row| {
                     row.child(
                         ui::ghost_icon("x", 24., 14.)
                             .id(SharedString::from(format!("exec-close:{key}")))
@@ -240,7 +239,7 @@ impl Inspector {
                                     cx.notify();
                                 })),
                         )
-                        .when(!stopping, |row| {
+                        .when(!self.exec.tab_stop_owned(tab), |row| {
                             row.child(if tab.session_id().is_some() {
                                 button(Variant::Ghost, 28., false)
                                     .child(ui::icon("square", 14., Tokens::destructive()))
@@ -262,7 +261,7 @@ impl Inspector {
                                         container
                                     ))
                                     .on_click(cx.listener(move |this, _, window, cx| {
-                                        if this.exec.stopping_for_leave() {
+                                        if !this.exec.can_control_tab(key) {
                                             return;
                                         }
                                         this.close_exec(key, cx);

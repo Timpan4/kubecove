@@ -25,7 +25,7 @@ pub(super) struct WorkspaceReview {
     scope: LeaveScope,
     source: Option<String>,
     forwards: HashSet<String>,
-    execs: HashSet<String>,
+    pub(super) execs: HashSet<String>,
     tabs: HashSet<usize>,
 }
 

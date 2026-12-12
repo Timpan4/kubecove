@@ -325,6 +325,7 @@
         { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[stopping session]", "absent": "[session stopped]" },
         { "action": "execControl", "operation": "start", "container": "sidecar", "command": "/bin/sh" },
         { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" },
+        { "action": "expectAccessibleName", "name": "Stop session" },
         { "action": "coverageScript", "script": "base" },
         { "action": "execControl", "operation": "select", "container": "app", "tab": 0 },
         { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[session stopped]" },
@@ -333,6 +334,30 @@
         { "action": "openPage", "page": "Helm" },
         { "action": "confirmExecLeave", "choice": "stay" },
         { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" }
+      ]
+    },
+    {
+      "id": "exec-session.controls-during-forward-stop",
+      "title": "New terminals can stop and close while an unrelated forward stop is pending",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "stop_port_forward", "context": "" } },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 1 exec session?", "choice": "stop" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "stop_port_forward", "context": "" } },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "execControl", "operation": "stop" },
+        { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[session stopped]" },
+        { "action": "execControl", "operation": "start", "container": "sidecar", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" },
+        { "action": "execControl", "operation": "close", "container": "sidecar", "tab": 1 },
+        { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[session stopped]" },
+        { "action": "mockTiming", "control": { "operation": "failOnce", "command": "stop_port_forward", "context": "", "kind": "transport" } },
+        { "action": "expectPageText", "text": "Cannot switch workspace. Scripted read: transport" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "mock-dev" }
       ]
     },
     {

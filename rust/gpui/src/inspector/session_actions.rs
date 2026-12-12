@@ -150,7 +150,7 @@ impl Inspector {
         );
     }
     pub(super) fn stop_exec_id(&mut self, id: String, cx: &mut Context<Self>) {
-        if self.sessions.action.running() || self.exec.stopping_for_leave() {
+        if self.sessions.action.running() || self.exec.session_stop_owned(&id) {
             return;
         }
         let read = self.backend.stop_exec(id);

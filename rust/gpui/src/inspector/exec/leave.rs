@@ -72,6 +72,8 @@ pub(super) enum LeaveDialog {
     /// where the failed terminal shows the error.
     Stopping {
         after: AfterStop,
+        reviewed_tabs: HashSet<usize>,
+        reviewed_execs: HashSet<String>,
         _stop: InFlight,
     },
 }
@@ -152,6 +154,13 @@ impl Inspector {
         let Some(intent) = self.guard_draft_leave(intent, cx) else {
             return;
         };
+        // A manual stop still owns its stream until the backend returns.
+        if self.exec.tabs.iter().any(|tab| tab.stop_pending()) {
+            self.session_cleanup.notice =
+                Some("Wait for the terminal to stop before leaving.".into());
+            cx.notify();
+            return;
+        }
         if review.is_none() && !self.exec.tabs.iter().any(|tab| tab.blocks_leave()) {
             self.leave_for(intent, window, cx);
             return;
@@ -167,15 +176,17 @@ impl Inspector {
             .filter(|tab| tab.blocks_leave())
             .map(|tab| tab.key)
             .collect();
-        let reviewed_tabs: HashSet<_> = keys.iter().copied().collect();
+        let reviewed_tabs = keys.iter().copied().collect();
+        let reviewed_execs = review
+            .as_ref()
+            .map_or_else(HashSet::new, |review| review.execs.clone());
         let stop = cx.spawn_in(window, async move |this, cx| {
-            let tabs_covered = |this: &Self| this.exec.tabs.iter()
+            let tabs_covered = |this: &Self, reviewed_tabs: &HashSet<usize>| this.exec.tabs.iter()
                 .all(|tab| !tab.blocks_leave() || reviewed_tabs.contains(&tab.key));
             let current = |this: &Self, cx: &App| {
-                matches!(&this.exec.leave, LeaveDialog::Stopping { after: AfterStop::Approved(intent), .. }
-                    if intent.still_available(this) && this.workspace_leave_scope(intent) == scope)
-                    && !this.dirty(cx)
-                    && tabs_covered(this)
+                matches!(&this.exec.leave, LeaveDialog::Stopping { after: AfterStop::Approved(intent), reviewed_tabs, .. }
+                    if intent.still_available(this) && this.workspace_leave_scope(intent) == scope
+                        && !this.dirty(cx) && tabs_covered(this, reviewed_tabs))
             };
             let mut results = Vec::with_capacity(keys.len());
             let mut cancelled = false;
@@ -215,7 +226,7 @@ impl Inspector {
                 Ok(Cleanup::Complete(None))
             };
             let _ = this.update_in(cx, |this, window, cx| {
-                let LeaveDialog::Stopping { after, .. } =
+                let LeaveDialog::Stopping { after, reviewed_tabs, .. } =
                     std::mem::replace(&mut this.exec.leave, LeaveDialog::Closed)
                 else {
                     return;
@@ -266,7 +277,7 @@ impl Inspector {
                     this.resume_navigation(intent, window, cx);
                     return;
                 }
-                if !tabs_covered(this) {
+                if !tabs_covered(this, &reviewed_tabs) {
                     this.session_cleanup.notice = Some(
                         if review.is_some() {
                             "Cannot switch workspace. Live sessions changed. Please try switching again."
@@ -289,6 +300,8 @@ impl Inspector {
         });
         self.exec.leave = LeaveDialog::Stopping {
             after: AfterStop::Approved(intent),
+            reviewed_tabs,
+            reviewed_execs,
             _stop: stop.into(),
         };
         cx.notify();

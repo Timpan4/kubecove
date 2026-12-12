@@ -301,14 +301,18 @@ impl Inspector {
                 ),
             );
         }
-        controls = controls.child(
-            row_button(
-                format!("live-session:{}:stop", session.id),
-                "square",
-                "Stop",
-            )
-            .on_click(cx.listener(move |this, _, _, cx| this.stop_exec_id(stop_id.clone(), cx))),
-        );
+        if !self.exec.session_stop_owned(&stop_id) {
+            controls = controls.child(
+                row_button(
+                    format!("live-session:{}:stop", session.id),
+                    "square",
+                    "Stop",
+                )
+                .on_click(
+                    cx.listener(move |this, _, _, cx| this.stop_exec_id(stop_id.clone(), cx)),
+                ),
+            );
+        }
         let badge = if matches!(session.status, PodExecSessionStatus::Error) {
             ui::status_badge(Tone::Error, status)
         } else {
