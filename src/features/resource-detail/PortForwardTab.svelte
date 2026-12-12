@@ -206,7 +206,7 @@
 	}
 
 	function podBrowserUrl(session: PortForwardSessionSummary): string | undefined {
-		if ((!portsReady && !containerPorts) || session.targetKind !== "Pod" || !isReusablePortForwardSession(session)
+		if (session.targetKind !== "Pod" || !isReusablePortForwardSession(session)
 			|| session.localAddress !== "127.0.0.1" || !Number.isInteger(session.localPort)
 			|| session.localPort < 1 || session.localPort > 65535) return;
 		const port = session.remotePort;

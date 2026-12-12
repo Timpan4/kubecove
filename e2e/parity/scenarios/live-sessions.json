@@ -27,6 +27,19 @@
       ]
     },
     {
+      "id": "forward-start.https-without-port-metadata",
+      "title": "A manual HTTPS forward keeps its scheme without verified Pod port names",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-x4m8v" },
+        { "action": "showTab", "tab": "Forward" },
+        { "action": "configureForward", "remote": "8443", "local": "18443" },
+        { "action": "forwardControl", "operation": "start" },
+        { "action": "expectForwardState", "target": "Pod/payments-api-7d9c9b7f8d-x4m8v:8443", "local": "18443", "status": "listening", "count": 1 },
+        { "action": "expectForwardBrowser", "url": "https://127.0.0.1:18443" }
+      ]
+    },
+    {
       "id": "forward-start.exact-pod-ports",
       "title": "A Pod forward starts on the selected target and ports and disappears on stop",
       "steps": [

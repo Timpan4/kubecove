@@ -17,6 +17,10 @@ declare global {
 }
 
 export function requiredPermissionForResource(resource: ResourceSummary, verb: string): RbacAccessReviewTarget | null {
+	const api = resource.apiVersion;
+	if (api !== undefined && !/^[^/\s]+(?:\/[^/\s]+)?$/.test(api)) return null;
+	const group = api?.includes("/") ? api.split("/")[0] : "";
+	if (api && resource.group !== undefined && resource.group.trim() !== group) return null;
 	const descriptor = builtinTarget(resource);
 	const plural = resource.plural?.trim() || descriptor?.plural;
 	const operation = verb.trim();
@@ -24,7 +28,7 @@ export function requiredPermissionForResource(resource: ResourceSummary, verb: s
 	const namespace = resource.namespace?.trim() || null;
 	const namespaced = resource.namespaced ?? descriptor?.namespaced;
 	if (namespaced === true && namespace === null) return null;
-	const apiGroup = resource.group?.trim() ?? (resource.apiVersion?.includes("/") ? resource.apiVersion.split("/")[0] ?? "" : "");
+	const apiGroup = resource.group?.trim() ?? group;
 	return { kind: "resource", verb: operation, apiGroup, resource: plural, namespace: namespaced === false ? null : namespace, name: resource.name };
 }
 

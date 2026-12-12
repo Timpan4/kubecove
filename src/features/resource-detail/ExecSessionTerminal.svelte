@@ -219,8 +219,7 @@
 			`${DIM}Starting ${podExecCommandLabel(command)} on ${podExecTarget(resource, container)}${RESET}\r\n`,
 		);
 		try {
-			const summary = await startPodExec({ client, request: built.request, channel: nextChannel, invalidateQueries });
-			identity.assign(summary.id);
+			const summary = await startPodExec({ client, request: built.request, channel: nextChannel, identity, invalidateQueries });
 			if (channel !== nextChannel) {
 				// The tab stopped, closed, or unmounted, or the session already ended,
 				// while start was in flight. Stop it so no session runs without a tab.

@@ -73,6 +73,14 @@ describe("RBAC denied-action handoff", () => {
 		).toBeNull();
 	});
 
+	test("a supplied plural cannot turn a malformed Pod API version into a cluster-wide check", () => {
+		const pod = { cluster: "dev", kind: "Pod", name: "api", namespace: null, age: "", health: "unknown", plural: "pods" } as const;
+		for (const apiVersion of ["/v1", "apps/", "apps//v1", "v1/", " v1"]) {
+			expect(requiredPermissionForResource({ ...pod, apiVersion }, "get")).toBeNull();
+		}
+		expect(requiredPermissionForResource({ ...pod, apiVersion: "v1", namespace: "payments" }, "get")?.kind).toBe("resource");
+	});
+
 	test("builds a target only from explicit resource API identity", () => {
 		expect(
 			requiredPermissionForResource(

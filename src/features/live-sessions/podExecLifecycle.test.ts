@@ -1,5 +1,6 @@
 import { queryKeys } from "@/lib/queryKeys";
-import { createMockChannel, createMockTauriClient } from "@/lib/tauri";
+import { closePodExecChannel, createMockChannel, createMockTauriClient } from "@/lib/tauri";
+import { ExecStart, reviewedExecIds } from "./execReview";
 import type { PodExecSessionMessage, PodExecSessionSummary } from "@/lib/types";
 import { createWorkspaceRecord } from "@/lib/workspace-model";
 import {
@@ -82,6 +83,46 @@ describe("pod exec lifecycle", () => {
 		).toEqual(["dev", "prod"]);
 	});
 
+	const request = {
+		clusterContext: "kind-dev",
+		namespace: "payments",
+		podName: "api-0",
+		command: ["/bin/sh"],
+		stdin: true,
+		tty: true,
+		terminalSize: { cols: 100, rows: 32 },
+		confirmation: {
+			acknowledged: true,
+			target: "kind-dev/payments/Pod/api-0/container/<default>",
+			command: '["/bin/sh"]',
+		},
+	};
+
+	test("the review knows a closed terminal's ID while the session list is still refreshing", async () => {
+		const started = session("exec-2", "kind-dev", "2026-07-10T00:00:00Z");
+		const client = createMockTauriClient({ start_pod_exec_session: started });
+		const channel = createMockChannel<PodExecSessionMessage>(() => {});
+		const identity = new ExecStart();
+		const reviewed = [{ startKey: identity, id: null }];
+		const refetch = Promise.withResolvers<void>();
+		const entered = Promise.withResolvers<void>();
+		const result = startPodExec({
+			client, request, channel, identity,
+			invalidateQueries: () => {
+				entered.resolve();
+				return refetch.promise;
+			},
+		});
+		closePodExecChannel(channel);
+		try {
+			await entered.promise;
+			expect([...reviewedExecIds(new Set(), reviewed)]).toEqual(["exec-2"]);
+		} finally {
+			refetch.resolve();
+			await result;
+		}
+	});
+
 	test("returns a started session when cache invalidation fails", async () => {
 		const started = session("exec-1", "kind-dev", "2026-07-10T00:00:00Z");
 		const client = createMockTauriClient({
@@ -91,20 +132,8 @@ describe("pod exec lifecycle", () => {
 
 		const result = await startPodExec({
 			client,
-			request: {
-				clusterContext: "kind-dev",
-				namespace: "payments",
-				podName: "api-0",
-				command: ["/bin/sh"],
-				stdin: true,
-				tty: true,
-				terminalSize: { cols: 100, rows: 32 },
-				confirmation: {
-					acknowledged: true,
-					target: "kind-dev/payments/Pod/api-0/container/<default>",
-					command: '["/bin/sh"]',
-				},
-			},
+			request,
+			identity: new ExecStart(),
 			channel,
 			invalidateQueries: async () => {
 				throw new Error("cache unavailable");

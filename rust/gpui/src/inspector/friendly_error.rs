@@ -178,20 +178,27 @@ pub(crate) fn resource_permission(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
+    let explicit_group = resource.group.as_deref().map(str::trim);
+    let (api_group, version) = if let Some(api) = resource.api_version.as_deref() {
+        let (group, version) = match api.split_once('/') {
+            Some(("", _)) => return None,
+            Some(parts) => parts,
+            None => ("", api),
+        };
+        if version.is_empty()
+            || version.contains('/')
+            || api.contains(char::is_whitespace)
+            || explicit_group.is_some_and(|value| value != group)
+        {
+            return None;
+        }
+        (group, version)
+    } else {
+        (explicit_group.unwrap_or_default(), "")
+    };
     let descriptor = if provided.is_none() || resource.namespaced.is_none() {
-        resource.api_version.as_deref().and_then(|api| {
-            let (group, version) = match api.split_once('/') {
-                Some(("", _)) => return None,
-                Some(parts) => parts,
-                None => ("", api),
-            };
-            kubecove_lib::commands::builtin_kinds::builtin_kind(&resource.kind).filter(|kind| {
-                kind.table
-                    && kind.group == group
-                    && kind.version == version
-                    && resource.group.as_deref().is_none_or(|value| value == group)
-            })
-        })
+        kubecove_lib::commands::builtin_kinds::builtin_kind(&resource.kind)
+            .filter(|kind| kind.table && kind.group == api_group && kind.version == version)
     } else {
         None
     };
@@ -211,18 +218,10 @@ pub(crate) fn resource_permission(
     if namespaced == Some(true) && namespace.is_none() {
         return None;
     }
-    let api_group = match resource.group.as_deref().map(str::trim) {
-        Some(group) => group.to_owned(),
-        None => resource
-            .api_version
-            .as_deref()
-            .and_then(|version| version.split_once('/'))
-            .map_or_default(|(group, _)| group.to_owned()),
-    };
     Some(RbacAccessReviewTarget::Resource {
         verb: verb.trim().to_owned(),
         resource: plural.to_owned(),
-        api_group,
+        api_group: api_group.to_owned(),
         namespace: (namespaced != Some(false)).then_some(namespace).flatten(),
         subresource: None,
         name: Some(resource.name.clone()),
