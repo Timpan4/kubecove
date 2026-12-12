@@ -2,7 +2,24 @@
 use super::{Detail, Inspector, exec::LeaveIntent};
 use gpui_kit::{App, Context, Window};
 
+pub(super) struct DraftRefusal {
+    resume: Option<LeaveIntent>,
+}
+
 impl Inspector {
+    pub(super) fn draft_refused(&self) -> bool {
+        matches!(&self.detail, Detail::Ready(detail) if detail.draft_refusal.is_some())
+    }
+
+    pub(super) fn sync_draft_refusal(&mut self, cx: &App) {
+        if self.draft_refused() && !self.can_discard_open_drafts(cx) {
+            let dirty = self.dirty(cx);
+            if let Detail::Ready(detail) = &mut self.detail {
+                detail.draft_refusal = dirty.then_some(DraftRefusal { resume: None });
+            }
+        }
+    }
+
     pub(super) const UNSAVED_DRAFT_NOTICE: &'static str = "This local draft has unsaved changes. Discard the local draft before changing target or closing.";
     pub(super) const APPLYING_DRAFT_NOTICE: &'static str =
         "An apply is in progress. Wait for it to finish before changing target or closing.";
@@ -16,7 +33,9 @@ impl Inspector {
         self.supersede_navigation();
         let _ = self.take_draft_navigation();
         if self.dirty(cx) {
-            self.notice = Some(Self::UNSAVED_DRAFT_NOTICE.into());
+            if let Detail::Ready(detail) = &mut self.detail {
+                detail.draft_refusal = Some(DraftRefusal { resume: None });
+            }
             cx.notify();
             false
         } else {
@@ -26,7 +45,7 @@ impl Inspector {
 
     pub(super) fn take_draft_navigation(&mut self) -> Option<LeaveIntent> {
         match &mut self.detail {
-            Detail::Ready(detail) => detail.pending_navigation.take(),
+            Detail::Ready(detail) => detail.draft_refusal.take()?.resume,
             _ => None,
         }
     }
@@ -47,7 +66,9 @@ impl Inspector {
         if self.can_discard_open_drafts(cx)
             && let Detail::Ready(detail) = &mut self.detail
         {
-            detail.pending_navigation = Some(intent);
+            detail.draft_refusal = Some(DraftRefusal {
+                resume: Some(intent),
+            });
         }
     }
 
@@ -86,9 +107,7 @@ impl Inspector {
     }
 
     pub(super) fn discard_open_drafts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.notice.as_deref() != Some(Self::UNSAVED_DRAFT_NOTICE)
-            || !self.can_discard_open_drafts(cx)
-        {
+        if !self.draft_refused() || !self.can_discard_open_drafts(cx) {
             return;
         }
         let pending = self.take_draft_navigation();
@@ -102,7 +121,6 @@ impl Inspector {
         {
             self.discard_action_drafts(window, cx);
         }
-        self.notice = None;
         if let Some(intent) = pending
             && !self.dirty(cx)
         {

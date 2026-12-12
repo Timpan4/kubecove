@@ -162,7 +162,9 @@
 		if (!saved || workspaceTransition.isPending() || hasBlockingDraft()) return;
 		const active = navigationCheck();
 		const current = () => active() &&
-			canLeaveYamlDraft(() => requestWorkspaceTransition(destination));
+			canLeaveYamlDraft(() => {
+				if (active()) requestWorkspaceTransition(destination);
+			});
 		let allowedClusterContexts: string[] = [];
 		if (destination.type === "context") {
 			allowedClusterContexts = destination.clusterContext === saved.scope.clusterContext
@@ -302,7 +304,7 @@
 		const previous = cleanupSettings;
 		if (previous === cleanupKey) return;
 		cleanupSettings = cleanupKey;
-		navigationRevision++;
+		beginNavigation();
 		if (previous === undefined || keepLiveSessions) return;
 
 		let cancelled = false;

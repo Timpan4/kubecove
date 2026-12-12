@@ -297,7 +297,7 @@ impl Inspector {
             .editor
             .update(cx, |editor, cx| editor.set_value(yaml, window, cx));
         detail.marks.refresh(&detail.editor, cx);
-        self.notice = None;
+        let _ = self.take_draft_navigation();
         self.refresh_yaml_lens(cx);
         cx.notify();
     }

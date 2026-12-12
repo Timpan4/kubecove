@@ -128,7 +128,11 @@ impl WorkspaceReview {
         if self.scope.keep {
             return Ok(Cleanup::Complete(None));
         }
-        let latest = self.recheck(backend).await?;
+        let latest = self.recheck(backend).await;
+        if !current() {
+            return Ok(Cleanup::Cancelled);
+        }
+        let latest = latest?;
         let mut forwards = 0;
         let mut execs = 0;
         for id in latest.forwards {
@@ -143,12 +147,18 @@ impl WorkspaceReview {
             }
             execs += usize::from(backend.stop_exec(id).await.map_err(|e| e.message)?);
         }
-        let remaining = self.recheck(backend).await?;
-        if !remaining.forwards.is_empty() || !remaining.execs.is_empty() {
-            return Err("Live sessions changed. Please try switching again.".into());
-        }
+        // A dispatched stop error above still blocks every waiter. A read
+        // belongs only to the scope that requested it.
         if !current() {
             return Ok(Cleanup::Cancelled);
+        }
+        let remaining = self.recheck(backend).await;
+        if !current() {
+            return Ok(Cleanup::Cancelled);
+        }
+        let remaining = remaining?;
+        if !remaining.forwards.is_empty() || !remaining.execs.is_empty() {
+            return Err("Live sessions changed. Please try switching again.".into());
         }
         Ok(Cleanup::Complete(
             super::super::session_cleanup::stopped_notice(forwards, execs),

@@ -128,7 +128,9 @@ export function workspaceNavigationController({
 	}
 
 	function guardDraft(current: () => boolean, retry: () => void) {
-		if (canLeaveYamlDraft(retry)) return true;
+		if (canLeaveYamlDraft(() => {
+			if (!disposed && current()) retry();
+		})) return true;
 		// Discard may come after a stop that was already running when we asked.
 		void pendingWorkspaceStop()?.catch((error) => {
 			if (disposed || !current()) return;
@@ -161,7 +163,7 @@ export function workspaceNavigationController({
 		if (intent.type === "selectResource" && !leavesFocusedResource && current && hasBlockingDraft()) return;
 		const canLeave = () => active() && (!leavesFocusedResource || guardDraft(currentRequest, retry));
 		if (!canLeave()) return;
-		const cleanup = pendingWorkspaceStop();
+		const cleanup = leavesFocusedResource && pendingWorkspaceStop();
 		if (cleanup) {
 			void cleanup.then(() => {
 				if (active()) retry();
@@ -184,7 +186,7 @@ export function workspaceNavigationController({
 			onViewNavigate?.();
 		}
 		// A closed detail's tab must not carry over to the next resource opened without one.
-		if (intent.type === "clearResource") resourceDetailPathState = null;
+		if (intent.type === "clearResource" || intent.type === "openResources") resourceDetailPathState = null;
 		if (revealSidebar && ["selectNode", "selectResource", "openResources", "openHelmRelease", "openArgo", "openIncidents", "openPortForwards"].includes(intent.type)) {
 			sidebarNavigationRevision += 1;
 		}
@@ -297,8 +299,8 @@ export function workspaceNavigationController({
 	}
 
 	function selectNode(nodeId: TreeNodeId, revealSidebar = true) {
-		navigationOpen = false;
 		applyWorkspaceNavigation({ type: "selectNode", node: nodeId }, revealSidebar, () => {
+			navigationOpen = false;
 			if (nodeId.type === "namespace" && nodeId.namespace) {
 				workspaceStore.recordRecentNamespace(getWorkspace().id, getWorkspace().scope.clusterContext, nodeId.namespace);
 			}

@@ -119,7 +119,7 @@ pub(super) fn available(tab: DetailTab, resource: &ResourceSummary) -> bool {
 
 pub(super) struct ResourceDetail {
     /// Dropped with this detail so a replacement can never resume its navigation.
-    pub(super) pending_navigation: Option<super::exec::LeaveIntent>,
+    pub(super) draft_refusal: Option<super::draft_navigation::DraftRefusal>,
     pub data: ResourceDetailsFull,
     pub timeline_viewport: gpui_kit::Size<gpui_kit::Pixels>,
     pub timeline_source: Arc<[u8]>,
@@ -190,7 +190,7 @@ impl ResourceDetail {
             cx,
         );
         Self {
-            pending_navigation: None,
+            draft_refusal: None,
             metadata: Default::default(),
             lenses: Vec::new(),
             lint: yaml::Lint::new(syntax),

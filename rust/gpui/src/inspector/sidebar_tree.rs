@@ -156,8 +156,8 @@ impl Inspector {
     fn activate_row(&mut self, row: RowTarget, window: &mut Window, cx: &mut Context<Self>) {
         self.sidebar_tree.cancel_reveal();
         // A refused leave changes nothing, so the open draft keeps its target.
-        self.navigation_open = false;
         self.navigate_or_defer(window, cx, move |this, window, cx| {
+            this.navigation_open = false;
             this.select_row_target(row, window, cx);
         });
     }

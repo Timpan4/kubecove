@@ -199,7 +199,7 @@ impl Inspector {
         }
         self.reset_action_editor(window, cx);
         self.refresh_action_labels(cx);
-        self.notice = None;
+        let _ = self.take_draft_navigation();
         cx.notify();
     }
 

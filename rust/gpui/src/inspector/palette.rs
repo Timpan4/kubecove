@@ -264,9 +264,6 @@ impl Inspector {
                 {
                     self.supersede_navigation();
                     let _ = self.take_draft_navigation();
-                    if self.notice.as_deref() == Some(Self::UNSAVED_DRAFT_NOTICE) {
-                        self.notice = None;
-                    }
                     cx.notify();
                     return;
                 }
@@ -301,6 +298,18 @@ impl Inspector {
     }
 
     fn go_to(&mut self, destination: Destination, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(
+            (&destination, self.page),
+            (Destination::ClusterOverview, Page::ClusterOverview)
+                | (Destination::WorkspaceOverview, Page::Overview)
+                | (Destination::Incidents, Page::Incidents)
+                | (Destination::PortForwards, Page::PortForwards)
+        ) {
+            self.supersede_navigation();
+            let _ = self.take_draft_navigation();
+            cx.notify();
+            return;
+        }
         if destination == Destination::Launcher {
             self.open_launcher(window, cx);
             return;

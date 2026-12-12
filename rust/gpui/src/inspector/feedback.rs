@@ -391,13 +391,18 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_leave(cx) {
-            self.defer_navigation(
-                move |this, window, cx| this.inspect_permission(cluster, target, window, cx),
-                cx,
-            );
-            return;
-        }
+        self.navigate_or_defer(window, cx, move |this, window, cx| {
+            this.inspect_reviewed_permission(cluster, target, window, cx);
+        });
+    }
+
+    fn inspect_reviewed_permission(
+        &mut self,
+        cluster: String,
+        target: RbacAccessReviewTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let origin = Origin {
             page: self.page,
             scope: self.scope.clone(),

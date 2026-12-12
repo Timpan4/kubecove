@@ -226,12 +226,7 @@ impl Inspector {
         }
     }
 
-    pub(super) fn open_workspace_entry(
-        &mut self,
-        entry: &Entry,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn open_workspace_entry(&mut self, entry: &Entry, window: &mut Window, cx: &mut Context<Self>) {
         let entry = entry.clone();
         self.navigate_or_defer(window, cx, move |this, window, cx| {
             this.resolve_workspace_entry(&entry, window, cx);

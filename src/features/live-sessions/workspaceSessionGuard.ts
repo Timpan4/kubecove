@@ -88,12 +88,25 @@ export async function confirmWorkspaceSessionStop(
 	};
 	const latest = await check();
 	if (!current()) return null;
+	// Inventory belongs to one destination. Only dispatched stop failures
+	// should reject the shared cleanup for a superseding navigation.
+	async function readCurrent<T>(read: Promise<T>): Promise<T | null> {
+		try {
+			const result = await read;
+			return current() ? result : null;
+		} catch (error) {
+			if (!current()) return null;
+			throw error;
+		}
+	}
 	const stop = async () => {
 		let remaining = latest;
 		if (remaining.tabs.length) {
 			if (!(await stopOpenExecSessions(tabs))) throw execStopError();
 			if (!current()) return null;
-			remaining = await check();
+			const checked = await readCurrent(check());
+			if (!checked || !current()) return null;
+			remaining = checked;
 			if (remaining.tabs.length) throw changed();
 		}
 		// Scope-wide cleanup after navigation could stop a listener created during
@@ -113,7 +126,7 @@ export async function confirmWorkspaceSessionStop(
 			}
 		}
 		if (!current()) return null;
-		await verifyWorkspaceSessionsStopped(client, scope);
+		if (await readCurrent(verifyWorkspaceSessionsStopped(client, scope)) === null) return null;
 		return { stoppedPortForwards, stoppedPodExecSessions };
 	};
 	cleanup = stop();

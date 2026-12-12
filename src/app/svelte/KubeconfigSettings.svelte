@@ -83,26 +83,23 @@
 
 	async function runSourceUpdate(
 		action: () => Promise<KubeconfigSourcesSummary>,
-		busy = true,
 		changesSource = true,
 	): Promise<boolean> {
-		// A source change stops sessions outside the new source unless the user keeps them.
-		if (
-			changesSource &&
-			!settings.keepLiveSessionsOnWorkspaceSwitch &&
-			!(await confirmStoppingExecSessions())
-		) {
-			return false;
-		}
-		if (busy) sourceActionBusy = true;
+		if (sourceActionBusy) return false;
+		sourceActionBusy = true;
 		try {
+			if (
+				changesSource &&
+				!settings.keepLiveSessionsOnWorkspaceSwitch &&
+				!(await confirmStoppingExecSessions())
+			) return false;
 			applySources(await action());
 			return true;
 		} catch (error) {
 			sourceActionError = error;
 			return false;
 		} finally {
-			if (busy) sourceActionBusy = false;
+			sourceActionBusy = false;
 		}
 	}
 
@@ -205,7 +202,7 @@
 		<Switch
 			checked={settings.showKubeconfigSourceLabels}
 			onCheckedChange={(show) =>
-				void runSourceUpdate(() => setShowKubeconfigSourceLabels(client, show), true, false)}
+				void runSourceUpdate(() => setShowKubeconfigSourceLabels(client, show), false)}
 			aria-label="Show kubeconfig source labels"
 		/>
 	</SettingsRow>

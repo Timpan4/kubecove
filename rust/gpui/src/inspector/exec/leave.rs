@@ -67,6 +67,8 @@ impl Inspector {
         }
     }
 
+    // A confirmed stop is committed at dispatch. A replacement can cancel
+    // further dispatches, but cannot take effect until that call settles.
     pub(in crate::inspector) fn queue_during_stop(
         &mut self,
         intent: LeaveIntent,
@@ -187,6 +189,11 @@ impl Inspector {
                     }
                 }
                 this.load_sessions(cx);
+                // A draft refusal can hold a replacement instead of AfterStop::Review.
+                // Discard must not revive it after a dispatched stop failed.
+                if !stopped_all || outcome.is_err() {
+                    let _ = this.take_draft_navigation();
+                }
                 let outcome = match outcome {
                     Ok(outcome) => outcome,
                     Err(message) => {
@@ -198,7 +205,7 @@ impl Inspector {
                 let intent = match after {
                     AfterStop::Approved(intent) => intent,
                     AfterStop::Review(next) => {
-                        if stopped_all && !this.dirty(cx) {
+                        if stopped_all {
                             this.resume_navigation(next, window, cx);
                         }
                         cx.notify();

@@ -368,13 +368,16 @@
 			const key = kindKey(kind);
 			const selected = scope.kindMode === "all" ? kindOptions : scope.selectedKinds;
 			if (!checked) return selected.filter((item) => kindKey(item) !== key);
-			return selected.some((item) => kindKey(item) === key) ? selected : [...selected, kind];
+			const option = kindOptions.find((item) => kindKey(item) === key);
+			if (!option) return null;
+			return selected.some((item) => kindKey(item) === key) ? selected : [...selected, option];
 		});
 	}
 
-	function applyKindSelection(next: () => KindPickerSelection) {
+	function applyKindSelection(next: () => KindPickerSelection | null) {
 		onScopeChange(() => {
 			const selection = next();
+			if (selection === null) return;
 			scope.kindMode = selection === "all" ? "all" : "explicit";
 			scope.selectedKinds = selection === "all" ? [...kindOptions] : selection;
 			onKindSelectionChange?.(selection);
