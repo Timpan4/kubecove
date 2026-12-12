@@ -3,6 +3,18 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.17.0 - 2026-12-12
+### Improved
+
+- Keep the resource table visible with Details open and add grouping controls (#904).
+
+### Fixed
+
+- Inspector layout, live session visibility and guarded navigation (#906).
+- Unify YAML/Actions draft guard with Stay/Discard, restore Settings route, and auto-clear session banner (#893).
+- Group Compare crash, keep header context switch ephemeral, and confirm workspace delete (#891).
+- Bind resource-action reviews to resolved connection (#888).
+
 ## 0.16.4 - 2026-11-25
 ### Release
 
