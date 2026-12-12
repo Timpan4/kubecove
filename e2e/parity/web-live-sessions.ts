@@ -55,7 +55,7 @@ export const liveSessionActions = {
 			throw new Error(`Unexpected container ports: ${options.join(", ")}`);
 		}
 		await picker.getByRole("button", { name: step.label, exact: true }).click();
-		await page.locator('input[placeholder="auto"]').fill(step.local);
+		await page.getByRole("textbox", { name: "Local port", exact: true }).fill(step.local);
 	},
 	async expectForwardError(page, step) {
 		await page.getByRole("alert").getByText(step.message, { exact: true }).waitFor();
@@ -71,13 +71,13 @@ export const liveSessionActions = {
 		if (!(await open.isDisabled())) throw new Error("Cannot open a server listener on the browser host");
 	},
 	async configureForward(page, step) {
-		const remote = page.locator('input[placeholder="8080"]');
+		const remote = page.getByRole("tabpanel", { name: "Forward" }).getByRole("textbox", { name: /^(Pod|Service) port$/ });
 		if (await remote.count()) await remote.fill(step.remote);
 		else {
-			await page.getByRole("combobox").last().click();
+			await page.getByRole("combobox", { name: "Service port", exact: true }).click();
 			await page.getByRole("option").filter({ hasText: step.remote }).first().click();
 		}
-		await page.locator('input[placeholder="auto"]').fill(step.local);
+		await page.getByRole("textbox", { name: "Local port", exact: true }).fill(step.local);
 	},
 	async forwardControl(page, step) {
 		if (step.operation === "start") await page.getByRole("button", { name: "Start", exact: true }).click();

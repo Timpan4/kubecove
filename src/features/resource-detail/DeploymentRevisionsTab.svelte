@@ -109,7 +109,7 @@
 		{#if revisionsQuery.isError}
 			<p class="px-3 py-2 text-sm text-destructive">Unable to refresh {resource.kind} revisions. Showing the last loaded history.</p>
 		{/if}
-		{#if status}<p class="break-all px-3 py-2 text-sm">{status}</p>{/if}
+		{#if status}<p class="text-balance px-3 py-2 text-sm [overflow-wrap:anywhere]">{status}</p>{/if}
 		{#if history?.truncated}
 			<p class="px-3 py-2 text-sm text-muted-foreground">Partial history. More ControllerRevisions may exist.</p>
 		{/if}
