@@ -250,13 +250,19 @@ assert.deepEqual(knownBounds, { left: 100, top: 50, right: 1020, bottom: 438, wi
 const knownFit = prepareFlowTopologyFit([knownParent, knownChild], [], null);
 const knownResized = flowTopologyFitForViewport(knownFit, "known:1440x900", viewports[1]);
 assert(knownResized);
-// Width fit: 8% padding on each side, so usable width is 0.84 * 1440 and the
-// centre is (560, 244). The zoom (1.3148) sits inside the 0.12 to 1.4 clamp.
-const knownZoom = (1440 * 0.84) / 920;
+// The graph fits at native size, so auto-fit must not magnify it.
+const knownZoom = 1;
 const nearly = (actual: number, expected: number) => assert(Math.abs(actual - expected) < 1e-6, `${actual} != ${expected}`);
 nearly(knownResized.viewport.zoom, knownZoom);
 nearly(knownResized.viewport.x, 720 - 560 * knownZoom);
 nearly(knownResized.viewport.y, 450 - 244 * knownZoom);
+// A narrower viewport still fits the full width with 8% padding on each side.
+const narrowFit = flowTopologyFitForViewport(knownFit, "known:800x600", { width: 800, height: 600 });
+assert(narrowFit);
+const narrowZoom = (800 * 0.84) / 920;
+nearly(narrowFit.viewport.zoom, narrowZoom);
+nearly(narrowFit.viewport.x, 400 - 560 * narrowZoom);
+nearly(narrowFit.viewport.y, 300 - 244 * narrowZoom);
 // Pan padding is 42% of each viewport side, clamped to 180 to 720. Zoom slack is
 // viewport size / 0.12. For 1440x900 that gives x padding 604.8 and slack 12000,
 // y padding 378 and slack 7500.

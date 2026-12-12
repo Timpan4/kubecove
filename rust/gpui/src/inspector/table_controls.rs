@@ -170,8 +170,7 @@ impl Inspector {
         )
     }
 
-    /// Group and type rows are ghost buttons (`text-xs/relaxed font-medium`):
-    /// groups 12px with `py-1`, types 11px with `py-1.5`; both keep the 1.625 leading.
+    /// The group rows also paint over the table body when pinned.
     pub(super) fn group_row(&self, row: GroupRow, cx: &mut Context<Self>) -> impl IntoElement {
         let GroupRow {
             key,
@@ -201,11 +200,11 @@ impl Inspector {
             .gap(px(4.))
             .pl(px(inset))
             .pr(px(12.))
-            .py(px(if strong { 4. } else { 6. }))
+            .py(px(8.))
             .border_b_1()
             .border_color(Tokens::border())
             .bg(if strong {
-                Tokens::muted().opacity(0.5)
+                crate::theme::mix(Tokens::muted(), Tokens::card(), 0.5)
             } else {
                 Tokens::card()
             })

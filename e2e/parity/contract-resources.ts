@@ -5,6 +5,7 @@ const HEALTH_FILTER_LABELS = ["Total", "Healthy", "Unknown", "Not evaluated", "N
 const TABLE_COLUMNS = ["Name", "Status", "Context", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Owner", "Age"] as const;
 const SORT_COLUMNS = ["Name", "Status", "Context", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Age"] as const;
 const PANEL_CONTROLS = [
+    "Filters", "GitOps details",
     "Keep full map visible during selection",
     "Collapse ownership map", "Show ownership map", "Collapse resource table", "Show resource table",
 ] as const;
@@ -102,6 +103,8 @@ export const resourcesSteps = {
 	panelControl: (item) => ({ control: oneOf(PANEL_CONTROLS, item.control, "a panel control") }),
 	expectPanelControl: (item) => ({ control: oneOf(PANEL_CONTROLS, item.control, "a panel control"), present: boolean(item.present) }),
 	expectMapAboveTable: noPayload,
+	expectMapBesideTable: noPayload,
+	expectStickyResourceGroups: noPayload,
 	expectSelectedRowVisible: (item) => ({ name: string(item.name) }),
 	skipGraph: noPayload,
 	mapKey: (item) => ({ key: oneOf(MAP_KEYS, item.key, "a graph key") }),

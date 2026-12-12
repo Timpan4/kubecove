@@ -36,6 +36,8 @@ pub(in crate::inspector) struct ApplicationWorkspace {
     /// Each identity's filter memberships, rebuilt only after a read completes.
     identities: HashMap<String, [bool; 6]>,
     counts: [usize; 6],
+    details_open: bool,
+    details_focus: gpui_kit::FocusHandle,
     pub(super) filter: Option<usize>,
     /// The snapshot read in flight. A new read or closing the workspace cancels it.
     task: Option<Task<()>>,
@@ -125,6 +127,8 @@ impl Inspector {
             namespaces,
             identities: HashMap::new(),
             counts: [0; 6],
+            details_open: false,
+            details_focus: cx.focus_handle().tab_stop(true),
             filter: None,
             task: None,
         });

@@ -238,7 +238,7 @@ async function show(page: Page, view: View) {
 			if (view === "argo-workspace") {
 				await page.getByRole("button", { name: "View resources for platform-argocd", exact: true }).first().click();
 				await page.getByRole("heading", { level: 2 }).filter({ hasText: "platform-argocd" }).waitFor();
-				await page.getByLabel("Argo CD resource filters").waitFor();
+				await page.getByLabel("GitOps release path").waitFor();
 			}
 			return;
 		case "helm":

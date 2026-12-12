@@ -15,13 +15,13 @@ function rowContexts({ kind, name, namespace, want }: { kind: string; name: stri
 	const table = Array.from(document.querySelectorAll("table")).find((candidate) => candidate.querySelector('button[aria-label="Sort by Name"]'));
 	if (!table) return want === undefined ? null : false;
 	const headers = Array.from(table.querySelectorAll("thead th"), (head) => head.textContent?.trim() ?? "");
-	const [context, kindColumn, namespaceColumn] = ["Context", "Kind", "Namespace"].map((label) => headers.indexOf(label));
+	const [context, namespaceColumn] = ["Context", "Namespace"].map((label) => headers.indexOf(label));
 	if (context < 0) return want === undefined ? null : false;
 	const contexts: string[] = [];
 	for (const row of table.querySelectorAll("tbody tr")) {
 		const cells = Array.from(row.querySelectorAll("td"), (cell) => cell.textContent?.trim() ?? "");
 		if (!row.querySelector(`button[aria-label="Open resource ${CSS.escape(name)}"]`)) continue;
-		if (cells[kindColumn] === kind && cells[namespaceColumn] === namespace) contexts.push(cells[context]);
+		if (row.getAttribute("data-resource-kind") === kind && cells[namespaceColumn] === namespace) contexts.push(cells[context]);
 	}
 	return want === undefined ? contexts : JSON.stringify(contexts) === want;
 }

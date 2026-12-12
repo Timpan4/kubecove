@@ -190,7 +190,7 @@ function fitFlowTopologyViewport(
 	// A tall graph cannot fit even at minimum zoom. Keep its columns readable
 	// and allow vertical panning. A selection anchors the view on that resource.
 	const fitWidth = selectedY !== undefined || heightZoom < SVELTE_MIN_ZOOM;
-	const zoom = clampMapZoom(fitWidth ? widthZoom : Math.min(widthZoom, heightZoom));
+	const zoom = Math.min(1, clampMapZoom(fitWidth ? widthZoom : Math.min(widthZoom, heightZoom)));
 	const centerX = bounds.left + bounds.width / 2;
 	const centerY = selectedY !== undefined && zoom > heightZoom ? selectedY : bounds.top + bounds.height / 2;
 

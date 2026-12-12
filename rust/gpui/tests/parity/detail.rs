@@ -450,8 +450,12 @@ fn find_resource(
     let mut found = None;
     scan_table(window, cx, |window| {
         let viewport = table_viewport(window);
+        let first = window
+            .try_find("table-headers")
+            .map_or(viewport.top(), |h| h.bounds().bottom());
         found = rendered_rows(window, target).into_iter().find(|id| {
             (!exact || id == target)
+                && window.find(id.clone()).bounds().center().y >= first
                 && viewport.contains(&window.find(id.clone()).bounds().center())
         });
         found.is_some()
@@ -518,19 +522,18 @@ fn prepare_table(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
     }
 }
 
-/// Walks the current pagination page from top to bottom. Compare the Name
-/// header's position within the table to detect when the inner scroller stops.
+/// Walks the current pagination page from top to bottom. Compare the scrolling
+/// content's position within the table to detect when the inner scroller stops.
 fn scan_table_from_top(
     window: &mut gpui_kit::Window,
     cx: &mut gpui_kit::App,
     mut visit: impl FnMut(&gpui_kit::Window) -> bool,
 ) -> bool {
     let offset = |window: &gpui_kit::Window| {
-        window.find("sort:Name").bounds().top() - window.find("resource-table").bounds().top()
+        window.find("table-content").bounds().top() - window.find("resource-table").bounds().top()
     };
     reveal(window, "page", "resource-table", cx);
     if offset(window) < px(0.) {
-        // The Name header starts inside the table's top padding.
         let table = window.find("resource-table").bounds();
         scroll_table(
             window,
@@ -543,11 +546,11 @@ fn scan_table_from_top(
             return true;
         }
         let before = offset(window);
-        scroll_table(
-            window,
-            cx,
-            point(px(0.), -table_viewport(window).size.height / 2.),
-        );
+        let pinned = window
+            .try_find("table-headers")
+            .map_or(px(0.), |h| h.bounds().size.height);
+        let step = (table_viewport(window).size.height - pinned).max(px(40.)) / 2.;
+        scroll_table(window, cx, point(px(0.), -step));
         if offset(window) >= before {
             return false;
         }
