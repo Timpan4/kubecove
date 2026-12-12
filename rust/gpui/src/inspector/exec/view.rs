@@ -129,6 +129,7 @@ impl Inspector {
                     cx,
                 ))
             });
+        let stopping = self.exec.stopping_for_leave();
         let tabs = self.exec.tabs.iter().map(|tab| {
             let key = tab.key;
             div()
@@ -166,13 +167,15 @@ impl Inspector {
                             cx.notify();
                         })),
                 )
-                .child(
-                    ui::ghost_icon("x", 24., 14.)
-                        .id(SharedString::from(format!("exec-close:{key}")))
-                        .test_support()
-                        .aria_label("Stop and close")
-                        .on_click(cx.listener(move |this, _, _, cx| this.close_exec(key, cx))),
-                )
+                .when(!stopping, |row| {
+                    row.child(
+                        ui::ghost_icon("x", 24., 14.)
+                            .id(SharedString::from(format!("exec-close:{key}")))
+                            .test_support()
+                            .aria_label("Stop and close")
+                            .on_click(cx.listener(move |this, _, _, cx| this.close_exec(key, cx))),
+                    )
+                })
         });
         let active = self.exec.active();
         let entity = cx.entity();
@@ -237,30 +240,40 @@ impl Inspector {
                                     cx.notify();
                                 })),
                         )
-                        .child(if tab.session_id().is_some() {
-                            button(Variant::Ghost, 28., false)
-                                .child(ui::icon("square", 14., Tokens::destructive()))
-                                .id("exec-stop")
-                                .test_support()
-                                .aria_label("Stop session")
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    // Stopping keeps the terminal's selection copyable from the keyboard.
-                                    window.focus(&this.exec.focus, cx);
-                                    this.stop_exec_tab(key, cx)
-                                }))
-                        } else {
-                            ui::ghost_icon("play", 28., 14.)
-                                .id("exec-restart")
-                                .test_support()
-                                .aria_label(format!(
-                                    "Restart {} in {}",
-                                    command.join(" "),
-                                    container
-                                ))
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.close_exec(key, cx);
-                                    this.start_exec(container.clone(), command.clone(), window, cx);
-                                }))
+                        .when(!stopping, |row| {
+                            row.child(if tab.session_id().is_some() {
+                                button(Variant::Ghost, 28., false)
+                                    .child(ui::icon("square", 14., Tokens::destructive()))
+                                    .id("exec-stop")
+                                    .test_support()
+                                    .aria_label("Stop session")
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        // Stopping keeps the terminal's selection copyable from the keyboard.
+                                        window.focus(&this.exec.focus, cx);
+                                        this.stop_exec_tab(key, cx)
+                                    }))
+                            } else {
+                                ui::ghost_icon("play", 28., 14.)
+                                    .id("exec-restart")
+                                    .test_support()
+                                    .aria_label(format!(
+                                        "Restart {} in {}",
+                                        command.join(" "),
+                                        container
+                                    ))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        if this.exec.stopping_for_leave() {
+                                            return;
+                                        }
+                                        this.close_exec(key, cx);
+                                        this.start_exec(
+                                            container.clone(),
+                                            command.clone(),
+                                            window,
+                                            cx,
+                                        );
+                                    }))
+                            })
                         })
                     }),
             )

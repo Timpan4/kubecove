@@ -290,6 +290,27 @@
       ]
     },
     {
+      "id": "exec-session.leave-owns-both-stops",
+      "title": "A pending leave owns the stops for both terminals until they finish",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "execControl", "operation": "start", "container": "sidecar", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" },
+        { "action": "coverageScript", "script": "stop-pending" },
+        { "action": "closeDetail" },
+        { "action": "confirmExecLeave", "choice": "stop" },
+        { "action": "expectNoPageText", "text": "Stop session" },
+        { "action": "execControl", "operation": "select", "container": "app", "tab": 0 },
+        { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[stopping session]", "absent": "[session stopped]" },
+        { "action": "coverageScript", "script": "base" },
+        { "action": "expectDetailClosed" }
+      ]
+    },
+    {
       "id": "exec-session.new-during-leave",
       "title": "A terminal opened during a confirmed stop stays on the Pod and requires its own approval",
       "steps": [

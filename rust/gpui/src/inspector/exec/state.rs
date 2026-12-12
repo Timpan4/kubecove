@@ -105,6 +105,10 @@ pub(in crate::inspector) struct ExecState {
     _focus: [gpui_kit::Subscription; 2],
 }
 impl ExecState {
+    pub(in crate::inspector) fn stopping_for_leave(&self) -> bool {
+        matches!(self.leave, LeaveDialog::Stopping { .. })
+    }
+
     pub(in crate::inspector) fn new(window: &mut Window, cx: &mut Context<Inspector>) -> Self {
         super::keys::bind(cx);
         // The handle is the tab stop: an element's `tab_index` applies only to a
@@ -567,6 +571,10 @@ impl Inspector {
         });
     }
     pub(super) fn stop_exec_tab(&mut self, key: usize, cx: &mut Context<Self>) {
+        // The leave task owns every reviewed stop, including undispatched tabs.
+        if self.exec.stopping_for_leave() {
+            return;
+        }
         let Some(tab) = self.exec.tabs.iter_mut().find(|t| t.key == key) else {
             return;
         };
@@ -588,6 +596,9 @@ impl Inspector {
         .detach();
     }
     pub(super) fn close_exec(&mut self, key: usize, cx: &mut Context<Self>) {
+        if self.exec.stopping_for_leave() {
+            return;
+        }
         let Some(index) = self.exec.tabs.iter().position(|t| t.key == key) else {
             return;
         };

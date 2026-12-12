@@ -80,6 +80,8 @@
 		$settingsStore.showKubeconfigSourceLabels ? $settingsStore.kubeconfigSourceLabel || null : null,
 	);
 
+	let stoppingForLeave = $state(false);
+
 	onMount(() =>
 		registerOpenExecSessions({
 			sessions: () =>
@@ -94,7 +96,14 @@
 				activeKey = tab.key;
 				onShow();
 			},
-			stopAll: () => stopExecGroup(tabs.filter(hasSession), (tab) => terminals[tab.key]?.stop() ?? false),
+			stopAll: async () => {
+				stoppingForLeave = true;
+				try {
+					return await stopExecGroup(tabs.filter(hasSession), (tab) => terminals[tab.key]?.stop() ?? false);
+				} finally {
+					stoppingForLeave = false;
+				}
+			},
 		}),
 	);
 
@@ -228,6 +237,7 @@
 							class="text-muted-foreground {selected ? '' : 'opacity-0 group-hover/session:opacity-100 focus-visible:opacity-100'}"
 							aria-label={`${hasSession(tab) ? "Stop and close" : "Close"} ${tabLabel(tab)}`}
 							title={hasSession(tab) ? "Stop and close" : "Close"}
+							disabled={stoppingForLeave}
 							onclick={() => closeTab(tab.key)}
 						>
 							<X />
@@ -262,7 +272,7 @@
 					>
 						<RotateCcw />
 					</Button>
-					{#if hasSession(activeTab)}
+					{#if !stoppingForLeave && hasSession(activeTab)}
 						<Button
 							variant="ghost"
 							size="icon-sm"
@@ -273,7 +283,7 @@
 						>
 							<Square />
 						</Button>
-					{:else}
+					{:else if !stoppingForLeave}
 						<Button
 							variant="ghost"
 							size="icon-sm"

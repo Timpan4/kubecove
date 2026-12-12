@@ -26,6 +26,6 @@ export const detailStatusActions = {
 	// Closed `<details>` keep their children in the DOM, so hidden is the web equivalent of absent.
 	// Every match must be hidden, as the native driver rejects any visible one.
 	async expectNoPageText(page, step) {
-		await page.getByText(step.text, { exact: true }).filter({ visible: true }).first().waitFor({ state: "detached" });
+		await page.getByText(step.text, { exact: true }).or(page.getByRole("button", { name: step.text, exact: true })).filter({ visible: true }).first().waitFor({ state: "detached" });
 	},
 } satisfies Partial<WebActions>;
