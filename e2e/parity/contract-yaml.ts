@@ -1,5 +1,14 @@
 import { type StepParsers, boolean, count, isBoolean, isString, object, oneOf, optionalBoolean, string, strings, noPayload, withOptional } from "./contract-values";
 
+function utcTimestamp(stamp: string): string {
+	const date = new Date(stamp);
+	if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(stamp) ||
+		!Number.isFinite(date.getTime()) || date.toISOString().replace(".000Z", "Z") !== stamp) {
+		throw new Error("Expected an RFC 3339 UTC timestamp at second precision");
+	}
+	return stamp;
+}
+
 const LOG_LEVELS = ["ERR", "WRN", "INF", "DBG"] as const;
 
 /** One diagnostic the YAML editor marks. Positions are 1-based `[line, column]` in UTF-16 columns; `to` is exclusive. Without `message`, the clients' texts may differ. */
@@ -101,7 +110,9 @@ export const yamlSteps = {
 		// An empty list asserts that no log row renders.
 		return { lines: strings(item.lines, true) };
 	},
-	expectLogToolbarFit: (item) => ({ state: oneOf(["Live", "Paused"], item.state, "a log toolbar state") }),
+	expectLogToolbarFit: (item) => ({ state: oneOf(["Live", "Paused", "Snapshot"], item.state, "a log toolbar state") }),
+	setLogTimezone: (item) => ({ zone: oneOf(["local", "utc"], item.zone, "a log timezone") }),
+	fillLocalLogTime: (item) => ({ field: oneOf(["start", "end"], item.field, "a log range endpoint"), utc: utcTimestamp(string(item.utc)) }),
 	filterLogs: (item) => ({ value: item.value === "" ? "" : string(item.value) }),
 	editReplicas: (item) => ({ value: string(item.value) }),
 	toggleLogLevel: (item) => {
@@ -123,7 +134,14 @@ export const yamlSteps = {
 	toggleLogExpandAll: noPayload,
 	expectLogRowOpen: (item) => ({ line: string(item.line), open: boolean(item.open) }),
 	copyLogLine: (item) => ({ line: string(item.line), contains: string(item.contains) }),
-	expectLogTimestampTooltip: (item) => ({ line: string(item.line), value: string(item.value) }),
+	expectLogRangeTooltip: (item) => ({
+		start: utcTimestamp(string(item.start)),
+		end: utcTimestamp(string(item.end)),
+	}),
+	expectLogTimestampTooltip: (item) => withOptional(
+		{ line: string(item.line), value: item.local === true ? utcTimestamp(string(item.value)) : string(item.value) },
+		{ local: optionalBoolean(item.local) },
+	),
 	expectRestorePrompt: (item) => {
 		return withOptional({
 			visible: boolean(item.visible),
@@ -133,7 +151,7 @@ export const yamlSteps = {
 	},
 	restorePromptControl: (item) => ({ control: oneOf(["Start saved", "Review", "Skip", "Auto-start"], item.control, "a restore prompt control") }),
 	expectRevisionStatus: (item) => ({ text: string(item.text), forbidden: boolean(item.forbidden) }),
-	selectRevision: (item) => ({ label: string(item.label) }),
+	selectRevision: (item) => withOptional({ label: string(item.label) }, { belowFold: optionalBoolean(item.belowFold) }),
 	reviewAction: (item) => ({ label: string(item.label) }),
 	expectRevisionDiff: (item) => ({ selected: string(item.selected), comparison: string(item.comparison), contains: strings(item.contains, false) }),
 	expectReview: (item) => ({ title: string(item.title), description: string(item.description), contains: strings(item.contains, false) }),

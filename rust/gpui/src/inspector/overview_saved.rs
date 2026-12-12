@@ -362,6 +362,8 @@ impl Inspector {
                             )
                     })),
             )
+            .id("overview-compare-card")
+            .test_support()
             .into_any_element()
         })
     }

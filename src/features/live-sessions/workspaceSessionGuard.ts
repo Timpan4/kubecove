@@ -5,7 +5,9 @@ import type { LiveSessionCleanupRequest } from "@/lib/types";
 import {
 	askToStopSessions,
 	coversExecStarts,
+	execStopError,
 	openExecSessions,
+	pendingExecStop,
 	stopOpenExecSessions,
 } from "./openExecSessions.svelte";
 
@@ -46,13 +48,37 @@ export async function verifyWorkspaceSessionsStopped(client: TauriClient, scope:
 	if (pending.forwardIds.size || pending.execIds.size || pending.tabs.length) throw changed();
 }
 
+type StopCounts = { stoppedPortForwards: number; stoppedPodExecSessions: number };
+
+// Share only dispatched stops. Subsequent reads belong to the original destination.
+let dispatched: Promise<boolean> | null = null;
+async function trackStop(stop: Promise<boolean>): Promise<boolean> {
+	dispatched = stop;
+	try {
+		return await stop;
+	} finally {
+		if (dispatched === stop) dispatched = null;
+	}
+}
+
+export function pendingWorkspaceStop() {
+	return dispatched ?? pendingExecStop()?.then((stopped) => {
+		if (!stopped) throw execStopError();
+	}) ?? null;
+}
+
 /** Review the same destination as scope cleanup, before unmounting any detail. */
 export async function confirmWorkspaceSessionStop(
 	client: TauriClient,
 	scope: LiveSessionCleanupRequest | null,
 	current: () => boolean,
-	onStopped?: (counts: { stoppedPortForwards: number; stoppedPodExecSessions: number }) => void,
-): Promise<{ stoppedPortForwards: number; stoppedPodExecSessions: number } | null> {
+	onStopped?: (counts: StopCounts) => void,
+): Promise<StopCounts | null> {
+	const pending = pendingWorkspaceStop();
+	if (pending) {
+		await pending;
+		if (!current()) return null;
+	}
 	const approved = await affectedSessions(client, scope);
 	if (!current()) return null;
 	const { forwardIds, execIds, tabs } = approved;
@@ -69,30 +95,46 @@ export async function confirmWorkspaceSessionStop(
 			!coversExecStarts(tabs, latest.tabs)) throw changed();
 		return latest;
 	};
-	let latest = await check();
+	const latest = await check();
 	if (!current()) return null;
-	if (latest.tabs.length) {
-		if (!(await stopOpenExecSessions(tabs))) return null;
-		latest = await check();
-		if (latest.tabs.length) throw changed();
+	// Inventory belongs to one destination. Only dispatched stop failures
+	// should reject the shared cleanup for a superseding navigation.
+	async function readCurrent<T>(read: Promise<T>): Promise<T | null> {
+		try {
+			const result = await read;
+			return current() ? result : null;
+		} catch (error) {
+			if (!current()) return null;
+			throw error;
+		}
+	}
+	let remaining = latest;
+	if (remaining.tabs.length) {
+		if (!(await stopOpenExecSessions(tabs))) throw execStopError();
+		if (!current()) return null;
+		const checked = await readCurrent(check());
+		if (!checked || !current()) return null;
+		remaining = checked;
+		if (remaining.tabs.length) throw changed();
 	}
 	// Scope-wide cleanup after navigation could stop a listener created during
 	// terminal shutdown. Target only reviewed IDs, even if the registry changes.
-	for (const id of latest.forwardIds) {
+	for (const id of remaining.forwardIds) {
 		if (!current()) return null;
-		if (await stopPodPortForward(client, id)) {
+		if (await trackStop(stopPodPortForward(client, id))) {
 			stoppedPortForwards++;
 			onStopped?.({ stoppedPortForwards, stoppedPodExecSessions });
 		}
 	}
-	for (const id of latest.execIds) {
+	for (const id of remaining.execIds) {
 		if (!current()) return null;
-		if (await stopPodExecSession(client, id)) {
+		if (await trackStop(stopPodExecSession(client, id))) {
 			stoppedPodExecSessions++;
 			onStopped?.({ stoppedPortForwards, stoppedPodExecSessions });
 		}
 	}
-	await verifyWorkspaceSessionsStopped(client, scope);
+	if (!current()) return null;
+	if (await readCurrent(verifyWorkspaceSessionsStopped(client, scope)) === null) return null;
 	return { stoppedPortForwards, stoppedPodExecSessions };
 }
 

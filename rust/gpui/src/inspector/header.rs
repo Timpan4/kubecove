@@ -39,7 +39,6 @@ impl Inspector {
     /// `compact` shows the menu button that opens the navigation drawer.
     pub(super) fn header(&self, cx: &mut Context<Self>, compact: bool) -> impl IntoElement {
         let _profile = crate::frame_profile::scope("header", "build");
-        let dirty = self.dirty(cx);
         let location = self.shell_title();
         // The web's search and settings controls belong to the shell, which needs an open workspace.
         let workspace = self.workspace_open();
@@ -85,7 +84,6 @@ impl Inspector {
                             .child(
                                 Select::new(&self.context_picker)
                                     .id("context")
-                                    .disabled(dirty)
                                     // `SelectTrigger` default size is `h-7`; the call site adds `text-xs`.
                                     .h(px(28.))
                                     .text_xs()
@@ -157,7 +155,9 @@ impl Inspector {
                     .children(self.permission_return(cx))
                     .gap(px(4.))
                     .when_some(
-                        self.live_session_count().filter(|count| *count > 0),
+                        self.live_session_count().filter(|count| {
+                            *count > 0 || self.sessions.load.data().is_some_and(|s| s.partial())
+                        }),
                         |row, count| row.child(self.live_session_control(count, cx)),
                     )
                     .children(self.update_control(cx))
@@ -188,7 +188,8 @@ impl Inspector {
                             ui::outline_button()
                                 .id("open-palette")
                                 .test_support()
-                                .aria_label("Search views, namespaces, and resources")
+                                .aria_label("Search resources & actions")
+                                .aria_description("Also searches views and namespaces")
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.toggle_palette(window, cx)
@@ -198,7 +199,7 @@ impl Inspector {
                                 .gap(px(8.))
                                 .bg(Tokens::card())
                                 .child(ui::icon("search", 14., Tokens::muted_foreground()))
-                                .child(ui::muted(ui::xs("Search resources...")))
+                                .child(ui::muted(ui::xs("Search resources & actions")))
                                 .child(
                                     div()
                                         .px(px(4.))

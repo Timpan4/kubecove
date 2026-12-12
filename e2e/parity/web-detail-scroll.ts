@@ -13,6 +13,7 @@ export async function expectDetailScroll(page: Page, view: "events" | "timeline"
         if (!viewport || viewport.scrollHeight <= viewport.clientHeight) {
             throw new Error("Detail pane has no scrollable overflow");
         }
+        if (viewport.scrollTop !== 0) throw new Error("The new tab inherited another panel’s scroll offset");
         const bounds = viewport.getBoundingClientRect();
         return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2,
             top: bounds.top, bottom: bounds.top + viewport.clientHeight, height: viewport.clientHeight, before: element.getBoundingClientRect().top };
@@ -30,6 +31,14 @@ export async function expectDetailScroll(page: Page, view: "events" | "timeline"
             return entry.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
         });
     }, { selector, view, before: geometry.before, height: geometry.height });
+    const checkTab = async () => {
+        const tab = page.getByRole("tab", { name: view === "events" ? "Events" : "Details", exact: true, selected: true });
+        if (!await tab.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        })) throw new Error("Scrolling moved the active tab out of reach");
+    };
+    await checkTab();
     if (view === "timeline") {
         const identity = page.getByText("Identity", { exact: true });
         const step = geometry.height * 0.75;
@@ -39,7 +48,7 @@ export async function expectDetailScroll(page: Page, view: "events" | "timeline"
                 const rect = el.getBoundingClientRect();
                 const y = rect.top + rect.height / 2;
                 return y >= top && y < bottom && el.contains(document.elementFromPoint(rect.x + rect.width / 2, y));
-            }, geometry)) return;
+            }, geometry)) return checkTab();
             if (i === limit) break;
             const before = await anchor.evaluate(el => el.getBoundingClientRect().top);
             await page.mouse.wheel(0, step);

@@ -70,9 +70,11 @@
 			refetchInterval: 2_500,
 		}),
 	);
+	// A failed refresh retains cached rows. Only successful inventories can
+	// contribute to counts or expose session actions.
+	const portForwards = $derived(portForwardsQuery.isSuccess ? portForwardsQuery.data : undefined);
+	const execSessions = $derived(execSessionsQuery.isSuccess ? execSessionsQuery.data : undefined);
 	const liveSessionsQuery = $derived.by(() => {
-		const portForwards = portForwardsQuery.data;
-		const execSessions = execSessionsQuery.data;
 		return {
 			data: portForwards !== undefined || execSessions !== undefined ? { portForwards, execSessions } : undefined,
 			isPending: portForwardsQuery.isPending || execSessionsQuery.isPending,
@@ -82,9 +84,13 @@
 	});
 	const liveSessionReadModel = $derived(
 		buildLiveSessionReadModel(
-			portForwardsQuery.data ?? [],
-			execSessionsQuery.data ?? [],
-			{ workspace, kubeconfigSource: kubeconfigSourceKey },
+			portForwards ?? [],
+			execSessions ?? [],
+			{
+				workspace,
+				kubeconfigSource: kubeconfigSourceKey,
+				includeRetained: $settingsStore.keepLiveSessionsOnWorkspaceSwitch,
+			},
 		),
 	);
 	const visiblePortForwardSessions = $derived(liveSessionReadModel.portForwards);
@@ -151,20 +157,26 @@
 		value: string,
 	) {
 		if (savedForwardForm.mode === "closed" || savedForwardForm.values[key] === value) return;
-		const values = { ...savedForwardForm.values, [key]: value };
-		if (savedForwardForm.values[key].trim() !== value.trim()) {
-			if (key === "clusterContext") values.namespace = "";
-			if (key === "clusterContext" || key === "namespace") values.serviceName = "";
-			if (key === "clusterContext" || key === "namespace" || key === "serviceName") values.servicePort = "";
+		const changes: Partial<SavedPortForwardFormValues> = { [key]: value };
+		const changed = savedForwardForm.values[key].trim() !== value.trim();
+		if (changed) {
+			if (key === "clusterContext") changes.namespace = "";
+			if (key === "clusterContext" || key === "namespace") changes.serviceName = "";
+			if (key === "clusterContext" || key === "namespace" || key === "serviceName") changes.servicePort = "";
 		}
-		savedForwardForm = { ...savedForwardForm, values, error: null };
+		const error = savedForwardForm.error;
+		savedForwardForm = {
+			...savedForwardForm,
+			values: { ...savedForwardForm.values, ...changes },
+			error: changed && error && Object.hasOwn(changes, error.field) ? null : error,
+		};
 	}
 
 	function submitSavedPortForwardForm() {
 		const form = savedForwardForm;
 		if (form.mode === "closed") return;
 		const parsed = parseSavedPortForwardForWorkspace(form.values, workspace);
-		if (isValidationMessage(parsed)) {
+		if ("field" in parsed) {
 			savedForwardForm = { ...form, error: parsed };
 			return;
 		}
@@ -184,10 +196,6 @@
 			resetSavedPortForwardForm();
 		}
 		savedPortForwardActionMessage = `Deleted ${savedPortForwardLabel(portForward)}.`;
-	}
-
-	function isValidationMessage<Value>(value: Value): value is Extract<Value, string> {
-		return Object(value) !== value;
 	}
 
 	function copyPortForwardUrl(session: PortForwardSessionSummary): Promise<boolean> {
@@ -220,7 +228,7 @@
 					client,
 					workspaceId: workspace.id,
 					portForward,
-					knownSessions: portForwardsQuery.data,
+					knownSessions: portForwards,
 					kubeconfigSource: kubeconfigSourceKey,
 					updateSavedPortForward: workspaceStore.updateSavedPortForward,
 					invalidateQueries: (options) => queryClient.invalidateQueries(options),
@@ -249,7 +257,7 @@
 				client,
 				workspace,
 				portForwards: workspace.portForwards ?? [],
-				activeSessions: portForwardsQuery.data,
+				activeSessions: portForwards,
 				kubeconfigSource: kubeconfigSourceKey,
 				updateSavedPortForward: workspaceStore.updateSavedPortForward,
 				invalidateQueries: (options) => queryClient.invalidateQueries(options),
@@ -291,6 +299,7 @@
 </script>
 
 <LiveSessionsView
+	retained={liveSessionReadModel.retained}
 	status={{
 		query: liveSessionsQuery,
 		actionError: rows.failure?.error ?? null,
@@ -299,6 +308,8 @@
 	}}
 	{rows}
 	portForwards={{
+		available: portForwardsQuery.isSuccess,
+		canManagePresets: portForwardsQuery.isSuccess,
 		sessions: visiblePortForwardSessions,
 		title: portForwardSessionTitle,
 		resolution: portForwardSessionResolution,
@@ -323,7 +334,18 @@
 		setFormValue: setSavedPortForwardFormValue,
 	}}
 	podExec={{
+		available: execSessionsQuery.isSuccess,
 		sessions: visibleExecSessions,
 		stop: stopExecSession,
 	}}
 />
+{#if !portForwardsQuery.isSuccess && workspace.portForwards?.length}
+	<section class="mx-auto w-full max-w-7xl space-y-2 px-4 text-sm">
+		<h2 class="font-semibold">Saved port forwards (read-only)</h2>
+		<ul class="space-y-2">
+			{#each workspace.portForwards as preset (preset.id)}
+				<li>{preset.clusterContext}/{preset.namespace} · Service/{preset.serviceName}:{preset.servicePort} · Local {preset.localPort ?? "Auto"}</li>
+			{/each}
+		</ul>
+	</section>
+{/if}

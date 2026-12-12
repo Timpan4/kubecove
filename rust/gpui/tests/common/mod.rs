@@ -49,7 +49,7 @@ pub struct Fixture {
     #[serde(default)]
     coverage: HashMap<String, HashMap<String, serde_json::Value>>,
     #[serde(skip)]
-    coverage_state: coverage::CoverageState,
+    coverage_state: std::sync::Arc<coverage::CoverageState>,
     #[serde(rename = "overflowEvents", default)]
     overflow_events: Vec<ResourceEventSummary>,
     #[serde(rename = "pageReads", default)]
@@ -459,34 +459,23 @@ impl Backend for Fixture {
             ),
         )
     }
-    fn live_sessions(&self) -> Read<LiveSessions> {
+    fn live_sessions(&self, mode: kubecove_gpui::backend::SessionRead) -> Read<LiveSessions> {
         let sessions = &self.live_sessions;
-        let sessions = LiveSessions {
-            port_forwards: self.session_controls.list(&sessions.port_forwards),
-            exec_sessions: self.session_controls.execs(&sessions.exec_sessions),
-            source_key: sessions.source_key.clone(),
-            show_source_labels: sessions.show_source_labels,
-        };
-        let forwards = self.coverage_read(
-            "list_port_forwards",
-            Box::pin(async move { Ok(sessions.port_forwards) }),
-        );
-        let exec = self.coverage_read(
-            "list_pod_exec_sessions",
-            Box::pin(async move { Ok(sessions.exec_sessions) }),
-        );
-        self.timing.wrap(
-            "list_port_forwards",
-            "",
-            Box::pin(async move {
-                Ok(LiveSessions {
-                    port_forwards: forwards.await?,
-                    exec_sessions: exec.await?,
-                    source_key: sessions.source_key,
-                    show_source_labels: sessions.show_source_labels,
-                })
-            }),
-        )
+        let source_key = sessions.source_key.clone();
+        let show_labels = sessions.show_source_labels;
+        let forwards = self.session_controls.list(&sessions.port_forwards);
+        let execs = self.session_controls.execs(&sessions.exec_sessions);
+        let forwards =
+            self.coverage_read("list_port_forwards", Box::pin(async move { Ok(forwards) }));
+        let forwards = self.timing.wrap("list_port_forwards", "", forwards);
+        let timing = self.timing.clone();
+        let exec = self
+            .deferred_coverage_read("list_pod_exec_sessions", Box::pin(async move { Ok(execs) }));
+        Box::pin(async move {
+            let exec = async move { timing.wrap("list_pod_exec_sessions", "", exec).await };
+            mode.inventory(source_key, show_labels, forwards.await, exec)
+                .await
+        })
     }
     fn log_stream(&self, target: LogTarget) -> Read<LogStream> {
         self.detail_tabs.log_stream(target, &self.coverage_script())

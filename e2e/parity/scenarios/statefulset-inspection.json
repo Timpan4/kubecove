@@ -22,12 +22,19 @@
         { "action": "coverageClick", "label": "Log tail and time window" },
         { "action": "showTab", "tab": "Revisions" },
         { "action": "expectRevisionStatus", "text": "Current · ledger-765d9c | Update · ledger-87bbc6", "forbidden": false },
-        { "action": "expectRevisionDiff", "selected": "Revision 12", "comparison": "Revision 11", "contains": ["-ledger: example/ledger:1.1", "+ledger: example/ledger:1.2"] },
+        { "action": "expectRevisionDiff", "selected": "Revision 12", "comparison": "Revision 11", "contains": ["-ledger: example/ledger:1.1", "+ledger: example/ledger:1.2", "+proxy: registry.example.internal/platform/payments/ledger/sidecars/telemetry-proxy@sha256:1e98caf91e98caf91e98caf91e98caf91e98caf91e98caf91e98caf91e98caf9"] },
+        { "action": "resizeDetail", "key": "Home" },
+        { "action": "expectRevisionDiff", "selected": "Revision 12", "comparison": "Revision 11", "contains": ["-ledger: example/ledger:1.1", "+ledger: example/ledger:1.2", "+proxy: registry.example.internal/platform/payments/ledger/sidecars/telemetry-proxy@sha256:1e98caf91e98caf91e98caf91e98caf91e98caf91e98caf91e98caf91e98caf9"] },
+        { "action": "resizeViewport", "width": 1280, "height": 520 },
+        { "action": "selectRevision", "label": "Revision 8", "belowFold": true },
+        { "action": "expectRevisionDiff", "selected": "Revision 8", "comparison": "Revision 11", "contains": ["-ledger: example/ledger:1.1", "+ledger: example/ledger:0.8"] },
         { "action": "selectRevision", "label": "Revision 11" },
-        { "action": "expectRevisionDiff", "selected": "Revision 11", "comparison": "Revision 12", "contains": ["-ledger: example/ledger:1.2", "+ledger: example/ledger:1.1"] },
+        { "action": "resizeViewport", "width": 1440, "height": 900 },
+        { "action": "resizeDetail", "key": "End" },
+        { "action": "expectRevisionDiff", "selected": "Revision 11", "comparison": "Revision 12", "contains": ["-ledger: example/ledger:1.2", "-proxy: registry.example.internal/platform/payments/ledger/sidecars/telemetry-proxy@sha256:1e98caf91e98caf91e98caf91e98caf91e98caf91e98caf91e98caf91e98caf9", "+ledger: example/ledger:1.1"] },
         { "action": "showTab", "tab": "Details" },
         { "action": "showTab", "tab": "Revisions" },
-        { "action": "expectRevisionDiff", "selected": "Revision 11", "comparison": "Revision 12", "contains": ["-ledger: example/ledger:1.2", "+ledger: example/ledger:1.1"] }
+        { "action": "expectRevisionDiff", "selected": "Revision 11", "comparison": "Revision 12", "contains": ["-ledger: example/ledger:1.2", "-proxy: registry.example.internal/platform/payments/ledger/sidecars/telemetry-proxy@sha256:1e98caf91e98caf91e98caf91e98caf91e98caf91e98caf91e98caf91e98caf9", "+ledger: example/ledger:1.1"] }
       ]
     },
     {

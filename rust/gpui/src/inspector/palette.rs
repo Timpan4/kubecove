@@ -32,9 +32,12 @@ pub(super) const SHORTCUT_HINT: &str = if cfg!(target_os = "macos") {
 enum Hit {
     Resource(usize),
     Namespace(usize),
+    Header(usize),
     Nav(usize),
     Command(usize),
 }
+
+const GROUPS: [&str; 4] = ["Resources", "Namespaces", "Actions", "Go to"];
 
 impl Hit {
     /// The `CommandGroup` the hit renders in.
@@ -42,26 +45,19 @@ impl Hit {
         match self {
             Hit::Resource(_) => 0,
             Hit::Namespace(_) => 1,
-            Hit::Nav(_) => 2,
-            Hit::Command(_) => 3,
+            Hit::Header(_) | Hit::Command(_) => 2,
+            Hit::Nav(_) => 3,
         }
     }
 }
 
-/// The list child that shows `hits[position]`. Each non-empty group renders a
-/// 4px spacer before and after its rows, as `CommandGroup`'s `py-1`.
+/// Each non-empty group has a heading before its options and a spacer after.
 fn list_child(hits: &[Hit], position: usize) -> usize {
-    let group = hits[position].group();
-    let earlier: usize = (0..group)
-        .map(|other| hits.iter().filter(|hit| hit.group() == other).count())
-        .filter(|&rows| rows > 0)
-        .map(|rows| rows + 2)
-        .sum();
-    let before = hits[..position]
-        .iter()
-        .filter(|hit| hit.group() == group)
+    let earlier = hits[..=position]
+        .windows(2)
+        .filter(|pair| pair[0].group() != pair[1].group())
         .count();
-    earlier + 1 + before
+    position + 1 + earlier * 2
 }
 
 pub(super) struct PaletteState {
@@ -87,7 +83,8 @@ pub(super) struct PaletteState {
 impl PaletteState {
     pub(super) fn new(window: &mut Window, cx: &mut Context<Inspector>) -> Self {
         let query = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Search views, namespaces, and resources...")
+            InputState::new(window, cx)
+                .placeholder("Search views, namespaces, resources, and actions...")
         });
         let change = cx.subscribe_in(&query, window, |this, _, event, _, cx| {
             if matches!(event, InputEvent::Change) {
@@ -168,6 +165,7 @@ impl Inspector {
         });
         let state = &mut self.palette;
         state.open = true;
+        state.scroll.set_offset(Default::default());
         state.nav = palette::navigation(true, self.page == Page::Settings);
         state.resources = resources;
         state.index = state.resources.iter().map(palette::search_text).collect();
@@ -212,16 +210,21 @@ impl Inspector {
             .into_iter()
             .map(str::to_owned)
             .collect();
+        let (header, navigation): (Vec<_>, Vec<_>) = palette::filter_navigation(&state.nav, &query)
+            .into_iter()
+            .partition(|&index| {
+                matches!(
+                    state.nav[index].destination,
+                    Destination::Settings | Destination::Launcher
+                )
+            });
         state.hits = palette::filter_resources(&state.index, &query)
             .into_iter()
             .map(Hit::Resource)
             .chain((0..state.namespace_hits.len()).map(Hit::Namespace))
-            .chain(
-                palette::filter_navigation(&state.nav, &query)
-                    .into_iter()
-                    .map(Hit::Nav),
-            )
+            .chain(header.into_iter().map(Hit::Header))
             .chain((0..state.commands.len()).map(Hit::Command))
+            .chain(navigation.into_iter().map(Hit::Nav))
             .collect();
         state.active = None;
         cx.notify();
@@ -235,7 +238,7 @@ impl Inspector {
         let chosen = match hit {
             Hit::Resource(index) => Chosen::Resource(Box::new(state.resources[index].clone())),
             Hit::Namespace(index) => Chosen::Namespace(state.namespace_hits[index].clone()),
-            Hit::Nav(index) => Chosen::Nav(state.nav[index].destination),
+            Hit::Header(index) | Hit::Nav(index) => Chosen::Nav(state.nav[index].destination),
             Hit::Command(index) => {
                 let Some(command) = state.commands.get(index) else {
                     return;
@@ -254,14 +257,26 @@ impl Inspector {
         self.close_palette(window, cx);
         match chosen {
             Chosen::Resource(resource) => {
-                if CLUSTER_KINDS.contains(&resource.kind.as_str()) {
-                    self.open_cluster_scope(window, cx);
-                } else {
-                    self.select_namespace(None, window, cx);
-                    self.kind_selection.chosen = None;
-                    self.filter(cx);
+                if self.dirty(cx)
+                    && self.detail.resource().is_some_and(|current| {
+                        super::navigation_state::same_resource(current, &resource)
+                    })
+                {
+                    self.supersede_navigation();
+                    let _ = self.take_draft_navigation();
+                    cx.notify();
+                    return;
                 }
-                self.open_resource(*resource, window, cx);
+                self.navigate_or_defer(window, cx, move |this, window, cx| {
+                    if CLUSTER_KINDS.contains(&resource.kind.as_str()) {
+                        this.open_cluster_scope(window, cx);
+                    } else {
+                        this.select_namespace(None, window, cx);
+                        this.kind_selection.chosen = None;
+                        this.filter(cx);
+                    }
+                    this.open_resource(*resource, window, cx);
+                })
             }
             Chosen::Namespace(namespace) => self.select_namespace(Some(namespace), window, cx),
             Chosen::Nav(destination) => self.go_to(destination, window, cx),
@@ -283,6 +298,36 @@ impl Inspector {
     }
 
     fn go_to(&mut self, destination: Destination, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(
+            (&destination, self.page),
+            (Destination::ClusterOverview, Page::ClusterOverview)
+                | (Destination::WorkspaceOverview, Page::Overview)
+                | (Destination::Incidents, Page::Incidents)
+                | (Destination::PortForwards, Page::PortForwards)
+        ) {
+            self.supersede_navigation();
+            let _ = self.take_draft_navigation();
+            if self.palette.kind.take().is_some() && self.page == Page::ClusterOverview {
+                self.filter(cx);
+            }
+            cx.notify();
+            return;
+        }
+        if destination == Destination::Launcher {
+            self.open_launcher(window, cx);
+            return;
+        }
+        self.navigate_or_defer(window, cx, move |this, window, cx| {
+            this.go_to_reviewed(destination, window, cx);
+        });
+    }
+
+    fn go_to_reviewed(
+        &mut self,
+        destination: Destination,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if destination != Destination::Settings {
             self.palette.kind = None;
         }
@@ -389,7 +434,7 @@ impl Inspector {
                     "folder",
                 )
             }
-            Hit::Nav(index) => {
+            Hit::Header(index) | Hit::Nav(index) => {
                 let entry = &state.nav[index];
                 (
                     format!("palette-entry:{}", entry.id),
@@ -461,32 +506,38 @@ impl Inspector {
     }
 
     pub(super) fn palette_overlay(&mut self, shown: Shown, cx: &mut Context<Self>) -> AnyElement {
-        let mut groups: [Vec<AnyElement>; 4] = Default::default();
+        let mut groups: [Vec<AnyElement>; GROUPS.len()] = Default::default();
         for position in 0..self.palette.hits.len() {
             let hit = self.palette.hits[position];
             groups[hit.group()].push(self.palette_item(hit, position, cx));
         }
         let empty = self.palette.hits.is_empty();
-        // `CommandGroup` is `overflow-hidden py-1`; its heading renders without
-        // the dialog's heading styles and takes no visible space.
         let search_loading = self
             .loading
             .phase("palette-search", self.palette.search.loading());
         let list = div()
             .id("palette-list")
+            .test_support()
             .max_h(px(320.))
             .overflow_y_scroll()
             .track_scroll(&self.palette.scroll)
             // Rows are direct children so `list_child` can scroll to one.
             .children(
-                groups
+                GROUPS
                     .into_iter()
-                    .filter(|items| !items.is_empty())
-                    .flat_map(|items| {
-                        let spacer = || div().h(px(4.)).into_any_element();
-                        std::iter::once(spacer())
+                    .zip(groups)
+                    .filter(|(_, items)| !items.is_empty())
+                    .flat_map(|(label, items)| {
+                        let heading = ui::muted(ui::medium(ui::xs(label)))
+                            .id(SharedString::from(format!("palette-heading:{label}")))
+                            .test_support()
+                            .aria_label(label)
+                            .pt(px(8.))
+                            .pb(px(4.))
+                            .px(px(8.));
+                        std::iter::once(heading.into_any_element())
                             .chain(items)
-                            .chain(std::iter::once(spacer()))
+                            .chain(std::iter::once(div().h(px(4.)).into_any_element()))
                     }),
             )
             .when(empty && search_loading.ready(), |list| {
@@ -561,7 +612,7 @@ impl Inspector {
             .child(
                 Input::new(&self.palette.query)
                     .id("palette-query")
-                    .aria_label("Search views, namespaces, and resources")
+                    .aria_label("Search views, namespaces, resources, and actions")
                     .appearance(false)
                     .text_sm()
                     .flex_1(),

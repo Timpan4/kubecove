@@ -90,9 +90,14 @@ impl SettingsState {
 
 impl Inspector {
     pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.workspace_open() && !self.can_leave(cx) {
-            return;
+        if self.workspace_open() {
+            self.navigate_or_defer(window, cx, Self::show_settings);
+        } else {
+            self.show_settings(window, cx);
         }
+    }
+
+    fn show_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.workspace_open() && self.page != Page::Settings {
             self.settings.return_page = Some(self.page);
         }

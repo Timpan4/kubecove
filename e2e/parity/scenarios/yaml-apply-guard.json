@@ -3,6 +3,53 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "yaml-apply.draft-guard-same-resource",
+      "title": "Selecting the current resource cancels a stale destination without discarding the draft",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "editReplicas", "value": "3" },
+        { "action": "openSettings" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "openPalette", "via": "shortcut" },
+        { "action": "searchPalette", "value": "payments-api" },
+        { "action": "choosePaletteResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "expectNoYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "closeDetail" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "draftNoticeAction", "choice": "Stay" }
+      ]
+    },
+    {
+      "id": "yaml-apply.draft-guard-delayed-review",
+      "title": "A late context inventory cannot replace a newer draft destination",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "editReplicas", "value": "3" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "list_port_forwards", "context": "" } },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "draftNoticeAction", "choice": "Discard" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "list_port_forwards", "context": "" } },
+        { "action": "showYaml" },
+        { "action": "editYaml" },
+        { "action": "replaceYamlDraft", "value": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: payments-api\n  namespace: payments\n  labels:\n    draft: kept\n" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "list_port_forwards", "context": "" } },
+        { "action": "expectNoPageText", "text": "Stop 2 port forwards and 1 exec session?" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "draftNoticeAction", "choice": "Discard" },
+        { "action": "expectHelmRelease", "name": "grafana", "namespace": "monitoring" }
+      ]
+    },
+    {
       "id": "yaml-apply.lint-failure",
       "title": "A failed lint of the YAML draft shows the friendly lint failure until a later lint succeeds",
       "steps": [
@@ -96,6 +143,7 @@
         { "action": "expectYamlDocument", "value": "{\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"metadata\":{\"name\":\"payments-api\",\"namespace\":\"payments\",\"labels\":{\"draft\":\"kept\"}}}" },
         { "action": "cancelYamlEdit" },
         { "action": "expectNoYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
         { "action": "closeDetail" },
         { "action": "expectDetailClosed" },
         { "action": "openPage", "page": "Helm" },
@@ -104,7 +152,7 @@
     },
     {
       "id": "yaml-apply.draft-guard-stay-and-discard",
-      "title": "The draft guard banner offers Stay to keep editing and Discard to clear the unsaved draft",
+      "title": "Stay keeps the YAML draft and Discard completes the requested close",
       "steps": [
         { "action": "openResources" },
         { "action": "search", "value": "payments-api" },
@@ -121,7 +169,6 @@
         { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
         { "action": "draftNoticeAction", "choice": "Discard" },
         { "action": "expectNoYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
-        { "action": "closeDetail" },
         { "action": "expectDetailClosed" }
       ]
     },
@@ -139,8 +186,92 @@
         { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
         { "action": "draftNoticeAction", "choice": "Discard" },
         { "action": "expectNoYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
-        { "action": "openSettings" },
-        { "action": "closeSettings" }
+        { "action": "expectSettingsHeading", "heading": "General" },
+        { "action": "closeSettings" },
+        { "action": "expectDetailClosed" }
+      ]
+    },
+    {
+      "id": "yaml-apply.draft-guard-resource",
+      "title": "Discard follows the latest resource selection instead of an earlier close",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "editReplicas", "value": "3" },
+        { "action": "closeDetail" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "openResource", "kind": "Service", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "draftNoticeAction", "choice": "Discard" },
+        { "action": "expectDetail", "kind": "Service", "name": "payments-api", "namespace": "payments" }
+      ]
+    },
+    {
+      "id": "yaml-apply.draft-guard-route",
+      "title": "Discard opens the requested Helm view",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "editReplicas", "value": "3" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "draftNoticeAction", "choice": "Discard" },
+        { "action": "expectHelmRelease", "name": "grafana", "namespace": "monitoring" }
+      ]
+    },
+    {
+      "id": "yaml-apply.draft-guard-namespace",
+      "title": "Discard changes the namespace and closes the previous resource",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "editReplicas", "value": "3" },
+        { "action": "selectNamespace", "namespace": "platform" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "draftNoticeAction", "choice": "Discard" },
+        { "action": "expectDetailClosed" },
+        { "action": "expectResource", "kind": "Deployment", "name": "metrics-gateway", "namespace": "platform" },
+        { "action": "expectNoResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" }
+      ]
+    },
+    {
+      "id": "yaml-apply.draft-guard-context",
+      "title": "Discard requests a fresh session review before switching context",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "editReplicas", "value": "3" },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "draftNoticeAction", "choice": "Discard" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 1 exec session?", "choice": "stay" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "mock-dev" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectNoActionResult" }
+      ]
+    },
+    {
+      "id": "yaml-apply.draft-guard-launcher",
+      "title": "Discard opens the workspace session review once and waits for confirmation",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "editReplicas", "value": "3" },
+        { "action": "requestLauncher" },
+        { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "draftNoticeAction", "choice": "Discard" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 1 exec session?", "choice": "stop" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "mock-dev" }
       ]
     }
   ]

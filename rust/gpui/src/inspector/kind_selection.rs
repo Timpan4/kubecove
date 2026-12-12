@@ -222,9 +222,6 @@ impl Inspector {
 
     pub(super) fn toggle_kind(&mut self, key: String, cx: &mut Context<Self>) {
         let _span = crate::frame_profile::scope("kinds", "toggle");
-        if !self.can_leave(cx) {
-            return;
-        }
         let all = self
             .available_kind_keys()
             .into_iter()
@@ -355,9 +352,6 @@ impl Inspector {
     }
 
     fn select_all_kinds(&mut self, cx: &mut Context<Self>) {
-        if !self.can_leave(cx) {
-            return;
-        }
         let options = self.available_kind_keys();
         let added: Vec<_> = options
             .iter()
@@ -425,8 +419,8 @@ impl Inspector {
                     .aria_label("Select all kinds")
                     .h(px(32.))
                     .child(ui::xs("Select all kinds"))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.select_all_kinds(cx);
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.navigate_or_defer(window, cx, |this, _, cx| this.select_all_kinds(cx));
                     })),
             )
             .child(
@@ -495,8 +489,11 @@ impl Inspector {
                                             }),
                                     )
                                     .child(ui::xs(label))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.toggle_kind(key.clone(), cx)
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        let key = key.clone();
+                                        this.navigate_or_defer(window, cx, move |this, _, cx| {
+                                            this.toggle_kind(key, cx)
+                                        });
                                     }))
                             }),
                     ),

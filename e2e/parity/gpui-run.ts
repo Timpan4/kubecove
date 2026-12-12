@@ -6,6 +6,7 @@ import { object, string } from "./contract-values";
 import { compiledFiles, COVERAGE_RUSTFLAGS, exitProfileDirectory, gpuiProfilePattern, recordGpuiCoverage } from "./gpui-coverage-map";
 import { type ParityBuild, parityBuild, rustcHost, verifyPrebuiltParity, writePrebuiltParity } from "./gpui-prebuilt";
 import { driverReportRows } from "./merge-reports";
+import { LOG_TIME_ZONE, usesLocalLogTime } from "./log-clock";
 import { driverSelectionFile } from "./rerun";
 
 type Spawned = { code: number; output: string; signaled: boolean };
@@ -158,6 +159,8 @@ export async function runGpui(contract: Contract, artifacts: string, fixture: { 
 			if (await fixture.exit !== 0) throw new Error("Fixture export failed");
 			// The test platform renders without a display. Each scenario's atomic claim owns
 			// its numbered profile. Process exit profiles live outside that directory.
+			// Any worker can claim the local range scenario. Set TZ before chrono initializes.
+			if (contract.scenarios.some(usesLocalLogTime)) env.TZ = LOG_TIME_ZONE;
 			const results = await Promise.allSettled(Array.from({ length: count }, async (_, index) => {
 				const workerEnv = {
 					...env,

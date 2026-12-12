@@ -1,4 +1,6 @@
+import { coverageModule } from "./web-coverage-module";
 import type { WebActions } from "./web-action";
+import { localClock } from "./log-clock";
 import { expectLogToolbarFit } from "./web-logs-toolbar";
 import type { Page } from "playwright-core";
 import { tabTo } from "./web-keyboard";
@@ -32,12 +34,25 @@ export const logRowAndRestoreActions = {
 		await logRow(page, step.line).getByRole("button", { name: "Copy line", exact: true }).click();
 		if (!(await page.locator("html").getAttribute("data-log-copy"))?.includes(step.contains)) throw new Error("Wrong log clipboard value");
 	},
+	async expectLogRangeTooltip(page, step) {
+		const trigger = page.getByRole("button", { name: "Log tail and time window", exact: true });
+		const title = await trigger.getAttribute("title");
+		if (!title?.includes(`${step.start} to ${step.end} (UTC)`)) {
+			throw new Error(`Range tooltip lost the UTC bounds: ${title}`);
+		}
+	},
 	async expectLogTimestampTooltip(page, step) {
 		// Every layout keeps the time in a `<time>` inside its `[data-log-row]`, titled with the exact timestamp.
 		const row = page.locator("[data-log-row]").filter({ has: page.getByText(step.line, { exact: true }) });
 		await row.waitFor();
-		const title = await row.locator("time").first().getAttribute("title");
-		if (title !== step.value) throw new Error(`Log timestamp tooltip was ${title ?? "missing"}`);
+		const time = row.locator("time").first();
+		const title = await time.getAttribute("title");
+		const clock = (await time.textContent())?.trim();
+		const expected = step.local ? localClock(step.value) : step.value;
+		const expectedClock = expected.slice(11);
+		if (title !== expected || clock !== expectedClock) {
+			throw new Error(`Log timestamp for "${step.line}": expected title "${expected}" and clock "${expectedClock}", got title "${title ?? "missing"}" and clock "${clock ?? "missing"}"`);
+		}
 	},
 	async expectRestorePrompt(page, step) {
 		const prompt = restorePrompt(page);
@@ -76,6 +91,16 @@ export const logRowAndRestoreActions = {
 	},
 	async expectLogToolbarFit(page, step) {
 		await expectLogToolbarFit(page, step.state);
+	},
+	async setLogTimezone(page, step) {
+		await page.evaluate(async ({ path, zone }) => {
+			const { setLogTimezone } = await import(path);
+			await setLogTimezone(zone);
+		}, { path: coverageModule, zone: step.zone });
+	},
+	async fillLocalLogTime(page, step) {
+		const local = localClock(step.utc);
+		await page.getByLabel(`Log ${step.field} local time`, { exact: true }).fill(local.slice(0, 19));
 	},
 	async filterLogs(page, step) {
 		await page.getByRole("textbox", { name: "Filter log lines" }).fill(step.value);

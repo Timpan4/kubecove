@@ -253,6 +253,7 @@ pub(super) fn apply(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step:
             step["visible"] == true
         ),
         "openKindPicker" => window.click("kinds-picker", cx),
+        "backToKinds" => window.click("back-to-kinds", cx),
         "closeKindPicker" => {
             if window.try_find("kind-options").is_some() {
                 window.click("kinds-picker", cx);

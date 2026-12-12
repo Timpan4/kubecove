@@ -65,6 +65,7 @@ pub(super) enum ExecPhase {
     /// The start request runs; the backend has not named the session yet.
     Starting,
     Live(LiveExec),
+    Stopping(String),
     Ended(ExecEnd),
 }
 
@@ -105,6 +106,30 @@ pub(in crate::inspector) struct ExecState {
     _focus: [gpui_kit::Subscription; 2],
 }
 impl ExecState {
+    pub(super) fn tab_stop_owned(&self, tab: &ExecTab) -> bool {
+        tab.stop_pending()
+            || matches!(&self.leave, LeaveDialog::Stopping { reviewed_tabs, .. } if reviewed_tabs.contains(&tab.key))
+    }
+
+    pub(super) fn can_control_tab(&self, key: usize) -> bool {
+        self.tabs
+            .iter()
+            .find(|tab| tab.key == key)
+            .is_some_and(|tab| !self.tab_stop_owned(tab))
+    }
+
+    pub(in crate::inspector) fn session_stop_owned(&self, id: &str) -> bool {
+        if matches!(&self.leave, LeaveDialog::Stopping { reviewed_execs, .. } if reviewed_execs.contains(id))
+        {
+            return true;
+        }
+        self.tabs.iter().any(|tab| match &tab.phase {
+            ExecPhase::Stopping(pending) => pending == id,
+            ExecPhase::Live(live) => live.id == id && self.tab_stop_owned(tab),
+            _ => false,
+        })
+    }
+
     pub(in crate::inspector) fn new(window: &mut Window, cx: &mut Context<Inspector>) -> Self {
         super::keys::bind(cx);
         // The handle is the tab stop: an element's `tab_index` applies only to a
@@ -173,6 +198,9 @@ impl ExecTab {
             _ => None,
         }
     }
+    pub(super) fn stop_pending(&self) -> bool {
+        matches!(self.phase, ExecPhase::Stopping(_))
+    }
     /// Whether leaving the view must stop this terminal first. The web asks only for
     /// tabs with a session id; a start in flight counts here too, so leaving never
     /// orphans the session it is about to name.
@@ -185,7 +213,7 @@ impl ExecTab {
             ExecPhase::Pending(_) | ExecPhase::Starting => "starting",
             ExecPhase::Live(live) => crate::live_sessions::exec_status(live.status),
             ExecPhase::Ended(ExecEnd::Exited) => "exited",
-            ExecPhase::Ended(ExecEnd::Stopped) => "stopped",
+            ExecPhase::Stopping(_) | ExecPhase::Ended(ExecEnd::Stopped) => "stopped",
             ExecPhase::Ended(ExecEnd::Error) => "error",
         }
     }
@@ -195,7 +223,8 @@ impl ExecTab {
     /// backend stop would fail.
     pub(super) fn stopping(&mut self) -> Option<String> {
         let id = self.session_id()?.to_owned();
-        self.ended(ExecEnd::Stopped, "stopping session");
+        self.phase = ExecPhase::Stopping(id.clone());
+        self.note("stopping session");
         Some(id)
     }
     /// `stopBackendSession`'s result for the session `stopping` returned. Success also
@@ -204,6 +233,7 @@ impl ExecTab {
     pub(super) fn stop_returned(&mut self, id: String, result: Result<bool, AppError>) -> bool {
         let error: ExecError = match result {
             Ok(true) => {
+                self.phase = ExecPhase::Ended(ExecEnd::Stopped);
                 self.stream = None;
                 self.error = None;
                 self.output("\x1b[2m[session stopped]\x1b[0m\r\n");
@@ -567,6 +597,10 @@ impl Inspector {
         });
     }
     pub(super) fn stop_exec_tab(&mut self, key: usize, cx: &mut Context<Self>) {
+        // The leave task owns every reviewed stop, including undispatched tabs.
+        if !self.exec.can_control_tab(key) {
+            return;
+        }
         let Some(tab) = self.exec.tabs.iter_mut().find(|t| t.key == key) else {
             return;
         };
@@ -588,6 +622,9 @@ impl Inspector {
         .detach();
     }
     pub(super) fn close_exec(&mut self, key: usize, cx: &mut Context<Self>) {
+        if !self.exec.can_control_tab(key) {
+            return;
+        }
         let Some(index) = self.exec.tabs.iter().position(|t| t.key == key) else {
             return;
         };

@@ -126,9 +126,7 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_leave(cx) {
-            return;
-        }
+        // Both activate_row and the command palette guard the entire selection.
         let namespaced = namespace.is_some();
         self.select_namespace(namespace, window, cx);
         self.search
@@ -157,11 +155,14 @@ impl Inspector {
     /// toggling, as the web's `selectNode` does.
     fn activate_row(&mut self, row: RowTarget, window: &mut Window, cx: &mut Context<Self>) {
         self.sidebar_tree.cancel_reveal();
-        // A refused leave changes nothing, so the open draft keeps its target.
-        if !self.can_leave(cx) {
-            return;
-        }
+        // Keep the draft and selection intact, but expose the leave prompt.
         self.navigation_open = false;
+        self.navigate_or_defer(window, cx, move |this, window, cx| {
+            this.select_row_target(row, window, cx);
+        });
+    }
+
+    fn select_row_target(&mut self, row: RowTarget, window: &mut Window, cx: &mut Context<Self>) {
         let RowTarget {
             path: target,
             label,

@@ -16,6 +16,7 @@
 <script lang="ts">
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import { untrack } from "svelte";
+	import { ChevronLeft, ChevronRight } from "lucide-svelte";
 	import { SvelteSet } from "svelte/reactivity";
 	import { Button, Spinner, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/svelte";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
@@ -375,20 +376,67 @@
 		if (tab === "argo") return isArgoApplication;
 		return true;
 	}
+	let panelScroll: HTMLDivElement;
+	$effect(() => {
+		if (activeTab) panelScroll.scrollTop = 0;
+	});
+
+	let tabRail: HTMLDivElement;
+	let railWidth = $state(0);
+	let tabsWidth = $state(0);
+	let viewportWidth = $state(0);
+	let railOffset = $state(0);
+	const overflow = $derived(tabsWidth > railWidth);
+	const atStart = $derived(railOffset <= 0);
+	const atEnd = $derived(railOffset + viewportWidth >= tabsWidth - 1);
+	function scrollTabs(direction: -1 | 1) {
+		if (direction < 0 ? atStart : atEnd) return;
+		tabRail.scrollBy({ left: direction * Math.max(80, railWidth - 120) });
+	}
+	$effect(() => {
+		if (!activeTab || !viewportWidth || !tabsWidth) return;
+		const selected = tabRail.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+		if (!selected) return;
+		const rail = tabRail.getBoundingClientRect();
+		const tab = selected.getBoundingClientRect();
+		if (tab.left < rail.left) tabRail.scrollLeft += tab.left - rail.left;
+		else if (tab.right > rail.right) tabRail.scrollLeft += tab.right - rail.right;
+	});
 </script>
 
 <Tabs value={activeTab} onValueChange={tabChanged} class="h-full min-h-0 gap-3">
-	<TabsList variant="line" class="flex-wrap justify-start">
-		<TabsTrigger value="details">Details</TabsTrigger>
-		<TabsTrigger value="events">Events</TabsTrigger>
-		{#if canShowLogs}<TabsTrigger value="logs">Logs</TabsTrigger>{/if}
-		{#if canShowExec}<TabsTrigger value="exec">Exec</TabsTrigger>{/if}
-		{#if canShowPortForward}<TabsTrigger value="portForward">Forward</TabsTrigger>{/if}
-		{#if canShowRevisions}<TabsTrigger value="revisions">Revisions</TabsTrigger>{/if}
-		{#if isArgoApplication}<TabsTrigger value="argo">Argo CD</TabsTrigger>{/if}
-		<TabsTrigger value="operations">Actions</TabsTrigger>
-		<TabsTrigger value="yaml">YAML</TabsTrigger>
-	</TabsList>
+	<div class="flex min-w-0 shrink-0 items-center" bind:clientWidth={railWidth}>
+		{#if overflow}
+			<Button size="icon-sm" variant="ghost" aria-label="Scroll tabs left"
+				aria-disabled={atStart} onclick={() => scrollTabs(-1)}><ChevronLeft /></Button>
+		{/if}
+		<div class="min-w-0 flex-1 overflow-x-auto overflow-y-hidden pb-1" bind:this={tabRail} bind:clientWidth={viewportWidth}
+			onscroll={() => (railOffset = tabRail.scrollLeft)}>
+			<div class="w-max" bind:clientWidth={tabsWidth}>
+				<TabsList variant="line" class="justify-start">
+					<TabsTrigger value="details">Details</TabsTrigger>
+					<TabsTrigger value="events">Events</TabsTrigger>
+					{#if canShowLogs}<TabsTrigger value="logs">Logs</TabsTrigger>{/if}
+					{#if canShowExec}<TabsTrigger value="exec">Exec</TabsTrigger>{/if}
+					{#if canShowPortForward}<TabsTrigger value="portForward">Forward</TabsTrigger>{/if}
+					{#if canShowRevisions}<TabsTrigger value="revisions">Revisions</TabsTrigger>{/if}
+					{#if isArgoApplication}<TabsTrigger value="argo">Argo CD</TabsTrigger>{/if}
+					<TabsTrigger value="operations">Actions</TabsTrigger>
+					<TabsTrigger value="yaml">YAML</TabsTrigger>
+				</TabsList>
+			</div>
+		</div>
+		{#if overflow}
+			<Button size="icon-sm" variant="ghost" aria-label="Scroll tabs right"
+				aria-disabled={atEnd} onclick={() => scrollTabs(1)}><ChevronRight /></Button>
+		{/if}
+	</div>
+	<div bind:this={panelScroll} class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain">
+		{@render panels()}
+	</div>
+</Tabs>
+
+{#snippet panels()}
 
 	{#if watches.resourceError}
 		<p class="text-muted-foreground text-xs">
@@ -499,15 +547,17 @@
 	</TabsContent>{/if}
 
 	{#if canShowPortForward && visitedTabs.has("portForward")}<TabsContent value="portForward">
-		{#if forwardPod && !detailsQuery.isFetching && (detailsQuery.isError || (detailsQuery.data && !forwardIdentityMatches))}
+		{#if forwardPod && !detailsQuery.isFetching && (detailsQuery.isError || detailsQuery.isPaused || (detailsQuery.data && !forwardIdentityMatches))}
 			<p class="text-muted-foreground text-xs">Pod port suggestions unavailable. Enter a port manually.</p>
 		{/if}
 		<PortForwardTab
 			{client}
 			{resource}
 			{kubeconfigSourceKey}
-			containerPorts={forwardIdentityMatches ? detailsQuery.data?.containerPorts : undefined}
-			portsReady={forwardIdentityMatches && detailsQuery.isSuccess && !detailsQuery.isFetching}
+			containerPorts={forwardIdentityMatches && !detailsQuery.isPaused ? detailsQuery.data?.containerPorts : undefined}
+			portsAvailable={detailsQuery.isSuccess}
+			serviceLoading={resource.kind === "Service" && detailsEnabled && detailsQuery.isFetching}
+			portsLoading={forwardPod && detailsQuery.isFetching}
 			yaml={resourceYaml}
 			active={activeTab === "portForward"}
 		/>
@@ -538,4 +588,4 @@
 	<TabsContent value="operations">
 		{#if visitedTabs.has("operations")}<ResourceActionsTab {client} resource={detailResource} {kubeconfigSourceKey} {actionFilterRequest} />{/if}
 	</TabsContent>
-</Tabs>
+{/snippet}

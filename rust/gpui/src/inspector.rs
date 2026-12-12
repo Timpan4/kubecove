@@ -11,6 +11,7 @@ mod delivery_ui;
 mod detail;
 mod details_tab;
 mod diagnostics;
+mod draft_navigation;
 mod events;
 mod events_tab;
 mod exec;
@@ -125,9 +126,7 @@ use gpui_kit::component::{
     input::{Input, InputEvent, InputState},
     select::{SearchableVec, SelectEvent, SelectState},
 };
-use gpui_kit::{
-    App, AppContext, Context, Entity, SharedString, Subscription, Task, Window, prelude::*,
-};
+use gpui_kit::{AppContext, Context, Entity, SharedString, Subscription, Task, Window, prelude::*};
 use kubecove_lib::models::{NamespaceSummary, ResourceSummary};
 use std::{rc::Rc, sync::Arc};
 
@@ -508,56 +507,6 @@ impl Inspector {
         } else {
             self.load_topology(cx);
         }
-        cx.notify();
-    }
-
-    pub(super) const UNSAVED_DRAFT_NOTICE: &'static str = "This local draft has unsaved changes. Discard the local draft before changing target or closing.";
-    pub(super) const APPLYING_DRAFT_NOTICE: &'static str =
-        "An apply is in progress. Wait for it to finish before changing target or closing.";
-
-    fn dirty(&self, cx: &App) -> bool {
-        matches!(&self.detail, Detail::Ready(detail) if detail.dirty(cx))
-    }
-
-    fn can_leave(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.dirty(cx) {
-            self.notice = Some(Self::UNSAVED_DRAFT_NOTICE.into());
-            cx.notify();
-            false
-        } else {
-            true
-        }
-    }
-
-    pub(super) fn can_discard_open_drafts(&self, cx: &App) -> bool {
-        match &self.detail {
-            Detail::Ready(detail) => {
-                !detail.yaml.is_applying()
-                    && !detail
-                        .actions
-                        .as_ref()
-                        .is_some_and(|actions| actions.is_executing_edit())
-                    && detail.dirty(cx)
-            }
-            _ => false,
-        }
-    }
-
-    pub(super) fn discard_open_drafts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.can_discard_open_drafts(cx) {
-            return;
-        }
-        if matches!(&self.detail, Detail::Ready(detail) if detail.yaml.dirty(detail.editor.read(cx).value().as_ref()))
-        {
-            self.reset_yaml_apply(window, cx);
-        }
-        if self
-            .actions_state()
-            .is_some_and(|actions| actions.pending() > 0)
-        {
-            self.discard_action_drafts(window, cx);
-        }
-        self.notice = None;
         cx.notify();
     }
 

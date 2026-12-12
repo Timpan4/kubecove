@@ -60,7 +60,11 @@ pub fn click_in(window: &mut Window, area: &'static str, target: ElementId, cx: 
     window.render_frame(cx);
     let element = window.find(target.clone());
     if !element.visible() {
-        let bounds = window.find(area).bounds();
+        let mut bounds = window.find(area).bounds();
+        if area == "revision-list" {
+            bounds = bounds.intersect(&window.find("detail-body").bounds());
+            assert!(bounds.size.height > px(8.), "no visible revision rows");
+        }
         let position = bounds.origin + point(px(4.), px(4.));
         let delta = bounds.center().y - element.bounds().center().y;
         window.pointer_move(position, None, cx);
@@ -74,6 +78,16 @@ pub fn click_in(window: &mut Window, area: &'static str, target: ElementId, cx: 
             cx,
         );
         window.render_frame(cx);
+        if area == "revision-list" {
+            let list = window.find(area).bounds();
+            let clip = list.intersect(&window.find("detail-body").bounds());
+            let row = window.find(target.clone()).bounds();
+            assert_eq!(clip, bounds, "scrolling revisions moved the inspector");
+            assert!(
+                clip.contains(&row.center()),
+                "revision {target:?} at {row:?} is outside {clip:?}"
+            );
+        }
     }
     window.click(target, cx);
 }

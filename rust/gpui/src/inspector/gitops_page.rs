@@ -142,6 +142,10 @@ impl Inspector {
             return;
         }
         if self.page != Page::GitOps {
+            if !self.can_leave(cx) {
+                self.defer_navigation(move |this, _, cx| this.open_gitops(focus, cx), cx);
+                return;
+            }
             self.open_page(Page::GitOps, cx);
             if self.page != Page::GitOps {
                 return;

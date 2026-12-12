@@ -1,3 +1,4 @@
+import { paletteButton, paletteInput } from "../web-locators";
 // Captures reference screenshots of the Svelte web frontend with browser mocks.
 // Usage: bun e2e/parity/visual/capture-web.ts <output-dir>
 import { mkdir, writeFile } from "node:fs/promises";
@@ -198,8 +199,8 @@ async function show(page: Page, view: View) {
 			await page.getByRole("heading", { level: 2, name: "General", exact: true }).waitFor();
 			return;
 		case "palette":
-			await page.getByRole("button", { name: "Search views, namespaces, and resources", exact: true }).click();
-			await page.getByPlaceholder("Search views, namespaces, and resources...").fill("payments");
+			await paletteButton(page).click();
+			await paletteInput(page).fill("payments");
 			await page.getByRole("option").first().waitFor();
 			return;
 		case "gitops":
@@ -251,7 +252,7 @@ async function show(page: Page, view: View) {
 					if (!(details instanceof HTMLElement) || !(viewport instanceof HTMLElement)) throw new Error("Helm details scroll viewport missing");
 					viewport.scrollTop += details.getBoundingClientRect().top - viewport.getBoundingClientRect().top - viewport.clientTop;
 				});
-				const header = await page.getByRole("button", { name: "Search views, namespaces, and resources", exact: true }).boundingBox();
+				const header = await paletteButton(page).boundingBox();
 				if (!header || header.y < 0) throw new Error("Helm details capture scrolled the workspace header out of view");
 			}
 			return;

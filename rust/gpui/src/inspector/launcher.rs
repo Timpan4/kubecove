@@ -364,7 +364,7 @@ impl Inspector {
         });
         self.load_scope(false, window, cx);
         if self.persisted.preferences.auto_start_saved_port_forwards {
-            self.restore_forwards(window, cx);
+            self.start_workspace_forwards(window, cx);
         }
     }
 

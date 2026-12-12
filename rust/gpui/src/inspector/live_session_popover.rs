@@ -1,6 +1,5 @@
 //! `ActiveLiveSessionsButton.svelte`: the header's live-session count opens a
-//! popover listing every session in the workspace's contexts, with Show,
-//! Reconnect, Copy and Stop row controls and a Manage button for the page.
+//! popover with controls for current sessions and a read-only list of retained ones.
 
 use super::{
     Inspector, Page,
@@ -8,6 +7,7 @@ use super::{
     overlay_motion::Overlay,
     surface,
 };
+use crate::backend::LiveSessions;
 use crate::live_sessions::{exec_command, exec_status, forward_status, forward_title, local_url};
 use crate::targets::ObservedElement;
 use crate::targets::TestSupportExt;
@@ -19,21 +19,6 @@ use gpui_kit::{
 use kubecove_lib::models::{
     PodExecSessionStatus, PodExecSessionSummary, PortForwardSessionSummary,
 };
-
-/// The optional lines a session row adds under its title.
-#[derive(Clone, Copy)]
-pub(super) struct RowLabels {
-    /// The kubeconfig source label, when the setting shows it.
-    pub(super) source: bool,
-    /// The session's context, when the workspace has several.
-    pub(super) context: bool,
-}
-
-impl RowLabels {
-    pub(super) fn context(self, cluster: &str) -> Option<String> {
-        self.context.then(|| format!("Context: {cluster}"))
-    }
-}
 
 /// `Button size="sm"` row control with its test id and accessible name.
 fn row_button(id: String, icon: &str, label: &str) -> ObservedElement<Stateful<Div>> {
@@ -47,10 +32,12 @@ impl Inspector {
     /// The header's count button, with its popover anchored beneath it while open.
     pub(super) fn live_session_control(&self, count: usize, cx: &mut Context<Self>) -> Div {
         let open = self.sessions.popover;
+        let partial = self.sessions.load.data().is_some_and(LiveSessions::partial);
+        let qualifier = if partial { ", partial" } else { "" };
         let trigger = div()
             .id("live-sessions")
             .test_support()
-            .aria_label(format!("Open live sessions ({count} active)"))
+            .aria_label(format!("Open live sessions ({count} active{qualifier})"))
             .flex()
             .items_center()
             .gap(px(4.))
@@ -63,7 +50,11 @@ impl Inspector {
             .hover(|button| button.bg(Tokens::muted()))
             .child(ui::icon("cable", 12., Tokens::muted_foreground()))
             .child(ui::muted(ui::medium(ui::text(
-                count.to_string(),
+                if partial {
+                    format!("{count}+")
+                } else {
+                    count.to_string()
+                },
                 12.,
                 19.5,
             ))))
@@ -87,24 +78,40 @@ impl Inspector {
 
     fn live_session_panel(&self, cx: &mut Context<Self>) -> ObservedElement<Stateful<Div>> {
         let mut rows: Vec<AnyElement> = Vec::new();
+        let mut heading = "Current workspace".to_owned();
         if let Some(sessions) = self.sessions.load.data() {
             let contexts = self.workspace_contexts();
             let (forwards, execs) = sessions.for_contexts(&contexts);
-            let labels = RowLabels {
-                source: sessions.show_source_labels,
-                context: contexts.len() > 1,
-            };
+            let current = forwards.len() + execs.len();
+            let qualifier = if sessions.partial() { ", partial" } else { "" };
+            heading = format!("Current workspace ({current}{qualifier})");
+            for (title, error) in [
+                ("Port forwards unavailable", &sessions.forward_error),
+                ("Exec sessions unavailable", &sessions.exec_error),
+            ] {
+                if let Some((kind, message)) = error {
+                    rows.push(self.partial_read_failure(
+                        title,
+                        &kubecove_lib::models::AppError::new(message.clone(), *kind),
+                        super::friendly_error::Operation::Surface,
+                        cx,
+                    ));
+                }
+            }
             for session in execs {
                 rows.push(
-                    self.exec_control_row(session, labels, cx)
+                    self.exec_control_row(session, sessions.show_source_labels, cx)
                         .into_any_element(),
                 );
             }
             for session in forwards {
                 rows.push(
-                    self.forward_control_row(session, labels, cx)
+                    self.forward_control_row(session, sessions.show_source_labels, cx)
                         .into_any_element(),
                 );
+            }
+            if let Some(retained) = self.retained_sessions(sessions, &contexts) {
+                rows.push(retained.into_any_element());
             }
         }
         div()
@@ -142,9 +149,12 @@ impl Inspector {
                             .flex_col()
                             .gap(px(2.))
                             .child(ui::semibold(ui::sm("Live sessions")).truncate())
-                            .child(ui::muted(ui::xs(
-                                "Active port-forwards and Pod exec sessions",
-                            ))),
+                            .child(
+                                ui::muted(ui::xs(heading.clone()))
+                                    .id("live-session-count")
+                                    .test_support()
+                                    .aria_label(heading),
+                            ),
                     )
                     .child(
                         surface::small_button(Some("cable"), "Manage")
@@ -182,14 +192,92 @@ impl Inspector {
             )
     }
 
+    pub(super) fn retained_sessions(
+        &self,
+        sessions: &LiveSessions,
+        contexts: &[String],
+    ) -> Option<Div> {
+        if !self
+            .persisted
+            .preferences
+            .keep_live_sessions_on_workspace_switch
+        {
+            return None;
+        }
+        let (forwards, execs) =
+            sessions.for_source(|cluster| !contexts.iter().any(|c| c == cluster));
+        let count = forwards.len() + execs.len();
+        if count == 0 {
+            return None;
+        }
+        let qualifier = if sessions.partial() { ", partial" } else { "" };
+        let heading = format!("Other contexts ({count}{qualifier})");
+        let mut list = div()
+            .id("retained-sessions")
+            .test_support()
+            .aria_label(heading.clone())
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .gap(px(8.))
+            .p(px(12.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(Tokens::border())
+            .child(ui::semibold(ui::xs(heading)))
+            .child(ui::muted(ui::xs(
+                "Switch to the listed context to manage these sessions.",
+            )));
+        let row = |id: &str, title: String, mut detail: String, source: Option<&String>| {
+            if let Some(label) = source.filter(|_| sessions.show_source_labels) {
+                detail.push_str(" · ");
+                detail.push_str(label);
+            }
+            div()
+                .id(SharedString::from(format!("retained:{id}")))
+                .test_support()
+                .aria_label(title.clone())
+                .border_t_1()
+                .border_color(Tokens::border())
+                .pt(px(8.))
+                .child(ui::medium(ui::xs(title)))
+                .child(ui::muted(ui::xs(detail)))
+        };
+        for s in execs {
+            list = list.child(row(
+                &s.id,
+                format!(
+                    "{} · {}/Pod/{} · Exec",
+                    s.cluster_context, s.namespace, s.pod_name
+                ),
+                exec_status(s.status).to_owned(),
+                s.kubeconfig_source_label.as_ref(),
+            ));
+        }
+        for s in forwards {
+            list = list.child(row(
+                &s.id,
+                format!(
+                    "{} · {}/{}",
+                    s.cluster_context,
+                    s.namespace,
+                    forward_title(s)
+                ),
+                format!("{} · {}", local_url(s), forward_status(s.status).0),
+                s.kubeconfig_source_label.as_ref(),
+            ));
+        }
+        Some(div().child(list))
+    }
+
     fn exec_control_row(
         &self,
         session: &PodExecSessionSummary,
-        labels: RowLabels,
+        show_source: bool,
         cx: &mut Context<Self>,
     ) -> ObservedElement<Stateful<Div>> {
         let label = format!("{}/Pod/{}", session.namespace, session.pod_name);
-        let context = labels.context(&session.cluster_context);
+        let context = format!("Context: {}", session.cluster_context);
         let showable = self.exec.has_session(&session.id);
         let (session_id, pod, namespace) = (
             session.id.clone(),
@@ -199,8 +287,9 @@ impl Inspector {
         let stop_id = session.id.clone();
         let source_label = session
             .kubeconfig_source_label
-            .clone()
-            .filter(|_| labels.source);
+            .as_ref()
+            .filter(|_| show_source)
+            .cloned();
         let status = exec_status(session.status);
         let mut controls = div().flex().flex_wrap().justify_end().gap(px(8.));
         if showable {
@@ -212,14 +301,18 @@ impl Inspector {
                 ),
             );
         }
-        controls = controls.child(
-            row_button(
-                format!("live-session:{}:stop", session.id),
-                "square",
-                "Stop",
-            )
-            .on_click(cx.listener(move |this, _, _, cx| this.stop_exec_id(stop_id.clone(), cx))),
-        );
+        if !self.exec.session_stop_owned(&stop_id) {
+            controls = controls.child(
+                row_button(
+                    format!("live-session:{}:stop", session.id),
+                    "square",
+                    "Stop",
+                )
+                .on_click(
+                    cx.listener(move |this, _, _, cx| this.stop_exec_id(stop_id.clone(), cx)),
+                ),
+            );
+        }
         let badge = if matches!(session.status, PodExecSessionStatus::Error) {
             ui::status_badge(Tone::Error, status)
         } else {
@@ -241,9 +334,7 @@ impl Inspector {
                                     .font_family(MONO)
                                     .truncate(),
                             )
-                            .when_some(context, |text, context| {
-                                text.child(ui::muted(ui::xs(context)).truncate())
-                            })
+                            .child(ui::muted(ui::xs(context)).truncate())
                             .when_some(source_label, |text, source| {
                                 text.child(ui::muted(ui::xs(source)).truncate())
                             }),
@@ -262,17 +353,18 @@ impl Inspector {
     fn forward_control_row(
         &self,
         session: &PortForwardSessionSummary,
-        labels: RowLabels,
+        show_source: bool,
         cx: &mut Context<Self>,
     ) -> ObservedElement<Stateful<Div>> {
         let label = format!("{}/{}", session.namespace, forward_title(session));
-        let context = labels.context(&session.cluster_context);
+        let context = format!("Context: {}", session.cluster_context);
         let (status, destructive) = forward_status(session.status);
         let url = local_url(session);
         let source_label = session
             .kubeconfig_source_label
-            .clone()
-            .filter(|_| labels.source);
+            .as_ref()
+            .filter(|_| show_source)
+            .cloned();
         let description = format!("{url} {status}");
         let (reconnect, stop_id, copy_url) = (session.clone(), session.id.clone(), url.clone());
         let badge = if destructive {
@@ -300,9 +392,7 @@ impl Inspector {
                                 )))
                                 .truncate(),
                             )
-                            .when_some(context, |text, context| {
-                                text.child(ui::muted(ui::xs(context)).truncate())
-                            })
+                            .child(ui::muted(ui::xs(context)).truncate())
                             .when_some(source_label, |text, source| {
                                 text.child(ui::muted(ui::xs(source)).truncate())
                             }),

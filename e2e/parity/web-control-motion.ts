@@ -399,11 +399,15 @@ export async function checkControlMotion(page: Page, check: string) {
 	if (phase !== "settled" && phase !== "ended") throw new Error(`Unknown motion phase in ${check}`);
 	if (phase === "settled") await seek(page, "end");
 	else {
-		// Without moving the clock: the page answers a preference change with the next frame.
-		await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-		// Svelte cancels a transition's animation once it ends, so an ended one may read `idle`.
-		const states = await page.evaluate(() => window.controlMotion?.map((animation) => animation.playState) ?? []);
-		if (states.some((state) => state === "running" || state === "paused")) throw new Error(`${name} still moves after reduced motion turned on: ${states.join(", ")}`);
+		// A preference change may be delivered later than the next two frames on a busy runner.
+		// The captured animations are paused, so they cannot settle by elapsed time alone.
+		await page.waitForFunction(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+			window.controlMotion?.length && window.controlMotion.every(animation => animation.playState === "finished" || animation.playState === "idle"),
+		undefined, { timeout: 2000 }).catch(async (cause) => {
+			if (!(cause instanceof Error) || cause.name !== "TimeoutError") throw cause;
+			const states = await page.evaluate(() => window.controlMotion?.map(animation => animation.playState) ?? []);
+			throw new Error(`${name} did not settle on the reduced-motion preference change. Captured states: ${states.join(", ") || "none"}`, { cause });
+		});
 	}
 	const settled = await read(page, target);
 	if (settled === before.rest || settled === before.midway) throw new Error(`${name} ended at ${settled}, its value ${settled === before.rest ? "at rest" : "midway"}`);

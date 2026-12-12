@@ -1,20 +1,19 @@
 //! Revisions tab of a workload's detail panel, mirroring
-//! `DeploymentRevisionsTab.svelte` and `deployment-revisions-model.ts` at the
-//! `lg:` two-column layout.
+//! `DeploymentRevisionsTab.svelte` and its pane-width breakpoint.
 
 use super::Inspector;
-use super::controls::diff_pre;
+use super::controls::{diff_colors, diff_pre};
 use super::detail::{Detail, ResourceDetail};
 use super::request::Query;
 use crate::targets::ObservedElement;
 use crate::targets::TestSupportExt;
-use crate::theme::Tokens;
+use crate::theme::{MONO, Tokens};
 use crate::ui;
 use crate::unified_diff::{self, DiffLine};
 use gpui_kit::component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_kit::{
-    AnyElement, AppContext, Context, Div, Entity, SharedString, Stateful, Subscription, Window,
-    div, prelude::*, px,
+    AnyElement, AppContext, Context, Div, Entity, ScrollHandle, SharedString, Stateful,
+    Subscription, Window, div, prelude::*, px,
 };
 use kubecove_lib::models::AppErrorKind;
 mod history;
@@ -42,6 +41,7 @@ impl gpui_kit::component::searchable_list::SearchableListItem for RevisionChoice
 pub(super) struct RevisionsState {
     /// The revisions read, which owns its task.
     load: Query<History, AppErrorKind>,
+    scroll: ScrollHandle,
     selected: Option<String>,
     comparison: Option<String>,
     picker: Option<Entity<Choices>>,
@@ -86,6 +86,7 @@ impl RevisionsState {
         });
         Self {
             load: Query::default(),
+            scroll: ScrollHandle::new(),
             selected: None,
             comparison: None,
             picker: Some(picker),
@@ -226,6 +227,7 @@ fn revision_button(
         .id(SharedString::from(format!("revision:{text}")))
         .test_support()
         .aria_label(text.clone())
+        .flex_none()
         .cursor_pointer()
         .w_full()
         .p(px(12.))
@@ -267,8 +269,31 @@ fn revision_button(
         }))
 }
 
+/// Image digests need the whole line, including the suffix, in a narrow inspector.
+fn image_diff(lines: &[DiffLine]) -> Div {
+    div()
+        .w_full()
+        .p(px(12.))
+        .font_family(MONO)
+        .text_size(px(12.))
+        .line_height(px(20.))
+        .children(lines.iter().enumerate().map(|(index, line)| {
+            let (background, foreground) = diff_colors(line.kind);
+            div()
+                .id(("revision-image-line", index))
+                .test_support()
+                .aria_label(line.text.clone())
+                .w_full()
+                .min_h(px(20.))
+                .bg(background)
+                .text_color(foreground)
+                .child(line.text.clone())
+        }))
+}
+
 pub(super) fn revisions_tab(
     detail: &ResourceDetail,
+    width: f32,
     loading: &super::loading::LoadingDelays,
     cx: &mut Context<Inspector>,
 ) -> AnyElement {
@@ -349,8 +374,13 @@ pub(super) fn revisions_tab(
     }
     let selected = state.find(state.selected.as_deref());
     let comparison = state.find(state.comparison.as_deref());
+    let stacked = width < 608.;
     let pane = div()
-        .flex_1()
+        .when_else(
+            stacked,
+            |pane| pane.w_full().flex_none(),
+            |pane| pane.flex_1(),
+        )
         .min_w_0()
         .rounded(px(8.))
         .border_1()
@@ -410,7 +440,11 @@ pub(super) fn revisions_tab(
                         .id("revision-diff")
                         .test_support()
                         .aria_label(state.diff_text.clone())
-                        .child(diff_pre("revision-diff-lines", &state.diff))
+                        .when_else(
+                            stateful,
+                            |pane| pane.child(image_diff(&state.diff)),
+                            |pane| pane.child(diff_pre("revision-diff-lines", &state.diff)),
+                        )
                         .into_any_element()
                 },
             ),
@@ -419,12 +453,37 @@ pub(super) fn revisions_tab(
     body.child(
         div()
             .flex()
+            .when(stacked, |layout| layout.flex_col())
             .items_start()
             .gap(px(12.))
             .p(px(4.))
             .child(
                 div()
-                    .w(px(240.))
+                    .id("revision-list")
+                    .when_else(
+                        stacked,
+                        |list| {
+                            let scroll = state.scroll.clone();
+                            list.w_full()
+                                .max_h(px(208.))
+                                .overflow_y_scroll()
+                                .track_scroll(&scroll)
+                                .on_scroll(move |event, window, cx| {
+                                    // GPUI applies the delta before bubbling but clamps only at layout.
+                                    let mut offset = scroll.offset();
+                                    let min = -scroll.max_offset().y;
+                                    let delta = event.delta.pixel_delta(window.line_height()).y;
+                                    let before = (offset.y - delta).clamp(min, px(0.));
+                                    offset.y = offset.y.clamp(min, px(0.));
+                                    scroll.set_offset(offset);
+                                    if offset.y != before {
+                                        cx.stop_propagation();
+                                    }
+                                })
+                        },
+                        |list| list.w(px(240.)),
+                    )
+                    .test_support()
                     .flex_none()
                     .flex()
                     .flex_col()

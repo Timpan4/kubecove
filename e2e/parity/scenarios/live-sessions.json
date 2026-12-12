@@ -3,8 +3,31 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "forward-start.shared-https-url",
+      "title": "The inspector, clipboard, live sessions and management page share one HTTPS address",
+      "steps": [
+        {"action":"openResources"},
+        {"action":"search","value":"todo-web-54b7f7bdbc-5g7dz"},
+        {"action":"openResource","kind":"Pod","namespace":"todo","name":"todo-web-54b7f7bdbc-5g7dz"},
+        {"action":"showTab","tab":"Forward"},
+        {"action":"pickPodPort","options":["web · https-ui (8181)","sidecar (9001)"],"label":"web · https-ui (8181)","local":"0"},
+        {"action":"forwardControl","operation":"start"},
+        {"action":"expectForwardError","message":"Local port must be between 1024 and 65535"},
+        {"action":"pickPodPort","options":["web · https-ui (8181)","sidecar (9001)"],"label":"web · https-ui (8181)","local":""},
+        {"action":"forwardControl","operation":"start"},
+        {"action":"expectForwardState","target":"Pod/todo-web-54b7f7bdbc-5g7dz:8181","local":"18181","status":"listening","count":1},
+        {"action":"expectForwardBrowser","url":"https://127.0.0.1:18181"},
+        {"action":"coverageCopy","label":"Copy","text":"https://127.0.0.1:18181","match":"exact"},
+        {"action":"closeDetail"},
+        {"action":"openLiveSessionPopover"},
+        {"action":"expectLiveSessionRow","target":"todo/Pod/todo-web-54b7f7bdbc-5g7dz:8181","status":"listening","controls":["Reconnect","Copy","Stop"],"url":"https://127.0.0.1:18181"},
+        {"action":"liveSessionControl","operation":"Manage"},
+        {"action":"expectForwardState","target":"Pod/todo-web-54b7f7bdbc-5g7dz:8181","local":"18181","status":"listening","count":1,"url":"https://127.0.0.1:18181"}
+      ]
+    },
+    {
       "id": "forward-start.container-port",
-      "title": "Choose a declared TCP port, correct the local port, and use the listener address for HTTPS",
+      "title": "Duplicate TCP declarations share one choice and prefer a named HTTPS listener",
       "steps": [
         { "action": "openResources" },
         { "action": "search", "value": "todo-web-54b7f7bdbc-5g7dz" },
@@ -206,8 +229,21 @@
         { "action": "presetControl", "operation": "edit", "label": "Parity preset" },
         { "action": "configurePreset", "label": "Edited preset", "context": "mock-dev", "namespace": "payments", "service": "payments-api", "remote": "80", "local": "18082" },
         { "action": "presetControl", "operation": "save" },
+        { "action": "expectRestorePrompt", "visible": true, "count": 1 },
         { "action": "presetControl", "operation": "start", "label": "Edited preset" },
         { "action": "expectForwardState", "target": "Service/payments-api:80", "local": "18082", "status": "listening", "count": 1 },
+        { "action": "expectRestorePrompt", "visible": false },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "list_port_forwards", "context": "" } },
+        { "action": "advanceClock", "ms": 3500 },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "list_port_forwards", "context": "" } },
+        { "action": "mockTiming", "control": { "operation": "fail", "command": "list_port_forwards", "context": "", "kind": "liveSessionTargetUnavailable" } },
+        { "action": "expectPageText", "text": "Live sessions unavailable. Review saved Service forwards." },
+        { "action": "expectNoPageText", "text": "Start saved" },
+        { "action": "expectNoPageText", "text": "Edit" },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "list_port_forwards", "context": "" } },
+        { "action": "advanceClock", "ms": 3500 },
+        { "action": "expectRestorePrompt", "visible": false },
+        { "action": "expectPageText", "text": "Edit" },
         { "action": "forwardControl", "operation": "stop", "target": "Service/payments-api:80" },
         { "action": "presetControl", "operation": "remove", "label": "Edited preset" },
         { "action": "presetControl", "operation": "absent", "label": "Edited preset" }
@@ -251,6 +287,77 @@
         { "action": "expectDetailClosed" },
         { "action": "openPage", "page": "Port Forwards" },
         { "action": "expectLiveSessionCount", "count": 3 }
+      ]
+    },
+    {
+      "id": "exec-session.leave-owns-both-stops",
+      "title": "A pending leave owns the stops for both terminals until they finish",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "execControl", "operation": "start", "container": "sidecar", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" },
+        { "action": "coverageScript", "script": "stop-pending" },
+        { "action": "closeDetail" },
+        { "action": "confirmExecLeave", "choice": "stop" },
+        { "action": "expectNoPageText", "text": "Stop session" },
+        { "action": "execControl", "operation": "select", "container": "app", "tab": 0 },
+        { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[stopping session]", "absent": "[session stopped]" },
+        { "action": "coverageScript", "script": "base" },
+        { "action": "expectDetailClosed" }
+      ]
+    },
+    {
+      "id": "exec-session.new-during-leave",
+      "title": "A terminal opened during a confirmed stop stays on the Pod and requires its own approval",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "coverageScript", "script": "stop-pending" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "confirmExecLeave", "choice": "stop" },
+        { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[stopping session]", "absent": "[session stopped]" },
+        { "action": "execControl", "operation": "start", "container": "sidecar", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" },
+        { "action": "expectAccessibleName", "name": "Stop session" },
+        { "action": "coverageScript", "script": "base" },
+        { "action": "execControl", "operation": "select", "container": "app", "tab": 0 },
+        { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[session stopped]" },
+        { "action": "execControl", "operation": "select", "container": "sidecar", "tab": 1 },
+        { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "confirmExecLeave", "choice": "stay" },
+        { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" }
+      ]
+    },
+    {
+      "id": "exec-session.controls-during-forward-stop",
+      "title": "New terminals can stop and close while an unrelated forward stop is pending",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "stop_port_forward", "context": "" } },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 1 exec session?", "choice": "stop" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "stop_port_forward", "context": "" } },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "execControl", "operation": "stop" },
+        { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[session stopped]" },
+        { "action": "execControl", "operation": "start", "container": "sidecar", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" },
+        { "action": "execControl", "operation": "close", "container": "sidecar", "tab": 1 },
+        { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[session stopped]" },
+        { "action": "mockTiming", "control": { "operation": "failOnce", "command": "stop_port_forward", "context": "", "kind": "transport" } },
+        { "action": "expectPageText", "text": "Cannot switch workspace. Scripted read: transport" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "mock-dev" }
       ]
     },
     {
@@ -550,6 +657,39 @@
         { "action": "expectPageText", "text": "Stopped 3 port forwards and 1 exec session outside this workspace." },
         { "action": "openPage", "page": "Port Forwards" },
         { "action": "expectForwardState", "target": "Pod/payments-api-7d9c9b7f8d-k2r9p:9090", "local": "19090", "status": "stopped", "count": 0 }
+      ]
+    },
+    {
+      "id": "live-sessions.retained-outside-context",
+      "title": "The badge, popover and manager account for retained forwards and exec sessions separately from a temporary context",
+      "steps": [
+        { "action": "openSettings" },
+        { "action": "showSettingsSection", "section": "Live sessions" },
+        { "action": "toggleSetting", "setting": "Keep live sessions across workspace switches" },
+        { "action": "closeSettings" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Forward" },
+        { "action": "configureForward", "remote": "9090", "local": "19090" },
+        { "action": "forwardControl", "operation": "start" },
+        { "action": "expectForwardState", "target": "Pod/payments-api-7d9c9b7f8d-k2r9p:9090", "local": "19090", "status": "listening", "count": 1 },
+        { "action": "closeDetail" },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "admin@solid-k8s" },
+        { "action": "expectLiveSessionCount", "count": 4 },
+        { "action": "openLiveSessionPopover" },
+        { "action": "expectPageText", "text": "Other contexts (4)" },
+        { "action": "expectPageText", "text": "mock-dev · payments/Pod/payments-api-7d9c9b7f8d-k2r9p:9090" },
+        { "action": "liveSessionControl", "operation": "Manage" },
+        { "action": "expectPageText", "text": "No active port forwards" },
+        { "action": "expectPageText", "text": "No active exec sessions" },
+        { "action": "expectPageText", "text": "Other contexts (4)" },
+        { "action": "expectPageText", "text": "mock-dev · monitoring/Service/grafana:80" },
+        { "action": "expectPageText", "text": "mock-dev · payments/Pod/payments-api-7d9c9b7f8d-k2r9p · Exec" },
+        { "action": "chooseClusterContext", "context": "mock-dev" },
+        { "action": "openPage", "page": "Port Forwards" },
+        { "action": "expectForwardState", "target": "Pod/payments-api-7d9c9b7f8d-k2r9p:9090", "local": "19090", "status": "listening", "count": 1 },
+        { "action": "expectNoPageText", "text": "Other contexts (4)" }
       ]
     },
     {

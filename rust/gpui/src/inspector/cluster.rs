@@ -25,9 +25,13 @@ pub(super) struct ClusterState {
 
 impl Inspector {
     pub(super) fn open_cluster_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.page == Page::ClusterOverview || !self.can_leave(cx) {
+        if self.page == Page::ClusterOverview {
             return;
         }
+        self.navigate_or_defer(window, cx, Self::show_cluster_overview);
+    }
+
+    fn show_cluster_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_detail(cx);
         self.set_page(Page::ClusterOverview);
         self.table_page = 0;

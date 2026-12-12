@@ -140,6 +140,11 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
                 .collect();
             assert_eq!(step["options"], serde_json::json!(options));
             super::locate::click_label(window, "detail-body", string(step, "label"), cx);
+            window.render_frame(cx);
+            for (index, label) in options.iter().enumerate() {
+                let choice = window.find(format!("forward-pod-port:{index}"));
+                assert_eq!(choice.selected(), Some(*label == string(step, "label")));
+            }
             replace_text(window, cx, "forward-local", string(step, "local"));
         }
         "expectForwardError" => {
@@ -172,6 +177,10 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
             let op = string(step, "operation");
             match op {
                 "start" => window.click("forward-start", cx),
+                "tryStartWhileLoading" => {
+                    assert_eq!(window.find("forward-start").description(), Some("disabled"));
+                    window.click("forward-start", cx);
+                }
                 "save" => window.click("forward-save", cx),
                 "restore" => window.click("restore-forwards", cx),
                 "stop" | "reconnect" => click_forward_control(window, cx, step, op),
@@ -221,6 +230,9 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
                     })
                     .unwrap_or_else(|| panic!("no forward for {target} on local port {local}"));
                 assert_eq!(status, string(step, "status"), "{target} on port {local}");
+                if let Some(url) = step["url"].as_str() {
+                    assert!(description.split_whitespace().any(|part| part == url));
+                }
                 if let Some(resolved) = step["resolved"].as_str() {
                     assert!(description.contains(resolved));
                 }

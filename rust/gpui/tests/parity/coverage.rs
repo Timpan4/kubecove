@@ -84,13 +84,14 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         "coverageFill" => {
             let (id, anchor) = match string(step, "label") {
                 "Resource action filter" => ("action-filter", "actions-scroll"),
-                "Log start UTC" => ("log-start", "detail-body"),
-                "Log end UTC" => ("log-end", "detail-body"),
+                "Log start UTC" | "Log start local time" => ("log-start", "detail-body"),
+                "Log end UTC" | "Log end local time" => ("log-end", "detail-body"),
                 "Tail log lines" => ("log-tail-lines", "detail-body"),
                 "Desired replicas" => ("action-replicas-input", "actions-scroll"),
                 "Saved forward cluster context" => ("preset-context", "page"),
                 "Saved forward namespace" => ("preset-namespace", "page"),
                 "Saved forward Service name" => ("preset-service", "page"),
+                "Saved forward local port" => ("preset-local", "page"),
                 "Search RBAC objects" => ("rbac-search", RBAC_TOP),
                 "Identity name" => ("rbac-identity-name", RBAC_TOP),
                 "Groups" => ("rbac-identity-groups", RBAC_TOP),

@@ -13,7 +13,7 @@ use super::logs_state::{LogStatus, LogsState, SINCE};
 use super::overlay_motion::{Overlay, OverlayMotion, Tooltip};
 use crate::control_motion;
 use crate::logs::LogLevel;
-use crate::preferences::LogLayout;
+use crate::preferences::{LogLayout, Preferences, TimestampTimezone};
 use crate::targets::TestSupportExt;
 use crate::theme::{MONO, Palette, Tokens};
 use crate::ui;
@@ -35,7 +35,16 @@ fn status_dot(logs: &LogsState) -> Hsla {
     }
 }
 
-fn tail_menu(logs: &LogsState, cx: &mut Context<Inspector>) -> Stateful<Div> {
+fn tail_menu(
+    logs: &LogsState,
+    timezone: TimestampTimezone,
+    cx: &mut Context<Inspector>,
+) -> Stateful<Div> {
+    let timezone = logs.view.edit_zone(timezone);
+    let zone = match timezone {
+        TimestampTimezone::Utc => "UTC",
+        TimestampTimezone::Local => "local time",
+    };
     let label = |text: &str| ui::muted(ui::xs(text.to_owned()));
     let slide = control_motion::Slide::new();
     let segments = div()
@@ -74,13 +83,18 @@ fn tail_menu(logs: &LogsState, cx: &mut Context<Inspector>) -> Stateful<Div> {
                 .rounded(px(6.))
                 .child(ui::medium(ui::xs(*short)))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if let Some(logs) = this.logs_state()
-                        && (logs.view.range.is_some() || logs.since != seconds)
-                    {
-                        logs.view.range = None;
+                    if let Some(logs) = this.logs_state() {
+                        let restart = logs.view.range.take().is_some() || logs.since != seconds;
+                        for field in [&logs.view.from, &logs.view.until] {
+                            field.update(cx, |input, cx| input.set_value("", window, cx));
+                        }
                         logs.view.invalid = false;
                         logs.since = seconds;
-                        this.restart_logs(window, cx);
+                        if restart {
+                            this.restart_logs(window, cx);
+                        } else {
+                            cx.notify();
+                        }
                     }
                 }));
             let segment = control_motion::eased(
@@ -94,7 +108,8 @@ fn tail_menu(logs: &LogsState, cx: &mut Context<Inspector>) -> Stateful<Div> {
         .id("log-tail-menu")
         .occlude()
         .absolute()
-        .top(px(32.))
+        .top(gpui_kit::relative(1.))
+        .mt(px(4.))
         .right_0()
         .w(px(288.))
         .flex()
@@ -137,11 +152,13 @@ fn tail_menu(logs: &LogsState, cx: &mut Context<Inspector>) -> Stateful<Div> {
                 .child(label("Since"))
                 .child(segments),
         )
-        .child(label("Custom UTC range within tail · end excluded"))
+        .child(label(&format!(
+            "Custom range ({zone}) within tail · end excluded"
+        )))
         .children(
             [
-                ("From", "log-start", "Log start UTC", &logs.view.from),
-                ("Until", "log-end", "Log end UTC", &logs.view.until),
+                ("From", "log-start", "start", &logs.view.from),
+                ("Until", "log-end", "end", &logs.view.until),
             ]
             .into_iter()
             .map(|(name, id, aria, input)| {
@@ -153,7 +170,7 @@ fn tail_menu(logs: &LogsState, cx: &mut Context<Inspector>) -> Stateful<Div> {
                     .child(
                         Input::new(input)
                             .id(id)
-                            .aria_label(aria)
+                            .aria_label(format!("Log {aria} {zone}"))
                             .text_xs()
                             .max_h(px(28.))
                             .w(px(192.)),
@@ -161,7 +178,12 @@ fn tail_menu(logs: &LogsState, cx: &mut Context<Inspector>) -> Stateful<Div> {
             }),
         )
         .when(logs.view.invalid, |menu| {
-            let error = "Enter valid UTC times with start before end.";
+            let error = match timezone {
+                TimestampTimezone::Utc => "Enter valid UTC times with start before end.",
+                TimestampTimezone::Local => {
+                    "Enter valid, unambiguous local times with start before end."
+                }
+            };
             menu.child(
                 ui::xs(error)
                     .text_color(Tokens::destructive())
@@ -180,32 +202,34 @@ fn tail_menu(logs: &LogsState, cx: &mut Context<Inspector>) -> Stateful<Div> {
         )
 }
 
-/// One part of the toolbar status. It ends in an ellipsis when the row runs out of width.
 fn status_part(text: Div, id: &'static str, label: String) -> impl IntoElement {
-    text.min_w_0()
-        .truncate()
-        .id(id)
-        .test_support()
-        .aria_label(label)
+    text.flex_none().id(id).test_support().aria_label(label)
 }
 
 fn toolbar(
     logs: &LogsState,
+    timezone: TimestampTimezone,
     connecting: bool,
     motion: &OverlayMotion,
     cx: &mut Context<Inspector>,
 ) -> Div {
-    // The label shrinks and ends in an ellipsis, as the row runs out of width; the full text stays on hover.
     let status_label = logs.status_label();
-    let status_title = format!("{status_label} · {} lines", logs.buffer.len());
+    let lines = logs.buffer.len();
+    let count = format!("· {lines} line{}", if lines == 1 { "" } else { "s" });
+    let zone = match timezone {
+        TimestampTimezone::Utc => "UTC",
+        TimestampTimezone::Local => "Local time",
+    };
+    let status_title = format!("{status_label} {count} · {zone}");
     let status = div()
         .id("log-status")
         .test_support()
         .aria_label(status_title.clone())
         .tooltip(move |window, cx| Tooltip::new(status_title.clone()).build(window, cx))
         .flex()
-        .min_w_0()
-        .overflow_hidden()
+        .flex_wrap()
+        .max_w_full()
+        .flex_none()
         .items_center()
         .gap(px(6.))
         .whitespace_nowrap()
@@ -224,24 +248,47 @@ fn toolbar(
             "log-status-state",
             status_label,
         ))
-        .child({
-            let count = format!("· {} lines", logs.buffer.len());
-            status_part(ui::muted(ui::xs(count.clone())), "log-status-count", count)
-        });
+        .child(status_part(
+            ui::muted(ui::xs(count.clone())),
+            "log-status-count",
+            count,
+        ))
+        .child(status_part(
+            ui::muted(ui::xs(zone))
+                .border_l_1()
+                .border_color(Tokens::border())
+                .pl(px(6.)),
+            "log-status-zone",
+            zone.into(),
+        ));
     let tail = div()
         .relative()
+        .min_w_0()
+        .max_w_full()
         .child(
             button(Variant::Outline, 28., false)
                 .id("log-tail")
                 .test_support()
                 .aria_label("Log tail and time window")
+                .max_w_full()
+                .min_w_0()
+                .h_auto()
+                .min_h(px(28.))
+                .when_some(logs.view.range_title(timezone), |button, title| {
+                    button
+                        .aria_description(title.clone())
+                        .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
+                })
                 .pr(px(6.))
                 .font_weight(FontWeight::NORMAL)
-                .child(logs.tail_label())
+                .child(div().min_w_0().whitespace_normal().child(logs.tail_label()))
                 .child(ui::icon("chevron-down", 14., Tokens::foreground()))
-                .on_click(cx.listener(|this, _, _, cx| {
+                .on_click(cx.listener(move |this, _, window, cx| {
                     if let Some(logs) = this.logs_state() {
                         logs.tail_menu_open = !logs.tail_menu_open;
+                        if logs.tail_menu_open {
+                            logs.view.edit_range(timezone, window, cx);
+                        }
                     }
                     cx.notify();
                 })),
@@ -249,7 +296,8 @@ fn toolbar(
         .when_some(
             motion.sample(Overlay::LogTail, logs.tail_menu_open),
             |wrapper, shown| {
-                wrapper.child(deferred(shown.surface(tail_menu(logs, cx))).with_priority(1))
+                wrapper
+                    .child(deferred(shown.surface(tail_menu(logs, timezone, cx))).with_priority(1))
             },
         );
     let (variant, icon, text) = if logs.view.snapshot() {
@@ -264,10 +312,10 @@ fn toolbar(
     } else {
         Tokens::foreground()
     };
-    // One line, as in `LogsTab.svelte`: the status label gives up width, so nothing draws over the controls.
     div()
         .flex()
         .flex_none()
+        .flex_wrap()
         .items_center()
         .gap(px(6.))
         .when_some(logs.container_picker.as_ref(), |row, picker| {
@@ -282,30 +330,40 @@ fn toolbar(
             )
         })
         .child(status)
-        .child(div().flex_1())
-        .child(tail)
         .child(
-            button(variant, 28., false)
-                .id(if logs.view.snapshot() {
-                    "log-reload"
-                } else {
-                    "log-pause"
-                })
-                .test_support()
-                .aria_label(text)
-                .pl(px(6.))
-                .child(ui::icon(icon, 14., icon_color))
-                .child(text)
-                .on_click(cx.listener(|this, _, window, cx| {
-                    if let Some(logs) = this.logs_state() {
-                        if logs.view.snapshot() {
-                            this.restart_logs(window, cx);
-                            return;
-                        }
-                        logs.toggle_pause();
-                    }
-                    cx.notify();
-                })),
+            div()
+                .ml_auto()
+                .flex()
+                .flex_wrap()
+                .min_w_0()
+                .max_w_full()
+                .flex_none()
+                .items_center()
+                .gap(px(6.))
+                .child(tail)
+                .child(
+                    button(variant, 28., false)
+                        .id(if logs.view.snapshot() {
+                            "log-reload"
+                        } else {
+                            "log-pause"
+                        })
+                        .test_support()
+                        .aria_label(text)
+                        .pl(px(6.))
+                        .child(ui::icon(icon, 14., icon_color))
+                        .child(text)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            if let Some(logs) = this.logs_state() {
+                                if logs.view.snapshot() {
+                                    this.restart_logs(window, cx);
+                                    return;
+                                }
+                                logs.toggle_pause();
+                            }
+                            cx.notify();
+                        })),
+                ),
         )
 }
 
@@ -386,7 +444,9 @@ fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> 
                     .id("log-previous")
                     .test_support()
                     .aria_label("Previous container")
-                    .child("Previous")
+                    .max_w_full()
+                    .px(px(2.))
+                    .child("Previous container")
                     .tooltip(|window, cx| {
                         Tooltip::new("Read the last terminated instance of this container")
                             .build(window, cx)
@@ -508,6 +568,9 @@ fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> 
 }
 
 fn viewport(logs: &LogsState, connecting: bool, cx: &mut Context<Inspector>) -> impl IntoElement {
+    let before_scroll = std::rc::Rc::new(std::cell::Cell::new(None));
+    let capture = before_scroll.clone();
+    let list_state = logs.list.clone();
     let frame = div()
         .id("log-viewport")
         .test_support()
@@ -515,19 +578,40 @@ fn viewport(logs: &LogsState, connecting: bool, cx: &mut Context<Inspector>) -> 
         .flex()
         .flex_col()
         .flex_1()
-        .min_h_0()
+        .min_h(px(96.))
         .overflow_hidden()
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
         .bg(Tokens::background().opacity(0.5))
-        // The list scrolls first (bubble phase), so a scroll back to the latest
-        // line clears the unseen count, as the web viewport's scroll handler does.
-        .on_scroll(cx.listener(|this, _: &gpui_kit::ScrollEvent, _, cx| {
-            if let Some(logs) = this.logs_state()
-                && logs.unseen > 0
-                && logs.pinned()
+        // Several wheel events can arrive between renders. Sample each one
+        // in capture, before the list changes its offset during bubbling.
+        .child(
+            gpui_kit::canvas(
+                |_, _, _| (),
+                move |_, _, window, _| {
+                    window.on_mouse_event(move |_: &gpui_kit::ScrollEvent, phase, _, _| {
+                        if phase == gpui_kit::DispatchPhase::Capture {
+                            capture.set(Some(list_state.logical_scroll_top()));
+                        }
+                    });
+                },
+            )
+            .absolute(),
+        )
+        // The list handles the wheel first. Let the outer inspector scroll
+        // only at the list boundary, so it cannot hide rows as they move.
+        .on_scroll(cx.listener(move |this, _: &gpui_kit::ScrollEvent, _, cx| {
+            let Some(logs) = this.logs_state() else {
+                return;
+            };
+            if before_scroll
+                .take()
+                .is_some_and(|offset| offset != logs.list.logical_scroll_top())
             {
+                cx.stop_propagation();
+            }
+            if logs.unseen > 0 && logs.pinned() {
                 logs.unseen = 0;
                 cx.notify();
             }
@@ -628,7 +712,7 @@ fn viewport(logs: &LogsState, connecting: bool, cx: &mut Context<Inspector>) -> 
 
 pub(super) fn logs_tab(
     detail: &ResourceDetail,
-    layout: LogLayout,
+    preferences: &Preferences,
     loading: &super::loading::LoadingDelays,
     motion: &OverlayMotion,
     cx: &mut Context<Inspector>,
@@ -667,11 +751,17 @@ pub(super) fn logs_tab(
     div()
         .flex()
         .flex_col()
-        .flex_1()
-        .min_h_0()
+        .flex_grow_1()
+        .flex_shrink_0()
         .gap(px(6.))
-        .child(toolbar(logs, connecting, motion, cx))
-        .child(filters(logs, layout, cx))
+        .child(toolbar(
+            logs,
+            preferences.timestamp_timezone,
+            connecting,
+            motion,
+            cx,
+        ))
+        .child(filters(logs, preferences.log_layout, cx))
         .when_some(logs.view.notice.as_ref(), |panel, notice| {
             panel.child(ui::muted(ui::xs(notice.clone())))
         })

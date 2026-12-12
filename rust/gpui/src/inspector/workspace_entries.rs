@@ -227,9 +227,18 @@ impl Inspector {
     }
 
     fn open_workspace_entry(&mut self, entry: &Entry, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.can_leave(cx) {
-            return;
-        }
+        let entry = entry.clone();
+        self.navigate_or_defer(window, cx, move |this, window, cx| {
+            this.resolve_workspace_entry(&entry, window, cx);
+        });
+    }
+
+    fn resolve_workspace_entry(
+        &mut self,
+        entry: &Entry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // The web's `openEntryPoint` opens a namespace in the current context,
         // whichever context it was visited in. Namespace entries carry no kind
         // to resolve as a resource.

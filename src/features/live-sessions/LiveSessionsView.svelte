@@ -37,6 +37,8 @@
 	import StatGrid from "@/components/StatGrid.svelte";
 	import SurfaceFrame from "@/components/SurfaceFrame.svelte";
 	import SavedPortForwardForm from "./SavedPortForwardForm.svelte";
+	import RetainedSessions from "./RetainedSessions.svelte";
+	import type { LiveSessionReadItem } from "./liveSessionReadModel";
 	import type { SavedPortForwardFormState, SavedPortForwardFormValues } from "./portForwardForms";
 
 	type LiveSessionStatus = {
@@ -47,6 +49,8 @@
 	};
 
 	type PortForwardViewModel = {
+		available: boolean;
+		canManagePresets: boolean;
 		sessions: PortForwardSessionSummary[];
 		title: (session: PortForwardSessionSummary) => string;
 		resolution: (session: PortForwardSessionSummary) => string;
@@ -73,17 +77,20 @@
 	};
 
 	type PodExecViewModel = {
+		available: boolean;
 		sessions: PodExecSessionSummary[];
 		stop: (sessionId: string) => Promise<boolean>;
 	};
 
 	let {
+		retained,
 		status,
 		rows,
 		portForwards,
 		savedForwards,
 		podExec,
 	}: {
+		retained: LiveSessionReadItem[];
 		status: LiveSessionStatus;
 		rows: LiveSessionRowActions;
 		portForwards: PortForwardViewModel;
@@ -119,6 +126,7 @@
 </script>
 
 <SurfaceFrame icon={Link2} title="Live Sessions" query={liveSessionsQuery} errorLabel="Live sessions unavailable">
+	{#if portForwards.canManagePresets}
 		<div class="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background/50 px-3 py-2">
 			<Field orientation="horizontal" class="w-auto">
 				<FieldLabel class="items-center gap-2 text-xs text-muted-foreground">
@@ -145,12 +153,15 @@
 				Start saved
 			</Button>
 		</div>
+	{/if}
+		<h2 class="text-sm font-semibold">Current workspace{#if portForwards.available && podExec.available} ({visiblePortForwardSessions.length + visibleExecSessions.length}){/if}</h2>
 		<StatGrid
 			stats={[
-				["Port forwards", visiblePortForwardSessions.length],
-				["Exec sessions", visibleExecSessions.length],
+				["Port forwards", portForwards.available ? visiblePortForwardSessions.length : "Unavailable"],
+				["Exec sessions", podExec.available ? visibleExecSessions.length : "Unavailable"],
 			]}
 		/>
+		<RetainedSessions items={retained} partial={!portForwards.available || !podExec.available} {showKubeconfigSourceLabels} />
 		{#if liveSessionActionError}
 			<FriendlyError
 				error={liveSessionActionError}
@@ -163,6 +174,7 @@
 				<AlertDescription>{savedPortForwardActionMessage}</AlertDescription>
 			</Alert>
 		{/if}
+	{#if portForwards.available}
 		<Card size="sm" elevation="flat">
 			<CardHeader>
 				<CardTitle>Port forwards</CardTitle>
@@ -189,6 +201,7 @@
 								<TableRow>
 									<TableCell class="truncate px-3 py-2">
 										<div class="truncate font-medium">{portForwardSessionTitle(session)}</div>
+										<div class="truncate text-xs text-muted-foreground" title={session.clusterContext}>Context: {session.clusterContext}</div>
 										{#if showKubeconfigSourceLabels && session.kubeconfigSourceLabel}
 											<div class="truncate text-xs text-muted-foreground">{session.kubeconfigSourceLabel}</div>
 										{/if}
@@ -251,6 +264,8 @@
 				</Table>
 			</CardContent>
 		</Card>
+	{/if}
+	{#if portForwards.canManagePresets}
 		<Card size="sm" elevation="flat">
 			<CardHeader class="flex flex-row items-start justify-between gap-3">
 				<div class="min-w-0">
@@ -351,6 +366,8 @@
 				</div>
 			</CardContent>
 		</Card>
+	{/if}
+		{#if podExec.available}
 		<Card size="sm" elevation="flat">
 			<CardHeader>
 				<CardTitle>Pod exec sessions</CardTitle>
@@ -377,6 +394,7 @@
 								<TableRow>
 								<TableCell class="truncate px-3 py-2">
 									<div class="truncate font-medium">{session.podName}</div>
+									<div class="truncate text-xs text-muted-foreground" title={session.clusterContext}>Context: {session.clusterContext}</div>
 									{#if showKubeconfigSourceLabels && session.kubeconfigSourceLabel}
 										<div class="truncate text-xs text-muted-foreground">{session.kubeconfigSourceLabel}</div>
 									{/if}
@@ -404,4 +422,5 @@
 				</Table>
 			</CardContent>
 		</Card>
-	</SurfaceFrame>
+		{/if}
+</SurfaceFrame>

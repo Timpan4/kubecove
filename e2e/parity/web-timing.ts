@@ -41,6 +41,13 @@ export const timingActions = {
 			await waitFor("mock request count", async () => page.evaluate((control) => window.__kubecoveTiming.requestCount(control.command, control.context) === control.count, step.control));
 		}
 		await page.evaluate(`import('/src/lib/tauri-dev-mock-timing.ts').then(m => m.mockTiming.control(${JSON.stringify(step.control)}))`);
+		if (step.control.operation === "release" && step.control.command === "list_port_forwards") {
+			// Use a separate browser task after the released read settles, even with a paused page clock.
+			await waitFor("released session inventory", () => page.evaluate(
+				control => !window.__kubecoveTiming.pending(control.command, control.context, control.namespace),
+				step.control,
+			));
+		}
 		if (step.control.operation === "expectNoRetry") await page.clock.resume();
 	},
 } satisfies Partial<WebActions>;

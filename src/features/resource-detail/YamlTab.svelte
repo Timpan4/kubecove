@@ -91,7 +91,7 @@
 				}}
 			/>
 		{:else}
-			<div class="flex min-h-0 flex-1 flex-col gap-3">
+			<div class="flex min-h-0 flex-1 flex-col gap-3" data-resource-yaml aria-busy={yamlQuery.isPending || yamlQuery.isFetching}>
 				<div class="flex shrink-0 flex-col gap-2">
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<div class="flex min-w-0 flex-wrap items-center gap-2">

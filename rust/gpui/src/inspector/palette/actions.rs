@@ -10,6 +10,7 @@ use gpui_kit::{Context, SharedString, Window};
 #[derive(Clone, PartialEq, Eq)]
 enum Action {
     Context(String),
+    CompareContexts,
     Logs,
     Restart,
     Scale,
@@ -77,6 +78,14 @@ impl Inspector {
                 }
             }
         }
+        if "compare contexts".contains(&term) && self.has_multiple_workspace_contexts() {
+            commands.push(Command {
+                id: "palette-compare-contexts".into(),
+                label: "Compare contexts".into(),
+                action: Action::CompareContexts,
+                source,
+            });
+        }
         if self.launcher.contexts.loading() || self.launcher.contexts.failure().is_some() {
             return commands;
         }
@@ -108,6 +117,7 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         match command.action {
+            Action::CompareContexts => self.open_page(super::Page::Overview, cx),
             Action::Context(name) => {
                 // Use the header subscription, including its rollback on refused navigation.
                 let context = SharedString::from(name);

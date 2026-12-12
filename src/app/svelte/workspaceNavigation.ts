@@ -231,6 +231,7 @@ export type WorkspaceNavigationIntent =
 	| { type: "changeCluster" }
 	| { type: "openSettings" }
 	| { type: "closeSettings" }
+	| { type: "returnFromRbac"; target: WorkspaceNavigationState }
 	| {
 			type: "openResources";
 			namespaces?: string | string[];
@@ -326,6 +327,7 @@ export function navigateWorkspace(
 	state: WorkspaceNavigationState,
 	intent: WorkspaceNavigationIntent,
 ): WorkspaceNavigationState {
+	if (intent.type === "returnFromRbac") return intent.target;
 	if (intent.type === "clearHelmTarget") return { ...state, targetHelmRelease: null };
 	if (intent.type === "clearGitOpsTarget") {
 		return { ...state, targetGitOpsApplication: null };

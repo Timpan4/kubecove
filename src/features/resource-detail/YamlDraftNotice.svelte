@@ -3,14 +3,11 @@
 	import {
 		clearYamlDraftNotice,
 		discardOpenDrafts,
+		syncYamlDraftNotice,
 		yamlDraftNotice,
 	} from "./yamlDraftGuard.svelte";
 
-	$effect(() => {
-		if (!yamlDraftNotice.hasBlockingDraft) {
-			clearYamlDraftNotice();
-		}
-	});
+	$effect(syncYamlDraftNotice);
 </script>
 
 {#if yamlDraftNotice.current}

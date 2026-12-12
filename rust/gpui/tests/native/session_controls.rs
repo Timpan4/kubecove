@@ -2,7 +2,7 @@
 //! cancellation during open, and output after its detail is gone.
 use super::{Controlled, open};
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AppContext, TestAppContext};
+use gpui_kit::{AppContext, ScrollDelta, TestAppContext, point, px};
 use kubecove_gpui::backend::{ExecStream, Read};
 use kubecove_lib::models::*;
 use std::sync::{
@@ -207,6 +207,11 @@ fn start_forward(cx: &mut TestAppContext, backend: Arc<Controlled>) -> gpui_kit:
     cx.update_window(handle, |_, w, cx| {
         w.render_frame(cx);
         w.click("show-forward", cx);
+    })
+    .unwrap();
+    // Let the Pod port read settle before exercising the start command.
+    cx.run_until_parked();
+    cx.update_window(handle, |_, w, cx| {
         w.render_frame(cx);
         w.click("forward-remote", cx);
         w.input("9090", cx);
@@ -331,6 +336,12 @@ fn deleting_the_edited_preset_closes_its_form(cx: &mut TestAppContext) {
         w.click("edit-preset:0", cx);
         w.render_frame(cx);
         assert!(w.try_find("preset-save").is_some());
+        assert_eq!(w.find("preset-service").value(), Some("payments-api"));
+        // Opening the editor pushes the saved row below the page viewport.
+        let delta =
+            w.find("page").bounds().center().y - w.find("remove-preset:0").bounds().center().y;
+        w.scroll("page", ScrollDelta::Pixels(point(px(0.), delta)), cx);
+        w.render_frame(cx);
         w.click("remove-preset:0", cx);
         w.render_frame(cx);
         assert!(w.try_find("preset:0").is_none());

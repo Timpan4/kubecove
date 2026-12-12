@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { createQuery, skipToken, useQueryClient } from "@tanstack/svelte-query";
-	import { onMount } from "svelte";
+	import { onMount, type Snippet } from "svelte";
 	import { Box, Folder, PanelsTopLeft } from "lucide-svelte";
 	import {
 		CommandDialog,
@@ -185,7 +185,18 @@
 			showUnavailableGitOpsProviders,
 	);
 	const navigationEntries = $derived(buildNavigationEntries(gitOpsNavigationVisible, inSettings));
-	const commands = $derived(open ? detailCommands(detailTarget, workspaceReadContext) : []);
+	const commands = $derived.by(() => {
+		if (!open) return [];
+		const actions = detailCommands(detailTarget, workspaceReadContext);
+		if (workspaceReadContext.clusterContexts.length > 1) {
+			actions.push({
+				id: "action:compare-contexts",
+				label: "Compare contexts",
+				run: () => onNodeSelect({ type: "section", section: "workspaceOverview" }),
+			});
+		}
+		return actions;
+	});
 	const visibleCommands = $derived.by(() => {
 		const term = query.trim().toLowerCase();
 		const visible = commands.filter(({ label }) => label.toLowerCase().includes(term));
@@ -195,7 +206,9 @@
 		return visible;
 	});
 	const hasQuery = $derived(query.trim().length > 0);
-	const visibleNavigation = $derived(filterNavigationEntries(navigationEntries, query));
+	const matches = $derived(filterNavigationEntries(navigationEntries, query));
+	const headerActions = $derived(matches.filter((entry) => entry.action));
+	const visibleNavigation = $derived(matches.filter((entry) => !entry.action));
 	const namespaceIndex = $derived(buildNamespaceSearchIndex(namespacesQuery.data ?? []));
 	const visibleNamespaces = $derived(
 		hasQuery
@@ -232,7 +245,7 @@
 			: [],
 	);
 	const hasResults = $derived(
-		visibleCommands.length > 0 || visibleNavigation.length > 0 || visibleNamespaces.length > 0 || visibleResources.length > 0,
+		visibleCommands.length > 0 || matches.length > 0 || visibleNamespaces.length > 0 || visibleResources.length > 0,
 	);
 
 	onMount(() => {
@@ -280,6 +293,22 @@
 
 </script>
 
+{#snippet group(label: string, items: Snippet)}
+	<CommandGroup value={label}>
+		<div role="group" aria-label={label}>
+			<div class="px-2 py-1 text-xs font-medium text-muted-foreground">{label}</div>
+			{@render items()}
+		</div>
+	</CommandGroup>
+{/snippet}
+
+{#snippet navigationItem(entry: PaletteNavigationEntry)}
+	<CommandItem value={entry.id} onSelect={() => selectNavigation(entry)}>
+		<PanelsTopLeft class="shrink-0 text-muted-foreground" />
+		<span class="truncate">{entry.label}</span>
+	</CommandItem>
+{/snippet}
+
 <CommandDialog
 	{open}
 	onOpenChange={(next: boolean) => {
@@ -295,14 +324,14 @@
 		oninput={(event: Event) => {
 			query = event.currentTarget instanceof HTMLInputElement ? event.currentTarget.value : "";
 		}}
-		placeholder="Search views, namespaces, and resources..."
+		placeholder="Search views, namespaces, resources, and actions..."
 	/>
 	<CommandList>
 		{#if !hasResults}
 			<CommandEmpty>No results found.</CommandEmpty>
 		{/if}
 		{#if visibleResources.length > 0}
-			<CommandGroup heading="Resources">
+			{#snippet resources()}
 				{#each visibleResources as resource}
 					<CommandItem value={`resource:${resourceKey(resource)}`} onSelect={() => selectResource(resource)}>
 						<Box class="shrink-0 text-muted-foreground" />
@@ -314,37 +343,41 @@
 						</span>
 					</CommandItem>
 				{/each}
-			</CommandGroup>
+			{/snippet}
+			{@render group("Resources", resources)}
 		{/if}
 		{#if visibleNamespaces.length > 0}
-			<CommandGroup heading="Namespaces">
+			{#snippet namespaces()}
 				{#each visibleNamespaces as namespace}
 					<CommandItem value={`namespace:${namespace}`} onSelect={() => selectNamespace(namespace)}>
 						<Folder class="shrink-0 text-muted-foreground" />
 						<span class="truncate">{namespace}</span>
 					</CommandItem>
 				{/each}
-			</CommandGroup>
+			{/snippet}
+			{@render group("Namespaces", namespaces)}
 		{/if}
-		{#if visibleNavigation.length > 0}
-			<CommandGroup heading="Go to">
-				{#each visibleNavigation as entry}
-					<CommandItem value={entry.id} onSelect={() => selectNavigation(entry)}>
-						<PanelsTopLeft class="shrink-0 text-muted-foreground" />
-						<span class="truncate">{entry.label}</span>
-					</CommandItem>
+		{#if headerActions.length > 0 || visibleCommands.length > 0}
+			{#snippet actions()}
+				{#each headerActions as entry}
+					{@render navigationItem(entry)}
 				{/each}
-			</CommandGroup>
-		{/if}
-		{#if visibleCommands.length > 0}
-			<CommandGroup heading="Actions">
 				{#each visibleCommands as command (command.id)}
 					<CommandItem value={command.id} onSelect={() => selectCommand(command)}>
 						<PanelsTopLeft class="shrink-0 text-muted-foreground" />
 						<span class="truncate" title={command.label}>{command.label}</span>
 					</CommandItem>
 				{/each}
-			</CommandGroup>
+			{/snippet}
+			{@render group("Actions", actions)}
+		{/if}
+		{#if visibleNavigation.length > 0}
+			{#snippet destinations()}
+				{#each visibleNavigation as entry}
+					{@render navigationItem(entry)}
+				{/each}
+			{/snippet}
+			{@render group("Go to", destinations)}
 		{/if}
 	</CommandList>
 </CommandDialog>

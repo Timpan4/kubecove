@@ -1,5 +1,31 @@
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PortForwardScheme {
+    Http,
+    Https,
+}
+
+impl PortForwardScheme {
+    #[must_use]
+    pub fn from_port(port: u16) -> Option<Self> {
+        match port {
+            443 | 8443 => Some(Self::Https),
+            80 | 3000 | 8000 | 8080 => Some(Self::Http),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Https => "https",
+            Self::Http => "http",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PortForwardRequest {
@@ -14,6 +40,8 @@ pub struct PortForwardRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pod_name: Option<String>,
     pub remote_port: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser_scheme: Option<PortForwardScheme>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_port: Option<i64>,
 }
@@ -46,6 +74,8 @@ pub struct PortForwardSessionSummary {
     pub target_name: String,
     pub pod_name: String,
     pub remote_port: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser_scheme: Option<PortForwardScheme>,
     pub resolved_pod_name: String,
     pub resolved_pod_port: u16,
     pub local_port: u16,

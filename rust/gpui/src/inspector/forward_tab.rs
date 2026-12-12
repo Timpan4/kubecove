@@ -17,11 +17,42 @@ use gpui_kit::component::{
 };
 use gpui_kit::{AppContext, Context, Div, Entity, Window, div, prelude::*, px};
 use kubecove_lib::models::{
-    AppError, AppErrorKind, PortForwardRequest, PortForwardSessionStatus,
+    AppError, AppErrorKind, PortForwardRequest, PortForwardScheme, PortForwardSessionStatus,
     PortForwardSessionSummary, ResourceContainerPort, ResourceDetailsFull,
 };
 
 const PORTS_UNAVAILABLE: &str = "Pod port suggestions unavailable. Enter a port manually.";
+
+fn port_scheme(port: &ResourceContainerPort) -> Option<PortForwardScheme> {
+    match port.name.as_deref()?.split('-').next()? {
+        "https" => Some(PortForwardScheme::Https),
+        "http" => Some(PortForwardScheme::Http),
+        _ => None,
+    }
+}
+
+fn scheme_rank(port: &ResourceContainerPort) -> u8 {
+    match port_scheme(port) {
+        Some(PortForwardScheme::Https) => 2,
+        Some(PortForwardScheme::Http) => 1,
+        None => 0,
+    }
+}
+
+// One TCP destination per number. Prefer HTTPS, then HTTP, then the first declaration.
+fn pod_ports(ports: &[ResourceContainerPort]) -> Vec<&ResourceContainerPort> {
+    let mut choices: Vec<&ResourceContainerPort> = Vec::new();
+    for port in ports.iter().filter(|p| p.protocol == "TCP" && p.port > 0) {
+        if let Some(current) = choices.iter_mut().find(|p| p.port == port.port) {
+            if scheme_rank(port) > scheme_rank(current) {
+                *current = port;
+            }
+        } else {
+            choices.push(port);
+        }
+    }
+    choices
+}
 
 pub(super) struct ForwardForm {
     pub remote: Entity<InputState>,
@@ -60,10 +91,10 @@ impl ForwardForm {
         let port = ports.first().cloned().unwrap_or_default();
         let remote = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("8080")
+                .placeholder("Remote port")
                 .default_value(port)
         });
-        let mut subscriptions = Vec::new();
+        let mut subscriptions = vec![cx.observe(&remote, |_, _, cx| cx.notify())];
         let service_port = (!ports.is_empty()).then(|| {
             let picker = cx.new(|cx| {
                 SelectState::new(
@@ -109,15 +140,18 @@ impl ForwardForm {
             .text_xs()
             .id("forward-remote")
             .aria_label("Remote port");
-        let mut ports = ports
-            .iter()
-            .filter(|port| port.protocol == "TCP" && port.port > 0)
-            .peekable();
-        if ports.peek().is_none() {
+        let ports = pod_ports(ports);
+        if ports.is_empty() {
             return input.into_any_element();
         }
+        let input_value = self.remote.read(cx).value();
+        let value = input_value.trim();
+        let selected = value
+            .parse::<u16>()
+            .ok()
+            .filter(|_| value.bytes().all(|b| b.is_ascii_digit()));
         let mut choices = div().flex().flex_wrap().gap(px(4.));
-        for (index, port) in ports.enumerate() {
+        for (index, port) in ports.into_iter().enumerate() {
             let label = match port.name.as_deref() {
                 Some(name) if !name.is_empty() => {
                     format!("{} · {name} ({})", port.container, port.port)
@@ -127,18 +161,27 @@ impl ForwardForm {
             let remote = self.remote.clone();
             let number = port.port;
             choices = choices.child(
-                button(Variant::Outline, 24., false)
-                    .id(gpui_kit::SharedString::from(format!(
-                        "forward-pod-port:{index}"
-                    )))
-                    .test_support()
-                    .aria_label(label.clone())
-                    .child(ui::xs(label))
-                    .on_click(cx.listener(move |_, _, window, cx| {
-                        remote.update(cx, |input, cx| {
-                            input.set_value(number.to_string(), window, cx)
-                        });
-                    })),
+                button(
+                    if selected == Some(number) {
+                        Variant::Default
+                    } else {
+                        Variant::Outline
+                    },
+                    24.,
+                    false,
+                )
+                .id(gpui_kit::SharedString::from(format!(
+                    "forward-pod-port:{index}"
+                )))
+                .test_support()
+                .aria_label(label.clone())
+                .aria_selected(selected == Some(number))
+                .child(ui::xs(label))
+                .on_click(cx.listener(move |_, _, window, cx| {
+                    remote.update(cx, |input, cx| {
+                        input.set_value(number.to_string(), window, cx)
+                    });
+                })),
             );
         }
         div()
@@ -151,9 +194,17 @@ impl ForwardForm {
     }
 }
 
+fn named_scheme(ports: &[ResourceContainerPort], remote: u16) -> Option<PortForwardScheme> {
+    ports
+        .iter()
+        .filter(|port| port.port == remote && port.port > 0 && port.protocol == "TCP")
+        .max_by_key(|port| scheme_rank(port))
+        .and_then(port_scheme)
+}
+
 fn pod_browser_url(
-    ports: &[ResourceContainerPort],
     session: &PortForwardSessionSummary,
+    ports: &[ResourceContainerPort],
 ) -> Option<String> {
     if session.target_kind != "Pod"
         || !matches!(
@@ -165,19 +216,15 @@ fn pod_browser_url(
     {
         return None;
     }
-    let name = ports
-        .iter()
-        .find(|p| p.protocol == "TCP" && p.port == session.remote_port)
-        .and_then(|p| p.name.as_deref())
-        .and_then(|name| name.split('-').next());
-    let scheme = match (name, session.remote_port) {
-        (Some("https"), _) => "https",
-        (Some("http"), _) => "http",
-        (_, 443 | 8443) => "https",
-        (_, 80 | 3000 | 8000 | 8080) => "http",
-        _ => return None,
-    };
-    Some(format!("{scheme}://127.0.0.1:{}", session.local_port))
+    let scheme = session
+        .browser_scheme
+        .or_else(|| named_scheme(ports, session.remote_port))
+        .or_else(|| PortForwardScheme::from_port(session.remote_port))?;
+    Some(format!(
+        "{}://127.0.0.1:{}",
+        scheme.as_str(),
+        session.local_port
+    ))
 }
 
 fn field(label: &str, input: impl IntoElement, help: &str) -> Div {
@@ -191,9 +238,12 @@ fn field(label: &str, input: impl IntoElement, help: &str) -> Div {
 }
 
 fn pod_uid(data: &ResourceDetailsFull) -> Option<&str> {
-    data.metadata["uid"]
-        .as_str()
-        .or(data.summary.uid.as_deref())
+    let metadata = data.metadata["uid"].as_str();
+    let summary = data.summary.uid.as_deref();
+    if metadata.is_some() && summary.is_some() && metadata != summary {
+        return None;
+    }
+    metadata.or(summary).filter(|uid| !uid.is_empty())
 }
 
 impl Inspector {
@@ -221,15 +271,20 @@ impl Inspector {
                 detail.forward.pod_ports = match result {
                     Ok(data)
                         if same_resource(&data.summary, &detail.data.summary)
+                            && pod_uid(&data).is_some()
                             && pod_uid(&data) == pod_uid(&detail.data) =>
                     {
                         detail.data.container_ports = data.container_ports;
                         Fetch::Ready(())
                     }
-                    Ok(_) => Fetch::Failed(AppError::new(
-                        "Pod identity changed",
-                        AppErrorKind::Validation,
-                    )),
+                    Ok(_) => {
+                        // A later read failure must not revive the previous Pod's scheme.
+                        detail.data.container_ports.clear();
+                        Fetch::Failed(AppError::new(
+                            "Pod identity changed",
+                            AppErrorKind::Validation,
+                        ))
+                    }
                     Err(error) => Fetch::Failed(error),
                 };
                 cx.notify();
@@ -278,7 +333,21 @@ impl Inspector {
                     .ok_or("Local port must be between 1024 and 65535")?,
             )
         };
+        let browser_scheme = if matches!(detail.forward.pod_ports, Fetch::Ready(()))
+            && resource.kind == "Pod"
+            && resource.dynamic != Some(true)
+            && pod_uid(&detail.data).is_some()
+        {
+            named_scheme(&detail.data.container_ports, remote)
+        } else {
+            None
+        };
         Ok(PortForwardRequest {
+            browser_scheme: if resource.kind == "Pod" {
+                browser_scheme.or_else(|| PortForwardScheme::from_port(remote))
+            } else {
+                None
+            },
             cluster_context: resource.cluster.clone(),
             kubeconfig_env_var: self.session_env_var(),
             namespace: resource.namespace.clone().ok_or("Namespace required")?,
@@ -296,12 +365,16 @@ impl Inspector {
         };
         let resource = &detail.data.summary;
         let service = resource.kind == "Service";
-        let known_ports: &[ResourceContainerPort] =
-            if resource.kind == "Pod" && resource.dynamic != Some(true) {
-                &detail.data.container_ports
-            } else {
-                &[]
-            };
+        let ports_loading = detail.forward.pod_ports.loading();
+        let start_disabled = self.sessions.action.running() || ports_loading;
+        let known_ports: &[ResourceContainerPort] = if resource.kind == "Pod"
+            && resource.dynamic != Some(true)
+            && pod_uid(&detail.data).is_some()
+        {
+            &detail.data.container_ports
+        } else {
+            &[]
+        };
         let ports = match detail.forward.pod_ports {
             Fetch::Idle | Fetch::Ready(()) => known_ports,
             _ => &[],
@@ -391,19 +464,24 @@ impl Inspector {
                     .items_center()
                     .gap(px(8.))
                     .child(
-                        button(Variant::Default, 28., self.sessions.action.running())
+                        button(Variant::Default, 28., start_disabled)
                             .id("forward-start")
                             .test_support()
                             .aria_label("Start")
+                            .aria_description(if start_disabled {
+                                "disabled"
+                            } else {
+                                "enabled"
+                            })
                             .child(ui::icon("play", 14., Tokens::primary_foreground()))
                             .child(ui::xs(if self.sessions.action.running() {
                                 "Starting..."
                             } else {
                                 "Start"
                             }))
-                            .on_click(cx.listener(|this, _, window, cx| {
+                            .on_click(cx.listener(move |this, _, window, cx| {
                                 // A validation failure must not replace the running guard.
-                                if this.sessions.action.running() {
+                                if this.sessions.action.running() || ports_loading {
                                     return;
                                 }
                                 match this.forward_request(cx) {
@@ -431,7 +509,11 @@ impl Inspector {
                                 })),
                         )
                     })
-                    .child(ui::muted(ui::xs("Local URL appears after session starts."))),
+                    .child(ui::muted(ui::xs(if ports_loading {
+                        "Loading Pod ports…"
+                    } else {
+                        "Local URL appears after session starts."
+                    }))),
             )
             .when_some(
                 self.sessions.action.failure().map(str::to_owned),
@@ -468,7 +550,7 @@ impl Inspector {
             .children(
                 sessions
                     .into_iter()
-                    .map(|s| self.forward_card(s, pod_browser_url(known_ports, s), cx)),
+                    .map(|s| self.forward_card(s, pod_browser_url(s, known_ports), cx)),
             )
     }
 }

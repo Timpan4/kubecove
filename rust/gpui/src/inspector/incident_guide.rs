@@ -158,6 +158,13 @@ impl Inspector {
         window: &mut gpui_kit::Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.can_leave(cx) {
+            self.defer_navigation(
+                move |this, window, cx| this.inspect_resource(resource, tab, window, cx),
+                cx,
+            );
+            return;
+        }
         self.select_namespace(None, window, cx);
         if self.page == Page::Resources {
             self.open_resource_on(resource, tab, window, cx);

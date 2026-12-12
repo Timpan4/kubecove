@@ -5,13 +5,18 @@ use super::super::{
     overlay_motion::Overlay,
     request::InFlight,
 };
-use super::workspace_leave::WorkspaceReview;
+use super::workspace_leave::{Cleanup, WorkspaceReview};
 use crate::targets::TestSupportExt;
 use crate::ui;
-use gpui_kit::{AnyElement, Context, Window, div, prelude::*, px};
+use gpui_kit::{AnyElement, App, Context, Window, div, prelude::*, px};
 use kubecove_lib::models::ResourceSummary;
+use std::collections::HashSet;
+
+type Navigation = Box<dyn FnOnce(&mut Inspector, &mut Window, &mut Context<Inspector>)>;
 
 pub(in crate::inspector) enum LeaveIntent {
+    /// Compound navigation, such as selecting a sidebar branch and its kinds.
+    Navigate(Navigation),
     Close,
     Page(PageDestination),
     /// The resource and the tab `open_resource_on` asked for.
@@ -20,10 +25,39 @@ pub(in crate::inspector) enum LeaveIntent {
         Option<super::super::detail::DetailTab>,
     ),
     Namespace(Option<String>),
+    ToggleNamespace {
+        name: String,
+        checked: bool,
+    },
+    WorkspaceKinds,
     IncidentResources(crate::incidents::Filter),
     Context(String),
     Workspace(u64),
     Launcher,
+}
+
+impl LeaveIntent {
+    fn changes_workspace(&self) -> bool {
+        matches!(self, Self::Launcher | Self::Workspace(_) | Self::Context(_))
+    }
+
+    pub(in crate::inspector) fn still_available(&self, inspector: &Inspector) -> bool {
+        match self {
+            Self::ToggleNamespace {
+                name,
+                checked: true,
+            } => inspector.namespaces.iter().any(|item| item.name == *name),
+            _ => true,
+        }
+    }
+}
+
+/// Only the original destination owns the session approval. A later one
+/// must start its own review once the in-flight backend calls settle.
+pub(super) enum AfterStop {
+    Approved(LeaveIntent),
+    Review(LeaveIntent),
+    Stay,
 }
 
 pub(super) enum LeaveDialog {
@@ -37,12 +71,38 @@ pub(super) enum LeaveDialog {
     /// The intent runs once every session stopped; a failure keeps the user on the Pod,
     /// where the failed terminal shows the error.
     Stopping {
-        intent: LeaveIntent,
+        after: AfterStop,
+        reviewed_tabs: HashSet<usize>,
+        reviewed_execs: HashSet<String>,
         _stop: InFlight,
     },
 }
 
 impl Inspector {
+    pub(in crate::inspector) fn supersede_navigation(&mut self) {
+        match &mut self.exec.leave {
+            LeaveDialog::Checking { .. } | LeaveDialog::Confirming(..) => {
+                self.exec.leave = LeaveDialog::Closed
+            }
+            LeaveDialog::Stopping { after, .. } => *after = AfterStop::Stay,
+            _ => {}
+        }
+    }
+
+    // A confirmed stop is committed at dispatch. A replacement can cancel
+    // further dispatches, but cannot take effect until that call settles.
+    pub(in crate::inspector) fn queue_during_stop(
+        &mut self,
+        intent: LeaveIntent,
+    ) -> Option<LeaveIntent> {
+        if let LeaveDialog::Stopping { after, .. } = &mut self.exec.leave {
+            *after = AfterStop::Review(intent);
+            None
+        } else {
+            Some(intent)
+        }
+    }
+
     /// Returns true when the caller must not leave now: an unsaved YAML draft refuses first,
     /// so exec sessions are never stopped for a navigation the draft then blocks.
     pub(in crate::inspector) fn defer_exec_leave(
@@ -58,26 +118,7 @@ impl Inspector {
         intent: LeaveIntent,
         cx: &mut Context<Self>,
     ) -> Option<LeaveIntent> {
-        if !self.can_leave(cx) {
-            return None;
-        }
-        // A page navigation can supersede an in-flight scope check. Never
-        // transfer a workspace approval to a different navigation.
-        if matches!(self.exec.leave, LeaveDialog::Checking { .. }) {
-            self.exec.leave = LeaveDialog::Closed;
-        }
-        if let LeaveDialog::Stopping {
-            intent: pending, ..
-        } = &mut self.exec.leave
-        {
-            if !matches!(
-                pending,
-                LeaveIntent::Launcher | LeaveIntent::Workspace(_) | LeaveIntent::Context(_)
-            ) {
-                *pending = intent;
-            }
-            return None;
-        }
+        let intent = self.guard_draft_leave(intent, cx)?;
         if self.exec.tabs.iter().any(|tab| tab.blocks_leave()) {
             self.exec.leave = LeaveDialog::Confirming(intent, None);
             cx.notify();
@@ -110,7 +151,14 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_leave(cx) {
+        let Some(intent) = self.guard_draft_leave(intent, cx) else {
+            return;
+        };
+        // A manual stop still owns its stream until the backend returns.
+        if self.exec.tabs.iter().any(|tab| tab.stop_pending()) {
+            self.session_cleanup.notice =
+                Some("Wait for the terminal to stop before leaving.".into());
+            cx.notify();
             return;
         }
         if review.is_none() && !self.exec.tabs.iter().any(|tab| tab.blocks_leave()) {
@@ -119,42 +167,66 @@ impl Inspector {
         }
         let scope = self.workspace_leave_scope(&intent);
         let backend = self.backend.clone();
-        let stops: Vec<_> = self
+        // Every start, including a restart, has its own key. Ordinary detail
+        // leaves need the same protection as workspace changes during a stop.
+        let keys: Vec<_> = self
             .exec
             .tabs
-            .iter_mut()
-            .filter_map(|tab| tab.stopping().map(|id| (tab.key, id)))
+            .iter()
+            .filter(|tab| tab.blocks_leave())
+            .map(|tab| tab.key)
             .collect();
+        let reviewed_tabs = keys.iter().copied().collect();
+        let reviewed_execs = review
+            .as_ref()
+            .map_or_else(HashSet::new, |review| review.execs.clone());
         let stop = cx.spawn_in(window, async move |this, cx| {
-            // Every session gets its stop, as `confirmStoppingExecSessions` stops every tab.
-            let mut results = Vec::with_capacity(stops.len());
-            for (key, id) in stops {
-                let result = backend.stop_exec(id.clone()).await;
+            let tabs_covered = |this: &Self, reviewed_tabs: &HashSet<usize>| this.exec.tabs.iter()
+                .all(|tab| !tab.blocks_leave() || reviewed_tabs.contains(&tab.key));
+            let current = |this: &Self, cx: &App| {
+                matches!(&this.exec.leave, LeaveDialog::Stopping { after: AfterStop::Approved(intent), reviewed_tabs, .. }
+                    if intent.still_available(this) && this.workspace_leave_scope(intent) == scope
+                        && !this.dirty(cx) && tabs_covered(this, reviewed_tabs))
+            };
+            let mut results = Vec::with_capacity(keys.len());
+            let mut cancelled = false;
+            for key in keys {
+                // Leave undispatched tabs live if a previous await lost approval.
+                let Ok(dispatch) = this.update(cx, |this, cx| {
+                    if !current(this, cx) {
+                        cancelled = true;
+                        return None;
+                    }
+                    let tab = this.exec.tabs.iter_mut().find(|tab| tab.key == key)?;
+                    let id = tab.stopping()?;
+                    let stop = backend.stop_exec(id.clone());
+                    cx.notify();
+                    Some((id, stop))
+                }) else {
+                    return;
+                };
+                if cancelled {
+                    break;
+                }
+                let Some((id, stop)) = dispatch else { continue };
+                let result = stop.await;
                 results.push((key, id, result));
             }
-            let outcome = if let Some(review) = review.as_ref()
+            let outcome = if cancelled {
+                Ok(Cleanup::Cancelled)
+            } else if let Some(review) = review.as_ref()
                 && results
                     .iter()
                     .all(|(_, _, result)| matches!(result, Ok(true)))
             {
-                let current = this
-                    .update(cx, |this, cx| {
-                        review.covers_open_tabs(this)
-                            && this.can_leave(cx)
-                            && matches!(&this.exec.leave, LeaveDialog::Stopping { intent, .. }
-                            if this.workspace_leave_scope(intent) == scope)
-                    })
-                    .unwrap_or(false);
-                if current {
-                    review.finish(backend.as_ref()).await
-                } else {
-                    Err("The workspace changed during review.".into())
-                }
+                review.finish(backend.as_ref(), || {
+                    this.update(cx, |this, cx| current(this, cx)).unwrap_or(false)
+                }).await
             } else {
-                Ok(None)
+                Ok(Cleanup::Complete(None))
             };
             let _ = this.update_in(cx, |this, window, cx| {
-                let LeaveDialog::Stopping { intent, .. } =
+                let LeaveDialog::Stopping { after, reviewed_tabs, .. } =
                     std::mem::replace(&mut this.exec.leave, LeaveDialog::Closed)
                 else {
                     return;
@@ -166,54 +238,108 @@ impl Inspector {
                     }
                 }
                 this.load_sessions(cx);
-                if review.as_ref().is_some_and(|r| !r.covers_open_tabs(this)) {
+                // A draft refusal can hold a replacement instead of AfterStop::Review.
+                // Discard must not revive it after a dispatched stop failed.
+                if !stopped_all || outcome.is_err() {
+                    let _ = this.take_draft_navigation();
+                }
+                let outcome = match outcome {
+                    Ok(outcome) => outcome,
+                    Err(message) => {
+                        let reason = match &after {
+                            AfterStop::Review(intent) if !intent.changes_workspace() => "Cannot leave this view.",
+                            _ => "Cannot switch workspace.",
+                        };
+                        this.session_cleanup.notice = Some(format!("{reason} {message}"));
+                        cx.notify();
+                        return;
+                    }
+                };
+                let intent = match after {
+                    AfterStop::Approved(intent) => intent,
+                    AfterStop::Review(next) => {
+                        if stopped_all {
+                            this.resume_navigation(next, window, cx);
+                        }
+                        cx.notify();
+                        return;
+                    }
+                    AfterStop::Stay => {
+                        cx.notify();
+                        return;
+                    }
+                };
+                if !stopped_all || !intent.still_available(this) || scope != this.workspace_leave_scope(&intent) {
+                    cx.notify();
+                    return;
+                }
+                if this.dirty(cx) {
+                    this.resume_navigation(intent, window, cx);
+                    return;
+                }
+                if !tabs_covered(this, &reviewed_tabs) {
                     this.session_cleanup.notice = Some(
-                        "Cannot switch workspace. Live sessions changed. Please try switching again.".into()
+                        if review.is_some() {
+                            "Cannot switch workspace. Live sessions changed. Please try switching again."
+                        } else {
+                            "A new terminal opened. Review the sessions before leaving."
+                        }.into()
                     );
                     cx.notify();
                     return;
                 }
-                match outcome {
-                    Err(message) => {
-                        this.session_cleanup.notice =
-                            Some(format!("Cannot switch workspace. {message}"))
+                if let Cleanup::Complete(notice) = outcome {
+                    if let Some(message) = notice {
+                        this.session_cleanup.notice = Some(message);
                     }
-                    Ok(notice)
-                        if stopped_all
-                            && scope == this.workspace_leave_scope(&intent)
-                            && this.can_leave(cx) =>
-                    {
-                        if let Some(message) = notice {
-                            this.session_cleanup.notice = Some(message);
-                        }
-                        this.exec.clear();
-                        this.leave_for(intent, window, cx);
-                    }
-                    Ok(_) => {}
+                    this.exec.clear();
+                    this.leave_for(intent, window, cx);
                 }
                 cx.notify();
             });
         });
         self.exec.leave = LeaveDialog::Stopping {
-            intent,
+            after: AfterStop::Approved(intent),
+            reviewed_tabs,
+            reviewed_execs,
             _stop: stop.into(),
         };
         cx.notify();
     }
 
-    pub(super) fn leave_for(
+    pub(in crate::inspector) fn resume_navigation(
+        &mut self,
+        intent: LeaveIntent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // A discarded draft is never approval to stop sessions. Rebuild the
+        // workspace review or check the current resource's tabs from scratch.
+        if intent.changes_workspace() {
+            self.request_workspace_leave(intent, window, cx);
+        } else if let Some(intent) = self.guard_exec_leave(intent, cx) {
+            self.leave_for(intent, window, cx);
+        }
+    }
+
+    pub(in crate::inspector) fn leave_for(
         &mut self,
         intent: LeaveIntent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match intent {
+            LeaveIntent::Navigate(navigate) => navigate(self, window, cx),
             LeaveIntent::Close => self.close_detail(cx),
             LeaveIntent::Page(destination) => self.navigate_page(destination, cx),
             LeaveIntent::Resource(resource, tab) => {
                 self.open_resource_on(*resource, tab, window, cx)
             }
             LeaveIntent::Namespace(namespace) => self.select_namespace(namespace, window, cx),
+            LeaveIntent::ToggleNamespace { name, checked } => {
+                self.apply_namespace_toggle(name, checked, window, cx)
+            }
+            LeaveIntent::WorkspaceKinds => self.back_to_kinds(window, cx),
             LeaveIntent::IncidentResources(filter) => {
                 self.open_incident_resources(filter, window, cx)
             }

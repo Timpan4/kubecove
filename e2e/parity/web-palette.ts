@@ -1,17 +1,17 @@
-import { escapeRegExp } from "./web-locators";
+import { escapeRegExp, paletteButton, paletteInput } from "./web-locators";
 import type { WebActions } from "./web-action";
 import type { Page } from "playwright-core";
 export const paletteActions = {
 	async openPalette(page, step) {
 		// The palette's window shortcut listener mounts with the header's search button.
-		const button = page.getByRole("button", { name: "Search views, namespaces, and resources", exact: true });
+		const button = paletteButton(page);
 		await button.waitFor();
 		if (step.via === "shortcut") await page.keyboard.press("ControlOrMeta+K");
 		else await button.click();
 		await page.getByRole("dialog").waitFor();
 	},
 	async searchPalette(page, step) {
-		await page.getByPlaceholder("Search views, namespaces, and resources...").fill(step.value);
+		await paletteInput(page).fill(step.value);
 	},
 	async expectPaletteResource(page, step) {
 		await paletteResource(page, step).waitFor();
@@ -24,6 +24,29 @@ export const paletteActions = {
 	},
 	async expectPaletteEntry(page, step) {
 		await page.getByRole("option", { name: step.label, exact: true }).waitFor();
+	},
+	async expectPaletteActions(page) {
+		await page.getByText("Search resources & actions", { exact: true }).waitFor();
+		await paletteInput(page).waitFor();
+		const dialog = page.getByRole("dialog");
+		const actions = dialog.getByRole("group", { name: "Actions", exact: true });
+		await actions.getByText("Actions", { exact: true }).waitFor();
+		if (await dialog.locator('[role="group"] [role="group"]').count()) throw new Error("Palette options have nested groups");
+		await dialog.getByRole("group", { name: "Go to", exact: true }).getByRole("option").first().waitFor();
+		await page.waitForFunction(() => {
+			const list = document.querySelector('[role="dialog"] [role="listbox"]');
+			const group = list?.querySelector('[role="group"][aria-label="Actions"]');
+			const heading = group?.firstElementChild;
+			const item = group?.querySelector('[role="option"]');
+			const destination = list?.querySelector('[role="group"][aria-label="Go to"] [role="option"]');
+			if (!list || !heading || heading.textContent?.trim() !== "Actions" || !item || !destination || list.querySelector('[role="option"]') !== item) return false;
+			const title = heading.getBoundingClientRect();
+			const first = item.getBoundingClientRect();
+			const viewport = list.getBoundingClientRect();
+			return title.height > 0 && title.top >= viewport.top && title.bottom <= first.top &&
+				first.height > 0 && first.top >= viewport.top && first.bottom <= viewport.bottom &&
+				destination.getBoundingClientRect().top >= first.bottom;
+		});
 	},
 	async expectPaletteActionRow(page, step) {
 		await page.getByRole("tab", { name: "Actions", selected: true }).waitFor();

@@ -2,6 +2,7 @@
 	import "@xterm/xterm/css/xterm.css";
 
 	import { onMount } from "svelte";
+	import { SvelteSet } from "svelte/reactivity";
 	import { ChevronDown, Play, Plus, RotateCcw, Square, TerminalSquare, X } from "lucide-svelte";
 	import {
 		Alert,
@@ -21,7 +22,7 @@
 	} from "@/components/ui/svelte";
 	import { podExecCommandLabel, podExecTarget } from "@/features/live-sessions";
 	import { ExecStart } from "@/features/live-sessions/execReview";
-	import { registerOpenExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
+	import { registerOpenExecSessions, stopExecGroup } from "@/features/live-sessions/openExecSessions.svelte";
 	import { settingsStore } from "@/lib/settings-store";
 	import type { TauriClient } from "@/lib/tauri";
 	import type { PodExecSessionStatus, ResourceSummary } from "@/lib/types";
@@ -80,6 +81,8 @@
 		$settingsStore.showKubeconfigSourceLabels ? $settingsStore.kubeconfigSourceLabel || null : null,
 	);
 
+	const stoppingForLeave = new SvelteSet<number>();
+
 	onMount(() =>
 		registerOpenExecSessions({
 			sessions: () =>
@@ -95,8 +98,13 @@
 				onShow();
 			},
 			stopAll: async () => {
-				const stopped = await Promise.all(tabs.filter(hasSession).map((tab) => terminals[tab.key]?.stop() ?? false));
-				return stopped.every(Boolean);
+				const reviewed = tabs.filter(hasSession);
+				for (const tab of reviewed) stoppingForLeave.add(tab.key);
+				try {
+					return await stopExecGroup(reviewed, (tab) => terminals[tab.key]?.stop() ?? false);
+				} finally {
+					stoppingForLeave.clear();
+				}
 			},
 		}),
 	);
@@ -231,6 +239,7 @@
 							class="text-muted-foreground {selected ? '' : 'opacity-0 group-hover/session:opacity-100 focus-visible:opacity-100'}"
 							aria-label={`${hasSession(tab) ? "Stop and close" : "Close"} ${tabLabel(tab)}`}
 							title={hasSession(tab) ? "Stop and close" : "Close"}
+							disabled={stoppingForLeave.has(tab.key)}
 							onclick={() => closeTab(tab.key)}
 						>
 							<X />
@@ -265,7 +274,7 @@
 					>
 						<RotateCcw />
 					</Button>
-					{#if hasSession(activeTab)}
+					{#if !stoppingForLeave.has(activeTab.key) && hasSession(activeTab)}
 						<Button
 							variant="ghost"
 							size="icon-sm"
@@ -276,7 +285,7 @@
 						>
 							<Square />
 						</Button>
-					{:else}
+					{:else if !stoppingForLeave.has(activeTab.key)}
 						<Button
 							variant="ghost"
 							size="icon-sm"

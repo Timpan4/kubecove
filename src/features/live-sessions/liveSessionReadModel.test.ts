@@ -106,4 +106,45 @@ test("owns workspace and kubeconfig-source filtering for display arrays", () => 
 	expect(model.items.map((item) => item.session.id)).toEqual(["port-1"]);
 	expect(model.portForwards.map((item) => item.id)).toEqual(["port-1"]);
 	expect(model.podExecSessions).toEqual([]);
+
+	const retained = buildLiveSessionReadModel(
+		[
+			portForward,
+			{ ...portForward, id: "kept", clusterContext: "prod" },
+			{ ...portForward, id: "unknown", clusterContext: "prod", kubeconfigSourceKey: undefined },
+		],
+		[
+			{ ...podExec, clusterContext: "prod" },
+			{ ...podExec, id: "shell", clusterContext: "prod", kubeconfigSourceKey: portForward.kubeconfigSourceKey },
+		],
+		{ workspace, kubeconfigSource: portForward.kubeconfigSourceKey, includeRetained: true },
+	);
+	expect(retained.items.map((item) => item.session.id)).toEqual(["port-1"]);
+	expect(retained.retained.map((item) => item.session.id)).toEqual(["shell", "kept"]);
+	expect(retained.counts.total).toEqual(1);
+
+	const legacy = { kubeconfigSourceKey: undefined, kubeconfigEnvVar: "  OPS_CONFIG  " };
+	const bySource = (kubeconfigSource: string) => buildLiveSessionReadModel(
+		[
+			{ ...portForward, ...legacy },
+			{ ...portForward, id: "keyed", kubeconfigSourceKey: "kubeconfigEnv=OPS_CONFIG" },
+		],
+		[
+			{ ...podExec, ...legacy },
+			{ ...podExec, ...legacy, id: "retained", clusterContext: "prod" },
+			{ ...podExec, id: "keyed-exec", kubeconfigSourceKey: "kubeconfigEnv=OPS_CONFIG" },
+		],
+		{ workspace, kubeconfigSource, includeRetained: true },
+	);
+	expect(bySource(" OPS_CONFIG ").items.map((item) => item.session.id).sort()).toEqual(["keyed", "keyed-exec"]);
+	expect(bySource("kubeconfigEnv=OPS_CONFIG").retained).toEqual([]);
+	expect(bySource("kubeconfigSource=OPS_CONFIG").items).toEqual([]);
+	expect(bySource("kubeconfigSource=OPS_CONFIG").retained).toEqual([]);
+	expect(bySource("KUBECONFIG").items).toEqual([]);
+
+	const unkeyed = { kubeconfigSourceKey: undefined, kubeconfigEnvVar: "kubeconfigSource=default" };
+	expect(buildLiveSessionReadModel(
+		[{ ...portForward, ...unkeyed }], [{ ...podExec, ...unkeyed }],
+		{ workspace, kubeconfigSource: "kubeconfigSource=default" },
+	).items).toEqual([]);
 });

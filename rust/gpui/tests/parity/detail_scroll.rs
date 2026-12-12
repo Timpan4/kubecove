@@ -3,6 +3,10 @@ use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{App, InputEvent, ScrollDelta, ScrollEvent, Window, point, px};
 use serde_json::Value;
 
+pub(super) fn event_offset(window: &Window) -> gpui_kit::Pixels {
+    window.find("detail-body").bounds().top() - window.find("events-search").bounds().top()
+}
+
 pub(super) fn verify(window: &mut Window, cx: &mut App, step: &Value) {
     let timeline = super::string(step, "view") == "timeline";
     let anchor = if timeline {
@@ -10,8 +14,18 @@ pub(super) fn verify(window: &mut Window, cx: &mut App, step: &Value) {
     } else {
         "events-search"
     };
+    let tab = if timeline {
+        "show-details"
+    } else {
+        "show-events"
+    };
+    let tab_top = window.find(tab).bounds().top();
     let before = window.find(anchor).bounds().top();
     let bounds = window.find("detail-body").bounds();
+    assert!(
+        window.find("detail-identity").bounds().top() >= bounds.top(),
+        "tab inherited another panel's scroll offset"
+    );
     let position = point(
         bounds.left() + px(4.),
         bounds.top() + bounds.size.height / 2.,
@@ -34,6 +48,8 @@ pub(super) fn verify(window: &mut Window, cx: &mut App, step: &Value) {
         window.find(anchor).bounds().top() < before,
         "detail content did not move after wheel input"
     );
+    assert_eq!(window.find(tab).bounds().top(), tab_top);
+    assert!(window.find(tab).bounds().bottom() <= bounds.top());
     if timeline {
         assert!(window.find(anchor).bounds().top() < before - bounds.size.height * 2.);
         let warning_visible = |window: &Window| {
@@ -67,5 +83,7 @@ pub(super) fn verify(window: &mut Window, cx: &mut App, step: &Value) {
                 "reached the bottom of Details without seeing the Identity card"
             );
         }
+        assert_eq!(window.find(tab).bounds().top(), tab_top);
+        assert!(window.find(tab).visible());
     }
 }

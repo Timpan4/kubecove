@@ -3,6 +3,89 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "navigation.passive-restore-during-review",
+      "title": "A restored detail does not supersede a requested context while the inventory loads",
+      "steps": [
+        { "action": "coverageScript", "script": "empty" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "openLauncher" },
+        { "action": "advanceClock", "ms": 301000 },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "list_resource_scope", "context": "mock-dev" } },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "list_resource_scope", "context": "mock-dev" } },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "list_port_forwards", "context": "" } },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "list_port_forwards", "context": "" } },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "list_resource_scope", "context": "mock-dev" } },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "list_port_forwards", "context": "" } },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "admin@solid-k8s" }
+      ]
+    },
+    {
+      "id": "navigation.namespace-during-failed-forward-stop",
+      "title": "A failed stop reports the replacement namespace selection as a blocked view change",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "selectNamespace", "namespace": "payments" },
+        { "action": "expectNamespaceTrigger", "label": "payments" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "stop_port_forward", "context": "" } },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 1 exec session?", "choice": "stop" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "stop_port_forward", "context": "" } },
+        { "action": "openPalette", "via": "button" },
+        { "action": "searchPalette", "value": "monitoring" },
+        { "action": "choosePaletteEntry", "label": "monitoring" },
+        { "action": "mockTiming", "control": { "operation": "failOnce", "command": "stop_port_forward", "context": "", "kind": "transport" } },
+        { "action": "expectPageText", "text": "Cannot leave this view. Scripted read: transport" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "mock-dev" },
+        { "action": "expectNamespaceTrigger", "label": "payments" }
+      ]
+    },
+    {
+      "id": "navigation.settings-during-failed-forward-stop",
+      "title": "Settings waits for an approved forward stop and stays on the resource list if it fails",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "expectResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "stop_port_forward", "context": "" } },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 1 exec session?", "choice": "stop" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "stop_port_forward", "context": "" } },
+        { "action": "openSettings" },
+        { "action": "expectResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "mockTiming", "control": { "operation": "failOnce", "command": "stop_port_forward", "context": "", "kind": "transport" } },
+        { "action": "expectPageText", "text": "Cannot leave this view. Scripted read: transport" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "mock-dev" },
+        { "action": "expectResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 1 exec session?", "choice": "stay" },
+        { "action": "openSettings" },
+        { "action": "closeSettings" },
+        { "action": "expectResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" }
+      ]
+    },
+    {
+      "id": "navigation.replace-during-stop",
+      "title": "A context chosen while approved terminal stops finish gets its own workspace review",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "coverageScript", "script": "stop-pending-empty" },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 1 exec session?", "choice": "stop" },
+        { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[stopping session]", "absent": "[session stopped]" },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "coverageScript", "script": "empty" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "admin@solid-k8s" }
+      ]
+    },
+    {
       "id": "navigation.restore-custom-detail",
       "title": "Returning to a workspace restores the selected custom resource and its Events tab",
       "steps": [

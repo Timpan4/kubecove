@@ -1,3 +1,4 @@
+import { podPortScheme } from "../features/live-sessions/helpers";
 import type { StreamChannel } from "./stream-channel";
 import { mockExecSessions, mockPortForwards, now, source } from "./tauri-dev-mock-data";
 import type { LiveSessionCleanupRequest, PodExecSessionMessage, PodExecSessionRequest, PodExecSessionSummary, PortForwardRequest, PortForwardSessionSummary } from "./types";
@@ -56,7 +57,8 @@ export function startMockForward(request: PortForwardRequest): PortForwardSessio
     if (kind === "Service" && !(name === "payments-api" && request.namespace === "payments" && request.remotePort === 80)) throw new Error("No ready matching Pod for this Service port");
     const pod = kind === "Service" ? "payments-api-7d9c9b7f8d-k2r9p" : name;
     const local = mockLocalPort(request.localPort);
-    const session: PortForwardSessionSummary = { id: `controlled-forward-${++serial}`, clusterContext: request.clusterContext, kubeconfigSourceKey: source.sourceKey, namespace: request.namespace, targetKind: kind, targetName: name, podName: pod, remotePort: request.remotePort, resolvedPodName: pod, resolvedPodPort: kind === "Service" ? 8080 : request.remotePort, localPort: local, localAddress: "127.0.0.1", localUrl: `http://127.0.0.1:${local}`, status: "listening", startedAt: now };
+    const browserScheme = kind === "Pod" ? request.browserScheme ?? podPortScheme(request.remotePort) : undefined;
+    const session: PortForwardSessionSummary = { id: `controlled-forward-${++serial}`, clusterContext: request.clusterContext, kubeconfigSourceKey: source.sourceKey, namespace: request.namespace, targetKind: kind, targetName: name, podName: pod, remotePort: request.remotePort, resolvedPodName: pod, resolvedPodPort: kind === "Service" ? 8080 : request.remotePort, localPort: local, localAddress: "127.0.0.1", browserScheme, localUrl: `${browserScheme ?? "http"}://127.0.0.1:${local}`, status: "listening", startedAt: now };
     forwards.set(session.id, session);
     return session;
 }

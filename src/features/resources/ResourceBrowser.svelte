@@ -59,6 +59,7 @@
 		availableKinds = initialKinds,
 		defaultKinds = initialKinds,
 		kindScopeLocked = false,
+		onBackToKinds,
 		selectAddedKinds = true,
 		customResourcesEnabled = true,
 		customResourcesStatus = null,
@@ -73,8 +74,7 @@
 		pinnedResourceKeys = [],
 		onResourceSelect = () => {},
 		onResourcePinToggle = () => {},
-		onResourceClose = () => {},
-		canCloseResource = () => true,
+		onScopeChange = (apply: () => void, valid?: () => boolean) => { if (!valid || valid()) apply(); },
 		onArgoApplicationInspect = () => {},
 		onPathStateChange = () => {},
 	}: {
@@ -88,6 +88,7 @@
 		/** The workspace's default kinds. A selection that leaves one out also maps resources one edge from the selected kinds. */
 		defaultKinds?: ResourceKindSelection[];
 		kindScopeLocked?: boolean;
+		onBackToKinds: (namespaces: string[] | undefined, search: string, gitOpsFilter: string, health: HealthFilter) => void;
 		/** Whether available kinds beyond the initial ones, such as discovered custom kinds, join the selection. */
 		selectAddedKinds?: boolean;
 		customResourcesEnabled?: boolean;
@@ -103,9 +104,8 @@
 		pinnedResourceKeys?: string[];
 		onResourceSelect?: (resource: ResourceSummary, source?: "explicit" | "restore") => void;
 		onResourcePinToggle?: (resource: ResourceSummary) => void;
-		onResourceClose?: () => void;
-		/** False keeps the selection and the scope, such as while the open YAML draft has unsaved changes. */
-		canCloseResource?: () => boolean;
+		/** Commit the new scope only after the open detail can close. */
+		onScopeChange?: (apply: () => void, valid?: () => boolean) => void;
 		onArgoApplicationInspect?: (app: ArgoApplicationSummary) => void;
 		onPathStateChange?: (state: PathStateResourceBrowserState) => void;
 	} = $props();
@@ -309,7 +309,7 @@
 	);
 	const errorReplacesBrowser = $derived(Boolean(resourceError && (!resourcesQuery.data || workspaceReadContext.sourceError)));
 	// With every kind unchecked the top bar stays, so the kind picker can bring one back without a scope reset.
-	const topBarShown = $derived(Boolean(clusterContext) && (fetchKeys.length === 0 || (!errorReplacesBrowser && !loading.active)));
+	const topBarShown = $derived(Boolean(clusterContext) && (fetchKeys.length === 0 || kindScopeLocked || (!errorReplacesBrowser && !loading.active)));
 	const panelsShown = $derived(Boolean(clusterContext) && fetchKeys.length > 0 && !errorReplacesBrowser && !loading.active);
 
 	$effect.pre(() => {
@@ -345,36 +345,45 @@
 		appliedTargetResourceKey = targetResourceKey;
 	});
 
+	function selectNamespaces(selection: () => string[], valid?: () => boolean) {
+		onScopeChange(() => {
+			scope.selectedNamespaces = selection();
+			scope.namespacesEdited = true;
+			scope.pageIndex = 0;
+			scope.selectedTopologyNodeId = null;
+		}, valid);
+	}
+
 	function toggleNamespace(namespace: string, checked: boolean) {
-		if (!canCloseResource()) return;
-		scope.selectedNamespaces = nextNamespaceSelection(
+		selectNamespaces(() => nextNamespaceSelection(
 			scope.selectedNamespaces,
 			namespaceOptions.map((option) => option.name),
 			namespace,
 			checked,
-		);
-		scope.pageIndex = 0;
-		onResourceClose();
-		scope.selectedTopologyNodeId = null;
+		), () => !checked || namespaceOptions.some((option) => option.name === namespace));
 	}
 
 	function toggleKind(kind: ResourceKindSelection, checked: boolean) {
 		const key = kindKey(kind);
-		applyKindSelection(
-			checked
-				? [...scope.selectedKinds, kind]
-				: scope.selectedKinds.filter((item) => kindKey(item) !== key),
-		);
+		applyKindSelection(() => {
+			const selected = scope.kindMode === "all" ? kindOptions : scope.selectedKinds;
+			if (!checked) return selected.filter((item) => kindKey(item) !== key);
+			const option = kindOptions.find((item) => kindKey(item) === key);
+			if (!option) return null;
+			return selected.some((item) => kindKey(item) === key) ? selected : [...selected, option];
+		}, () => !checked || kindOptions.some((item) => kindKey(item) === key));
 	}
 
-	function applyKindSelection(selection: KindPickerSelection) {
-		if (!canCloseResource()) return;
-		scope.kindMode = selection === "all" ? "all" : "explicit";
-		scope.selectedKinds = selection === "all" ? [...kindOptions] : selection;
-		onKindSelectionChange?.(selection);
-		scope.pageIndex = 0;
-		onResourceClose();
-		scope.selectedTopologyNodeId = null;
+	function applyKindSelection(next: () => KindPickerSelection | null, valid?: () => boolean) {
+		onScopeChange(() => {
+			const selection = next();
+			if (selection === null) return;
+			scope.kindMode = selection === "all" ? "all" : "explicit";
+			scope.selectedKinds = selection === "all" ? [...kindOptions] : selection;
+			onKindSelectionChange?.(selection);
+			scope.pageIndex = 0;
+			scope.selectedTopologyNodeId = null;
+		}, valid);
 	}
 
 	function selectHealth(filter: HealthFilter) {
@@ -447,7 +456,7 @@
 			<span>{contextsLoadingText}</span>
 		</p>
 	{/if}
-	{#if !clusterContext || (fetchKeys.length > 0 && (resourceError || loading.active))}
+	{#if !topBarShown && (!clusterContext || (fetchKeys.length > 0 && (resourceError || loading.active)))}
 		<div class="flex justify-end">{@render refreshControls()}</div>
 	{/if}
 	{#if gitOpsFocusApplication}
@@ -467,6 +476,9 @@
 	{#if topBarShown}
 		<ResourceBrowserTopBar
 			{kindScopeLocked}
+			onBackToKinds={() => onBackToKinds(
+				!scope.namespacesEdited && !initialNamespaces.length ? undefined : [...scope.selectedNamespaces],
+				scope.search, scope.gitOpsFilter, scope.healthFilter)}
 			selectedNamespaces={scope.selectedNamespaces} selectedKinds={scope.selectedKinds}
 			namespaceOptions={namespaceOptions}
 			kindOptions={kindOptions}
@@ -486,14 +498,8 @@
 			onContextFilterChange={(next) => { scope.contextFilter = next; scope.pageIndex = 0; }}
 			{customResourcesStatus}
 			{refreshControls}
-			onAllNamespacesSelect={() => {
-				if (!canCloseResource()) return;
-				scope.selectedNamespaces = [];
-				scope.pageIndex = 0;
-				onResourceClose();
-				scope.selectedTopologyNodeId = null;
-			}}
-			onAllKindsSelect={() => applyKindSelection("all")}
+			onAllNamespacesSelect={() => selectNamespaces(() => [])}
+			onAllKindsSelect={() => applyKindSelection(() => "all")}
 			onNamespaceToggle={toggleNamespace}
 			onKindToggle={toggleKind}
 			onHealthSelect={selectHealth}

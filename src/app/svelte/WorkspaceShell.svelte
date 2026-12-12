@@ -45,7 +45,6 @@
 	import { kubeconfigSourcesQueryOptions } from "@/lib/kubeconfig-sources-query";
 	import type { PathStateWorkspaceSnapshot } from "@/lib/path-state";
 	import SavedPortForwardRestore from "@/features/live-sessions/SavedPortForwardRestore.svelte";
-	import { canLeaveYamlDraft } from "@/features/resource-detail/yamlDraftGuard.svelte";
 	import YamlDraftNotice from "@/features/resource-detail/YamlDraftNotice.svelte";
 	import NamespaceList from "@/features/resources/NamespaceList.svelte";
 	import ResourceBrowser from "@/features/resources/ResourceBrowser.svelte";
@@ -81,6 +80,7 @@
 		onPathStateConsumed = () => {},
 		liveSessionCleanupMessage = null,
 		onDismissLiveSessionCleanup = () => {},
+		beginNavigation,
 		onOpenLauncher,
 		onChangeClusterContext,
 	}: {
@@ -90,6 +90,7 @@
 		onPathStateConsumed?: () => void;
 		liveSessionCleanupMessage?: string | null;
 		onDismissLiveSessionCleanup?: () => void;
+		beginNavigation: () => () => boolean;
 		onOpenLauncher: () => void;
 		onChangeClusterContext: (clusterContext: string) => void;
 	} = $props();
@@ -110,6 +111,7 @@
 		isEphemeralContextOverride: () => isEphemeralContextOverride,
 		initialPathState: initialSnapshot(),
 		onPathStateConsumed: () => onPathStateConsumed(),
+		beginNavigation: () => beginNavigation(),
 		onOpenLauncher: () => onOpenLauncher(),
 		onChangeClusterContext: (clusterContext) => onChangeClusterContext(clusterContext),
 		onViewNavigate: () => onDismissLiveSessionCleanup(),
@@ -175,6 +177,10 @@
 	const fixedResourceKindScope = $derived(
 		selectedNode?.type === "kind",
 	);
+	function pickerNamespaces(namespaces: string[] | undefined) {
+		if (namespaces?.length === 1 && namespaces[0] === selectedNode?.namespace) return namespaces[0];
+		return namespaces;
+	}
 	const useWorkspaceKinds = $derived(
 		!resourceGitOpsFocusApplication && (selectedNode === null || selectedNode.type === "namespace"),
 	);
@@ -281,7 +287,11 @@
 		class="flex h-full min-w-0 flex-col overflow-hidden xl:rounded-xl xl:border xl:border-sidebar-border xl:bg-background"
 	>
 		<WorkspaceHeader
-			clusterContext={workspace.scope.clusterContext}
+			sessionScope={{
+				workspace,
+				kubeconfigSource: workspaceReadContext.kubeconfigSourceKey,
+				includeRetained: $settingsStore.keepLiveSessionsOnWorkspaceSwitch,
+			}}
 			locationLabel={resourceBrowserScope.canQuery ? "Resources" : title}
 			focusApplicationName={resourceGitOpsFocusApplication?.name}
 			onOpenNavigation={() => (controller.navigationOpen = true)}
@@ -374,6 +384,12 @@
 							availableKinds={resourceBrowserKinds}
 							defaultKinds={resourceGitOpsFocusApplication ? GITOPS_RESOURCE_KINDS : workspace.scope.kinds}
 							kindScopeLocked={fixedResourceKindScope}
+							onBackToKinds={(namespaces, search, gitOpsFilter, healthFilter) =>
+								applyWorkspaceNavigation({
+									type: "openResources",
+									namespaces: pickerNamespaces(namespaces),
+									search, gitOpsFilter, healthFilter,
+								})}
 							selectAddedKinds={!resourceBrowserScope.categoryKinds}
 							customResourcesEnabled={showCustomResources}
 							{customResourcesStatus}
@@ -389,10 +405,9 @@
 							onPathStateChange={(pathState) =>
 								applyWorkspaceNavigation({ type: "updateResourceBrowserPath", pathState })}
 							onResourceSelect={focusResource}
-							canCloseResource={canLeaveYamlDraft}
 							onResourcePinToggle={togglePinnedResource}
-							onResourceClose={() =>
-								applyWorkspaceNavigation({ type: "clearResource" })}
+							onScopeChange={(apply, valid) =>
+								applyWorkspaceNavigation({ type: "clearResource" }, true, apply, valid)}
 							onArgoApplicationInspect={(app) =>
 								inspectResource(gitOpsSelectionResource({ type: "argoApp", item: app }), "argo")}
 						/>

@@ -256,6 +256,22 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             assert!(window.find("palette-dialog").visible());
         }
         "searchPalette" => replace_text(window, cx, "palette-query", string(step, "value")),
+        "expectPaletteActions" => {
+            let prompt = Some("Search views, namespaces, resources, and actions");
+            assert_eq!(
+                window.find("open-palette").label(),
+                Some("Search resources & actions")
+            );
+            assert_eq!(window.find("palette-query").label(), prompt);
+            let heading = window.find("palette-heading:Actions");
+            assert_eq!(heading.label(), Some("Actions"));
+            let list = window.find("palette-list").bounds();
+            let settings = window.find("palette-entry:action:settings").bounds();
+            assert!(heading.bounds().top() >= list.top());
+            assert!(heading.bounds().bottom() <= settings.top());
+            assert!(settings.bottom() <= list.bottom());
+            assert!(settings.bottom() <= window.find("palette-heading:Go to").bounds().top());
+        }
         "expectPaletteActionRow" => {
             let row = string(step, "row");
             assert_eq!(window.find("show-actions").selected(), Some(true));

@@ -3,19 +3,22 @@
 	import {
 		Button, buttonClass, Input, Popover, PopoverContent, PopoverTrigger, SegmentedControl,
 	} from "@/components/ui/svelte";
+	import type { TimestampTimezone } from "@/lib/settings";
 	import type { LogTimeRange } from "@/lib/types";
-	import { parseLogRange } from "./log-view";
+	import { logRangeInput, parseLogRange } from "./log-view";
 
 	let {
 		logTailLines = $bindable(200),
 		logSinceSeconds = $bindable(),
 		timeRange = $bindable(),
 		previous,
+		timezone,
 	}: {
 		logTailLines: number;
 		logSinceSeconds?: number;
 		timeRange?: LogTimeRange;
 		previous: boolean;
+		timezone: TimestampTimezone;
 	} = $props();
 
 	const sinceOptions = [
@@ -25,9 +28,17 @@
 		{ value: "3600", label: "1h", seconds: 3600 },
 	] as const;
 	let open = $state(false);
+	let draftZone = $state<TimestampTimezone>();
+	const editZone = $derived(open && draftZone ? draftZone : timezone);
+	const zone = $derived(editZone === "utc" ? "UTC" : "local time");
+	const start = $derived(timeRange ? logRangeInput(timeRange.start, timezone) : "");
+	const end = $derived(timeRange ? logRangeInput(timeRange.end, timezone) : "");
 	let from = $state("");
 	let until = $state("");
 	let invalid = $state(false);
+	const rangeTitle = $derived(timeRange && (timezone === "local"
+		? `${start} to ${end} (local time, end excluded)\n${timeRange.start} to ${timeRange.end} (UTC)`
+		: `${start} to ${end} (UTC, end excluded)`));
 	const since = $derived(sinceOptions.find((option) => option.seconds === logSinceSeconds) ?? sinceOptions[0]);
 	const tail = $derived(logTailLines > 0 ? `Last ${logTailLines}` : "New only");
 
@@ -40,8 +51,18 @@
 		event.currentTarget.value = String(logTailLines);
 	}
 
+	function setOpen(next: boolean) {
+		if (next && draftZone !== timezone) {
+			draftZone = timezone;
+			from = start;
+			until = end;
+			invalid = false;
+		}
+		open = next;
+	}
+
 	function applyRange() {
-		const range = parseLogRange(from, until);
+		const range = parseLogRange(from, until, editZone, timeRange);
 		invalid = !range;
 		if (!range) return;
 		timeRange = range;
@@ -51,12 +72,12 @@
 	}
 </script>
 
-<Popover bind:open>
+<Popover bind:open={() => open, setOpen}>
 	<PopoverTrigger
 		type="button"
 		class={buttonClass({ variant: "outline", className: "shrink-0 font-normal" })}
 		aria-label="Log tail and time window"
-		title={timeRange ? `${timeRange.start} to ${timeRange.end} (exclusive)` : undefined}
+		title={rangeTitle}
 	>
 		{tail} · {timeRange ? "Custom" : since.label}
 		<ChevronDown data-icon="inline-end" />
@@ -85,23 +106,27 @@
 				}))}
 				onChange={(value) => {
 					timeRange = undefined;
+					from = "";
+					until = "";
 					invalid = false;
 					logSinceSeconds = sinceOptions.find((option) => option.value === value)?.seconds;
 				}}
 				ariaLabel="Log since window"
 			/>
 		</div>
-		<p class="text-muted-foreground">Custom UTC range within tail · end excluded</p>
+		<p class="text-muted-foreground">Custom range ({zone}) within tail · end excluded</p>
 		<label class="flex items-center justify-between gap-3">
 			From
-			<Input class="h-7 w-48 text-xs" aria-label="Log start UTC" placeholder="YYYY-MM-DD HH:mm:ss" bind:value={from} />
+			<Input class="h-7 w-48 text-xs" aria-label="Log start {zone}" placeholder="YYYY-MM-DD HH:mm:ss" bind:value={from} />
 		</label>
 		<label class="flex items-center justify-between gap-3">
 			Until
-			<Input class="h-7 w-48 text-xs" aria-label="Log end UTC" placeholder="YYYY-MM-DD HH:mm:ss" bind:value={until} />
+			<Input class="h-7 w-48 text-xs" aria-label="Log end {zone}" placeholder="YYYY-MM-DD HH:mm:ss" bind:value={until} />
 		</label>
 		{#if invalid}
-			<p role="alert" class="text-destructive">Enter valid UTC times with start before end.</p>
+			<p role="alert" class="text-destructive">{editZone === "utc"
+				? "Enter valid UTC times with start before end."
+				: "Enter valid, unambiguous local times with start before end."}</p>
 		{/if}
 		<Button variant="outline" onclick={applyRange}>Apply range</Button>
 	</PopoverContent>

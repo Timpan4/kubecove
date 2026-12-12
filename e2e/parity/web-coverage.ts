@@ -1,3 +1,5 @@
+import { coverageModule } from "./web-coverage-module";
+import { paletteInput } from "./web-locators";
 import type { WebActions } from "./web-action";
 import { checkCoverage } from "./web-coverage-checks";
 
@@ -21,7 +23,7 @@ export const coverageActions = {
 			await page.addInitScript((script) => { globalThis.__kubecoveParityCoverage = script; }, step.script);
 			await page.reload();
 			await page.getByRole("button", { name: "Open settings", exact: true }).waitFor();
-		} else await page.evaluate(`import('/src/lib/tauri-dev-mock-coverage.ts').then(m => m.configureCoverage(${JSON.stringify(step.script)}))`);
+		} else await page.evaluate(async ({ path, script }) => (await import(path)).configureCoverage(script), { path: coverageModule, script: step.script });
 	},
 	async coverageClick(page, step) {
 		if (step.label === "Clear Helm search") { await page.getByRole("button", { name: "Clear", exact: true }).click(); return; }
@@ -41,7 +43,7 @@ export const coverageActions = {
 		await page.keyboard.press(step.key);
 	},
 	async expectPaletteOpen(page, step) {
-		await page.getByPlaceholder("Search views, namespaces, and resources...").waitFor({ state: step.open ? "visible" : "hidden" });
+		await paletteInput(page).waitFor({ state: step.open ? "visible" : "hidden" });
 	},
 	async deleteSavedWorkspace(page, step) {
 		await page.getByRole("button", { name: `Delete ${step.name}`, exact: true }).click();

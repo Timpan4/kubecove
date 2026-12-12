@@ -3,6 +3,30 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "forward-start.wait-for-pod-ports",
+      "title": "Starting a manually entered Pod port waits for its HTTPS name",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "openResource", "kind": "Pod", "namespace": "todo", "name": "todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "showTab", "tab": "Forward" },
+        { "action": "expectPageText", "text": "sidecar (9001)" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_resource_details", "context": "mock-dev" } },
+        { "action": "showTab", "tab": "Forward" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_resource_details", "context": "mock-dev" } },
+        { "action": "configureForward", "remote": "8181", "local": "" },
+        { "action": "forwardControl", "operation": "tryStartWhileLoading" },
+        { "action": "expectForwardState", "target": "Pod/todo-web-54b7f7bdbc-5g7dz:8181", "local": "18181", "status": "listening", "count": 0 },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "get_resource_details", "context": "mock-dev" } },
+        { "action": "expectPageText", "text": "web · https-ui (8181)" },
+        { "action": "expectNoPageText", "text": "sidecar · metrics (8181)" },
+        { "action": "forwardControl", "operation": "start" },
+        { "action": "expectForwardState", "target": "Pod/todo-web-54b7f7bdbc-5g7dz:8181", "local": "18181", "status": "listening", "count": 1 },
+        { "action": "expectForwardBrowser", "url": "https://127.0.0.1:18181" }
+      ]
+    },
+    {
       "id": "forward-start.refresh-pod-ports",
       "title": "Returning to Forward hides stale Pod ports until a new detail read succeeds",
       "steps": [
@@ -16,12 +40,13 @@
         { "action": "showTab", "tab": "Forward" },
         { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_resource_details", "context": "mock-dev" } },
         { "action": "expectNoPageText", "text": "sidecar (9001)" },
-        { "action": "configureForward", "remote": "5432", "local": "15432" },
+        { "action": "configureForward", "remote": "8181", "local": "18181" },
         { "action": "mockTiming", "control": { "operation": "failOnce", "kind": "forbidden", "command": "get_resource_details", "context": "mock-dev" } },
         { "action": "expectPageText", "text": "Pod port suggestions unavailable. Enter a port manually." },
         { "action": "expectNoPageText", "text": "sidecar (9001)" },
         { "action": "forwardControl", "operation": "start" },
-        { "action": "expectForwardState", "target": "Pod/todo-web-54b7f7bdbc-5g7dz:5432", "local": "15432", "status": "listening", "count": 1 },
+        { "action": "expectForwardState", "target": "Pod/todo-web-54b7f7bdbc-5g7dz:8181", "local": "18181", "status": "listening", "count": 1 },
+        { "action": "expectForwardBrowser", "url": "https://127.0.0.1:18181" },
         { "action": "showTab", "tab": "Details" },
         { "action": "expectCachedPodDetails" },
         { "action": "showTab", "tab": "Forward" },

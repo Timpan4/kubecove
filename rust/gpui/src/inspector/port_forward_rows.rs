@@ -1,6 +1,5 @@
 //! `LiveSessionsView.svelte`: table cells, row controls, and small cards.
 use super::Inspector;
-use super::live_session_popover::RowLabels;
 use super::windowed::row_id;
 use crate::targets::TestSupportExt;
 use crate::{
@@ -126,10 +125,6 @@ impl Inspector {
     ) -> Option<Div> {
         let contexts = self.workspace_contexts();
         let (forwards, _) = sessions.for_contexts(&contexts);
-        let labels = RowLabels {
-            source: sessions.show_source_labels,
-            context: contexts.len() > 1,
-        };
         let last = forwards.len().checked_sub(1)?;
         // The title gains context and source lines and the status an error
         // line; the other cells truncate.
@@ -139,7 +134,7 @@ impl Inspector {
             .map(|(index, session)| {
                 row_id((
                     forward_title(session),
-                    labels.context(&session.cluster_context),
+                    &session.cluster_context,
                     sessions
                         .show_source_labels
                         .then_some(&session.kubeconfig_source_label),
@@ -152,7 +147,7 @@ impl Inspector {
         let entity = cx.entity_id();
         Some(self.sessions.rows.rows(0, ids, entity, |index| {
             table_row(
-                self.forward_cells(sessions, forwards[index], labels, cx),
+                self.forward_cells(sessions, forwards[index], cx),
                 index == last,
             )
         }))
@@ -162,10 +157,6 @@ impl Inspector {
     pub(super) fn exec_rows(&self, sessions: &LiveSessions, cx: &mut Context<Self>) -> Option<Div> {
         let contexts = self.workspace_contexts();
         let (_, exec) = sessions.for_contexts(&contexts);
-        let labels = RowLabels {
-            source: sessions.show_source_labels,
-            context: contexts.len() > 1,
-        };
         let last = exec.len().checked_sub(1)?;
         // Only the pod cell's optional context and source lines change a row's height.
         let ids = exec
@@ -174,7 +165,7 @@ impl Inspector {
             .map(|(index, session)| {
                 row_id((
                     &session.pod_name,
-                    labels.context(&session.cluster_context),
+                    &session.cluster_context,
                     sessions
                         .show_source_labels
                         .then_some(&session.kubeconfig_source_label),
@@ -183,10 +174,7 @@ impl Inspector {
             })
             .collect();
         Some(self.sessions.rows.rows(1, ids, cx.entity_id(), |index| {
-            table_row(
-                self.exec_cells(sessions, exec[index], labels, cx),
-                index == last,
-            )
+            table_row(self.exec_cells(sessions, exec[index], cx), index == last)
         }))
     }
 
@@ -194,7 +182,6 @@ impl Inspector {
         &self,
         sessions: &LiveSessions,
         session: &kubecove_lib::models::PortForwardSessionSummary,
-        labels: RowLabels,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let reconnect = session.clone();
@@ -207,7 +194,7 @@ impl Inspector {
                 .test_support()
                 .aria_label(forward_title(session))
                 .aria_description(format!(
-                    "{} {} {}:{}",
+                    "{} {} {}:{} {url}",
                     session.local_port,
                     status,
                     session.resolved_pod_name,
@@ -215,9 +202,8 @@ impl Inspector {
                 ))
                 .min_w_0()
                 .child(ui::medium(ui::sm(forward_title(session))).truncate())
-                .when_some(
-                    labels.context(&session.cluster_context),
-                    |title, context| title.child(ui::muted(ui::xs(context)).truncate()),
+                .child(
+                    ui::muted(ui::xs(format!("Context: {}", session.cluster_context))).truncate(),
                 )
                 .when_some(
                     session
@@ -293,7 +279,6 @@ impl Inspector {
         &self,
         sessions: &LiveSessions,
         session: &kubecove_lib::models::PodExecSessionSummary,
-        labels: RowLabels,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let id = session.id.clone();
@@ -301,9 +286,8 @@ impl Inspector {
             div()
                 .min_w_0()
                 .child(ui::medium(ui::sm(session.pod_name.clone())).truncate())
-                .when_some(
-                    labels.context(&session.cluster_context),
-                    |title, context| title.child(ui::muted(ui::xs(context)).truncate()),
+                .child(
+                    ui::muted(ui::xs(format!("Context: {}", session.cluster_context))).truncate(),
                 )
                 .when_some(
                     session
@@ -321,11 +305,15 @@ impl Inspector {
                 Some(session.started_at.clone()),
                 text(super::incident_guide::timestamp(&session.started_at)),
             ),
-            xs_button("square", "Stop", true)
-                .id(SharedString::from(format!("stop-exec:{id}")))
-                .test_support()
-                .on_click(cx.listener(move |this, _, _, cx| this.stop_exec_id(id.clone(), cx)))
-                .into_any_element(),
+            if self.exec.session_stop_owned(&id) {
+                text("Stopping…")
+            } else {
+                xs_button("square", "Stop", true)
+                    .id(SharedString::from(format!("stop-exec:{id}")))
+                    .test_support()
+                    .on_click(cx.listener(move |this, _, _, cx| this.stop_exec_id(id.clone(), cx)))
+                    .into_any_element()
+            },
         ]
     }
 }

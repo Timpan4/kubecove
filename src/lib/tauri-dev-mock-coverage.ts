@@ -25,6 +25,11 @@ export function coverageYamlPreview(forceConflicts: boolean | undefined, preview
 	if (script === "conflict" && !forceConflicts) throw { kind: "fieldManagerConflict", message: "Controlled field ownership conflict" };
 	return preview;
 }
+// Navigating to Settings would close the inspector and discard its applied range.
+export async function setLogTimezone(zone: "local" | "utc"): Promise<void> {
+	const { useSettingsState } = await import("./settings");
+	useSettingsState.getState().setTimestampTimezone(zone);
+}
 export function coverageLogs(request: Partial<PodLogStreamRequest>, streamId: string): StreamMessage[] | null {
 	if (!script.startsWith("logs-")) return null;
 	const messages: StreamMessage[] = [{ type: "started", streamId, label: "Controlled log stream" }, { type: "status", streamId, status: "connected", message: "Controlled log stream connected" }];
@@ -36,11 +41,18 @@ export function coverageLogs(request: Partial<PodLogStreamRequest>, streamId: st
 		} else {
 			const prefix = request.previous ? "Previous" : "Selected";
 			const range = request.timeRange;
-			const stamps = ["2026-06-29T10:00:00Z"];
-			if (range) stamps.push("2026-06-29T10:00:02Z", "2026-06-29T10:00:03Z");
-			for (const stamp of stamps) {
+			const rows = range ? [
+				["2026-04-04T14:15:00Z", "before rollback"],
+				["2026-04-04T14:45:00Z", "first 01:45"],
+				["2026-04-04T15:15:00Z", "second 01:45"],
+				["2026-04-04T15:45:00Z", "after rollback"],
+				["2026-06-29T10:00:00Z", selected],
+				["2026-06-29T10:00:02Z", selected],
+				["2026-06-29T10:00:03Z", selected],
+			] : [["2026-06-29T10:00:00Z", selected]];
+			for (const [stamp, message] of rows) {
 				if (range && (Date.parse(stamp) < Date.parse(range.start) || Date.parse(stamp) >= Date.parse(range.end))) continue;
-				const line = `${stamp} ${prefix} ${selected}${range ? " in range" : ""}`;
+				const line = `${stamp} ${prefix} ${message}${range ? " in range" : ""}`;
 				messages.push(request.batchLines ? { type: "logLines", streamId, lines: [line] } : { type: "logLine", streamId, line });
 			}
 		}

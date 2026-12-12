@@ -316,7 +316,7 @@ impl Inspector {
             .find(|row| same_resource(row, &target))
             .cloned();
         if let Some(row) = listed {
-            self.open_resource_on(row, Some(tab), window, cx);
+            self.load_closed_detail(row, Some(tab), window, cx);
         }
     }
 }

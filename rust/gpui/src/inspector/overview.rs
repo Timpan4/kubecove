@@ -41,6 +41,7 @@ impl Inspector {
         let model = &projection.model;
         let health = projection.health;
         let has_data = matches!(self.overview_load(), Load::Ready) || !rows.is_empty();
+        let multi_context = self.has_multiple_workspace_contexts();
         let width = super::resources::page_width(self, window).min(1280.) - 48.;
         // The approved Svelte layout puts the 20rem rail beside the table at @6xl.
         let wide = width >= 1152.;
@@ -121,6 +122,7 @@ impl Inspector {
                         .child(ui::xs("Open resources")),
                     ),
             )
+            .when(multi_context, |view| view.children(self.compare_cards()))
             .child(self.overview_health(health, has_data, cx))
             .child(
                 div()
@@ -139,7 +141,7 @@ impl Inspector {
                     )
                     .child(rail),
             )
-            .children(self.compare_cards());
+            .when(!multi_context, |view| view.children(self.compare_cards()));
         self.finish_overview_buttons();
         view
     }
@@ -148,7 +150,7 @@ impl Inspector {
         health: HealthSummary,
         has_data: bool,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> AnyElement {
         let summary = if has_data {
             format!(
                 "{} resource{} loaded from the saved scope.",
@@ -304,6 +306,9 @@ impl Inspector {
                     },
                 ),
         )
+        .id("overview-health-card")
+        .test_support()
+        .into_any_element()
     }
     fn overview_findings(
         &self,

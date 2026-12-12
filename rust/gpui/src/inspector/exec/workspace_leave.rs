@@ -16,23 +16,20 @@ pub(super) struct LeaveScope {
     keep: bool,
 }
 
+pub(super) enum Cleanup {
+    Complete(Option<String>),
+    Cancelled,
+}
+
 pub(super) struct WorkspaceReview {
     scope: LeaveScope,
     source: Option<String>,
     forwards: HashSet<String>,
-    execs: HashSet<String>,
+    pub(super) execs: HashSet<String>,
     tabs: HashSet<usize>,
 }
 
 impl WorkspaceReview {
-    pub(super) fn covers_open_tabs(&self, inspector: &Inspector) -> bool {
-        inspector
-            .exec
-            .tabs
-            .iter()
-            .all(|tab| !tab.blocks_leave() || self.tabs.contains(&tab.key))
-    }
-
     pub(super) fn description(&self) -> &'static str {
         if self.scope.keep {
             "Leaving this view stops the open exec sessions."
@@ -102,7 +99,10 @@ impl WorkspaceReview {
     }
 
     async fn recheck(&self, backend: &dyn Backend) -> Result<Self, String> {
-        let sessions = backend.live_sessions().await.map_err(|e| e.message)?;
+        let sessions = backend
+            .live_sessions(crate::backend::SessionRead::Complete)
+            .await
+            .map_err(|e| e.message)?;
         let latest = Self::registry(self.scope.clone(), sessions);
         if !self.covers(&latest) {
             return Err("Live sessions changed. Please try switching again.".into());
@@ -112,25 +112,51 @@ impl WorkspaceReview {
 
     // Only the IDs in the review may be stopped, even if a different listener
     // starts during terminal shutdown or while a stop request is in flight.
-    pub(super) async fn finish(&self, backend: &dyn Backend) -> Result<Option<String>, String> {
-        if self.scope.keep {
-            return Ok(None);
+    pub(super) async fn finish(
+        &self,
+        backend: &dyn Backend,
+        mut current: impl FnMut() -> bool,
+    ) -> Result<Cleanup, String> {
+        if !current() {
+            return Ok(Cleanup::Cancelled);
         }
-        let latest = self.recheck(backend).await?;
+        if self.scope.keep {
+            return Ok(Cleanup::Complete(None));
+        }
+        let latest = self.recheck(backend).await;
+        if !current() {
+            return Ok(Cleanup::Cancelled);
+        }
+        let latest = latest?;
         let mut forwards = 0;
         let mut execs = 0;
         for id in latest.forwards {
+            if !current() {
+                return Ok(Cleanup::Cancelled);
+            }
             forwards += usize::from(backend.stop_forward(id).await.map_err(|e| e.message)?);
         }
         for id in latest.execs {
+            if !current() {
+                return Ok(Cleanup::Cancelled);
+            }
             execs += usize::from(backend.stop_exec(id).await.map_err(|e| e.message)?);
         }
-        let remaining = self.recheck(backend).await?;
+        // A dispatched stop error above still blocks every waiter. A read
+        // belongs only to the scope that requested it.
+        if !current() {
+            return Ok(Cleanup::Cancelled);
+        }
+        let remaining = self.recheck(backend).await;
+        if !current() {
+            return Ok(Cleanup::Cancelled);
+        }
+        let remaining = remaining?;
         if !remaining.forwards.is_empty() || !remaining.execs.is_empty() {
             return Err("Live sessions changed. Please try switching again.".into());
         }
-        Ok(super::super::session_cleanup::stopped_notice(
-            forwards, execs,
+        Ok(Cleanup::Complete(
+            super::super::session_cleanup::stopped_notice(forwards, execs),
         ))
     }
 }
@@ -179,9 +205,9 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_leave(cx) || matches!(self.exec.leave, LeaveDialog::Stopping { .. }) {
+        let Some(intent) = self.guard_draft_leave(intent, cx) else {
             return;
-        }
+        };
         self.check_workspace_sessions(intent, None, window, cx);
     }
 
@@ -196,13 +222,18 @@ impl Inspector {
             return;
         };
         // Retention still needs the tab check, but no host inventory.
-        let read = (!scope.keep).then(|| self.backend.live_sessions());
+        let read = (!scope.keep).then(|| {
+            self.backend
+                .live_sessions(crate::backend::SessionRead::Complete)
+        });
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = match read {
                 Some(read) => read.await,
                 None => Ok(LiveSessions {
                     port_forwards: Vec::new(),
                     exec_sessions: Vec::new(),
+                    forward_error: None,
+                    exec_error: None,
                     source_key: None,
                     show_source_labels: false,
                 }),
@@ -210,11 +241,12 @@ impl Inspector {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.exec.leave = LeaveDialog::Closed;
                 cx.notify();
-                if this.workspace_leave_scope(&intent).as_ref() != Some(&scope)
-                    || !this.can_leave(cx)
-                {
+                if this.workspace_leave_scope(&intent).as_ref() != Some(&scope) {
                     return;
                 }
+                let Some(intent) = this.guard_draft_leave(intent, cx) else {
+                    return;
+                };
                 let sessions = match result {
                     Ok(sessions) => sessions,
                     Err(error) => {

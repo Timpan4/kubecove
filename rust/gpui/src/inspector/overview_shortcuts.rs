@@ -36,48 +36,61 @@ impl Inspector {
                     .pr(px(8.))
                     .child(ui::icon(icon, 12., Tokens::foreground()))
                     .child(ui::medium(ui::text(shortcut.label.clone(), 12., 19.5)))
-                    .on_click(cx.listener(move |this, _, window, cx| match &target {
-                        Target::Argo { argo_app } => match argo_app {
-                            Some(name) => {
-                                let context = this
-                                    .effective_context()
-                                    .unwrap_or_else(|| this.scope.context.clone());
-                                this.visit_scope(
-                                    crate::workspaces::entries::EntryKind::App,
-                                    context,
-                                    None,
-                                    name.clone(),
-                                    cx,
-                                );
-                                // A shortcut names an Application of the context GitOps reads.
-                                this.open_gitops_application(
-                                    super::gitops_page::ApplicationTarget {
-                                        context: this.scope.context.clone(),
-                                        namespace: None,
-                                        name: name.clone(),
-                                    },
-                                    cx,
-                                );
-                            }
-                            None => this.open_page(Page::GitOps, cx),
-                        },
-                        Target::Resources { namespace }
-                        | Target::Namespace { namespace }
-                        | Target::Compare { namespace, .. } => {
-                            this.select_namespace(namespace.clone(), window, cx);
-                            this.shortcut_owner = this.launcher.active.and_then(|id| {
-                                let scope =
-                                    &this.launcher.transfer.documents.get(&id)?["spec"]["scope"];
-                                let filter = scope["gitOpsFilter"]
-                                    .as_str()
-                                    .or_else(|| scope["argoAppFilter"].as_str())?;
-                                (!filter.is_empty())
-                                    .then(|| (id, this.scope.context.clone(), filter.to_owned()))
-                            });
-                            this.filter(cx);
-                        }
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let target = target.clone();
+                        this.navigate_or_defer(window, cx, move |this, window, cx| {
+                            this.open_saved_shortcut(&target, window, cx);
+                        });
                     }))
             }))
+    }
+
+    fn open_saved_shortcut(
+        &mut self,
+        target: &Target,
+        window: &mut gpui_kit::Window,
+        cx: &mut Context<Self>,
+    ) {
+        match target {
+            Target::Argo { argo_app } => match argo_app {
+                Some(name) => {
+                    let context = self
+                        .effective_context()
+                        .unwrap_or_else(|| self.scope.context.clone());
+                    self.visit_scope(
+                        crate::workspaces::entries::EntryKind::App,
+                        context,
+                        None,
+                        name.clone(),
+                        cx,
+                    );
+                    // A shortcut names an Application of the context GitOps reads.
+                    self.open_gitops_application(
+                        super::gitops_page::ApplicationTarget {
+                            context: self.scope.context.clone(),
+                            namespace: None,
+                            name: name.clone(),
+                        },
+                        cx,
+                    );
+                }
+                None => self.open_page(Page::GitOps, cx),
+            },
+            Target::Resources { namespace }
+            | Target::Namespace { namespace }
+            | Target::Compare { namespace, .. } => {
+                self.select_namespace(namespace.clone(), window, cx);
+                self.shortcut_owner = self.launcher.active.and_then(|id| {
+                    let scope = &self.launcher.transfer.documents.get(&id)?["spec"]["scope"];
+                    let filter = scope["gitOpsFilter"]
+                        .as_str()
+                        .or_else(|| scope["argoAppFilter"].as_str())?;
+                    (!filter.is_empty())
+                        .then(|| (id, self.scope.context.clone(), filter.to_owned()))
+                });
+                self.filter(cx);
+            }
+        }
     }
     pub(super) fn shortcut_owner_matches(
         &self,

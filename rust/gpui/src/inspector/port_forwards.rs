@@ -6,6 +6,7 @@ use super::{
     friendly_error::Operation,
     port_forward_rows::{card, card_title, stat, table},
     request::Query,
+    session_cleanup::SourceCleanup,
     surface,
 };
 use crate::backend::LiveSessions;
@@ -22,11 +23,18 @@ pub(super) struct SessionsState {
     pub(super) scope_contexts: Option<Vec<String>>,
     /// `ActiveLiveSessionsButton`'s popover, open from the header count.
     pub(super) popover: bool,
+    source_cleanup: SourceCleanup,
     poll: Option<Task<()>>,
     pub(super) rows: super::windowed::Windowed,
 }
 
 impl SessionsState {
+    pub(super) fn forward_inventory(&self) -> Option<&LiveSessions> {
+        self.load
+            .data()
+            .filter(|s| s.forward_error.is_none() && self.load.refresh_error().is_none())
+    }
+
     pub(super) fn new() -> Self {
         Self {
             form: None,
@@ -34,6 +42,7 @@ impl SessionsState {
             action: SessionAction::Idle,
             scope_contexts: None,
             popover: false,
+            source_cleanup: SourceCleanup::default(),
             poll: None,
             rows: Default::default(),
         }
@@ -85,12 +94,21 @@ impl SessionAction {
 }
 
 impl Inspector {
-    /// `ActiveLiveSessionsButton`'s count: every port forward and exec session
-    /// on the host, without the workspace filter the page applies.
+    /// Retention includes other contexts, always within the active source.
     pub(super) fn live_session_count(&self) -> Option<usize> {
         let sessions = self.sessions.load.data()?;
-        let (forwards, execs) = sessions.for_contexts(&self.workspace_contexts());
-        Some(forwards.len() + execs.len())
+        let retain = self
+            .persisted
+            .preferences
+            .keep_live_sessions_on_workspace_switch;
+        let saved = self.scope_workspace();
+        Some(sessions.count_for_source(|cluster| {
+            retain
+                || saved.map_or_else(
+                    || cluster == self.scope.context,
+                    |workspace| workspace.context_names().any(|name| name == cluster),
+                )
+        }))
     }
 
     pub(super) fn ensure_sessions(&mut self, cx: &mut Context<Self>) {
@@ -104,6 +122,16 @@ impl Inspector {
         {
             self.load_sessions(cx);
         }
+    }
+
+    fn observe_session_source(&mut self, sessions: &LiveSessions) -> bool {
+        self.sessions.source_cleanup.observe(
+            sessions.source_key.as_deref(),
+            sessions.partial(),
+            self.persisted
+                .preferences
+                .keep_live_sessions_on_workspace_switch,
+        )
     }
 
     pub(super) fn load_sessions(&mut self, cx: &mut Context<Self>) {
@@ -123,42 +151,48 @@ impl Inspector {
                 }
             }));
         }
-        let keep = self
-            .persisted
-            .preferences
-            .keep_live_sessions_on_workspace_switch;
         // A failed read stays visible until the next read resolves, as the web's
         // query keeps its error during a refetch. The 3 s poll must not show Loading.
         let contexts = self.workspace_contexts();
         let state = &mut self.sessions;
         state.scope_contexts = Some(contexts.clone());
-        let previous_source = state.load.data().and_then(|s| s.source_key.clone());
         let backend = self.backend.clone();
         let executor = cx.background_executor().clone();
         let source = backend.clone();
         let read_sessions = move || {
             let source = source.clone();
-            crate::read_retry::read(executor.clone(), move || source.live_sessions())
-        };
-        let read = async move {
-            let sessions = read_sessions().await?;
-            if !keep
-                && previous_source.is_some()
-                && previous_source != sessions.source_key
-                && let Some(source) = &sessions.source_key
-            {
-                backend
-                    .cleanup_sessions(kubecove_lib::models::LiveSessionCleanupRequest {
-                        allowed_cluster_contexts: contexts,
-                        kubeconfig_source_key: source.clone(),
+            crate::read_retry::read_with_partial(
+                executor.clone(),
+                move || source.live_sessions(crate::backend::SessionRead::Display),
+                |sessions| {
+                    sessions.forward_error.as_ref().map(|(kind, message)| {
+                        kubecove_lib::models::AppError::new(message.clone(), *kind)
                     })
-                    .await?;
-                return read_sessions().await;
-            }
-            Ok(sessions)
+                },
+            )
         };
         state.load.start(cx.spawn(async move |this, cx| {
-            let result = read.await;
+            let result: Result<LiveSessions, kubecove_lib::models::AppError> = async {
+                let sessions = read_sessions().await?;
+                let due = this
+                    .update(cx, |this, _| this.observe_session_source(&sessions))
+                    .unwrap_or(false);
+                if due && let Some(source) = sessions.source_key.as_ref() {
+                    backend
+                        .cleanup_sessions(kubecove_lib::models::LiveSessionCleanupRequest {
+                            allowed_cluster_contexts: contexts,
+                            kubeconfig_source_key: source.clone(),
+                        })
+                        .await?;
+                    let _ = this.update(cx, |this, _| this.sessions.source_cleanup.succeeded());
+                    // A follow-up read can itself report another source change.
+                    let refreshed = read_sessions().await?;
+                    let _ = this.update(cx, |this, _| this.observe_session_source(&refreshed));
+                    return Ok(refreshed);
+                }
+                Ok(sessions)
+            }
+            .await;
             let _ = this.update(cx, |this, cx| {
                 // The 3 s poll usually reads the same list. Redrawing the window for it
                 // costs a full Inspector render, which at 10k rows dominates idle CPU.
@@ -178,6 +212,40 @@ impl Inspector {
         }));
     }
 
+    fn review_forward_rows(&self) -> gpui_kit::Div {
+        let presets = self.review_presets();
+        let title = "Saved port forwards (read-only)";
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .when(!presets.is_empty(), |body| {
+                body.child(
+                    ui::semibold(ui::sm(title))
+                        .id("review-presets-title")
+                        .test_support()
+                        .aria_label(title),
+                )
+            })
+            .children(presets.iter().enumerate().map(|(index, preset)| {
+                let request = &preset.request;
+                let label = format!(
+                    "{}/{} · Service/{}:{} · Local {}",
+                    request.cluster_context,
+                    request.namespace,
+                    request.target_name.as_deref().unwrap_or_default(),
+                    request.remote_port,
+                    request
+                        .local_port
+                        .map_or_else(|| "Auto".into(), |port| port.to_string()),
+                );
+                ui::sm(label.clone())
+                    .id(("review-preset", index))
+                    .test_support()
+                    .aria_label(label)
+            }))
+    }
+
     pub(super) fn port_forwards_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let pending = surface::pending_slot(
             self.loading
@@ -187,12 +255,23 @@ impl Inspector {
         let body: AnyElement = match (self.sessions.load.settled(), pending) {
             (_, Some(slot)) => slot,
             (None, None) => div().into_any_element(),
-            (Some(Err(error)), None) => {
-                self.page_read_failure("Live sessions unavailable", error, Operation::Surface, cx)
-            }
+            (Some(Err(error)), None) => div()
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(self.page_read_failure(
+                    "Live sessions unavailable",
+                    error,
+                    Operation::Surface,
+                    cx,
+                ))
+                .child(self.review_forward_rows())
+                .into_any_element(),
             (Some(Ok(sessions)), None) => {
-                let (forwards, exec) = sessions.for_contexts(&self.workspace_contexts());
+                let contexts = self.workspace_contexts();
+                let (forwards, exec) = sessions.for_contexts(&contexts);
                 let counts = (forwards.len(), exec.len());
+                let can_manage_presets = self.sessions.forward_inventory().is_some();
                 let forward_rows = self.forward_rows(sessions, cx);
                 let exec_rows = self.exec_rows(sessions, cx);
                 div()
@@ -213,7 +292,7 @@ impl Inspector {
                         div().id("session-action-message").test_support().aria_label(error.clone())
                             .child(ui::xs(error).text_color(Tokens::destructive()))
                     ))
-                    .child(
+                    .when(can_manage_presets, |body| body.child(
                         div()
                             .flex()
                             .flex_wrap()
@@ -247,20 +326,42 @@ impl Inspector {
                             .child(surface::small_button(
                                 Some("play"),
                                 "Start saved",
-                            ).id("restore-forwards").test_support().on_click(cx.listener(|this, _, window, cx| this.restore_forwards(window, cx)))),
-                    )
+                            ).id("restore-forwards").test_support().aria_label("Start saved").on_click(cx.listener(|this, _, window, cx| this.restore_forwards(window, cx)))),
+                    ))
+                    .when_some(sessions.forward_error.as_ref(), |body, (kind, message)| {
+                        body.child(self.page_read_failure(
+                            if sessions.exec_error.is_some() { "Live sessions unavailable" } else { "Port forwards unavailable" },
+                            &kubecove_lib::models::AppError::new(message.clone(), *kind),
+                            Operation::Surface,
+                            cx,
+                        ))
+                    })
+                    .when_some(sessions.exec_error.as_ref().filter(|_| sessions.forward_error.is_none()), |body, (kind, message)| {
+                        body.child(self.page_read_failure(
+                            "Exec sessions unavailable",
+                            &kubecove_lib::models::AppError::new(message.clone(), *kind),
+                            Operation::Surface,
+                            cx,
+                        ))
+                    })
+                    .child(ui::semibold(ui::sm(if sessions.partial() {
+                        "Current workspace".to_owned()
+                    } else {
+                        format!("Current workspace ({})", counts.0 + counts.1)
+                    })))
                     .child(
                         // `StatGrid`: `xl:grid-cols-5`, two cards filled.
                         div()
                             .flex()
                             .gap(px(12.))
-                            .child(stat("Port forwards", counts.0))
-                            .child(stat("Exec sessions", counts.1))
+                            .when(sessions.forward_error.is_none(), |grid| grid.child(stat("Port forwards", counts.0)))
+                            .when(sessions.exec_error.is_none(), |grid| grid.child(stat("Exec sessions", counts.1)))
                             .child(div().flex_1())
                             .child(div().flex_1())
                             .child(div().flex_1()),
                     )
-                    .child(
+                    .children(self.retained_sessions(sessions, &contexts))
+                    .when(sessions.forward_error.is_none(), |body| body.child(
                         card()
                             .child(
                                 card_title(
@@ -274,8 +375,8 @@ impl Inspector {
                                 forward_rows,
                                 "No active port forwards",
                             )),
-                    )
-                    .child(
+                    ))
+                    .when(can_manage_presets, |body| body.child(
                         card()
                             .child(
                                 div()
@@ -296,7 +397,7 @@ impl Inspector {
                                     .child(surface::small_button(
                                         Some("plus"),
                                         "Save forward",
-                                    ).id("save-forward").test_support().on_click(cx.listener(|this, _, window, cx| this.open_preset_form(None, window, cx)))),
+                                    ).id("save-forward").test_support().aria_label("Save forward").on_click(cx.listener(|this, _, window, cx| this.open_preset_form(None, window, cx)))),
                             )
                             .children(self.preset_form(cx))
                             .child(table(
@@ -312,8 +413,9 @@ impl Inspector {
                                 self.preset_table_rows(cx),
                                 "No saved Service forwards",
                             )),
-                    )
-                    .child(
+                    ))
+                    .when(!can_manage_presets, |body| body.child(self.review_forward_rows()))
+                    .when(sessions.exec_error.is_none(), |body| body.child(
                         card()
                             .child(
                                 card_title(
@@ -327,7 +429,7 @@ impl Inspector {
                                 exec_rows,
                                 "No active exec sessions",
                             )),
-                    )
+                    ))
                     .into_any_element()
             }
         };

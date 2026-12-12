@@ -1001,10 +1001,12 @@ describe("svelte resource browser model", () => {
 		expect(source).toContain(
 			'onResourceSelect?: (resource: ResourceSummary, source?: "explicit" | "restore") => void',
 		);
-		expect(source).toContain("onResourceClose?: () => void");
+		expect(source).toContain(
+			"onScopeChange?: (apply: () => void, valid?: () => boolean) => void",
+		);
 		expect(source).toContain('onResourceSelect(matchedResource, "restore")');
 		expect(source).toContain('onResourceSelect(resource, "explicit")');
-		expect(source).toContain("onResourceClose()");
+		expect(source).toContain("onScopeChange(() => {");
 		expect(source).not.toContain("let selectedResource = $state");
 		expect(source).not.toContain("ResourceDetailPanel");
 	});

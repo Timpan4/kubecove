@@ -30,6 +30,7 @@
 		selectedNamespaces,
 		selectedKinds,
 		kindScopeLocked = false,
+		onBackToKinds,
 		namespaceOptions,
 		kindOptions,
 		selectedNamespaceSet,
@@ -61,6 +62,7 @@
 		selectedNamespaces: string[];
 		selectedKinds: ResourceKindSelection[];
 		kindScopeLocked?: boolean;
+		onBackToKinds: () => void;
 		namespaceOptions: NamespaceSummary[];
 		kindOptions: ResourceKindSelection[];
 		selectedNamespaceSet: Set<string>;
@@ -198,6 +200,7 @@
 
 			{#if kindScopeLocked}
 				<Badge variant="outline">Kind {kindsLabel}</Badge>
+				<Button type="button" variant="outline" size="sm" onclick={onBackToKinds}>Back to kinds</Button>
 			{:else}
 				<ResourceScopeSelector
 					triggerLabel="Kinds"

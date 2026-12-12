@@ -259,10 +259,14 @@ impl Inspector {
         window: &mut gpui_kit::Window,
         cx: &mut Context<Self>,
     ) {
+        self.navigation_open = false;
         if !self.can_leave(cx) {
+            self.defer_navigation(
+                move |this, window, cx| this.activate_navigation(target, custom, window, cx),
+                cx,
+            );
             return;
         }
-        self.navigation_open = false;
         if custom {
             self.select_custom_resources(window, cx);
             return;

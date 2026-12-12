@@ -35,6 +35,8 @@
 		isReusablePortForwardSession,
 		liveSessionBadgeVariant,
 		portForwardLocalUrl,
+		podPortNameScheme,
+		podPortScheme,
 	} from "@/features/live-sessions/helpers";
 	import { LiveSessionRowActions } from "@/features/live-sessions/rowActions.svelte";
 	import {
@@ -58,7 +60,9 @@
 		resource,
 		kubeconfigSourceKey,
 		containerPorts,
-		portsReady,
+		portsLoading,
+		portsAvailable,
+		serviceLoading,
 		yaml,
 		active,
 	}: {
@@ -66,7 +70,9 @@
 		resource: ResourceSummary;
 		kubeconfigSourceKey?: string;
 		containerPorts?: ResourceDetailsFull["containerPorts"];
-		portsReady: boolean;
+		portsLoading: boolean;
+		portsAvailable: boolean;
+		serviceLoading: boolean;
 		yaml?: string;
 		active: boolean;
 	} = $props();
@@ -90,12 +96,29 @@
 		(resource.kind === "Pod" || resource.kind === "Service") && Boolean(resource.namespace),
 	);
 	const servicePorts = $derived(resource.kind === "Service" ? extractServicePortOptions(yaml) : []);
-	// Existing links retain their last known scheme while a refresh hides stale choices.
+	const fieldId = $props.id();
 	const knownPorts = $derived(resource.kind === "Pod"
 		? (containerPorts ?? []).filter(({ protocol, port }) =>
 			protocol === "TCP" && Number.isInteger(port) && port > 0 && port <= 65535)
 		: []);
-	const podPorts = $derived(portsReady ? knownPorts : []);
+	// One TCP destination per number. Prefer HTTPS, then HTTP, then the first declaration.
+	const namedPorts = $derived.by(() => {
+		const choices = new Map<number, (typeof knownPorts)[number]>();
+		for (const port of knownPorts) {
+			const current = choices.get(port.port);
+			const scheme = podPortNameScheme(port.name);
+			if (!current || (scheme && !podPortNameScheme(current.name)) ||
+				(scheme === "https" && podPortNameScheme(current.name) === "http")) {
+				choices.set(port.port, port);
+			}
+		}
+		return Array.from(choices.values());
+	});
+	const podPorts = $derived(portsAvailable && !portsLoading ? namedPorts : []);
+	function portName(port: number) {
+		return namedPorts.find((p) => p.port === port)?.name;
+	}
+	const selectedPort = $derived(/^\d+$/.test(remotePort.trim()) ? Number(remotePort) : undefined);
 	const sessionsQuery = createQuery<PortForwardSessionSummary[]>(() =>
 		portForwardQueryOptions(client, {
 			enabled: active,
@@ -116,6 +139,7 @@
 	});
 
 	async function startForward() {
+		if (starting || portsLoading || serviceLoading) return;
 		error = null;
 		validationMessage = "";
 		rows.failure = null;
@@ -138,6 +162,9 @@
 				client,
 				resource,
 				remotePort: parsed.remotePort,
+				browserScheme: resource.kind === "Pod" && portsAvailable
+					? podPortNameScheme(portName(parsed.remotePort))
+					: undefined,
 				localPort: parsed.localPort,
 				kubeconfigSource: kubeconfigSourceKey,
 				invalidateQueries: (options) => queryClient.invalidateQueries(options),
@@ -155,7 +182,7 @@
 		validationMessage = "";
 		saveMessage = "";
 		saveError = null;
-		if (resource.kind !== "Service") return;
+		if (resource.kind !== "Service" || serviceLoading) return;
 		const activeWorkspace = $selectedWorkspace;
 		if (!activeWorkspace) {
 			saveError = "Open a workspace before saving port-forward presets.";
@@ -209,12 +236,8 @@
 		if (session.targetKind !== "Pod" || !isReusablePortForwardSession(session)
 			|| session.localAddress !== "127.0.0.1" || !Number.isInteger(session.localPort)
 			|| session.localPort < 1 || session.localPort > 65535) return;
-		const port = session.remotePort;
-		const name = knownPorts.find((p) => p.port === port)?.name?.split("-")[0];
-		const address = `127.0.0.1:${session.localPort}`;
-		if (name === "http" || name === "https") return `${name}://${address}`;
-		if (port === 443 || port === 8443) return `https://${address}`;
-		if ([80, 3000, 8000, 8080].includes(port)) return `http://${address}`;
+		const scheme = session.browserScheme ?? podPortScheme(session.remotePort, portName(session.remotePort));
+		if (scheme === "http" || scheme === "https") return `${scheme}://127.0.0.1:${session.localPort}`;
 	}
 
 	function copySessionUrl(session: PortForwardSessionSummary, url: string): Promise<boolean> {
@@ -247,7 +270,7 @@
 		</EmptyHeader>
 	</Empty>
 {:else}
-	<div class="flex flex-col gap-3">
+	<div class="flex flex-col gap-3" aria-busy={serviceLoading}>
 		<Alert>
 			<Cable />
 			<AlertTitle>Guarded port-forward</AlertTitle>
@@ -259,7 +282,7 @@
 		<FieldGroup>
 			{#if resource.kind === "Service" && servicePorts.length > 0}
 				<Field>
-					<FieldLabel>Service port</FieldLabel>
+					<FieldLabel for={fieldId + "-service"}>Service port</FieldLabel>
 					<Select
 						value={remotePort || String(servicePorts[0]?.port ?? "")}
 						items={servicePorts.map((port) => ({
@@ -268,7 +291,7 @@
 						}))}
 						onValueChange={(value: string) => (remotePort = value)}
 					>
-						<SelectTrigger class="w-full">
+						<SelectTrigger id={fieldId + "-service"} class="w-full">
 							<SelectValue placeholder="Service port" />
 						</SelectTrigger>
 						<SelectContent>
@@ -285,12 +308,14 @@
 				</Field>
 			{:else}
 				<Field>
-					<FieldLabel>{resource.kind === "Service" ? "Service port" : "Pod port"}</FieldLabel>
-					<Input bind:value={remotePort} inputmode="numeric" placeholder="8080" />
+					<FieldLabel for={fieldId + "-remote"}>{resource.kind === "Service" ? "Service port" : "Pod port"}</FieldLabel>
+					<Input id={fieldId + "-remote"} bind:value={remotePort} inputmode="numeric" placeholder="Remote port" />
 					{#if podPorts.length}
 						<div role="group" aria-label="Container TCP ports" class="flex flex-wrap gap-1">
-							{#each podPorts as port, index (index)}
-								<Button type="button" size="sm" variant="outline"
+							{#each podPorts as port (port.port)}
+								<Button type="button" size="sm"
+									aria-pressed={selectedPort === port.port}
+									variant={selectedPort === port.port ? "default" : "outline"}
 									onclick={() => (remotePort = String(port.port))}>
 									{port.container}{port.name ? ` · ${port.name}` : ""} ({port.port})
 								</Button>
@@ -301,8 +326,8 @@
 				</Field>
 			{/if}
 			<Field>
-				<FieldLabel>Local port</FieldLabel>
-				<Input bind:value={localPort} inputmode="numeric" placeholder="auto" />
+				<FieldLabel for={fieldId + "-local"}>Local port</FieldLabel>
+				<Input id={fieldId + "-local"} bind:value={localPort} inputmode="numeric" placeholder="auto" />
 				<FieldDescription>Leave blank for automatic selection or enter 1024 to 65535.</FieldDescription>
 			</Field>
 		</FieldGroup>
@@ -340,7 +365,7 @@
 		{/if}
 
 		<div class="flex flex-wrap items-center gap-2">
-			<Button onclick={startForward} disabled={starting}>
+			<Button onclick={startForward} disabled={starting || portsLoading || serviceLoading}>
 				{#if starting}
 					<Spinner data-icon="inline-start" />
 				{:else}
@@ -349,9 +374,11 @@
 				Start
 			</Button>
 			{#if resource.kind === "Service"}
-				<Button type="button" variant="outline" onclick={saveServicePreset}>Save preset</Button>
+				<Button type="button" variant="outline" onclick={saveServicePreset} disabled={serviceLoading}>Save preset</Button>
 			{/if}
-			<span class="text-xs text-muted-foreground">Local URL appears after session starts.</span>
+			<span class="text-xs text-muted-foreground">
+				{portsLoading ? "Loading Pod ports…" : "Local URL appears after session starts."}
+			</span>
 		</div>
 
 		<div class="flex items-center justify-between gap-2">

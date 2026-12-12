@@ -14,6 +14,15 @@ pub fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) 
         "expectLiveSessionRow" => {
             let row = session_row(window, step);
             let status = string(step, "status");
+            if let Some(url) = step["url"].as_str() {
+                assert_eq!(
+                    window
+                        .find(row.clone())
+                        .description()
+                        .and_then(|v| v.split_whitespace().next()),
+                    Some(url)
+                );
+            }
             let scope = window.within(row.clone());
             assert!(
                 scope.try_find_by_label(status).is_some(),
