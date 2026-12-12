@@ -3,6 +3,19 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.17.1 - 2026-12-12
+### Added
+
+- Filter command palette results by category and press Alt+P (Option+P on macOS) to preview the selected result without opening it (#910).
+
+### Improved
+
+- Keep Owner and Kind group headers visible while scrolling the resource table. Expand GitOps details and topology warnings when you need them (#911).
+
+### Fixed
+
+- On wide screens, the map is back on the left and the resource table on the right. Opening the inspector moves the table below the map in both the desktop and web apps (#911).
+
 ## 0.17.0 - 2026-12-12
 ### Added
 
