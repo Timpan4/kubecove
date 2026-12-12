@@ -133,7 +133,7 @@ export const liveSessionActions = {
 			}
 			await start.click();
 		}
-		else if (step.operation === "select") await page.getByRole("button", { name: new RegExp(` · ${escapeRegExp(step.container ?? "")}, running$`) }).click();
+		else if (step.operation === "select") await page.getByRole("button", { name: new RegExp(` · ${escapeRegExp(step.container ?? "")}, (?:running|stopped)$`) }).click();
 		else if (step.operation === "close") {
 			const close = page.getByRole("button", { name: /^Stop and close / });
 			if (step.container) await close.and(page.getByRole("button", { name: new RegExp(` · ${escapeRegExp(step.container)}$`) })).click();

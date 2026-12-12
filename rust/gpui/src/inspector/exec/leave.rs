@@ -10,6 +10,7 @@ use crate::targets::TestSupportExt;
 use crate::ui;
 use gpui_kit::{AnyElement, Context, Window, div, prelude::*, px};
 use kubecove_lib::models::ResourceSummary;
+use std::collections::HashSet;
 
 type Navigation = Box<dyn FnOnce(&mut Inspector, &mut Window, &mut Context<Inspector>)>;
 
@@ -134,6 +135,15 @@ impl Inspector {
         }
         let scope = self.workspace_leave_scope(&intent);
         let backend = self.backend.clone();
+        // Every start, including a restart, has its own key. Ordinary detail
+        // leaves need the same protection as workspace changes during a stop.
+        let reviewed_tabs: HashSet<_> = self
+            .exec
+            .tabs
+            .iter()
+            .filter(|tab| tab.blocks_leave())
+            .map(|tab| tab.key)
+            .collect();
         let stops: Vec<_> = self
             .exec
             .tabs
@@ -190,9 +200,13 @@ impl Inspector {
                         return;
                     }
                 };
-                if review.as_ref().is_some_and(|r| !r.covers_open_tabs(this)) {
+                if this.exec.tabs.iter().any(|tab| tab.blocks_leave() && !reviewed_tabs.contains(&tab.key)) {
                     this.session_cleanup.notice = Some(
-                        "Cannot switch workspace. Live sessions changed. Please try switching again.".into()
+                        if review.is_some() {
+                            "Cannot switch workspace. Live sessions changed. Please try switching again."
+                        } else {
+                            "A new terminal opened. Review the sessions before leaving."
+                        }.into()
                     );
                     cx.notify();
                     return;
