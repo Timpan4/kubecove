@@ -12,7 +12,7 @@ use std::sync::{
 
 #[gpui_kit::test]
 fn header_sessions_dismiss_without_stopping_sessions(cx: &mut TestAppContext) {
-    let backend = Arc::new(Controlled::default());
+    let backend = Arc::new(Controlled::with_forwards());
     let handle = open(cx, backend.clone());
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
@@ -39,6 +39,7 @@ fn header_sessions_dismiss_without_stopping_sessions(cx: &mut TestAppContext) {
 
 #[derive(Default)]
 pub struct SessionControls {
+    pub seed_forwards: bool,
     pub enabled: AtomicBool,
     pub transport: AtomicBool,
     pub pending: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
@@ -46,6 +47,14 @@ pub struct SessionControls {
     pub stopped_forwards: Arc<Mutex<Vec<String>>>,
     /// Output the next exec session prints, then keeps open as a shell does.
     pub exec_output: Mutex<Option<String>>,
+}
+
+impl Controlled {
+    pub(super) fn with_forwards() -> Self {
+        let mut backend = Self::default();
+        backend.sessions.seed_forwards = true;
+        backend
+    }
 }
 impl SessionControls {
     pub fn forward(&self, request: PortForwardRequest) -> Read<PortForwardSessionSummary> {

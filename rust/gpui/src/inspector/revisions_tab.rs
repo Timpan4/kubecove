@@ -1,11 +1,11 @@
-//! Revisions tab of a Deployment's detail panel, mirroring
+//! Revisions tab of a workload's detail panel, mirroring
 //! `DeploymentRevisionsTab.svelte` and `deployment-revisions-model.ts` at the
 //! `lg:` two-column layout.
 
 use super::Inspector;
 use super::controls::diff_pre;
 use super::detail::{Detail, ResourceDetail};
-use super::request::Fetch;
+use super::request::Query;
 use crate::targets::ObservedElement;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
@@ -16,7 +16,9 @@ use gpui_kit::{
     AnyElement, AppContext, Context, Div, Entity, SharedString, Stateful, Subscription, Window,
     div, prelude::*, px,
 };
-use kubecove_lib::models::DeploymentRevision;
+use kubecove_lib::models::AppErrorKind;
+mod history;
+use history::{History, Revision};
 
 type Choices = SelectState<SearchableVec<RevisionChoice>>;
 
@@ -39,7 +41,7 @@ impl gpui_kit::component::searchable_list::SearchableListItem for RevisionChoice
 
 pub(super) struct RevisionsState {
     /// The revisions read, which owns its task.
-    load: Fetch<Vec<DeploymentRevision>, ()>,
+    load: Query<History, AppErrorKind>,
     selected: Option<String>,
     comparison: Option<String>,
     picker: Option<Entity<Choices>>,
@@ -50,42 +52,65 @@ pub(super) struct RevisionsState {
 }
 
 /// `revisionLabel`.
-fn label(revision: &DeploymentRevision) -> String {
-    revision
-        .revision
-        .map_or(revision.name.clone(), |number| format!("Revision {number}"))
+fn label(revision: &Revision) -> String {
+    revision.revision.as_ref().map_or_else(
+        || revision.name.clone(),
+        |number| format!("Revision {number}"),
+    )
 }
 
 impl RevisionsState {
-    fn revisions(&self) -> &[DeploymentRevision] {
-        self.load.ready().map(Vec::as_slice).unwrap_or_default()
+    fn new(window: &mut Window, cx: &mut Context<Inspector>) -> Self {
+        let picker = cx.new(|cx| {
+            SelectState::new(
+                SearchableVec::new(Vec::<RevisionChoice>::new()),
+                None,
+                window,
+                cx,
+            )
+        });
+        let subscription = cx.subscribe_in(&picker, window, |this, _, event, window, cx| {
+            let SelectEvent::Confirm(Some(chosen)) = event else {
+                return;
+            };
+            if let Some(state) = this.revisions_state() {
+                let name = state
+                    .find(Some(chosen.as_ref()))
+                    .map(|revision| revision.name.clone());
+                if name.is_some() && name != state.comparison {
+                    state.comparison = name;
+                    state.reconcile(window, cx);
+                    cx.notify();
+                }
+            }
+        });
+        Self {
+            load: Query::default(),
+            selected: None,
+            comparison: None,
+            picker: Some(picker),
+            diff: Vec::new(),
+            diff_text: SharedString::default(),
+            _subscription: Some(subscription),
+        }
     }
 
-    fn find(&self, name: Option<&str>) -> Option<&DeploymentRevision> {
-        self.revisions()
+    fn find(&self, name: Option<&str>) -> Option<&Revision> {
+        self.load
+            .data()?
+            .rows
             .iter()
             .find(|revision| Some(revision.name.as_str()) == name)
     }
 
     /// `reconcileRevisionSelection`, then the comparison options and diff.
     fn reconcile(&mut self, window: &mut Window, cx: &mut Context<Inspector>) {
-        let revisions = self.revisions();
-        let selected = if self.find(self.selected.as_deref()).is_some() {
-            self.selected.clone()
-        } else {
-            revisions.first().map(|revision| revision.name.clone())
+        let Some(history) = self.load.data() else {
+            return;
         };
-        let comparison = if self
-            .find(self.comparison.as_deref())
-            .is_some_and(|revision| Some(&revision.name) != selected.as_ref())
-        {
-            self.comparison.clone()
-        } else {
-            revisions
-                .iter()
-                .find(|revision| Some(&revision.name) != selected.as_ref())
-                .map(|revision| revision.name.clone())
-        };
+        let (selected, comparison) =
+            history.selection(self.selected.as_deref(), self.comparison.as_deref());
+        let revisions = &history.rows;
         let options: Vec<RevisionChoice> = revisions
             .iter()
             .filter(|revision| Some(&revision.name) != selected.as_ref())
@@ -96,11 +121,17 @@ impl RevisionsState {
             .collect();
         let chosen = comparison.clone().map(SharedString::from);
         self.diff = match (
-            self.find(selected.as_deref()),
-            self.find(comparison.as_deref()),
+            self.find(selected.as_deref())
+                .and_then(|row| row.comparison.as_deref()),
+            self.find(comparison.as_deref())
+                .and_then(|row| row.comparison.as_deref()),
         ) {
             (Some(selected), Some(comparison)) => {
-                unified_diff::compact(&comparison.pod_template_yaml, &selected.pod_template_yaml)
+                if history.rollout.is_some() {
+                    unified_diff::revision_images(comparison, selected)
+                } else {
+                    unified_diff::compact(comparison, selected)
+                }
             }
             _ => Vec::new(),
         };
@@ -132,67 +163,51 @@ impl Inspector {
         }
     }
 
-    /// Loads the revisions the first time the tab opens, and again after a failed
-    /// read, as the web query refetches its error when the tab mounts again.
+    /// Retry failures on reopen. Refresh StatefulSet status on every visit
+    /// because the current and update revisions can change during a rollout.
     pub(super) fn open_revisions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let backend = self.backend.clone();
         let Detail::Ready(detail) = &mut self.detail else {
             return;
         };
-        if detail
-            .revisions
-            .as_ref()
-            .is_some_and(|state| !matches!(state.load, Fetch::Failed(())))
-        {
+        let stateful = detail.data.summary.kind == "StatefulSet";
+        if detail.revisions.as_ref().is_some_and(|state| {
+            state.load.fetching() || (!stateful && state.load.data().is_some())
+        }) {
             return;
         }
-        let picker = cx.new(|cx| {
-            SelectState::new(
-                SearchableVec::new(Vec::<RevisionChoice>::new()),
-                None,
-                window,
-                cx,
-            )
-        });
-        let subscription = cx.subscribe_in(&picker, window, |this, _, event, window, cx| {
-            let SelectEvent::Confirm(Some(chosen)) = event else {
-                return;
-            };
-            if let Some(state) = this.revisions_state() {
-                let name = state
-                    .find(Some(chosen.as_ref()))
-                    .map(|revision| revision.name.clone());
-                if name.is_some() && name != state.comparison {
-                    state.comparison = name;
-                    state.reconcile(window, cx);
-                    cx.notify();
-                }
-            }
-        });
-        let read = backend.deployment_revisions(detail.data.summary.clone());
-        let read = self.timings.measure("deployment_revisions", read);
+        let resource = detail.data.summary.clone();
+        let read: crate::backend::Read<History> = if stateful {
+            let read = self.timings.measure(
+                "stateful_set_revisions",
+                backend.stateful_set_revisions(resource),
+            );
+            Box::pin(async move { read.await.map(History::from) })
+        } else {
+            let read = self.timings.measure(
+                "deployment_revisions",
+                backend.deployment_revisions(resource),
+            );
+            Box::pin(async move { read.await.map(History::from) })
+        };
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = read.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Some(state) = this.revisions_state() {
-                    state.load = match result {
-                        Ok(revisions) => Fetch::Ready(revisions),
-                        Err(_) => Fetch::Failed(()),
-                    };
-                    state.reconcile(window, cx);
+                    let refreshed = result.is_ok();
+                    state.load.settle(result.map_err(|error| error.kind));
+                    if refreshed {
+                        state.reconcile(window, cx);
+                    }
                 }
                 cx.notify();
             });
         });
-        detail.revisions = Some(RevisionsState {
-            load: Fetch::start(task),
-            selected: None,
-            comparison: None,
-            picker: Some(picker),
-            diff: Vec::new(),
-            diff_text: SharedString::default(),
-            _subscription: Some(subscription),
-        });
+        let state = detail
+            .revisions
+            .get_or_insert_with(|| RevisionsState::new(window, cx));
+        state.load.clear_failure();
+        state.load.start(task);
     }
 }
 
@@ -201,7 +216,7 @@ fn note(text: &str) -> Div {
 }
 
 fn revision_button(
-    revision: &DeploymentRevision,
+    revision: &Revision,
     selected: bool,
     cx: &mut Context<Inspector>,
 ) -> ObservedElement<Stateful<Div>> {
@@ -231,13 +246,16 @@ fn revision_button(
         .child(
             ui::muted(ui::xs(
                 revision
-                    .change_cause
+                    .description
                     .clone()
                     .unwrap_or_else(|| revision.name.clone()),
             ))
             .mt(px(4.))
             .truncate(),
         )
+        .when_some(revision.created_at.clone(), |button, date| {
+            button.child(ui::muted(ui::xs(date)).mt(px(4.)).truncate())
+        })
         .on_click(cx.listener(move |this, _, window, cx| {
             if let Some(state) = this.revisions_state()
                 && state.selected.as_ref() != Some(&name)
@@ -257,29 +275,78 @@ pub(super) fn revisions_tab(
     let Some(state) = detail.revisions.as_ref() else {
         return div().into_any_element();
     };
-    let phase = loading.phase("revisions", state.load.loading());
-    let revisions = match &state.load {
+    let phase = loading.phase("revisions", state.load.pending());
+    let kind = detail.data.summary.kind.as_str();
+    let stateful = kind == "StatefulSet";
+    let history = match state.load.settled() {
         // DeploymentRevisionsTab.svelte checks the loading state first.
         _ if phase.shown() => {
-            return ui::muted(note("Loading Deployment revisions…")).into_any_element();
+            return ui::muted(note(&format!("Loading {kind} revisions…"))).into_any_element();
         }
         _ if !phase.ready() => return div().into_any_element(),
-        Fetch::Idle | Fetch::Loading { .. } => return div().into_any_element(),
-        Fetch::Failed(()) => {
-            return note("Unable to load Deployment revisions.")
+        None => return div().into_any_element(),
+        Some(Err(error)) => {
+            let message = if stateful && *error == AppErrorKind::Forbidden {
+                "Permission denied to get StatefulSets.".to_owned()
+            } else {
+                format!("Unable to load {kind} revisions.")
+            };
+            return note(&message)
                 .id("revisions-error")
                 .test_support()
                 .text_color(Tokens::destructive())
                 .into_any_element();
         }
-        Fetch::Ready(revisions) if revisions.is_empty() => {
-            return ui::muted(note("No controller-owned ReplicaSet revisions were found."))
-                .id("revisions-empty")
-                .test_support()
-                .into_any_element();
-        }
-        Fetch::Ready(revisions) => revisions,
+        Some(Ok(history)) => history,
     };
+    let revisions = &history.rows;
+    let body = div()
+        .when(state.load.refresh_error().is_some(), |body| {
+            body.child(
+                note(&format!(
+                    "Unable to refresh {kind} revisions. Showing the last loaded history."
+                ))
+                .text_color(Tokens::destructive()),
+            )
+        })
+        .when_some(history.rollout.as_ref(), |body, rollout| {
+            let status = rollout.status();
+            body.child(
+                note(&status)
+                    .id("revision-status")
+                    .test_support()
+                    .aria_label(status),
+            )
+        })
+        .when(history.truncated, |body| {
+            body.child(ui::muted(note(
+                "Partial history. More ControllerRevisions may exist.",
+            )))
+        });
+    if history.forbidden {
+        return body
+            .child(
+                note("Permission denied to list ControllerRevisions.")
+                    .id("revision-forbidden")
+                    .test_support()
+                    .text_color(Tokens::destructive()),
+            )
+            .into_any_element();
+    }
+    if revisions.is_empty() {
+        let message = if stateful {
+            "No owned ControllerRevisions were found."
+        } else {
+            "No controller-owned ReplicaSet revisions were found."
+        };
+        return body
+            .child(
+                ui::muted(note(message))
+                    .id("revisions-empty")
+                    .test_support(),
+            )
+            .into_any_element();
+    }
     let selected = state.find(state.selected.as_deref());
     let comparison = state.find(state.comparison.as_deref());
     let pane = div()
@@ -289,6 +356,13 @@ pub(super) fn revisions_tab(
         .border_1()
         .border_color(Tokens::border());
     let pane = match (selected, comparison, &state.picker) {
+        (Some(row), _, _) if stateful && revisions.len() == 1 => {
+            pane.child(ui::muted(note("Container images"))).child(note(
+                row.comparison
+                    .as_deref()
+                    .unwrap_or("Image summary unavailable."),
+            ))
+        }
         _ if revisions.len() == 1 => pane.child(ui::muted(note(
             "Only one revision is available; there is no other pod template to compare.",
         ))),
@@ -323,32 +397,45 @@ pub(super) fn revisions_tab(
                             .max_w_full(),
                     ),
             )
+            .when(stateful, |pane| {
+                pane.child(ui::muted(note("Container images")))
+            })
             .child(
-                div()
-                    .id("revision-diff")
-                    .test_support()
-                    .aria_label(state.diff_text.clone())
-                    .child(diff_pre("revision-diff-lines", &state.diff)),
+                if stateful && (selected.comparison.is_none() || comparison.comparison.is_none()) {
+                    note("Image summary unavailable for one or both revisions.").into_any_element()
+                } else if stateful && selected.comparison == comparison.comparison {
+                    note("No image changes.").into_any_element()
+                } else {
+                    div()
+                        .id("revision-diff")
+                        .test_support()
+                        .aria_label(state.diff_text.clone())
+                        .child(diff_pre("revision-diff-lines", &state.diff))
+                        .into_any_element()
+                },
             ),
         _ => pane,
     };
-    div()
-        .flex()
-        .items_start()
-        .gap(px(12.))
-        .p(px(4.))
-        .child(
-            div()
-                .w(px(240.))
-                .flex_none()
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .children(revisions.iter().map(|revision| {
-                    let active = selected.is_some_and(|selected| selected.name == revision.name);
-                    revision_button(revision, active, cx)
-                })),
-        )
-        .child(pane)
-        .into_any_element()
+    body.child(
+        div()
+            .flex()
+            .items_start()
+            .gap(px(12.))
+            .p(px(4.))
+            .child(
+                div()
+                    .w(px(240.))
+                    .flex_none()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .children(revisions.iter().map(|revision| {
+                        let active =
+                            selected.is_some_and(|selected| selected.name == revision.name);
+                        revision_button(revision, active, cx)
+                    })),
+            )
+            .child(pane),
+    )
+    .into_any_element()
 }

@@ -5,11 +5,12 @@ import type { PathStateResourceBrowserState } from "@/lib/path-state";
 import { getSettingsSnapshot } from "@/lib/settings-store";
 import type { ResourceKindSelection } from "@/lib/types";
 import type { HealthFilter } from "./helpers";
-import { initialOwnershipMapOpen, newlyAvailableKinds } from "./resourceBrowserModel";
+import { initialOwnershipMapOpen, type KindPickerSelection, newlyAvailableKinds } from "./resourceBrowserModel";
 
 interface ScopeOptions {
 	initialNamespaces: string[];
 	initialKinds: ResourceKindSelection[];
+	initialKindSelection: KindPickerSelection | null;
 	availableKinds: ResourceKindSelection[];
 	initialSearch: string;
 	initialGitOpsFilter: string;
@@ -22,6 +23,7 @@ interface ScopeOptions {
 }
 
 interface BrowserScope extends Omit<PathStateResourceBrowserState, "collapsedGroups"> {
+	kindMode: "default" | "explicit" | "all";
 	collapsedGroups: Set<string>;
 	filterSearch: string;
 	argoResourceFilter: ArgoResourceFilter;
@@ -37,6 +39,7 @@ export function resourceBrowserScope(
 	const scope = $state<BrowserScope>({
 		selectedNamespaces: [],
 		selectedKinds: [],
+		kindMode: "default",
 		search: "",
 		filterSearch: "",
 		gitOpsFilter: "",
@@ -61,6 +64,8 @@ export function resourceBrowserScope(
 		JSON.stringify({
 			namespaces: [...options.initialNamespaces].sort(),
 			kinds: options.initialKinds.map(kindKey).sort(),
+			locked: options.kindScopeLocked,
+			selectAddedKinds: options.selectAddedKinds,
 			search: options.initialSearch,
 			gitOpsFilter: options.initialGitOpsFilter,
 			healthFilter: options.initialHealthFilter,
@@ -75,7 +80,16 @@ export function resourceBrowserScope(
 		if (appliedScopeKey === incomingScopeKey) return;
 		const pathState = initialPathStateConsumed || options.kindScopeLocked ? null : options.initialPathState;
 		scope.selectedNamespaces = pathState ? [...pathState.selectedNamespaces] : [...options.initialNamespaces];
-		scope.selectedKinds = pathState ? [...pathState.selectedKinds] : [...options.initialKinds];
+		// Read picker memory only on navigation. Feeding it into incomingScopeKey
+		// would reset the search, sort and panels every time a checkbox changes.
+		const selection = options.initialKindSelection;
+		if (Array.isArray(selection)) {
+			scope.kindMode = "explicit";
+			scope.selectedKinds = [...selection];
+		} else {
+			scope.kindMode = selection === "all" ? "all" : "default";
+			scope.selectedKinds = pathState?.selectedKinds.length ? [...pathState.selectedKinds] : [...options.initialKinds];
+		}
 		appliedScopeKey = incomingScopeKey;
 		appliedAvailableKinds = options.selectAddedKinds ? options.initialKinds : options.availableKinds;
 		scope.search = pathState?.search ?? options.initialSearch;
@@ -97,7 +111,7 @@ export function resourceBrowserScope(
 	/** Selects kinds that became available since they were last applied. */
 	function selectNewlyAvailableKinds() {
 		if (sameKinds(appliedAvailableKinds, options.availableKinds)) return;
-		const additions = options.selectAddedKinds
+		const additions = scope.kindMode === "default" && options.selectAddedKinds
 			? newlyAvailableKinds(options.availableKinds, appliedAvailableKinds, scope.selectedKinds)
 			: [];
 		appliedAvailableKinds = options.availableKinds;

@@ -265,6 +265,8 @@
 			<CardContent class="space-y-3">
 				{#if savedPortForwardForm.mode !== "closed"}
 					<SavedPortForwardForm
+						{workspace}
+						{kubeconfigSourceKey}
 						form={savedPortForwardForm.values}
 						error={savedPortForwardForm.error}
 						editing={savedPortForwardForm.mode === "edit"}

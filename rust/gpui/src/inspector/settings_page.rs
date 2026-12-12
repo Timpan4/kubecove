@@ -111,7 +111,7 @@ impl Inspector {
         self.open_page(Page::Settings, cx);
     }
 
-    fn close_settings(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn close_settings(&mut self, cx: &mut Context<Self>) {
         // Without an open workspace there is no Workspace Overview, so Back returns to the
         // launcher, as the web's settings view does.
         if !self.workspace_open() {

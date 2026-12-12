@@ -4,6 +4,7 @@ use serde::de::DeserializeOwned;
 #[derive(Default)]
 pub(super) struct CoverageState {
     script: Mutex<String>,
+    pub(super) log_download: Mutex<Option<String>>,
     pending: Mutex<Vec<tokio::sync::oneshot::Sender<String>>>,
     pub(super) unexpected: super::unexpected::Unexpected,
 }
@@ -13,6 +14,10 @@ impl Fixture {
     #[allow(dead_code)]
     pub fn emit_coverage_log(&self) {
         self.detail_tabs.emit_log();
+    }
+    #[allow(dead_code)]
+    pub fn take_log_download(&self) -> Option<String> {
+        self.coverage_state.log_download.lock().unwrap().take()
     }
     pub(super) fn coverage_script(&self) -> String {
         self.coverage_state.script.lock().unwrap().clone()
@@ -42,6 +47,18 @@ impl Fixture {
         self.coverage_read("stop_port_forward", Box::pin(async { Ok(false) }))
     }
 
+    pub(super) fn coverage_start_exec<T: Send + 'static>(&self, base: Read<T>) -> Read<T> {
+        if self.coverage_script() != "start-pending-empty" {
+            return base;
+        }
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        self.coverage_state.pending.lock().unwrap().push(sender);
+        Box::pin(async move {
+            let _ = receiver.await;
+            base.await
+        })
+    }
+
     /// `coverageStopExec`: "stop-failed" refuses exec stops and "stop-pending" holds
     /// them until the next script.
     pub(super) fn coverage_stop_exec(&self, base: Read<bool>) -> Read<bool> {
@@ -52,7 +69,7 @@ impl Fixture {
                     AppErrorKind::Cluster,
                 ))
             }),
-            "stop-pending" => {
+            "stop-pending" | "stop-pending-empty" => {
                 let (sender, receiver) = tokio::sync::oneshot::channel();
                 self.coverage_state.pending.lock().unwrap().push(sender);
                 Box::pin(async move {

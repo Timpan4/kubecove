@@ -6,11 +6,24 @@ export interface RawObjectRow {
 	value: string;
 }
 
+const structuredPodFields = new Set(["conditions", "containerStatuses", "initContainerStatuses", "ephemeralContainerStatuses"]);
+
+export function formatStatusRows(value: JsonObject, podStatus: boolean) {
+	const rows: RawObjectRow[] = [];
+	let raw: JsonObject | null = null;
+	for (const [key, item] of Object.entries(value)) {
+		if (podStatus && structuredPodFields.has(key)) {
+			// The tables summarize these arrays. Keep the full status available on demand.
+			raw = value;
+		} else {
+			rows.push({ key, value: formatRawValue(item) });
+		}
+	}
+	return { rows, raw };
+}
+
 export function formatObjectRows(value: JsonObject): RawObjectRow[] {
-	return Object.entries(value).map(([key, item]) => ({
-		key,
-		value: formatRawValue(item),
-	}));
+	return Object.entries(value).map(([key, item]) => ({ key, value: formatRawValue(item) }));
 }
 
 function formatRawValue(value: JsonValue | undefined): string {

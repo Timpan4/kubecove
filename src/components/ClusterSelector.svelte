@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createQuery } from "@tanstack/svelte-query";
+	import { tick } from "svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
 	import {
 		Button,
@@ -37,6 +38,16 @@
 		contexts.find((context) => context.isCurrent)?.name ?? contexts[0]?.name ?? "",
 	);
 	const selectedValue = $derived(value ?? preferredContextName);
+	let pickerValue = $derived(selectedValue);
+
+	async function requestContext(cluster: string) {
+		// Select commits locally before the session review. Round-trip its value so
+		// Stay leaves the same option available for a second attempt.
+		pickerValue = cluster;
+		onClusterChange(cluster);
+		await tick();
+		pickerValue = selectedValue;
+	}
 
 	$effect(() => {
 		if (!preferredContextName) return;
@@ -70,7 +81,7 @@
 		>
 			Cluster Context:
 		</span>
-		<Select value={selectedValue} onValueChange={onClusterChange}>
+		<Select value={pickerValue} onValueChange={requestContext}>
 			<SelectTrigger
 				id="cluster-select"
 				aria-labelledby="cluster-select-label"

@@ -15,6 +15,7 @@
 		PodLogStreamRequest,
 		ResourceSummary,
 		LogLineSource,
+		LogTimeRange,
 		StreamMessage,
 	} from "@/lib/types";
 	import LogsTab from "./LogsTab.svelte";
@@ -75,6 +76,9 @@
 	let logViewport = $state<HTMLElement | null>(null);
 	let logTailLines = $state(200);
 	let logSinceSeconds = $state<number | undefined>(undefined);
+	let previous = $state(false);
+	let timeRange = $state<LogTimeRange>();
+	const snapshot = $derived((isPod && previous) || Boolean(timeRange));
 	let logPaused = $state(false);
 	let reconnectVersion = $state(0);
 	let pendingLogLines: { line: string; source?: LogLineSource }[] = [];
@@ -95,14 +99,14 @@
 	const logLayout = $derived($settingsStore.logLayout);
 
 	const aggregateTargetKind = $derived(
-		resource.kind === "Deployment" || resource.kind === "Service" ? resource.kind : null,
+		resource.kind === "Deployment" || resource.kind === "StatefulSet" || resource.kind === "Service" ? resource.kind : null,
 	);
 	const isAggregateTarget = $derived(aggregateTargetKind !== null && Boolean(resource.namespace));
 	const normalizedTailLines = $derived(
 		Math.max(0, Math.floor(Number.isFinite(logTailLines) ? logTailLines : 0)),
 	);
 	const logRequest = $derived<LogStreamRequest>(
-		isPod && selectedContainer
+		isPod && selectedContainer && containerOptions.includes(selectedContainer)
 			? {
 					mode: "pod",
 					request: {
@@ -111,22 +115,24 @@
 						namespace: resource.namespace ?? "",
 						podName: resource.name,
 						container: selectedContainer,
+						previous: previous || undefined,
 						tailLines: normalizedTailLines,
 						sinceSeconds: logSinceSeconds,
+						timeRange,
 					},
 				}
-			: isAggregateTarget
+			: isAggregateTarget && aggregateTargetKind
 				? {
 						mode: "aggregate",
 						request: {
 							clusterContext: resource.cluster,
 							kubeconfigEnvVar: kubeconfigSourceKey,
 							namespace: resource.namespace ?? "",
-							// SAFETY: isAggregateTarget requires aggregateTargetKind to be Deployment or Service.
-							targetKind: aggregateTargetKind as "Deployment" | "Service",
+							targetKind: aggregateTargetKind,
 							targetName: resource.name,
 							tailLines: normalizedTailLines,
 							sinceSeconds: logSinceSeconds,
+							timeRange,
 						},
 					}
 				: null,
@@ -184,6 +190,9 @@
 
 	$effect(() => {
 		void logSignature;
+		void reconnectVersion;
+		void client;
+		logPaused = false;
 		resetLogLines();
 		logError = null;
 	});
@@ -213,11 +222,15 @@
 		flushFrame ??= requestAnimationFrame(flushLogLines);
 	}
 
-	function togglePause() {
+	function flushQueuedLines() {
 		if (flushFrame !== null) {
 			cancelAnimationFrame(flushFrame);
 			flushLogLines();
 		}
+	}
+
+	function togglePause() {
+		flushQueuedLines();
 		if (!logPaused) {
 			logPaused = true;
 			return;
@@ -334,12 +347,9 @@
 	$effect(() => {
 		if (!active) return;
 		untrack(() => {
-			if (logStatus !== "stopped" && logStatus !== "error") return;
-			if (flushFrame !== null) {
-				cancelAnimationFrame(flushFrame);
-				flushLogLines();
+			if (logStatus === "error" || (logStatus === "stopped" && !snapshot)) {
+				reconnectVersion += 1;
 			}
-			reconnectVersion += 1;
 		});
 	});
 
@@ -347,19 +357,37 @@
 		// Keep healthy streams alive across tab switches; restart only on re-entry
 		// after a stop/error or when the requested target/options change.
 		void reconnectVersion;
-		if (!logRequest) {
+		void logSignature;
+		const target = untrack(() => logRequest);
+		const finite = untrack(() => snapshot);
+		const owner = client;
+		if (!target) {
 			logStatus = "idle";
 			logMessage = "Log stream idle";
 			logError = null;
 			return;
 		}
 		let cancelled = false;
+		let closed = false;
+		let stopped = false;
 		let streamId: string | null = null;
 		logStatus = "connecting";
 		logMessage = "Starting log stream";
 		logError = null;
+		function stop() {
+			if (streamId && !stopped) {
+				stopped = true;
+				// The client traces failures. Cleanup must preserve the pane's terminal state.
+				void stopStream(owner, streamId).catch(() => undefined);
+			}
+			if (!closed) {
+				closed = true;
+				closeStreamChannel(channel);
+			}
+		}
+
 		const channel = createStreamChannel((event: StreamMessage) => {
-			if (cancelled) return;
+			if (cancelled || closed) return;
 			if (event.type === "started") {
 				streamId = event.streamId;
 				return;
@@ -371,43 +399,44 @@
 			}
 			if (event.type === "logLines" || event.type === "logLine") {
 				logStatus = "connected";
-				logMessage = logRequest.mode === "aggregate" ? "Aggregated logs connected" : "Log stream connected";
+				logMessage = target.mode === "aggregate" ? "Aggregated logs connected" : "Log stream connected";
 				queueLogLines(event.type === "logLine" ? [event.line] : event.lines, event.source);
 				return;
 			}
+			if (finite && (event.type === "error" || event.type === "stopped")) flushQueuedLines();
 			if (event.type === "error") {
 				logStatus = "error";
 				logMessage = "Log stream error";
 				logError = event.message;
+				stop();
 				return;
 			}
 			if (event.type === "stopped") {
 				logStatus = "stopped";
-				logMessage = "Log stream stopped";
+				logMessage = finite ? "No log lines in this snapshot." : "Log stream stopped";
+				stop();
 			}
-		}, client);
+		}, owner);
 		const start =
-			logRequest.mode === "aggregate"
-				? startAggregatedLogStream(client, logRequest.request, channel)
-				: startPodLogStream(client, logRequest.request, channel);
+			target.mode === "aggregate"
+				? startAggregatedLogStream(owner, target.request, channel)
+				: startPodLogStream(owner, target.request, channel);
 		void start
 			.then((id) => {
-				if (cancelled) {
-					void stopStream(client, id);
-					return;
-				}
 				streamId = id;
+				if (cancelled || closed) stop();
 			})
 			.catch((cause: unknown) => {
-				if (cancelled) return;
+				if (cancelled || closed) return;
+				if (finite) flushQueuedLines();
 				logStatus = "error";
 				logMessage = "Log stream failed";
 				logError = cause;
+				stop();
 			});
 		return () => {
 			cancelled = true;
-			if (streamId) void stopStream(client, streamId);
-			closeStreamChannel(channel);
+			stop();
 		};
 	});
 </script>
@@ -431,6 +460,9 @@
 	bind:logViewport
 	bind:logTailLines
 	bind:logSinceSeconds
+	bind:previous
+	bind:timeRange
+	onReload={() => reconnectVersion += 1}
 	{logPaused}
 	{pendingCount}
 	onTogglePause={togglePause}

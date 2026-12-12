@@ -34,6 +34,20 @@ export async function seedWorkspace(page: Page): Promise<void> {
     await page.waitForURL(/#\/workspace\/[^/]+\/overview$/);
 }
 
+// Most scenarios need the launcher itself. Guard scenarios use requestLauncher
+// and answer the prompt explicitly, including the Stay path.
+async function openLauncher(page: Page) {
+	const launcher = page.getByRole("button", { name: "Create workspace", exact: true });
+	const open = page.getByRole("button", { name: "Open workspaces", exact: true });
+	await launcher.or(open).first().waitFor();
+	if (await launcher.isVisible()) return;
+	await open.click();
+	const stop = page.getByRole("dialog").getByRole("button", { name: "Stop and leave", exact: true });
+	await launcher.or(stop).first().waitFor();
+	if (await stop.isVisible()) await stop.click();
+	await launcher.waitFor();
+}
+
 export const shellActions = {
 	async startWithoutWorkspace(page) {
 		await page.getByRole("button", { name: "Create workspace", exact: true }).waitFor();
@@ -46,13 +60,7 @@ export const shellActions = {
 		await page.keyboard.press("ControlOrMeta+K");
 		if (await page.getByRole("dialog").count()) throw new Error("Palette opened without an open workspace");
 	},
-	async openLauncher(page) {
-		// Wait for either view: a launcher that renders after a one-off visibility check is still the launcher.
-		const launcher = page.getByRole("button", { name: "Create workspace", exact: true });
-		const open = page.getByRole("button", { name: "Open workspaces", exact: true });
-		await launcher.or(open).first().waitFor();
-		if (!await launcher.isVisible()) await open.click();
-	},
+	openLauncher,
 	...sharedActions(["expectOverviewShortcuts", "overviewShortcut"], async (page, step) => {
 		const section = page.getByRole("heading", { name: "Shortcuts", exact: true }).locator("xpath=ancestor::section[1]");
 		if (step.action === "overviewShortcut") await section.getByRole("button", { name: step.label, exact: true }).click();
@@ -180,7 +188,7 @@ export const shellActions = {
 	},
 	async overviewOperation(page, step) {
 		if (step.destination === "Resources") await page.getByRole("button", { name: "Open resources", exact: true }).click();
-		else if (step.destination === "Workspaces") await page.getByRole("button", { name: "Open workspaces", exact: true }).click();
+		else if (step.destination === "Workspaces") await openLauncher(page);
 		else if (step.destination === "Incidents") await page.getByRole("button", { name: "Open incident queue", exact: true }).click();
 		else await page.getByRole("treeitem", { name: "Port Forwards", exact: true }).click();
 	},

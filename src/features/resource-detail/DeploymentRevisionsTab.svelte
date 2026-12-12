@@ -9,16 +9,18 @@
 		SelectValue,
 		TabsContent,
 	} from "@/components/ui/svelte";
-	import { listDeploymentRevisions, type TauriClient } from "@/lib/tauri";
+	import { isAppError, listDeploymentRevisions, listStatefulSetRevisions, type TauriClient } from "@/lib/tauri";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import { queryKeys } from "@/lib/queryKeys";
-	import type { DeploymentRevision, ResourceSummary } from "@/lib/types";
+	import type { DeploymentRevision, ResourceSummary, StatefulSetRevisions } from "@/lib/types";
 	import {
+		comparisonText,
 		deploymentRevisionViewState,
+		type WorkloadRevision,
 		reconcileRevisionSelection,
 		revisionLabel,
 	} from "./deployment-revisions-model";
-	import { buildCompactUnifiedDiff, diffLineClassName } from "./yamlTabDiff";
+	import { buildCompactUnifiedDiff, buildRevisionImageDiff, diffLineClassName } from "./yamlTabDiff";
 
 	let {
 		client,
@@ -32,26 +34,35 @@
 		active: boolean;
 	} = $props();
 
-	const revisionsQuery = createQuery<DeploymentRevision[]>(() => ({
-		queryKey: queryKeys.deploymentRevisions(resource, kubeconfigSourceKey),
-		queryFn: () =>
-			listDeploymentRevisions(
-				client,
-				resource.cluster,
-				resource.name,
-				resource.namespace!,
-				kubeconfigSourceKey,
-			),
-		retry: false,
-		staleTime: 30_000,
-		enabled: active,
-	}));
+	const stateful = $derived(resource.kind === "StatefulSet");
+	const revisionsQuery = createQuery<DeploymentRevision[] | StatefulSetRevisions>(() => {
+		const { cluster, name, namespace } = resource;
+		const source = kubeconfigSourceKey;
+		const read = stateful ? listStatefulSetRevisions : listDeploymentRevisions;
+		return {
+			queryKey: queryKeys.workloadRevisions(resource, source),
+			queryFn: () => read(client, cluster, name, namespace ?? "", source),
+			retry: false,
+			staleTime: stateful ? 0 : 30_000,
+			enabled: active,
+		};
+	});
 
 	let selectedRevisionName = $state<string | null>(null);
 	let comparisonRevisionName = $state<string | null>(null);
-	const revisions = $derived(revisionsQuery.data ?? []);
+	const history = $derived(Array.isArray(revisionsQuery.data) ? undefined : revisionsQuery.data);
+	const revisions = $derived<WorkloadRevision[]>(
+		Array.isArray(revisionsQuery.data) ? revisionsQuery.data : history?.revisions ?? [],
+	);
+	const status = $derived(history
+		? `Current · ${history.currentRevision ?? "Unknown"} | Update · ${history.updateRevision ?? "Unknown"}`
+		: null);
 	const viewState = $derived(
-		deploymentRevisionViewState(revisionsQuery.isPending, revisionsQuery.isError, revisions),
+		deploymentRevisionViewState(
+			revisionsQuery.isPending,
+			revisionsQuery.isError && revisionsQuery.data === undefined,
+			revisions,
+		),
 	);
 	const loading = loadingDelay(() => viewState === "loading");
 	const selectedRevision = $derived(
@@ -63,9 +74,11 @@
 	const comparisonOptions = $derived(
 		revisions.filter((revision) => revision.name !== selectedRevisionName),
 	);
+	const selectedText = $derived(selectedRevision ? comparisonText(selectedRevision) : null);
+	const comparison = $derived(comparisonRevision ? comparisonText(comparisonRevision) : null);
 	const diffLines = $derived(
-		selectedRevision && comparisonRevision
-			? buildCompactUnifiedDiff(comparisonRevision.podTemplateYaml, selectedRevision.podTemplateYaml)
+		selectedText !== null && comparison !== null
+			? (stateful ? buildRevisionImageDiff : buildCompactUnifiedDiff)(comparison, selectedText)
 			: [],
 	);
 
@@ -74,6 +87,7 @@
 			revisions,
 			selectedRevisionName,
 			comparisonRevisionName,
+			history,
 		);
 		selectedRevisionName = selection.selectedName;
 		comparisonRevisionName = selection.comparisonName;
@@ -82,12 +96,28 @@
 
 <TabsContent value="revisions" class="min-h-0 overflow-auto">
 	{#if loading.active}
-		{#if loading.shown}<p class="p-4 text-sm text-muted-foreground">Loading Deployment revisions…</p>{/if}
+		{#if loading.shown}<p class="p-4 text-sm text-muted-foreground">Loading {resource.kind} revisions…</p>{/if}
 	{:else if viewState === "error"}
-		<p class="p-4 text-sm text-destructive">Unable to load Deployment revisions.</p>
-	{:else if viewState === "empty"}
-		<p class="p-4 text-sm text-muted-foreground">No controller-owned ReplicaSet revisions were found.</p>
+		<p class="p-4 text-sm text-destructive">
+			{#if stateful && isAppError(revisionsQuery.error) && revisionsQuery.error.kind === "forbidden"}
+				Permission denied to get StatefulSets.
+			{:else}
+				Unable to load {resource.kind} revisions.
+			{/if}
+		</p>
 	{:else}
+		{#if revisionsQuery.isError}
+			<p class="px-3 py-2 text-sm text-destructive">Unable to refresh {resource.kind} revisions. Showing the last loaded history.</p>
+		{/if}
+		{#if status}<p class="break-all px-3 py-2 text-sm">{status}</p>{/if}
+		{#if history?.truncated}
+			<p class="px-3 py-2 text-sm text-muted-foreground">Partial history. More ControllerRevisions may exist.</p>
+		{/if}
+		{#if history?.forbidden}
+			<p class="p-4 text-sm text-destructive">Permission denied to list ControllerRevisions.</p>
+		{:else if viewState === "empty"}
+			<p class="p-4 text-sm text-muted-foreground">{stateful ? "No owned ControllerRevisions were found." : "No controller-owned ReplicaSet revisions were found."}</p>
+		{:else}
 		<div class="grid min-h-0 gap-3 p-1 lg:grid-cols-[15rem_minmax(0,1fr)]">
 			<div class="space-y-2">
 				{#each revisions as revision (revision.name)}
@@ -98,13 +128,19 @@
 					>
 						<div class="font-medium">{revisionLabel(revision)}</div>
 						<div class="mt-1 truncate text-xs text-muted-foreground">
-							{revision.changeCause ?? revision.name}
+							{"images" in revision ? revision.name : revision.changeCause ?? revision.name}
 						</div>
+						{#if stateful && revision.createdAt}
+							<div class="mt-1 text-xs text-muted-foreground">{revision.createdAt}</div>
+						{/if}
 					</button>
 				{/each}
 			</div>
 			<div class="min-w-0 rounded-md border">
-				{#if viewState === "single"}
+				{#if stateful && viewState === "single"}
+					<p class="p-3 text-sm">Container images</p>
+					<pre class="overflow-auto p-3 text-xs">{selectedText ?? "Image summary unavailable."}</pre>
+				{:else if viewState === "single"}
 					<p class="p-4 text-sm text-muted-foreground">
 						Only one revision is available; there is no other pod template to compare.
 					</p>
@@ -132,9 +168,17 @@
 							</SelectContent>
 						</Select>
 					</div>
-					<pre class="overflow-auto p-3 text-xs leading-5">{#each diffLines as line}<span class={diffLineClassName(line.type)}>{line.text}{"\n"}</span>{/each}</pre>
+					{#if stateful}<p class="px-3 pt-2 text-xs text-muted-foreground">Container images</p>{/if}
+					{#if stateful && (selectedText === null || comparison === null)}
+						<p class="p-3 text-sm">Image summary unavailable for one or both revisions.</p>
+					{:else if stateful && selectedText === comparison}
+						<p class="p-3 text-sm">No image changes.</p>
+					{:else}
+						<pre class="overflow-auto p-3 text-xs leading-5">{#each diffLines as line}<span class={diffLineClassName(line.type)}>{line.text}{"\n"}</span>{/each}</pre>
+					{/if}
 				{/if}
 			</div>
 		</div>
+		{/if}
 	{/if}
 </TabsContent>

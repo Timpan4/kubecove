@@ -122,6 +122,18 @@ pub(in crate::inspector) struct ActionsState {
 }
 
 impl ActionsState {
+    pub(in crate::inspector) fn filter_to(
+        &mut self,
+        query: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Inspector>,
+    ) {
+        // Programmatic input changes do not emit InputEvent::Change.
+        self.query = query.to_owned();
+        self.filter
+            .update(cx, |input, cx| input.set_value(query, window, cx));
+    }
+
     pub(super) fn resource(&self) -> &ResourceSummary {
         &self.resource
     }

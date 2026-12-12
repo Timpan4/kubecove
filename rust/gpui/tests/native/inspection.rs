@@ -191,7 +191,7 @@ fn warning_events_feed_the_incident_summary_and_timeline(cx: &mut TestAppContext
 /// the page. The browser mocks hold sessions from one source only.
 #[gpui_kit::test]
 fn port_forwards_stay_in_the_workspace_scope(cx: &mut TestAppContext) {
-    let handle = open(cx, Arc::new(Controlled::default()));
+    let handle = open(cx, Arc::new(Controlled::with_forwards()));
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         // Both the header and page exclude sessions from another source or context.

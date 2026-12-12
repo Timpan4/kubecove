@@ -221,6 +221,16 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             window.find("logs-empty").label(),
             Some(string(step, "title"))
         ),
+        "expectRevisionStatus" => {
+            assert_eq!(
+                window.find("revision-status").label(),
+                Some(string(step, "text"))
+            );
+            assert_eq!(
+                window.try_find("revision-forbidden").is_some(),
+                step["forbidden"].as_bool().unwrap()
+            );
+        }
         "selectRevision" => {
             let id = format!("revision:{}", string(step, "label"));
             reveal(window, DETAIL_TOP, &id, cx);

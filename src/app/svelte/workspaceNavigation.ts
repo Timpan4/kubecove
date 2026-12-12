@@ -3,6 +3,7 @@ import {
 	FLUX_FAMILIES,
 	FLUX_PROVIDER_GROUP_ID,
 } from "@/features/gitops/gitops-nav";
+import type { KindPickerSelection } from "@/features/resources/resourceBrowserModel";
 import type { ArgoApplicationSummary } from "@/lib/gitops-types";
 import { kindLabel } from "@/lib/kind-identity";
 import {
@@ -287,15 +288,22 @@ export function workspacePathForWorkspace(
 	return snapshot?.workspaceId === workspace.id ? snapshot : null;
 }
 
-/** The latest path of each workspace opened in this app session, so reopening restores its view. */
-const sessionWorkspacePaths = new Map<string, PathStateWorkspaceSnapshot>();
-
-export function rememberWorkspacePath(snapshot: PathStateWorkspaceSnapshot): void {
-	sessionWorkspacePaths.set(snapshot.workspaceId, snapshot);
+/** The picker is session-only and independent of the current route's serialized browser state. */
+interface WorkspaceSession {
+	context: string;
+	path: PathStateWorkspaceSnapshot;
+	kindSelection: KindPickerSelection | null;
 }
 
-export function rememberedWorkspacePath(workspaceId: string): PathStateWorkspaceSnapshot | null {
-	return sessionWorkspacePaths.get(workspaceId) ?? null;
+const sessionWorkspacePaths = new Map<string, WorkspaceSession>();
+
+export function rememberWorkspacePath(session: WorkspaceSession): void {
+	sessionWorkspacePaths.set(session.path.workspaceId, session);
+}
+
+export function rememberedWorkspacePath(workspace: SavedWorkspace): WorkspaceSession | null {
+	const session = sessionWorkspacePaths.get(workspace.id);
+	return session && session.context === workspace.scope.clusterContext ? session : null;
 }
 
 function clearHandoffs(state: WorkspaceNavigationState): WorkspaceNavigationState {
@@ -371,6 +379,7 @@ export function navigateWorkspace(
 	if (intent.type === "changeCluster") {
 		return {
 			...cleared,
+			resourceBrowserPathState: null,
 			resourceGitOpsFocusApplication: null,
 			selectedNode: null,
 			viewMode: "resources",
@@ -491,7 +500,8 @@ export function workspaceNavigationSnapshot(
 		restoreTargetResource,
 		targetHelmRelease: state.targetHelmRelease,
 		targetGitOpsApplication: state.targetGitOpsApplication,
-		resources: state.resourceBrowserPathState,
+		// Application focus is not serialized. Its picker must not become the general resource scope.
+		resources: state.resourceGitOpsFocusApplication ? null : state.resourceBrowserPathState,
 		detail: path.detail,
 		surfaces: path.surfaces,
 	};

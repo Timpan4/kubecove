@@ -33,13 +33,13 @@ export type SavedPortForwardFormState =
 
 type ParsedPort = number | string;
 
-function parsePort(value: string, label: string): ParsedPort {
+function parsePort(value: string, label: string, minimum = 1): ParsedPort {
 	const trimmed = value.trim();
 	if (!trimmed) return `${label} is required`;
 	if (!/^\d+$/.test(trimmed)) return `${label} must be a number`;
 	const port = Number(trimmed);
-	if (!Number.isInteger(port) || port < 1 || port > 65535) {
-		return `${label} must be between 1 and 65535`;
+	if (!Number.isInteger(port) || port < minimum || port > 65535) {
+		return `${label} must be between ${minimum} and 65535`;
 	}
 	return port;
 }
@@ -127,9 +127,8 @@ export function parsePortForwardForm(
 	const localPortText = values.localPort.trim();
 	if (!localPortText) return { remotePort };
 
-	const localPort = parsePort(localPortText, "Local port");
+	const localPort = parsePort(localPortText, "Local port", 1024);
 	if (isPortError(localPort)) return localPort;
-	if (localPort < 1024) return "Local port must be 1024 or higher";
 	return { remotePort, localPort };
 }
 
@@ -158,9 +157,8 @@ export function parseSavedPortForwardForm(
 		};
 	}
 
-	const localPort = parsePort(localPortText, "Local port");
+	const localPort = parsePort(localPortText, "Local port", 1024);
 	if (isPortError(localPort)) return localPort;
-	if (localPort < 1024) return "Local port must be 1024 or higher";
 	return {
 		clusterContext,
 		namespace,

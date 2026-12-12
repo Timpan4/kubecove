@@ -118,6 +118,15 @@ pub fn compact(current: &str, dry_run: &str) -> Vec<DiffLine> {
     )
 }
 
+pub(crate) fn revision_images(comparison: &str, selected: &str) -> Vec<DiffLine> {
+    unified(
+        comparison,
+        selected,
+        CONTEXT_LINES,
+        ("comparison", "selected", "No image changes."),
+    )
+}
+
 /// `buildArgoResourceDiff`: an Argo CD target document against its live state.
 pub fn argo(target: &str, live: &str) -> Vec<DiffLine> {
     unified(

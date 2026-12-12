@@ -158,7 +158,7 @@ fn destination(section: &str, label: &'static str, child: Option<&'static str>) 
 
 /// `buildNavigationEntries`: every section and its kind children, then the
 /// two header destinations.
-pub fn navigation(gitops_visible: bool) -> Vec<NavEntry> {
+pub fn navigation(gitops_visible: bool, in_settings: bool) -> Vec<NavEntry> {
     let mut entries = Vec::new();
     for (section, label, children) in SECTIONS {
         if *section == "argo" && !gitops_visible {
@@ -179,8 +179,18 @@ pub fn navigation(gitops_visible: bool) -> Vec<NavEntry> {
     }
     entries.push(NavEntry {
         id: "action:settings".into(),
-        label: "Settings".into(),
-        search: "settings preferences".into(),
+        label: if in_settings {
+            "Back to app"
+        } else {
+            "Settings"
+        }
+        .into(),
+        search: if in_settings {
+            "toggle settings preferences back to app"
+        } else {
+            "toggle settings preferences"
+        }
+        .into(),
         destination: Destination::Settings,
     });
     entries.push(NavEntry {

@@ -9,6 +9,9 @@ import { kindKey, kindMatcher } from "@/lib/kind-identity";
 import { findResourceIndex, looseResourceKey } from "@/lib/resource-identity";
 import { CLUSTER_SCOPED_KINDS, SUPPORTED_KINDS } from "@/lib/types";
 
+/** Select all follows discovery. A manual selection keeps exactly the checked identities. */
+export type KindPickerSelection = ResourceKindSelection[] | "all";
+
 export function initialOwnershipMapOpen(
 	restoredState: { mapPanelOpen: boolean } | null | undefined,
 	showByDefault: boolean,

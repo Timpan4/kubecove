@@ -83,6 +83,7 @@ impl Inspector {
         if !self.launcher.kubeconfig.replace_source(source) {
             return;
         }
+        self.reset_rbac_source(window, cx);
         for page in [Page::GitOps, Page::Helm, Page::Rbac, Page::Incidents] {
             self.invalidate_page_read(page);
         }

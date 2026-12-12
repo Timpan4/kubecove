@@ -5,8 +5,12 @@ fn apart(a: gpui_kit::Bounds<gpui_kit::Pixels>, b: gpui_kit::Bounds<gpui_kit::Pi
     a.right() <= b.left() || b.right() <= a.left() || a.bottom() <= b.top() || b.bottom() <= a.top()
 }
 
-pub(super) fn act(window: &mut gpui_kit::Window, _cx: &mut gpui_kit::App, step: &Value) -> bool {
+pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) -> bool {
     match string(step, "action") {
+        "expectLogDownload" => {
+            reveal(window, "detail-body", "log-download", cx);
+            window.click("log-download", cx);
+        }
         "expectLogToolbarFit" => {
             // The status text may shrink, but its box must not overlap the picker or the
             // buttons, and every button stays inside the detail panel.

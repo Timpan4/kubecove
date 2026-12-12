@@ -2,8 +2,8 @@ import type { StreamChannel } from "./stream-channel";
 import { stringify } from "yaml";
 import { cancelSignInRemoteMock, connectRemoteMock, disconnectRemoteMock, remoteMockStatus, saveWorkspaceMock, selectedDialogPath, selectedWorkspaceFile, signInLinkRemoteMock, signInRemoteMock, signOutRemoteMock, startNewSessionRemoteMock } from "./settings-integration-mocks";
 import { argoApplicationSummary, argoApplicationYaml, argoMockHandlers, customResourceKinds, inventoryApplication, presentCustomResourceKinds } from "./tauri-dev-mock-argo";
-import { type MockArgs, type MockHandler, type MockResult, readMockArgs } from "./tauri-dev-mock-contract";
-import { beforeCoverageRead, coverageHelm, coverageIncidents, coverageLogs, coverageRbac, coverageSessions, coverageStopExec, coverageStopForward, coverageTopology, coverageYamlPreview, registerCoverageLogStream } from "./tauri-dev-mock-coverage";
+import { type MockArgs, type MockHandler, type MockLogOptions, type MockResult, readMockArgs } from "./tauri-dev-mock-contract";
+import { beforeCoverageRead, coverageHelm, coverageIncidents, coverageLogs, coverageRbac, coverageSessions, coverageStopExec, coverageStopForward, coverageTopology, coverageYamlPreview, registerCoverageLogStream, stopCoverageLogStream } from "./tauri-dev-mock-coverage";
 import {
 	deploymentRevisions,
 	emptyTemplateRevisions,
@@ -16,7 +16,7 @@ import {
 	source,
 } from "./tauri-dev-mock-data";
 import { helmReleases, helmReleasesFor } from "./tauri-dev-mock-gitops-data";
-import { withDetailStatusFixture } from "./tauri-dev-mock-detail-status";
+import { paymentsConfig, paymentsPodSpec, withDetailStatusFixture } from "./tauri-dev-mock-detail-status";
 import { evictedWorkerName, evictedWorkerStatus } from "./tauri-dev-mock-incidents";
 import { addKubeconfigPathsMock, kubeContextsMock, kubeconfigSourceKeyMock, reorderKubeconfigPathsMock } from "./tauri-dev-mock-kubeconfig";
 import { lintMockYaml } from "./tauri-dev-mock-lint";
@@ -51,6 +51,7 @@ import type {
 	ResourceMetricsSummary,
 	ResourceSummary,
 	ResourceTopology,
+	StatefulSetRevisions,
 	StreamMessage,
 	YamlApplyPreview,
 } from "./types";
@@ -178,6 +179,20 @@ const handlers = {
 	list_present_custom_resource_kinds: (args) =>
 		presentCustomResourceKinds(args?.namespaces),
 	list_resources: (args) => filterResources(args?.kind, args?.namespace ?? undefined, args?.clusterContext),
+	list_stateful_set_revisions: (args): StatefulSetRevisions => {
+		const forbidden = args.clusterContext !== "mock-dev";
+		if (args.name !== "ledger" || args.namespace !== "tenant-ledger") throw new Error("Unknown StatefulSet");
+		return {
+			currentRevision: "ledger-765d9c",
+			updateRevision: forbidden ? null : "ledger-87bbc6",
+			truncated: false,
+			forbidden,
+			revisions: forbidden ? [] : [
+				{ name: "ledger-87bbc6", revision: "12", createdAt: now, images: "ledger: example/ledger:1.2" },
+				{ name: "ledger-765d9c", revision: "11", createdAt: "2026-06-28T09:30:00Z", images: "ledger: example/ledger:1.1" },
+			],
+		};
+	},
 	list_deployment_revisions: (args) =>
 		args?.name === emptyTemplateRevisions.name && args?.namespace === emptyTemplateRevisions.namespace
 			? emptyTemplateRevisions.revisions
@@ -212,8 +227,16 @@ const handlers = {
 	start_resource_watch: (args) => registerMockWatch({ channel: args.channel, context: args.clusterContext ?? "mock-dev", keys: args.keys, unavailable: failedWorkspaceContext !== undefined && (args.clusterContext ?? "mock-dev") === failedWorkspaceContext }),
 	start_resource_event_watch: (args) => registerMockWatch({ channel: args.channel, context: args.clusterContext ?? "mock-dev", kind: args.kind, name: args.name, namespace: args.namespace }),
 	start_pod_log_stream: (args) => startLogStream(args?.channel, false, args?.request?.batchLines === true, args?.request),
-	start_aggregated_log_stream: (args) => startLogStream(args?.channel, true, args?.request?.batchLines === true),
-	stop_stream: (args) => stopMockWatch(args.id ?? ""),
+	start_aggregated_log_stream: (args) => args.request?.targetKind === "StatefulSet"
+		? startStatefulSetLogs(args)
+		: startLogStream(args?.channel, true, args?.request?.batchLines === true, args?.request),
+	stop_stream: (args) => {
+		const id = args.streamId ?? args.id ?? "";
+		if (!id.startsWith("mock-logs-")) return stopMockWatch(id);
+		if (!activeLogStreams.delete(id)) return false;
+		stopCoverageLogStream(id);
+		return true;
+	},
     list_port_forwards: () => coverageSessions(listMockForwards()),
     list_pod_exec_sessions: () => coverageSessions(listMockExecs()),
 	get_app_usage_metrics: () => usage(),
@@ -284,7 +307,12 @@ function resourceFromArgs(args: MockArgs): ResourceSummary {
 }
 
 function detailsFor(args: MockArgs): ResourceDetailsFull {
-	const summary = resourceFromArgs(args);
+	const row = resourceFromArgs(args);
+	// Match the action preview's identity without changing inventory ownership.
+	const summary = row.namespace === "payments" &&
+		((row.kind === "Deployment" && row.name === "payments-api") ||
+		 (row.kind === "Pod" && row.name === "payments-api-7d9c9b7f8d-k2r9p"))
+		? { ...row, uid: "mock-uid-1" } : row;
 	const yaml = yamlFor(args);
 	return {
 		summary,
@@ -318,7 +346,8 @@ function builtInYamlFor(args: MockArgs): string {
 function yamlFor(args: MockArgs): string {
 	const row = resourceFromArgs(args);
     if (row.kind === "Secret") return stringify({ apiVersion: "v1", kind: "Secret", metadata: { name: row.name, namespace: row.namespace }, data: { token: "REDACTED" } });
-    if (row.namespace === "payments" && row.kind === "Pod" && row.name.startsWith("payments-api-")) return stringify({ apiVersion: "v1", kind: "Pod", metadata: { name: row.name, namespace: row.namespace, labels: { app: "payments-api" } }, spec: { containers: [{ name: "app", image: "example/payments-api", ports: [{ containerPort: 8080 }] }, { name: "sidecar", image: "example/sidecar" }] } });
+    if (row.namespace === "payments" && row.kind === "Pod" && row.name.startsWith("payments-api-")) return stringify({ apiVersion: "v1", kind: "Pod", metadata: { name: row.name, namespace: row.namespace, labels: { app: "payments-api" } }, spec: paymentsPodSpec });
+    if (row.namespace === "payments" && row.kind === "ConfigMap" && row.name === "payments-api-config") return stringify({ apiVersion: "v1", kind: "ConfigMap", metadata: { name: row.name, namespace: row.namespace }, ...paymentsConfig });
     if (row.namespace === "payments" && row.kind === "Service" && row.name === "payments-api") return stringify({ apiVersion: "v1", kind: "Service", metadata: { name: row.name, namespace: row.namespace }, spec: { selector: { app: "payments-api" }, ports: [{ name: "http", port: 80, targetPort: 8080, protocol: "TCP" }] } });
 	const app = row.kind === "Application" ? inventoryApplication(row.name, row.namespace) : undefined;
 	if (app) return argoApplicationYaml(app);
@@ -410,13 +439,45 @@ function incidents(cluster = "mock-dev"): IncidentCockpitSummary {
 	return { cluster, generatedAt: now, requestedScope: [], items, warnings: [] };
 }
 
+let nextLogStream = 0;
+const activeLogStreams = new Set<string>();
+
+function logStreamId() {
+	const id = `mock-logs-${++nextLogStream}`;
+	activeLogStreams.add(id);
+	return id;
+}
+
+function withinLogRange(stamp: string, range: MockLogOptions["timeRange"]) {
+	const time = Date.parse(stamp);
+	return !range || (time >= Date.parse(range.start) && time < Date.parse(range.end));
+}
+
+function startStatefulSetLogs({ request, channel }: MockArgs): string {
+	if (request?.targetName !== "ledger" || request.namespace !== "tenant-ledger") throw new Error("Unknown StatefulSet");
+	const streamId = logStreamId();
+	const source = { podName: "ledger-0", container: "ledger" };
+	const line = `2026-06-29T10:00:00Z ${request.clusterContext === "mock-dev" ? "ledger-0 ready" : "ledger-0 standby"}`;
+	send(channel, { type: "started", streamId, label: "StatefulSet logs" });
+	send(channel, { type: "status", streamId, status: "connected", message: "Streaming 1 pod container" });
+	const range = request.timeRange;
+	const stamp = line.split(" ", 1)[0];
+	const fresh = request.sinceSeconds === undefined ||
+		Date.parse(stamp) >= Date.parse("2026-06-29T10:10:00Z") - request.sinceSeconds * 1000;
+	if (request.tailLines !== 0 && fresh && withinLogRange(stamp, range)) {
+		send(channel, request.batchLines ? { type: "logLines", streamId, lines: [line], source } : { type: "logLine", streamId, line, source });
+	}
+	if (range) send(channel, { type: "stopped", streamId });
+	return streamId;
+}
+
 function startLogStream(
 	channel: Pick<StreamChannel<StreamMessage>, "onmessage"> | undefined,
 	aggregate = false,
 	batchLines = false,
-	request = {},
+	request: MockLogOptions = {},
 ): string {
-	const streamId = `mock-logs-${Date.now()}`;
+	const streamId = logStreamId();
 	const controlled = coverageLogs(request, streamId);
 	if (controlled) { registerCoverageLogStream(streamId, (message) => send(channel, message)); for (const message of controlled) send(channel, message); return streamId; }
 	send(channel, { type: "started", streamId, label: aggregate ? "Mock aggregate logs" : "Mock pod logs" });
@@ -427,12 +488,20 @@ function startLogStream(
 				{ podName: "payments-api-7db7c9c9d4-zl6pd", container: "app" },
 			]
 		: [undefined];
-	for (const [index, line] of ["2026-06-29T10:00:00Z boot payments-api", "2026-06-29T10:00:02Z handled GET /healthz 200", "2026-06-29T10:00:04Z warning downstream retry budget at 82%"].entries()) {
+	const lines = request.previous
+		? ["2026-06-29T09:59:00Z previous instance started", "2026-06-29T09:59:58Z error previous instance terminated"]
+		: ["2026-06-29T10:00:00Z boot payments-api", "2026-06-29T10:00:02Z handled GET /healthz 200", "2026-06-29T10:00:04Z warning downstream retry budget at 82%"];
+	const tail = request.tailLines ?? 200;
+	for (const [index, line] of lines.entries()) {
+		if (index < lines.length - tail) continue;
+		const stamp = line.split(" ", 1)[0];
+		if (!withinLogRange(stamp, request.timeRange)) continue;
 		const source = sources[index % sources.length];
 		send(channel, batchLines
 			? { type: "logLines", streamId, lines: [line], source }
 			: { type: "logLine", streamId, line, source });
 	}
+	if (request.previous || request.timeRange) send(channel, { type: "stopped", streamId });
 	return streamId;
 }
 
@@ -440,7 +509,9 @@ function send(
 	channel: Pick<StreamChannel<StreamMessage>, "onmessage"> | undefined,
 	message: StreamMessage,
 ): void {
-	setTimeout(() => channel?.onmessage?.(message), 10);
+	setTimeout(() => {
+		if (activeLogStreams.has(message.streamId)) channel?.onmessage?.(message);
+	}, 10);
 }
 
 function unavailable(message: string): MockHandler {

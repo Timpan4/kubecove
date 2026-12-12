@@ -239,21 +239,26 @@ impl SessionControls {
             return refused();
         };
         let mut summary = record.summary.clone();
-        let mut state = self.state.lock().unwrap();
-        state.serial += 1;
-        summary.id = format!("native-exec-{}", state.serial);
-        let (sender, messages) = mpsc::unbounded_channel();
-        for message in &record.messages {
-            let mut message = message.clone();
-            for_session(&mut message, &summary.id);
-            sender.send(message).unwrap();
-        }
-        state.execs.push((summary.clone(), sender));
-        let owner = Owner {
-            id: summary.id.clone(),
-            state: self.state.clone(),
-        };
-        Box::pin(async move { Ok(ExecStream::new(summary, messages, owner)) })
+        let messages = record.messages.clone();
+        let running = self.state.clone();
+        // Registration belongs to the first poll, after any pending-start gate.
+        Box::pin(async move {
+            let mut state = running.lock().unwrap();
+            state.serial += 1;
+            summary.id = format!("native-exec-{}", state.serial);
+            let (sender, receiver) = mpsc::unbounded_channel();
+            for mut message in messages {
+                for_session(&mut message, &summary.id);
+                sender.send(message).unwrap();
+            }
+            state.execs.push((summary.clone(), sender));
+            drop(state);
+            let owner = Owner {
+                id: summary.id.clone(),
+                state: running,
+            };
+            Ok(ExecStream::new(summary, receiver, owner))
+        })
     }
     pub fn input(&self, id: String, data: String) -> Read<bool> {
         let state = self.state.lock().unwrap();

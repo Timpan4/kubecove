@@ -31,6 +31,31 @@ fn pod(name: &str, containers: &[&str]) -> Pod {
 }
 
 #[test]
+fn stateful_sources_recheck_controller_on_watch_and_relist() {
+    use crate::commands::helpers::StatefulSetTarget;
+    use k8s_openapi::api::apps::v1::StatefulSet;
+
+    let mut set = StatefulSet::default();
+    set.metadata.name = Some("ledger".into());
+    set.metadata.uid = Some("live".into());
+    set.spec.selector.match_labels = Some([("app".into(), "ledger".into())].into());
+    let mut sources = PodSources::for_target(Some(StatefulSetTarget::from_set(&set).unwrap()));
+    let mut owned = pod("ledger-0", &["app"]);
+    owned.metadata.owner_references = Some(serde_json::from_value(json!([{
+        "apiVersion":"apps/v1", "kind":"StatefulSet", "uid":"live", "name":"ledger", "controller":true
+    }])).unwrap());
+    let mut stale = owned.clone();
+    stale.metadata.owner_references.as_mut().unwrap()[0].uid = "old".into();
+    sources.replace(&[owned.clone(), pod("unowned", &["app"])]);
+    assert_eq!(sources.total(), 1);
+    assert!(sources.apply(WatchEvent::Modified(stale.clone())));
+    assert_eq!(sources.selected(), Vec::<LogSourceKey>::new());
+    assert!(sources.apply(WatchEvent::Added(owned)));
+    sources.replace(&[stale]);
+    assert_eq!(sources.total(), 0);
+}
+
+#[test]
 fn log_sources_skip_deleting_pods_and_cap_results() {
     let mut deleting = pod("api-old", &["app"]);
     deleting.metadata.deletion_timestamp =
@@ -60,6 +85,7 @@ async fn pod_updates_keep_the_watch_open_and_expiration_relists() {
             batch_lines: false,
             tail_lines: Some(10),
             since_seconds: None,
+            range: None,
         },
         channel: Channel::new(|_| Ok(())),
         stream_id: "logs".into(),
@@ -246,6 +272,7 @@ fn aggregate_logs(client: Client) -> AggregateLogs {
             batch_lines: false,
             tail_lines: Some(10),
             since_seconds: None,
+            range: None,
         },
         channel: Channel::new(|_| Ok(())),
         stream_id: "logs".into(),

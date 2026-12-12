@@ -1,5 +1,5 @@
-import { reconcileRevisionSelection } from "./deployment-revisions-model";
-import type { DeploymentRevision } from "@/lib/types";
+import { reconcileRevisionSelection, revisionLabel } from "./deployment-revisions-model";
+import type { DeploymentRevision, StatefulSetRevision } from "@/lib/types";
 
 declare function describe(name: string, fn: () => void): void;
 declare function test(name: string, fn: () => void): void;
@@ -33,5 +33,41 @@ describe("deployment revision view model", () => {
 			selectedName: "rs-2",
 			comparisonName: "rs-3",
 		});
+	});
+});
+
+describe("StatefulSet revision comparison", () => {
+	const rows: StatefulSetRevision[] = ["12", "11", "10"].map((number) => ({
+		name: `ledger-${number}`, revision: number, createdAt: null, images: null,
+	}));
+	const status = { updateRevision: "ledger-12", currentRevision: "ledger-10" };
+
+	test("compares the named rollout even across intervening and newer revisions", () => {
+		expect(reconcileRevisionSelection(rows, null, null, status)).toEqual({
+			selectedName: "ledger-12", comparisonName: "ledger-10",
+		});
+		expect(reconcileRevisionSelection(rows, null, null, { ...status, updateRevision: "ledger-11" })).toEqual({
+			selectedName: "ledger-11", comparisonName: "ledger-10",
+		});
+	});
+
+	test("keeps explicit choices and replaces missing or duplicate choices on refresh", () => {
+		expect(reconcileRevisionSelection(rows, "ledger-11", "ledger-12", status)).toEqual({
+			selectedName: "ledger-11", comparisonName: "ledger-12",
+		});
+		expect(reconcileRevisionSelection(rows, "ledger-11", "gone", status)).toEqual({
+			selectedName: "ledger-11", comparisonName: "ledger-10",
+		});
+		expect(reconcileRevisionSelection(rows, null, null, { ...status, currentRevision: "ledger-12" })).toEqual({
+			selectedName: "ledger-12", comparisonName: "ledger-11",
+		});
+		expect(reconcileRevisionSelection(rows.slice(1), null, null, status)).toEqual({
+			selectedName: "ledger-11", comparisonName: "ledger-10",
+		});
+	});
+
+	test("uses names for both null and omitted revision numbers", () => {
+		expect(revisionLabel({ name: "ledger", revision: null, createdAt: null, images: null })).toBe("ledger");
+		expect(revisionLabel(revision("rs"))).toBe("rs");
 	});
 });

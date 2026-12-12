@@ -6,6 +6,11 @@ The details panel opens beside the Resources table for one resource. It shows he
 
 - `details-open` opens the panel from a row's name button.
 - `details-summary` shows health, readiness, restarts, the incident timeline, and metadata on the `Details` tab.
+- `details-status.pod-evidence` shows placement, container settings, probes, environment sources and volumes. On the payments Pod below, check for `worker-payments-02`, `8080/TCP` on app and `9090/TCP` on sidecar. Check that the literal environment value and raw container status JSON are absent from Details.
+- `details-status.config-map-evidence` lists ConfigMap keys. Open `payments-api-config` in the same namespace and check that `LOG_LEVEL` shows `info`, `api-token` shows `REDACTED` and `logo.bin` shows `Binary`. This check applies to Details only. YAML retains its own display rules.
+- `forward-start.container-port` offers declared Pod TCP ports alongside manual entry. In the mock `todo` namespace, open `todo-web-54b7f7bdbc-5g7dz` and select `Forward`. Choose `https-ui`, try local port `0`, then use `18181`. Check the HTTPS address and the browser's server-listener notice. Stop the mock forward.
+- `revisions.statefulset-inspection` covers the `ledger` StatefulSet in `tenant-ledger`. Choose Workloads → StatefulSet, open `ledger`, check the Pod source on Logs, then compare revisions 12 and 11. In the secondary mock context, the current revision remains visible when listing history is forbidden.
+- `logs.previous-range` covers the previous instance of a Pod container. In Logs, choose Previous container and check that the snapshot stays finite across tab changes. Try a reversed UTC range before a valid range. Copy or download the filtered view and verify that the export contains only matching lines.
 - `details-events` lists events with type filters on the `Events` tab.
 - `details-yaml` shows the YAML view with shape and encoding choices on the `YAML` tab.
 - `details-pin` pins the resource to the workspace overview.

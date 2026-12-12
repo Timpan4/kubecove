@@ -17,7 +17,9 @@ use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui::{self, Tone};
 use gpui_kit::{Context, Div, SharedString, div, prelude::*, px};
-use kubecove_lib::models::{HealthAssessmentCompleteness, HealthAssessmentState, ResourceSummary};
+use kubecove_lib::models::{
+    HealthAssessmentCompleteness, HealthAssessmentState, ResourceDetailSection, ResourceSummary,
+};
 
 /// `grid grid-cols-[7rem_minmax(0,1fr)] gap-2 py-1.5`; `metadata_card` adds the row borders.
 pub(super) fn row(label: &str, value: impl IntoElement) -> Div {
@@ -112,6 +114,35 @@ fn incident_summary(detail: &ResourceDetail, loading: &LoadingDelays) -> Div {
         .child(incident_signals(detail, loading))
 }
 
+fn evidence_card((index, section): (usize, &ResourceDetailSection)) -> Div {
+    let rows = section
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(i, item)| {
+            let label = ui::muted(ui::xs(item.label.clone()))
+                .w(px(112.))
+                .flex_none()
+                .id(format!("evidence-label:{index}:{i}"))
+                .test_support()
+                .aria_label(item.label.clone());
+            let value = ui::semibold(ui::xs(item.value.clone()))
+                .flex_1()
+                .min_w_0()
+                .id(format!("evidence-value:{index}:{i}"))
+                .test_support()
+                .aria_label(item.value.clone());
+            div()
+                .flex()
+                .gap(px(8.))
+                .py(px(6.))
+                .child(label)
+                .child(value)
+        })
+        .collect();
+    metadata_card(&section.title, rows)
+}
+
 fn health(summary: &ResourceSummary) -> (Tone, &'static str) {
     match summary.health_assessment.state {
         HealthAssessmentState::Healthy => (Tone::Success, "Healthy"),
@@ -192,6 +223,14 @@ pub(super) fn details_tab(
         .when_some(status::conditions(detail, timezone), |column, section| {
             column.child(section)
         })
+        .children(
+            detail
+                .data
+                .detail_sections
+                .iter()
+                .enumerate()
+                .map(evidence_card),
+        )
         .child(
             div()
                 .p(px(12.))
@@ -221,7 +260,7 @@ pub(super) fn details_tab(
             |column, section| column.child(section),
         )
         .child(metadata::advanced_metadata(detail, cx))
-        .when_some(status::status_details(detail), |column, section| {
+        .when_some(status::status_details(detail, cx), |column, section| {
             column.child(section)
         })
 }

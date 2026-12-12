@@ -3,6 +3,33 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "forward-start.refresh-pod-ports",
+      "title": "Returning to Forward hides stale Pod ports until a new detail read succeeds",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "openResource", "kind": "Pod", "namespace": "todo", "name": "todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "showTab", "tab": "Forward" },
+        { "action": "pickPodPort", "options": ["web · https-ui (8181)", "sidecar (9001)"], "label": "sidecar (9001)", "local": "19001" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_resource_details", "context": "mock-dev" } },
+        { "action": "showTab", "tab": "Forward" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_resource_details", "context": "mock-dev" } },
+        { "action": "expectNoPageText", "text": "sidecar (9001)" },
+        { "action": "configureForward", "remote": "5432", "local": "15432" },
+        { "action": "mockTiming", "control": { "operation": "failOnce", "kind": "forbidden", "command": "get_resource_details", "context": "mock-dev" } },
+        { "action": "expectPageText", "text": "Pod port suggestions unavailable. Enter a port manually." },
+        { "action": "expectNoPageText", "text": "sidecar (9001)" },
+        { "action": "forwardControl", "operation": "start" },
+        { "action": "expectForwardState", "target": "Pod/todo-web-54b7f7bdbc-5g7dz:5432", "local": "15432", "status": "listening", "count": 1 },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectCachedPodDetails" },
+        { "action": "showTab", "tab": "Forward" },
+        { "action": "expectPageText", "text": "sidecar (9001)" },
+        { "action": "mockTiming", "control": { "operation": "expectRequests", "count": 2, "command": "get_resource_details", "context": "mock-dev" } }
+      ]
+    },
+    {
       "id": "detail-tabs.close-during-load-resets-tab",
       "title": "Closing a detail that was opening on a tab drops that tab, so the next resource opens on Details",
       "steps": [
@@ -118,14 +145,14 @@
     },
     {
       "id": "actions.delete-confirmation",
-      "title": "Deletion shows the exact target, can be cancelled, and needs only the explicit Delete button",
+      "title": "Deletion shows the exact target and partial Argo CD evidence before cancel or confirmation",
       "steps": [
         { "action": "openResources" },
         { "action": "search", "value": "payments-api" },
         { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
         { "action": "showTab", "tab": "Actions" },
         { "action": "reviewAction", "label": "Delete" },
-        { "action": "expectDeleteReview", "name": "payments-api", "context": "mock-dev", "namespace": "payments", "controller": "", "consequence": "No controlling owner was found. Other automation, such as GitOps, may recreate this resource." },
+        { "action": "expectDeleteReview", "name": "payments-api", "context": "mock-dev", "namespace": "payments", "controller": "", "consequence": "Owned by Argo CD: shop (partial evidence). GitOps reconciliation may recreate this resource." },
         { "action": "showReviewDiff", "key": "Enter" },
         { "action": "expectReview", "title": "Review deletion of payments-api", "description": "delete Deployment payments/payments-api in context mock-dev", "contains": ["No server-side dry-run changes."] },
         { "action": "expectNoActionResult" },
@@ -133,10 +160,22 @@
         { "action": "expectNoReview" },
         { "action": "expectNoActionResult" },
         { "action": "reviewAction", "label": "Delete" },
-        { "action": "expectDeleteReview", "name": "payments-api", "context": "mock-dev", "namespace": "payments", "controller": "", "consequence": "No controlling owner was found. Other automation, such as GitOps, may recreate this resource." },
+        { "action": "expectDeleteReview", "name": "payments-api", "context": "mock-dev", "namespace": "payments", "controller": "", "consequence": "Owned by Argo CD: shop (partial evidence). GitOps reconciliation may recreate this resource." },
         { "action": "executeReview" },
         { "action": "expectNoReview" },
         { "action": "expectActionResult", "text": "Simulated delete of Deployment payments/payments-api in context mock-dev in browser mock mode." }
+      ]
+    },
+    {
+      "id": "actions.delete-missing-uid",
+      "title": "Missing UID suppresses GitOps attribution while keeping the preview controller",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api-7d9c9b7f8d-x4m8v" },
+        { "action": "openResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-x4m8v", "namespace": "payments" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "reviewAction", "label": "Delete" },
+        { "action": "expectDeleteReview", "name": "payments-api-7d9c9b7f8d-x4m8v", "context": "mock-dev", "namespace": "payments", "controller": "ReplicaSet payments-api-7d9c9b7f8d", "consequence": "ReplicaSet payments-api-7d9c9b7f8d controls this Pod. It may create a replacement if still needed." }
       ]
     },
     {
@@ -148,7 +187,7 @@
         { "action": "openResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
         { "action": "showTab", "tab": "Actions" },
         { "action": "reviewAction", "label": "Delete" },
-        { "action": "expectDeleteReview", "name": "payments-api-7d9c9b7f8d-k2r9p", "context": "mock-dev", "namespace": "payments", "controller": "ReplicaSet payments-api-7d9c9b7f8d", "consequence": "ReplicaSet payments-api-7d9c9b7f8d controls this Pod. It may create a replacement if still needed." },
+        { "action": "expectDeleteReview", "name": "payments-api-7d9c9b7f8d-k2r9p", "context": "mock-dev", "namespace": "payments", "controller": "ReplicaSet payments-api-7d9c9b7f8d", "consequence": "ReplicaSet payments-api-7d9c9b7f8d controls this Pod. It may create a replacement if still needed. Owned by Argo CD: shop (partial evidence)." },
         { "action": "showReviewDiff" },
         { "action": "expectReview", "title": "Review deletion of payments-api-7d9c9b7f8d-k2r9p", "description": "delete Pod payments/payments-api-7d9c9b7f8d-k2r9p in context mock-dev", "contains": ["No server-side dry-run changes."] },
         { "action": "executeReview" },

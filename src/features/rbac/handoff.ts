@@ -1,5 +1,6 @@
 import type { RbacAccessReviewIdentity, RbacAccessReviewTarget } from "@/lib/types";
 import type { ResourceSummary } from "@/lib/types";
+import { builtinTarget } from "@/features/resources/targetCatalog";
 
 export const OPEN_RBAC_VERIFIER_EVENT = "kubecove:open-rbac-verifier";
 
@@ -16,13 +17,19 @@ declare global {
 }
 
 export function requiredPermissionForResource(resource: ResourceSummary, verb: string): RbacAccessReviewTarget | null {
-	const plural = resource.plural?.trim();
+	const api = resource.apiVersion;
+	if (api !== undefined && !/^[^/\s]+(?:\/[^/\s]+)?$/.test(api)) return null;
+	const group = api?.includes("/") ? api.split("/")[0] : "";
+	if (api && resource.group !== undefined && resource.group.trim() !== group) return null;
+	const descriptor = builtinTarget(resource);
+	const plural = resource.plural?.trim() || descriptor?.plural;
 	const operation = verb.trim();
 	if (!plural || !operation) return null;
 	const namespace = resource.namespace?.trim() || null;
-	if (resource.namespaced === true && namespace === null) return null;
-	const apiGroup = resource.group?.trim() ?? (resource.apiVersion?.includes("/") ? resource.apiVersion.split("/")[0] ?? "" : "");
-	return { kind: "resource", verb: operation, apiGroup, resource: plural, namespace: resource.namespaced === false ? null : namespace, name: resource.name };
+	const namespaced = resource.namespaced ?? descriptor?.namespaced;
+	if (namespaced === true && namespace === null) return null;
+	const apiGroup = resource.group?.trim() ?? group;
+	return { kind: "resource", verb: operation, apiGroup, resource: plural, namespace: namespaced === false ? null : namespace, name: resource.name };
 }
 
 export interface RbacHandoffStep {

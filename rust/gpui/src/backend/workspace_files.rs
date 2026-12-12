@@ -37,6 +37,22 @@ pub fn read_import(path: &std::path::Path) -> Result<String, AppError> {
     })
 }
 
+pub(super) async fn export_logs(content: String) -> Result<bool, AppError> {
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_title("Download visible logs")
+        .set_file_name("kubecove-logs.txt")
+        .add_filter("Plain text", &["txt"])
+        .save_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    file.write(content.as_bytes()).await.map_err(|error| {
+        AppError::new("Could not save visible logs.", AppErrorKind::Io).with_source(error)
+    })?;
+    Ok(true)
+}
+
 pub(super) async fn export(name: String, content: String) -> Result<bool, AppError> {
     let Some(file) = rfd::AsyncFileDialog::new()
         .set_title("Export KubeCove workspace")

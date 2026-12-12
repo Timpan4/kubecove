@@ -236,15 +236,30 @@ export function rbacVerifier(options: RbacVerifierOptions) {
 		get verb() { return verb; },
 		set verb(value: typeof verb) { verb = value; },
 		get resource() { return resource; },
-		set resource(value: typeof resource) { resource = value; },
+		set resource(value: typeof resource) {
+			if (resource !== value) {
+				resourceName = "";
+				subresource = "";
+			}
+			resource = value;
+		},
 		get apiGroup() { return apiGroup; },
-		set apiGroup(value: typeof apiGroup) { apiGroup = value; },
+		set apiGroup(value: typeof apiGroup) {
+			if (apiGroup !== value) {
+				resourceName = "";
+				subresource = "";
+			}
+			apiGroup = value;
+		},
 		get subresource() { return subresource; },
 		set subresource(value: typeof subresource) { subresource = value; },
 		get resourceName() { return resourceName; },
 		set resourceName(value: typeof resourceName) { resourceName = value; },
 		get namespace() { return namespace; },
-		set namespace(value: typeof namespace) { namespace = value; },
+		set namespace(value: typeof namespace) {
+			if (namespace !== value) resourceName = "";
+			namespace = value;
+		},
 		get targetKind() { return targetKind; },
 		set targetKind(value: typeof targetKind) { targetKind = value; },
 		get nonResourceUrl() { return nonResourceUrl; },

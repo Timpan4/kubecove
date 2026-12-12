@@ -20,6 +20,7 @@
 		PopoverTrigger,
 	} from "@/components/ui/svelte";
 	import { podExecCommandLabel, podExecTarget } from "@/features/live-sessions";
+	import { ExecStart } from "@/features/live-sessions/execReview";
 	import { registerOpenExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
 	import { settingsStore } from "@/lib/settings-store";
 	import type { TauriClient } from "@/lib/tauri";
@@ -30,6 +31,7 @@
 
 	interface ExecSessionTab {
 		key: number;
+		startKey: ExecStart;
 		container: string;
 		command: string[];
 		sessionId: string | null;
@@ -82,8 +84,8 @@
 		registerOpenExecSessions({
 			sessions: () =>
 				tabs.flatMap((tab) =>
-					tab.sessionId
-						? [{ id: tab.sessionId, podName: resource.name, container: tab.container, command: tab.command }]
+					hasSession(tab)
+						? [{ startKey: tab.startKey, id: tab.sessionId, podName: resource.name, container: tab.container, command: tab.command }]
 						: [],
 				),
 			show: (sessionId) => {
@@ -93,17 +95,25 @@
 				onShow();
 			},
 			stopAll: async () => {
-				const stopped = await Promise.all(tabs.map((tab) => terminals[tab.key]?.stop() ?? true));
+				const stopped = await Promise.all(tabs.filter(hasSession).map((tab) => terminals[tab.key]?.stop() ?? false));
 				return stopped.every(Boolean);
 			},
 		}),
 	);
 
 	function openSession(container: string, command: string[]) {
-		const tab: ExecSessionTab = { key: nextKey++, container, command, sessionId: null, status: "starting" };
+		const tab: ExecSessionTab = { key: nextKey++, startKey: new ExecStart(), container, command, sessionId: null, status: "starting" };
 		tabs.push(tab);
 		activeKey = tab.key;
 		menuOpen = false;
+	}
+
+	function restartSession(tab: ExecSessionTab) {
+		const terminal = terminals[tab.key];
+		if (!terminal || hasSession(tab)) return;
+		tab.startKey = new ExecStart();
+		tab.status = "starting";
+		terminal.restart();
 	}
 
 	function closeTab(key: number) {
@@ -273,7 +283,7 @@
 							class="text-muted-foreground"
 							aria-label={`Restart ${podExecCommandLabel(activeTab.command)} in ${containerLabel(activeTab.container)}`}
 							title="Restart session"
-							onclick={() => terminals[activeTab.key]?.restart()}
+							onclick={() => restartSession(activeTab)}
 						>
 							<Play />
 						</Button>
@@ -285,6 +295,7 @@
 			{#each tabs as tab (tab.key)}
 				<ExecSessionTerminal
 					bind:this={terminals[tab.key]}
+					startKey={tab.startKey}
 					bind:sessionId={tab.sessionId}
 					bind:status={tab.status}
 					{client}

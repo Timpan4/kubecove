@@ -3,16 +3,19 @@ import type { HelmReleaseList, IncidentCockpitSummary, PodLogStreamRequest, Rbac
 declare global { var __kubecoveParityCoverage: string | undefined; }
 let script = globalThis.__kubecoveParityCoverage ?? "base";
 const pending: (() => void)[] = [];
-let logSender: (() => void) | undefined;
+let logSender: { streamId: string; emit: () => void } | undefined;
 export function coverageNextLog(streamId: string): StreamMessage {
 	return { type: "logLine", streamId, line: "2026-06-29T10:01:00Z Newest controlled line" };
 }
 export function registerCoverageLogStream(streamId: string, send: (message: StreamMessage) => void): void {
-	logSender = () => send(coverageNextLog(streamId));
+	if (script === "logs-stream") logSender = { streamId, emit: () => send(coverageNextLog(streamId)) };
+}
+export function stopCoverageLogStream(streamId: string): void {
+	if (logSender?.streamId === streamId) logSender = undefined;
 }
 export function emitCoverageLog(): void {
 	if (!logSender) throw new Error("No controlled log stream");
-	logSender();
+	logSender.emit();
 }
 export function configureCoverage(next: string): void {
 	script = next;
@@ -26,7 +29,23 @@ export function coverageLogs(request: Partial<PodLogStreamRequest>, streamId: st
 	if (!script.startsWith("logs-")) return null;
 	const messages: StreamMessage[] = [{ type: "started", streamId, label: "Controlled log stream" }, { type: "status", streamId, status: "connected", message: "Controlled log stream connected" }];
 	if (script === "logs-failed") messages.push({ type: "error", streamId, message: "Controlled log stream failure" });
-	if (script === "logs-options") messages.push({ type: "logLine", streamId, line: `2026-06-29T10:00:00Z Selected ${request.container} tail ${request.tailLines} since ${request.sinceSeconds ?? "any"}` });
+	if (script === "logs-options") {
+		const selected = `${request.container} tail ${request.tailLines} since ${request.sinceSeconds ?? "any"}`;
+		if (request.previous && request.container === "sidecar") {
+			messages.push({ type: "error", streamId, message: "No previous instance of sidecar." });
+		} else {
+			const prefix = request.previous ? "Previous" : "Selected";
+			const range = request.timeRange;
+			const stamps = ["2026-06-29T10:00:00Z"];
+			if (range) stamps.push("2026-06-29T10:00:02Z", "2026-06-29T10:00:03Z");
+			for (const stamp of stamps) {
+				if (range && (Date.parse(stamp) < Date.parse(range.start) || Date.parse(stamp) >= Date.parse(range.end))) continue;
+				const line = `${stamp} ${prefix} ${selected}${range ? " in range" : ""}`;
+				messages.push(request.batchLines ? { type: "logLines", streamId, lines: [line] } : { type: "logLine", streamId, line });
+			}
+		}
+		if (request.previous || request.timeRange) messages.push({ type: "stopped", streamId });
+	}
 	if (script === "logs-words") messages.push({ type: "logLine", streamId, line: `2026-06-29T10:00:00Z ${"Long wrapped evidence ".repeat(40).trimEnd()}` });
 	if (script === "logs-long") messages.push(
 		{ type: "logLine", streamId, line: `2026-06-29T10:00:00Z ${"LongWrappedEvidence".repeat(40)}ENDOFHEADLINE` },
@@ -41,6 +60,7 @@ export function coverageLogs(request: Partial<PodLogStreamRequest>, streamId: st
 }
 const commands = new Set(["get_resource_details", "list_resource_topology", "list_helm_releases", "get_helm_release_details", "list_rbac_inspection", "list_incident_cockpit", "get_kubeconfig_sources", "set_kubeconfig_env_var", "list_port_forwards", "list_pod_exec_sessions"]);
 export async function beforeCoverageRead(command: string): Promise<void> {
+	if (script === "start-pending-empty" && command === "start_pod_exec_session") await new Promise<void>((resolve) => pending.push(resolve));
 	if (!commands.has(command)) return;
 	if (script === "detail-loading" && command === "get_helm_release_details") await new Promise<void>((resolve) => pending.push(resolve));
 	if (script === "enrichment-loading" && (command === "get_resource_details" || command === "list_resource_topology")) await new Promise<void>((resolve) => pending.push(resolve));
@@ -75,7 +95,7 @@ export function coverageTopology(data: ResourceTopology): ResourceTopology {
 	return data;
 }
 export function coverageSessions<Item extends { kubeconfigSourceKey?: string }>(items: Item[]): Item[] {
-	if (script === "empty") return [];
+	if (script === "empty" || script === "stop-pending-empty" || script === "start-pending-empty") return [];
 	if (script === "foreign") return items.map((item) => ({ ...item, kubeconfigSourceKey: "foreign-coverage-source" }));
 	return items;
 }
@@ -87,5 +107,5 @@ export function coverageStopForward(id: string, sessions: { id: string }[]): voi
 /** "stop-failed" refuses exec stops and "stop-pending" holds them until the next script. */
 export async function coverageStopExec(): Promise<void> {
 	if (script === "stop-failed") throw new Error("Controlled stop failure");
-	if (script === "stop-pending") await new Promise<void>((resolve) => pending.push(resolve));
+	if (script === "stop-pending" || script === "stop-pending-empty") await new Promise<void>((resolve) => pending.push(resolve));
 }

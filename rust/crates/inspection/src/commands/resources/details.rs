@@ -1,3 +1,7 @@
+mod evidence;
+#[cfg(test)]
+mod evidence_tests;
+
 use super::builtin_summary::{BuiltinSummary, builtin_summary};
 use crate::commands::helpers::{
     fetch_cluster_resource, fetch_resource, normalize_k8s_yaml_value, redact_secret,
@@ -47,6 +51,8 @@ impl From<PreparedResourceDetails<String>> for ResourceDetailsFull {
             yaml: prepared.document,
             metadata: prepared.metadata,
             status: prepared.status,
+            detail_sections: Vec::new(),
+            container_ports: Vec::new(),
         }
     }
 }
@@ -81,10 +87,25 @@ pub async fn resource_details_from(
     name: String,
     namespace: Option<String>,
 ) -> Result<ResourceDetailsFull, AppError> {
-    read_builtin_details(access, &cluster_context, &kind, &name, namespace.as_deref())
-        .await?
-        .map_document(BuiltinDocument::into_yaml)
-        .map(Into::into)
+    let mut prepared =
+        read_builtin_details(access, &cluster_context, &kind, &name, namespace.as_deref()).await?;
+    let evidence = match (&prepared.document, kind.as_str()) {
+        (BuiltinDocument::Normalized(document), "Pod" | "ConfigMap") => {
+            // A last-applied annotation can duplicate the entire manifest in Advanced metadata.
+            if let Some(value) = prepared
+                .metadata
+                .pointer_mut("/annotations/kubectl.kubernetes.io~1last-applied-configuration")
+            {
+                *value = Value::String("REDACTED".into());
+            }
+            evidence::project(&kind, document)
+        }
+        _ => evidence::Evidence::default(),
+    };
+    let mut details = ResourceDetailsFull::from(prepared.map_document(BuiltinDocument::into_yaml)?);
+    details.detail_sections = evidence.sections;
+    details.container_ports = evidence.ports;
+    Ok(details)
 }
 
 pub async fn resource_details_document_from(

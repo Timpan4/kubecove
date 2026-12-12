@@ -3,8 +3,10 @@
 		ArrowDown,
 		ArrowDownUp,
 		ArrowUp,
-		ChevronDown,
+		Copy,
+		Download,
 		ChevronsUpDown,
+		RefreshCw,
 		Pause,
 		Play,
 		RotateCcw,
@@ -15,16 +17,11 @@
 	import FriendlyError from "@/components/FriendlyError.svelte";
 	import {
 		Button,
-		buttonClass,
 		Empty,
 		EmptyDescription,
 		EmptyHeader,
 		EmptyTitle,
 		Input,
-		Popover,
-		PopoverContent,
-		PopoverTrigger,
-		SegmentedControl,
 		Select,
 		SelectContent,
 		SelectGroup,
@@ -39,14 +36,9 @@
 	import LogEntry from "./LogEntry.svelte";
 	import type { LogStreamStatus, ParsedLogLine } from "./log-helpers";
 	import type { LogLevel } from "./log-structure";
-
-	const sinceOptions = [
-		{ value: "all", label: "Any time", seconds: undefined },
-		{ value: "300", label: "5m", seconds: 300 },
-		{ value: "900", label: "15m", seconds: 900 },
-		{ value: "3600", label: "1h", seconds: 3600 },
-	] as const;
-	type SinceValue = (typeof sinceOptions)[number]["value"];
+	import LogWindow from "./LogWindow.svelte";
+	import { downloadLogView, logViewText } from "./log-view";
+	import type { LogTimeRange } from "@/lib/types";
 
 	const levelChips: { level: LogLevel; label: string; activeClass: string }[] = [
 		{
@@ -90,6 +82,9 @@
 		logViewport = $bindable<HTMLElement | null>(null),
 		logTailLines = $bindable(200),
 		logSinceSeconds = $bindable<number | undefined>(undefined),
+		previous = $bindable(false),
+		timeRange = $bindable(),
+		onReload,
 		logPaused,
 		pendingCount,
 		onTogglePause,
@@ -119,6 +114,9 @@
 		logViewport: HTMLElement | null;
 		logTailLines: number;
 		logSinceSeconds?: number;
+		previous: boolean;
+		timeRange?: LogTimeRange;
+		onReload: () => void;
 		logPaused: boolean;
 		pendingCount: number;
 		onTogglePause: () => void;
@@ -134,23 +132,31 @@
 	// Rows the user toggled away from the expand-all state, so either state can be overridden per row.
 	const toggledRows = new SvelteSet<string>();
 	let expandAll = $state(false);
-	let tailMenuOpen = $state(false);
+	const snapshot = $derived((isPod && previous) || Boolean(timeRange));
+	let exportNotice = $state("");
+	let exportVersion = 0;
 
-	const sinceOption = $derived(
-		sinceOptions.find((option) => option.seconds === logSinceSeconds) ?? sinceOptions[0],
-	);
-	const sinceValue = $derived(sinceOption.value);
-	const sinceLabel = $derived(sinceOption.label);
-	const tailLabel = $derived(
-		`${logTailLines > 0 ? `Last ${logTailLines}` : "New only"} · ${sinceLabel}`,
-	);
+	$effect(() => {
+		if (!exportNotice) return;
+		const timer = setTimeout(() => { exportNotice = ""; }, 3000);
+		return () => clearTimeout(timer);
+	});
+
+	$effect(() => {
+		if (logStatus === "connecting" || logStatus === "idle") {
+			exportVersion += 1;
+			exportNotice = "";
+		}
+	});
+
 	const hasLevels = $derived(
 		levelCounts.error + levelCounts.warn + levelCounts.info + levelCounts.debug > 0,
 	);
 	const filtering = $derived(Boolean(logFilterTerm) || hiddenLevels.size > 0);
 	const statusLabel = $derived.by(() => {
 		if (logPaused) return `Paused · ${pendingCount} buffered`;
-		if (logStatus === "connected") return "Live";
+		if (snapshot && logStatus === "stopped") return "Snapshot";
+		if (logStatus === "connected") return snapshot ? "Reading" : "Live";
 		return logStatus.charAt(0).toUpperCase() + logStatus.slice(1);
 	});
 	const statusTitle = $derived(`${statusLabel} · ${lineCount} lines`);
@@ -167,14 +173,17 @@
 		() => !logPaused && (logStatus === "connecting" || logStatus === "reconnecting"),
 	);
 
-	function setSinceSeconds(value: SinceValue) {
-		logSinceSeconds = sinceOptions.find((option) => option.value === value)?.seconds;
-	}
-
-	function setTailLines(event: Event) {
-		// SAFETY: this handler is attached only to the Tail numeric Input element.
-		const value = Number((event.currentTarget as HTMLInputElement).value);
-		logTailLines = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+	async function exportView(copy: boolean) {
+		if (!visibleLogLines.length) return;
+		const version = ++exportVersion;
+		try {
+			const text = logViewText(visibleLogLines, isAggregate);
+			if (copy) await navigator.clipboard.writeText(text);
+			else downloadLogView(text);
+			if (version === exportVersion) exportNotice = copy ? "Copied visible logs." : "Download requested.";
+		} catch {
+			if (version === exportVersion) exportNotice = copy ? "Could not copy visible logs." : "Could not download visible logs.";
+		}
 	}
 
 	function toggleLevel(level: LogLevel) {
@@ -207,7 +216,7 @@
 		<Empty class="min-h-32 border border-dashed">
 			<EmptyHeader>
 				<EmptyTitle>Logs unavailable</EmptyTitle>
-				<EmptyDescription>Logs need a Pod, Deployment, or selector-backed Service.</EmptyDescription>
+				<EmptyDescription>Logs need a Pod, Deployment, StatefulSet, or selector-backed Service.</EmptyDescription>
 			</EmptyHeader>
 		</Empty>
 	{:else if isPod && containerOptions.length === 0}
@@ -252,52 +261,36 @@
 					<span class="min-w-0 truncate text-muted-foreground">· {lineCount} lines</span>
 				</span>
 				<span class="flex-1"></span>
-				<Popover bind:open={tailMenuOpen}>
-					<PopoverTrigger
-						type="button"
-						class={buttonClass({ variant: "outline", className: "shrink-0 font-normal" })}
-						aria-label="Log tail and time window"
-					>
-						{tailLabel}
-						<ChevronDown data-icon="inline-end" />
-					</PopoverTrigger>
-					<PopoverContent align="end" class="flex w-60 flex-col gap-2.5 p-3">
-						<label class="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-							Tail lines
-							<Input
-								class="h-7 w-24 text-xs"
-								type="number"
-								min="0"
-								value={String(logTailLines)}
-								oninput={setTailLines}
-								aria-label="Tail log lines"
-							/>
-						</label>
-						<div class="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-							Since
-							<SegmentedControl
-								value={sinceValue}
-								options={sinceOptions.map((option) => ({
-									value: option.value,
-									label: option.value === "all" ? "Any" : option.label,
-								}))}
-								onChange={setSinceSeconds}
-								ariaLabel="Log since window"
-							/>
-						</div>
-					</PopoverContent>
-				</Popover>
-				<Button variant={logPaused ? "default" : "outline"} class="shrink-0" onclick={onTogglePause}>
-					{#if logPaused}
-						<Play data-icon="inline-start" />
-						Resume
-					{:else}
-						<Pause data-icon="inline-start" />
-						Pause
-					{/if}
-				</Button>
+				<LogWindow bind:logTailLines bind:logSinceSeconds bind:timeRange {previous} />
+				{#if snapshot}
+					<Button variant="outline" class="shrink-0" onclick={onReload}>
+						<RefreshCw data-icon="inline-start" /> Reload
+					</Button>
+				{:else}
+					<Button variant={logPaused ? "default" : "outline"} class="shrink-0" onclick={onTogglePause}>
+						{#if logPaused}
+							<Play data-icon="inline-start" />
+							Resume
+						{:else}
+							<Pause data-icon="inline-start" />
+							Pause
+						{/if}
+					</Button>
+				{/if}
 			</div>
 			<div class="flex shrink-0 flex-wrap items-center gap-1.5">
+				{#if isPod}
+					<Button
+						variant={previous ? "default" : "outline"}
+						aria-label="Previous container"
+						aria-pressed={previous}
+						title="Read the last terminated instance of this container"
+						onclick={() => {
+							previous = !previous;
+							if (previous && !logTailLines) logTailLines = 200;
+						}}
+					>Previous</Button>
+				{/if}
 				<div class="relative flex-[1_1_12rem]">
 					<Search
 						class="pointer-events-none absolute left-2 top-1/2 size-3 -translate-y-1/2 text-muted-foreground"
@@ -316,7 +309,13 @@
 						</span>
 					{/if}
 				</div>
-				<div class="ml-auto flex shrink-0 items-center gap-1">
+				<div class="ml-auto flex flex-wrap items-center gap-1">
+					<Button variant="outline" size="icon" aria-label="Copy visible logs" title="Copy visible logs" disabled={!visibleLogLines.length} onclick={() => exportView(true)}>
+						<Copy />
+					</Button>
+					<Button variant="outline" size="icon" aria-label="Download visible logs" title="Download visible logs" disabled={!visibleLogLines.length} onclick={() => exportView(false)}>
+						<Download />
+					</Button>
 					{#if hasLevels}
 						<div class="flex gap-1" role="group" aria-label="Filter by level">
 							{#each levelChips as chip (chip.level)}
@@ -383,6 +382,7 @@
 					</Button>
 				</div>
 			</div>
+			{#if exportNotice}<p role="status" class="text-xs text-muted-foreground">{exportNotice}</p>{/if}
 			{#if logError}
 				<FriendlyError
 					mode="compact"

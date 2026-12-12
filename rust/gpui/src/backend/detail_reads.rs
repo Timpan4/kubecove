@@ -12,7 +12,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 
 /// The log stream the Logs tab requests: one Pod container, or every Pod
-/// behind a Deployment or selector-backed Service.
+/// behind a Deployment, StatefulSet or selector-backed Service.
 #[derive(Clone, Debug)]
 pub enum LogTarget {
     Pod(PodLogStreamRequest),

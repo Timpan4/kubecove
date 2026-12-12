@@ -1,8 +1,9 @@
 use super::{LogSourceKey, MAX_AGGREGATED_LOG_SOURCES};
+use crate::commands::helpers::StatefulSetTarget;
 use crate::models::{AggregatedLogStreamRequest, AppError, AppErrorKind};
 use k8s_openapi::{
     api::{
-        apps::v1::Deployment,
+        apps::v1::{Deployment, StatefulSet},
         core::v1::{Pod, Service},
     },
     apimachinery::pkg::apis::meta::v1::LabelSelector,
@@ -16,7 +17,7 @@ use std::collections::BTreeMap;
 pub(super) async fn resolve_target_selector(
     client: Client,
     request: &AggregatedLogStreamRequest,
-) -> Result<String, AppError> {
+) -> Result<(String, Option<StatefulSetTarget>), AppError> {
     match request.target_kind.as_str() {
         "Deployment" => {
             let deployments: Api<Deployment> = Api::namespaced(client, &request.namespace);
@@ -24,7 +25,19 @@ pub(super) async fn resolve_target_selector(
                 .get(&request.target_name)
                 .await
                 .map_err(AppError::from)?;
-            selector_from_label_selector(&deployment.spec.selector)
+            Ok((
+                selector_from_label_selector(&deployment.spec.selector)?,
+                None,
+            ))
+        }
+        "StatefulSet" => {
+            let sets: Api<StatefulSet> = Api::namespaced(client, &request.namespace);
+            let set = sets
+                .get(&request.target_name)
+                .await
+                .map_err(AppError::from)?;
+            let target = StatefulSetTarget::from_set(&set)?;
+            Ok((target.selector.clone(), Some(target)))
         }
         "Service" => {
             let services: Api<Service> = Api::namespaced(client, &request.namespace);
@@ -32,10 +45,10 @@ pub(super) async fn resolve_target_selector(
                 .get(&request.target_name)
                 .await
                 .map_err(AppError::from)?;
-            service_label_selector(&service)
+            Ok((service_label_selector(&service)?, None))
         }
         _ => Err(AppError::new(
-            "aggregated logs support Deployment and selector-backed Service targets",
+            "aggregated logs support Deployment, StatefulSet and selector-backed Service targets",
             AppErrorKind::Validation,
         )),
     }
@@ -120,29 +133,55 @@ fn map_label_selector(selector: &BTreeMap<String, String>) -> String {
         .join(",")
 }
 
+struct PodContainers {
+    uid: Option<String>,
+    names: Vec<String>,
+}
+
 #[derive(Default)]
 pub(super) struct PodSources {
-    containers: BTreeMap<String, Vec<String>>,
+    target: Option<StatefulSetTarget>,
+    containers: BTreeMap<String, PodContainers>,
     total: usize,
 }
 
 impl PodSources {
+    pub(super) fn uid(&self, name: &str) -> Option<&str> {
+        self.containers.get(name)?.uid.as_deref()
+    }
+
     pub(super) fn total(&self) -> usize {
         self.total
     }
 
+    pub(super) fn for_target(target: Option<StatefulSetTarget>) -> Self {
+        Self {
+            target,
+            ..Self::default()
+        }
+    }
+
+    #[cfg(any(test, feature = "bench-support"))]
     pub(super) fn from_pods(pods: &[Pod]) -> Self {
         let mut sources = Self::default();
-        for pod in pods {
-            sources.update(pod);
-        }
+        sources.replace(pods);
         sources
+    }
+
+    pub(super) fn replace(&mut self, pods: &[Pod]) {
+        self.containers.clear();
+        self.total = 0;
+        for pod in pods {
+            self.update(pod);
+        }
     }
 
     pub(super) fn apply(&mut self, event: WatchEvent<Pod>) -> bool {
         match event {
             WatchEvent::Added(pod) | WatchEvent::Modified(pod) => self.update(&pod),
-            WatchEvent::Deleted(pod) => pod_name(&pod).is_some_and(|name| self.remove(name)),
+            WatchEvent::Deleted(pod) => pod_name(&pod).is_some_and(|name| {
+                self.uid(name) == pod.metadata.uid.as_deref() && self.remove(name)
+            }),
             WatchEvent::Bookmark(_) | WatchEvent::Error(_) => false,
         }
     }
@@ -151,6 +190,13 @@ impl PodSources {
         let Some(name) = pod_name(pod) else {
             return false;
         };
+        if self
+            .target
+            .as_ref()
+            .is_some_and(|target| !target.owns(&pod.metadata))
+        {
+            return self.remove(name);
+        }
         let Some(spec) = pod
             .spec
             .as_ref()
@@ -163,27 +209,35 @@ impl PodSources {
             .iter()
             .map(|container| container.name.trim())
             .filter(|name| !name.is_empty());
-        let previous = self.containers.get(name).map_or(&[][..], Vec::as_slice);
-        if containers.clone().eq(previous.iter().map(String::as_str)) {
+        let previous = self.containers.get(name);
+        let same_pod = previous.is_none_or(|entry| entry.uid == pod.metadata.uid);
+        let previous = previous.map_or(&[][..], |entry| entry.names.as_slice());
+        if same_pod && containers.clone().eq(previous.iter().map(String::as_str)) {
             return false;
         }
         let mut containers = containers.map(str::to_owned).collect::<Vec<_>>();
         containers.sort_unstable();
-        if containers.as_slice() == previous {
+        if same_pod && containers.as_slice() == previous {
             return false;
         }
         self.total = self.total - previous.len() + containers.len();
         if containers.is_empty() {
             self.containers.remove(name);
         } else {
-            self.containers.insert(name.to_owned(), containers);
+            self.containers.insert(
+                name.to_owned(),
+                PodContainers {
+                    uid: pod.metadata.uid.clone(),
+                    names: containers,
+                },
+            );
         }
         true
     }
 
     fn remove(&mut self, name: &str) -> bool {
         if let Some(previous) = self.containers.remove(name) {
-            self.total -= previous.len();
+            self.total -= previous.names.len();
             true
         } else {
             false
@@ -193,7 +247,12 @@ impl PodSources {
     pub(super) fn selected(&self) -> Vec<LogSourceKey> {
         self.containers
             .iter()
-            .flat_map(|(pod, containers)| containers.iter().map(move |container| (pod, container)))
+            .flat_map(|(pod, containers)| {
+                containers
+                    .names
+                    .iter()
+                    .map(move |container| (pod, container))
+            })
             .take(MAX_AGGREGATED_LOG_SOURCES)
             .map(|(pod, container)| LogSourceKey {
                 pod_name: pod.clone(),

@@ -51,6 +51,8 @@ pub(super) struct LiveData {
     kinds_revision: u64,
     /// Every discovered kind in the cluster, for the kind picker as the web's `resourceKindsQuery` provides.
     pub catalog: Vec<DiscoveredResourceKind>,
+    /// Only this prefix was discovered in the primary context used for access reviews.
+    pub primary_catalog_len: usize,
     pub custom_open: bool,
     pub groups: std::collections::HashSet<String>,
     pub picker_open: bool,
@@ -196,11 +198,12 @@ impl LiveData {
 fn union_kinds(
     contexts: &[String],
     results: Vec<Result<Vec<DiscoveredResourceKind>, AppError>>,
-) -> (Vec<DiscoveredResourceKind>, Vec<String>) {
+) -> (Vec<DiscoveredResourceKind>, Vec<String>, usize) {
     let several = contexts.len() > 1;
     let mut seen = HashSet::new();
     let mut kinds = Vec::new();
     let mut warnings = Vec::new();
+    let mut primary_len = 0;
     for (context, result) in contexts.iter().zip(results) {
         match result {
             Ok(found) => kinds.extend(
@@ -214,8 +217,11 @@ fn union_kinds(
                 &format!("Custom Resources: {}", error.message),
             )),
         }
+        if contexts.first() == Some(context) {
+            primary_len = kinds.len();
+        }
     }
-    (kinds, warnings)
+    (kinds, warnings, primary_len)
 }
 
 pub(super) fn key(kind: &str, namespace: Option<String>) -> WatchResourceKey {
@@ -263,6 +269,7 @@ impl Inspector {
     pub(super) fn discover_kinds(&mut self, contexts: Vec<String>, cx: &mut Context<Self>) {
         self.live.set_kinds(Vec::new());
         self.live.catalog.clear();
+        self.live.primary_catalog_len = 0;
         self.row_index.invalidate_filters();
         self.live.discovery_warnings.clear();
         let namespace = self.scope.namespace.clone();
@@ -286,9 +293,11 @@ impl Inspector {
                 if this.observation.contexts() != catalog_contexts.as_slice() {
                     return;
                 }
-                let (kinds, warnings) = union_kinds(&catalog_contexts, results);
+                let (kinds, warnings, primary_len) = union_kinds(&catalog_contexts, results);
                 this.live.catalog = kinds;
+                this.live.primary_catalog_len = primary_len;
                 this.row_index.invalidate_filters();
+                this.follow_picker_discovery(cx);
                 this.live
                     .discovery_warnings
                     .extend(warnings.iter().cloned());
@@ -320,7 +329,7 @@ impl Inspector {
                 if this.observation.contexts() != contexts.as_slice() {
                     return;
                 }
-                let (kinds, warnings) = union_kinds(&contexts, results);
+                let (kinds, warnings, _) = union_kinds(&contexts, results);
                 this.live.set_kinds(kinds);
                 this.row_index.invalidate_filters();
                 if this.fill_custom_selection() {
@@ -409,6 +418,7 @@ impl Inspector {
                 .retain(|id, _| wanted.contains(id.as_str()));
             self.kind_selection.retain_watches(&wanted);
             self.observation.retain_watches(&wanted);
+            self.read_restored_kinds(cx);
         }
         for (context, key, watch) in pairs {
             if self

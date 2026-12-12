@@ -30,6 +30,27 @@ import {
 	type SavedPortForwardFormValues,
 } from "./portForwardForms";
 
+// Include the initial list, reconnect stop and the whole restore batch. A
+// registry read alone cannot see a listener whose start is still in flight.
+let starting = 0;
+let startGeneration = 0;
+function trackForwardStart<Input, Result>(start: (input: Input) => Promise<Result>) {
+	return async (input: Input): Promise<Result> => {
+		startGeneration++;
+		starting++;
+		try {
+			return await start(input);
+		} finally {
+			starting--;
+		}
+	};
+}
+
+export function forwardStartGeneration(): number {
+	if (starting > 0) throw new Error("A port forward is starting. Try switching again when it finishes.");
+	return startGeneration;
+}
+
 export interface SavedPortForwardStartResult {
 	portForwardId: string;
 	ok: boolean;
@@ -157,7 +178,7 @@ export async function stopPortForward({
 	await invalidatePortForwardQueries(invalidateQueries);
 }
 
-export async function reconnectPortForward({
+export const reconnectPortForward = trackForwardStart(async ({
 	client,
 	session,
 	invalidateQueries,
@@ -165,7 +186,7 @@ export async function reconnectPortForward({
 	client: TauriClient;
 	session: PortForwardSessionSummary;
 	invalidateQueries: InvalidatePortForwardQueries;
-}): Promise<PortForwardSessionSummary> {
+}): Promise<PortForwardSessionSummary> => {
 	await stopPodPortForward(client, session.id);
 	try {
 		return await startPortForward(
@@ -175,9 +196,9 @@ export async function reconnectPortForward({
 	} finally {
 		await invalidatePortForwardQueries(invalidateQueries);
 	}
-}
+});
 
-export async function startResourcePortForward({
+export const startResourcePortForward = trackForwardStart(async ({
 	client,
 	resource,
 	remotePort,
@@ -191,7 +212,7 @@ export async function startResourcePortForward({
 	localPort?: number;
 	kubeconfigSource?: string;
 	invalidateQueries: InvalidatePortForwardQueries;
-}): Promise<PortForwardSessionSummary> {
+}): Promise<PortForwardSessionSummary> => {
 	if (!resource.namespace || (resource.kind !== "Pod" && resource.kind !== "Service")) {
 		throw new Error("Pod or Service target with namespace is required");
 	}
@@ -206,7 +227,7 @@ export async function startResourcePortForward({
 	});
 	await invalidatePortForwardQueries(invalidateQueries);
 	return session;
-}
+});
 
 interface StartSavedPortForwardOptions {
 	client: TauriClient;
@@ -293,7 +314,7 @@ async function startSavedPortForwardCore({
 	return result;
 }
 
-export async function startSavedPortForward({
+export const startSavedPortForward = trackForwardStart(async ({
 	client,
 	workspaceId,
 	portForward,
@@ -304,7 +325,7 @@ export async function startSavedPortForward({
 }: Omit<StartSavedPortForwardOptions, "knownSessions"> & {
 	knownSessions?: PortForwardSessionSummary[];
 	invalidateQueries: InvalidatePortForwardQueries;
-}): Promise<SavedPortForwardStartResult> {
+}): Promise<SavedPortForwardStartResult> => {
 	const result = await startSavedPortForwardCore({
 		client,
 		workspaceId,
@@ -315,9 +336,9 @@ export async function startSavedPortForward({
 	});
 	await invalidatePortForwardQueries(invalidateQueries);
 	return result;
-}
+});
 
-export async function startSavedPortForwards({
+export const startSavedPortForwards = trackForwardStart(async ({
 	client,
 	workspace,
 	portForwards = workspace?.portForwards ?? [],
@@ -333,7 +354,7 @@ export async function startSavedPortForwards({
 	kubeconfigSource?: string;
 	updateSavedPortForward: UpdateSavedPortForward;
 	invalidateQueries: InvalidatePortForwardQueries;
-}): Promise<SavedPortForwardStartResult[]> {
+}): Promise<SavedPortForwardStartResult[]> => {
 	if (!workspace || portForwards.length === 0) return [];
 	let knownSessions =
 		activeSessions !== undefined
@@ -354,6 +375,6 @@ export async function startSavedPortForwards({
 	}
 	await invalidatePortForwardQueries(invalidateQueries);
 	return results;
-}
+});
 
 export type { SavedPortForward };

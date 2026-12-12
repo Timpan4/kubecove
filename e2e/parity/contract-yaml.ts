@@ -26,7 +26,17 @@ function position<Value>(value: Value): [number, number] {
 }
 
 export const yamlSteps = {
-	toggleDetailDisclosure: (item) => ({ label: string(item.label) }),
+	toggleDetailDisclosure: (item) => {
+		const label = string(item.label);
+		const key = item.key === undefined ? undefined : oneOf(["Enter", "Space"] as const, item.key, "a disclosure key");
+		if (key && label !== "Raw Pod status") throw new Error("Keyboard disclosure requires Raw Pod status");
+		return { label, key };
+	},
+	expectCachedPodDetails: noPayload,
+	expectRawPodStatus: (item) => {
+		const open = boolean(item.open);
+		return { open, contains: open ? strings(item.contains, false) : [] };
+	},
 	expectNoPageText: (item) => ({ text: string(item.text) }),
 	clickDetailControl: (item) => ({ label: string(item.label) }),
 	expectYamlDiagnostic: (item) => ({
@@ -86,6 +96,7 @@ export const yamlSteps = {
 	applyYaml: noPayload,
 	dryRunYaml: noPayload,
 	expectYamlReadOnly: noPayload,
+	expectLogDownload: (item) => ({ text: string(item.text) }),
 	expectLogLines: (item) => {
 		// An empty list asserts that no log row renders.
 		return { lines: strings(item.lines, true) };
@@ -121,6 +132,7 @@ export const yamlSteps = {
 		});
 	},
 	restorePromptControl: (item) => ({ control: oneOf(["Start saved", "Review", "Skip", "Auto-start"], item.control, "a restore prompt control") }),
+	expectRevisionStatus: (item) => ({ text: string(item.text), forbidden: boolean(item.forbidden) }),
 	selectRevision: (item) => ({ label: string(item.label) }),
 	reviewAction: (item) => ({ label: string(item.label) }),
 	expectRevisionDiff: (item) => ({ selected: string(item.selected), comparison: string(item.comparison), contains: strings(item.contains, false) }),

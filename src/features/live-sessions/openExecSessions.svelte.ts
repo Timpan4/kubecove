@@ -1,10 +1,13 @@
 import { SvelteMap } from "svelte/reactivity";
+import type { ExecStart } from "./execReview";
 
 // Exec sessions live only while their Pod's Exec tab stays open. Open tabs register
 // their running sessions here so actions that would close the tab can ask first,
 // and the Live sessions view can bring a session's tab back into view.
 export interface OpenExecSession {
-	id: string;
+	/** Unique per start, including restarts in an existing tab. */
+	startKey: ExecStart;
+	id: string | null;
 	podName: string;
 	container: string;
 	command: readonly string[];
@@ -19,6 +22,8 @@ interface OpenExecTab {
 
 interface StopPrompt {
 	sessions: OpenExecSession[];
+	title: string;
+	workspaceChange: boolean;
 	resolve: (stop: boolean) => void;
 }
 
@@ -54,25 +59,44 @@ export function hasOpenExecSessions(): boolean {
  * prompt twice. Resolves false when a stop fails, keeping the user on the Pod
  * where that tab shows the error.
  */
-export function confirmStoppingExecSessions(): Promise<boolean> {
+export async function confirmStoppingExecSessions(): Promise<boolean> {
 	const sessions = openExecSessions();
-	if (sessions.length === 0) return Promise.resolve(true);
+	if (sessions.length === 0) return true;
+	if (!(await askToStopSessions(sessions, 0, sessions.length, false))) return false;
+	return stopOpenExecSessions(sessions);
+}
+
+export function askToStopSessions(
+	sessions: OpenExecSession[],
+	forwards: number,
+	execs: number,
+	workspaceChange: boolean,
+): Promise<boolean> {
+	const items: string[] = [];
+	if (forwards) items.push(`${forwards} port ${forwards === 1 ? "forward" : "forwards"}`);
+	if (execs) items.push(`${execs} exec ${execs === 1 ? "session" : "sessions"}`);
 	stopPrompt?.resolve(false);
 	return new Promise((resolve) => {
-		stopPrompt = {
-			sessions,
-			resolve: (stop) => {
-				if (!stop) {
-					resolve(false);
-					return;
-				}
-				void Promise.all([...openTabs.values()].map((tab) => tab.stopAll()))
-					.then((stopped) => stopped.every(Boolean))
-					.catch(() => false)
-					.then(resolve);
-			},
-		};
+		stopPrompt = { sessions, title: `Stop ${items.join(" and ")}?`, workspaceChange, resolve };
 	});
+}
+
+export function coversExecStarts(reviewed: OpenExecSession[], current: OpenExecSession[]): boolean {
+	const allowed = new Map(reviewed.map((session) => [session.startKey, session.id ?? session.startKey.id]));
+	return current.every(({ startKey, id }) => {
+		const previous = allowed.get(startKey);
+		return previous === null || previous === id;
+	});
+}
+
+export async function stopOpenExecSessions(reviewed: OpenExecSession[]): Promise<boolean> {
+	if (!coversExecStarts(reviewed, openExecSessions())) return false;
+	try {
+		const stopped = await Promise.all([...openTabs.values()].map((tab) => tab.stopAll()));
+		return stopped.every(Boolean) && !hasOpenExecSessions();
+	} catch {
+		return false;
+	}
 }
 
 export const pendingStopPrompt = {

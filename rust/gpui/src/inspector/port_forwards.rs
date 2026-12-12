@@ -18,11 +18,8 @@ pub(super) struct SessionsState {
     pub(super) form: Option<super::saved_forward_form::PresetForm>,
     pub(super) load: Query<LiveSessions>,
     pub(super) action: SessionAction,
-    /// The workspace contexts of the last read. A change to the set cleans up
-    /// sessions outside it, unless sessions are kept across workspaces.
+    /// Context changes trigger a fresh read. Navigation owns the reviewed stops.
     pub(super) scope_contexts: Option<Vec<String>>,
-    /// A scope change's cleanup has not succeeded yet, so the next read retries it.
-    cleanup_pending: bool,
     /// `ActiveLiveSessionsButton`'s popover, open from the header count.
     pub(super) popover: bool,
     poll: Option<Task<()>>,
@@ -36,7 +33,6 @@ impl SessionsState {
             load: Query::default(),
             action: SessionAction::Idle,
             scope_contexts: None,
-            cleanup_pending: false,
             popover: false,
             poll: None,
             rows: Default::default(),
@@ -135,14 +131,7 @@ impl Inspector {
         // query keeps its error during a refetch. The 3 s poll must not show Loading.
         let contexts = self.workspace_contexts();
         let state = &mut self.sessions;
-        let changed = state
-            .scope_contexts
-            .as_deref()
-            .is_some_and(|old| !super::resource_observation::same_contexts(old, &contexts));
         state.scope_contexts = Some(contexts.clone());
-        // A failed or replaced read leaves the cleanup pending for the next one.
-        let cleanup = (changed || state.cleanup_pending) && !keep;
-        state.cleanup_pending = cleanup;
         let previous_source = state.load.data().and_then(|s| s.source_key.clone());
         let backend = self.backend.clone();
         let executor = cx.background_executor().clone();
@@ -153,8 +142,9 @@ impl Inspector {
         };
         let read = async move {
             let sessions = read_sessions().await?;
-            if (cleanup
-                || (!keep && previous_source.is_some() && previous_source != sessions.source_key))
+            if !keep
+                && previous_source.is_some()
+                && previous_source != sessions.source_key
                 && let Some(source) = &sessions.source_key
             {
                 backend
@@ -180,9 +170,6 @@ impl Inspector {
                         .or(load.failure())
                         .is_some_and(|old| old.kind == new.kind && old.message == new.message),
                 };
-                if cleanup && result.is_ok() {
-                    this.sessions.cleanup_pending = false;
-                }
                 this.sessions.load.settle(result);
                 if !unchanged {
                     cx.notify();

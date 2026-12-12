@@ -47,19 +47,21 @@ fn tail_menu(logs: &LogsState, cx: &mut Context<Inspector>) -> Stateful<Div> {
         .bg(Tokens::background())
         .border_1()
         .border_color(Tokens::border().opacity(0.6))
-        .child(
-            segment_pill(
-                &slide,
-                "segment-pill:log-since",
-                SINCE
-                    .iter()
-                    .position(|(seconds, ..)| logs.since == *seconds)
-                    .unwrap_or_default(),
+        .when(logs.view.range.is_none(), |row| {
+            row.child(
+                segment_pill(
+                    &slide,
+                    "segment-pill:log-since",
+                    SINCE
+                        .iter()
+                        .position(|(seconds, ..)| logs.since == *seconds)
+                        .unwrap_or_default(),
+                )
+                .rounded(px(6.)),
             )
-            .rounded(px(6.)),
-        )
+        })
         .children(SINCE.iter().map(|(seconds, _, short)| {
-            let active = logs.since == *seconds;
+            let active = logs.view.range.is_none() && logs.since == *seconds;
             let seconds = *seconds;
             let segment = div()
                 .id(SharedString::from(format!("log-since-{short}")))
@@ -73,8 +75,10 @@ fn tail_menu(logs: &LogsState, cx: &mut Context<Inspector>) -> Stateful<Div> {
                 .child(ui::medium(ui::xs(*short)))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if let Some(logs) = this.logs_state()
-                        && logs.since != seconds
+                        && (logs.view.range.is_some() || logs.since != seconds)
                     {
+                        logs.view.range = None;
+                        logs.view.invalid = false;
                         logs.since = seconds;
                         this.restart_logs(window, cx);
                     }
@@ -92,7 +96,7 @@ fn tail_menu(logs: &LogsState, cx: &mut Context<Inspector>) -> Stateful<Div> {
         .absolute()
         .top(px(32.))
         .right_0()
-        .w(px(240.))
+        .w(px(288.))
         .flex()
         .flex_col()
         .gap(px(10.))
@@ -132,6 +136,47 @@ fn tail_menu(logs: &LogsState, cx: &mut Context<Inspector>) -> Stateful<Div> {
                 .gap(px(12.))
                 .child(label("Since"))
                 .child(segments),
+        )
+        .child(label("Custom UTC range within tail · end excluded"))
+        .children(
+            [
+                ("From", "log-start", "Log start UTC", &logs.view.from),
+                ("Until", "log-end", "Log end UTC", &logs.view.until),
+            ]
+            .into_iter()
+            .map(|(name, id, aria, input)| {
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(label(name))
+                    .child(
+                        Input::new(input)
+                            .id(id)
+                            .aria_label(aria)
+                            .text_xs()
+                            .max_h(px(28.))
+                            .w(px(192.)),
+                    )
+            }),
+        )
+        .when(logs.view.invalid, |menu| {
+            let error = "Enter valid UTC times with start before end.";
+            menu.child(
+                ui::xs(error)
+                    .text_color(Tokens::destructive())
+                    .id("log-range-error")
+                    .test_support()
+                    .aria_label(error),
+            )
+        })
+        .child(
+            button(Variant::Outline, 28., false)
+                .id("log-apply-range")
+                .test_support()
+                .aria_label("Apply range")
+                .child("Apply range")
+                .on_click(cx.listener(|this, _, window, cx| this.apply_log_range(window, cx))),
         )
 }
 
@@ -207,7 +252,9 @@ fn toolbar(
                 wrapper.child(deferred(shown.surface(tail_menu(logs, cx))).with_priority(1))
             },
         );
-    let (variant, icon, text) = if logs.paused {
+    let (variant, icon, text) = if logs.view.snapshot() {
+        (Variant::Outline, "refresh-cw", "Reload")
+    } else if logs.paused {
         (Variant::Default, "play", "Resume")
     } else {
         (Variant::Outline, "pause", "Pause")
@@ -239,13 +286,22 @@ fn toolbar(
         .child(tail)
         .child(
             button(variant, 28., false)
-                .id("log-pause")
+                .id(if logs.view.snapshot() {
+                    "log-reload"
+                } else {
+                    "log-pause"
+                })
                 .test_support()
+                .aria_label(text)
                 .pl(px(6.))
                 .child(ui::icon(icon, 14., icon_color))
                 .child(text)
-                .on_click(cx.listener(|this, _, _, cx| {
+                .on_click(cx.listener(|this, _, window, cx| {
                     if let Some(logs) = this.logs_state() {
+                        if logs.view.snapshot() {
+                            this.restart_logs(window, cx);
+                            return;
+                        }
                         logs.toggle_pause();
                     }
                     cx.notify();
@@ -319,6 +375,25 @@ fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> 
         .flex_wrap()
         .items_center()
         .gap(px(6.))
+        .when(!logs.is_aggregate(), |row| {
+            let variant = if logs.view.previous {
+                Variant::Default
+            } else {
+                Variant::Outline
+            };
+            row.child(
+                button(variant, 28., false)
+                    .id("log-previous")
+                    .test_support()
+                    .aria_label("Previous container")
+                    .child("Previous")
+                    .tooltip(|window, cx| {
+                        Tooltip::new("Read the last terminated instance of this container")
+                            .build(window, cx)
+                    })
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_previous(window, cx))),
+            )
+        })
         .child(
             // `flex-[1_1_12rem]`.
             div()
@@ -341,9 +416,30 @@ fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> 
             div()
                 .ml_auto()
                 .flex()
-                .flex_none()
+                .flex_wrap()
                 .items_center()
                 .gap(px(4.))
+                .children(
+                    [
+                        ("log-copy-view", "copy", "Copy visible logs", true),
+                        ("log-download", "download", "Download visible logs", false),
+                    ]
+                    .into_iter()
+                    .map(|(id, icon, label, copy)| {
+                        let enabled = !logs.visible.is_empty() && (copy || !logs.view.saving);
+                        icon_button(icon, Tokens::muted_foreground())
+                            .id(id)
+                            .test_support()
+                            .aria_label(label)
+                            .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
+                            .when(!enabled, |control| control.opacity(0.5).cursor_default())
+                            .when(enabled, |control| {
+                                control.on_click(cx.listener(move |this, _, window, cx| {
+                                    this.export_log_view(copy, window, cx);
+                                }))
+                            })
+                    }),
+                )
                 .children(chips)
                 // Only the one-line layout has rows to expand, as in `LogsTab.svelte`.
                 .children((layout == LogLayout::OneLine).then(|| {
@@ -576,6 +672,9 @@ pub(super) fn logs_tab(
         .gap(px(6.))
         .child(toolbar(logs, connecting, motion, cx))
         .child(filters(logs, layout, cx))
+        .when_some(logs.view.notice.as_ref(), |panel, notice| {
+            panel.child(ui::muted(ui::xs(notice.clone())))
+        })
         .children(error)
         .child(viewport(logs, connecting, cx))
         .into_any_element()

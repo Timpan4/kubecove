@@ -39,3 +39,5 @@ Preconditions:
 - The table's Ready cell has the accessible name `Readiness not reported` in mock data; assert on its text, `3/3`.
 - With `Skip change review` on (Settings, `Advanced`), `Check changes` applies inline without a dialog. Check that setting first when the review dialog does not appear.
 - Mock state lives in the page. `reload` and `reset` restore `Desired 2`.
+- With a Deployment open, search the palette for `Scale` or `Restart`. Verify the context and namespace on the result. Selecting it should show the matching Actions row without applying a change or opening a review.
+- In the delete review for `payments-api`, verify the Argo CD owner `shop` is marked as partial evidence. Cancel the review.

@@ -79,10 +79,12 @@ pub use rbac::{
 pub use resource::{
     DeploymentRevision, GitOpsOwnerSummary, KubernetesYamlLintDiagnostic, KubernetesYamlLintResult,
     KubernetesYamlLintSeverity, KubernetesYamlLintStatusNote, OwnerReferenceSummary,
-    ResourceDetailsFull, ResourceHealth, ResourceListRequest, ResourceListVersion,
-    ResourceScopeFailure, ResourceScopeResult, ResourceSummary, ResourceTopology, TopologyEdge,
-    TopologyNode, TopologyRelation, VersionedList, YamlApplyPreview, YamlApplyRequest,
-    YamlApplyResult, YamlApplyTarget, YamlEncoding, YamlViewMode,
+    ResourceContainerPort, ResourceDetailRow, ResourceDetailSection, ResourceDetailsFull,
+    ResourceHealth, ResourceListRequest, ResourceListVersion, ResourceScopeFailure,
+    ResourceScopeResult, ResourceSummary, ResourceTopology, StatefulSetRevision,
+    StatefulSetRevisions, TopologyEdge, TopologyNode, TopologyRelation, VersionedList,
+    YamlApplyPreview, YamlApplyRequest, YamlApplyResult, YamlApplyTarget, YamlEncoding,
+    YamlViewMode,
 };
 pub use resource_actions::{
     ResourceActionConfirmation, ResourceActionContainer, ResourceActionController,
@@ -96,7 +98,7 @@ pub use sessions::{
     PodExecTerminalSize, PortForwardRequest, PortForwardSessionStatus, PortForwardSessionSummary,
 };
 pub use streams::{
-    AggregatedLogStreamRequest, CHANNEL_MESSAGE_ENVELOPE_BYTES, LogLineSource,
+    AggregatedLogStreamRequest, CHANNEL_MESSAGE_ENVELOPE_BYTES, LogLineSource, LogTimeRange,
     MAX_WEBSOCKET_MESSAGE_BYTES, PodLogStreamRequest, ResourceCacheRefreshResult,
     ResourceWatchStart, StreamMessage, StreamStatus, WatchResourceKey, WatchResourceKind,
     WatchResourceTarget,

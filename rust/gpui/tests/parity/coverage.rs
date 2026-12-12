@@ -39,6 +39,9 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 "Resources" => ("open-resources", "open-resources"),
                 "Expand all" => ("timeline-expand-all", "detail-body"),
                 "Collapse all" => ("timeline-collapse-all", "detail-body"),
+                "Previous container" => ("log-previous", "detail-body"),
+                "Apply range" => ("log-apply-range", "detail-body"),
+                "Reload" => ("log-reload", "detail-body"),
                 "Pause" | "Resume" => ("log-pause", "detail-body"),
                 "Clear" => ("log-clear", "detail-body"),
                 "Latest first" | "Oldest first" => ("log-order", "detail-body"),
@@ -81,8 +84,13 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         "coverageFill" => {
             let (id, anchor) = match string(step, "label") {
                 "Resource action filter" => ("action-filter", "actions-scroll"),
+                "Log start UTC" => ("log-start", "detail-body"),
+                "Log end UTC" => ("log-end", "detail-body"),
                 "Tail log lines" => ("log-tail-lines", "detail-body"),
                 "Desired replicas" => ("action-replicas-input", "actions-scroll"),
+                "Saved forward cluster context" => ("preset-context", "page"),
+                "Saved forward namespace" => ("preset-namespace", "page"),
+                "Saved forward Service name" => ("preset-service", "page"),
                 "Search RBAC objects" => ("rbac-search", RBAC_TOP),
                 "Identity name" => ("rbac-identity-name", RBAC_TOP),
                 "Groups" => ("rbac-identity-groups", RBAC_TOP),

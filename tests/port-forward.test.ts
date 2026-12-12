@@ -63,7 +63,7 @@ describe("port-forward helpers", () => {
 			"Remote port must be between 1 and 65535",
 		);
 		expect(parsePortForwardForm({ remotePort: "8080", localPort: "80" })).toBe(
-			"Local port must be 1024 or higher",
+			"Local port must be between 1024 and 65535",
 		);
 	});
 
@@ -234,7 +234,7 @@ spec:
 				localPort: "80",
 				label: "",
 			}),
-		).toBe("Local port must be 1024 or higher");
+		).toBe("Local port must be between 1024 and 65535");
 	});
 
 });

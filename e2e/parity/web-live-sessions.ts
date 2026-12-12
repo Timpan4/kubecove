@@ -8,10 +8,19 @@ function forwardRows(page: Page, target: string) {
 }
 
 function forwardAtPort(page: Page, local: string) {
-	return page.getByText(`http://127.0.0.1:${local}`, { exact: true });
+	return page.getByText(`http://127.0.0.1:${local}`, { exact: true })
+		.or(page.getByText(`https://127.0.0.1:${local}`, { exact: true }));
 }
 
 export const liveSessionActions = {
+	async pickFormOption(page, step) {
+		await page.getByRole("combobox", { name: `Choose ${step.label}`, exact: true }).click();
+		await page.getByRole("option", { name: step.option, exact: true }).click();
+	},
+	async expectFormValue(page, step) {
+		const value = await page.getByRole("textbox", { name: step.label, exact: true }).inputValue();
+		if (value !== step.value) throw new Error(`${step.label} expected "${step.value}", got "${value}"`);
+	},
 	async configurePreset(page, step) {
 		for (const [label, value] of [["label", step.label], ["cluster context", step.context], ["namespace", step.namespace], ["Service name", step.service], ["Service port", step.remote], ["local port", step.local]]) await page.getByRole("textbox", { name: `Saved forward ${label}`, exact: true }).fill(value ?? "");
 	},
@@ -29,6 +38,37 @@ export const liveSessionActions = {
 	},
 	async confirmExecLeave(page, step) {
 		await page.getByRole("button", { name: step.choice === "stay" ? "Stay" : "Stop and leave", exact: true }).click();
+	},
+	async requestLauncher(page) {
+		await page.getByRole("button", { name: "Open workspaces", exact: true }).click();
+	},
+	async confirmSessionLeave(page, step) {
+		const dialog = page.getByRole("dialog", { name: step.title, exact: true });
+		await dialog.getByRole("button", { name: step.choice === "stay" ? "Stay" : "Stop and leave", exact: true }).click();
+		await dialog.waitFor({ state: "hidden" });
+	},
+	async pickPodPort(page, step) {
+		const picker = page.getByRole("group", { name: "Container TCP ports" });
+		await picker.waitFor();
+		const options = await picker.getByRole("button").allTextContents();
+		if (JSON.stringify(options.map((text) => text.trim())) !== JSON.stringify(step.options)) {
+			throw new Error(`Unexpected container ports: ${options.join(", ")}`);
+		}
+		await picker.getByRole("button", { name: step.label, exact: true }).click();
+		await page.locator('input[placeholder="auto"]').fill(step.local);
+	},
+	async expectForwardError(page, step) {
+		await page.getByRole("alert").getByText(step.message, { exact: true }).waitFor();
+	},
+	async expectForwardBrowser(page, step) {
+		const open = page.getByRole("button", { name: "Open in Browser", exact: true });
+		if (!step.url) {
+			await open.waitFor({ state: "hidden" });
+			return;
+		}
+		await page.getByText(step.url, { exact: true }).waitFor();
+		await page.getByText("This forward listens on the server.", { exact: true }).waitFor();
+		if (!(await open.isDisabled())) throw new Error("Cannot open a server listener on the browser host");
 	},
 	async configureForward(page, step) {
 		const remote = page.locator('input[placeholder="8080"]');

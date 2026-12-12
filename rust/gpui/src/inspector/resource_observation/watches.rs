@@ -32,6 +32,14 @@ impl Patch {
 }
 
 impl ResourceObservation {
+    pub(in crate::inspector) fn pending_kind(&self, row: &ResourceSummary) -> bool {
+        self.pending.iter().any(|patch| {
+            patch.scope.context == row.cluster
+                && patch.key.resource_kind.kind == row.kind
+                && patch.watch.is_none()
+        })
+    }
+
     pub(in crate::inspector) fn accepts(&self, scope: &Scope) -> bool {
         scope.namespace == self.namespace && self.has_context(&scope.context)
     }

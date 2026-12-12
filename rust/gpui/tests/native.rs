@@ -368,6 +368,8 @@ impl Backend for Controlled {
                 yaml: yaml.into(),
                 metadata: json!({"name":"payments-api","namespace":"payments"}),
                 status: None,
+                detail_sections: Vec::new(),
+                container_ports: Vec::new(),
             })
         })
     }
@@ -451,11 +453,17 @@ impl Backend for Controlled {
                 "localUrl": "http://127.0.0.1:18080", "status": "listening", "startedAt": "2026-06-29T10:00:00Z",
             })
         };
-        let forwards = [
-            session("visible", "mock-dev", "kubeconfigSource=active"),
-            session("other-source", "mock-dev", "kubeconfigSource=other"),
-            session("other-context", "mock-other", "kubeconfigSource=active"),
-        ];
+        // Only scope and popover tests seed listeners. Other tests exercise
+        // switching with no active sessions, including in-flight starts.
+        let forwards = if self.sessions.seed_forwards {
+            vec![
+                session("visible", "mock-dev", "kubeconfigSource=active"),
+                session("other-source", "mock-dev", "kubeconfigSource=other"),
+                session("other-context", "mock-other", "kubeconfigSource=active"),
+            ]
+        } else {
+            Vec::new()
+        };
         Box::pin(async move {
             Ok(LiveSessions {
                 port_forwards: forwards
@@ -470,6 +478,17 @@ impl Backend for Controlled {
     }
     fn log_stream(&self, target: LogTarget) -> Read<LogStream> {
         self.detail.log_stream(target)
+    }
+    fn stateful_set_revisions(
+        &self,
+        _: ResourceSummary,
+    ) -> Read<kubecove_lib::models::StatefulSetRevisions> {
+        Box::pin(async {
+            Err(AppError::new(
+                "No StatefulSet fixture",
+                AppErrorKind::NotFound,
+            ))
+        })
     }
     fn deployment_revisions(&self, _: ResourceSummary) -> Read<Vec<DeploymentRevision>> {
         self.detail.deployment_revisions()

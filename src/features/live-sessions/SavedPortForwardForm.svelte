@@ -2,9 +2,14 @@
 	import { Save, X } from "lucide-svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
 	import { Button, Input } from "@/components/ui/svelte";
+	import MetadataField from "@/features/resources/MetadataField.svelte";
+	import { resourceGroup, targetMetadata } from "@/features/resources/targetMetadata.svelte";
+	import { type SavedWorkspace, workspaceScopeContexts } from "@/lib/workspace-model";
 	import type { SavedPortForwardFormValues } from "./portForwardForms";
 
 	let {
+		workspace,
+		kubeconfigSourceKey,
 		form,
 		error,
 		editing,
@@ -12,6 +17,8 @@
 		onCancel,
 		onSubmit,
 	}: {
+		workspace: SavedWorkspace;
+		kubeconfigSourceKey?: string;
 		form: SavedPortForwardFormValues;
 		error: string | null;
 		editing: boolean;
@@ -19,6 +26,15 @@
 		onCancel: () => void;
 		onSubmit: () => void;
 	} = $props();
+
+	const contexts = $derived(workspaceScopeContexts(workspace.scope));
+	const metadata = targetMetadata(
+		() => contexts.includes(form.clusterContext.trim()) ? form.clusterContext.trim() : "",
+		() => kubeconfigSourceKey,
+	);
+	const services = $derived(form.namespace.trim()
+		? metadata.names(form.namespace.trim(), (row) => row.kind === "Service" && !resourceGroup(row))
+		: []);
 
 	function inputValue(event: Event): string {
 		// SAFETY: this handler is attached only to Input elements in this form.
@@ -34,23 +50,26 @@
 			aria-label="Saved forward label"
 			oninput={(event: Event) => onValue("label", inputValue(event))}
 		/>
-		<Input
+		<MetadataField
 			value={form.clusterContext}
 			placeholder="Cluster context"
-			aria-label="Saved forward cluster context"
-			oninput={(event: Event) => onValue("clusterContext", inputValue(event))}
+			label="Saved forward cluster context"
+			options={contexts}
+			onChange={(value) => onValue("clusterContext", value)}
 		/>
-		<Input
+		<MetadataField
 			value={form.namespace}
 			placeholder="Namespace"
-			aria-label="Saved forward namespace"
-			oninput={(event: Event) => onValue("namespace", inputValue(event))}
+			label="Saved forward namespace"
+			options={metadata.namespaces}
+			onChange={(value) => onValue("namespace", value)}
 		/>
-		<Input
+		<MetadataField
 			value={form.serviceName}
 			placeholder="Service name"
-			aria-label="Saved forward Service name"
-			oninput={(event: Event) => onValue("serviceName", inputValue(event))}
+			label="Saved forward Service name"
+			options={services}
+			onChange={(value) => onValue("serviceName", value)}
 		/>
 		<Input
 			value={form.servicePort}

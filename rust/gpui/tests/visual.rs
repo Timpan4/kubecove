@@ -90,6 +90,17 @@ mod visual {
         cx.run_until_parked();
     }
 
+    fn open_launcher(cx: &mut HeadlessAppContext, handle: AnyWindowHandle) {
+        act(cx, handle, |window, cx| {
+            window.click("header-workspaces", cx)
+        });
+        act(cx, handle, |window, cx| {
+            if window.try_find("exec-leave-confirm").is_some() {
+                window.click("exec-leave-confirm", cx);
+            }
+        });
+    }
+
     /// Keep the visible context when revealing a control, as browser automation does.
     fn reveal_detail(window: &mut gpui_kit::Window, id: &str, cx: &mut gpui_kit::App) {
         window.render_frame(cx);
@@ -507,13 +518,9 @@ mod visual {
                     window.click("nav:Cluster Overview", cx)
                 }),
                 "rbac" => act(&mut cx, handle, |window, cx| window.click("nav:RBAC", cx)),
-                "workspaces" => act(&mut cx, handle, |window, cx| {
-                    window.click("header-workspaces", cx)
-                }),
+                "workspaces" => open_launcher(&mut cx, handle),
                 "launcher-errors" => {
-                    act(&mut cx, handle, |window, cx| {
-                        window.click("header-workspaces", cx)
-                    });
+                    open_launcher(&mut cx, handle);
                     // The context read fails after its retries, which the parity runner
                     // also waits out before `expectLauncherRetry`.
                     for millis in [1000, 2000] {
@@ -522,9 +529,7 @@ mod visual {
                     }
                 }
                 "workspace-editor" => {
-                    act(&mut cx, handle, |window, cx| {
-                        window.click("header-workspaces", cx)
-                    });
+                    open_launcher(&mut cx, handle);
                     act(&mut cx, handle, |window, cx| {
                         window.click(("workspace-edit", 1_usize), cx)
                     });

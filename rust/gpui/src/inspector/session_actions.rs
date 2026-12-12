@@ -208,9 +208,13 @@ impl Inspector {
     pub(super) fn forward_card(
         &self,
         session: &PortForwardSessionSummary,
+        browser_url: Option<String>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let id = session.id.clone();
+        let url = browser_url
+            .clone()
+            .unwrap_or_else(|| crate::live_sessions::local_url(session));
         div()
             .id(SharedString::from(format!("forward-card:{}", session.id)))
             .test_support()
@@ -240,10 +244,7 @@ impl Inspector {
                         session.local_port,
                         forward_title(session)
                     ))))
-                    .child(
-                        ui::muted(ui::xs(crate::live_sessions::local_url(session)))
-                            .font_family(crate::theme::MONO),
-                    )
+                    .child(ui::muted(ui::xs(url.clone())).font_family(crate::theme::MONO))
                     .child(ui::muted(ui::xs(format!(
                         "Pod/{}:{}",
                         session.resolved_pod_name, session.resolved_pod_port
@@ -266,11 +267,26 @@ impl Inspector {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap(px(8.))
                     .child(ui::outline_badge(forward_status(session.status).0))
+                    .when_some(browser_url, |row, address| {
+                        row.child(
+                            button(Variant::Outline, 24., self.sessions.action.running())
+                                .id(SharedString::from(format!("open-forward:{}", session.id)))
+                                .test_support()
+                                .aria_label("Open in Browser")
+                                .aria_description(address.clone())
+                                .child(ui::xs("Open in Browser"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if !this.sessions.action.running() {
+                                        cx.open_url(&address);
+                                    }
+                                })),
+                        )
+                    })
                     .child({
-                        let url = crate::live_sessions::local_url(session);
                         button(Variant::Outline, 24., false)
                             .id(SharedString::from(format!("copy-forward:{}", session.id)))
                             .test_support()

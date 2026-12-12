@@ -57,6 +57,7 @@
 </script>
 
 <RbacView
+	{kubeconfigSourceKey}
 	query={rbacQuery}
 	{view}
 	warningSummary={rbacWarningSummary}

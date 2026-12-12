@@ -2,6 +2,7 @@
 //! `CommandDialog` (`top-[20%] max-w-lg rounded-lg border bg-surface-2`).
 //! Search reads use the shared backend and are cancelled when the palette closes.
 
+mod actions;
 mod search;
 
 use super::{Inspector, Page, overlay_motion::Shown};
@@ -10,7 +11,10 @@ use crate::palette::{self, Destination, NavEntry};
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::{
+    WindowExt,
+    input::{Input, InputEvent, InputState},
+};
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, KeyDownEvent, ScrollHandle, SharedString, Subscription,
     Window, div, prelude::*, px,
@@ -29,6 +33,7 @@ enum Hit {
     Resource(usize),
     Namespace(usize),
     Nav(usize),
+    Command(usize),
 }
 
 impl Hit {
@@ -38,6 +43,7 @@ impl Hit {
             Hit::Resource(_) => 0,
             Hit::Namespace(_) => 1,
             Hit::Nav(_) => 2,
+            Hit::Command(_) => 3,
         }
     }
 }
@@ -63,6 +69,7 @@ pub(super) struct PaletteState {
     pub(super) kind: Option<&'static str>,
     query: Entity<InputState>,
     nav: Vec<NavEntry>,
+    commands: Vec<actions::Command>,
     resources: Vec<ResourceSummary>,
     /// Search text per resource, built once when the palette opens.
     index: Vec<String>,
@@ -110,7 +117,8 @@ impl PaletteState {
             open: false,
             kind: None,
             query,
-            nav: palette::navigation(true),
+            nav: vec![],
+            commands: vec![],
             resources: vec![],
             index: vec![],
             namespaces: vec![],
@@ -131,7 +139,7 @@ impl Inspector {
             return;
         }
         // The web's command palette mounts with the shell, so it is absent without a workspace.
-        if !self.workspace_open() {
+        if !self.workspace_open() || self.launcher.open || window.has_active_dialog(cx) {
             return;
         }
         let launcher = &self.launcher;
@@ -160,6 +168,7 @@ impl Inspector {
         });
         let state = &mut self.palette;
         state.open = true;
+        state.nav = palette::navigation(true, self.page == Page::Settings);
         state.resources = resources;
         state.index = state.resources.iter().map(palette::search_text).collect();
         state.namespaces = self
@@ -192,8 +201,13 @@ impl Inspector {
 
     fn refresh_palette(&mut self, cx: &mut Context<Self>) {
         let _span = crate::frame_profile::scope("palette", "filter");
+        let query = self.palette.query.read(cx).value();
+        self.palette.commands = if self.palette.open {
+            self.palette_commands(&query)
+        } else {
+            vec![]
+        };
         let state = &mut self.palette;
-        let query = state.query.read(cx).value();
         state.namespace_hits = palette::filter_namespaces(&state.namespaces, &query)
             .into_iter()
             .map(str::to_owned)
@@ -207,6 +221,7 @@ impl Inspector {
                     .into_iter()
                     .map(Hit::Nav),
             )
+            .chain((0..state.commands.len()).map(Hit::Command))
             .collect();
         state.active = None;
         cx.notify();
@@ -214,10 +229,27 @@ impl Inspector {
 
     fn choose(&mut self, hit: Hit, window: &mut Window, cx: &mut Context<Self>) {
         let state = &self.palette;
+        if !state.open || window.has_active_dialog(cx) {
+            return;
+        }
         let chosen = match hit {
             Hit::Resource(index) => Chosen::Resource(Box::new(state.resources[index].clone())),
             Hit::Namespace(index) => Chosen::Namespace(state.namespace_hits[index].clone()),
             Hit::Nav(index) => Chosen::Nav(state.nav[index].destination),
+            Hit::Command(index) => {
+                let Some(command) = state.commands.get(index) else {
+                    return;
+                };
+                // A source or detail may have changed since the list was drawn.
+                if !self
+                    .palette_commands(&state.query.read(cx).value())
+                    .contains(command)
+                {
+                    self.refresh_palette(cx);
+                    return;
+                }
+                Chosen::Command(command.clone())
+            }
         };
         self.close_palette(window, cx);
         match chosen {
@@ -226,11 +258,14 @@ impl Inspector {
                     self.open_cluster_scope(window, cx);
                 } else {
                     self.select_namespace(None, window, cx);
+                    self.kind_selection.chosen = None;
+                    self.filter(cx);
                 }
                 self.open_resource(*resource, window, cx);
             }
             Chosen::Namespace(namespace) => self.select_namespace(Some(namespace), window, cx),
             Chosen::Nav(destination) => self.go_to(destination, window, cx),
+            Chosen::Command(command) => self.run_palette_command(command, window, cx),
         }
     }
 
@@ -248,7 +283,9 @@ impl Inspector {
     }
 
     fn go_to(&mut self, destination: Destination, window: &mut Window, cx: &mut Context<Self>) {
-        self.palette.kind = None;
+        if destination != Destination::Settings {
+            self.palette.kind = None;
+        }
         match destination {
             Destination::WorkspaceOverview => self.open_page(Page::Overview, cx),
             Destination::ClusterOverview => self.open_cluster_overview(window, cx),
@@ -259,6 +296,9 @@ impl Inspector {
                     self.select_namespace(None, window, cx);
                 }
                 self.palette.kind = kind;
+                if kind.is_some() {
+                    self.kind_selection.chosen = None;
+                }
                 if let Some(path) = kind.and_then(super::sidebar_reveal::tree_path) {
                     self.sidebar_tree.select_external(path);
                 }
@@ -280,6 +320,7 @@ impl Inspector {
             Destination::GitOps(focus) => self.open_gitops(focus, cx),
             Destination::Helm => self.open_helm(cx),
             Destination::Rbac(view) => self.open_rbac(view, window, cx),
+            Destination::Settings if self.page == Page::Settings => self.close_settings(cx),
             Destination::Settings => self.open_settings(window, cx),
             Destination::Launcher => self.open_launcher(window, cx),
         }
@@ -317,6 +358,10 @@ impl Inspector {
     /// tall as their 24px icon.
     fn palette_item(&self, hit: Hit, position: usize, cx: &mut Context<Self>) -> AnyElement {
         let state = &self.palette;
+        let rendered = match hit {
+            Hit::Command(index) => Some(state.commands[index].clone()),
+            _ => None,
+        };
         let (id, label, description, icon) = match hit {
             Hit::Resource(index) => {
                 let row = &state.resources[index];
@@ -349,6 +394,15 @@ impl Inspector {
                 (
                     format!("palette-entry:{}", entry.id),
                     entry.label.clone(),
+                    None,
+                    "panels-top-left",
+                )
+            }
+            Hit::Command(index) => {
+                let command = &state.commands[index];
+                (
+                    command.id.clone(),
+                    command.label.clone(),
                     None,
                     "panels-top-left",
                 )
@@ -395,12 +449,19 @@ impl Inspector {
             .child(ui::icon(icon, 24., Tokens::muted_foreground()).flex_none())
             .child(div().min_w_0().truncate().child(label))
             .children(trailing)
-            .on_click(cx.listener(move |this, _, window, cx| this.choose(hit, window, cx)))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if let Hit::Command(index) = hit
+                    && this.palette.commands.get(index) != rendered.as_ref()
+                {
+                    return;
+                }
+                this.choose(hit, window, cx);
+            }))
             .into_any_element()
     }
 
     pub(super) fn palette_overlay(&mut self, shown: Shown, cx: &mut Context<Self>) -> AnyElement {
-        let mut groups: [Vec<AnyElement>; 3] = Default::default();
+        let mut groups: [Vec<AnyElement>; 4] = Default::default();
         for position in 0..self.palette.hits.len() {
             let hit = self.palette.hits[position];
             groups[hit.group()].push(self.palette_item(hit, position, cx));
@@ -512,4 +573,5 @@ enum Chosen {
     Resource(Box<ResourceSummary>),
     Namespace(String),
     Nav(Destination),
+    Command(actions::Command),
 }

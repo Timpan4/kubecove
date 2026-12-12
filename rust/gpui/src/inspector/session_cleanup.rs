@@ -9,7 +9,7 @@ use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
 use gpui_kit::{AnyElement, Context, Task, div, prelude::*, px};
-use kubecove_lib::models::{LiveSessionCleanupRequest, LiveSessionCleanupResult};
+use kubecove_lib::models::LiveSessionCleanupRequest;
 
 #[derive(Default)]
 pub(super) struct SessionCleanup {
@@ -23,9 +23,7 @@ fn plural(count: usize, one: &'static str, many: &'static str) -> &'static str {
 }
 
 /// The web's notice text for a cleanup that stopped at least one session.
-fn stopped_notice(result: &LiveSessionCleanupResult) -> Option<String> {
-    let forwards = result.stopped_port_forwards;
-    let exec = result.stopped_pod_exec_sessions;
+pub(super) fn stopped_notice(forwards: usize, exec: usize) -> Option<String> {
     (forwards + exec > 0).then(|| {
         format!(
             "Stopped {forwards} port {} and {exec} exec {} outside this workspace.",
@@ -36,8 +34,8 @@ fn stopped_notice(result: &LiveSessionCleanupResult) -> Option<String> {
 }
 
 impl Inspector {
-    /// Stops every live session when the open workspace clears: after its deletion, or when the
-    /// launcher opens over it. The read of the kubeconfig source runs first, so the stop uses the
+    /// Stops live sessions after deletion of the open workspace.
+    /// The read of the kubeconfig source runs first, so the stop uses the
     /// same source as the sessions it cleans.
     pub(super) fn stop_sessions_outside_workspace(&mut self, cx: &mut Context<Self>) {
         if self
@@ -69,7 +67,9 @@ impl Inspector {
             }
             .await;
             let notice = match outcome {
-                Ok(result) => result.as_ref().and_then(stopped_notice),
+                Ok(result) => result.and_then(|r| {
+                    stopped_notice(r.stopped_port_forwards, r.stopped_pod_exec_sessions)
+                }),
                 Err(error) => Some(format!("Live session cleanup failed: {}", error.message)),
             };
             let _ = this.update(cx, |this, cx| {

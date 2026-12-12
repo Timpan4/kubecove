@@ -1,4 +1,4 @@
-use super::logs::read_log_line;
+use super::{log_window::LogRange, logs::read_windowed_line};
 use crate::models::{
     CHANNEL_MESSAGE_ENVELOPE_BYTES, LogLineSource, MAX_WEBSOCKET_MESSAGE_BYTES, StreamMessage,
 };
@@ -36,6 +36,7 @@ pub(super) async fn read_log_batches(
     reader: &mut (impl AsyncBufRead + Unpin),
     stream_id: &str,
     source: Option<&LogLineSource>,
+    range: Option<LogRange>,
     mut emit: impl FnMut(Vec<String>) -> bool,
 ) -> io::Result<()> {
     let envelope = serde_json::to_vec(&StreamMessage::LogLines {
@@ -50,7 +51,7 @@ pub(super) async fn read_log_batches(
     let mut bytes = 0;
     loop {
         // Keep partial-line state alive when a pending read flushes ready lines.
-        let read = read_log_line(reader);
+        let read = read_windowed_line(reader, range);
         tokio::pin!(read);
         let result = poll_fn(|cx| {
             let result = read.as_mut().poll(cx);
@@ -103,6 +104,43 @@ mod tests {
     use futures_util::{StreamExt, TryStreamExt, io::BufReader, stream};
     use std::{cell::RefCell, task::Context};
 
+    // Out-of-window bytes must not fail the snapshot or hide a later matching line.
+    // Invalid UTF-8 within the window must still fail after flushing earlier rows.
+    #[tokio::test]
+    async fn filters_timestamp_bytes_before_decoding_log_payloads() {
+        let window = super::super::log_window::validate_range(
+            Some(&crate::models::LogTimeRange {
+                start: "2026-06-29T10:00:00Z".into(),
+                end: "2026-06-29T10:01:00Z".into(),
+            }),
+            None,
+        )
+        .unwrap();
+        let input =
+            b"2026-06-29T09:59:59Z \xff\n2026-06-29T10:00:00Z ok\n2026-06-29T10:01:00Z \xff\n";
+        let mut lines = Vec::new();
+        let mut reader = BufReader::new(&input[..]);
+        read_log_batches(&mut reader, "logs", None, window, |batch| {
+            lines.extend(batch);
+            true
+        })
+        .await
+        .unwrap();
+        assert_eq!(lines, ["2026-06-29T10:00:00Z ok"]);
+
+        let mut reader =
+            BufReader::new(&b"2026-06-29T10:00:00Z ok\n2026-06-29T10:00:01Z \xff\n"[..]);
+        lines.clear();
+        let error = read_log_batches(&mut reader, "logs", None, window, |batch| {
+            lines.extend(batch);
+            true
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(lines, ["2026-06-29T10:00:00Z ok"]);
+    }
+
     // Failure modes: omitted/false opt-in breaks old clients, aggregate requests
     // lose the flag, or splitting batches loses ordering, empty lines, or source.
     #[tokio::test]
@@ -125,7 +163,7 @@ mod tests {
                 };
                 let mut reader = BufReader::new(&b"first\n\nlast\n"[..]);
                 let mut messages = Vec::new();
-                read_log_batches(&mut reader, "logs", Some(&source), |lines| {
+                read_log_batches(&mut reader, "logs", Some(&source), None, |lines| {
                     emit_log_batch("logs", Some(&source), batch_lines, lines, |message| {
                         messages.push(serde_json::to_value(message).unwrap());
                         true
@@ -158,7 +196,7 @@ mod tests {
         let source = stream::poll_fn(move |cx| receiver.poll_recv(cx));
         let mut reader = BufReader::new(source.into_async_read());
         let batches = RefCell::new(Vec::new());
-        let future = read_log_batches(&mut reader, "logs", None, |lines| {
+        let future = read_log_batches(&mut reader, "logs", None, None, |lines| {
             batches.borrow_mut().push(lines);
             true
         });
@@ -189,7 +227,7 @@ mod tests {
             container: Some("app".into()),
         };
         let mut batches = Vec::new();
-        read_log_batches(&mut reader, "logs", Some(&source), |lines| {
+        read_log_batches(&mut reader, "logs", Some(&source), None, |lines| {
             batches.push(lines);
             true
         })
@@ -216,7 +254,7 @@ mod tests {
         ]);
         let mut reader = BufReader::new(source.into_async_read());
         let mut batches = Vec::new();
-        let error = read_log_batches(&mut reader, "logs", None, |lines| {
+        let error = read_log_batches(&mut reader, "logs", None, None, |lines| {
             batches.push(lines);
             true
         })
@@ -228,7 +266,7 @@ mod tests {
         let source = stream::once(async { Ok::<_, io::Error>(b"first\n".to_vec()) })
             .chain(stream::pending());
         let mut reader = BufReader::new(Box::pin(source).into_async_read());
-        read_log_batches(&mut reader, "logs", None, |_| false)
+        read_log_batches(&mut reader, "logs", None, None, |_| false)
             .await
             .unwrap();
     }

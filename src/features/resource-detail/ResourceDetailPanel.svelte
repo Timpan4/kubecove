@@ -37,6 +37,7 @@
 		YamlViewMode,
 	} from "@/lib/types";
 	import type { PathStateResourceDetailState } from "@/lib/path-state";
+	import type { PaletteDetailTarget } from "@/features/command-palette/actions";
 	import { argoApplicationReads } from "@/lib/argo-application-inspection";
 	import { RESOURCE_RECOVERY_INTERVAL } from "@/lib/resource-watch";
 	import type { WorkspaceReadContext } from "@/lib/workspaceReadContext";
@@ -68,6 +69,7 @@
 	import {
 		buildCuratedMetadata,
 		formatObjectRows,
+		formatStatusRows,
 		visibleMetadataBadges,
 	} from "./metadata-details";
 
@@ -93,6 +95,7 @@
 		onOpenHelmRelease,
 		initialPathState = null,
 		onPathStateChange = () => {},
+		onPaletteTarget,
 	}: {
 		client: TauriClient;
 		resource: ResourceSummary;
@@ -101,6 +104,7 @@
 		onOpenHelmRelease?: (releaseName: string, namespace: string | null, cluster: string) => void;
 		initialPathState?: PathStateResourceDetailState | null;
 		onPathStateChange?: (state: PathStateResourceDetailState) => void;
+		onPaletteTarget?: (target: PaletteDetailTarget | null) => void;
 	} = $props();
 
 	const queryClient = useQueryClient();
@@ -149,12 +153,16 @@
 	const detailsEnabled = $derived(readSpec.detailsEnabled);
 	const eventsEnabled = $derived(readSpec.eventsEnabled);
 	const isPod = $derived(resource.kind === "Pod" && Boolean(resource.namespace));
+	const isStatefulSet = $derived(
+		resource.kind === "StatefulSet" && !resource.dynamic &&
+		(!resource.apiVersion || resource.apiVersion === "apps/v1"),
+	);
 	const canShowLogs = $derived(
 		Boolean(resource.namespace) &&
-			(resource.kind === "Pod" || resource.kind === "Deployment" || resource.kind === "Service"),
+			(isStatefulSet || resource.kind === "Pod" || resource.kind === "Deployment" || resource.kind === "Service"),
 	);
 	const canShowExec = $derived(isPod);
-	const canShowRevisions = $derived(resource.kind === "Deployment" && Boolean(resource.namespace));
+	const canShowRevisions = $derived((isStatefulSet || resource.kind === "Deployment") && Boolean(resource.namespace));
 	const canShowPortForward = $derived(
 		(resource.kind === "Pod" || resource.kind === "Service") && Boolean(resource.namespace),
 	);
@@ -208,9 +216,25 @@
 	const detailsQuery = createQuery<ResourceDetailsFull>(() =>
 		resourceDetailsQuery(client, readSpec, detailsEnabled),
 	);
+	const forwardPod = $derived(activeTab === "portForward" && isPod && !resource.dynamic && detailsEnabled);
+	$effect(() => {
+		if (!forwardPod) return;
+		// A missed watch update can leave finished init containers in the cached ports.
+		// Only entering Forward triggers this read. An initial load already covers it.
+		untrack(() => {
+			if (!detailsQuery.isFetching && (detailsQuery.data || detailsQuery.isError)) void detailsQuery.refetch();
+		});
+	});
 	const eventsUid = $derived.by(() => {
 		const uid = detailsQuery.data?.metadata?.uid;
 		return String(uid) === uid ? uid : undefined;
+	});
+	// The query key names the Pod. A recreated Pod can have the same name.
+	const forwardIdentityMatches = $derived.by(() => {
+		const data = detailsQuery.data;
+		if (!forwardPod || !data || !resource.uid) return false;
+		const uid = data.summary.uid ?? eventsUid;
+		return uid === resource.uid && (eventsUid === undefined || eventsUid === uid);
 	});
 	// Events are matched by UID, so wait for the details read that supplies it.
 	const eventsReady = $derived(
@@ -224,6 +248,20 @@
 	}));
 
 	const detailResource = $derived(detailsQuery.data?.summary ?? resource);
+	let actionFilterRequest = $state.raw<{ filter: "restart" | "scale" }>();
+	$effect(() => {
+		if (!onPaletteTarget) return;
+		const register = onPaletteTarget;
+		register({
+			resource,
+			canShowLogs,
+			open(command) {
+				if (command !== "logs") actionFilterRequest = { filter: command };
+				tabChanged(command === "logs" ? "logs" : "operations");
+			},
+		});
+		return () => register(null);
+	});
 	const conditionRows = $derived(getConditionRows(detailsQuery.data?.status));
 	const containerRows = $derived(getContainerStatusRows(detailsQuery.data?.status, detailResource.kind));
 	const containerOptions = $derived.by(() => {
@@ -242,7 +280,10 @@
 	const visibleMetadataAnnotations = $derived(
 		visibleMetadataBadges(curatedMetadata.annotations, metadataAnnotationsExpanded),
 	);
-	const statusRows = $derived(formatObjectRows(detailsQuery.data?.status ?? {}));
+	const statusDetails = $derived(formatStatusRows(
+		detailsQuery.data?.status ?? {},
+		detailResource.kind === "Pod" && !detailResource.dynamic,
+	));
 	const resourceYaml = $derived(detailsQuery.data?.yaml ?? "");
 	const sortedEvents = $derived(sortIncidentEvents(eventsQuery.data ?? []));
 	const signalContainers = $derived(
@@ -373,7 +414,7 @@
 		{conditionRows}
 		{containerRows}
 		{metadataRows}
-		{statusRows}
+		{statusDetails}
 		{curatedMetadata}
 		{visibleMetadataLabels}
 		{visibleMetadataAnnotations}
@@ -458,10 +499,15 @@
 	</TabsContent>{/if}
 
 	{#if canShowPortForward && visitedTabs.has("portForward")}<TabsContent value="portForward">
+		{#if forwardPod && !detailsQuery.isFetching && (detailsQuery.isError || (detailsQuery.data && !forwardIdentityMatches))}
+			<p class="text-muted-foreground text-xs">Pod port suggestions unavailable. Enter a port manually.</p>
+		{/if}
 		<PortForwardTab
 			{client}
 			{resource}
 			{kubeconfigSourceKey}
+			containerPorts={forwardIdentityMatches ? detailsQuery.data?.containerPorts : undefined}
+			portsReady={forwardIdentityMatches && detailsQuery.isSuccess && !detailsQuery.isFetching}
 			yaml={resourceYaml}
 			active={activeTab === "portForward"}
 		/>
@@ -490,6 +536,6 @@
 		</TabsContent>
 	{/if}
 	<TabsContent value="operations">
-		{#if visitedTabs.has("operations")}<ResourceActionsTab {client} resource={detailResource} {kubeconfigSourceKey} />{/if}
+		{#if visitedTabs.has("operations")}<ResourceActionsTab {client} resource={detailResource} {kubeconfigSourceKey} {actionFilterRequest} />{/if}
 	</TabsContent>
 </Tabs>

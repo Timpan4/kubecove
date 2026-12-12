@@ -1,4 +1,5 @@
 //! Sidebar discovery search and resource-kind checkbox scope.
+use super::navigation_state::PickerSelection;
 use super::{Inspector, live_data};
 use crate::backend::Scope;
 use crate::targets::TestSupportExt;
@@ -16,6 +17,7 @@ pub(super) struct KindSelection {
     pub sidebar: Entity<InputState>,
     pub search: Entity<InputState>,
     pub chosen: Option<HashSet<String>>,
+    pub picker: Option<PickerSelection>,
     pub reads: std::collections::HashMap<String, KindRead>,
     _subscriptions: Vec<Subscription>,
 }
@@ -32,6 +34,10 @@ pub(super) struct KindRead {
 }
 
 impl KindSelection {
+    pub(super) fn restoring(&self, kind: &str) -> bool {
+        self.reads.get(kind).is_some_and(|read| read.loading)
+    }
+
     /// Whether a checked kind's rows for the watch `id` are still loading.
     pub(super) fn loading(&self, id: &str) -> bool {
         self.reads.values().any(|read| {
@@ -69,6 +75,7 @@ impl KindSelection {
             sidebar,
             search,
             chosen: None,
+            picker: None,
             reads: Default::default(),
             _subscriptions: subscriptions.into(),
         }
@@ -76,6 +83,23 @@ impl KindSelection {
 }
 
 impl Inspector {
+    /// The normal scope read omits optional built-ins such as StatefulSet.
+    /// A restored checkbox needs the same initial list as a newly checked one.
+    pub(super) fn read_restored_kinds(&mut self, cx: &mut Context<Self>) {
+        if !self.workspace_kind_picker() || self.kind_selection.picker.is_none() {
+            return;
+        }
+        for &kind in self.picker_builtin_kinds() {
+            if !crate::backend::INSPECTION_KINDS.contains(&kind)
+                && !crate::backend::CLUSTER_KINDS.contains(&kind)
+                && self.kind_selected(kind)
+                && !self.kind_selection.reads.contains_key(kind)
+            {
+                self.read_selected_kind(kind.to_owned(), cx);
+            }
+        }
+    }
+
     pub(super) fn supersede_kind_errors(
         &mut self,
         listed: &[crate::backend::Listed],
@@ -214,6 +238,7 @@ impl Inspector {
         } else {
             self.kind_selection.reads.remove(&key);
         }
+        self.remember_picker_kinds();
         self.close_detail(cx);
         self.table_page = 0;
         self.filter(cx);
@@ -340,6 +365,9 @@ impl Inspector {
             .map(|(key, _, _)| key.clone())
             .collect();
         self.kind_selection.chosen = Some(options.into_iter().map(|(key, _, _)| key).collect());
+        if self.workspace_kind_picker() {
+            self.kind_selection.picker = Some(PickerSelection::All);
+        }
         for key in added {
             self.read_selected_kind(key, cx);
         }

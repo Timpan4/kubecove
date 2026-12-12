@@ -16,6 +16,13 @@ use gpui_kit::{Context, Window};
 use kubecove_lib::models::{DiscoveredResourceKind, ResourceSummary};
 use std::collections::{HashMap, HashSet};
 
+/// The workspace picker is independent of the current sidebar or Application scope.
+#[derive(Clone)]
+pub(super) enum PickerSelection {
+    All,
+    Only(HashSet<String>),
+}
+
 /// The resource browser state the web keeps as `PathStateResourceBrowserState`.
 #[derive(Clone)]
 struct Browser {
@@ -41,6 +48,7 @@ struct Snapshot {
     sidebar_open: HashSet<String>,
     namespace: Option<String>,
     kinds: Option<HashSet<String>>,
+    picker: Option<PickerSelection>,
     /// Whether the sidebar selected one kind. The web keeps the browser state,
     /// health and GitOps filters out of such a restore (`fixedResourceKindScope`).
     kind_node: bool,
@@ -75,7 +83,7 @@ impl Memory {
 
 /// Custom resources of two API groups can share a kind, namespace and name, so
 /// two known API versions must match. A summary that omits it still matches.
-fn same_resource(row: &ResourceSummary, target: &ResourceSummary) -> bool {
+pub(super) fn same_resource(row: &ResourceSummary, target: &ResourceSummary) -> bool {
     let api_version = match (&row.api_version, &target.api_version) {
         (Some(row), Some(target)) => row == target,
         _ => true,
@@ -88,6 +96,49 @@ fn same_resource(row: &ResourceSummary, target: &ResourceSummary) -> bool {
 }
 
 impl Inspector {
+    pub(super) fn workspace_kind_picker(&self) -> bool {
+        self.page == Page::Resources
+            && self.sidebar_tree.selected.is_none()
+            && self.palette.kind.is_none()
+            && self.live.selected.is_none()
+            && self.gitops_page.workspace.is_none()
+    }
+
+    pub(super) fn restore_picker_kinds(&mut self) {
+        self.kind_selection.chosen = match &self.kind_selection.picker {
+            None => None,
+            Some(PickerSelection::Only(kinds)) => Some(kinds.clone()),
+            Some(PickerSelection::All) => Some(
+                self.available_kind_keys()
+                    .into_iter()
+                    .map(|(key, _, _)| key)
+                    .collect(),
+            ),
+        };
+    }
+
+    pub(super) fn remember_picker_kinds(&mut self) {
+        if self.workspace_kind_picker() {
+            // Empty is local to this browser. Navigation resumes workspace defaults.
+            self.kind_selection.picker = self
+                .kind_selection
+                .chosen
+                .as_ref()
+                .filter(|kinds| !kinds.is_empty())
+                .cloned()
+                .map(PickerSelection::Only);
+        }
+    }
+
+    pub(super) fn follow_picker_discovery(&mut self, cx: &mut Context<Self>) {
+        if self.workspace_kind_picker()
+            && matches!(self.kind_selection.picker, Some(PickerSelection::All))
+        {
+            self.restore_picker_kinds();
+            self.filter(cx);
+        }
+    }
+
     /// Whether the sidebar row selects one kind, as the web's
     /// `selectedNode.type === "kind"`: a built-in kind row, whose path ends in
     /// its kind, or a custom kind row, which locks `live`. Category rows such as
@@ -110,6 +161,10 @@ impl Inspector {
 
     /// Records the active workspace before another workspace replaces it.
     pub(super) fn remember_workspace(&mut self, cx: &mut Context<Self>) {
+        // The temporary context must never overwrite the saved workspace's path.
+        if self.launcher.context_override.is_some() {
+            return;
+        }
         let Some(id) = self.launcher.active else {
             return;
         };
@@ -139,6 +194,7 @@ impl Inspector {
             sidebar_open: self.sidebar_tree.open.clone(),
             namespace: self.scope.namespace.clone(),
             kinds: self.kind_selection.chosen.clone(),
+            picker: self.kind_selection.picker.clone(),
             kind_node: self.sidebar_kind_node(),
             health: self.filters.health,
             gitops_owner: self.filters.gitops_owner.clone(),
@@ -153,7 +209,8 @@ impl Inspector {
     }
 
     /// Applies the workspace's remembered page and filters before its scope loads.
-    /// A workspace opened for the first time starts on Overview with no filters.
+    /// A temporary context starts in Resources, as the web's changeCluster intent does.
+    /// A newly opened workspace starts on Overview.
     pub(super) fn restore_workspace_memory(
         &mut self,
         id: u64,
@@ -167,7 +224,12 @@ impl Inspector {
             .get(&id)
             .filter(|saved| saved.context == context)
             .cloned();
-        self.page = saved.as_ref().map_or(Page::Overview, |saved| saved.page);
+        let initial_page = if self.launcher.context_override.is_some() {
+            Page::Resources
+        } else {
+            Page::Overview
+        };
+        self.page = saved.as_ref().map_or(initial_page, |saved| saved.page);
         // The Helm context and release are this workspace's own, never the previous workspace's.
         self.helm_page
             .restore(saved.as_ref().and_then(|saved| saved.helm.clone()));
@@ -175,7 +237,8 @@ impl Inspector {
             context: context.to_owned(),
             namespace: saved.as_ref().and_then(|saved| saved.namespace.clone()),
         };
-        self.kind_selection.chosen = saved.as_ref().and_then(|saved| saved.kinds.clone());
+        self.gitops_page.workspace = None;
+        self.kind_selection.picker = saved.as_ref().and_then(|saved| saved.picker.clone());
         // A single-kind sidebar node restores none of the browser state, as the
         // web's `kindScopeLocked` drops its path state.
         let restored = saved.as_ref().filter(|saved| !saved.kind_node);
@@ -186,6 +249,11 @@ impl Inspector {
         self.sidebar_tree.selected = saved.as_ref().and_then(|saved| saved.sidebar_node.clone());
         self.live.selected = saved.as_ref().and_then(|saved| saved.custom_kind.clone());
         self.live.kind_locked = saved.as_ref().is_some_and(|saved| saved.custom_kind_locked);
+        if self.workspace_kind_picker() {
+            self.restore_picker_kinds();
+        } else {
+            self.kind_selection.chosen = saved.as_ref().and_then(|saved| saved.kinds.clone());
+        }
         self.sidebar_tree.open = saved
             .as_ref()
             .map_or_default(|saved| saved.sidebar_open.clone());
@@ -219,8 +287,20 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Cluster-scoped rows such as Nodes join `visible` only when their own read lands.
-        if self.navigation.pending_detail.is_none()
+        let Some((target, _)) = &self.navigation.pending_detail else {
+            return;
+        };
+        if !matches!(self.page, Page::Resources | Page::ClusterOverview)
+            || !matches!(self.detail, Detail::Closed)
+        {
+            self.navigation.pending_detail = None;
+            return;
+        }
+        // The custom list can still be in flight after built-ins settle and
+        // before any kind patch is queued. Only wait for the target's context.
+        if self.kind_selection.restoring(&target.kind)
+            || self.observation.pending_kind(target)
+            || (target.dynamic == Some(true) && self.observation.custom_loading(&target.cluster))
             || self.observation.loading()
             || matches!(*self.observation.status(), Load::Loading)
             || (self.wants_cluster_rows() && self.cluster_loading())
@@ -230,11 +310,6 @@ impl Inspector {
         let Some((target, tab)) = self.navigation.pending_detail.take() else {
             return;
         };
-        if !matches!(self.page, Page::Resources | Page::ClusterOverview)
-            || !matches!(self.detail, Detail::Closed)
-        {
-            return;
-        }
         let listed = self
             .visible
             .iter()

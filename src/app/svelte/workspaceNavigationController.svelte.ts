@@ -12,6 +12,7 @@ import { canLeaveYamlDraft } from "@/features/resource-detail/yamlDraftGuard.sve
 import { installYamlDraftCloseGuard } from "@/features/resource-detail/yamlDraftCloseGuard";
 import { workspaceStore } from "@/features/workspaces/workspaceStore";
 import type { HealthFilter } from "@/features/resources/helpers";
+import type { KindPickerSelection } from "@/features/resources/resourceBrowserModel";
 import type { IncidentFilter } from "@/features/incidents";
 import { onOpenRbacVerifier, type RbacVerifierHandoff } from "@/features/rbac/handoff";
 import {
@@ -34,17 +35,25 @@ interface WorkspaceNavigationOptions {
 export function workspaceNavigationController({
 	getWorkspace, isEphemeralContextOverride, initialPathState, onPathStateConsumed, onOpenLauncher, onChangeClusterContext, onViewNavigate, currentTitle,
 }: WorkspaceNavigationOptions) {
-	function initialPathSnapshotForWorkspace() {
-		return workspacePathForWorkspace(
-			getWorkspace(),
-			isEphemeralContextOverride()
-				? null
-				: (initialPathState ?? rememberedWorkspacePath(getWorkspace().id)),
-		);
+	const session = isEphemeralContextOverride() ? null : rememberedWorkspacePath(getWorkspace());
+	const initialPathSnapshot = workspacePathForWorkspace(
+		getWorkspace(),
+		isEphemeralContextOverride() ? null : (initialPathState ?? session?.path ?? null),
+	);
+	let kindSelection = $state.raw<KindPickerSelection | null>(session?.kindSelection ?? null);
+
+	function rememberPath(path: PathStateWorkspaceSnapshot) {
+		rememberWorkspacePath({ context: getWorkspace().scope.clusterContext, path, kindSelection });
 	}
-	const initialPathSnapshot = initialPathSnapshotForWorkspace();
+
+	function rememberKinds(kinds: KindPickerSelection) {
+		// An empty picker stays empty in the active browser only.
+		kindSelection = kinds === "all" || kinds.length > 0 ? kinds : null;
+	}
+
 	function initialWorkspaceNavigation() {
-		return createWorkspaceNavigation(getWorkspace(), initialPathSnapshot);
+		const initial = createWorkspaceNavigation(getWorkspace(), initialPathSnapshot);
+		return isEphemeralContextOverride() ? navigateWorkspace(initial, { type: "changeCluster" }) : initial;
 	}
 	const initialNavigation = initialWorkspaceNavigation();
 	const initialDetailPathState = initialPathSnapshot?.detail ?? null;
@@ -127,6 +136,7 @@ export function workspaceNavigationController({
 		const previousView = navigation.viewMode;
 		const previousNodeId = navigation.selectedNode ? nodeIdToString(navigation.selectedNode) : null;
 		navigation = navigateWorkspace(navigation, intent);
+		if (intent.type === "changeCluster") kindSelection = null;
 		const nextNodeId = navigation.selectedNode ? nodeIdToString(navigation.selectedNode) : null;
 		if (navigation.viewMode !== previousView || nextNodeId !== previousNodeId) {
 			onViewNavigate?.();
@@ -140,11 +150,8 @@ export function workspaceNavigationController({
 
 	function openLauncher() {
 		if (!canLeaveYamlDraft()) return;
-		void confirmStoppingExecSessions().then((stop) => {
-			if (!stop) return;
-			if (!isEphemeralContextOverride()) rememberWorkspacePath(currentPathState());
-			onOpenLauncher();
-		});
+		if (!isEphemeralContextOverride()) rememberPath(currentPathState());
+		onOpenLauncher();
 	}
 
 	function changeClusterContext(clusterContext: string) {
@@ -164,7 +171,7 @@ export function workspaceNavigationController({
 	$effect(() => {
 		if (isEphemeralContextOverride()) return;
 		const workspacePath = currentPathState();
-		rememberWorkspacePath(workspacePath);
+		rememberPath(workspacePath);
 		schedulePathStateWrite({
 			version: 1,
 			runtime: "svelte",
@@ -317,6 +324,8 @@ export function workspaceNavigationController({
 
 	return {
 		get navigation() { return navigation; },
+		get kindSelection() { return kindSelection; },
+		rememberKinds,
 		get sidebarNavigationRevision() { return sidebarNavigationRevision; },
 		get expandedSections() { return expandedSections; },
 		set expandedSections(value: typeof expandedSections) { expandedSections = value; },

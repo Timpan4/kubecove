@@ -6,16 +6,31 @@ use crate::targets::TestSupportExt;
 use crate::theme::{MONO, Palette, Tokens};
 use crate::ui;
 use gpui_kit::{Div, FontWeight, div, prelude::*, px};
-use kubecove_lib::models::ResourceActionPreview;
+use kubecove_lib::models::{ResourceActionPreview, ResourceSummary};
 
 /// The `What happens` line about the controller, shared with the web text.
-pub(super) fn consequence(preview: &ResourceActionPreview) -> String {
+fn consequence(preview: &ResourceActionPreview, resource: &ResourceSummary) -> String {
     let kind = &preview.target.kind;
-    match &preview.controller {
-        Some(controller) => format!(
+    let same_target = crate::actions::target(resource) == preview.target
+        && !preview.uid.is_empty()
+        && resource.uid.as_ref() == Some(&preview.uid);
+    let owner = crate::model::owner_ref(resource)
+        .filter(|_| same_target)
+        .map(|owner| owner.label());
+    if let Some(controller) = &preview.controller {
+        let mut warning = format!(
             "{} {} controls this {kind}. It may create a replacement if still needed.",
             controller.kind, controller.name
-        ),
+        );
+        if let Some(label) = owner {
+            warning.push(' ');
+            warning.push_str(&label);
+            warning.push('.');
+        }
+        return warning;
+    }
+    match owner {
+        Some(label) => format!("{label}. GitOps reconciliation may recreate this resource."),
         None => "No controlling owner was found. Other automation, such as GitOps, may recreate this resource.".to_owned(),
     }
 }
@@ -44,7 +59,7 @@ fn dot(color: gpui_kit::Hsla) -> Div {
         .bg(color)
 }
 
-pub(super) fn delete_summary(preview: &ResourceActionPreview) -> Div {
+pub(super) fn delete_summary(preview: &ResourceActionPreview, resource: &ResourceSummary) -> Div {
     let target = &preview.target;
     let mut rows = vec![row(
         "Context",
@@ -68,7 +83,7 @@ pub(super) fn delete_summary(preview: &ResourceActionPreview) -> Div {
             true,
         ));
     }
-    let consequence = consequence(preview);
+    let consequence = consequence(preview, resource);
     div()
         .flex()
         .flex_col()

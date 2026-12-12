@@ -1,5 +1,16 @@
 use super::*;
 
+// Complete the high-level launcher action for the seeded sessions. A raw
+// requestLauncher leaves the decision to the scenario.
+pub(super) fn finish_launcher(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
+    if (step["action"] == "openLauncher"
+        || (step["action"] == "overviewOperation" && step["destination"] == "Workspaces"))
+        && window.try_find("exec-leave-confirm").is_some()
+    {
+        window.click("exec-leave-confirm", cx);
+    }
+}
+
 pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) -> bool {
     match string(step, "action") {
         "openLauncher" => window.click("header-workspaces", cx),
@@ -245,6 +256,21 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             assert!(window.find("palette-dialog").visible());
         }
         "searchPalette" => replace_text(window, cx, "palette-query", string(step, "value")),
+        "expectPaletteActionRow" => {
+            let row = string(step, "row");
+            assert_eq!(window.find("show-actions").selected(), Some(true));
+            let rows: Vec<_> = window
+                .elements()
+                .iter()
+                .filter_map(|element| match element.path().last()? {
+                    gpui_kit::ElementId::Name(id) => {
+                        id.strip_prefix("action-row-").map(str::to_owned)
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(rows, [row]);
+        }
         "expectPaletteResource" => assert!(palette_resource(window, step).is_some()),
         "expectNoPaletteResource" => assert!(palette_resource(window, step).is_none()),
         "choosePaletteResource" => {

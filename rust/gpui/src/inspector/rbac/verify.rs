@@ -17,6 +17,8 @@ use kubecove_lib::models::{
 };
 
 mod latest;
+mod pickers;
+use pickers::Picker;
 
 struct Submitted {
     timestamp: String,
@@ -69,19 +71,22 @@ impl Verifier {
                 input.set_value(value.to_owned(), window, cx);
                 input
             });
-            subscriptions.push(
-                cx.subscribe_in(&input, window, move |this, _, event, _, cx| {
+            subscriptions.push(cx.subscribe_in(
+                &input,
+                window,
+                move |this, input, event, window, cx| {
                     if matches!(event, InputEvent::Change) {
                         // An identity typed while the selection falls back to the
                         // form makes it manual, so the form stays editable.
                         if identity {
                             this.rbac.identity = IdentitySource::Manual;
                         }
+                        this.rbac.verifier.clear_dependents(input, window, cx);
                         this.rbac.verifier.reset();
                         cx.notify();
                     }
-                }),
-            );
+                },
+            ));
             input
         };
         Self {
@@ -328,11 +333,7 @@ impl Inspector {
                 ))
                 .child(field(&verifier.name, "rbac-identity-name", "Identity name"))
                 .when(kind == IdentityKind::ServiceAccount, |block| {
-                    block.child(field(
-                        &verifier.namespace,
-                        "rbac-identity-namespace",
-                        "ServiceAccount namespace",
-                    ))
+                    block.child(Picker::IdentityNamespace.field(verifier, cx))
                 })
                 .when(kind == IdentityKind::User, |block| {
                     block.child(field(&verifier.groups, "rbac-identity-groups", "Groups"))
@@ -370,27 +371,19 @@ impl Inspector {
         } else {
             div()
                 .child(field(&verifier.verb, "rbac-verb", "Verb"))
-                .child(field(&verifier.resource, "rbac-resource", "Resource"))
+                .child(Picker::Resource.field(verifier, cx))
                 .child(field(
                     &verifier.api_group,
                     "rbac-api-group",
                     "API group, blank for core",
                 ))
-                .child(field(
-                    &verifier.target_namespace,
-                    "rbac-namespace",
-                    "Namespace, blank for cluster",
-                ))
+                .child(Picker::Namespace.field(verifier, cx))
                 .child(field(
                     &verifier.subresource,
                     "rbac-subresource",
                     "Subresource, optional",
                 ))
-                .child(field(
-                    &verifier.resource_name,
-                    "rbac-resource-name",
-                    "Resource name, optional",
-                ))
+                .child(Picker::Name.field(verifier, cx))
         };
         ui::card()
             .child(
@@ -407,7 +400,13 @@ impl Inspector {
                             .child(ui::icon("shield-check", 16., Tokens::primary()))
                             .child(ui::semibold(ui::sm("Verify exact action"))),
                     )
-                    .child(ui::muted(ui::xs("Live SubjectAccessReview. Manual only.")).mt(px(4.))),
+                    .child(
+                        ui::muted(ui::xs(format!(
+                            "Live SubjectAccessReview · {}. Manual only.",
+                            self.scope.context
+                        )))
+                        .mt(px(4.)),
+                    ),
             )
             .child(
                 div()

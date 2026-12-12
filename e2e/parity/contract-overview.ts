@@ -132,6 +132,7 @@ export const overviewSteps = {
 	expectOpenWorkspace: (item) => ({ name: string(item.name), context: string(item.context) }),
 	openPalette: (item) => ({ via: oneOf(["button", "shortcut"], item.via, "how the palette opens") }),
 	expectPaletteEntry: (item) => ({ label: string(item.label) }),
+	expectPaletteActionRow: (item) => ({ row: oneOf(["replicas", "restart"], item.row, "a workload action row") }),
 	expectNoPaletteEntry: (item) => ({ label: string(item.label) }),
 	choosePaletteEntry: (item) => ({ label: string(item.label) }),
 	expandNav: (item) => ({ page: string(item.page) }),

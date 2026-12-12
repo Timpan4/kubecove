@@ -7,6 +7,7 @@
 	import DeferredSurface from "@/components/DeferredSurface.svelte";
 	import { Badge, Button } from "@/components/ui/svelte";
 	import type { ArgoApplicationSummary } from "@/lib/gitops-types";
+	import type { PaletteDetailTarget } from "@/features/command-palette/actions";
 	import type { PathStateResourceDetailState } from "@/lib/path-state";
 	import { resourceKey } from "@/lib/resource-identity";
 	import type { TauriClient } from "@/lib/tauri";
@@ -24,6 +25,7 @@
 		onClose,
 		onOpenHelmRelease,
 		onPathStateChange,
+		onPaletteTarget,
 	}: {
 		client: TauriClient;
 		resource: ResourceSummary;
@@ -35,6 +37,7 @@
 		onClose: () => void;
 		onOpenHelmRelease: (releaseName: string, namespace: string | null, cluster: string) => void;
 		onPathStateChange: (state: PathStateResourceDetailState) => void;
+		onPaletteTarget: (target: PaletteDetailTarget | null) => void;
 	} = $props();
 </script>
 
@@ -87,6 +90,7 @@
 						{onOpenHelmRelease}
 						{initialPathState}
 						{onPathStateChange}
+						{onPaletteTarget}
 					/>
 				{/snippet}
 			</DeferredSurface>

@@ -5,6 +5,7 @@ use super::super::{
     overlay_motion::Overlay,
     request::InFlight,
 };
+use super::workspace_leave::WorkspaceReview;
 use crate::targets::TestSupportExt;
 use crate::ui;
 use gpui_kit::{AnyElement, Context, Window, div, prelude::*, px};
@@ -22,12 +23,16 @@ pub(in crate::inspector) enum LeaveIntent {
     IncidentResources(crate::incidents::Filter),
     Context(String),
     Workspace(u64),
+    Launcher,
 }
 
 pub(super) enum LeaveDialog {
     Closed,
     /// The dialog asks before this navigation stops the open sessions.
-    Confirming(LeaveIntent),
+    Confirming(LeaveIntent, Option<Box<WorkspaceReview>>),
+    Checking {
+        _read: InFlight,
+    },
     /// "Stop and leave" closed the dialog, as `answerStopPrompt` does, and the stops run.
     /// The intent runs once every session stopped; a failure keeps the user on the Pod,
     /// where the failed terminal shows the error.
@@ -56,16 +61,25 @@ impl Inspector {
         if !self.can_leave(cx) {
             return None;
         }
-        // A navigation during the stops replaces the one they run for.
+        // A page navigation can supersede an in-flight scope check. Never
+        // transfer a workspace approval to a different navigation.
+        if matches!(self.exec.leave, LeaveDialog::Checking { .. }) {
+            self.exec.leave = LeaveDialog::Closed;
+        }
         if let LeaveDialog::Stopping {
             intent: pending, ..
         } = &mut self.exec.leave
         {
-            *pending = intent;
+            if !matches!(
+                pending,
+                LeaveIntent::Launcher | LeaveIntent::Workspace(_) | LeaveIntent::Context(_)
+            ) {
+                *pending = intent;
+            }
             return None;
         }
         if self.exec.tabs.iter().any(|tab| tab.blocks_leave()) {
-            self.exec.leave = LeaveDialog::Confirming(intent);
+            self.exec.leave = LeaveDialog::Confirming(intent, None);
             cx.notify();
             None
         } else {
@@ -74,11 +88,36 @@ impl Inspector {
     }
 
     fn stop_exec_and_leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let LeaveDialog::Confirming(intent) =
+        if !matches!(self.exec.leave, LeaveDialog::Confirming(..)) {
+            return;
+        }
+        let LeaveDialog::Confirming(intent, review) =
             std::mem::replace(&mut self.exec.leave, LeaveDialog::Closed)
         else {
             return;
         };
+        if let Some(review) = review {
+            self.check_workspace_sessions(intent, Some(review), window, cx);
+        } else {
+            self.stop_tabs_and_leave(intent, None, window, cx);
+        }
+    }
+
+    pub(super) fn stop_tabs_and_leave(
+        &mut self,
+        intent: LeaveIntent,
+        review: Option<Box<WorkspaceReview>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.can_leave(cx) {
+            return;
+        }
+        if review.is_none() && !self.exec.tabs.iter().any(|tab| tab.blocks_leave()) {
+            self.leave_for(intent, window, cx);
+            return;
+        }
+        let scope = self.workspace_leave_scope(&intent);
         let backend = self.backend.clone();
         let stops: Vec<_> = self
             .exec
@@ -93,22 +132,64 @@ impl Inspector {
                 let result = backend.stop_exec(id.clone()).await;
                 results.push((key, id, result));
             }
+            let outcome = if let Some(review) = review.as_ref()
+                && results
+                    .iter()
+                    .all(|(_, _, result)| matches!(result, Ok(true)))
+            {
+                let current = this
+                    .update(cx, |this, cx| {
+                        review.covers_open_tabs(this)
+                            && this.can_leave(cx)
+                            && matches!(&this.exec.leave, LeaveDialog::Stopping { intent, .. }
+                            if this.workspace_leave_scope(intent) == scope)
+                    })
+                    .unwrap_or(false);
+                if current {
+                    review.finish(backend.as_ref()).await
+                } else {
+                    Err("The workspace changed during review.".into())
+                }
+            } else {
+                Ok(None)
+            };
             let _ = this.update_in(cx, |this, window, cx| {
                 let LeaveDialog::Stopping { intent, .. } =
                     std::mem::replace(&mut this.exec.leave, LeaveDialog::Closed)
                 else {
                     return;
                 };
-                let mut stopped_all = true;
+                let mut stopped_all = results.iter().all(|(_, _, result)| matches!(result, Ok(true)));
                 for (key, id, result) in results {
                     if let Some(tab) = this.exec.tabs.iter_mut().find(|tab| tab.key == key) {
                         stopped_all &= tab.stop_returned(id, result);
                     }
                 }
                 this.load_sessions(cx);
-                if stopped_all {
-                    this.exec.clear();
-                    this.leave_for(intent, window, cx);
+                if review.as_ref().is_some_and(|r| !r.covers_open_tabs(this)) {
+                    this.session_cleanup.notice = Some(
+                        "Cannot switch workspace. Live sessions changed. Please try switching again.".into()
+                    );
+                    cx.notify();
+                    return;
+                }
+                match outcome {
+                    Err(message) => {
+                        this.session_cleanup.notice =
+                            Some(format!("Cannot switch workspace. {message}"))
+                    }
+                    Ok(notice)
+                        if stopped_all
+                            && scope == this.workspace_leave_scope(&intent)
+                            && this.can_leave(cx) =>
+                    {
+                        if let Some(message) = notice {
+                            this.session_cleanup.notice = Some(message);
+                        }
+                        this.exec.clear();
+                        this.leave_for(intent, window, cx);
+                    }
+                    Ok(_) => {}
                 }
                 cx.notify();
             });
@@ -120,7 +201,12 @@ impl Inspector {
         cx.notify();
     }
 
-    fn leave_for(&mut self, intent: LeaveIntent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn leave_for(
+        &mut self,
+        intent: LeaveIntent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match intent {
             LeaveIntent::Close => self.close_detail(cx),
             LeaveIntent::Page(destination) => self.navigate_page(destination, cx),
@@ -132,7 +218,8 @@ impl Inspector {
                 self.open_incident_resources(filter, window, cx)
             }
             LeaveIntent::Context(context) => self.retarget_workspace(context, window, cx),
-            LeaveIntent::Workspace(id) => self.open_workspace(id, window, cx),
+            LeaveIntent::Workspace(id) => self.enter_workspace(id, window, cx),
+            LeaveIntent::Launcher => self.show_launcher(window, cx),
         }
     }
 
@@ -142,18 +229,31 @@ impl Inspector {
     ) -> Option<AnyElement> {
         let shown = self.overlay_motion.sample(
             Overlay::ExecLeave,
-            matches!(self.exec.leave, LeaveDialog::Confirming(_)),
+            matches!(self.exec.leave, LeaveDialog::Confirming(..)),
         )?;
         // "Stop and leave" ends the sessions the dialog lists, so it has
         // nothing left to draw during an exit.
         if shown.exiting() && self.exec.tabs.is_empty() {
             return None;
         }
-        let title = format!(
-            "Stop {} exec session{}?",
-            self.exec.tabs.len(),
-            if self.exec.tabs.len() == 1 { "" } else { "s" }
-        );
+        let (title, description) = match &self.exec.leave {
+            LeaveDialog::Confirming(_, Some(review)) => (review.title(), review.description()),
+            _ => {
+                let count = self
+                    .exec
+                    .tabs
+                    .iter()
+                    .filter(|tab| tab.blocks_leave())
+                    .count();
+                (
+                    format!(
+                        "Stop {count} exec session{}?",
+                        if count == 1 { "" } else { "s" }
+                    ),
+                    "Leaving this view stops the open exec sessions.",
+                )
+            }
+        };
         Some(
             shown
                 .surface(
@@ -178,12 +278,16 @@ impl Inspector {
                                 .flex()
                                 .flex_col()
                                 .child(ui::heading(title, 18., 28.))
-                                .child(ui::muted(ui::sm(
-                                    "Leaving this view stops the open exec sessions.",
-                                )))
-                                .children(self.exec.tabs.iter().map(|t| {
-                                    ui::xs(format!("{} in {}", t.command.join(" "), t.container))
-                                }))
+                                .child(ui::muted(ui::sm(description)))
+                                .children(self.exec.tabs.iter().filter(|t| t.blocks_leave()).map(
+                                    |t| {
+                                        ui::xs(format!(
+                                            "{} in {}",
+                                            t.command.join(" "),
+                                            t.container
+                                        ))
+                                    },
+                                ))
                                 .child(
                                     div()
                                         .flex()

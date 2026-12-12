@@ -201,17 +201,19 @@ fn context_unavailable(name: &str) -> crate::targets::ObservedElement<Stateful<D
 
 impl Inspector {
     pub(super) fn open_launcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // Opening the launcher closes the workspace, which would drop an unsaved draft.
-        if self.workspace_open() && !self.can_leave(cx) {
+        if self.workspace_open() {
+            self.request_workspace_leave(super::exec::LeaveIntent::Launcher, window, cx);
             return;
         }
+        self.show_launcher(window, cx);
+    }
+
+    pub(super) fn show_launcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.palette.open {
             self.close_palette(window, cx);
         }
-        // The web clears the selected workspace when the launcher opens. Its shell, detail and
-        // live sessions go with it. The record keeps the view state that its next open restores.
+        // The leave guard already finished stopping the reviewed sessions.
         if self.workspace_open() {
-            self.stop_sessions_outside_workspace(cx);
             self.remember_workspace(cx);
             self.store_active_reviews();
             self.close_detail(cx);
@@ -329,9 +331,14 @@ impl Inspector {
     }
 
     pub(super) fn open_workspace(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
-        if self.defer_exec_leave(super::exec::LeaveIntent::Workspace(id), cx) {
+        if self.workspace_open() {
+            self.request_workspace_leave(super::exec::LeaveIntent::Workspace(id), window, cx);
             return;
         }
+        self.enter_workspace(id, window, cx);
+    }
+
+    pub(super) fn enter_workspace(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         if !self.can_leave(cx) {
             return;
         }

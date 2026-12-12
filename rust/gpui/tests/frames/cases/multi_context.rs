@@ -38,7 +38,7 @@ fn click_label(window: &mut Window, cx: &mut App, area: &'static str, label: &st
 /// Resources once every context's rows are listed.
 fn open<const N: usize>(driver: &mut Driver) {
     if N > 1 {
-        driver.act(|window, cx| window.click("header-workspaces", cx));
+        views::open_launcher(driver);
         driver.act(|window, cx| {
             click_label(window, cx, "launcher-body", "Edit Parity mock workspace")
         });
