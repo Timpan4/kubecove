@@ -93,35 +93,66 @@ pub(super) fn check(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, check
             }
             let bounds = window.find("log-viewport").bounds();
             assert!(bounds.size.height >= px(96.));
-            let check_row = |window: &gpui_kit::Window, position: usize| {
+            let check_edge = |window: &gpui_kit::Window, position: usize| {
                 let row = window.find(("log-row", position));
                 let viewport = window.find("log-viewport").bounds();
                 let clip = viewport.intersect(&window.find("detail-body").bounds());
+                // A wrapped line can be taller than the viewport. Its leading
+                // or trailing edge must be reachable, with no wasted space.
+                let visible = row.bounds().intersect(&clip);
+                let edge_in_view = if position == 0 {
+                    row.bounds().top() >= clip.top()
+                } else {
+                    row.bounds().bottom() <= clip.bottom()
+                };
                 assert!(
                     row.visible()
-                        && row.bounds().top() >= clip.top()
-                        && row.bounds().bottom()
-                            <= clip.bottom().min(window.viewport_size().height),
+                        && edge_in_view
+                        && clip.bottom() <= window.viewport_size().height
+                        && clip.size.height >= px(96.)
+                        && visible.size.height + px(1.)
+                            >= row.bounds().size.height.min(clip.size.height - px(2.)),
                     "row {position} {:?} outside {clip:?}",
                     row.bounds()
                 );
-                row.bounds().size.height
             };
-            let row_height = check_row(window, 199);
-            // The scenario requests the production default tail of 200 lines.
-            let delta = row_height * 200.;
+            check_edge(window, 199);
+            // GPUI only knows the heights of measured rows. Scroll through
+            // successive batches and require progress on every wheel event.
             window.pointer_move(bounds.center(), None, cx);
-            window.dispatch_event(
-                ScrollEvent {
-                    position: bounds.center(),
-                    delta: ScrollDelta::Pixels(point(px(0.), delta)),
-                    ..Default::default()
+            let mut previous = 200;
+            loop {
+                let first = window
+                    .elements()
+                    .iter()
+                    .filter(|row| row.visible())
+                    .filter_map(|row| match row.path().last()? {
+                        gpui_kit::ElementId::NamedInteger(name, index)
+                            if name.as_ref() == "log-row" =>
+                        {
+                            Some(*index)
+                        }
+                        _ => None,
+                    })
+                    .min()
+                    .expect("visible log rows");
+                assert!(first < previous, "scroll stalled at log row {first}");
+                if first == 0 {
+                    break;
                 }
-                .to_platform_input(),
-                cx,
-            );
-            window.render_frame(cx);
-            check_row(window, 0);
+                previous = first;
+                window.dispatch_event(
+                    ScrollEvent {
+                        position: bounds.center(),
+                        delta: ScrollDelta::Pixels(point(px(0.), bounds.size.height * 10.)),
+                        ..Default::default()
+                    }
+                    .to_platform_input(),
+                    cx,
+                );
+                window.render_frame(cx);
+            }
+            check_edge(window, 0);
         }
         "log-jump" => {
             assert_eq!(window.find("log-jump").label(), Some("1 new line"));

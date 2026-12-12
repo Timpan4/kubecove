@@ -562,6 +562,7 @@ fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> 
 }
 
 fn viewport(logs: &LogsState, connecting: bool, cx: &mut Context<Inspector>) -> impl IntoElement {
+    let before_scroll = logs.list.logical_scroll_top();
     let frame = div()
         .id("log-viewport")
         .test_support()
@@ -575,13 +576,16 @@ fn viewport(logs: &LogsState, connecting: bool, cx: &mut Context<Inspector>) -> 
         .border_1()
         .border_color(Tokens::border())
         .bg(Tokens::background().opacity(0.5))
-        // The list scrolls first (bubble phase), so a scroll back to the latest
-        // line clears the unseen count, as the web viewport's scroll handler does.
-        .on_scroll(cx.listener(|this, _: &gpui_kit::ScrollEvent, _, cx| {
-            if let Some(logs) = this.logs_state()
-                && logs.unseen > 0
-                && logs.pinned()
-            {
+        // The list handles the wheel first. Let the outer inspector scroll
+        // only at the list boundary, so it cannot hide rows as they move.
+        .on_scroll(cx.listener(move |this, _: &gpui_kit::ScrollEvent, _, cx| {
+            let Some(logs) = this.logs_state() else {
+                return;
+            };
+            if logs.list.logical_scroll_top() != before_scroll {
+                cx.stop_propagation();
+            }
+            if logs.unseen > 0 && logs.pinned() {
                 logs.unseen = 0;
                 cx.notify();
             }
