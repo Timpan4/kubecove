@@ -153,7 +153,7 @@ export function savedPortForwardMatchesSession(
 	kubeconfigSource?: string,
 ): boolean {
 	return (
-		session.kubeconfigSourceKey === normalizeKubeconfigSource(kubeconfigSource) &&
+		portForwardSessionMatchesKubeconfigSource(session, kubeconfigSource) &&
 		session.clusterContext === portForward.clusterContext &&
 		session.namespace === portForward.namespace &&
 		session.targetKind === "Service" &&
@@ -169,9 +169,13 @@ export function findSavedPortForwardSession(
 	sessions: PortForwardSessionSummary[],
 	kubeconfigSource?: string,
 ): PortForwardSessionSummary | undefined {
-	return sessions.find((session) =>
-		savedPortForwardMatchesSession(portForward, session, kubeconfigSource),
-	);
+	let reconnecting: PortForwardSessionSummary | undefined;
+	for (const session of sessions) {
+		if (!savedPortForwardMatchesSession(portForward, session, kubeconfigSource)) continue;
+		if (isReusablePortForwardSession(session)) return session;
+		if (session.status === "reconnecting") reconnecting ??= session;
+	}
+	return reconnecting;
 }
 
 export function savedPortForwardLocalPortConflict(

@@ -37,6 +37,7 @@ function detailEvidence(summary: ResourceSummary): Pick<ResourceDetailsFull, "de
 	if (summary.dynamic) return {};
 	if (summary.kind === "Pod" && summary.namespace === "todo" && summary.name === "todo-web-54b7f7bdbc-5g7dz") {
 		return { containerPorts: [
+			{ container: "sidecar", port: 8181, name: "metrics", protocol: "TCP" },
 			{ container: "web", port: 8181, name: "https-ui", protocol: "TCP" },
 			{ container: "sidecar", port: 8125, name: "stats", protocol: "UDP" },
 			{ container: "sidecar", port: 9001, protocol: "TCP" },

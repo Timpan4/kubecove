@@ -40,7 +40,8 @@ impl Inspector {
         {
             return None;
         }
-        let Ok(sessions) = self.sessions.load.settled()? else {
+        let load = &self.sessions.load;
+        let (Ok(sessions), None) = (load.settled()?, load.refresh_error()) else {
             return (!self.review_presets().is_empty())
                 .then(|| "Live sessions unavailable. Review saved Service forwards.".into());
         };
@@ -59,7 +60,8 @@ impl Inspector {
 
     pub(super) fn restore_prompt(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let text = self.restore_prompt_message()?;
-        let can_start = self.sessions.load.data().is_some();
+        let can_start =
+            self.sessions.load.data().is_some() && self.sessions.load.refresh_error().is_none();
         let controls = div()
             .flex()
             .flex_wrap()
@@ -118,23 +120,21 @@ impl Inspector {
                         this.open_page(Page::PortForwards, cx);
                     })),
             )
-            .when(can_start, |controls| {
-                controls.child(
-                    button(Variant::Ghost, 28., false)
-                        .id("restore-prompt-skip")
-                        .test_support()
-                        .aria_label("Skip")
-                        .child(ui::icon("x", 12., Tokens::foreground()))
-                        .child(ui::xs("Skip"))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(id) = this.launcher.active {
-                                this.restore_prompt.dismissed = Some(id);
-                            }
-                            this.restore_prompt.error = None;
-                            cx.notify();
-                        })),
-                )
-            });
+            .child(
+                button(Variant::Ghost, 28., false)
+                    .id("restore-prompt-skip")
+                    .test_support()
+                    .aria_label("Skip")
+                    .child(ui::icon("x", 12., Tokens::foreground()))
+                    .child(ui::xs("Skip"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(id) = this.launcher.active {
+                            this.restore_prompt.dismissed = Some(id);
+                        }
+                        this.restore_prompt.error = None;
+                        cx.notify();
+                    })),
+            );
         Some(
             div()
                 .id("restore-prompt")

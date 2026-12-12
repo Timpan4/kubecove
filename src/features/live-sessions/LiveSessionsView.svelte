@@ -50,6 +50,7 @@
 
 	type PortForwardViewModel = {
 		available: boolean;
+		canManagePresets: boolean;
 		sessions: PortForwardSessionSummary[];
 		title: (session: PortForwardSessionSummary) => string;
 		resolution: (session: PortForwardSessionSummary) => string;
@@ -124,7 +125,7 @@
 </script>
 
 <SurfaceFrame icon={Link2} title="Live Sessions" query={liveSessionsQuery} errorLabel="Live sessions unavailable">
-	{#if portForwards.available}
+	{#if portForwards.canManagePresets}
 		<div class="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background/50 px-3 py-2">
 			<Field orientation="horizontal" class="w-auto">
 				<FieldLabel class="items-center gap-2 text-xs text-muted-foreground">
@@ -262,6 +263,8 @@
 				</Table>
 			</CardContent>
 		</Card>
+	{/if}
+	{#if portForwards.canManagePresets}
 		<Card size="sm" elevation="flat">
 			<CardHeader class="flex flex-row items-start justify-between gap-3">
 				<div class="min-w-0">

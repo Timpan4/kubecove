@@ -23,6 +23,34 @@ use kubecove_lib::models::{
 
 const PORTS_UNAVAILABLE: &str = "Pod port suggestions unavailable. Enter a port manually.";
 
+fn port_scheme(port: &ResourceContainerPort) -> Option<PortForwardScheme> {
+    match port.name.as_deref()?.split('-').next()? {
+        "https" => Some(PortForwardScheme::Https),
+        "http" => Some(PortForwardScheme::Http),
+        _ => None,
+    }
+}
+
+// One TCP destination per number. Prefer HTTPS, then HTTP, then the first declaration.
+fn pod_ports(ports: &[ResourceContainerPort]) -> Vec<&ResourceContainerPort> {
+    let mut choices: Vec<&ResourceContainerPort> = Vec::new();
+    let rank = |port: &ResourceContainerPort| match port_scheme(port) {
+        Some(PortForwardScheme::Https) => 2,
+        Some(PortForwardScheme::Http) => 1,
+        None => 0,
+    };
+    for port in ports.iter().filter(|p| p.protocol == "TCP" && p.port > 0) {
+        if let Some(current) = choices.iter_mut().find(|p| p.port == port.port) {
+            if rank(port) > rank(current) {
+                *current = port;
+            }
+        } else {
+            choices.push(port);
+        }
+    }
+    choices
+}
+
 pub(super) struct ForwardForm {
     pub remote: Entity<InputState>,
     pub local: Entity<InputState>,
@@ -63,7 +91,7 @@ impl ForwardForm {
                 .placeholder("Remote port")
                 .default_value(port)
         });
-        let mut subscriptions = Vec::new();
+        let mut subscriptions = vec![cx.observe(&remote, |_, _, cx| cx.notify())];
         let service_port = (!ports.is_empty()).then(|| {
             let picker = cx.new(|cx| {
                 SelectState::new(
@@ -109,11 +137,8 @@ impl ForwardForm {
             .text_xs()
             .id("forward-remote")
             .aria_label("Remote port");
-        let mut ports = ports
-            .iter()
-            .filter(|port| port.protocol == "TCP" && port.port > 0)
-            .peekable();
-        if ports.peek().is_none() {
+        let ports = pod_ports(ports);
+        if ports.is_empty() {
             return input.into_any_element();
         }
         let input_value = self.remote.read(cx).value();
@@ -123,7 +148,7 @@ impl ForwardForm {
             .ok()
             .filter(|_| value.bytes().all(|b| b.is_ascii_digit()));
         let mut choices = div().flex().flex_wrap().gap(px(4.));
-        for (index, port) in ports.enumerate() {
+        for (index, port) in ports.into_iter().enumerate() {
             let label = match port.name.as_deref() {
                 Some(name) if !name.is_empty() => {
                     format!("{} · {name} ({})", port.container, port.port)
@@ -288,17 +313,10 @@ impl Inspector {
             && resource.dynamic != Some(true)
             && matches!(form.pod_ports, Fetch::Ready(()) | Fetch::Idle)
         {
-            detail
-                .data
-                .container_ports
-                .iter()
-                .find(|port| port.protocol == "TCP" && port.port == remote)
-                .and_then(|port| port.name.as_deref())
-                .and_then(|name| match name.split('-').next()? {
-                    "https" => Some(PortForwardScheme::Https),
-                    "http" => Some(PortForwardScheme::Http),
-                    _ => None,
-                })
+            pod_ports(&detail.data.container_ports)
+                .into_iter()
+                .find(|port| port.port == remote)
+                .and_then(port_scheme)
         } else {
             None
         };

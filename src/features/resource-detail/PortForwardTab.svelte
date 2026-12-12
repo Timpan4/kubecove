@@ -97,7 +97,20 @@
 		? (containerPorts ?? []).filter(({ protocol, port }) =>
 			protocol === "TCP" && Number.isInteger(port) && port > 0 && port <= 65535)
 		: []);
-	const podPorts = $derived(portsLoading ? [] : knownPorts);
+	// One TCP destination per number. Prefer HTTPS, then HTTP, then the first declaration.
+	const podPorts = $derived.by(() => {
+		if (portsLoading) return [];
+		const choices = new Map<number, (typeof knownPorts)[number]>();
+		for (const port of knownPorts) {
+			const current = choices.get(port.port);
+			const scheme = podPortNameScheme(port.name);
+			if (!current || (scheme && !podPortNameScheme(current.name)) ||
+				(scheme === "https" && podPortNameScheme(current.name) === "http")) {
+				choices.set(port.port, port);
+			}
+		}
+		return Array.from(choices.values());
+	});
 	const selectedPort = $derived(/^\d+$/.test(remotePort.trim()) ? Number(remotePort) : undefined);
 	const sessionsQuery = createQuery<PortForwardSessionSummary[]>(() =>
 		portForwardQueryOptions(client, {
@@ -292,7 +305,7 @@
 					<Input id={fieldId + "-remote"} bind:value={remotePort} inputmode="numeric" placeholder="Remote port" />
 					{#if podPorts.length}
 						<div role="group" aria-label="Container TCP ports" class="flex flex-wrap gap-1">
-							{#each podPorts as port, index (index)}
+							{#each podPorts as port (port.port)}
 								<Button type="button" size="sm"
 									aria-pressed={selectedPort === port.port}
 									variant={selectedPort === port.port ? "default" : "outline"}

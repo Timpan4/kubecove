@@ -187,6 +187,35 @@ impl Inspector {
         }));
     }
 
+    fn review_forward_rows(&self) -> gpui_kit::Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .children(
+                self.review_presets()
+                    .iter()
+                    .enumerate()
+                    .map(|(index, preset)| {
+                        let request = &preset.request;
+                        let label = format!(
+                            "{}/{} · Service/{}:{} · Local {}",
+                            request.cluster_context,
+                            request.namespace,
+                            request.target_name.as_deref().unwrap_or_default(),
+                            request.remote_port,
+                            request
+                                .local_port
+                                .map_or_else(|| "Auto".into(), |port| port.to_string()),
+                        );
+                        ui::sm(label.clone())
+                            .id(("review-preset", index))
+                            .test_support()
+                            .aria_label(label)
+                    }),
+            )
+    }
+
     pub(super) fn port_forwards_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let pending = surface::pending_slot(
             self.loading
@@ -206,33 +235,13 @@ impl Inspector {
                     Operation::Surface,
                     cx,
                 ))
-                .children(
-                    self.review_presets()
-                        .iter()
-                        .enumerate()
-                        .map(|(index, preset)| {
-                            let request = &preset.request;
-                            let label = format!(
-                                "{}/{} · Service/{}:{} · Local {}",
-                                request.cluster_context,
-                                request.namespace,
-                                request.target_name.as_deref().unwrap_or_default(),
-                                request.remote_port,
-                                request
-                                    .local_port
-                                    .map_or_else(|| "Auto".into(), |port| port.to_string()),
-                            );
-                            ui::sm(label.clone())
-                                .id(("review-preset", index))
-                                .test_support()
-                                .aria_label(label)
-                        }),
-                )
+                .child(self.review_forward_rows())
                 .into_any_element(),
             (Some(Ok(sessions)), None) => {
                 let contexts = self.workspace_contexts();
                 let (forwards, exec) = sessions.for_contexts(&contexts);
                 let counts = (forwards.len(), exec.len());
+                let can_manage_presets = self.sessions.load.refresh_error().is_none();
                 let forward_rows = self.forward_rows(sessions, cx);
                 let exec_rows = self.exec_rows(sessions, cx);
                 div()
@@ -253,7 +262,7 @@ impl Inspector {
                         div().id("session-action-message").test_support().aria_label(error.clone())
                             .child(ui::xs(error).text_color(Tokens::destructive()))
                     ))
-                    .child(
+                    .when(can_manage_presets, |body| body.child(
                         div()
                             .flex()
                             .flex_wrap()
@@ -288,7 +297,7 @@ impl Inspector {
                                 Some("play"),
                                 "Start saved",
                             ).id("restore-forwards").test_support().aria_label("Start saved").on_click(cx.listener(|this, _, window, cx| this.restore_forwards(window, cx)))),
-                    )
+                    ))
                     .child(ui::semibold(ui::sm(format!("Current workspace ({})", counts.0 + counts.1))))
                     .child(
                         // `StatGrid`: `xl:grid-cols-5`, two cards filled.
@@ -317,7 +326,7 @@ impl Inspector {
                                 "No active port forwards",
                             )),
                     )
-                    .child(
+                    .when(can_manage_presets, |body| body.child(
                         card()
                             .child(
                                 div()
@@ -354,7 +363,8 @@ impl Inspector {
                                 self.preset_table_rows(cx),
                                 "No saved Service forwards",
                             )),
-                    )
+                    ))
+                    .when(!can_manage_presets, |body| body.child(self.review_forward_rows()))
                     .child(
                         card()
                             .child(

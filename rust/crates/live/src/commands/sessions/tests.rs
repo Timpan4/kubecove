@@ -44,7 +44,9 @@ fn forward_summary_uses_bound_port_and_only_pod_web_hints() {
     };
     assert_eq!(summary(&request).local_url, "https://127.0.0.1:18181");
     request.target_kind = Some("Service".into());
-    assert_eq!(summary(&request).local_url, "http://127.0.0.1:18181");
+    let service = summary(&request);
+    assert_eq!(service.browser_scheme, None);
+    assert_eq!(service.local_url, "http://127.0.0.1:18181");
     request.target_kind = Some("Pod".into());
     request.browser_scheme = None;
     request.remote_port = 8443;

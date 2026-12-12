@@ -400,7 +400,13 @@ impl Inspector {
                         .into_iter()
                         .filter(|s| matches_preset(s, &request))
                         // A newer listener can coexist with an older failed attempt.
-                        .min_by_key(|s| !reusable_saved_forward(s));
+                        .min_by_key(|s| {
+                            (
+                                !reusable_saved_forward(s),
+                                s.status
+                                    == kubecove_lib::models::PortForwardSessionStatus::Reconnecting,
+                            )
+                        });
                     if let Some(previous) = previous {
                         if reusable_saved_forward(previous) {
                             continue;

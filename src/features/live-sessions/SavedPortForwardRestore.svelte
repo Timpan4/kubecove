@@ -43,9 +43,9 @@
 	const kubeconfigSourceKey = $derived($settingsStore.kubeconfigSourceKey);
 	// Observe the header's shared session query without scheduling another poll.
 	const forwards = createQuery(() => portForwardQueryOptions(client, { enabled: false }));
-	const reviewOnly = $derived(forwards.isError && forwards.data === undefined);
+	const reviewOnly = $derived(forwards.isError);
 	const savedCount = $derived((workspace.portForwards ?? []).filter((preset) =>
-		!forwards.data?.some((session) => isReusableSavedForwardSession(session) &&
+		reviewOnly || !forwards.data?.some((session) => isReusableSavedForwardSession(session) &&
 			savedPortForwardMatchesSession(preset, session, kubeconfigSourceKey)),
 	).length);
 	const showPrompt = $derived(
@@ -153,12 +153,10 @@
 					<Eye data-icon="inline-start" />
 					Review
 				</Button>
-				{#if !reviewOnly}
-					<Button type="button" size="sm" variant="ghost" onclick={dismiss}>
-						<X data-icon="inline-start" />
-						Skip
-					</Button>
-				{/if}
+				<Button type="button" size="sm" variant="ghost" onclick={dismiss}>
+					<X data-icon="inline-start" />
+					Skip
+				</Button>
 			</span>
 		</AlertDescription>
 	</Alert>

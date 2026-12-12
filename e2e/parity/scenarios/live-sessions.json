@@ -27,7 +27,7 @@
     },
     {
       "id": "forward-start.container-port",
-      "title": "Choose a declared TCP port, correct the local port, and use the listener address for HTTPS",
+      "title": "Duplicate TCP declarations share one choice and prefer a named HTTPS listener",
       "steps": [
         { "action": "openResources" },
         { "action": "search", "value": "todo-web-54b7f7bdbc-5g7dz" },
@@ -233,6 +233,17 @@
         { "action": "presetControl", "operation": "start", "label": "Edited preset" },
         { "action": "expectForwardState", "target": "Service/payments-api:80", "local": "18082", "status": "listening", "count": 1 },
         { "action": "expectRestorePrompt", "visible": false },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "list_port_forwards", "context": "" } },
+        { "action": "advanceClock", "ms": 3500 },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "list_port_forwards", "context": "" } },
+        { "action": "mockTiming", "control": { "operation": "fail", "command": "list_port_forwards", "context": "", "kind": "liveSessionTargetUnavailable" } },
+        { "action": "expectPageText", "text": "Live sessions unavailable. Review saved Service forwards." },
+        { "action": "expectNoPageText", "text": "Start saved" },
+        { "action": "expectNoPageText", "text": "Edit" },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "list_port_forwards", "context": "" } },
+        { "action": "advanceClock", "ms": 3500 },
+        { "action": "expectRestorePrompt", "visible": false },
+        { "action": "expectPageText", "text": "Edit" },
         { "action": "forwardControl", "operation": "stop", "target": "Service/payments-api:80" },
         { "action": "presetControl", "operation": "remove", "label": "Edited preset" },
         { "action": "presetControl", "operation": "absent", "label": "Edited preset" }

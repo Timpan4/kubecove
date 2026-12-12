@@ -15,7 +15,7 @@ import type {
 } from "@/lib/workspace-model";
 import { workspaceScopeContexts } from "@/lib/workspace-model";
 import {
-	isReusableSavedForwardSession,
+	findSavedPortForwardSession,
 	portForwardErrorMessage,
 	sessionRequestKubeconfigEnvVar,
 	portForwardSessionMatchesKubeconfigSource,
@@ -250,10 +250,7 @@ async function startSavedPortForwardCore({
 	kubeconfigSource,
 	updateSavedPortForward,
 }: StartSavedPortForwardOptions): Promise<SavedPortForwardStartResult> {
-	const matchingSessions = knownSessions.filter((session) =>
-		savedPortForwardMatchesSession(portForward, session, kubeconfigSource),
-	);
-	const existingSession = matchingSessions.find(isReusableSavedForwardSession);
+	const existingSession = findSavedPortForwardSession(portForward, knownSessions, kubeconfigSource);
 	if (existingSession) {
 		updateSavedPortForward(workspaceId, portForward.id, {
 			lastStartedAt: existingSession.startedAt,
@@ -268,6 +265,9 @@ async function startSavedPortForwardCore({
 		};
 	}
 
+	const matchingSessions = knownSessions.filter((session) =>
+		savedPortForwardMatchesSession(portForward, session, kubeconfigSource),
+	);
 	const matchingSessionIds = new Set(matchingSessions.map((session) => session.id));
 	const conflictingSession = savedPortForwardLocalPortConflict(
 		portForward,

@@ -260,8 +260,9 @@ impl Inspector {
         let stop_id = session.id.clone();
         let source_label = session
             .kubeconfig_source_label
-            .clone()
-            .filter(|_| show_source);
+            .as_ref()
+            .filter(|_| show_source)
+            .cloned();
         let status = exec_status(session.status);
         let mut controls = div().flex().flex_wrap().justify_end().gap(px(8.));
         if showable {
@@ -330,8 +331,9 @@ impl Inspector {
         let url = local_url(session);
         let source_label = session
             .kubeconfig_source_label
-            .clone()
-            .filter(|_| show_source);
+            .as_ref()
+            .filter(|_| show_source)
+            .cloned();
         let description = format!("{url} {status}");
         let (reconnect, stop_id, copy_url) = (session.clone(), session.id.clone(), url.clone());
         let badge = if destructive {

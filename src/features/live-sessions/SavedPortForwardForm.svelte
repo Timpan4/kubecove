@@ -38,7 +38,9 @@
 	const errorId = $props.id();
 	function validationAttributes(field: keyof SavedPortForwardFormValues) {
 		const invalid = error?.field === field;
-		return { "aria-invalid": invalid, "aria-describedby": invalid ? errorId : undefined };
+		const hint = field === "servicePort" || field === "localPort" ? `${errorId}-${field}` : undefined;
+		const description = [hint, invalid ? errorId : undefined].filter(Boolean).join(" ");
+		return { "aria-invalid": invalid, "aria-describedby": description || undefined };
 	}
 
 	function inputValue(event: Event): string {
@@ -101,7 +103,7 @@
 			{@render fieldError("serviceName")}
 		</div>
 		<div class="min-w-0 space-y-1">
-			<div class="text-xs font-medium">Service port (1–65535)</div>
+			<div id={errorId + "-servicePort"} class="text-xs font-medium">Service port (1–65535)</div>
 			<Input
 				value={form.servicePort}
 				placeholder="Service port"
@@ -113,7 +115,7 @@
 			{@render fieldError("servicePort")}
 		</div>
 		<div class="min-w-0 space-y-1">
-			<div class="text-xs font-medium">Local port (1024–65535 or blank)</div>
+			<div id={errorId + "-localPort"} class="text-xs font-medium">Local port (1024–65535 or blank)</div>
 			<Input
 				value={form.localPort}
 				placeholder="Local port (auto)"

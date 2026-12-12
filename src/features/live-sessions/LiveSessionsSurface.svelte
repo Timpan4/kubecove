@@ -156,7 +156,8 @@
 	) {
 		if (savedForwardForm.mode === "closed" || savedForwardForm.values[key] === value) return;
 		const changes: Partial<SavedPortForwardFormValues> = { [key]: value };
-		if (savedForwardForm.values[key].trim() !== value.trim()) {
+		const changed = savedForwardForm.values[key].trim() !== value.trim();
+		if (changed) {
 			if (key === "clusterContext") changes.namespace = "";
 			if (key === "clusterContext" || key === "namespace") changes.serviceName = "";
 			if (key === "clusterContext" || key === "namespace" || key === "serviceName") changes.servicePort = "";
@@ -165,7 +166,7 @@
 		savedForwardForm = {
 			...savedForwardForm,
 			values: { ...savedForwardForm.values, ...changes },
-			error: error && Object.hasOwn(changes, error.field) ? null : error,
+			error: changed && error && Object.hasOwn(changes, error.field) ? null : error,
 		};
 	}
 
@@ -306,6 +307,7 @@
 	{rows}
 	portForwards={{
 		available: portForwardsQuery.data !== undefined,
+		canManagePresets: portForwardsQuery.isSuccess,
 		sessions: visiblePortForwardSessions,
 		title: portForwardSessionTitle,
 		resolution: portForwardSessionResolution,
@@ -334,7 +336,7 @@
 		stop: stopExecSession,
 	}}
 />
-{#if portForwardsQuery.isError && portForwardsQuery.data === undefined && workspace.portForwards?.length}
+{#if !portForwardsQuery.isSuccess && workspace.portForwards?.length}
 	<ul class="mx-auto w-full max-w-7xl space-y-2 px-4 text-sm">
 		{#each workspace.portForwards as preset (preset.id)}
 			<li>{preset.clusterContext}/{preset.namespace} · Service/{preset.serviceName}:{preset.servicePort} · Local {preset.localPort ?? "Auto"}</li>

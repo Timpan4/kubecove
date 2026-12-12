@@ -157,13 +157,13 @@ impl Target {
     }
 
     fn changed(self, form: &mut PresetForm, window: &mut Window, cx: &mut Context<Inspector>) {
-        form.clear_error(self.owner());
         let value = self.input(form).read(cx).value();
         let previous = &mut form.previous[self as usize];
         if previous.trim() == value.trim() {
             return;
         }
         *previous = value;
+        form.clear_error(self.owner());
         // set_value does not emit Change, so clear the dependent snapshots here too.
         for &field in &Self::ALL[self as usize + 1..] {
             form.clear_error(field.owner());

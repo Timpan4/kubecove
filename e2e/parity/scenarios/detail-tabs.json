@@ -20,6 +20,7 @@
         { "action": "expectForwardState", "target": "Pod/todo-web-54b7f7bdbc-5g7dz:8181", "local": "18181", "status": "listening", "count": 0 },
         { "action": "mockTiming", "control": { "operation": "release", "command": "get_resource_details", "context": "mock-dev" } },
         { "action": "expectPageText", "text": "web · https-ui (8181)" },
+        { "action": "expectNoPageText", "text": "sidecar · metrics (8181)" },
         { "action": "forwardControl", "operation": "start" },
         { "action": "expectForwardState", "target": "Pod/todo-web-54b7f7bdbc-5g7dz:8181", "local": "18181", "status": "listening", "count": 1 },
         { "action": "expectForwardBrowser", "url": "https://127.0.0.1:18181" }
