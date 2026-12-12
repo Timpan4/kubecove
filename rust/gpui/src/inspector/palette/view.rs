@@ -114,7 +114,10 @@ impl Inspector {
                     .border_color(rgb(0x4a6690))
                     .text_color(blue())
             })
-            .when(!enabled, |d| d.opacity(0.5))
+            .when(!enabled, |d| {
+                d.opacity(0.5)
+                    .aria_description("Disabled until a result is available")
+            })
             .when(enabled, |d| {
                 d.cursor_pointer()
                     .hover(|d| d.bg(rgb(0x35435c)))
@@ -192,48 +195,40 @@ impl Inspector {
             .px(px(if compact { 4. } else { 12. }))
             .border_b_1()
             .border_color(Tokens::border())
-            .children(
-                [
-                    Filter::All,
-                    Filter::Actions,
-                    Filter::Views,
-                    Filter::Resources,
-                    Filter::Namespaces,
-                ]
-                .map(|filter| {
-                    let active = self.palette.filter == filter;
-                    div()
-                        .id(SharedString::from(format!(
-                            "palette-filter:{}",
-                            filter.label()
-                        )))
-                        .test_support()
-                        .role(Role::Button)
-                        .aria_label(filter.label())
-                        .aria_selected(active)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .px(px(if compact { 5. } else { 12. }))
-                        .h_full()
-                        .cursor_pointer()
-                        .text_color(dim())
-                        .hover(|d| d.text_color(Tokens::foreground()))
-                        .when(active, |d| {
-                            d.border_b_2().border_color(blue()).text_color(blue())
-                        })
-                        .child(ui::medium(ui::xs(filter.label())))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            if this.palette.filter != filter {
-                                this.palette.filter = filter;
-                                this.refresh_palette(cx);
-                            }
-                            this.palette
-                                .query
-                                .update(cx, |input, cx| input.focus(window, cx));
-                        }))
-                }),
-            )
+            .children(Filter::ORDER.map(|filter| {
+                let active = self.palette.filter == filter;
+                div()
+                    .id(SharedString::from(format!(
+                        "palette-filter:{}",
+                        filter.label()
+                    )))
+                    .test_support()
+                    .role(Role::Button)
+                    .aria_label(filter.label())
+                    .aria_description("Use Alt+Up or Alt+Down to change filters")
+                    .aria_selected(active)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .px(px(if compact { 5. } else { 12. }))
+                    .h_full()
+                    .cursor_pointer()
+                    .text_color(dim())
+                    .hover(|d| d.text_color(Tokens::foreground()))
+                    .when(active, |d| {
+                        d.border_b_2().border_color(blue()).text_color(blue())
+                    })
+                    .child(ui::medium(ui::xs(filter.label())))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if this.palette.filter != filter {
+                            this.palette.filter = filter;
+                            this.refresh_palette(cx);
+                        }
+                        this.palette
+                            .query
+                            .update(cx, |input, cx| input.focus(window, cx));
+                    }))
+            }))
     }
 
     fn palette_footer(&self, compact: bool) -> Div {

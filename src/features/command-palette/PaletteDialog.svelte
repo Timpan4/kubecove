@@ -67,7 +67,13 @@
 			event.stopPropagation();
 			return;
 		}
-		if (event.altKey && !event.shiftKey && !event.metaKey && !event.ctrlKey && event.code === "KeyP") {
+		const altOnly = event.altKey && !event.shiftKey && !event.metaKey && !event.ctrlKey;
+		if (altOnly && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+			event.preventDefault();
+			event.stopPropagation();
+			const step = event.key === "ArrowDown" ? 1 : -1;
+			updateSearch(query, filters[(filters.indexOf(filter) + step + filters.length) % filters.length]);
+		} else if (altOnly && event.code === "KeyP") {
 			event.preventDefault();
 			event.stopPropagation();
 			void togglePreview();
@@ -123,7 +129,7 @@
 					<button type="button" class="p-1 text-muted-foreground hover:text-foreground" aria-label="Clear search" onclick={() => updateSearch("")}><X size={16} /></button>
 				{/if}
 				<button
-					type="button" aria-expanded={expanded} aria-controls={previewId} aria-keyshortcuts="Alt+P"
+					type="button" aria-expanded={expanded} aria-controls={expanded ? previewId : undefined} aria-keyshortcuts="Alt+P"
 					aria-label={expanded ? "Hide preview" : "Preview"} disabled={!active}
 					onclick={togglePreview}
 					class="flex h-[30px] shrink-0 items-center gap-1.5 rounded-md border bg-foreground/5 ps-2 pe-1 text-xs font-medium hover:bg-foreground/10 aria-expanded:border-blue-400/40 aria-expanded:bg-blue-400/15 aria-expanded:text-blue-700 disabled:opacity-50 max-sm:h-9 max-sm:px-2 dark:aria-expanded:text-[#c7dbff]"
@@ -134,7 +140,7 @@
 				</button>
 				<button type="button" class="p-1" aria-label="Close command palette" onclick={close}><kbd>Esc</kbd></button>
 			</div>
-			<div class="flex h-[43px] shrink-0 overflow-x-auto border-b px-3 max-sm:justify-between max-sm:px-1" role="group" aria-label="Filter results">
+			<div class="flex h-[43px] shrink-0 overflow-x-auto border-b px-3 max-sm:justify-between max-sm:px-1" role="group" aria-label="Filter results" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
 				{#each filters as category}
 					<button type="button" aria-pressed={category === filter} onclick={() => updateSearch(query, category)}
 						class="border-b-2 border-transparent px-3 text-xs font-medium text-muted-foreground hover:text-foreground aria-pressed:border-current aria-pressed:text-blue-700 max-sm:px-1 max-sm:text-[11px] dark:aria-pressed:text-[#a9c5ff]">

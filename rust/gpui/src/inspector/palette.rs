@@ -43,6 +43,24 @@ enum Filter {
 }
 
 impl Filter {
+    const ORDER: [Self; 5] = [
+        Self::All,
+        Self::Actions,
+        Self::Views,
+        Self::Resources,
+        Self::Namespaces,
+    ];
+
+    fn adjacent(self, forward: bool) -> Self {
+        let index = Self::ORDER.iter().position(|&item| self == item).unwrap();
+        let count = Self::ORDER.len();
+        Self::ORDER[(index + if forward { 1 } else { count - 1 }) % count]
+    }
+
+    fn shows(self, group: Self, searching: bool) -> bool {
+        self == group || (self == Self::All && searching)
+    }
+
     fn label(self) -> &'static str {
         match self {
             Self::All => "All",
@@ -235,8 +253,7 @@ impl Inspector {
         };
         let state = &mut self.palette;
         let searching = !query.trim().is_empty();
-        let show = |group| state.filter == group || (searching && state.filter == Filter::All);
-        state.namespace_hits = if show(Filter::Namespaces) {
+        state.namespace_hits = if state.filter.shows(Filter::Namespaces, searching) {
             palette::filter_namespaces(&state.namespaces, &query)
                 .into_iter()
                 .map(str::to_owned)
@@ -252,7 +269,7 @@ impl Inspector {
                     Destination::Settings | Destination::Launcher
                 )
             });
-        let resources = if show(Filter::Resources) {
+        let resources = if state.filter.shows(Filter::Resources, searching) {
             palette::filter_resources(&state.index, &query)
         } else {
             Vec::new()
@@ -437,15 +454,15 @@ impl Inspector {
         let count = self.palette.hits.len();
         let active = self.palette.active;
         let modifiers = event.keystroke.modifiers;
+        let alt_only =
+            modifiers.alt && !modifiers.control && !modifiers.platform && !modifiers.shift;
         match event.keystroke.key.as_str() {
-            "p" if modifiers.alt
-                && !modifiers.control
-                && !modifiers.platform
-                && !modifiers.shift =>
-            {
-                self.toggle_palette_preview(cx)
+            "p" if alt_only => self.toggle_palette_preview(cx),
+            "down" | "up" if alt_only => {
+                self.palette.filter = self.palette.filter.adjacent(event.keystroke.key == "down");
+                self.refresh_palette(cx);
             }
-            "escape" if self.palette.preview => self.palette.preview = false,
+            "escape" if self.palette.preview && active.is_some() => self.palette.preview = false,
             "escape" => self.close_palette(window, cx),
             "down" | "up" if count > 0 => {
                 let next = if event.keystroke.key == "down" {

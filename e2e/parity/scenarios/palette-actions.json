@@ -3,6 +3,26 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "palette-preview.keyboard-filters-and-empty-search",
+      "title": "Browse categories by keyboard and dismiss empty results with a single Escape",
+      "steps": [
+        { "action": "openPalette", "via": "shortcut" },
+        { "action": "paletteKey", "key": "Alt+ArrowUp" },
+        { "action": "expectPaletteEntry", "label": "default" },
+        { "action": "expectNoPaletteEntry", "label": "Settings" },
+        { "action": "paletteKey", "key": "Alt+ArrowDown" },
+        { "action": "expectPaletteActions" },
+        { "action": "filterPalette", "filter": "Views" },
+        { "action": "paletteKey", "key": "Alt+p" },
+        { "action": "expectPalettePreview", "title": "Workspace Overview" },
+        { "action": "searchPalette", "value": "no-such-view" },
+        { "action": "expectPalettePreview", "title": "" },
+        { "action": "coverageText", "text": "No results found.", "visible": true },
+        { "action": "paletteKey", "key": "Escape" },
+        { "action": "expectPaletteOpen", "open": false }
+      ]
+    },
+    {
       "id": "palette-preview.filters-and-preview",
       "title": "Filter without clearing search, inspect with Alt+P, and open the selected target",
       "steps": [

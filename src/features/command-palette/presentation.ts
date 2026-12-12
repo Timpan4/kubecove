@@ -36,9 +36,16 @@ const icons = new Map<string, typeof Box>([
 	["Helm", Package], ["Releases", Package],
 ]);
 
+type ResourcePreviewFields = {
+	Kind: string;
+	Context: string;
+	Namespace?: string;
+	"API version"?: string;
+};
+
 export function resourceResult(row: ResourceSummary, run: () => void): Result {
 	const { cluster, namespace, kind, name, apiVersion } = row;
-	const fields: Record<string, string> = { Kind: kind, Context: cluster };
+	const fields: ResourcePreviewFields = { Kind: kind, Context: cluster };
 	if (namespace) fields.Namespace = namespace;
 	if (apiVersion) fields["API version"] = apiVersion;
 	const meta = namespace ? [cluster, namespace, kind] : [cluster, kind];
@@ -57,11 +64,13 @@ export function namespaceResult(name: string, context: string, run: () => void):
 	};
 }
 
+type NavigationPreviewFields = { Context: string; Section?: string };
+
 export function navigationResult(entry: PaletteNavigationEntry, context: string, run: () => void): Result {
 	const { id, label, action } = entry;
 	const [parent, child] = label.split(" › ");
 	const title = child ?? label;
-	const fields: Record<string, string> = { Context: context };
+	const fields: NavigationPreviewFields = { Context: context };
 	let description = `Open the ${title} view.`;
 	if (child) {
 		fields.Section = parent;

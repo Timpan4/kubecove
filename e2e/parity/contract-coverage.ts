@@ -8,7 +8,7 @@ export const coverageSteps = {
 	coverageClick: (item) => ({ label: string(item.label) }),
 	coverageFill: (item) => ({ label: string(item.label), value: plainString(item.value) }),
 	coverageText: (item) => ({ text: string(item.text), visible: boolean(item.visible) }),
-	paletteKey: (item) => ({ key: oneOf(["ArrowDown", "ArrowUp", "Enter", "Escape", "Alt+p"], item.key, "a palette key") }),
+	paletteKey: (item) => ({ key: oneOf(["ArrowDown", "ArrowUp", "Enter", "Escape", "Alt+p", "Alt+ArrowUp", "Alt+ArrowDown"], item.key, "a palette key") }),
 	expectPaletteOpen: (item) => ({ open: boolean(item.open) }),
 	deleteSavedWorkspace: (item) =>
 		withOptional(

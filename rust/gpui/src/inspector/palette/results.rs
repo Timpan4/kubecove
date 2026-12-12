@@ -54,13 +54,22 @@ impl Inspector {
             children.push(self.palette_item(hit, position, compact, &term, cx));
         }
         let empty = children.is_empty();
-        let loading = self
-            .loading
-            .phase("palette-search", self.palette.search.loading());
-        let message = if loading.shown() {
-            Some("Loading resources...".into())
+        let (ready, message) = if self
+            .palette
+            .filter
+            .shows(Filter::Resources, !term.is_empty())
+        {
+            let loading = self
+                .loading
+                .phase("palette-search", self.palette.search.loading());
+            let message = if loading.shown() {
+                Some("Loading resources...".into())
+            } else {
+                self.palette.search.message().filter(|_| loading.ready())
+            };
+            (loading.ready(), message)
         } else {
-            self.palette.search.message().filter(|_| loading.ready())
+            (true, None)
         };
         div()
             .id("palette-list")
@@ -73,7 +82,7 @@ impl Inspector {
             .overflow_y_scroll()
             .track_scroll(&self.palette.scroll)
             .children(children)
-            .when(empty && loading.ready(), |d| {
+            .when(empty && ready, |d| {
                 d.child(
                     ui::muted(ui::sm("No results found."))
                         .id("palette-empty")
