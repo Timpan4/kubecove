@@ -6,6 +6,7 @@ use super::{
     friendly_error::Operation,
     port_forward_rows::{card, card_title, stat, table},
     request::Query,
+    session_cleanup::SourceCleanup,
     surface,
 };
 use crate::backend::LiveSessions;
@@ -22,7 +23,7 @@ pub(super) struct SessionsState {
     pub(super) scope_contexts: Option<Vec<String>>,
     /// `ActiveLiveSessionsButton`'s popover, open from the header count.
     pub(super) popover: bool,
-    cleanup_source: Option<String>,
+    source_cleanup: SourceCleanup,
     poll: Option<Task<()>>,
     pub(super) rows: super::windowed::Windowed,
 }
@@ -41,7 +42,7 @@ impl SessionsState {
             action: SessionAction::Idle,
             scope_contexts: None,
             popover: false,
-            cleanup_source: None,
+            source_cleanup: SourceCleanup::default(),
             poll: None,
             rows: Default::default(),
         }
@@ -123,6 +124,16 @@ impl Inspector {
         }
     }
 
+    fn observe_session_source(&mut self, sessions: &LiveSessions) -> bool {
+        self.sessions.source_cleanup.observe(
+            sessions.source_key.as_deref(),
+            sessions.partial(),
+            self.persisted
+                .preferences
+                .keep_live_sessions_on_workspace_switch,
+        )
+    }
+
     pub(super) fn load_sessions(&mut self, cx: &mut Context<Self>) {
         if self.sessions.poll.is_none() {
             // `portForwardLifecycle.ts` and `podExecLifecycle.ts` query default.
@@ -140,16 +151,11 @@ impl Inspector {
                 }
             }));
         }
-        let keep = self
-            .persisted
-            .preferences
-            .keep_live_sessions_on_workspace_switch;
         // A failed read stays visible until the next read resolves, as the web's
         // query keeps its error during a refetch. The 3 s poll must not show Loading.
         let contexts = self.workspace_contexts();
         let state = &mut self.sessions;
         state.scope_contexts = Some(contexts.clone());
-        let previous_source = state.cleanup_source.clone();
         let backend = self.backend.clone();
         let executor = cx.background_executor().clone();
         let source = backend.clone();
@@ -165,26 +171,28 @@ impl Inspector {
                 },
             )
         };
-        let read = async move {
-            let sessions = read_sessions().await?;
-            if !keep
-                && !sessions.partial()
-                && previous_source.is_some()
-                && previous_source != sessions.source_key
-                && let Some(source) = &sessions.source_key
-            {
-                backend
-                    .cleanup_sessions(kubecove_lib::models::LiveSessionCleanupRequest {
-                        allowed_cluster_contexts: contexts,
-                        kubeconfig_source_key: source.clone(),
-                    })
-                    .await?;
-                return read_sessions().await;
-            }
-            Ok(sessions)
-        };
         state.load.start(cx.spawn(async move |this, cx| {
-            let result = read.await;
+            let result: Result<LiveSessions, kubecove_lib::models::AppError> = async {
+                let sessions = read_sessions().await?;
+                let due = this
+                    .update(cx, |this, _| this.observe_session_source(&sessions))
+                    .unwrap_or(false);
+                if due && let Some(source) = sessions.source_key.as_ref() {
+                    backend
+                        .cleanup_sessions(kubecove_lib::models::LiveSessionCleanupRequest {
+                            allowed_cluster_contexts: contexts,
+                            kubeconfig_source_key: source.clone(),
+                        })
+                        .await?;
+                    let _ = this.update(cx, |this, _| this.sessions.source_cleanup.succeeded());
+                    // A follow-up read can itself report another source change.
+                    let refreshed = read_sessions().await?;
+                    let _ = this.update(cx, |this, _| this.observe_session_source(&refreshed));
+                    return Ok(refreshed);
+                }
+                Ok(sessions)
+            }
+            .await;
             let _ = this.update(cx, |this, cx| {
                 // The 3 s poll usually reads the same list. Redrawing the window for it
                 // costs a full Inspector render, which at 10k rows dominates idle CPU.
@@ -196,12 +204,6 @@ impl Inspector {
                         .or(load.failure())
                         .is_some_and(|old| old.kind == new.kind && old.message == new.message),
                 };
-                // Keep a source change pending until both lists can be checked.
-                if let Ok(sessions) = &result
-                    && (keep || !sessions.partial() || this.sessions.cleanup_source.is_none())
-                {
-                    this.sessions.cleanup_source = sessions.source_key.clone();
-                }
                 this.sessions.load.settle(result);
                 if !unchanged {
                     cx.notify();

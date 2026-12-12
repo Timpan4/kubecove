@@ -1,6 +1,6 @@
-//! Live-session cleanup when the open workspace is deleted. It mirrors the cleanup effect in
-//! `App.svelte`: with no workspace allowed, every forward and exec session stops unless the
-//! keep-sessions preference is on. The outcome shows as a notice that stays until dismissed.
+//! Live-session cleanup after a source change or deletion of the open workspace.
+//! Deletion leaves no allowed contexts. A source change keeps the current
+//! workspace's contexts on the new source. Retention opts out of both.
 use super::{
     Inspector,
     controls::{Variant, button},
@@ -10,6 +10,32 @@ use crate::theme::Tokens;
 use crate::ui;
 use gpui_kit::{AnyElement, Context, Task, div, prelude::*, px};
 use kubecove_lib::models::LiveSessionCleanupRequest;
+
+/// A partial poll can expose usable listeners on a new source. Remember the
+/// transition even if the next complete poll is back on the original source.
+#[derive(Default)]
+pub(super) struct SourceCleanup {
+    observed: Option<String>,
+    pending: bool,
+}
+
+impl SourceCleanup {
+    pub(super) fn observe(&mut self, source: Option<&str>, partial: bool, keep: bool) -> bool {
+        if keep {
+            self.pending = false;
+        }
+        let Some(source) = source else { return false };
+        if self.observed.as_deref() != Some(source) {
+            self.pending |= !keep && self.observed.is_some();
+            self.observed = Some(source.to_owned());
+        }
+        self.pending && !partial
+    }
+
+    pub(super) fn succeeded(&mut self) {
+        self.pending = false;
+    }
+}
 
 #[derive(Default)]
 pub(super) struct SessionCleanup {
@@ -120,5 +146,35 @@ impl Inspector {
                 )
                 .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SourceCleanup;
+
+    #[test]
+    fn partial_source_switch_needs_cleanup_even_after_returning() {
+        let mut cleanup = SourceCleanup::default();
+        assert!(!cleanup.observe(Some("A"), false, false));
+        assert!(!cleanup.observe(Some("B"), true, false));
+        assert!(!cleanup.observe(None, false, false));
+        assert!(cleanup.observe(Some("A"), false, false));
+        // A failed or cancelled cleanup must be retried.
+        assert!(cleanup.observe(Some("A"), false, false));
+        cleanup.succeeded();
+        assert!(!cleanup.observe(Some("A"), false, false));
+    }
+
+    #[test]
+    fn cleanup_requires_complete_inventory_and_respects_retention() {
+        let mut cleanup = SourceCleanup::default();
+        assert!(!cleanup.observe(Some("A"), true, false));
+        assert!(!cleanup.observe(Some("B"), true, false));
+        assert!(cleanup.observe(Some("B"), false, false));
+        assert!(!cleanup.observe(Some("B"), false, true));
+        assert!(!cleanup.observe(Some("C"), false, true));
+        assert!(!cleanup.observe(Some("C"), false, false));
+        assert!(cleanup.observe(Some("A"), false, false));
     }
 }
