@@ -98,6 +98,8 @@ export async function checkLogCoverage(page: Page, check: string): Promise<void>
 		const checkRow = async (index: number) => {
 			const row = viewport.locator("[data-log-row]").nth(index - 1);
 			await row.waitFor();
+			const message = await row.locator("[data-log-headline]").textContent();
+			if (message?.trim() !== `Earlier controlled line ${index}`) throw new Error(`Log row ${index} contains ${JSON.stringify(message)}`);
 			if (!await row.evaluate((element) => {
 				const viewport = element.closest("[data-log-viewport]");
 				if (!viewport) return false;

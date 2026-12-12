@@ -387,7 +387,10 @@
 	let viewportWidth = $state(0);
 	let railOffset = $state(0);
 	const overflow = $derived(tabsWidth > railWidth);
-	function scrollTabs(direction: number) {
+	const atStart = $derived(railOffset <= 0);
+	const atEnd = $derived(railOffset + viewportWidth >= tabsWidth - 1);
+	function scrollTabs(direction: -1 | 1) {
+		if (direction < 0 ? atStart : atEnd) return;
 		tabRail.scrollBy({ left: direction * Math.max(80, railWidth - 120) });
 	}
 	$effect(() => {
@@ -405,7 +408,7 @@
 	<div class="flex min-w-0 shrink-0 items-center" bind:clientWidth={railWidth}>
 		{#if overflow}
 			<Button size="icon-sm" variant="ghost" aria-label="Scroll tabs left"
-				disabled={railOffset <= 0} onclick={() => scrollTabs(-1)}><ChevronLeft /></Button>
+				aria-disabled={atStart} onclick={() => scrollTabs(-1)}><ChevronLeft /></Button>
 		{/if}
 		<div class="min-w-0 flex-1 overflow-x-auto overflow-y-hidden pb-1" bind:this={tabRail} bind:clientWidth={viewportWidth}
 			onscroll={() => (railOffset = tabRail.scrollLeft)}>
@@ -425,7 +428,7 @@
 		</div>
 		{#if overflow}
 			<Button size="icon-sm" variant="ghost" aria-label="Scroll tabs right"
-				disabled={railOffset + viewportWidth >= tabsWidth - 1} onclick={() => scrollTabs(1)}><ChevronRight /></Button>
+				aria-disabled={atEnd} onclick={() => scrollTabs(1)}><ChevronRight /></Button>
 		{/if}
 	</div>
 	<div bind:this={panelScroll} class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain">

@@ -15,9 +15,14 @@ async function openDetailTab(page: Page, name: string) {
 		while (!await tab.evaluate(exposed)) {
 			const before = await tab.evaluate(el => el.getBoundingClientRect().right);
 			if (!await arrow.isVisible() || !await arrow.isEnabled()) throw new Error("YAML is clipped at the end of the tab strip");
-			await arrow.click();
+			await arrow.focus();
+			await page.keyboard.press("Enter");
 			const after = await tab.evaluate(el => el.getBoundingClientRect().right);
 			if (after >= before) throw new Error("The inspector tab strip did not advance");
+			if (await tab.evaluate(exposed)) {
+				await page.waitForFunction(button => button?.matches(':disabled, [aria-disabled="true"]'), await arrow.elementHandle());
+				if (!await arrow.evaluate(button => button === document.activeElement)) throw new Error("The tab strip lost keyboard focus at the right edge");
+			}
 		}
 	}
 	await tab.click();
@@ -64,11 +69,31 @@ export const detailsActions = {
 	},
 	async selectRevision(page, step) {
 		const row = revisionButton(page, step.label);
-		if (step.belowFold && !await row.evaluate(el => {
-			const list = el.parentElement;
-			return list && el.getBoundingClientRect().top >= list.getBoundingClientRect().bottom;
-		})) throw new Error("Revision must start below the scrollable history");
-		await row.click();
+		if (!step.belowFold) return row.click();
+		// Scroll the outer inspector to the list, never the offscreen row.
+		const list = row.locator("..");
+		await list.scrollIntoViewIfNeeded();
+		await list.hover();
+		const distance = await row.evaluate(el => {
+			const box = el.getBoundingClientRect();
+			const list = el.parentElement?.getBoundingClientRect();
+			if (!list) throw new Error("Missing revision list");
+			if (box.top < list.bottom) throw new Error("Revision must start below the scrollable history");
+			return box.top + box.height / 2 - (list.top + list.height / 2);
+		});
+		await page.mouse.wheel(0, distance);
+		const point = await page.waitForFunction(el => {
+			if (!el?.parentElement) return false;
+			const list = el.parentElement.getBoundingClientRect();
+			const box = el.getBoundingClientRect();
+			const x = box.left + box.width / 2;
+			const y = box.top + box.height / 2;
+			return x >= list.left && x < list.right && y >= list.top && y < list.bottom &&
+				el.contains(document.elementFromPoint(x, y)) && { x, y };
+		}, await row.elementHandle());
+		const center = await point.jsonValue();
+		if (!center) throw new Error("Scrolled revision is unreachable");
+		await page.mouse.click(center.x, center.y);
 	},
 	async expectRevisionDiff(page, step) {
 		const header = page.locator("div.border-b").filter({ hasText: "compared with" });
