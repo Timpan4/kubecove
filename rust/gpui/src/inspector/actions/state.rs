@@ -540,6 +540,7 @@ impl Inspector {
             id,
             _call: call.into(),
         });
+        self.invalidate_draft_navigation();
         cx.notify();
         window.refresh();
     }

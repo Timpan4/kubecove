@@ -30,14 +30,6 @@ pub(super) struct WorkspaceReview {
 }
 
 impl WorkspaceReview {
-    pub(super) fn covers_open_tabs(&self, inspector: &Inspector) -> bool {
-        inspector
-            .exec
-            .tabs
-            .iter()
-            .all(|tab| !tab.blocks_leave() || self.tabs.contains(&tab.key))
-    }
-
     pub(super) fn description(&self) -> &'static str {
         if self.scope.keep {
             "Leaving this view stops the open exec sessions."

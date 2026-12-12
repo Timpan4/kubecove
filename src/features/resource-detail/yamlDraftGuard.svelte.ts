@@ -14,7 +14,7 @@ interface DraftEntry {
 }
 
 const openDrafts = new SvelteSet<DraftEntry>();
-let refusal = $state.raw<{ resume?: () => void } | null>(null);
+let refusal = $state.raw<{ resume?: () => void; current?: () => boolean } | null>(null);
 let closeRefusalRevision = 0;
 
 /** A refused close or relaunch supersedes older reviews, even after Discard or Stay. */
@@ -37,10 +37,10 @@ export function registerYamlDraft(
 }
 
 /** Only explicit navigation supplies a continuation. Close-window and relaunch checks never do. */
-export function canLeaveYamlDraft(resume?: () => void): boolean {
+export function canLeaveYamlDraft(resume?: () => void, current?: () => boolean): boolean {
 	if (!hasBlockingDraft()) return true;
 	if (!resume) closeRefusalRevision++;
-	refusal = resume && canDiscardCurrentDrafts() ? { resume } : {};
+	refusal = resume && canDiscardCurrentDrafts() ? { resume, current } : {};
 	return false;
 }
 
@@ -57,8 +57,9 @@ function canDiscardCurrentDrafts(): boolean {
 /** Take the request before resetting editors, which also clear the notice. */
 export function discardOpenDrafts(): void {
 	if (!refusal || !canDiscardCurrentDrafts()) return;
-	const { resume } = refusal;
+	const { resume, current } = refusal;
 	clearYamlDraftNotice();
+	if (current && !current()) return;
 	for (const entry of openDrafts) {
 		if (entry.dirty()) entry.discard();
 	}

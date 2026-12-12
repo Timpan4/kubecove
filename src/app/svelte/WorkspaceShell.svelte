@@ -406,8 +406,8 @@
 								applyWorkspaceNavigation({ type: "updateResourceBrowserPath", pathState })}
 							onResourceSelect={focusResource}
 							onResourcePinToggle={togglePinnedResource}
-							onScopeChange={(apply) =>
-								applyWorkspaceNavigation({ type: "clearResource" }, true, apply)}
+							onScopeChange={(apply, valid) =>
+								applyWorkspaceNavigation({ type: "clearResource" }, true, apply, valid)}
 							onArgoApplicationInspect={(app) =>
 								inspectResource(gitOpsSelectionResource({ type: "argoApp", item: app }), "argo")}
 						/>

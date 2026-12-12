@@ -466,6 +466,7 @@ impl Inspector {
             _read: read.into(),
         });
         detail.yaml.feedback = Feedback::None;
+        self.invalidate_draft_navigation();
         cx.notify();
     }
 }

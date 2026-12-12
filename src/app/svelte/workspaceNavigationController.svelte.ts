@@ -128,9 +128,8 @@ export function workspaceNavigationController({
 	}
 
 	function guardDraft(current: () => boolean, retry: () => void) {
-		if (canLeaveYamlDraft(() => {
-			if (!disposed && current()) retry();
-		})) return true;
+		const valid = () => !disposed && current();
+		if (canLeaveYamlDraft(() => { if (valid()) retry(); }, valid)) return true;
 		// Discard may come after a stop that was already running when we asked.
 		void pendingWorkspaceStop()?.catch((error) => {
 			if (disposed || !current()) return;
@@ -140,15 +139,18 @@ export function workspaceNavigationController({
 		return false;
 	}
 
-	function applyWorkspaceNavigation(intent: WorkspaceNavigationIntent, revealSidebar = true, onCommit?: () => void) {
+	function applyWorkspaceNavigation(
+		intent: WorkspaceNavigationIntent, revealSidebar = true,
+		onCommit?: () => void, valid?: () => boolean,
+	) {
 		// Path synchronization is passive. Only a new destination cancels a pending leave.
 		if (intent.type === "updateResourceBrowserPath" || intent.type === "clearHelmTarget" || intent.type === "clearGitOpsTarget") {
 			commitWorkspaceNavigation(intent, revealSidebar);
 			return;
 		}
 		const currentRequest = beginNavigation();
-		const active = () => !disposed && currentRequest();
-		const retry = () => applyWorkspaceNavigation(intent, revealSidebar, onCommit);
+		const active = () => !disposed && currentRequest() && (valid?.() ?? true);
+		const retry = () => applyWorkspaceNavigation(intent, revealSidebar, onCommit, valid);
 		const failed = (error: Error) => {
 			if (active()) reportStopError(error);
 		};
@@ -161,7 +163,7 @@ export function workspaceNavigationController({
 			commitWorkspaceNavigation(intent, revealSidebar);
 		};
 		if (intent.type === "selectResource" && !leavesFocusedResource && current && hasBlockingDraft()) return;
-		const canLeave = () => active() && (!leavesFocusedResource || guardDraft(currentRequest, retry));
+		const canLeave = () => active() && (!leavesFocusedResource || guardDraft(active, retry));
 		if (!canLeave()) return;
 		// Only in-place detail updates can proceed while an approved stop is pending.
 		const inPlace = sameResource && (intent.type === "inspectResource" || intent.type === "focusResource");

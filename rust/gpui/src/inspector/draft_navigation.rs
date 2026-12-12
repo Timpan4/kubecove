@@ -43,6 +43,16 @@ impl Inspector {
         }
     }
 
+    // A write can finish before the next render. Keep the refusal visible,
+    // but never let a later discard replay navigation from before the write.
+    pub(super) fn invalidate_draft_navigation(&mut self) {
+        if let Detail::Ready(detail) = &mut self.detail
+            && let Some(refusal) = &mut detail.draft_refusal
+        {
+            refusal.resume = None;
+        }
+    }
+
     pub(super) fn take_draft_navigation(&mut self) -> Option<LeaveIntent> {
         match &mut self.detail {
             Detail::Ready(detail) => detail.draft_refusal.take()?.resume,

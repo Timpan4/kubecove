@@ -8,7 +8,7 @@ use super::super::{
 use super::workspace_leave::{Cleanup, WorkspaceReview};
 use crate::targets::TestSupportExt;
 use crate::ui;
-use gpui_kit::{AnyElement, Context, Window, div, prelude::*, px};
+use gpui_kit::{AnyElement, App, Context, Window, div, prelude::*, px};
 use kubecove_lib::models::ResourceSummary;
 use std::collections::HashSet;
 
@@ -129,9 +129,9 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.dirty(cx) {
+        let Some(intent) = self.guard_draft_leave(intent, cx) else {
             return;
-        }
+        };
         if review.is_none() && !self.exec.tabs.iter().any(|tab| tab.blocks_leave()) {
             self.leave_for(intent, window, cx);
             return;
@@ -140,38 +140,56 @@ impl Inspector {
         let backend = self.backend.clone();
         // Every start, including a restart, has its own key. Ordinary detail
         // leaves need the same protection as workspace changes during a stop.
-        let reviewed_tabs: HashSet<_> = self
+        let keys: Vec<_> = self
             .exec
             .tabs
             .iter()
             .filter(|tab| tab.blocks_leave())
             .map(|tab| tab.key)
             .collect();
-        let stops: Vec<_> = self
-            .exec
-            .tabs
-            .iter_mut()
-            .filter_map(|tab| tab.stopping().map(|id| (tab.key, id)))
-            .collect();
+        let reviewed_tabs: HashSet<_> = keys.iter().copied().collect();
         let stop = cx.spawn_in(window, async move |this, cx| {
-            // Every session gets its stop, as `confirmStoppingExecSessions` stops every tab.
-            let mut results = Vec::with_capacity(stops.len());
-            for (key, id) in stops {
-                let result = backend.stop_exec(id.clone()).await;
+            let tabs_covered = |this: &Self| this.exec.tabs.iter()
+                .all(|tab| !tab.blocks_leave() || reviewed_tabs.contains(&tab.key));
+            let current = |this: &Self, cx: &App| {
+                matches!(&this.exec.leave, LeaveDialog::Stopping { after: AfterStop::Approved(intent), .. }
+                    if this.workspace_leave_scope(intent) == scope)
+                    && !this.dirty(cx)
+                    && tabs_covered(this)
+            };
+            let mut results = Vec::with_capacity(keys.len());
+            let mut cancelled = false;
+            for key in keys {
+                // Leave undispatched tabs live if a previous await lost approval.
+                let Ok(dispatch) = this.update(cx, |this, cx| {
+                    if !current(this, cx) {
+                        cancelled = true;
+                        return None;
+                    }
+                    let tab = this.exec.tabs.iter_mut().find(|tab| tab.key == key)?;
+                    let id = tab.stopping()?;
+                    let stop = backend.stop_exec(id.clone());
+                    cx.notify();
+                    Some((id, stop))
+                }) else {
+                    return;
+                };
+                if cancelled {
+                    break;
+                }
+                let Some((id, stop)) = dispatch else { continue };
+                let result = stop.await;
                 results.push((key, id, result));
             }
-            let outcome = if let Some(review) = review.as_ref()
+            let outcome = if cancelled {
+                Ok(Cleanup::Cancelled)
+            } else if let Some(review) = review.as_ref()
                 && results
                     .iter()
                     .all(|(_, _, result)| matches!(result, Ok(true)))
             {
                 review.finish(backend.as_ref(), || {
-                    this.update(cx, |this, cx| {
-                        review.covers_open_tabs(this)
-                            && !this.dirty(cx)
-                            && matches!(&this.exec.leave, LeaveDialog::Stopping { after: AfterStop::Approved(intent), .. }
-                                if this.workspace_leave_scope(intent) == scope)
-                    }).unwrap_or(false)
+                    this.update(cx, |this, cx| current(this, cx)).unwrap_or(false)
                 }).await
             } else {
                 Ok(Cleanup::Complete(None))
@@ -220,7 +238,15 @@ impl Inspector {
                         return;
                     }
                 };
-                if this.exec.tabs.iter().any(|tab| tab.blocks_leave() && !reviewed_tabs.contains(&tab.key)) {
+                if !stopped_all || scope != this.workspace_leave_scope(&intent) {
+                    cx.notify();
+                    return;
+                }
+                if this.dirty(cx) {
+                    this.resume_navigation(intent, window, cx);
+                    return;
+                }
+                if !tabs_covered(this) {
                     this.session_cleanup.notice = Some(
                         if review.is_some() {
                             "Cannot switch workspace. Live sessions changed. Please try switching again."
@@ -231,11 +257,7 @@ impl Inspector {
                     cx.notify();
                     return;
                 }
-                if let Cleanup::Complete(notice) = outcome
-                    && stopped_all
-                    && scope == this.workspace_leave_scope(&intent)
-                    && !this.dirty(cx)
-                {
+                if let Cleanup::Complete(notice) = outcome {
                     if let Some(message) = notice {
                         this.session_cleanup.notice = Some(message);
                     }

@@ -74,7 +74,7 @@
 		pinnedResourceKeys = [],
 		onResourceSelect = () => {},
 		onResourcePinToggle = () => {},
-		onScopeChange = (apply: () => void) => apply(),
+		onScopeChange = (apply: () => void, valid?: () => boolean) => { if (!valid || valid()) apply(); },
 		onArgoApplicationInspect = () => {},
 		onPathStateChange = () => {},
 	}: {
@@ -105,7 +105,7 @@
 		onResourceSelect?: (resource: ResourceSummary, source?: "explicit" | "restore") => void;
 		onResourcePinToggle?: (resource: ResourceSummary) => void;
 		/** Commit the new scope only after the open detail can close. */
-		onScopeChange?: (apply: () => void) => void;
+		onScopeChange?: (apply: () => void, valid?: () => boolean) => void;
 		onArgoApplicationInspect?: (app: ArgoApplicationSummary) => void;
 		onPathStateChange?: (state: PathStateResourceBrowserState) => void;
 	} = $props();
@@ -364,17 +364,17 @@
 	}
 
 	function toggleKind(kind: ResourceKindSelection, checked: boolean) {
+		const key = kindKey(kind);
 		applyKindSelection(() => {
-			const key = kindKey(kind);
 			const selected = scope.kindMode === "all" ? kindOptions : scope.selectedKinds;
 			if (!checked) return selected.filter((item) => kindKey(item) !== key);
 			const option = kindOptions.find((item) => kindKey(item) === key);
 			if (!option) return null;
 			return selected.some((item) => kindKey(item) === key) ? selected : [...selected, option];
-		});
+		}, () => !checked || kindOptions.some((item) => kindKey(item) === key));
 	}
 
-	function applyKindSelection(next: () => KindPickerSelection | null) {
+	function applyKindSelection(next: () => KindPickerSelection | null, valid?: () => boolean) {
 		onScopeChange(() => {
 			const selection = next();
 			if (selection === null) return;
@@ -383,7 +383,7 @@
 			onKindSelectionChange?.(selection);
 			scope.pageIndex = 0;
 			scope.selectedTopologyNodeId = null;
-		});
+		}, valid);
 	}
 
 	function selectHealth(filter: HealthFilter) {
