@@ -303,8 +303,8 @@ export function workspaceNavigationController({
 	}
 
 	function selectNode(nodeId: TreeNodeId, revealSidebar = true) {
+		navigationOpen = false;
 		applyWorkspaceNavigation({ type: "selectNode", node: nodeId }, revealSidebar, () => {
-			navigationOpen = false;
 			if (nodeId.type === "namespace" && nodeId.namespace) {
 				workspaceStore.recordRecentNamespace(getWorkspace().id, getWorkspace().scope.clusterContext, nodeId.namespace);
 			}

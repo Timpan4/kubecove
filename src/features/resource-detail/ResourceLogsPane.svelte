@@ -292,8 +292,9 @@
 			if (!active) return;
 			// Our own follow scroll reports late; lines appended meanwhile must not read as scrolling away.
 			if (viewport.scrollTop === programmaticScrollTop) return;
-			programmaticScrollTop = null;
 			pinnedToLatest = isAtLatest(viewport);
+			// A larger viewport can clamp the browser's scroll position at the tail.
+			programmaticScrollTop = pinnedToLatest ? viewport.scrollTop : null;
 			if (pinnedToLatest) unseenCount = 0;
 		};
 		viewport.addEventListener("scroll", onScroll, { passive: true });

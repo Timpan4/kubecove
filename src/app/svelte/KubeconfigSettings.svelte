@@ -58,8 +58,10 @@
 			(sourceQuery.isError ? sourceQuery.error : null),
 	);
 
+	// Cancelling a stop prompt or finishing an unrelated poll must preserve edits.
+	const persistedEnv = $derived(settings.kubeconfigEnvVar);
 	$effect(() => {
-		if (!sourceBusy) envDraft = settings.kubeconfigEnvVar;
+		envDraft = persistedEnv;
 	});
 
 	function pathFileName(path: string): string {
@@ -77,7 +79,6 @@
 	function applySources(next: KubeconfigSourcesSummary) {
 		queryClient.setQueryData(KUBECONFIG_SOURCES_QUERY_KEY, next);
 		getSettingsSnapshot().setKubeconfigSources(next);
-		envDraft = next.kubeconfigEnvVar;
 		sourceActionError = null;
 	}
 
@@ -104,14 +105,20 @@
 	}
 
 	function saveEnvVar() {
-		void runSourceUpdate(() => setBackendKubeconfigEnvVar(client, envDraft));
+		const submitted = envDraft;
+		void runSourceUpdate(() => setBackendKubeconfigEnvVar(client, submitted)).then((saved) => {
+			if (saved) envDraft = getSettingsSnapshot().kubeconfigEnvVar;
+		});
 	}
 
 	function resetEnvVar() {
 		void runSourceUpdate(() =>
 			setBackendKubeconfigEnvVar(client, DEFAULT_KUBECONFIG_ENV_VAR),
 		).then((saved) => {
-			if (saved) getSettingsSnapshot().resetKubeconfigEnvVar();
+			if (saved) {
+				getSettingsSnapshot().resetKubeconfigEnvVar();
+				envDraft = getSettingsSnapshot().kubeconfigEnvVar;
+			}
 		});
 	}
 
@@ -170,6 +177,7 @@
 			<Input
 				class="h-8 w-48"
 				bind:value={envDraft}
+			disabled={sourceActionBusy}
 				placeholder={DEFAULT_KUBECONFIG_ENV_VAR}
 				aria-label="Kubeconfig env var"
 			/>
@@ -200,6 +208,7 @@
 		description="Marks contexts with kubeconfig source they were discovered from."
 	>
 		<Switch
+			disabled={sourceBusy}
 			checked={settings.showKubeconfigSourceLabels}
 			onCheckedChange={(show) =>
 				void runSourceUpdate(() => setShowKubeconfigSourceLabels(client, show), false)}
