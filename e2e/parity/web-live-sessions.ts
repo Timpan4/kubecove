@@ -101,6 +101,7 @@ export const liveSessionActions = {
 		else {
 			let row = rows.filter({ has: forwardAtPort(page, step.local) })
 				.filter({ has: page.getByText(step.status, { exact: true }).filter({ visible: true }) });
+			if (step.url) row = row.filter({ has: page.getByText(step.url, { exact: true }) });
 			if (step.resolved) row = row.filter({ has: page.getByText(step.resolved, { exact: false }).filter({ visible: true }) });
 			await page.locator("body")
 				.filter({ has: rows.nth(step.count - 1), hasNot: rows.nth(step.count) })

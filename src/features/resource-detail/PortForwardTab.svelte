@@ -35,6 +35,7 @@
 		isReusablePortForwardSession,
 		liveSessionBadgeVariant,
 		portForwardLocalUrl,
+		podPortScheme,
 	} from "@/features/live-sessions/helpers";
 	import { LiveSessionRowActions } from "@/features/live-sessions/rowActions.svelte";
 	import {
@@ -90,7 +91,7 @@
 		(resource.kind === "Pod" || resource.kind === "Service") && Boolean(resource.namespace),
 	);
 	const servicePorts = $derived(resource.kind === "Service" ? extractServicePortOptions(yaml) : []);
-	// Existing links retain their last known scheme while a refresh hides stale choices.
+	const fieldId = $props.id();
 	const knownPorts = $derived(resource.kind === "Pod"
 		? (containerPorts ?? []).filter(({ protocol, port }) =>
 			protocol === "TCP" && Number.isInteger(port) && port > 0 && port <= 65535)
@@ -138,6 +139,9 @@
 				client,
 				resource,
 				remotePort: parsed.remotePort,
+				browserScheme: resource.kind === "Pod"
+					? podPortScheme(parsed.remotePort, podPorts.find((p) => p.port === parsed.remotePort)?.name)
+					: undefined,
 				localPort: parsed.localPort,
 				kubeconfigSource: kubeconfigSourceKey,
 				invalidateQueries: (options) => queryClient.invalidateQueries(options),
@@ -209,12 +213,8 @@
 		if (session.targetKind !== "Pod" || !isReusablePortForwardSession(session)
 			|| session.localAddress !== "127.0.0.1" || !Number.isInteger(session.localPort)
 			|| session.localPort < 1 || session.localPort > 65535) return;
-		const port = session.remotePort;
-		const name = knownPorts.find((p) => p.port === port)?.name?.split("-")[0];
-		const address = `127.0.0.1:${session.localPort}`;
-		if (name === "http" || name === "https") return `${name}://${address}`;
-		if (port === 443 || port === 8443) return `https://${address}`;
-		if ([80, 3000, 8000, 8080].includes(port)) return `http://${address}`;
+		const scheme = session.browserScheme ?? podPortScheme(session.remotePort);
+		if (scheme === "http" || scheme === "https") return `${scheme}://127.0.0.1:${session.localPort}`;
 	}
 
 	function copySessionUrl(session: PortForwardSessionSummary, url: string): Promise<boolean> {
@@ -259,7 +259,7 @@
 		<FieldGroup>
 			{#if resource.kind === "Service" && servicePorts.length > 0}
 				<Field>
-					<FieldLabel>Service port</FieldLabel>
+					<FieldLabel for={fieldId + "-service"}>Service port</FieldLabel>
 					<Select
 						value={remotePort || String(servicePorts[0]?.port ?? "")}
 						items={servicePorts.map((port) => ({
@@ -268,7 +268,7 @@
 						}))}
 						onValueChange={(value: string) => (remotePort = value)}
 					>
-						<SelectTrigger class="w-full">
+						<SelectTrigger id={fieldId + "-service"} class="w-full">
 							<SelectValue placeholder="Service port" />
 						</SelectTrigger>
 						<SelectContent>
@@ -285,12 +285,14 @@
 				</Field>
 			{:else}
 				<Field>
-					<FieldLabel>{resource.kind === "Service" ? "Service port" : "Pod port"}</FieldLabel>
-					<Input bind:value={remotePort} inputmode="numeric" placeholder="8080" />
+					<FieldLabel for={fieldId + "-remote"}>{resource.kind === "Service" ? "Service port" : "Pod port"}</FieldLabel>
+					<Input id={fieldId + "-remote"} bind:value={remotePort} inputmode="numeric" placeholder="Remote port" />
 					{#if podPorts.length}
 						<div role="group" aria-label="Container TCP ports" class="flex flex-wrap gap-1">
 							{#each podPorts as port, index (index)}
-								<Button type="button" size="sm" variant="outline"
+								<Button type="button" size="sm"
+									aria-pressed={remotePort.trim() === String(port.port)}
+									variant={remotePort.trim() === String(port.port) ? "default" : "outline"}
 									onclick={() => (remotePort = String(port.port))}>
 									{port.container}{port.name ? ` · ${port.name}` : ""} ({port.port})
 								</Button>
@@ -301,8 +303,8 @@
 				</Field>
 			{/if}
 			<Field>
-				<FieldLabel>Local port</FieldLabel>
-				<Input bind:value={localPort} inputmode="numeric" placeholder="auto" />
+				<FieldLabel for={fieldId + "-local"}>Local port</FieldLabel>
+				<Input id={fieldId + "-local"} bind:value={localPort} inputmode="numeric" placeholder="auto" />
 				<FieldDescription>Leave blank for automatic selection or enter 1024 to 65535.</FieldDescription>
 			</Field>
 		</FieldGroup>

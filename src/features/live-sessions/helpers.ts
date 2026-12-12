@@ -2,6 +2,7 @@ import { normalizeKubeconfigEnvVar } from "@/lib/settings";
 import type {
 	JsonObject,
 	PortForwardRequest,
+	PortForwardScheme,
 	PortForwardSessionSummary,
 	ResourceSummary,
 } from "@/lib/types";
@@ -22,6 +23,13 @@ function isRecord<Value>(value: Value): value is Value & JsonObject {
 
 function isString<Value>(value: Value): value is Value & string {
 	return String(value) === value;
+}
+
+export function podPortScheme(port: number, name?: string): PortForwardScheme | undefined {
+	const protocol = name?.split("-")[0];
+	if (protocol === "http" || protocol === "https") return protocol;
+	if (port === 443 || port === 8443) return "https";
+	if ([80, 3000, 8000, 8080].includes(port)) return "http";
 }
 
 export function portForwardLocalUrl(session: PortForwardSessionSummary): string {
@@ -126,6 +134,7 @@ export function portForwardSessionToRequest(
 		targetKind: session.targetKind === "Service" ? "Service" : "Pod",
 		targetName: session.targetName,
 		remotePort: session.remotePort,
+		browserScheme: session.browserScheme,
 	};
 }
 

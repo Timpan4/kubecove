@@ -1,6 +1,6 @@
 use crate::commands::ClusterAccess;
 use crate::models::AppErrorKind;
-use crate::models::{AppError, PortForwardRequest};
+use crate::models::{AppError, PortForwardRequest, PortForwardScheme};
 
 use super::service;
 
@@ -31,6 +31,7 @@ pub struct ValidatedPortForwardRequest {
     pub(super) target_kind: PortForwardTargetKind,
     pub(super) target_name: String,
     pub(super) remote_port: u16,
+    pub(super) browser_scheme: Option<PortForwardScheme>,
     pub(super) local_port: Option<u16>,
 }
 
@@ -141,6 +142,12 @@ pub fn validate_target(
         target_kind,
         target_name,
         remote_port,
+        browser_scheme: match target_kind {
+            PortForwardTargetKind::Pod => request
+                .browser_scheme
+                .or_else(|| PortForwardScheme::from_port(remote_port)),
+            PortForwardTargetKind::Service => None,
+        },
         local_port,
     })
 }

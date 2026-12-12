@@ -221,6 +221,9 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
                     })
                     .unwrap_or_else(|| panic!("no forward for {target} on local port {local}"));
                 assert_eq!(status, string(step, "status"), "{target} on port {local}");
+                if let Some(url) = step["url"].as_str() {
+                    assert!(description.split_whitespace().any(|part| part == url));
+                }
                 if let Some(resolved) = step["resolved"].as_str() {
                     assert!(description.contains(resolved));
                 }

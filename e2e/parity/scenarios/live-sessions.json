@@ -3,6 +3,29 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "forward-start.shared-https-url",
+      "title": "The inspector, clipboard, live sessions and management page share one HTTPS address",
+      "steps": [
+        {"action":"openResources"},
+        {"action":"search","value":"todo-web-54b7f7bdbc-5g7dz"},
+        {"action":"openResource","kind":"Pod","namespace":"todo","name":"todo-web-54b7f7bdbc-5g7dz"},
+        {"action":"showTab","tab":"Forward"},
+        {"action":"pickPodPort","options":["web · https-ui (8181)","sidecar (9001)"],"label":"web · https-ui (8181)","local":"0"},
+        {"action":"forwardControl","operation":"start"},
+        {"action":"expectForwardError","message":"Local port must be between 1024 and 65535"},
+        {"action":"pickPodPort","options":["web · https-ui (8181)","sidecar (9001)"],"label":"web · https-ui (8181)","local":""},
+        {"action":"forwardControl","operation":"start"},
+        {"action":"expectForwardState","target":"Pod/todo-web-54b7f7bdbc-5g7dz:8181","local":"18181","status":"listening","count":1},
+        {"action":"expectForwardBrowser","url":"https://127.0.0.1:18181"},
+        {"action":"coverageCopy","label":"Copy","text":"https://127.0.0.1:18181","match":"exact"},
+        {"action":"closeDetail"},
+        {"action":"openLiveSessionPopover"},
+        {"action":"expectLiveSessionRow","target":"todo/Pod/todo-web-54b7f7bdbc-5g7dz:8181","status":"listening","controls":["Reconnect","Copy","Stop"],"url":"https://127.0.0.1:18181"},
+        {"action":"liveSessionControl","operation":"Manage"},
+        {"action":"expectForwardState","target":"Pod/todo-web-54b7f7bdbc-5g7dz:8181","local":"18181","status":"listening","count":1,"url":"https://127.0.0.1:18181"}
+      ]
+    },
+    {
       "id": "forward-start.container-port",
       "title": "Choose a declared TCP port, correct the local port, and use the listener address for HTTPS",
       "steps": [

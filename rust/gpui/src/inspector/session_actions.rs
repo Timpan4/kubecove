@@ -194,6 +194,7 @@ impl Inspector {
                         target_kind: Some(session.target_kind),
                         target_name: Some(session.target_name),
                         pod_name: None,
+                        browser_scheme: session.browser_scheme,
                         remote_port: session.remote_port.into(),
                         local_port: Some(session.local_port.into()),
                     })
@@ -220,7 +221,7 @@ impl Inspector {
             .test_support()
             .aria_label(forward_title(session))
             .aria_description(format!(
-                "{} {} {}:{}",
+                "{} {} {}:{} {url}",
                 session.local_port,
                 forward_status(session.status).0,
                 session.resolved_pod_name,

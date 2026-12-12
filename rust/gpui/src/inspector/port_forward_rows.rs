@@ -207,7 +207,7 @@ impl Inspector {
                 .test_support()
                 .aria_label(forward_title(session))
                 .aria_description(format!(
-                    "{} {} {}:{}",
+                    "{} {} {}:{} {url}",
                     session.local_port,
                     status,
                     session.resolved_pod_name,

@@ -17,7 +17,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{AppContext, Context, Div, Entity, Window, div, prelude::*, px};
 use kubecove_lib::models::{
-    AppError, AppErrorKind, PortForwardRequest, PortForwardSessionStatus,
+    AppError, AppErrorKind, PortForwardRequest, PortForwardScheme, PortForwardSessionStatus,
     PortForwardSessionSummary, ResourceContainerPort, ResourceDetailsFull,
 };
 
@@ -60,7 +60,7 @@ impl ForwardForm {
         let port = ports.first().cloned().unwrap_or_default();
         let remote = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("8080")
+                .placeholder("Remote port")
                 .default_value(port)
         });
         let mut subscriptions = Vec::new();
@@ -127,18 +127,26 @@ impl ForwardForm {
             let remote = self.remote.clone();
             let number = port.port;
             choices = choices.child(
-                button(Variant::Outline, 24., false)
-                    .id(gpui_kit::SharedString::from(format!(
-                        "forward-pod-port:{index}"
-                    )))
-                    .test_support()
-                    .aria_label(label.clone())
-                    .child(ui::xs(label))
-                    .on_click(cx.listener(move |_, _, window, cx| {
-                        remote.update(cx, |input, cx| {
-                            input.set_value(number.to_string(), window, cx)
-                        });
-                    })),
+                button(
+                    if remote.read(cx).value().trim() == number.to_string() {
+                        Variant::Default
+                    } else {
+                        Variant::Outline
+                    },
+                    24.,
+                    false,
+                )
+                .id(gpui_kit::SharedString::from(format!(
+                    "forward-pod-port:{index}"
+                )))
+                .test_support()
+                .aria_label(label.clone())
+                .child(ui::xs(label))
+                .on_click(cx.listener(move |_, _, window, cx| {
+                    remote.update(cx, |input, cx| {
+                        input.set_value(number.to_string(), window, cx)
+                    });
+                })),
             );
         }
         div()
@@ -151,10 +159,7 @@ impl ForwardForm {
     }
 }
 
-fn pod_browser_url(
-    ports: &[ResourceContainerPort],
-    session: &PortForwardSessionSummary,
-) -> Option<String> {
+fn pod_browser_url(session: &PortForwardSessionSummary) -> Option<String> {
     if session.target_kind != "Pod"
         || !matches!(
             session.status,
@@ -165,19 +170,14 @@ fn pod_browser_url(
     {
         return None;
     }
-    let name = ports
-        .iter()
-        .find(|p| p.protocol == "TCP" && p.port == session.remote_port)
-        .and_then(|p| p.name.as_deref())
-        .and_then(|name| name.split('-').next());
-    let scheme = match (name, session.remote_port) {
-        (Some("https"), _) => "https",
-        (Some("http"), _) => "http",
-        (_, 443 | 8443) => "https",
-        (_, 80 | 3000 | 8000 | 8080) => "http",
-        _ => return None,
-    };
-    Some(format!("{scheme}://127.0.0.1:{}", session.local_port))
+    let scheme = session
+        .browser_scheme
+        .or_else(|| PortForwardScheme::from_port(session.remote_port))?;
+    Some(format!(
+        "{}://127.0.0.1:{}",
+        scheme.as_str(),
+        session.local_port
+    ))
 }
 
 fn field(label: &str, input: impl IntoElement, help: &str) -> Div {
@@ -278,7 +278,30 @@ impl Inspector {
                     .ok_or("Local port must be between 1024 and 65535")?,
             )
         };
+        let browser_scheme = if resource.kind == "Pod"
+            && resource.dynamic != Some(true)
+            && matches!(form.pod_ports, Fetch::Ready(()) | Fetch::Idle)
+        {
+            detail
+                .data
+                .container_ports
+                .iter()
+                .find(|port| port.protocol == "TCP" && port.port == remote)
+                .and_then(|port| port.name.as_deref())
+                .and_then(|name| match name.split('-').next()? {
+                    "https" => Some(PortForwardScheme::Https),
+                    "http" => Some(PortForwardScheme::Http),
+                    _ => None,
+                })
+        } else {
+            None
+        };
         Ok(PortForwardRequest {
+            browser_scheme: if resource.kind == "Pod" {
+                browser_scheme.or_else(|| PortForwardScheme::from_port(remote))
+            } else {
+                None
+            },
             cluster_context: resource.cluster.clone(),
             kubeconfig_env_var: self.session_env_var(),
             namespace: resource.namespace.clone().ok_or("Namespace required")?,
@@ -468,7 +491,7 @@ impl Inspector {
             .children(
                 sessions
                     .into_iter()
-                    .map(|s| self.forward_card(s, pod_browser_url(known_ports, s), cx)),
+                    .map(|s| self.forward_card(s, pod_browser_url(s), cx)),
             )
     }
 }

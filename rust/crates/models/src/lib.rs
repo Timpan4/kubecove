@@ -95,7 +95,8 @@ pub use resource_actions::{
 pub use sessions::{
     LiveSessionCleanupRequest, LiveSessionCleanupResult, PodExecConfirmation,
     PodExecSessionMessage, PodExecSessionRequest, PodExecSessionStatus, PodExecSessionSummary,
-    PodExecTerminalSize, PortForwardRequest, PortForwardSessionStatus, PortForwardSessionSummary,
+    PodExecTerminalSize, PortForwardRequest, PortForwardScheme, PortForwardSessionStatus,
+    PortForwardSessionSummary,
 };
 pub use streams::{
     AggregatedLogStreamRequest, CHANNEL_MESSAGE_ENVELOPE_BYTES, LogLineSource, LogTimeRange,

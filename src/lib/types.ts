@@ -289,7 +289,10 @@ export interface LogLineSource {
 	container?: string;
 }
 
+export type PortForwardScheme = "http" | "https";
+
 export interface PortForwardRequest {
+	browserScheme?: PortForwardScheme;
 	clusterContext: string;
 	kubeconfigEnvVar?: string;
 	namespace: string;
@@ -309,6 +312,7 @@ export type PortForwardSessionStatus =
 	| "stopped";
 
 export interface PortForwardSessionSummary {
+	browserScheme?: PortForwardScheme;
 	id: string;
 	clusterContext: string;
 	kubeconfigEnvVar?: string;

@@ -6,7 +6,7 @@ import {
 	startPortForward,
 	stopPodPortForward,
 } from "@/lib/tauri";
-import type { PortForwardSessionSummary, ResourceSummary } from "@/lib/types";
+import type { PortForwardScheme, PortForwardSessionSummary, ResourceSummary } from "@/lib/types";
 import type {
 	SavePortForwardInput,
 	SavedPortForward,
@@ -201,6 +201,7 @@ export const reconnectPortForward = trackForwardStart(async ({
 export const startResourcePortForward = trackForwardStart(async ({
 	client,
 	resource,
+	browserScheme,
 	remotePort,
 	localPort,
 	kubeconfigSource,
@@ -208,6 +209,7 @@ export const startResourcePortForward = trackForwardStart(async ({
 }: {
 	client: TauriClient;
 	resource: ResourceSummary;
+	browserScheme?: PortForwardScheme;
 	remotePort: number;
 	localPort?: number;
 	kubeconfigSource?: string;
@@ -222,6 +224,7 @@ export const startResourcePortForward = trackForwardStart(async ({
 		namespace: resource.namespace,
 		targetKind: resource.kind,
 		targetName: resource.name,
+		browserScheme,
 		remotePort,
 		localPort,
 	});

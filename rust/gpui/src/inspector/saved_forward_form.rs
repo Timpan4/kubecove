@@ -342,6 +342,7 @@ impl Inspector {
             kubeconfig_env_var: env,
             namespace,
             target_kind: Some("Service".into()),
+            browser_scheme: None,
             target_name: Some(service),
             pod_name: None,
             remote_port: remote.unwrap().into(),

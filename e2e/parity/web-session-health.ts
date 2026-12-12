@@ -36,6 +36,7 @@ export const sessionHealthActions = {
 	},
 	async expectLiveSessionRow(page, step) {
 		const row = sessionRow(page, step.target, step.local);
+		if (step.url) await row.getByText(step.url, { exact: true }).waitFor();
 		await row.getByText(step.status, { exact: true }).waitFor();
 		for (const control of step.controls) await sessionControl(page, step.target, control, step.local).waitFor();
 	},
