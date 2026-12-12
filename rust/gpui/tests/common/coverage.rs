@@ -35,7 +35,9 @@ impl Fixture {
     /// forward the fixture does not run is an unexpected request.
     pub(super) fn coverage_stop_forward(&self, id: String) -> Read<bool> {
         if self.coverage_script() != "stop-failed" {
-            return self.session_controls.stop(id);
+            return self
+                .timing
+                .wrap("stop_port_forward", "", self.session_controls.stop(id));
         }
         let forwards = self
             .session_controls

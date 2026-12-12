@@ -25,6 +25,29 @@
       ]
     },
     {
+      "id": "navigation.settings-during-failed-forward-stop",
+      "title": "Settings waits for an approved forward stop and stays on the resource list if it fails",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "expectResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "stop_port_forward", "context": "" } },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 1 exec session?", "choice": "stop" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "stop_port_forward", "context": "" } },
+        { "action": "openSettings" },
+        { "action": "expectResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "mockTiming", "control": { "operation": "failOnce", "command": "stop_port_forward", "context": "", "kind": "transport" } },
+        { "action": "expectPageText", "text": "Cannot leave this view. Scripted read: transport" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "mock-dev" },
+        { "action": "expectResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 1 exec session?", "choice": "stay" },
+        { "action": "openSettings" },
+        { "action": "closeSettings" },
+        { "action": "expectResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" }
+      ]
+    },
+    {
       "id": "navigation.replace-during-stop",
       "title": "A context chosen while approved terminal stops finish gets its own workspace review",
       "steps": [

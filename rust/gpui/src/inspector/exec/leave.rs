@@ -197,7 +197,11 @@ impl Inspector {
                 let outcome = match outcome {
                     Ok(outcome) => outcome,
                     Err(message) => {
-                        this.session_cleanup.notice = Some(format!("Cannot switch workspace. {message}"));
+                        let reason = match &after {
+                            AfterStop::Review(LeaveIntent::Navigate(_) | LeaveIntent::Page(_)) => "Cannot leave this view.",
+                            _ => "Cannot switch workspace.",
+                        };
+                        this.session_cleanup.notice = Some(format!("{reason} {message}"));
                         cx.notify();
                         return;
                     }

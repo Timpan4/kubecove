@@ -206,10 +206,14 @@ impl SessionControls {
         Box::pin(async move { Ok(summary) })
     }
     pub fn stop(&self, id: String) -> Read<bool> {
-        let mut state = self.state.lock().unwrap();
-        state.stopped.push(id.clone());
-        state.forwards.retain(|s| s.id != id);
-        Box::pin(async { Ok(true) })
+        let state = self.state.clone();
+        Box::pin(async move {
+            // The timing gate can still fail before this stop takes effect.
+            let mut state = state.lock().unwrap();
+            state.forwards.retain(|s| s.id != id);
+            state.stopped.push(id);
+            Ok(true)
+        })
     }
     pub fn list(&self, base: &[PortForwardSessionSummary]) -> Vec<PortForwardSessionSummary> {
         let state = self.state.lock().unwrap();

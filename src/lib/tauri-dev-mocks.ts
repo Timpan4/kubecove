@@ -86,7 +86,11 @@ const liveSessionHandlers = new Map<string, (live: LiveSessionArgs) => MockResul
 	["write_pod_exec_stdin", (live) => mockExecInput(live.sessionId, live.data)],
 	["resize_pod_exec_terminal", (live) => resizeMockExec(live.sessionId, live.size)],
 	["stop_pod_exec_session", async (live) => { await coverageStopExec(); return stopMockExec(live.sessionId); }],
-	["stop_port_forward", (live) => { coverageStopForward(live.sessionId, listMockForwards()); return stopMockForward(live.sessionId); }],
+	["stop_port_forward", async (live) => {
+		await mockTiming.read("stop_port_forward", {}, () => true);
+		coverageStopForward(live.sessionId, listMockForwards());
+		return stopMockForward(live.sessionId);
+	}],
 	["stop_live_sessions_outside_scope", (live) => cleanupMockSessions(live.request)],
 ]);
 

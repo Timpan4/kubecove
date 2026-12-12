@@ -154,8 +154,8 @@ export function workspaceNavigationController({
 		};
 		const current = navigation.focusedResource;
 		const next = navigateWorkspace(navigation, intent).focusedResource;
-		const leavesFocusedResource =
-			current !== null && (next === null || resourceKey(next) !== resourceKey(current));
+		const sameResource = current !== null && next !== null && resourceKey(next) === resourceKey(current);
+		const leavesFocusedResource = current !== null && !sameResource;
 		const commit = () => {
 			onCommit?.();
 			commitWorkspaceNavigation(intent, revealSidebar);
@@ -163,7 +163,9 @@ export function workspaceNavigationController({
 		if (intent.type === "selectResource" && !leavesFocusedResource && current && hasBlockingDraft()) return;
 		const canLeave = () => active() && (!leavesFocusedResource || guardDraft(currentRequest, retry));
 		if (!canLeave()) return;
-		const cleanup = leavesFocusedResource && pendingWorkspaceStop();
+		// Only in-place detail updates can proceed while an approved stop is pending.
+		const inPlace = sameResource && (intent.type === "inspectResource" || intent.type === "focusResource");
+		const cleanup = !inPlace && pendingWorkspaceStop();
 		if (cleanup) {
 			void cleanup.then(() => {
 				if (active()) retry();
