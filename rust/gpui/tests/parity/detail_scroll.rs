@@ -18,6 +18,10 @@ pub(super) fn verify(window: &mut Window, cx: &mut App, step: &Value) {
     let tab_top = window.find(tab).bounds().top();
     let before = window.find(anchor).bounds().top();
     let bounds = window.find("detail-body").bounds();
+    assert!(
+        window.find("detail-identity").bounds().top() >= bounds.top(),
+        "tab inherited another panel's scroll offset"
+    );
     let position = point(
         bounds.left() + px(4.),
         bounds.top() + bounds.size.height / 2.,

@@ -91,6 +91,7 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 "Saved forward cluster context" => ("preset-context", "page"),
                 "Saved forward namespace" => ("preset-namespace", "page"),
                 "Saved forward Service name" => ("preset-service", "page"),
+                "Saved forward local port" => ("preset-local", "page"),
                 "Search RBAC objects" => ("rbac-search", RBAC_TOP),
                 "Identity name" => ("rbac-identity-name", RBAC_TOP),
                 "Groups" => ("rbac-identity-groups", RBAC_TOP),

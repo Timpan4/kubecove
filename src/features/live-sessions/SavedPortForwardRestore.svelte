@@ -48,7 +48,7 @@
 			savedPortForwardMatchesSession(preset, session, kubeconfigSourceKey)),
 	).length);
 	const showPrompt = $derived(
-		savedCount > 0 && shouldShowSavedPortForwardRestorePrompt({
+		forwards.data !== undefined && savedCount > 0 && shouldShowSavedPortForwardRestorePrompt({
 			workspace,
 			autoStart,
 			dismissedWorkspaceId,

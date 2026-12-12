@@ -143,7 +143,18 @@ impl Target {
     }
 
     fn changed(self, form: &mut PresetForm, window: &mut Window, cx: &mut Context<Inspector>) {
-        form.error = None;
+        let owner = match self {
+            Self::Context => Field::Context,
+            Self::Namespace => Field::Namespace,
+            Self::Service => Field::Service,
+        };
+        if form
+            .error
+            .as_ref()
+            .is_some_and(|(field, _)| *field == owner)
+        {
+            form.error = None;
+        }
         let value = self.input(form).read(cx).value();
         let previous = &mut form.previous[self as usize];
         if previous.trim() == value.trim() {
@@ -299,13 +310,17 @@ impl Inspector {
             );
             form.subscriptions.push(subscription);
         }
-        for input in [&form.remote, &form.local] {
+        for (input, owner) in [(&form.remote, Field::Remote), (&form.local, Field::Local)] {
             form.subscriptions
-                .push(cx.subscribe(input, |view, _, event, cx| {
+                .push(cx.subscribe(input, move |view, _, event, cx| {
                     if matches!(event, InputEvent::Change)
                         && let Some(form) = &mut view.sessions.form
-                        && form.error.take().is_some()
+                        && form
+                            .error
+                            .as_ref()
+                            .is_some_and(|(field, _)| *field == owner)
                     {
+                        form.error = None;
                         cx.notify();
                     }
                 }));

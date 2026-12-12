@@ -161,7 +161,8 @@
 			if (key === "clusterContext" || key === "namespace") values.serviceName = "";
 			if (key === "clusterContext" || key === "namespace" || key === "serviceName") values.servicePort = "";
 		}
-		savedForwardForm = { ...savedForwardForm, values, error: null };
+		const error = savedForwardForm.error;
+		savedForwardForm = { ...savedForwardForm, values, error: error?.field === key ? null : error };
 	}
 
 	function submitSavedPortForwardForm() {

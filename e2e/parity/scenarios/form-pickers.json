@@ -18,6 +18,8 @@
 				{ "action": "presetControl", "operation": "save" },
 				{ "action": "expectPageText", "text": "Service port is required" },
 				{ "action": "expectFormValue", "label": "Saved forward Service port", "value": "" },
+				{ "action": "coverageFill", "label": "Saved forward local port", "value": "18082" },
+				{ "action": "expectPageText", "text": "Service port is required" },
 				{ "action": "configurePreset", "label": "Picker test", "context": "mock-dev", "namespace": "payments", "service": "payments-api", "remote": "80", "local": "18082" },
 				{ "action": "expectNoPageText", "text": "Service port is required" },
 				{ "action": "coverageFill", "label": "Saved forward cluster context", "value": " mock-dev" },

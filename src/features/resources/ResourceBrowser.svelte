@@ -309,7 +309,7 @@
 	);
 	const errorReplacesBrowser = $derived(Boolean(resourceError && (!resourcesQuery.data || workspaceReadContext.sourceError)));
 	// With every kind unchecked the top bar stays, so the kind picker can bring one back without a scope reset.
-	const topBarShown = $derived(Boolean(clusterContext) && (fetchKeys.length === 0 || (kindScopeLocked && errorReplacesBrowser) || (!errorReplacesBrowser && !loading.active)));
+	const topBarShown = $derived(Boolean(clusterContext) && (fetchKeys.length === 0 || kindScopeLocked || (!errorReplacesBrowser && !loading.active)));
 	const panelsShown = $derived(Boolean(clusterContext) && fetchKeys.length > 0 && !errorReplacesBrowser && !loading.active);
 
 	$effect.pre(() => {

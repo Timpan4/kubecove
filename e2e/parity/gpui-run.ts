@@ -160,11 +160,10 @@ export async function runGpui(contract: Contract, artifacts: string, fixture: { 
 			// The test platform renders without a display. Each scenario's atomic claim owns
 			// its numbered profile. Process exit profiles live outside that directory.
 			// Any worker can claim the local range scenario. Set TZ before chrono initializes.
-			const localLogs = contract.scenarios.some(usesLocalLogTime);
+			if (contract.scenarios.some(usesLocalLogTime)) env.TZ = LOG_TIME_ZONE;
 			const results = await Promise.allSettled(Array.from({ length: count }, async (_, index) => {
 				const workerEnv = {
 					...env,
-					...(localLogs ? { TZ: LOG_TIME_ZONE } : {}),
 					KUBECOVE_PARITY_SHARD: `${index}/${count}`,
 					LLVM_PROFILE_FILE: coverage ? gpuiProfilePattern(artifacts, `worker-${index}`) : env.LLVM_PROFILE_FILE,
 				};

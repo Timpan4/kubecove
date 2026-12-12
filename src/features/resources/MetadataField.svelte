@@ -31,7 +31,7 @@
 			items={options.map((option) => ({ value: option, label: option }))}
 			onValueChange={(next: string) => { if (next && options.includes(next)) (onPick ?? onChange)(next); }}
 		>
-			<SelectTrigger ariaLabel={`Choose ${label}`} />
+			<SelectTrigger ariaLabel={`Choose ${label}`} aria-invalid={invalid} aria-describedby={describedBy} />
 			<SelectContent align="end">
 				<SelectGroup>
 					{#each options as option (option)}

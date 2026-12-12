@@ -544,7 +544,7 @@
 	</TabsContent>{/if}
 
 	{#if canShowPortForward && visitedTabs.has("portForward")}<TabsContent value="portForward">
-		{#if forwardPod && !detailsQuery.isFetching && (detailsQuery.isError || (detailsQuery.data && !forwardIdentityMatches))}
+		{#if forwardPod && !detailsQuery.isFetching && (detailsQuery.isError || detailsQuery.isPaused || (detailsQuery.data && !forwardIdentityMatches))}
 			<p class="text-muted-foreground text-xs">Pod port suggestions unavailable. Enter a port manually.</p>
 		{/if}
 		<PortForwardTab
@@ -552,7 +552,7 @@
 			{resource}
 			{kubeconfigSourceKey}
 			containerPorts={forwardIdentityMatches && detailsQuery.isSuccess ? detailsQuery.data?.containerPorts : undefined}
-			portsLoading={forwardPod && (detailsQuery.isPending || detailsQuery.isFetching)}
+			portsLoading={forwardPod && detailsQuery.isFetching}
 			yaml={resourceYaml}
 			active={activeTab === "portForward"}
 		/>

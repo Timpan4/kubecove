@@ -47,7 +47,7 @@
 			<h2 class="truncate text-sm font-semibold">{resource.name}</h2>
 			<div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 				<span class="truncate">{resource.kind} / {resource.namespace ?? "cluster"}</span>
-				<Badge variant="outline" class="min-w-0 max-w-40" title={resource.cluster}><span class="sr-only">{"Context: "}</span><span class="min-w-0 truncate">{resource.cluster}</span></Badge>
+				<div class="min-w-0 max-w-[40%]"><Badge variant="outline" class="max-w-full" title={resource.cluster}><span class="sr-only">{"Context: "}</span><span class="min-w-0 truncate">{resource.cluster}</span></Badge></div>
 			</div>
 		</div>
 		<div class="flex shrink-0 items-center gap-1">

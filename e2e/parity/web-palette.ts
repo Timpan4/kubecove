@@ -33,12 +33,12 @@ export const paletteActions = {
 		await actions.getByText("Actions", { exact: true }).waitFor();
 		const first = actions.getByRole("option").first();
 		await first.waitFor();
-		if (!await first.evaluate((item) => {
+		await page.waitForFunction((item) => {
 			const list = item.closest('[role="listbox"]');
 			return list && list.querySelector('[role="option"]') === item &&
 				item.getBoundingClientRect().top >= list.getBoundingClientRect().top &&
 				item.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom;
-		})) throw new Error("Actions must be visible first without scrolling");
+		}, await first.elementHandle());
 	},
 	async expectPaletteActionRow(page, step) {
 		await page.getByRole("tab", { name: "Actions", selected: true }).waitFor();

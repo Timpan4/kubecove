@@ -403,8 +403,8 @@ export async function checkControlMotion(page: Page, check: string) {
 		// The captured animations are paused, so they cannot settle by elapsed time alone.
 		await page.waitForFunction(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
 			window.controlMotion?.length && window.controlMotion.every(animation => animation.playState === "finished" || animation.playState === "idle"),
-		undefined, { timeout: 2000 }).catch(() => {
-			throw new Error(`${name} did not settle on the reduced-motion preference change`);
+		undefined, { timeout: 2000 }).catch((cause) => {
+			throw new Error(`${name} did not settle on the reduced-motion preference change`, { cause });
 		});
 		// Svelte cancels a transition's animation once it ends, so an ended one may read `idle`.
 		const states = await page.evaluate(() => window.controlMotion?.map((animation) => animation.playState) ?? []);

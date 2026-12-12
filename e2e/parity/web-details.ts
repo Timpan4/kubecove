@@ -13,11 +13,24 @@ export const detailsActions = {
 	},
 	async expectYaml(page, step) {
 		// Resource details can supply preview text before the YAML command finishes.
-		await page.getByRole("tabpanel", { name: "YAML", exact: true }).locator('[data-resource-yaml][aria-busy="false"]').waitFor();
-		for (const fragment of step.contains) await page.getByText(fragment, { exact: false }).first().waitFor();
+		const editor = page.getByRole("tabpanel", { name: "YAML", exact: true }).locator('[data-resource-yaml][aria-busy="false"] .cm-content');
+		await editor.waitFor();
+		for (const fragment of step.contains) await editor.getByText(fragment, { exact: false }).first().waitFor();
 	},
 	async showTab(page, step) {
-		await page.getByRole("tab", { name: step.tab, exact: true }).click();
+		const tab = page.getByRole("tab", { name: step.tab, exact: true });
+		if (step.tab === "YAML") {
+			const exposed = (el: Element) => {
+				const rect = el.getBoundingClientRect();
+				return el.contains(document.elementFromPoint(rect.right - 3, rect.top + rect.height / 2));
+			};
+			await tab.waitFor();
+			if (!await tab.evaluate(exposed)) {
+				await page.getByRole("button", { name: "Scroll tabs right", exact: true }).click();
+				await page.waitForFunction(exposed, await tab.elementHandle());
+			}
+		}
+		await tab.click();
 	},
 	async filterEvents(page, step) {
 		await page.getByRole("radiogroup", { name: "Filter events by type" }).getByRole("radio", { name: step.filter, exact: true }).click();
