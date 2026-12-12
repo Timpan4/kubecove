@@ -12,6 +12,12 @@ function restorePrompt(page: Page) {
     return page.getByRole("alert").filter({ hasText: "Saved port forwards available" });
 }
 
+// Run in the browser so the expected time uses its timezone, even on a remote driver.
+function localClock(utc: string) {
+	const date = new Date(utc);
+	return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, -1).replace("T", " ");
+}
+
 export const logRowAndRestoreActions = {
 	async toggleLogRow(page, step) {
 		if (step.key) {
@@ -36,8 +42,12 @@ export const logRowAndRestoreActions = {
 		// Every layout keeps the time in a `<time>` inside its `[data-log-row]`, titled with the exact timestamp.
 		const row = page.locator("[data-log-row]").filter({ has: page.getByText(step.line, { exact: true }) });
 		await row.waitFor();
-		const title = await row.locator("time").first().getAttribute("title");
-		if (title !== step.value) throw new Error(`Log timestamp tooltip was ${title ?? "missing"}`);
+		const time = row.locator("time").first();
+		const title = await time.getAttribute("title");
+		const expected = step.local ? await page.evaluate(localClock, step.value) : step.value;
+		if (title !== expected || (await time.textContent())?.trim() !== expected.slice(11)) {
+			throw new Error(`Expected log timestamp ${expected}, got ${title ?? "missing"}`);
+		}
 	},
 	async expectRestorePrompt(page, step) {
 		const prompt = restorePrompt(page);
@@ -76,6 +86,10 @@ export const logRowAndRestoreActions = {
 	},
 	async expectLogToolbarFit(page, step) {
 		await expectLogToolbarFit(page, step.state);
+	},
+	async fillLocalLogTime(page, step) {
+		const local = await page.evaluate(localClock, step.utc);
+		await page.getByLabel(`Log ${step.field} local time`, { exact: true }).fill(local.slice(0, 19));
 	},
 	async filterLogs(page, step) {
 		await page.getByRole("textbox", { name: "Filter log lines" }).fill(step.value);

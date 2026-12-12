@@ -33,6 +33,7 @@
 	} from "@/components/ui/svelte";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import type { LogLayout } from "@/lib/settings";
+	import { settingsStore } from "@/lib/settings-store";
 	import LogEntry from "./LogEntry.svelte";
 	import type { LogStreamStatus, ParsedLogLine } from "./log-helpers";
 	import type { LogLevel } from "./log-structure";
@@ -159,7 +160,8 @@
 		if (logStatus === "connected") return snapshot ? "Reading" : "Live";
 		return logStatus.charAt(0).toUpperCase() + logStatus.slice(1);
 	});
-	const statusTitle = $derived(`${statusLabel} · ${lineCount} lines`);
+	const timezone = $derived($settingsStore.timestampTimezone);
+	const countLabel = $derived(`· ${lineCount} line${lineCount === 1 ? "" : "s"}`);
 	const statusDotClass = $derived(
 		logPaused
 			? "bg-amber-500"
@@ -228,7 +230,7 @@
 		</Empty>
 	{:else}
 		<div class="flex min-h-0 flex-1 flex-col gap-1.5">
-			<div class="flex shrink-0 items-center gap-1.5">
+			<div class="flex shrink-0 flex-wrap items-center gap-1.5">
 				{#if isPod}
 					<Select
 						value={selectedContainer}
@@ -250,33 +252,34 @@
 						</SelectContent>
 					</Select>
 				{/if}
-				<!-- The status gives way to the buttons: each part ends in an ellipsis, and the full text shows on hover. -->
-				<span class="inline-flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs" title={statusTitle}>
+				<span data-log-status class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs">
 					{#if connecting.shown}
 						<Spinner class="size-3 shrink-0" />
 					{:else}
 						<span class="size-[7px] shrink-0 rounded-full {statusDotClass}"></span>
 					{/if}
-					<span class="min-w-0 truncate">{statusLabel}</span>
-					<span class="min-w-0 truncate text-muted-foreground">· {lineCount} lines</span>
+					<span>{statusLabel}</span>
+					<span class="text-muted-foreground">{countLabel}</span>
+					<span class="border-l pl-1.5 text-muted-foreground">{timezone === "utc" ? "UTC" : "Local time"}</span>
 				</span>
-				<span class="flex-1"></span>
-				<LogWindow bind:logTailLines bind:logSinceSeconds bind:timeRange {previous} />
-				{#if snapshot}
-					<Button variant="outline" class="shrink-0" onclick={onReload}>
-						<RefreshCw data-icon="inline-start" /> Reload
-					</Button>
-				{:else}
-					<Button variant={logPaused ? "default" : "outline"} class="shrink-0" onclick={onTogglePause}>
-						{#if logPaused}
-							<Play data-icon="inline-start" />
-							Resume
-						{:else}
-							<Pause data-icon="inline-start" />
-							Pause
-						{/if}
-					</Button>
-				{/if}
+				<div class="ml-auto flex shrink-0 items-center gap-1.5">
+					<LogWindow bind:logTailLines bind:logSinceSeconds bind:timeRange {previous} {timezone} />
+					{#if snapshot}
+						<Button variant="outline" class="shrink-0" onclick={onReload}>
+							<RefreshCw data-icon="inline-start" /> Reload
+						</Button>
+					{:else}
+						<Button variant={logPaused ? "default" : "outline"} class="shrink-0" onclick={onTogglePause}>
+							{#if logPaused}
+								<Play data-icon="inline-start" />
+								Resume
+							{:else}
+								<Pause data-icon="inline-start" />
+								Pause
+							{/if}
+						</Button>
+					{/if}
+				</div>
 			</div>
 			<div class="flex shrink-0 flex-wrap items-center gap-1.5">
 				{#if isPod}
@@ -289,7 +292,7 @@
 							previous = !previous;
 							if (previous && !logTailLines) logTailLines = 200;
 						}}
-					>Previous</Button>
+					>Previous container</Button>
 				{/if}
 				<div class="relative flex-[1_1_12rem]">
 					<Search

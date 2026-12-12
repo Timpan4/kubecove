@@ -1,19 +1,36 @@
+import { formatExactTimestamp } from "@/components/timestamp-format";
+import type { TimestampTimezone } from "@/lib/settings";
 import type { LogTimeRange } from "@/lib/types";
 import type { ParsedLogLine } from "./log-helpers";
 
-function utc(value: string): string | undefined {
-	const normalized = value.trim().replace(" ", "T").replace(/Z$/, "");
-	if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(normalized)) return;
-	const date = new Date(`${normalized}Z`);
-	// Reject normalized dates such as February 30 and times such as 24:00.
-	if (Number.isFinite(date.getTime()) && date.toISOString().slice(0, 19) === normalized) {
-		return `${normalized}Z`;
-	}
+export function logRangeInput(instant: string, zone: TimestampTimezone): string {
+	return formatExactTimestamp(instant, zone, "second")?.replace(/ UTC$/, "").padStart(19, "0") ?? "";
 }
 
-export function parseLogRange(from: string, until: string): LogTimeRange | undefined {
-	const start = utc(from);
-	const end = utc(until);
+function utc(value: string, zone: TimestampTimezone): string | undefined {
+	const text = value.trim().replace("T", " ");
+	const wall = zone === "utc" ? text.replace(/Z$/, "") : text;
+	if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(wall)) return;
+	const date = new Date(wall.replace(" ", "T") + (zone === "utc" ? "Z" : ""));
+	if (!Number.isFinite(date.getTime())) return;
+	const iso = date.toISOString();
+	// Round-trip to reject calendar overflow, 24:00 and skipped local times.
+	if (iso.length !== 24 || logRangeInput(iso, zone) !== wall) return;
+	if (zone === "local") {
+		// Date silently picks one occurrence of a repeated hour. Check the offsets
+		// on either side of the transition, including half-hour clock changes.
+		for (const delta of [-86_400_000, 86_400_000]) {
+			const offset = new Date(date.getTime() + delta).getTimezoneOffset();
+			const shift = offset - date.getTimezoneOffset();
+			if (shift && logRangeInput(new Date(date.getTime() + shift * 60_000).toISOString(), zone) === wall) return;
+		}
+	}
+	return iso.replace(".000Z", "Z");
+}
+
+export function parseLogRange(from: string, until: string, zone: TimestampTimezone): LogTimeRange | undefined {
+	const start = utc(from, zone);
+	const end = utc(until, zone);
 	if (start && end && start < end) return { start, end };
 }
 

@@ -1,6 +1,7 @@
 //! User-applied snapshot options and explicit export of the visible log rows.
 use super::{Inspector, logs_state::LogsState};
-use chrono::NaiveDateTime;
+use crate::preferences::TimestampTimezone;
+use chrono::{DateTime, Local, NaiveDateTime, Utc};
 use gpui_kit::{
     App, AppContext, ClipboardItem, Context, Entity, Window, component::input::InputState,
 };
@@ -36,18 +37,50 @@ impl LogView {
         self.previous || self.range.is_some()
     }
 
-    fn parse(&self, cx: &App) -> Option<LogTimeRange> {
+    // Rebuild the draft from the applied instants, including after a timezone change.
+    pub fn edit_range(&mut self, zone: TimestampTimezone, window: &mut Window, cx: &mut App) {
+        let range = self.range.as_ref();
+        for (field, instant) in [
+            (&self.from, range.map(|r| &r.start)),
+            (&self.until, range.map(|r| &r.end)),
+        ] {
+            let value = instant
+                .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+                .map(|date| match zone {
+                    TimestampTimezone::Utc => date.naive_utc(),
+                    TimestampTimezone::Local => date.with_timezone(&Local).naive_local(),
+                })
+                .map(|date| date.format("%Y-%m-%d %H:%M:%S").to_string())
+                .unwrap_or_default();
+            field.update(cx, |input, cx| input.set_value(value, window, cx));
+        }
+        self.invalid = false;
+    }
+
+    fn parse(&self, zone: TimestampTimezone, cx: &App) -> Option<LogTimeRange> {
         let utc = |field: &Entity<InputState>| {
             let value = field.read(cx).value();
-            let text = value
-                .trim()
-                .strip_suffix('Z')
-                .unwrap_or(value.trim())
-                .replace(' ', "T");
+            let text = value.trim();
+            let text = match zone {
+                TimestampTimezone::Utc => text.strip_suffix('Z').unwrap_or(text),
+                TimestampTimezone::Local => text,
+            }
+            .replace(' ', "T");
             let format = "%Y-%m-%dT%H:%M:%S";
             let date = NaiveDateTime::parse_from_str(&text, format).ok()?;
-            (date.format(format).to_string() == text && !text.ends_with(":60"))
-                .then(|| format!("{text}Z"))
+            if text.len() != 19 || date.format(format).to_string() != text || text.ends_with(":60")
+            {
+                return None;
+            }
+            let instant = match zone {
+                TimestampTimezone::Utc => date.and_utc(),
+                // A skipped or repeated local time does not identify a unique instant.
+                TimestampTimezone::Local => {
+                    date.and_local_timezone(Local).single()?.with_timezone(&Utc)
+                }
+            };
+            let wire = instant.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+            (wire.len() == 20).then_some(wire)
         };
         let start = utc(&self.from)?;
         let end = utc(&self.until)?;
@@ -93,10 +126,11 @@ impl Inspector {
     }
 
     pub(super) fn apply_log_range(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let zone = self.persisted.preferences.timestamp_timezone;
         let Some(logs) = self.logs_state() else {
             return;
         };
-        let Some(range) = logs.view.parse(cx) else {
+        let Some(range) = logs.view.parse(zone, cx) else {
             logs.view.invalid = true;
             cx.notify();
             return;

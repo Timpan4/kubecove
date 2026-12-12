@@ -292,7 +292,7 @@ impl Inspector {
                         ),
                         DetailTab::Logs => logs_tab(
                             detail,
-                            self.persisted.preferences.log_layout,
+                            &self.persisted.preferences,
                             &self.loading,
                             &self.overlay_motion,
                             cx,

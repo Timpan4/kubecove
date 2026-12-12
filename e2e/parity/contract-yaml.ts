@@ -101,7 +101,8 @@ export const yamlSteps = {
 		// An empty list asserts that no log row renders.
 		return { lines: strings(item.lines, true) };
 	},
-	expectLogToolbarFit: (item) => ({ state: oneOf(["Live", "Paused"], item.state, "a log toolbar state") }),
+	expectLogToolbarFit: (item) => ({ state: oneOf(["Live", "Paused", "Snapshot"], item.state, "a log toolbar state") }),
+	fillLocalLogTime: (item) => ({ field: oneOf(["start", "end"], item.field, "a log range endpoint"), utc: string(item.utc) }),
 	filterLogs: (item) => ({ value: item.value === "" ? "" : string(item.value) }),
 	editReplicas: (item) => ({ value: string(item.value) }),
 	toggleLogLevel: (item) => {
@@ -123,7 +124,10 @@ export const yamlSteps = {
 	toggleLogExpandAll: noPayload,
 	expectLogRowOpen: (item) => ({ line: string(item.line), open: boolean(item.open) }),
 	copyLogLine: (item) => ({ line: string(item.line), contains: string(item.contains) }),
-	expectLogTimestampTooltip: (item) => ({ line: string(item.line), value: string(item.value) }),
+	expectLogTimestampTooltip: (item) => withOptional(
+		{ line: string(item.line), value: string(item.value) },
+		{ local: optionalBoolean(item.local) },
+	),
 	expectRestorePrompt: (item) => {
 		return withOptional({
 			visible: boolean(item.visible),

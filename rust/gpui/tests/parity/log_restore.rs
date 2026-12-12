@@ -45,9 +45,19 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
         }
         "expectLogTimestampTooltip" => {
             let position = row_position(window, string(step, "line"));
+            let value = string(step, "value");
+            let expected = if step["local"] == true {
+                chrono::DateTime::parse_from_rfc3339(value)
+                    .unwrap()
+                    .with_timezone(&chrono::Local)
+                    .format("%Y-%m-%d %H:%M:%S%.3f")
+                    .to_string()
+            } else {
+                value.to_owned()
+            };
             assert_eq!(
                 window.find(format!("log-time:{position}")).description(),
-                Some(string(step, "value")),
+                Some(expected.as_str()),
                 "timestamp tooltip of {}",
                 string(step, "line")
             );
