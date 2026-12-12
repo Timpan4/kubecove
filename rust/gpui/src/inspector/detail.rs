@@ -139,6 +139,7 @@ pub(super) struct ResourceDetail {
     /// Whether the Details tab's health evidence disclosure is open.
     pub evidence_open: bool,
     pub raw_status_open: bool,
+    pub raw_status_focus: gpui_kit::FocusHandle,
     pub argo: Option<ArgoTab>,
     pub actions: Option<ActionsState>,
     pub forward: super::forward_tab::ForwardForm,
@@ -195,6 +196,7 @@ impl ResourceDetail {
             opened_health: data.summary.health_assessment.clone(),
             evidence_open: false,
             raw_status_open: false,
+            raw_status_focus: cx.focus_handle().tab_stop(true),
             data,
             timeline_viewport: viewport,
             timeline_source,
@@ -226,10 +228,14 @@ impl ResourceDetail {
 impl Inspector {
     pub(super) fn set_tab(&mut self, tab: DetailTab, window: &mut Window, cx: &mut Context<Self>) {
         self.request_view();
-        match &mut self.detail {
+        let changed = match &mut self.detail {
             Detail::Ready(detail) => {
                 detail.secrets = Default::default();
-                detail.tab = tab;
+                let previous = std::mem::replace(&mut detail.tab, tab);
+                if previous == DetailTab::Forward && previous != tab {
+                    detail.forward.pod_ports = Default::default();
+                }
+                previous != tab
             }
             // `settle_detail` opens the tab picked while the read runs.
             Detail::Loading(loading) => {
@@ -237,9 +243,10 @@ impl Inspector {
                 cx.notify();
                 return;
             }
-            Detail::Closed | Detail::Failed(_) => {}
-        }
+            Detail::Closed | Detail::Failed(_) => return,
+        };
         match tab {
+            DetailTab::Forward if changed => self.refresh_pod_ports(cx),
             DetailTab::Logs => self.open_logs(window, cx),
             DetailTab::Revisions => self.open_revisions(window, cx),
             DetailTab::Argo => self.open_argo(window, cx),
@@ -315,10 +322,15 @@ impl Inspector {
         self.apply_yaml_defaults(cx, window);
         self.load_events(window, cx);
         if let Some(tab) = tab
-            && let Detail::Ready(detail) = &self.detail
+            && let Detail::Ready(detail) = &mut self.detail
             && available(tab, &detail.data.summary)
         {
-            self.set_tab(tab, window, cx);
+            if tab == DetailTab::Forward {
+                // The opening read already supplied current Pod ports.
+                detail.tab = tab;
+            } else {
+                self.set_tab(tab, window, cx);
+            }
         }
     }
 }

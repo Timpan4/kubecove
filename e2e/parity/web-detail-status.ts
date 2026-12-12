@@ -5,7 +5,11 @@ export const detailStatusActions = {
 		await page.getByText(step.label, { exact: true }).first().click();
 	},
 	async expectRawPodStatus(page, step) {
-		const status = page.locator("details").filter({ has: page.locator("summary", { hasText: "Raw Pod status" }) }).locator("pre");
+		const summary = page.locator("summary", { hasText: "Raw Pod status" });
+		await summary.waitFor({ state: "visible" });
+		const disclosure = page.locator(step.open ? "details[open]" : "details:not([open])").filter({ has: summary });
+		await disclosure.waitFor({ state: "visible" });
+		const status = disclosure.locator("pre");
 		await status.waitFor({ state: step.open ? "visible" : "hidden" });
 		if (!step.open) return;
 		const payload = await status.textContent();

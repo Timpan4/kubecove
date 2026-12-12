@@ -7,7 +7,8 @@ use crate::targets::TestSupportExt;
 use crate::{theme::Tokens, ui};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    AnyElement, App, AppContext, Context, Entity, Subscription, Window, div, prelude::*, px,
+    AnyElement, App, AppContext, Context, Entity, SharedString, Subscription, Window, div,
+    prelude::*, px,
 };
 use kubecove_lib::models::PortForwardRequest;
 
@@ -20,6 +21,8 @@ pub(super) struct PresetForm {
     context: Entity<InputState>,
     namespace: Entity<InputState>,
     service: Entity<InputState>,
+    /// `InputEvent::Change` omits the old value. Keep the last target in dependency order.
+    previous: [SharedString; 3],
     remote: Entity<InputState>,
     local: Entity<InputState>,
     error: Option<String>,
@@ -34,6 +37,8 @@ enum Target {
 }
 
 impl Target {
+    const ALL: [Self; 3] = [Self::Context, Self::Namespace, Self::Service];
+
     fn input(self, form: &PresetForm) -> &Entity<InputState> {
         match self {
             Self::Context => &form.context,
@@ -70,17 +75,22 @@ impl Target {
     }
 
     fn changed(self, form: &mut PresetForm, window: &mut Window, cx: &mut Context<Inspector>) {
-        let mut clear = |input: &Entity<InputState>| {
-            input.update(cx, |input, cx| input.set_value("", window, cx))
-        };
-        if matches!(self, Self::Context) {
-            clear(&form.namespace);
-        }
-        if !matches!(self, Self::Service) {
-            clear(&form.service);
-        }
-        clear(&form.remote);
         form.error = None;
+        let value = self.input(form).read(cx).value();
+        let previous = &mut form.previous[self as usize];
+        if previous.trim() == value.trim() {
+            return;
+        }
+        *previous = value;
+        // set_value does not emit Change, so clear the dependent snapshots here too.
+        for &field in &Self::ALL[self as usize + 1..] {
+            form.previous[field as usize] = SharedString::default();
+            field
+                .input(form)
+                .update(cx, |input, cx| input.set_value("", window, cx));
+        }
+        form.remote
+            .update(cx, |input, cx| input.set_value("", window, cx));
     }
 
     fn field(self, form: &PresetForm, cx: &mut Context<Inspector>) -> gpui_kit::Div {
@@ -152,6 +162,11 @@ impl Inspector {
         let mut form = PresetForm {
             key,
             editing,
+            previous: [
+                context.clone().into(),
+                namespace.clone().into(),
+                service.clone().into(),
+            ],
             label: cx.new(|cx| {
                 InputState::new(window, cx)
                     .default_value(label)
@@ -185,7 +200,7 @@ impl Inspector {
             error: None,
             subscriptions: Vec::new(),
         };
-        for field in [Target::Context, Target::Namespace, Target::Service] {
+        for field in Target::ALL {
             let subscription = cx.subscribe_in(
                 field.input(&form),
                 window,

@@ -173,7 +173,20 @@ pub(crate) fn resource_permission(
     resource: &ResourceSummary,
     verb: &str,
 ) -> Option<RbacAccessReviewTarget> {
-    let plural = resource.plural.as_deref()?.trim();
+    let descriptor =
+        kubecove_lib::commands::builtin_kinds::builtin_kind(&resource.kind).filter(|kind| {
+            kind.table
+                && resource.api_version.as_deref() == Some(kind.api_version().as_str())
+                && resource
+                    .group
+                    .as_deref()
+                    .is_none_or(|group| group == kind.group)
+        });
+    let plural = resource
+        .plural
+        .as_deref()
+        .or_else(|| descriptor.map(|kind| kind.plural))?
+        .trim();
     if plural.is_empty() || verb.trim().is_empty() {
         return None;
     }
@@ -183,7 +196,10 @@ pub(crate) fn resource_permission(
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_owned);
-    if resource.namespaced == Some(true) && namespace.is_none() {
+    let namespaced = resource
+        .namespaced
+        .or_else(|| descriptor.map(|kind| kind.namespaced));
+    if namespaced == Some(true) && namespace.is_none() {
         return None;
     }
     let api_group = match resource.group.as_deref().map(str::trim) {
@@ -198,9 +214,7 @@ pub(crate) fn resource_permission(
         verb: verb.trim().to_owned(),
         resource: plural.to_owned(),
         api_group,
-        namespace: (resource.namespaced != Some(false))
-            .then_some(namespace)
-            .flatten(),
+        namespace: (namespaced != Some(false)).then_some(namespace).flatten(),
         subresource: None,
         name: Some(resource.name.clone()),
     })

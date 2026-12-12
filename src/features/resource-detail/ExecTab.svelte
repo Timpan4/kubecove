@@ -30,6 +30,7 @@
 
 	interface ExecSessionTab {
 		key: number;
+		tabKey: symbol;
 		container: string;
 		command: string[];
 		sessionId: string | null;
@@ -82,8 +83,8 @@
 		registerOpenExecSessions({
 			sessions: () =>
 				tabs.flatMap((tab) =>
-					tab.sessionId
-						? [{ id: tab.sessionId, podName: resource.name, container: tab.container, command: tab.command }]
+					hasSession(tab)
+						? [{ tabKey: tab.tabKey, id: tab.sessionId, podName: resource.name, container: tab.container, command: tab.command }]
 						: [],
 				),
 			show: (sessionId) => {
@@ -100,7 +101,7 @@
 	);
 
 	function openSession(container: string, command: string[]) {
-		const tab: ExecSessionTab = { key: nextKey++, container, command, sessionId: null, status: "starting" };
+		const tab: ExecSessionTab = { key: nextKey++, tabKey: Symbol("terminal"), container, command, sessionId: null, status: "starting" };
 		tabs.push(tab);
 		activeKey = tab.key;
 		menuOpen = false;

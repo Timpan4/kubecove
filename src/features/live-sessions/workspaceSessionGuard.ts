@@ -1,4 +1,5 @@
 import { listPodExecSessions, listPortForwards, stopPodExecSession, stopPodPortForward, type TauriClient } from "@/lib/tauri";
+import { forwardStartGeneration } from "./portForwardLifecycle";
 import type { LiveSessionCleanupRequest } from "@/lib/types";
 import {
 	askToStopSessions,
@@ -6,10 +7,16 @@ import {
 	stopOpenExecSessions,
 } from "./openExecSessions.svelte";
 
+function changed() {
+	return new Error("Live sessions changed. Please try switching again.");
+}
+
 async function affectedSessions(client: TauriClient, scope: LiveSessionCleanupRequest | null) {
+	const generation = scope && forwardStartGeneration();
 	const [forwards, execs] = scope
 		? await Promise.all([listPortForwards(client), listPodExecSessions(client)])
 		: [[], []];
+	if (scope && generation !== forwardStartGeneration()) throw changed();
 	const outside = (session: { clusterContext: string; kubeconfigSourceKey?: string }) =>
 		scope !== null && (!scope.allowedClusterContexts.includes(session.clusterContext) ||
 			session.kubeconfigSourceKey !== scope.kubeconfigSourceKey);
@@ -20,13 +27,22 @@ async function affectedSessions(client: TauriClient, scope: LiveSessionCleanupRe
 	}
 	// Open tabs stop on teardown even when retention keeps the host's other sessions.
 	const tabs = openExecSessions();
-	const execIds = new Set(tabs.map((s) => s.id));
+	const tabKeys = new Set(tabs.map((tab) => tab.tabKey));
+	const localIds = new Set(tabs.map((tab) => tab.id));
+	const execIds = new Set<string>();
 	for (const session of execs) {
-		if (session.status !== "exited" && session.status !== "error" && outside(session)) {
+		if (session.status !== "exited" && session.status !== "error" && outside(session) && !localIds.has(session.id)) {
 			execIds.add(session.id);
 		}
 	}
-	return { forwardIds, execIds, tabs };
+	return { forwardIds, execIds, tabs, tabKeys };
+}
+
+// Read again after the old view is suspended and cancellation has settled.
+// A late listener blocks the switch and remains untouched.
+export async function verifyWorkspaceSessionsStopped(client: TauriClient, scope: LiveSessionCleanupRequest | null) {
+	const pending = await affectedSessions(client, scope);
+	if (pending.forwardIds.size || pending.execIds.size || pending.tabs.length) throw changed();
 }
 
 /** Review the same destination as scope cleanup, before unmounting any detail. */
@@ -34,26 +50,27 @@ export async function confirmWorkspaceSessionStop(
 	client: TauriClient,
 	scope: LiveSessionCleanupRequest | null,
 	current: () => boolean,
+	onStopped?: (counts: { stoppedPortForwards: number; stoppedPodExecSessions: number }) => void,
 ): Promise<{ stoppedPortForwards: number; stoppedPodExecSessions: number } | null> {
 	const approved = await affectedSessions(client, scope);
 	if (!current()) return null;
 	const { forwardIds, execIds, tabs } = approved;
 	let stoppedPortForwards = 0;
 	let stoppedPodExecSessions = 0;
-	if (!forwardIds.size && !execIds.size) return { stoppedPortForwards, stoppedPodExecSessions };
-	const confirmed = await askToStopSessions(tabs, forwardIds.size, execIds.size, scope !== null);
+	if (!forwardIds.size && !execIds.size && !tabs.length) return { stoppedPortForwards, stoppedPodExecSessions };
+	const confirmed = await askToStopSessions(tabs, forwardIds.size, execIds.size + tabs.length, scope !== null);
 	if (!confirmed || !current()) return null;
 
-	const changed = () => new Error("Live sessions changed. Please try switching again.");
 	const check = async () => {
 		const latest = await affectedSessions(client, scope);
-		if (!includesAll(forwardIds, latest.forwardIds) || !includesAll(execIds, latest.execIds)) throw changed();
+		if (!includesAll(forwardIds, latest.forwardIds) || !includesAll(execIds, latest.execIds) ||
+			!includesAll(approved.tabKeys, latest.tabKeys)) throw changed();
 		return latest;
 	};
 	let latest = await check();
 	if (!current()) return null;
 	if (latest.tabs.length) {
-		if (!(await stopOpenExecSessions())) return null;
+		if (!(await stopOpenExecSessions(tabs))) return null;
 		latest = await check();
 		if (latest.tabs.length) throw changed();
 	}
@@ -61,18 +78,23 @@ export async function confirmWorkspaceSessionStop(
 	// terminal shutdown. Target only reviewed IDs, even if the registry changes.
 	for (const id of latest.forwardIds) {
 		if (!current()) return null;
-		if (await stopPodPortForward(client, id)) stoppedPortForwards++;
+		if (await stopPodPortForward(client, id)) {
+			stoppedPortForwards++;
+			onStopped?.({ stoppedPortForwards, stoppedPodExecSessions });
+		}
 	}
 	for (const id of latest.execIds) {
 		if (!current()) return null;
-		if (await stopPodExecSession(client, id)) stoppedPodExecSessions++;
+		if (await stopPodExecSession(client, id)) {
+			stoppedPodExecSessions++;
+			onStopped?.({ stoppedPortForwards, stoppedPodExecSessions });
+		}
 	}
-	const remaining = await check();
-	if (remaining.forwardIds.size || remaining.execIds.size) throw changed();
+	await verifyWorkspaceSessionsStopped(client, scope);
 	return { stoppedPortForwards, stoppedPodExecSessions };
 }
 
-function includesAll(reviewed: Set<string>, latest: Set<string>): boolean {
+function includesAll<T>(reviewed: Set<T>, latest: Set<T>): boolean {
 	for (const id of latest) if (!reviewed.has(id)) return false;
 	return true;
 }

@@ -15,6 +15,7 @@
         { "action": "expectLogLines", "lines": ["ledger-0 ready"] },
         { "action": "coverageClick", "label": "Log tail and time window" },
         { "action": "coverageClick", "label": "5m" },
+        { "action": "coverageText", "text": "Streaming 1 pod container", "visible": true },
         { "action": "expectLogLines", "lines": [] },
         { "action": "coverageClick", "label": "Any" },
         { "action": "expectLogLines", "lines": ["ledger-0 ready"] },

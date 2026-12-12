@@ -4,7 +4,8 @@ import { SvelteMap } from "svelte/reactivity";
 // their running sessions here so actions that would close the tab can ask first,
 // and the Live sessions view can bring a session's tab back into view.
 export interface OpenExecSession {
-	id: string;
+	tabKey: symbol;
+	id: string | null;
 	podName: string;
 	container: string;
 	command: readonly string[];
@@ -60,7 +61,7 @@ export async function confirmStoppingExecSessions(): Promise<boolean> {
 	const sessions = openExecSessions();
 	if (sessions.length === 0) return true;
 	if (!(await askToStopSessions(sessions, 0, sessions.length, false))) return false;
-	return stopOpenExecSessions();
+	return stopOpenExecSessions(sessions);
 }
 
 export function askToStopSessions(
@@ -78,7 +79,9 @@ export function askToStopSessions(
 	});
 }
 
-export async function stopOpenExecSessions(): Promise<boolean> {
+export async function stopOpenExecSessions(reviewed: OpenExecSession[]): Promise<boolean> {
+	const allowed = new Set(reviewed.map((session) => session.tabKey));
+	if (openExecSessions().some((session) => !allowed.has(session.tabKey))) return false;
 	try {
 		const stopped = await Promise.all([...openTabs.values()].map((tab) => tab.stopAll()));
 		return stopped.every(Boolean);

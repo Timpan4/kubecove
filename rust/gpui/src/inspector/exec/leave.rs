@@ -159,7 +159,7 @@ impl Inspector {
                 else {
                     return;
                 };
-                let mut stopped_all = true;
+                let mut stopped_all = results.iter().all(|(_, _, result)| matches!(result, Ok(true)));
                 for (key, id, result) in results {
                     if let Some(tab) = this.exec.tabs.iter_mut().find(|tab| tab.key == key) {
                         stopped_all &= tab.stop_returned(id, result);

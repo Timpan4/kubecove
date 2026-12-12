@@ -444,6 +444,21 @@
       ]
     },
     {
+      "id": "live-sessions.pending-terminal-confirmation",
+      "title": "A terminal starting without a session ID still requires approval and Stay keeps its tab",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "coverageScript", "script": "start-pending-empty" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 1 exec session?", "choice": "stay" },
+        { "action": "coverageScript", "script": "base" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" }
+      ]
+    },
+    {
       "id": "live-sessions.changed-during-terminal-stop",
       "title": "Listeners appearing during terminal shutdown remain running and block the workspace switch",
       "steps": [

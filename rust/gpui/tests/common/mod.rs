@@ -357,7 +357,7 @@ impl Backend for Fixture {
         &self,
         request: kubecove_lib::models::PodExecSessionRequest,
     ) -> Read<kubecove_gpui::backend::ExecStream> {
-        self.session_controls.exec(request)
+        self.coverage_start_exec(self.session_controls.exec(request))
     }
     fn exec_input(&self, id: String, data: String) -> Read<bool> {
         self.session_controls.input(id, data)

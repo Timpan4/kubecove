@@ -509,7 +509,9 @@ function send(
 	channel: Pick<StreamChannel<StreamMessage>, "onmessage"> | undefined,
 	message: StreamMessage,
 ): void {
-	setTimeout(() => channel?.onmessage?.(message), 10);
+	setTimeout(() => {
+		if (activeLogStreams.has(message.streamId)) channel?.onmessage?.(message);
+	}, 10);
 }
 
 function unavailable(message: string): MockHandler {

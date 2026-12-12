@@ -3,8 +3,10 @@
 use super::{
     Inspector,
     controls::{Variant, button},
-    detail::Detail,
+    detail::{Detail, DetailTab},
+    navigation_state::same_resource,
     port_forwards::{ActionFeedback, SessionAction},
+    request::Fetch,
 };
 use crate::targets::TestSupportExt;
 use crate::{theme::Tokens, ui};
@@ -15,13 +17,17 @@ use gpui_kit::component::{
 };
 use gpui_kit::{AppContext, Context, Div, Entity, Window, div, prelude::*, px};
 use kubecove_lib::models::{
-    PortForwardRequest, PortForwardSessionStatus, PortForwardSessionSummary, ResourceDetailsFull,
+    PortForwardRequest, PortForwardSessionStatus, PortForwardSessionSummary, ResourceContainerPort,
+    ResourceDetailsFull,
 };
+
+const PORTS_UNAVAILABLE: &str = "Pod port suggestions unavailable. Enter a port manually.";
 
 pub(super) struct ForwardForm {
     pub remote: Entity<InputState>,
     pub local: Entity<InputState>,
     pub service_port: Option<Entity<SelectState<SearchableVec<gpui_kit::SharedString>>>>,
+    pub(super) pod_ports: Fetch<Vec<ResourceContainerPort>>,
     _subscriptions: Vec<gpui_kit::Subscription>,
 }
 impl ForwardForm {
@@ -82,13 +88,14 @@ impl ForwardForm {
             remote,
             local: cx.new(|cx| InputState::new(window, cx).placeholder("auto")),
             service_port,
+            pod_ports: Fetch::Idle,
             _subscriptions: subscriptions,
         }
     }
 
     fn remote_field(
         &self,
-        data: &ResourceDetailsFull,
+        ports: &[ResourceContainerPort],
         cx: &mut Context<Inspector>,
     ) -> gpui_kit::AnyElement {
         if let Some(picker) = &self.service_port {
@@ -102,12 +109,11 @@ impl ForwardForm {
             .text_xs()
             .id("forward-remote")
             .aria_label("Remote port");
-        let mut ports = data
-            .container_ports
+        let mut ports = ports
             .iter()
             .filter(|port| port.protocol == "TCP" && port.port > 0)
             .peekable();
-        if data.summary.kind != "Pod" || ports.peek().is_none() {
+        if ports.peek().is_none() {
             return input.into_any_element();
         }
         let mut choices = div().flex().flex_wrap().gap(px(4.));
@@ -146,7 +152,7 @@ impl ForwardForm {
 }
 
 fn pod_browser_url(
-    data: &ResourceDetailsFull,
+    ports: &[ResourceContainerPort],
     session: &PortForwardSessionSummary,
 ) -> Option<String> {
     if session.target_kind != "Pod"
@@ -159,8 +165,7 @@ fn pod_browser_url(
     {
         return None;
     }
-    let name = data
-        .container_ports
+    let name = ports
         .iter()
         .find(|p| p.protocol == "TCP" && p.port == session.remote_port)
         .and_then(|p| p.name.as_deref())
@@ -185,7 +190,48 @@ fn field(label: &str, input: impl IntoElement, help: &str) -> Div {
         .child(ui::muted(ui::xs(help.to_owned())).line_height(px(18.)))
 }
 
+fn pod_uid(data: &ResourceDetailsFull) -> Option<&str> {
+    data.metadata["uid"]
+        .as_str()
+        .or(data.summary.uid.as_deref())
+}
+
 impl Inspector {
+    /// Init containers can start or finish while another tab is open. Refresh
+    /// only the suggestions, leaving the editor, inputs and other tabs intact.
+    pub(super) fn refresh_pod_ports(&mut self, cx: &mut Context<Self>) {
+        let Detail::Ready(detail) = &mut self.detail else {
+            return;
+        };
+        let resource = &detail.data.summary;
+        if resource.kind != "Pod" || resource.dynamic == Some(true) {
+            return;
+        }
+        let read = self.backend.details(resource.clone());
+        let read = self.timings.measure("get_resource_details", read);
+        detail.forward.pod_ports = Fetch::start(cx.spawn(async move |this, cx| {
+            let result = read.await;
+            let _ = this.update(cx, |this, cx| {
+                let Detail::Ready(detail) = &mut this.detail else {
+                    return;
+                };
+                if detail.tab != DetailTab::Forward || !detail.forward.pod_ports.loading() {
+                    return;
+                }
+                detail.forward.pod_ports = match result {
+                    Ok(data)
+                        if same_resource(&data.summary, &detail.data.summary)
+                            && pod_uid(&data) == pod_uid(&detail.data) =>
+                    {
+                        Fetch::Ready(data.container_ports)
+                    }
+                    _ => Fetch::Failed(PORTS_UNAVAILABLE.into()),
+                };
+                cx.notify();
+            });
+        }));
+    }
+
     pub(super) fn forward_request(&self, cx: &gpui_kit::App) -> Result<PortForwardRequest, String> {
         let Detail::Ready(detail) = &self.detail else {
             return Err("Choose an exact target".into());
@@ -245,6 +291,13 @@ impl Inspector {
         };
         let resource = &detail.data.summary;
         let service = resource.kind == "Service";
+        let ports: &[ResourceContainerPort] = match &detail.forward.pod_ports {
+            Fetch::Idle if resource.kind == "Pod" && resource.dynamic != Some(true) => {
+                &detail.data.container_ports
+            }
+            Fetch::Ready(ports) => ports,
+            _ => &[],
+        };
         let sessions: Vec<_> = self.sessions.load.data().map_or_default(|sessions| {
             sessions
                 .for_contexts(std::slice::from_ref(&resource.cluster))
@@ -294,13 +347,22 @@ impl Inspector {
                     .gap(px(16.))
                     .child(field(
                         if service { "Service port" } else { "Pod port" },
-                        detail.forward.remote_field(&detail.data, cx),
+                        detail.forward.remote_field(ports, cx),
                         if detail.forward.service_port.is_some() {
                             "TCP ports parsed from Service YAML."
                         } else {
                             "Remote TCP port to forward."
                         },
                     ))
+                    .when_some(detail.forward.pod_ports.failure(), |fields, message| {
+                        fields.child(
+                            div()
+                                .id("forward-ports-unavailable")
+                                .test_support()
+                                .aria_label(message.to_owned())
+                                .child(ui::muted(ui::xs(message.to_owned()))),
+                        )
+                    })
                     .child(field(
                         "Local port",
                         Input::new(&detail.forward.local)
@@ -394,7 +456,7 @@ impl Inspector {
             .children(
                 sessions
                     .into_iter()
-                    .map(|s| self.forward_card(s, pod_browser_url(&detail.data, s), cx)),
+                    .map(|s| self.forward_card(s, pod_browser_url(ports, s), cx)),
             )
     }
 }

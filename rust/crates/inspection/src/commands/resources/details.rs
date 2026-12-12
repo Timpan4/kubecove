@@ -100,7 +100,7 @@ pub async fn resource_details_from(
             }
             evidence::project(&kind, document)
         }
-        _ => Default::default(),
+        _ => evidence::Evidence::default(),
     };
     let mut details = ResourceDetailsFull::from(prepared.map_document(BuiltinDocument::into_yaml)?);
     details.detail_sections = evidence.sections;

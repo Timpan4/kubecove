@@ -7,7 +7,6 @@
 		stopStream,
 		type TauriClient,
 	} from "@/lib/tauri";
-	import { diagnosticLog } from "@/lib/diagnostics";
 	import { settingsStore } from "@/lib/settings-store";
 	import { onDestroy, untrack } from "svelte";
 	import { SvelteSet } from "svelte/reactivity";
@@ -348,9 +347,9 @@
 	$effect(() => {
 		if (!active) return;
 		untrack(() => {
-			if (snapshot) return;
-			if (logStatus !== "stopped" && logStatus !== "error") return;
-			reconnectVersion += 1;
+			if (logStatus === "error" || (logStatus === "stopped" && !snapshot)) {
+				reconnectVersion += 1;
+			}
 		});
 	});
 
@@ -378,11 +377,8 @@
 		function stop() {
 			if (streamId && !stopped) {
 				stopped = true;
-				void stopStream(owner, streamId).catch((cause: unknown) => {
-					diagnosticLog("logs.stop.error", {
-						error: cause instanceof Error ? cause.message : String(cause),
-					});
-				});
+				// The client traces failures. Cleanup must preserve the pane's terminal state.
+				void stopStream(owner, streamId).catch(() => undefined);
 			}
 			if (!closed) {
 				closed = true;

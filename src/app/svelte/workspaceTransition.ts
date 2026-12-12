@@ -7,7 +7,7 @@ export interface WorkspaceTransitionHooks<T> {
 }
 
 export interface WorkspaceTransitionCoordinator<T> {
-	request: (destination: T) => Promise<void>;
+	request: (destination: T, beforeApply?: () => Promise<boolean>) => Promise<void>;
 	isPending: () => boolean;
 }
 
@@ -26,7 +26,7 @@ export async function cancelWorkspaceWork(
 export function createWorkspaceTransitionCoordinator<T>(
 	hooks: WorkspaceTransitionHooks<T>,
 ): WorkspaceTransitionCoordinator<T> {
-	let latest: T | undefined;
+	let latest: { destination: T; beforeApply?: () => Promise<boolean> } | undefined;
 	let running: Promise<void> | null = null;
 
 	async function run() {
@@ -46,9 +46,11 @@ export function createWorkspaceTransitionCoordinator<T>(
 						error instanceof Error ? error : new Error(String(error)),
 					);
 				}
-				const destination = latest;
+				const request = latest;
 				latest = undefined;
-				if (destination !== undefined) {
+				if (request.beforeApply && !(await request.beforeApply())) continue;
+				if (latest === undefined) {
+					const { destination } = request;
 					try {
 						hooks.apply(destination);
 					} catch (error) {
@@ -79,8 +81,8 @@ export function createWorkspaceTransitionCoordinator<T>(
 	}
 
 	return {
-		request(destination) {
-			latest = destination;
+		request(destination, beforeApply) {
+			latest = { destination, beforeApply };
 			if (!running) start();
 			return waitForIdle();
 		},

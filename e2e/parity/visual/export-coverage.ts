@@ -15,15 +15,15 @@ export async function exportCoverageLogs(client: TauriClient) {
 				cases.push({ script, request, messages, next: script === "logs-stream" && started ? coverageNextLog(started.streamId) : undefined });
 			}
 		}
-		const script = "logs-options";
-		configureCoverage(script);
 		const range = { start: "2026-06-29T10:00:01Z", end: "2026-06-29T10:00:03Z" };
-		for (const options of [
-			{ container: "app", previous: true },
-			{ container: "sidecar", previous: true },
-			{ container: "app", timeRange: range },
-			{ container: "app", previous: true, timeRange: range },
+		for (const { script, ...options } of [
+			{ script: "logs-failed", container: "app", previous: true },
+			{ script: "logs-options", container: "app", previous: true },
+			{ script: "logs-options", container: "sidecar", previous: true },
+			{ script: "logs-options", container: "app", timeRange: range },
+			{ script: "logs-options", container: "app", previous: true, timeRange: range },
 		]) {
+			configureCoverage(script);
 			const request = { clusterContext: "mock-dev", namespace: "payments", podName: "payments-api-7d9c9b7f8d-k2r9p", tailLines: 200, batchLines: true, ...options };
 			const messages = await streamMessages(client, "start_pod_log_stream", request);
 			cases.push({ script, request, messages });
@@ -35,7 +35,7 @@ export async function exportCoverageLogs(client: TauriClient) {
 export async function exportCoverage(client: TauriClient, base: { helm: HelmReleaseList; rbac: RbacInspectionSummary; incidents: IncidentCockpitSummary; topology: ResourceTopology; sessions: { portForwards: PortForwardSessionSummary[]; execSessions: PodExecSessionSummary[] } }) {
 	const responses: Record<string, Record<string, { result?: object; error?: string }>> = {};
 	try {
-		for (const script of ["empty", "partial", "failed", "many", "foreign", "enrichment-failed", "attention-only", "stop-failed", "stop-pending-empty"]) {
+	for (const script of ["empty", "partial", "failed", "many", "foreign", "enrichment-failed", "attention-only", "stop-failed", "stop-pending-empty", "start-pending-empty"]) {
 			configureCoverage(script);
 			const entries: Record<string, { result?: object; error?: string }> = {};
 			for (const command of ["list_resource_topology", "list_helm_releases", "get_helm_release_details", "list_rbac_inspection", "list_incident_cockpit", "get_kubeconfig_sources", "set_kubeconfig_env_var", "list_port_forwards", "list_pod_exec_sessions"]) {

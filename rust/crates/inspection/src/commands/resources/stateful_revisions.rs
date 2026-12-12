@@ -54,22 +54,33 @@ pub async fn list_stateful_set_revisions(
             if result.truncated {
                 page.items.truncate(MAX_REVISIONS as usize);
                 for name in rollout.into_iter().flatten() {
-                    if page
-                        .items
-                        .iter()
-                        .any(|item| item.metadata.name.as_deref() == Some(name))
-                    {
+                    if page.items.iter().any(|item| {
+                        item.metadata.name.as_deref() == Some(name) && owner.owns(&item.metadata)
+                    }) {
                         continue;
                     }
                     // A list grant does not imply get. Keep the partial page when
                     // the named revision is inaccessible or has already gone.
+                    let started = std::time::Instant::now();
                     match api.get_opt(name).await {
                         Ok(Some(item)) if item.metadata.name.as_deref() == Some(name) => {
                             page.items.push(item);
                         }
                         Ok(_) => {}
-                        Err(kube::Error::Api(status)) if status.code == 403 => {}
-                        Err(error) => return Err(AppError::from(error)),
+                        Err(error) => {
+                            let operation = if Some(name) == current {
+                                "get_stateful_set_current_revision"
+                            } else {
+                                "get_stateful_set_update_revision"
+                            };
+                            let kind = match error {
+                                kube::Error::Api(status) => format!("HTTP {}", status.code),
+                                _ => "ReadFailed".to_owned(),
+                            };
+                            kubecove_kube::commands::diagnostics::record_backend_error(
+                                operation, started, &kind,
+                            );
+                        }
                     }
                 }
             }

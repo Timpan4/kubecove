@@ -34,6 +34,19 @@ export function replaySessions(script: SessionScript) {
     }
 }
 
+function mockLocalPort(requested: number | undefined): number {
+    const used = new Set<number>();
+    for (const session of forwards.values()) used.add(session.localPort);
+    if (requested !== undefined) {
+        if (used.has(requested)) throw new Error("Local port is already in use");
+        return requested;
+    }
+    for (let port = 18181; port <= 65535; port++) {
+        if (!used.has(port)) return port;
+    }
+    throw new Error("No automatic local port available");
+}
+
 export function startMockForward(request: PortForwardRequest): PortForwardSessionSummary {
     const kind = request.targetKind ?? "Pod";
     const name = request.targetName ?? request.podName ?? "";
@@ -42,8 +55,7 @@ export function startMockForward(request: PortForwardRequest): PortForwardSessio
     // No arbitrary Service is treated as selector-backed.
     if (kind === "Service" && !(name === "payments-api" && request.namespace === "payments" && request.remotePort === 80)) throw new Error("No ready matching Pod for this Service port");
     const pod = kind === "Service" ? "payments-api-7d9c9b7f8d-k2r9p" : name;
-    const local = request.localPort ?? (request.remotePort === 8181 ? 18181 : request.remotePort);
-    if (Array.from(forwards.values()).some((s) => s.localPort === local)) throw new Error("Local port is already in use");
+    const local = mockLocalPort(request.localPort);
     const session: PortForwardSessionSummary = { id: `controlled-forward-${++serial}`, clusterContext: request.clusterContext, kubeconfigSourceKey: source.sourceKey, namespace: request.namespace, targetKind: kind, targetName: name, podName: pod, remotePort: request.remotePort, resolvedPodName: pod, resolvedPodPort: kind === "Service" ? 8080 : request.remotePort, localPort: local, localAddress: "127.0.0.1", localUrl: `http://127.0.0.1:${local}`, status: "listening", startedAt: now };
     forwards.set(session.id, session);
     return session;

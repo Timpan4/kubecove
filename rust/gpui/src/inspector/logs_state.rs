@@ -565,8 +565,8 @@ impl Inspector {
         }
         let logs = detail.logs.as_ref().expect("logs state was just created");
         if logs.task.is_none()
-            || (!logs.view.snapshot()
-                && matches!(logs.status, LogStatus::Stopped | LogStatus::Error))
+            || logs.status == LogStatus::Error
+            || (logs.status == LogStatus::Stopped && !logs.view.snapshot())
         {
             self.restart_logs(window, cx);
         }

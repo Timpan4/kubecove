@@ -35,7 +35,7 @@
 			</DialogDescription>
 		</DialogHeader>
 		<ul class="flex flex-col gap-1.5 text-xs">
-			{#each prompt?.sessions ?? [] as session (session.id)}
+			{#each prompt?.sessions ?? [] as session (session.tabKey)}
 				<li class="flex min-w-0 items-center gap-2">
 					<span class="size-[7px] shrink-0 rounded-full bg-emerald-500"></span>
 					<span class="truncate font-mono">{podExecCommandLabel(session.command)}</span>

@@ -3,6 +3,30 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "navigation.restore-custom-detail",
+      "title": "Returning to a workspace restores the selected custom resource and its Events tab",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "collapseSidebar" },
+        { "action": "sidebarToggle", "path": ["argocd"] },
+        { "action": "sidebarToggle", "path": ["argocd", "Custom Resources"] },
+        { "action": "sidebarToggle", "path": ["argocd", "Custom Resources", "argoproj.io"] },
+        { "action": "sidebarSelect", "path": ["argocd", "Custom Resources", "argoproj.io", "Application"] },
+        { "action": "openResource", "kind": "Application", "namespace": "argocd", "name": "shop" },
+        { "action": "showTab", "tab": "Events" },
+        { "action": "expectDetailTab", "tab": "Events" },
+        { "action": "openLauncher" },
+        { "action": "nameWorkspace", "value": "Custom restore check" },
+        { "action": "createWorkspace" },
+        { "action": "expectOpenWorkspace", "name": "Custom restore check", "context": "mock-dev" },
+        { "action": "openLauncher" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "expectResource", "kind": "Application", "namespace": "argocd", "name": "shop" },
+        { "action": "expectDetail", "kind": "Application", "namespace": "argocd", "name": "shop" },
+        { "action": "expectDetailTab", "tab": "Events" }
+      ]
+    },
+    {
       "id": "navigation.restore-workspace-detail",
       "title": "Reopening a workspace restores its page, search, selected resource and detail tab",
       "steps": [

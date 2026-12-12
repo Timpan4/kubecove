@@ -49,7 +49,7 @@ fn stateful_sources_recheck_controller_on_watch_and_relist() {
     sources.replace(&[owned.clone(), pod("unowned", &["app"])]);
     assert_eq!(sources.total(), 1);
     assert!(sources.apply(WatchEvent::Modified(stale.clone())));
-    assert!(sources.selected().is_empty());
+    assert_eq!(sources.selected(), Vec::<LogSourceKey>::new());
     assert!(sources.apply(WatchEvent::Added(owned)));
     sources.replace(&[stale]);
     assert_eq!(sources.total(), 0);

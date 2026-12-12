@@ -30,6 +30,27 @@ import {
 	type SavedPortForwardFormValues,
 } from "./portForwardForms";
 
+// Include the initial list, reconnect stop and the whole restore batch. A
+// registry read alone cannot see a listener whose start is still in flight.
+let starting = 0;
+let startGeneration = 0;
+function trackForwardStart<Input, Result>(start: (input: Input) => Promise<Result>) {
+	return async (input: Input): Promise<Result> => {
+		startGeneration++;
+		starting++;
+		try {
+			return await start(input);
+		} finally {
+			starting--;
+		}
+	};
+}
+
+export function forwardStartGeneration(): number {
+	if (starting > 0) throw new Error("A port forward is starting. Try switching again when it finishes.");
+	return startGeneration;
+}
+
 export interface SavedPortForwardStartResult {
 	portForwardId: string;
 	ok: boolean;
@@ -157,7 +178,7 @@ export async function stopPortForward({
 	await invalidatePortForwardQueries(invalidateQueries);
 }
 
-export async function reconnectPortForward({
+export const reconnectPortForward = trackForwardStart(async function ({
 	client,
 	session,
 	invalidateQueries,
@@ -175,9 +196,9 @@ export async function reconnectPortForward({
 	} finally {
 		await invalidatePortForwardQueries(invalidateQueries);
 	}
-}
+});
 
-export async function startResourcePortForward({
+export const startResourcePortForward = trackForwardStart(async function ({
 	client,
 	resource,
 	remotePort,
@@ -206,7 +227,7 @@ export async function startResourcePortForward({
 	});
 	await invalidatePortForwardQueries(invalidateQueries);
 	return session;
-}
+});
 
 interface StartSavedPortForwardOptions {
 	client: TauriClient;
@@ -293,7 +314,7 @@ async function startSavedPortForwardCore({
 	return result;
 }
 
-export async function startSavedPortForward({
+export const startSavedPortForward = trackForwardStart(async function ({
 	client,
 	workspaceId,
 	portForward,
@@ -315,9 +336,9 @@ export async function startSavedPortForward({
 	});
 	await invalidatePortForwardQueries(invalidateQueries);
 	return result;
-}
+});
 
-export async function startSavedPortForwards({
+export const startSavedPortForwards = trackForwardStart(async function ({
 	client,
 	workspace,
 	portForwards = workspace?.portForwards ?? [],
@@ -354,6 +375,6 @@ export async function startSavedPortForwards({
 	}
 	await invalidatePortForwardQueries(invalidateQueries);
 	return results;
-}
+});
 
 export type { SavedPortForward };

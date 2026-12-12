@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-	import { onMount, tick } from "svelte";
+	import { onMount, tick, untrack } from "svelte";
 	import CopyToast from "@/components/CopyToast.svelte";
 	import { markStartup } from "@/lib/startup-marks";
 	import { useQueryClient } from "@tanstack/svelte-query";
@@ -15,7 +15,7 @@
 	import DeferredSurface from "@/components/DeferredSurface.svelte";
 	import WorkspaceLauncher from "@/features/workspaces/WorkspaceLauncher.svelte";
 	import { invalidatePodExecQueries } from "@/features/live-sessions/podExecLifecycle";
-	import { confirmWorkspaceSessionStop } from "@/features/live-sessions/workspaceSessionGuard";
+	import { confirmWorkspaceSessionStop, verifyWorkspaceSessionsStopped } from "@/features/live-sessions/workspaceSessionGuard";
 	import { canLeaveYamlDraft } from "@/features/resource-detail/yamlDraftGuard.svelte";
 	import StopExecSessionsDialog from "@/features/live-sessions/StopExecSessionsDialog.svelte";
 	import { invalidatePortForwardQueries } from "@/features/live-sessions/portForwardLifecycle";
@@ -156,14 +156,24 @@
 		const scope = $settingsStore.keepLiveSessionsOnWorkspaceSwitch
 			? null
 			: { allowedClusterContexts, kubeconfigSourceKey: $settingsStore.kubeconfigSourceKey };
-		void confirmWorkspaceSessionStop(liveSessionClient, scope, current)
+		let stopped = "";
+		void confirmWorkspaceSessionStop(liveSessionClient, scope, current, (counts) => {
+			reportStopped(counts);
+			stopped = liveSessionCleanupMessage ?? "";
+		})
 			.then(async (result) => {
 				if (!result || !current()) return;
-				reportStopped(result);
-				await workspaceTransition.request(destination);
+				await workspaceTransition.request(destination, async () => {
+					if (!current()) return false;
+					await verifyWorkspaceSessionsStopped(liveSessionClient, scope);
+					return current();
+				});
 			})
 			.catch((error) => {
-				if (current()) liveSessionCleanupMessage = `Cannot switch workspace. ${error instanceof Error ? error.message : String(error)}`;
+				if (current()) {
+					const reason = error instanceof Error ? error.message : String(error);
+					liveSessionCleanupMessage = [stopped, `Cannot switch workspace. ${reason}`].filter(Boolean).join(" ");
+				}
 			})
 			.finally(() => {
 				reviewingSessions = false;
@@ -264,10 +274,9 @@
 	});
 
 	$effect(() => {
-		const workspace = activeWorkspace;
-		const allowedClusterContexts = workspace
-			? workspaceScopeContexts(workspace.scope)
-			: [];
+		const allowedClusterContexts = untrack(() =>
+			activeWorkspace ? workspaceScopeContexts(activeWorkspace.scope) : [],
+		);
 		const keepLiveSessions =
 			$settingsStore.keepLiveSessionsOnWorkspaceSwitch;
 		const kubeconfigSourceKey = $settingsStore.kubeconfigSourceKey;

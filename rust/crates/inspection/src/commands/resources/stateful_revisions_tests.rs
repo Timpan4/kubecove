@@ -55,9 +55,10 @@ fn owned_revision(number: u32, uid: &str) -> Value {
     })
 }
 
-async fn truncated_history(current_uid: &'static str) -> StatefulSetRevisions {
+async fn truncated_history(current_uid: Option<&'static str>) -> StatefulSetRevisions {
     let service = tower::service_fn(move |request: Request<Body>| {
         assert_eq!(request.method(), http::Method::GET);
+        let mut status = http::StatusCode::OK;
         let body = match request.uri().path() {
             "/apis/apps/v1/namespaces/default/statefulsets/ledger" => json!({
                 "metadata": {"name": "ledger", "uid": "live"},
@@ -85,13 +86,19 @@ async fn truncated_history(current_uid: &'static str) -> StatefulSetRevisions {
                     .replace("%28", "(")
                     .replace("%29", ")");
                 assert_eq!(selector, "app=ledger,tier in (db,storage)");
-                let items: Vec<_> = (2..MAX_REVISIONS + 2)
-                    .map(|n| owned_revision(n, "live"))
+                // A stale row with the same name must not suppress the current lookup.
+                let items: Vec<_> = std::iter::once(owned_revision(1, "old"))
+                    .chain((3..MAX_REVISIONS + 2).map(|n| owned_revision(n, "live")))
                     .collect();
                 json!({"apiVersion":"apps/v1","kind":"ControllerRevisionList","metadata":{"continue":"next"},"items":items})
             }
             "/apis/apps/v1/namespaces/default/controllerrevisions/ledger-1" => {
-                owned_revision(1, current_uid)
+                if let Some(uid) = current_uid {
+                    owned_revision(1, uid)
+                } else {
+                    status = http::StatusCode::SERVICE_UNAVAILABLE;
+                    json!({"status":"Failure","message":"try again","reason":"ServiceUnavailable","code":503})
+                }
             }
             "/apis/apps/v1/namespaces/default/controllerrevisions/ledger-100" => {
                 owned_revision(100, "live")
@@ -99,9 +106,9 @@ async fn truncated_history(current_uid: &'static str) -> StatefulSetRevisions {
             path => panic!("unexpected request: {path}"),
         };
         async move {
-            Ok::<_, std::convert::Infallible>(Response::new(Body::from(
-                body.to_string().into_bytes(),
-            )))
+            let mut response = Response::new(Body::from(body.to_string().into_bytes()));
+            *response.status_mut() = status;
+            Ok::<_, std::convert::Infallible>(response)
         }
     });
     FixedClusterAccess::new(Client::new(service, "default"))
@@ -118,7 +125,7 @@ async fn truncated_history(current_uid: &'static str) -> StatefulSetRevisions {
 
 #[tokio::test]
 async fn mixed_selector_list_keeps_both_named_revisions_even_when_the_page_is_full() {
-    let result = truncated_history("live").await;
+    let result = truncated_history(Some("live")).await;
     assert!(result.truncated);
     assert_eq!(result.revisions.len(), MAX_REVISIONS as usize);
     assert_eq!(result.revisions[0].name, "ledger-100");
@@ -131,9 +138,19 @@ async fn mixed_selector_list_keeps_both_named_revisions_even_when_the_page_is_fu
 
 #[tokio::test]
 async fn named_revision_from_a_previous_owner_cannot_displace_history() {
-    let result = truncated_history("old").await;
+    let result = truncated_history(Some("old")).await;
     assert_eq!(result.revisions.len(), MAX_REVISIONS as usize);
     assert_eq!(result.revisions[0].name, "ledger-100");
     assert_eq!(result.revisions.last().unwrap().name, "ledger-3");
     assert!(result.revisions.iter().all(|row| row.name != "ledger-1"));
+}
+
+#[tokio::test]
+async fn transient_current_read_keeps_listed_rows_and_still_loads_update() {
+    let result = truncated_history(None).await;
+    assert!(result.truncated);
+    assert_eq!(result.revisions.len(), MAX_REVISIONS as usize);
+    assert_eq!(result.revisions[0].name, "ledger-100");
+    assert_eq!(result.revisions[1].name, "ledger-51");
+    assert_eq!(result.revisions.last().unwrap().name, "ledger-3");
 }

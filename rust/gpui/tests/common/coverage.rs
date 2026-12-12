@@ -47,6 +47,18 @@ impl Fixture {
         self.coverage_read("stop_port_forward", Box::pin(async { Ok(false) }))
     }
 
+    pub(super) fn coverage_start_exec<T: Send + 'static>(&self, base: Read<T>) -> Read<T> {
+        if self.coverage_script() != "start-pending-empty" {
+            return base;
+        }
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        self.coverage_state.pending.lock().unwrap().push(sender);
+        Box::pin(async move {
+            let _ = receiver.await;
+            base.await
+        })
+    }
+
     /// `coverageStopExec`: "stop-failed" refuses exec stops and "stop-pending" holds
     /// them until the next script.
     pub(super) fn coverage_stop_exec(&self, base: Read<bool>) -> Read<bool> {

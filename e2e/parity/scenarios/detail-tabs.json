@@ -3,6 +3,32 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "forward-start.refresh-pod-ports",
+      "title": "Returning to Forward hides stale Pod ports until a new detail read succeeds",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "openResource", "kind": "Pod", "namespace": "todo", "name": "todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "showTab", "tab": "Forward" },
+        { "action": "pickPodPort", "options": ["web · https-ui (8181)", "sidecar (9001)"], "label": "sidecar (9001)", "local": "19001" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_resource_details", "context": "mock-dev" } },
+        { "action": "showTab", "tab": "Forward" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_resource_details", "context": "mock-dev" } },
+        { "action": "expectNoPageText", "text": "sidecar (9001)" },
+        { "action": "configureForward", "remote": "9090", "local": "19090" },
+        { "action": "mockTiming", "control": { "operation": "failOnce", "kind": "forbidden", "command": "get_resource_details", "context": "mock-dev" } },
+        { "action": "expectPageText", "text": "Pod port suggestions unavailable. Enter a port manually." },
+        { "action": "expectNoPageText", "text": "sidecar (9001)" },
+        { "action": "forwardControl", "operation": "start" },
+        { "action": "expectForwardState", "target": "Pod/todo-web-54b7f7bdbc-5g7dz:9090", "local": "19090", "status": "listening", "count": 1 },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "showTab", "tab": "Forward" },
+        { "action": "expectPageText", "text": "sidecar (9001)" },
+        { "action": "mockTiming", "control": { "operation": "expectRequests", "count": 2, "command": "get_resource_details", "context": "mock-dev" } }
+      ]
+    },
+    {
       "id": "detail-tabs.close-during-load-resets-tab",
       "title": "Closing a detail that was opening on a tab drops that tab, so the next resource opens on Details",
       "steps": [
@@ -137,6 +163,18 @@
         { "action": "executeReview" },
         { "action": "expectNoReview" },
         { "action": "expectActionResult", "text": "Simulated delete of Deployment payments/payments-api in context mock-dev in browser mock mode." }
+      ]
+    },
+    {
+      "id": "actions.delete-missing-uid",
+      "title": "Missing UID suppresses GitOps attribution while keeping the preview controller",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api-7d9c9b7f8d-x4m8v" },
+        { "action": "openResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-x4m8v", "namespace": "payments" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "reviewAction", "label": "Delete" },
+        { "action": "expectDeleteReview", "name": "payments-api-7d9c9b7f8d-x4m8v", "context": "mock-dev", "namespace": "payments", "controller": "ReplicaSet payments-api-7d9c9b7f8d", "consequence": "ReplicaSet payments-api-7d9c9b7f8d controls this Pod. It may create a replacement if still needed." }
       ]
     },
     {

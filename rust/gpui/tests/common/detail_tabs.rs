@@ -232,10 +232,14 @@ impl DetailTabs {
                 }) else {
                     return ready(missing("StatefulSet logs"));
                 };
-                if request.since_seconds == Some(300) || request.tail_lines == Some(0) {
-                    case.recent.clone()
-                } else {
-                    case.logs.clone()
+                match (
+                    request.tail_lines,
+                    request.since_seconds,
+                    request.time_range,
+                ) {
+                    (Some(200), Some(300), None) => case.recent.clone(),
+                    (Some(200), None, None) => case.logs.clone(),
+                    _ => return ready(missing("StatefulSet log window")),
                 }
             }
             LogTarget::Aggregate(_) => self.logs.aggregate.clone(),

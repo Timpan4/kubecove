@@ -216,6 +216,15 @@
 	const detailsQuery = createQuery<ResourceDetailsFull>(() =>
 		resourceDetailsQuery(client, readSpec, detailsEnabled),
 	);
+	const forwardPod = $derived(activeTab === "portForward" && isPod && !resource.dynamic && detailsEnabled);
+	$effect(() => {
+		if (!forwardPod) return;
+		// A missed watch update can leave finished init containers in the cached ports.
+		// Only entering Forward triggers this read. An initial load already covers it.
+		untrack(() => {
+			if (detailsQuery.data) void detailsQuery.refetch();
+		});
+	});
 	const eventsUid = $derived.by(() => {
 		const uid = detailsQuery.data?.metadata?.uid;
 		return String(uid) === uid ? uid : undefined;
@@ -483,11 +492,14 @@
 	</TabsContent>{/if}
 
 	{#if canShowPortForward && visitedTabs.has("portForward")}<TabsContent value="portForward">
+		{#if forwardPod && detailsQuery.isError && !detailsQuery.isFetching}
+			<p class="text-muted-foreground text-xs">Pod port suggestions unavailable. Enter a port manually.</p>
+		{/if}
 		<PortForwardTab
 			{client}
 			{resource}
 			{kubeconfigSourceKey}
-			containerPorts={detailsQuery.data?.containerPorts}
+			containerPorts={forwardPod && detailsQuery.isSuccess && !detailsQuery.isFetching ? detailsQuery.data?.containerPorts : undefined}
 			yaml={resourceYaml}
 			active={activeTab === "portForward"}
 		/>

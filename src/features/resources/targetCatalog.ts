@@ -34,6 +34,17 @@ export function resourceGroup(row: ResourceSummary): string {
 	return row.group ?? apiGroup(row.apiVersion ?? "");
 }
 
+function isBuiltinKind(kind: string): kind is AnyKind {
+	return Object.hasOwn(builtin, kind);
+}
+
+export function builtinTarget(row: ResourceSummary) {
+	if (!isBuiltinKind(row.kind)) return;
+	const [group, plural] = builtin[row.kind];
+	if (row.apiVersion !== (group ? `${group}/v1` : "v1") || resourceGroup(row) !== group) return;
+	return { plural, namespaced: SUPPORTED_KINDS.some((kind) => kind === row.kind) };
+}
+
 export function targetCatalog(cluster: string, discovered: readonly DiscoveredResourceKind[]) {
 	const resources = new Map<string, boolean>();
 	const byKind = new Map<string, string>();
@@ -69,7 +80,7 @@ export function targetCatalog(cluster: string, discovered: readonly DiscoveredRe
 		names,
 		add(row: ResourceSummary) {
 			if (!cluster || row.cluster !== cluster) return;
-			if (row.apiVersion && row.group != null && apiGroup(row.apiVersion) !== row.group) return;
+			if (row.apiVersion && row.group !== undefined && apiGroup(row.apiVersion) !== row.group) return;
 			if (row.namespace) namespaces.add(row.namespace);
 			if (row.plural) {
 				const key = resourceKey(resourceGroup(row), row.plural);

@@ -60,6 +60,7 @@ export function coverageLogs(request: Partial<PodLogStreamRequest>, streamId: st
 }
 const commands = new Set(["get_resource_details", "list_resource_topology", "list_helm_releases", "get_helm_release_details", "list_rbac_inspection", "list_incident_cockpit", "get_kubeconfig_sources", "set_kubeconfig_env_var", "list_port_forwards", "list_pod_exec_sessions"]);
 export async function beforeCoverageRead(command: string): Promise<void> {
+	if (script === "start-pending-empty" && command === "start_pod_exec_session") await new Promise<void>((resolve) => pending.push(resolve));
 	if (!commands.has(command)) return;
 	if (script === "detail-loading" && command === "get_helm_release_details") await new Promise<void>((resolve) => pending.push(resolve));
 	if (script === "enrichment-loading" && (command === "get_resource_details" || command === "list_resource_topology")) await new Promise<void>((resolve) => pending.push(resolve));
@@ -94,7 +95,7 @@ export function coverageTopology(data: ResourceTopology): ResourceTopology {
 	return data;
 }
 export function coverageSessions<Item extends { kubeconfigSourceKey?: string }>(items: Item[]): Item[] {
-	if (script === "empty" || script === "stop-pending-empty") return [];
+	if (script === "empty" || script === "stop-pending-empty" || script === "start-pending-empty") return [];
 	if (script === "foreign") return items.map((item) => ({ ...item, kubeconfigSourceKey: "foreign-coverage-source" }));
 	return items;
 }

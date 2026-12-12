@@ -344,16 +344,31 @@ pub(super) fn status_details(detail: &ResourceDetail, cx: &mut Context<Inspector
         column = column.child(section("Status details", table(&["Status", "Value"], rows)));
     }
     if has_summary {
-        column = column.child(raw_pod_status(payload, detail.raw_status_open, cx));
+        column = column.child(raw_pod_status(payload, detail, cx));
     }
     Some(column)
 }
 
-fn raw_pod_status(payload: &Value, open: bool, cx: &mut Context<Inspector>) -> Div {
+fn raw_pod_status(payload: &Value, detail: &ResourceDetail, cx: &mut Context<Inspector>) -> Div {
+    let open = detail.raw_status_open;
     let toggle = div()
         .id("details-raw-pod-status")
         .test_support()
         .aria_label("Raw Pod status")
+        .role(gpui_kit::Role::Button)
+        .aria_expanded(open)
+        .track_focus(&detail.raw_status_focus)
+        .tab_index(0)
+        .focus_visible(|style| style.bg(Tokens::border()))
+        .on_key_down(cx.listener(|this, event: &gpui_kit::KeyDownEvent, _, cx| {
+            if matches!(event.keystroke.key.as_str(), "enter" | "space")
+                && let Some(detail) = this.details_status_detail()
+            {
+                detail.raw_status_open = !detail.raw_status_open;
+                cx.stop_propagation();
+                cx.notify();
+            }
+        }))
         .cursor_pointer()
         .px(px(12.))
         .py(px(8.))

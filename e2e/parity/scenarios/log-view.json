@@ -41,6 +41,31 @@
 			]
 		},
 		{
+			"id": "logs.previous-retry",
+			"title": "Reopening Logs retries a failed previous container read and retains a successful snapshot",
+			"steps": [
+				{ "action": "coverageScript", "script": "logs-options" },
+				{ "action": "openResources" },
+				{ "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+				{ "action": "showTab", "tab": "Logs" },
+				{ "action": "expectLogLines", "lines": ["Selected app tail 200 since any"] },
+				{ "action": "coverageScript", "script": "logs-failed" },
+				{ "action": "coverageClick", "label": "Previous container" },
+				{ "action": "coverageText", "text": "Log stream error", "visible": true },
+				{ "action": "expectLogLines", "lines": [] },
+				{ "action": "showTab", "tab": "Details" },
+				{ "action": "coverageScript", "script": "logs-options" },
+				{ "action": "showTab", "tab": "Logs" },
+				{ "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] },
+				{ "action": "coverageText", "text": "Snapshot", "visible": true },
+				{ "action": "showTab", "tab": "Details" },
+				{ "action": "coverageScript", "script": "logs-failed" },
+				{ "action": "showTab", "tab": "Logs" },
+				{ "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] },
+				{ "action": "coverageText", "text": "Snapshot", "visible": true }
+			]
+		},
+		{
 			"id": "logs.previous-error",
 			"title": "An unavailable previous instance leaves no rows from the other container and current logs can recover",
 			"steps": [

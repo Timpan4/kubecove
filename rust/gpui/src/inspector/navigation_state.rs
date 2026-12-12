@@ -83,7 +83,7 @@ impl Memory {
 
 /// Custom resources of two API groups can share a kind, namespace and name, so
 /// two known API versions must match. A summary that omits it still matches.
-fn same_resource(row: &ResourceSummary, target: &ResourceSummary) -> bool {
+pub(super) fn same_resource(row: &ResourceSummary, target: &ResourceSummary) -> bool {
     let api_version = match (&row.api_version, &target.api_version) {
         (Some(row), Some(target)) => row == target,
         _ => true,
@@ -287,12 +287,20 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Cluster-scoped rows such as Nodes join `visible` only when their own read lands.
         let Some((target, _)) = &self.navigation.pending_detail else {
             return;
         };
+        if !matches!(self.page, Page::Resources | Page::ClusterOverview)
+            || !matches!(self.detail, Detail::Closed)
+        {
+            self.navigation.pending_detail = None;
+            return;
+        }
+        // The custom list can still be in flight after built-ins settle and
+        // before any kind patch is queued. Only wait for the target's context.
         if self.kind_selection.restoring(&target.kind)
             || self.observation.pending_kind(target)
+            || (target.dynamic == Some(true) && self.observation.custom_loading(&target.cluster))
             || self.observation.loading()
             || matches!(*self.observation.status(), Load::Loading)
             || (self.wants_cluster_rows() && self.cluster_loading())
@@ -302,11 +310,6 @@ impl Inspector {
         let Some((target, tab)) = self.navigation.pending_detail.take() else {
             return;
         };
-        if !matches!(self.page, Page::Resources | Page::ClusterOverview)
-            || !matches!(self.detail, Detail::Closed)
-        {
-            return;
-        }
         let listed = self
             .visible
             .iter()

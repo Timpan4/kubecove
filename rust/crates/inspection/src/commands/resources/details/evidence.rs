@@ -148,8 +148,7 @@ fn container_section(
     for variable in items(&container["env"]) {
         let source = variable
             .get("valueFrom")
-            .map(env_source)
-            .unwrap_or_else(|| "Literal".into());
+            .map_or_else(|| "Literal".into(), env_source);
         rows.push(row(
             "Environment",
             format!("{} · {source}", text(variable, "name")),
@@ -238,7 +237,7 @@ fn config_map(document: &Value) -> ResourceDetailSection {
     const MAX_KEYS: usize = 100;
     let data = document["data"].as_object();
     let binary = document["binaryData"].as_object();
-    let total = data.map_or(0, |map| map.len()) + binary.map_or(0, |map| map.len());
+    let total = data.map_or(0, serde_json::Map::len) + binary.map_or(0, serde_json::Map::len);
     let mut rows = data
         .into_iter()
         .flatten()
