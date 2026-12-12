@@ -18,6 +18,7 @@
         { "action": "showTab", "tab": "Logs" },
         { "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] },
         { "action": "coverageScript", "script": "logs-failed" },
+        { "action": "expectLogToolbarFit", "state": "Snapshot" },
         { "action": "coverageClick", "label": "Reload" },
         { "action": "coverageText", "text": "Log stream error", "visible": true },
         { "action": "expectLogLines", "lines": [] },

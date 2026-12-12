@@ -252,7 +252,7 @@
 						</SelectContent>
 					</Select>
 				{/if}
-				<span data-log-status class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs">
+				<span data-log-status class="inline-flex max-w-full shrink-0 flex-wrap items-center gap-1.5 whitespace-nowrap text-xs">
 					{#if connecting.shown}
 						<Spinner class="size-3 shrink-0" />
 					{:else}
@@ -262,7 +262,7 @@
 					<span class="text-muted-foreground">{countLabel}</span>
 					<span class="border-l pl-1.5 text-muted-foreground">{timezone === "utc" ? "UTC" : "Local time"}</span>
 				</span>
-				<div class="ml-auto flex shrink-0 items-center gap-1.5">
+				<div class="ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
 					<LogWindow bind:logTailLines bind:logSinceSeconds bind:timeRange {previous} {timezone} />
 					{#if snapshot}
 						<Button variant="outline" class="shrink-0" onclick={onReload}>

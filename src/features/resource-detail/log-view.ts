@@ -4,7 +4,9 @@ import type { LogTimeRange } from "@/lib/types";
 import type { ParsedLogLine } from "./log-helpers";
 
 export function logRangeInput(instant: string, zone: TimestampTimezone): string {
-	return formatExactTimestamp(instant, zone, "second")?.replace(/ UTC$/, "").padStart(19, "0") ?? "";
+	const formatted = formatExactTimestamp(instant, zone, "second")?.replace(/ UTC$/, "");
+	const parts = formatted?.match(/^(\d{1,4})(-.*)$/);
+	return parts ? parts[1].padStart(4, "0") + parts[2] : "";
 }
 
 // Like getTimezoneOffset, but retain historical offsets that include seconds.

@@ -13,9 +13,13 @@ export const detailsActions = {
 	},
 	async expectYaml(page, step) {
 		// Resource details can supply preview text before the YAML command finishes.
-		const editor = page.getByRole("tabpanel", { name: "YAML", exact: true }).locator('[data-resource-yaml][aria-busy="false"] .cm-content');
-		await editor.waitFor();
-		for (const fragment of step.contains) await editor.getByText(fragment, { exact: false }).first().waitFor();
+		const selector = '[role="tabpanel"]:not([hidden]) [data-resource-yaml][aria-busy="false"] .cm-content';
+		// The editor can render only a slice of its document. Use the same view as the lint driver.
+		await page.waitForFunction(({ selector, fragments }) => {
+			type Content = HTMLElement & { cmTile?: { root: { view: { state: { doc: { toString(): string } } } } } };
+			const text = document.querySelector<Content>(selector)?.cmTile?.root.view.state.doc.toString();
+			return text !== undefined && fragments.every(fragment => text.includes(fragment));
+		}, { selector, fragments: step.contains });
 	},
 	async showTab(page, step) {
 		const tab = page.getByRole("tab", { name: step.tab, exact: true });
@@ -25,9 +29,13 @@ export const detailsActions = {
 				return el.contains(document.elementFromPoint(rect.right - 3, rect.top + rect.height / 2));
 			};
 			await tab.waitFor();
-			if (!await tab.evaluate(exposed)) {
-				await page.getByRole("button", { name: "Scroll tabs right", exact: true }).click();
-				await page.waitForFunction(exposed, await tab.elementHandle());
+			const arrow = page.getByRole("button", { name: "Scroll tabs right", exact: true });
+			while (!await tab.evaluate(exposed)) {
+				const before = await tab.evaluate(el => el.getBoundingClientRect().right);
+				if (!await arrow.isVisible() || !await arrow.isEnabled()) throw new Error("YAML is clipped at the end of the tab strip");
+				await arrow.click();
+				const after = await tab.evaluate(el => el.getBoundingClientRect().right);
+				if (after >= before) throw new Error("The inspector tab strip did not advance");
 			}
 		}
 		await tab.click();
@@ -59,9 +67,21 @@ export const detailsActions = {
 		await header.getByRole("combobox", { name: "Comparison revision" }).filter({ hasText: new RegExp(`^\\s*${escapeRegExp(step.comparison)}\\s*$`) }).waitFor();
 		const diff = page.getByRole("tabpanel").locator("pre");
 		await containsLines(diff, step.contains);
-		if (await page.getByRole("tabpanel").getByText("Container images", { exact: true }).count()
-			&& await diff.evaluate(el => el.scrollWidth > el.clientWidth)) {
-			throw new Error("The revision image tag requires horizontal scrolling");
+		if (step.contains.some(line => line.includes("@sha256:"))) {
+			const panel = page.getByRole("tabpanel", { name: "Revisions" });
+			const selected = panel.getByRole("button", { pressed: true }).filter({ hasText: step.selected });
+			await selected.waitFor();
+			const layout = await panel.evaluate((pane) => {
+				const button = pane.querySelector('button[aria-pressed="true"]');
+				const pre = pane.querySelector("pre");
+				if (!button || !pre) throw new Error("Missing revision selection or diff");
+				const list = button.parentElement?.getBoundingClientRect();
+				const diff = pre.getBoundingClientRect();
+				const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+				const stacked = pane.clientWidth < 38 * rem;
+				return { fits: pre.scrollWidth <= pre.clientWidth, placed: list && (stacked ? list.bottom <= diff.top : list.right <= diff.left) };
+			});
+			if (!layout.fits || !layout.placed) throw new Error("Revision list or image digest does not fit the inspector");
 		}
 	},
 	async reviewAction(page, step) {

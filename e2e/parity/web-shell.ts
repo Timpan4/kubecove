@@ -1,4 +1,4 @@
-import { escapeRegExp } from "./web-locators";
+import { escapeRegExp, paletteButton } from "./web-locators";
 import { sharedActions, type WebActions } from "./web-action";
 import { loadDeferredPage } from "./web-deferred";
 import type { Page } from "playwright-core";
@@ -53,7 +53,7 @@ export const shellActions = {
 		await page.getByRole("button", { name: "Create workspace", exact: true }).waitFor();
 	},
 	async expectNoWorkspaceShell(page) {
-		await page.getByRole("button", { name: "Search views, namespaces, resources, and actions", exact: true }).waitFor({ state: "detached" });
+		await paletteButton(page).waitFor({ state: "detached" });
 		if (await page.getByRole("tree").count()) throw new Error("Sidebar rendered without an open workspace");
 	},
 	async expectPaletteUnavailable(page) {
@@ -74,13 +74,17 @@ export const shellActions = {
 	},
 	async expectCompareTotal(page, step) {
 		const comparison = page.getByText(step.title, { exact: true }).locator("..");
-		if (step.beforeHealth !== undefined) {
-			const health = page.getByText("Resource Health", { exact: true });
-			const [a, b] = await Promise.all([comparison.boundingBox(), health.boundingBox()]);
-			if (!a || !b || a.y === b.y || (a.y < b.y) !== step.beforeHealth) throw new Error("Unexpected Compare position relative to Resource Health");
-		}
 		const side = comparison.getByText(step.side, { exact: true }).locator("..");
 		await side.getByText(new RegExp(`^${step.total} total /`)).waitFor();
+		if (step.beforeHealth !== undefined) {
+			const health = page.getByText("Resource Health", { exact: true });
+			await health.waitFor();
+			await page.waitForFunction(({ card, health, before }) => {
+				const a = card.getBoundingClientRect();
+				const b = health.getBoundingClientRect();
+				return a.height > 0 && b.height > 0 && (before ? a.bottom <= b.top : b.bottom <= a.top);
+			}, { card: await comparison.elementHandle(), health: await health.elementHandle(), before: step.beforeHealth });
+		}
 	},
 	async retryOverview(page) {
 		await page.getByRole("button", { name: "Retry workspace resources", exact: true }).click();

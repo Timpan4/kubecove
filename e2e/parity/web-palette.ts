@@ -1,17 +1,17 @@
-import { escapeRegExp } from "./web-locators";
+import { escapeRegExp, paletteButton, paletteInput } from "./web-locators";
 import type { WebActions } from "./web-action";
 import type { Page } from "playwright-core";
 export const paletteActions = {
 	async openPalette(page, step) {
 		// The palette's window shortcut listener mounts with the header's search button.
-		const button = page.getByRole("button", { name: "Search views, namespaces, resources, and actions", exact: true });
+		const button = paletteButton(page);
 		await button.waitFor();
 		if (step.via === "shortcut") await page.keyboard.press("ControlOrMeta+K");
 		else await button.click();
 		await page.getByRole("dialog").waitFor();
 	},
 	async searchPalette(page, step) {
-		await page.getByPlaceholder("Search views, namespaces, resources, and actions...").fill(step.value);
+		await paletteInput(page).fill(step.value);
 	},
 	async expectPaletteResource(page, step) {
 		await paletteResource(page, step).waitFor();
@@ -27,18 +27,21 @@ export const paletteActions = {
 	},
 	async expectPaletteActions(page) {
 		await page.getByText("Search resources & actions", { exact: true }).waitFor();
-		await page.getByPlaceholder("Search views, namespaces, resources, and actions...").waitFor();
+		await paletteInput(page).waitFor();
 		const dialog = page.getByRole("dialog");
 		const actions = dialog.getByRole("group", { name: "Actions", exact: true });
 		await actions.getByText("Actions", { exact: true }).waitFor();
-		const first = actions.getByRole("option").first();
-		await first.waitFor();
-		await page.waitForFunction((item) => {
-			const list = item.closest('[role="listbox"]');
-			return list && list.querySelector('[role="option"]') === item &&
-				item.getBoundingClientRect().top >= list.getBoundingClientRect().top &&
-				item.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom;
-		}, await first.elementHandle());
+		await dialog.getByRole("group", { name: "Go to", exact: true }).getByRole("option").first().waitFor();
+		await page.waitForFunction(() => {
+			const list = document.querySelector('[role="dialog"] [role="listbox"]');
+			const item = list?.querySelector('[role="group"][aria-label="Actions"] [role="option"]');
+			const destination = list?.querySelector('[role="group"][aria-label="Go to"] [role="option"]');
+			if (!list || !item || !destination || list.querySelector('[role="option"]') !== item) return false;
+			const first = item.getBoundingClientRect();
+			const viewport = list.getBoundingClientRect();
+			return first.height > 0 && first.top >= viewport.top && first.bottom <= viewport.bottom &&
+				destination.getBoundingClientRect().top >= first.bottom;
+		});
 	},
 	async expectPaletteActionRow(page, step) {
 		await page.getByRole("tab", { name: "Actions", selected: true }).waitFor();
