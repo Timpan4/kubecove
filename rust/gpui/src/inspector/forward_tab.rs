@@ -116,6 +116,12 @@ impl ForwardForm {
         if ports.peek().is_none() {
             return input.into_any_element();
         }
+        let input_value = self.remote.read(cx).value();
+        let value = input_value.trim();
+        let selected = value
+            .parse::<u16>()
+            .ok()
+            .filter(|_| value.bytes().all(|b| b.is_ascii_digit()));
         let mut choices = div().flex().flex_wrap().gap(px(4.));
         for (index, port) in ports.enumerate() {
             let label = match port.name.as_deref() {
@@ -128,7 +134,7 @@ impl ForwardForm {
             let number = port.port;
             choices = choices.child(
                 button(
-                    if remote.read(cx).value().trim() == number.to_string() {
+                    if selected == Some(number) {
                         Variant::Default
                     } else {
                         Variant::Outline
@@ -420,6 +426,11 @@ impl Inspector {
                             .id("forward-start")
                             .test_support()
                             .aria_label("Start")
+                            .aria_description(if start_disabled {
+                                "disabled"
+                            } else {
+                                "enabled"
+                            })
                             .child(ui::icon("play", 14., Tokens::primary_foreground()))
                             .child(ui::xs(if self.sessions.action.running() {
                                 "Starting..."

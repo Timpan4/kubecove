@@ -40,6 +40,12 @@ enum Field {
 }
 
 impl PresetForm {
+    fn clear_error(&mut self, field: Field) {
+        if self.error.as_ref().is_some_and(|(key, _)| *key == field) {
+            self.error = None;
+        }
+    }
+
     fn error_for(&self, field: Field) -> Option<AnyElement> {
         let (_, message) = self.error.as_ref().filter(|(key, _)| *key == field)?;
         Some(
@@ -142,19 +148,16 @@ impl Target {
         }
     }
 
-    fn changed(self, form: &mut PresetForm, window: &mut Window, cx: &mut Context<Inspector>) {
-        let owner = match self {
+    fn owner(self) -> Field {
+        match self {
             Self::Context => Field::Context,
             Self::Namespace => Field::Namespace,
             Self::Service => Field::Service,
-        };
-        if form
-            .error
-            .as_ref()
-            .is_some_and(|(field, _)| *field == owner)
-        {
-            form.error = None;
         }
+    }
+
+    fn changed(self, form: &mut PresetForm, window: &mut Window, cx: &mut Context<Inspector>) {
+        form.clear_error(self.owner());
         let value = self.input(form).read(cx).value();
         let previous = &mut form.previous[self as usize];
         if previous.trim() == value.trim() {
@@ -163,34 +166,29 @@ impl Target {
         *previous = value;
         // set_value does not emit Change, so clear the dependent snapshots here too.
         for &field in &Self::ALL[self as usize + 1..] {
+            form.clear_error(field.owner());
             form.previous[field as usize] = SharedString::default();
             field
                 .input(form)
                 .update(cx, |input, cx| input.set_value("", window, cx));
         }
+        form.clear_error(Field::Remote);
         form.remote
             .update(cx, |input, cx| input.set_value("", window, cx));
     }
 
     fn field(self, form: &PresetForm, cx: &mut Context<Inspector>) -> gpui_kit::Div {
-        let (id, label, title, field) = match self {
+        let (id, label, title) = match self {
             Self::Context => (
                 "preset-context",
                 "Saved forward cluster context",
                 "Cluster context",
-                Field::Context,
             ),
-            Self::Namespace => (
-                "preset-namespace",
-                "Saved forward namespace",
-                "Namespace",
-                Field::Namespace,
-            ),
+            Self::Namespace => ("preset-namespace", "Saved forward namespace", "Namespace"),
             Self::Service => (
                 "preset-service",
                 "Saved forward Service name",
                 "Service name",
-                Field::Service,
             ),
         };
         let input = metadata::field(
@@ -212,7 +210,7 @@ impl Target {
             },
             cx,
         );
-        labeled(title, input).children(form.error_for(field))
+        labeled(title, input).children(form.error_for(self.owner()))
     }
 }
 impl Inspector {

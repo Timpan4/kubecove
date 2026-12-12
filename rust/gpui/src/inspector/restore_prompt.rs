@@ -7,7 +7,6 @@ use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
 use gpui_kit::{AnyElement, Context, Window, div, prelude::*, px};
-use kubecove_lib::models::PortForwardSessionStatus;
 
 #[derive(Default)]
 pub(super) struct RestorePrompt {
@@ -34,86 +33,80 @@ impl RestorePrompt {
 }
 
 impl Inspector {
-    /// `shouldShowSavedPortForwardRestorePrompt`: the open workspace, and its
-    /// saved preset count when the prompt shows.
-    fn restore_prompt_count(&self) -> Option<usize> {
+    fn restore_prompt_message(&self) -> Option<String> {
         let id = self.launcher.active?;
         if self.persisted.preferences.auto_start_saved_port_forwards
             || self.restore_prompt.dismissed == Some(id)
         {
             return None;
         }
+        let Ok(sessions) = self.sessions.load.settled()? else {
+            return (!self.review_presets().is_empty())
+                .then(|| "Live sessions unavailable. Review saved Service forwards.".into());
+        };
         let presets = self
             .persisted
             .saved_forward_presets
             .get(&self.preset_key())?;
-        let (forwards, _) = self
-            .sessions
-            .load
-            .data()?
-            .for_contexts(&self.workspace_contexts());
         let count = presets
             .iter()
-            .filter(|preset| {
-                !forwards.iter().any(|session| {
-                    matches!(
-                        session.status,
-                        PortForwardSessionStatus::Listening | PortForwardSessionStatus::Connected
-                    ) && crate::live_sessions::matches_preset(session, &preset.request)
-                })
-            })
+            .filter(|preset| !sessions.has_reusable_forward(&preset.request))
             .count();
-        (count > 0).then_some(count)
+        let noun = if count == 1 { "forward" } else { "forwards" };
+        (count > 0)
+            .then(|| format!("This workspace has {count} saved Service {noun} ready to start."))
     }
 
     pub(super) fn restore_prompt(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let count = self.restore_prompt_count()?;
-        let noun = if count == 1 { "forward" } else { "forwards" };
-        let text = format!("This workspace has {count} saved Service {noun} ready to start.");
+        let text = self.restore_prompt_message()?;
+        let can_start = self.sessions.load.data().is_some();
         let controls = div()
             .flex()
             .flex_wrap()
             .items_center()
             .gap(px(8.))
-            .child(
-                div()
-                    .id("restore-prompt-auto-start")
-                    .test_support()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .aria_label("Auto-start saved port forwards")
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        let auto_start =
-                            &mut this.persisted.preferences.auto_start_saved_port_forwards;
-                        *auto_start = !*auto_start;
-                        this.save_preferences(cx);
-                        if this.persisted.preferences.auto_start_saved_port_forwards {
-                            this.start_restore_prompt(window, cx);
-                        }
-                        cx.notify();
-                    }))
+            .when(can_start, |controls| {
+                controls
                     .child(
                         div()
-                            .size(px(16.))
-                            .rounded(px(4.))
-                            .border_1()
-                            .border_color(Tokens::input())
-                            .bg(Tokens::input().opacity(0.3)),
+                            .id("restore-prompt-auto-start")
+                            .test_support()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .aria_label("Auto-start saved port forwards")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                let auto_start =
+                                    &mut this.persisted.preferences.auto_start_saved_port_forwards;
+                                *auto_start = !*auto_start;
+                                this.save_preferences(cx);
+                                if this.persisted.preferences.auto_start_saved_port_forwards {
+                                    this.start_restore_prompt(window, cx);
+                                }
+                                cx.notify();
+                            }))
+                            .child(
+                                div()
+                                    .size(px(16.))
+                                    .rounded(px(4.))
+                                    .border_1()
+                                    .border_color(Tokens::input())
+                                    .bg(Tokens::input().opacity(0.3)),
+                            )
+                            .child(ui::muted(ui::xs("Auto-start"))),
                     )
-                    .child(ui::muted(ui::xs("Auto-start"))),
-            )
-            .child(
-                button(Variant::Default, 28., self.sessions.action.running())
-                    .id("restore-prompt-start")
-                    .test_support()
-                    .aria_label("Start saved")
-                    .child(ui::icon("play", 12., Tokens::primary_foreground()))
-                    .child(ui::xs("Start saved"))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.start_restore_prompt(window, cx);
-                    })),
-            )
+                    .child(
+                        button(Variant::Default, 28., self.sessions.action.running())
+                            .id("restore-prompt-start")
+                            .test_support()
+                            .aria_label("Start saved")
+                            .child(ui::icon("play", 12., Tokens::primary_foreground()))
+                            .child(ui::xs("Start saved"))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.start_restore_prompt(window, cx);
+                            })),
+                    )
+            })
             .child(
                 button(Variant::Outline, 28., false)
                     .id("restore-prompt-review")
@@ -125,21 +118,23 @@ impl Inspector {
                         this.open_page(Page::PortForwards, cx);
                     })),
             )
-            .child(
-                button(Variant::Ghost, 28., false)
-                    .id("restore-prompt-skip")
-                    .test_support()
-                    .aria_label("Skip")
-                    .child(ui::icon("x", 12., Tokens::foreground()))
-                    .child(ui::xs("Skip"))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(id) = this.launcher.active {
-                            this.restore_prompt.dismissed = Some(id);
-                        }
-                        this.restore_prompt.error = None;
-                        cx.notify();
-                    })),
-            );
+            .when(can_start, |controls| {
+                controls.child(
+                    button(Variant::Ghost, 28., false)
+                        .id("restore-prompt-skip")
+                        .test_support()
+                        .aria_label("Skip")
+                        .child(ui::icon("x", 12., Tokens::foreground()))
+                        .child(ui::xs("Skip"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if let Some(id) = this.launcher.active {
+                                this.restore_prompt.dismissed = Some(id);
+                            }
+                            this.restore_prompt.error = None;
+                            cx.notify();
+                        })),
+                )
+            });
         Some(
             div()
                 .id("restore-prompt")

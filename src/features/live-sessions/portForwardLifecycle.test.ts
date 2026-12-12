@@ -208,6 +208,43 @@ describe("port forward lifecycle", () => {
 		).toBe(false);
 	});
 
+	test("reuses a reconnecting listener even when an older matching session failed", async () => {
+		const calls: string[] = [];
+		const client = createMockTauriClient({
+			stop_port_forward: () => { calls.push("stop"); return true; },
+			start_pod_port_forward: () => { calls.push("start"); return session("new", "kind-dev"); },
+		});
+		const matching = {
+			...session("existing", "kind-dev"),
+			kubeconfigSourceKey: "kubeconfigEnv=OPS_CONFIG",
+			targetKind: "Service",
+			targetName: "api",
+		};
+		const result = await startSavedPortForward({
+			client,
+			workspaceId: "ops",
+			portForward: {
+				id: "saved-1",
+				clusterContext: "kind-dev",
+				namespace: "payments",
+				serviceName: "api",
+				servicePort: 8080,
+				createdAt: matching.startedAt,
+				updatedAt: matching.startedAt,
+			},
+			knownSessions: [
+				{ ...matching, id: "failed", status: "error" },
+				{ ...matching, status: "reconnecting" },
+			],
+			kubeconfigSource: "kubeconfigEnv=OPS_CONFIG",
+			updateSavedPortForward: () => {},
+			invalidateQueries: async () => {},
+		});
+		expect(calls).toEqual([]);
+		expect(result.skipped).toBe(true);
+		expect(result.session?.id).toBe("existing");
+	});
+
 	test("summarizes restore conflicts before generic failures", () => {
 		expect(
 			savedPortForwardStartFailureMessage([

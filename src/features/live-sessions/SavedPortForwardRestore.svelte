@@ -15,7 +15,7 @@
 	import { getSettingsSnapshot, settingsStore } from "@/lib/settings-store";
 	import type { TauriClient } from "@/lib/tauri";
 	import type { SavedWorkspace } from "@/lib/workspace-model";
-	import { isReusablePortForwardSession, savedPortForwardMatchesSession } from "./helpers";
+	import { isReusableSavedForwardSession, savedPortForwardMatchesSession } from "./helpers";
 	import {
 		portForwardQueryOptions,
 		savedPortForwardStartFailureMessage,
@@ -43,12 +43,13 @@
 	const kubeconfigSourceKey = $derived($settingsStore.kubeconfigSourceKey);
 	// Observe the header's shared session query without scheduling another poll.
 	const forwards = createQuery(() => portForwardQueryOptions(client, { enabled: false }));
+	const reviewOnly = $derived(forwards.isError && forwards.data === undefined);
 	const savedCount = $derived((workspace.portForwards ?? []).filter((preset) =>
-		!forwards.data?.some((session) => isReusablePortForwardSession(session) &&
+		!forwards.data?.some((session) => isReusableSavedForwardSession(session) &&
 			savedPortForwardMatchesSession(preset, session, kubeconfigSourceKey)),
 	).length);
 	const showPrompt = $derived(
-		forwards.data !== undefined && savedCount > 0 && shouldShowSavedPortForwardRestorePrompt({
+		(reviewOnly || forwards.data !== undefined) && savedCount > 0 && shouldShowSavedPortForwardRestorePrompt({
 			workspace,
 			autoStart,
 			dismissedWorkspaceId,
@@ -104,10 +105,14 @@
 		<Cable class="size-3.5" />
 		<AlertTitle>Saved port forwards available</AlertTitle>
 		<AlertDescription class="flex flex-wrap items-center justify-between gap-3">
-			<span>
-				This workspace has {savedCount} saved Service{" "}
-				{savedCount === 1 ? "forward" : "forwards"} ready to start.
-			</span>
+			{#if reviewOnly}
+				<span>Live sessions unavailable. Review saved Service forwards.</span>
+			{:else}
+				<span>
+					This workspace has {savedCount} saved Service{" "}
+					{savedCount === 1 ? "forward" : "forwards"} ready to start.
+				</span>
+			{/if}
 			{#if restoreError}
 				<div class="w-full">
 					<FriendlyError
@@ -122,34 +127,38 @@
 				</div>
 			{/if}
 			<span class="flex flex-wrap items-center gap-2">
-				<Field orientation="horizontal" class="w-auto pr-2">
-					<FieldLabel class="items-center gap-2 text-xs text-muted-foreground">
-						<Checkbox
-							checked={autoStart}
-							onCheckedChange={(checked: boolean) =>
-								getSettingsSnapshot().setAutoStartSavedPortForwards(checked)}
-							aria-label="Auto-start saved port forwards"
-						/>
-						Auto-start
-					</FieldLabel>
-				</Field>
-				<Button
-					type="button"
-					size="sm"
-					disabled={starting}
-					onclick={() => void startAll(true)}
-				>
-					<Play data-icon="inline-start" />
-					Start saved
-				</Button>
+				{#if !reviewOnly}
+					<Field orientation="horizontal" class="w-auto pr-2">
+						<FieldLabel class="items-center gap-2 text-xs text-muted-foreground">
+							<Checkbox
+								checked={autoStart}
+								onCheckedChange={(checked: boolean) =>
+									getSettingsSnapshot().setAutoStartSavedPortForwards(checked)}
+								aria-label="Auto-start saved port forwards"
+							/>
+							Auto-start
+						</FieldLabel>
+					</Field>
+					<Button
+						type="button"
+						size="sm"
+						disabled={starting}
+						onclick={() => void startAll(true)}
+					>
+						<Play data-icon="inline-start" />
+						Start saved
+					</Button>
+				{/if}
 				<Button type="button" size="sm" variant="outline" onclick={onReview}>
 					<Eye data-icon="inline-start" />
 					Review
 				</Button>
-				<Button type="button" size="sm" variant="ghost" onclick={dismiss}>
-					<X data-icon="inline-start" />
-					Skip
-				</Button>
+				{#if !reviewOnly}
+					<Button type="button" size="sm" variant="ghost" onclick={dismiss}>
+						<X data-icon="inline-start" />
+						Skip
+					</Button>
+				{/if}
 			</span>
 		</AlertDescription>
 	</Alert>

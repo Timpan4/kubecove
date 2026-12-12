@@ -8,16 +8,16 @@ import {
 } from "@/lib/tauri";
 import type { PortForwardScheme, PortForwardSessionSummary, ResourceSummary } from "@/lib/types";
 import type {
-	SavePortForwardInput,
 	SavedPortForward,
 	SavedPortForwardUpdates,
 	SavedWorkspace,
+	SavePortForwardInput,
 } from "@/lib/workspace-model";
 import { workspaceScopeContexts } from "@/lib/workspace-model";
 import {
-	isReusablePortForwardSession,
+	isReusableSavedForwardSession,
 	portForwardErrorMessage,
-	portForwardRequestKubeconfigEnvVar,
+	sessionRequestKubeconfigEnvVar,
 	portForwardSessionMatchesKubeconfigSource,
 	portForwardSessionToRequest,
 	savedPortForwardLocalPortConflict,
@@ -221,7 +221,7 @@ export const startResourcePortForward = trackForwardStart(async ({
 	}
 	const session = await startPodPortForward(client, {
 		clusterContext: resource.cluster,
-		kubeconfigEnvVar: portForwardRequestKubeconfigEnvVar(kubeconfigSource),
+		kubeconfigEnvVar: sessionRequestKubeconfigEnvVar(kubeconfigSource),
 		namespace: resource.namespace,
 		targetKind: resource.kind,
 		targetName: resource.name,
@@ -253,7 +253,7 @@ async function startSavedPortForwardCore({
 	const matchingSessions = knownSessions.filter((session) =>
 		savedPortForwardMatchesSession(portForward, session, kubeconfigSource),
 	);
-	const existingSession = matchingSessions.find(isReusablePortForwardSession);
+	const existingSession = matchingSessions.find(isReusableSavedForwardSession);
 	if (existingSession) {
 		updateSavedPortForward(workspaceId, portForward.id, {
 			lastStartedAt: existingSession.startedAt,

@@ -10,8 +10,24 @@ impl Inspector {
             .load
             .data()
             .and_then(|s| s.source_key.as_deref());
+        self.preset_key_for_source(source)
+    }
+
+    fn preset_key_for_source(&self, source: Option<&str>) -> String {
         serde_json::to_string(&(source, &self.scope.context, self.workspace_name.as_ref()))
             .expect("string tuple")
+    }
+
+    /// A failed first session read leaves only the launcher's source for local review.
+    /// Never use this fallback to start a forward.
+    pub(super) fn review_presets(&self) -> &[crate::preferences::SavedForward] {
+        let Some(source) = self.launcher.kubeconfig.source_key() else {
+            return &[];
+        };
+        self.persisted
+            .saved_forward_presets
+            .get(&self.preset_key_for_source(Some(source)))
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Opens the parity harness's startup workspace on `context`. The record matches the web

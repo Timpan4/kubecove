@@ -1,4 +1,4 @@
-import { normalizeKubeconfigEnvVar } from "@/lib/settings";
+import { normalizeKubeconfigSource, sessionRequestKubeconfigEnvVar } from "./helpers";
 import type {
 	PodExecSessionRequest,
 	PodExecSessionSummary,
@@ -59,7 +59,7 @@ export function buildPodExecRequest(
 	// which is the explicit confirmation ADR 0005 requires.
 	const request: PodExecSessionRequest = {
 		clusterContext: resource.cluster,
-		kubeconfigEnvVar: podExecRequestKubeconfigEnvVar(kubeconfigSource),
+		kubeconfigEnvVar: sessionRequestKubeconfigEnvVar(kubeconfigSource),
 		namespace: resource.namespace,
 		podName: resource.name,
 		container: draft.container || undefined,
@@ -94,19 +94,7 @@ export function podExecSessionMatchesKubeconfigSource(
 	session: PodExecSessionSummary,
 	kubeconfigSource?: string,
 ): boolean {
-	const source = kubeconfigSource?.startsWith("kubeconfigSource=")
-		? kubeconfigSource
-		: `kubeconfigEnv=${normalizeKubeconfigEnvVar(kubeconfigSource)}`;
-	const sessionSource =
-		session.kubeconfigSourceKey ??
-		`kubeconfigEnv=${normalizeKubeconfigEnvVar(session.kubeconfigEnvVar)}`;
-	return sessionSource === source;
-}
-
-export function podExecRequestKubeconfigEnvVar(
-	source?: string,
-): string | undefined {
-	return source?.startsWith("kubeconfigSource=") ? undefined : source;
+	return session.kubeconfigSourceKey === normalizeKubeconfigSource(kubeconfigSource);
 }
 
 export function sortPodExecSessions(

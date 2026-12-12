@@ -35,6 +35,7 @@
 		isReusablePortForwardSession,
 		liveSessionBadgeVariant,
 		portForwardLocalUrl,
+		podPortNameScheme,
 		podPortScheme,
 	} from "@/features/live-sessions/helpers";
 	import { LiveSessionRowActions } from "@/features/live-sessions/rowActions.svelte";
@@ -97,6 +98,7 @@
 			protocol === "TCP" && Number.isInteger(port) && port > 0 && port <= 65535)
 		: []);
 	const podPorts = $derived(portsLoading ? [] : knownPorts);
+	const selectedPort = $derived(/^\d+$/.test(remotePort.trim()) ? Number(remotePort) : undefined);
 	const sessionsQuery = createQuery<PortForwardSessionSummary[]>(() =>
 		portForwardQueryOptions(client, {
 			enabled: active,
@@ -141,7 +143,7 @@
 				resource,
 				remotePort: parsed.remotePort,
 				browserScheme: resource.kind === "Pod"
-					? podPortScheme(parsed.remotePort, podPorts.find((p) => p.port === parsed.remotePort)?.name)
+					? podPortNameScheme(podPorts.find((p) => p.port === parsed.remotePort)?.name)
 					: undefined,
 				localPort: parsed.localPort,
 				kubeconfigSource: kubeconfigSourceKey,
@@ -292,8 +294,8 @@
 						<div role="group" aria-label="Container TCP ports" class="flex flex-wrap gap-1">
 							{#each podPorts as port, index (index)}
 								<Button type="button" size="sm"
-									aria-pressed={remotePort.trim() === String(port.port)}
-									variant={remotePort.trim() === String(port.port) ? "default" : "outline"}
+									aria-pressed={selectedPort === port.port}
+									variant={selectedPort === port.port ? "default" : "outline"}
 									onclick={() => (remotePort = String(port.port))}>
 									{port.container}{port.name ? ` · ${port.name}` : ""} ({port.port})
 								</Button>

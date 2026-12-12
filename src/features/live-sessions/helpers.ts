@@ -25,9 +25,13 @@ function isString<Value>(value: Value): value is Value & string {
 	return String(value) === value;
 }
 
-export function podPortScheme(port: number, name?: string | null): PortForwardScheme | undefined {
+export function podPortNameScheme(name?: string | null): PortForwardScheme | undefined {
 	const protocol = name?.split("-")[0];
 	if (protocol === "http" || protocol === "https") return protocol;
+}
+
+// Numeric fallback for browser mocks and older session records. Live starts use the host's port table.
+export function podPortScheme(port: number): PortForwardScheme | undefined {
 	if (port === 443 || port === 8443) return "https";
 	if ([80, 3000, 8000, 8080].includes(port)) return "http";
 }
@@ -80,6 +84,11 @@ export function isReusablePortForwardSession(
 	return session.status === "listening" || session.status === "connected";
 }
 
+// A reconnecting listener still owns its port, even while it cannot open a URL.
+export function isReusableSavedForwardSession(session: PortForwardSessionSummary): boolean {
+	return session.status === "reconnecting" || isReusablePortForwardSession(session);
+}
+
 export function isPortForwardForResource(
 	session: PortForwardSessionSummary,
 	resource: ResourceSummary,
@@ -98,7 +107,7 @@ export function portForwardSessionMatchesKubeconfigSource(
 	session: PortForwardSessionSummary,
 	kubeconfigSource?: string,
 ): boolean {
-	return sessionKubeconfigSource(session) === normalizeKubeconfigSource(kubeconfigSource);
+	return session.kubeconfigSourceKey === normalizeKubeconfigSource(kubeconfigSource);
 }
 
 export function savedPortForwardLabel(portForward: SavedPortForward): string {
@@ -114,7 +123,7 @@ export function savedPortForwardToRequest(
 ): PortForwardRequest {
 	return {
 		clusterContext: portForward.clusterContext,
-		kubeconfigEnvVar: portForwardRequestKubeconfigEnvVar(kubeconfigSource),
+		kubeconfigEnvVar: sessionRequestKubeconfigEnvVar(kubeconfigSource),
 		namespace: portForward.namespace,
 		localPort: portForward.localPort,
 		targetKind: "Service",
@@ -144,7 +153,7 @@ export function savedPortForwardMatchesSession(
 	kubeconfigSource?: string,
 ): boolean {
 	return (
-		sessionKubeconfigSource(session) === normalizeKubeconfigSource(kubeconfigSource) &&
+		session.kubeconfigSourceKey === normalizeKubeconfigSource(kubeconfigSource) &&
 		session.clusterContext === portForward.clusterContext &&
 		session.namespace === portForward.namespace &&
 		session.targetKind === "Service" &&
@@ -176,20 +185,14 @@ export function savedPortForwardLocalPortConflict(
 	);
 }
 
-function normalizeKubeconfigSource(source?: string): string {
-	if (source?.startsWith("kubeconfigSource=")) return source;
+export function normalizeKubeconfigSource(source?: string): string {
+	if (source?.startsWith("kubeconfigSource=") || source?.startsWith("kubeconfigEnv=")) return source;
 	return `kubeconfigEnv=${normalizeKubeconfigEnvVar(source)}`;
 }
 
-function sessionKubeconfigSource(session: PortForwardSessionSummary): string {
-	return (
-		session.kubeconfigSourceKey ??
-		`kubeconfigEnv=${normalizeKubeconfigEnvVar(session.kubeconfigEnvVar)}`
-	);
-}
-
-export function portForwardRequestKubeconfigEnvVar(
+export function sessionRequestKubeconfigEnvVar(
 	source?: string,
 ): string | undefined {
-	return source?.startsWith("kubeconfigSource=") ? undefined : source;
+	if (source?.startsWith("kubeconfigSource=")) return undefined;
+	return source?.startsWith("kubeconfigEnv=") ? source.slice("kubeconfigEnv=".length) : source;
 }

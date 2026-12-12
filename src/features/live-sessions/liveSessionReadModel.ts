@@ -2,8 +2,8 @@ import type {
 	PodExecSessionSummary,
 	PortForwardSessionSummary,
 } from "@/lib/types";
-import { kubeconfigSourceKey } from "@/lib/settings";
 import { type SavedWorkspace, workspaceScopeContexts } from "@/lib/workspace-model";
+import { normalizeKubeconfigSource } from "./helpers";
 
 export type LiveSessionReadItem =
 	| { kind: "portForward"; session: PortForwardSessionSummary }
@@ -33,12 +33,11 @@ export function buildLiveSessionReadModel(
 	options?: LiveSessionScope,
 ): LiveSessionReadModel {
 	const contexts = options && workspaceScopeContexts(options.workspace.scope);
-	const source = options?.kubeconfigSource?.startsWith("kubeconfigEnv=")
-		? options.kubeconfigSource
-		: kubeconfigSourceKey(options?.kubeconfigSource);
+	const source = normalizeKubeconfigSource(options?.kubeconfigSource);
 	const items: LiveSessionReadItem[] = [];
 	const retained: LiveSessionReadItem[] = [];
 	function add(item: LiveSessionReadItem) {
+		// ADR 0003 places sessions without recorded keys outside every workspace scope.
 		if (options && item.session.kubeconfigSourceKey !== source) return;
 		if (!contexts || contexts.includes(item.session.clusterContext)) items.push(item);
 		else if (options?.includeRetained) retained.push(item);

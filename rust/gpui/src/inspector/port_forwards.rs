@@ -88,16 +88,18 @@ impl Inspector {
     /// Retention includes other contexts, always within the active source.
     pub(super) fn live_session_count(&self) -> Option<usize> {
         let sessions = self.sessions.load.data()?;
-        let (forwards, execs) = if self
+        let retain = self
             .persisted
             .preferences
-            .keep_live_sessions_on_workspace_switch
-        {
-            sessions.for_source(|_| true)
-        } else {
-            sessions.for_contexts(&self.workspace_contexts())
-        };
-        Some(forwards.len() + execs.len())
+            .keep_live_sessions_on_workspace_switch;
+        let saved = self.scope_workspace();
+        Some(sessions.count_for_source(|cluster| {
+            retain
+                || saved.map_or_else(
+                    || cluster == self.scope.context,
+                    |workspace| workspace.context_names().any(|name| name == cluster),
+                )
+        }))
     }
 
     pub(super) fn ensure_sessions(&mut self, cx: &mut Context<Self>) {
@@ -194,9 +196,30 @@ impl Inspector {
         let body: AnyElement = match (self.sessions.load.settled(), pending) {
             (_, Some(slot)) => slot,
             (None, None) => div().into_any_element(),
-            (Some(Err(error)), None) => {
-                self.page_read_failure("Live sessions unavailable", error, Operation::Surface, cx)
-            }
+            (Some(Err(error)), None) => div()
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(self.page_read_failure(
+                    "Live sessions unavailable",
+                    error,
+                    Operation::Surface,
+                    cx,
+                ))
+                .children(self.review_presets().iter().map(|preset| {
+                    let request = &preset.request;
+                    ui::sm(format!(
+                        "{}/{} · Service/{}:{} · Local {}",
+                        request.cluster_context,
+                        request.namespace,
+                        request.target_name.as_deref().unwrap_or_default(),
+                        request.remote_port,
+                        request
+                            .local_port
+                            .map_or_else(|| "Auto".into(), |port| port.to_string()),
+                    ))
+                }))
+                .into_any_element(),
             (Some(Ok(sessions)), None) => {
                 let contexts = self.workspace_contexts();
                 let (forwards, exec) = sessions.for_contexts(&contexts);

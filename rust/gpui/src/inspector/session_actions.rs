@@ -7,7 +7,7 @@ use super::{
 use crate::targets::TestSupportExt;
 use crate::{
     backend::Read,
-    live_sessions::{forward_status, forward_title},
+    live_sessions::{forward_status, forward_title, matches_preset, reusable_saved_forward},
     theme::Tokens,
     ui,
 };
@@ -398,13 +398,11 @@ impl Inspector {
                         .for_contexts(std::slice::from_ref(&request.cluster_context))
                         .0
                         .into_iter()
-                        .find(|s| crate::live_sessions::matches_preset(s, &request));
+                        .filter(|s| matches_preset(s, &request))
+                        // A newer listener can coexist with an older failed attempt.
+                        .min_by_key(|s| !reusable_saved_forward(s));
                     if let Some(previous) = previous {
-                        if !matches!(
-                            previous.status,
-                            kubecove_lib::models::PortForwardSessionStatus::Stopped
-                                | kubecove_lib::models::PortForwardSessionStatus::Error
-                        ) {
+                        if reusable_saved_forward(previous) {
                             continue;
                         }
                         match backend.stop_forward(previous.id.clone()).await {

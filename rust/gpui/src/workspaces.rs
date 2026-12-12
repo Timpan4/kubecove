@@ -83,7 +83,7 @@ impl SavedKind {
 }
 
 impl SavedWorkspace {
-    fn context_names(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn context_names(&self) -> impl Iterator<Item = &str> {
         std::iter::once(&self.context)
             .chain(&self.group)
             .map(String::as_str)

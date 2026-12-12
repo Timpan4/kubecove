@@ -25,12 +25,13 @@ fn env_var_name(env_var: Option<&str>) -> &str {
 }
 
 /// `normalizeKubeconfigSource` in `helpers.ts`.
-fn active_source(source: Option<&str>) -> String {
-    match source {
-        Some(key) if key.starts_with("kubeconfigSource=") || key.starts_with("kubeconfigEnv=") => {
-            key.to_owned()
-        }
-        other => format!("kubeconfigEnv={}", env_var_name(other)),
+fn source_filter(source: Option<&str>) -> impl Fn(&str) -> bool + Copy {
+    let key =
+        source.filter(|s| s.starts_with("kubeconfigSource=") || s.starts_with("kubeconfigEnv="));
+    let env = env_var_name(source);
+    move |recorded| match key {
+        Some(key) => recorded == key,
+        None => recorded.strip_prefix("kubeconfigEnv=") == Some(env),
     }
 }
 
@@ -44,29 +45,56 @@ impl LiveSessions {
         self.for_source(|cluster| contexts.iter().any(|context| context == cluster))
     }
 
+    fn matching(
+        &self,
+        include: impl Fn(&str) -> bool + Copy,
+    ) -> (
+        impl Iterator<Item = &PortForwardSessionSummary>,
+        impl Iterator<Item = &PodExecSessionSummary>,
+    ) {
+        // ADR 0003 excludes sessions without a source key.
+        let active = source_filter(self.source_key.as_deref());
+        let visible =
+            move |cluster: &str, key: Option<&str>| key.is_some_and(active) && include(cluster);
+        (
+            self.port_forwards
+                .iter()
+                .filter(move |s| visible(&s.cluster_context, s.kubeconfig_source_key.as_deref())),
+            self.exec_sessions
+                .iter()
+                .filter(move |s| visible(&s.cluster_context, s.kubeconfig_source_key.as_deref())),
+        )
+    }
+
+    pub(crate) fn has_reusable_forward(&self, request: &PortForwardRequest) -> bool {
+        self.matching(|cluster| cluster == request.cluster_context)
+            .0
+            .any(|session| reusable_saved_forward(session) && matches_preset(session, request))
+    }
+
+    pub(crate) fn count_for_source(&self, include: impl Fn(&str) -> bool) -> usize {
+        let (forwards, exec) = self.matching(&include);
+        forwards.count() + exec.count()
+    }
+
     pub fn for_source(
         &self,
         include: impl Fn(&str) -> bool,
     ) -> (Vec<&PortForwardSessionSummary>, Vec<&PodExecSessionSummary>) {
-        let source = active_source(self.source_key.as_deref());
-        // ADR 0003's 2026-10-22 amendment excludes sessions without a source key.
-        let visible = |cluster: &str, key: Option<&String>| {
-            key.is_some_and(|key| *key == source) && include(cluster)
-        };
-        let mut forwards: Vec<_> = self
-            .port_forwards
-            .iter()
-            .filter(|s| visible(&s.cluster_context, s.kubeconfig_source_key.as_ref()))
-            .collect();
-        let mut exec: Vec<_> = self
-            .exec_sessions
-            .iter()
-            .filter(|s| visible(&s.cluster_context, s.kubeconfig_source_key.as_ref()))
-            .collect();
+        let (forwards, exec) = self.matching(&include);
+        let mut forwards: Vec<_> = forwards.collect();
+        let mut exec: Vec<_> = exec.collect();
         forwards.sort_by(|a, b| a.started_at.cmp(&b.started_at));
         exec.sort_by(|a, b| a.started_at.cmp(&b.started_at));
         (forwards, exec)
     }
+}
+
+pub(crate) fn reusable_saved_forward(session: &PortForwardSessionSummary) -> bool {
+    !matches!(
+        session.status,
+        PortForwardSessionStatus::Stopped | PortForwardSessionStatus::Error
+    )
 }
 
 pub fn matches_preset(session: &PortForwardSessionSummary, request: &PortForwardRequest) -> bool {
