@@ -4,6 +4,7 @@
 
 use super::Inspector;
 use super::detail::Detail;
+use super::log_view::LogView;
 use crate::backend::{LogStream, LogTarget};
 use crate::{log_buffer::LogBuffer, logs::MAX_RETAINED_LOG_LINES};
 use gpui_kit::component::{
@@ -70,6 +71,7 @@ pub(super) struct LogsState {
     pub paused: bool,
     pending: VecDeque<(String, Option<LogLineSource>)>,
     pub unseen: usize,
+    pub view: LogView,
     pub tail_lines: i64,
     pub since: Option<i64>,
     pub tail_menu_open: bool,
@@ -117,11 +119,12 @@ impl LogsState {
                     } else {
                         0
                     };
-                    if let Some(logs) = this.logs_state()
-                        && logs.tail_lines != lines
-                    {
-                        logs.tail_lines = lines;
-                        this.restart_logs(window, cx);
+                    if let Some(logs) = this.logs_state() {
+                        let lines = lines.clamp(i64::from(logs.view.snapshot()), 1000);
+                        if logs.tail_lines != lines {
+                            logs.tail_lines = lines;
+                            this.restart_logs(window, cx);
+                        }
                     }
                 }
             }),
@@ -155,13 +158,16 @@ impl LogsState {
             container: containers.first().cloned(),
             containers,
             container_picker,
-            aggregate: matches!(summary.kind.as_str(), "Deployment" | "Service"),
+            aggregate: matches!(
+                summary.kind.as_str(),
+                "Deployment" | "StatefulSet" | "Service"
+            ),
             _subscriptions: subscriptions,
-            ..Self::empty(filter, tail_input)
+            ..Self::empty(filter, tail_input, LogView::new(window, cx))
         }
     }
 
-    fn empty(filter: Entity<InputState>, tail_input: Entity<InputState>) -> Self {
+    fn empty(filter: Entity<InputState>, tail_input: Entity<InputState>, view: LogView) -> Self {
         Self {
             buffer: LogBuffer::default(),
             visible: Vec::new(),
@@ -183,6 +189,7 @@ impl LogsState {
             paused: false,
             pending: VecDeque::new(),
             unseen: 0,
+            view,
             tail_lines: 200,
             since: None,
             tail_menu_open: false,
@@ -210,6 +217,8 @@ impl LogsState {
             return format!("Paused · {} buffered", self.pending.len());
         }
         match self.status {
+            LogStatus::Connected if self.view.snapshot() => "Reading",
+            LogStatus::Stopped if self.view.snapshot() => "Snapshot",
             LogStatus::Connected => "Live",
             LogStatus::Idle => "Idle",
             LogStatus::Connecting => "Connecting",
@@ -227,6 +236,11 @@ impl LogsState {
             .iter()
             .find(|(seconds, ..)| *seconds == self.since)
             .map_or("Any time", |(_, label, _)| label);
+        let since = if self.view.range.is_some() {
+            "Custom"
+        } else {
+            since
+        };
         if self.tail_lines > 0 {
             format!("Last {} · {since}", self.tail_lines)
         } else {
@@ -432,9 +446,11 @@ impl LogsState {
                 kubeconfig_env_var: None,
                 namespace,
                 pod_name: summary.name.clone(),
+                previous: self.view.previous,
                 container: Some(self.container.clone()?),
                 tail_lines,
                 since_seconds: self.since,
+                time_range: self.view.range.clone(),
             }));
         }
         self.aggregate.then(|| {
@@ -447,6 +463,7 @@ impl LogsState {
                 target_name: summary.name.clone(),
                 tail_lines,
                 since_seconds: self.since,
+                time_range: self.view.range.clone(),
             })
         })
     }
@@ -481,10 +498,17 @@ impl LogsState {
                     self.status = LogStatus::Error;
                     self.message = "Log stream error".into();
                     self.error = Some(message);
+                    break;
                 }
                 StreamMessage::Stopped { .. } => {
                     self.status = LogStatus::Stopped;
-                    self.message = "Log stream stopped".into();
+                    self.message = if self.view.snapshot() {
+                        "No log lines in this snapshot."
+                    } else {
+                        "Log stream stopped"
+                    }
+                    .into();
+                    break;
                 }
                 StreamMessage::Started { .. }
                 | StreamMessage::ResourceChanged { .. }
@@ -531,7 +555,10 @@ impl Inspector {
             detail.logs = Some(LogsState::new(&detail.data, window, cx));
         }
         let logs = detail.logs.as_ref().expect("logs state was just created");
-        if logs.task.is_none() || matches!(logs.status, LogStatus::Stopped | LogStatus::Error) {
+        if logs.task.is_none()
+            || (!logs.view.snapshot()
+                && matches!(logs.status, LogStatus::Stopped | LogStatus::Error))
+        {
             self.restart_logs(window, cx);
         }
     }
@@ -551,6 +578,8 @@ impl Inspector {
             return;
         };
         logs.task = None;
+        logs.paused = false;
+        logs.view.notice = None;
         logs.clear();
         logs.error = None;
         let Some(target) = target else {
@@ -585,12 +614,14 @@ impl Inspector {
                     batch.push(message);
                 }
                 let updated = this.update(cx, |this, cx| {
-                    if let Some(logs) = this.logs_state() {
-                        logs.receive(batch);
-                    }
+                    let Some(logs) = this.logs_state() else {
+                        return false;
+                    };
+                    logs.receive(batch);
                     cx.notify();
+                    !matches!(logs.status, LogStatus::Stopped | LogStatus::Error)
                 });
-                if updated.is_err() {
+                if !matches!(updated, Ok(true)) {
                     return;
                 }
             }
@@ -614,7 +645,7 @@ mod tests {
             for latest_first in [false, true] {
                 let filter = cx.new(|cx| InputState::new(window, cx));
                 let tail_input = cx.new(|cx| InputState::new(window, cx));
-                let mut state = LogsState::empty(filter, tail_input);
+                let mut state = LogsState::empty(filter, tail_input, LogView::new(window, cx));
                 state.term = "match".into();
                 state.hidden[LogLevel::Debug.index()] = true;
                 state.set_latest_first(latest_first);

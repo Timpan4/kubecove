@@ -487,6 +487,12 @@ pub(super) fn run_scenario(
             finish(window, cx, step);
         });
         cx.run_until_parked();
+        if step["action"] == "expectLogDownload" {
+            assert_eq!(
+                backend.take_log_download().as_deref(),
+                Some(string(step, "text"))
+            );
+        }
         if matches!(string(step, "action"), "editYaml" | "replaceYamlDraft") {
             // The editor lints a changed draft after its 450 ms delay.
             cx.background_executor

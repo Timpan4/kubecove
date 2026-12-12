@@ -50,7 +50,7 @@
     },
     {
       "id": "details-status.raw-status",
-      "title": "Status details lists each raw status key and its value",
+      "title": "Pod status retains scalar fields without repeating the conditions JSON",
       "steps": [
         { "action": "openResources" },
         { "action": "search", "value": "payments-api" },
@@ -60,7 +60,54 @@
         { "action": "expectPageText", "text": "hostIP" },
         { "action": "expectPageText", "text": "10.0.4.27" },
         { "action": "expectPageText", "text": "qosClass" },
-        { "action": "expectPageText", "text": "Burstable" }
+        { "action": "expectPageText", "text": "Burstable" },
+        { "action": "expectNoPageText", "text": "conditions" }
+      ]
+    },
+    {
+      "id": "details-status.pod-evidence",
+      "title": "Pod placement and container settings show sources without literal values or raw container status",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectPageText", "text": "worker-payments-02" },
+        { "action": "expectPageText", "text": "10.42.2.20" },
+        { "action": "expectPageText", "text": "Container · app" },
+        { "action": "expectPageText", "text": "example/payments-api" },
+        { "action": "expectPageText", "text": "http · 8080/TCP" },
+        { "action": "expectPageText", "text": "cpu 100m" },
+        { "action": "expectPageText", "text": "memory 256Mi" },
+        { "action": "expectPageText", "text": "HTTP · http" },
+        { "action": "expectPageText", "text": "MODE · Literal" },
+        { "action": "expectPageText", "text": "AUTH · Secret payments-auth/token" },
+        { "action": "expectPageText", "text": "Container · sidecar" },
+        { "action": "expectPageText", "text": "metrics · 9090/TCP" },
+        { "action": "expectPageText", "text": "ConfigMap payments-api-config" },
+        { "action": "expectNoPageText", "text": "fixture-hidden-literal" },
+        { "action": "expectNoPageText", "text": "containerStatuses" }
+      ]
+    },
+    {
+      "id": "details-status.config-map-evidence",
+      "title": "ConfigMap keys show safe settings and distinguish redacted and binary entries",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api-config" },
+        { "action": "openResource", "kind": "ConfigMap", "name": "payments-api-config", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "ConfigMap", "name": "payments-api-config", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectPageText", "text": "ConfigMap data" },
+        { "action": "expectPageText", "text": "LOG_LEVEL" },
+        { "action": "expectPageText", "text": "info" },
+        { "action": "expectPageText", "text": "api-token" },
+        { "action": "expectPageText", "text": "REDACTED" },
+        { "action": "expectPageText", "text": "logo.bin" },
+        { "action": "expectPageText", "text": "Binary" },
+        { "action": "expectNoPageText", "text": "fixture-hidden-config" },
+        { "action": "expectNoPageText", "text": "YWJj" }
       ]
     }
   ]

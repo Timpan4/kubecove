@@ -290,6 +290,11 @@ impl Backend for DesktopBackend {
         json!({"request":request})
     );
     route!(
+        stateful_set_revisions(resource: ResourceSummary) -> StatefulSetRevisions,
+        "list_stateful_set_revisions",
+        json!({"clusterContext":resource.cluster,"name":resource.name,"namespace":resource.namespace})
+    );
+    route!(
         deployment_revisions(resource: ResourceSummary) -> Vec<DeploymentRevision>,
         "list_deployment_revisions",
         json!({"clusterContext":resource.cluster,"name":resource.name,"namespace":resource.namespace})
@@ -702,6 +707,9 @@ impl Backend for DesktopBackend {
     }
     fn import_workspace(&self) -> Read<Option<String>> {
         self.local.import_workspace()
+    }
+    fn export_logs(&self, content: String) -> Read<bool> {
+        self.local.export_logs(content)
     }
     fn export_workspace(&self, name: String, content: String) -> Read<bool> {
         self.local.export_workspace(name, content)

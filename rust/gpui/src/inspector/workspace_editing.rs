@@ -98,16 +98,18 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.launcher.active.is_none() {
+        let Some(id) = self.launcher.active else {
             return;
-        }
+        };
+        self.remember_workspace(cx);
         let saved_primary = self.active_saved_context();
         self.launcher.context_override =
             (saved_primary.as_deref() != Some(context.as_str())).then_some(context.clone());
-        self.scope = crate::backend::Scope {
-            context,
-            namespace: None,
-        };
+        self.context_picker.update(cx, |picker, cx| {
+            picker.set_selected_value(&gpui_kit::SharedString::from(context.clone()), window, cx)
+        });
+        self.palette.kind = None;
+        self.restore_workspace_memory(id, &context, window, cx);
         self.load_scope(false, window, cx);
     }
 

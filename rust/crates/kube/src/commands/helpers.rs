@@ -7,6 +7,8 @@ mod metadata;
 pub(crate) mod read_stall;
 mod serialization;
 pub mod session_scope;
+mod stateful_set;
+pub use stateful_set::StatefulSetTarget;
 mod time;
 mod validation;
 pub use validation::{validate_api_resource, validate_namespace, validate_path_segment};

@@ -1,4 +1,4 @@
-use super::logs::read_log_line;
+use super::{log_window::LogRange, logs::read_log_line};
 use crate::models::{
     CHANNEL_MESSAGE_ENVELOPE_BYTES, LogLineSource, MAX_WEBSOCKET_MESSAGE_BYTES, StreamMessage,
 };
@@ -36,6 +36,7 @@ pub(super) async fn read_log_batches(
     reader: &mut (impl AsyncBufRead + Unpin),
     stream_id: &str,
     source: Option<&LogLineSource>,
+    range: Option<LogRange>,
     mut emit: impl FnMut(Vec<String>) -> bool,
 ) -> io::Result<()> {
     let envelope = serde_json::to_vec(&StreamMessage::LogLines {
@@ -68,6 +69,9 @@ pub(super) async fn read_log_batches(
         };
         match result {
             Ok(Some(line)) => {
+                if range.is_some_and(|window| !window.contains(&line)) {
+                    continue;
+                }
                 // One six-byte unit covers each line's quotes and array separator.
                 let line_bytes = line.len() + 1;
                 if !lines.is_empty() && bytes + line_bytes > budget {
@@ -125,7 +129,7 @@ mod tests {
                 };
                 let mut reader = BufReader::new(&b"first\n\nlast\n"[..]);
                 let mut messages = Vec::new();
-                read_log_batches(&mut reader, "logs", Some(&source), |lines| {
+                read_log_batches(&mut reader, "logs", Some(&source), None, |lines| {
                     emit_log_batch("logs", Some(&source), batch_lines, lines, |message| {
                         messages.push(serde_json::to_value(message).unwrap());
                         true
@@ -158,7 +162,7 @@ mod tests {
         let source = stream::poll_fn(move |cx| receiver.poll_recv(cx));
         let mut reader = BufReader::new(source.into_async_read());
         let batches = RefCell::new(Vec::new());
-        let future = read_log_batches(&mut reader, "logs", None, |lines| {
+        let future = read_log_batches(&mut reader, "logs", None, None, |lines| {
             batches.borrow_mut().push(lines);
             true
         });
@@ -189,7 +193,7 @@ mod tests {
             container: Some("app".into()),
         };
         let mut batches = Vec::new();
-        read_log_batches(&mut reader, "logs", Some(&source), |lines| {
+        read_log_batches(&mut reader, "logs", Some(&source), None, |lines| {
             batches.push(lines);
             true
         })
@@ -216,7 +220,7 @@ mod tests {
         ]);
         let mut reader = BufReader::new(source.into_async_read());
         let mut batches = Vec::new();
-        let error = read_log_batches(&mut reader, "logs", None, |lines| {
+        let error = read_log_batches(&mut reader, "logs", None, None, |lines| {
             batches.push(lines);
             true
         })
@@ -228,7 +232,7 @@ mod tests {
         let source = stream::once(async { Ok::<_, io::Error>(b"first\n".to_vec()) })
             .chain(stream::pending());
         let mut reader = BufReader::new(Box::pin(source).into_async_read());
-        read_log_batches(&mut reader, "logs", None, |_| false)
+        read_log_batches(&mut reader, "logs", None, None, |_| false)
             .await
             .unwrap();
     }

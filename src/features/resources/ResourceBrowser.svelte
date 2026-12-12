@@ -25,7 +25,7 @@
 	import type { WorkspaceReadContext } from "@/lib/workspaceReadContext";
 	import { findResourceIndex, resourceKey } from "@/lib/resource-identity";
 	import { PAGE_SIZE } from "./constants";
-	import { kindFetchKeys, kindKey } from "@/lib/kind-identity";
+	import { kindFetchKeys, kindKey, sameKinds } from "@/lib/kind-identity";
 	import { contextsLoadingNotice } from "./contextResults";
 	import type { HealthFilter } from "./helpers";
 	import ResourceBrowserTopBar from "./ResourceBrowserTopBar.svelte";
@@ -33,6 +33,7 @@
 		allKindOptions,
 		filterResourcesByKinds,
 		createTableTopologyFilter,
+		type KindPickerSelection,
 		nextNamespaceSelection,
 		syncedTopologyNodeId as resolveSyncedTopologyNodeId,
 		topologyLinkKinds,
@@ -53,6 +54,8 @@
 		workspaceReadContext,
 		initialNamespaces,
 		initialKinds,
+		initialKindSelection = null,
+		onKindSelectionChange,
 		availableKinds = initialKinds,
 		defaultKinds = initialKinds,
 		kindScopeLocked = false,
@@ -79,6 +82,8 @@
 		workspaceReadContext: WorkspaceReadContext;
 		initialNamespaces: string[];
 		initialKinds: ResourceKindSelection[];
+		initialKindSelection?: KindPickerSelection | null;
+		onKindSelectionChange?: (selection: KindPickerSelection) => void;
 		availableKinds?: ResourceKindSelection[];
 		/** The workspace's default kinds. A selection that leaves one out also maps resources one edge from the selected kinds. */
 		defaultKinds?: ResourceKindSelection[];
@@ -110,6 +115,7 @@
 	const scope = resourceBrowserScope({
 		get initialNamespaces() { return initialNamespaces; },
 		get initialKinds() { return initialKinds; },
+		get initialKindSelection() { return initialKindSelection; },
 		get availableKinds() { return availableKinds; },
 		get initialSearch() { return initialSearch; },
 		get initialGitOpsFilter() { return initialGitOpsFilter; },
@@ -154,6 +160,11 @@
 			? [...initialKinds]
 			: allKindOptions(customResourcesEnabled ? reads.kinds : []),
 	);
+	$effect.pre(() => {
+		if (scope.kindMode === "all" && !sameKinds(scope.selectedKinds, kindOptions)) {
+			scope.selectedKinds = [...kindOptions];
+		}
+	});
 	const selectedNamespaceSet = $derived(new Set(scope.selectedNamespaces));
 	const selectedKindSet = $derived(new Set(scope.selectedKinds.map(kindKey)));
 	const scopedRows = $derived(
@@ -348,11 +359,19 @@
 	}
 
 	function toggleKind(kind: ResourceKindSelection, checked: boolean) {
-		if (!canCloseResource()) return;
 		const key = kindKey(kind);
-		scope.selectedKinds = checked
-			? [...scope.selectedKinds, kind]
-			: scope.selectedKinds.filter((item) => kindKey(item) !== key);
+		applyKindSelection(
+			checked
+				? [...scope.selectedKinds, kind]
+				: scope.selectedKinds.filter((item) => kindKey(item) !== key),
+		);
+	}
+
+	function applyKindSelection(selection: KindPickerSelection) {
+		if (!canCloseResource()) return;
+		scope.kindMode = selection === "all" ? "all" : "explicit";
+		scope.selectedKinds = selection === "all" ? [...kindOptions] : selection;
+		onKindSelectionChange?.(selection);
 		scope.pageIndex = 0;
 		onResourceClose();
 		scope.selectedTopologyNodeId = null;
@@ -474,13 +493,7 @@
 				onResourceClose();
 				scope.selectedTopologyNodeId = null;
 			}}
-			onAllKindsSelect={() => {
-				if (!canCloseResource()) return;
-				scope.selectedKinds = [...kindOptions];
-				scope.pageIndex = 0;
-				onResourceClose();
-				scope.selectedTopologyNodeId = null;
-			}}
+			onAllKindsSelect={() => applyKindSelection("all")}
 			onNamespaceToggle={toggleNamespace}
 			onKindToggle={toggleKind}
 			onHealthSelect={selectHealth}

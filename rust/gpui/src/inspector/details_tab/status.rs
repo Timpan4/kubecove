@@ -305,16 +305,24 @@ fn finalizers(value: &Value) -> String {
     }
 }
 
-/// Raw status key/value table. Nested values use pretty JSON, as `formatRawValue` does.
+/// Only omit Pod fields already shown in the conditions and container tables.
 pub(super) fn status_details(detail: &ResourceDetail) -> Option<Div> {
     let Some(Value::Object(status)) = detail.data.status.as_ref() else {
         return None;
     };
-    if status.is_empty() {
-        return None;
-    }
-    let rows = status
+    let summary = &detail.data.summary;
+    let pod = summary.kind == "Pod" && summary.dynamic != Some(true);
+    let rows: Vec<_> = status
         .iter()
+        .filter(|(key, _)| {
+            !pod || !matches!(
+                key.as_str(),
+                "conditions"
+                    | "containerStatuses"
+                    | "initContainerStatuses"
+                    | "ephemeralContainerStatuses"
+            )
+        })
         .map(|(key, value)| {
             let text = raw_status_value(value);
             vec![
@@ -331,7 +339,7 @@ pub(super) fn status_details(detail: &ResourceDetail) -> Option<Div> {
             ]
         })
         .collect();
-    Some(section("Status details", table(&["Status", "Value"], rows)))
+    (!rows.is_empty()).then(|| section("Status details", table(&["Status", "Value"], rows)))
 }
 
 fn raw_status_value(value: &Value) -> String {

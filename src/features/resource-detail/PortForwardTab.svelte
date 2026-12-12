@@ -32,6 +32,7 @@
 	} from "@/features/live-sessions/portForwardForms";
 	import {
 		isPortForwardForResource,
+		isReusablePortForwardSession,
 		liveSessionBadgeVariant,
 		portForwardLocalUrl,
 	} from "@/features/live-sessions/helpers";
@@ -47,6 +48,7 @@
 	import type { TauriClient } from "@/lib/tauri";
 	import type {
 		PortForwardSessionSummary,
+		ResourceDetailsFull,
 		ResourceSummary,
 	} from "@/lib/types";
 	import { workspaceScopeContexts } from "@/lib/workspace-model";
@@ -55,12 +57,14 @@
 		client,
 		resource,
 		kubeconfigSourceKey,
+		containerPorts,
 		yaml,
 		active,
 	}: {
 		client: TauriClient;
 		resource: ResourceSummary;
 		kubeconfigSourceKey?: string;
+		containerPorts?: ResourceDetailsFull["containerPorts"];
 		yaml?: string;
 		active: boolean;
 	} = $props();
@@ -76,13 +80,18 @@
 	let starting = $state(false);
 	const rows = new LiveSessionRowActions();
 	let error = $state<unknown>(null);
+	let validationMessage = $state("");
 	let saveMessage = $state("");
 	let saveError = $state<unknown>(null);
 
 	const targetSupported = $derived(
 		(resource.kind === "Pod" || resource.kind === "Service") && Boolean(resource.namespace),
 	);
-	const servicePorts = $derived(extractServicePortOptions(yaml));
+	const servicePorts = $derived(resource.kind === "Service" ? extractServicePortOptions(yaml) : []);
+	const podPorts = $derived(resource.kind === "Pod"
+		? (containerPorts ?? []).filter(({ protocol, port }) =>
+			protocol === "TCP" && Number.isInteger(port) && port > 0 && port <= 65535)
+		: []);
 	const sessionsQuery = createQuery<PortForwardSessionSummary[]>(() =>
 		portForwardQueryOptions(client, {
 			enabled: active,
@@ -104,6 +113,7 @@
 
 	async function startForward() {
 		error = null;
+		validationMessage = "";
 		rows.failure = null;
 		saveError = null;
 		const parsed = parsePortForwardForm(
@@ -111,7 +121,7 @@
 			{ remotePortLabel: resource.kind === "Service" ? "Service port" : "Pod port" },
 		);
 		if (isValidationMessage(parsed)) {
-			error = parsed;
+			validationMessage = parsed;
 			return;
 		}
 		if (!resource.namespace || !targetSupported) {
@@ -138,6 +148,7 @@
 
 	function saveServicePreset() {
 		error = null;
+		validationMessage = "";
 		saveMessage = "";
 		saveError = null;
 		if (resource.kind !== "Service") return;
@@ -151,7 +162,7 @@
 			{ remotePortLabel: "Service port" },
 		);
 		if (isValidationMessage(parsed)) {
-			error = parsed;
+			validationMessage = parsed;
 			return;
 		}
 		if (!workspaceScopeContexts(activeWorkspace.scope).includes(resource.cluster)) {
@@ -190,9 +201,21 @@
 		);
 	}
 
-	function copySessionUrl(session: PortForwardSessionSummary): Promise<boolean> {
+	function podBrowserUrl(session: PortForwardSessionSummary): string | undefined {
+		if (session.targetKind !== "Pod" || !isReusablePortForwardSession(session)
+			|| session.localAddress !== "127.0.0.1" || !Number.isInteger(session.localPort)
+			|| session.localPort < 1 || session.localPort > 65535) return;
+		const port = session.remotePort;
+		const name = podPorts.find((p) => p.port === port)?.name?.split("-")[0];
+		const address = `127.0.0.1:${session.localPort}`;
+		if (name === "http" || name === "https") return `${name}://${address}`;
+		if (port === 443 || port === 8443) return `https://${address}`;
+		if ([80, 3000, 8000, 8080].includes(port)) return `http://${address}`;
+	}
+
+	function copySessionUrl(session: PortForwardSessionSummary, url: string): Promise<boolean> {
 		return rows.run(session.id, "copy", async () => {
-			await navigator.clipboard?.writeText(portForwardLocalUrl(session));
+			await navigator.clipboard?.writeText(url);
 		});
 	}
 
@@ -260,17 +283,31 @@
 				<Field>
 					<FieldLabel>{resource.kind === "Service" ? "Service port" : "Pod port"}</FieldLabel>
 					<Input bind:value={remotePort} inputmode="numeric" placeholder="8080" />
+					{#if podPorts.length}
+						<div role="group" aria-label="Container TCP ports" class="flex flex-wrap gap-1">
+							{#each podPorts as port, index (index)}
+								<Button type="button" size="sm" variant="outline"
+									onclick={() => (remotePort = String(port.port))}>
+									{port.container}{port.name ? ` · ${port.name}` : ""} ({port.port})
+								</Button>
+							{/each}
+						</div>
+					{/if}
 					<FieldDescription>Remote TCP port to forward.</FieldDescription>
 				</Field>
 			{/if}
 			<Field>
 				<FieldLabel>Local port</FieldLabel>
 				<Input bind:value={localPort} inputmode="numeric" placeholder="auto" />
-				<FieldDescription>Optional. Must be 1024 or higher when set.</FieldDescription>
+				<FieldDescription>Leave blank for automatic selection or enter 1024 to 65535.</FieldDescription>
 			</Field>
 		</FieldGroup>
 
-		{#if error}
+		{#if validationMessage}
+			<Alert variant="destructive">
+				<AlertDescription>{validationMessage}</AlertDescription>
+			</Alert>
+		{:else if error}
 			<FriendlyError
 				error={error}
 				context={{ operation: "portForward", fallbackTitle: "Port-forward failed" }}
@@ -327,11 +364,13 @@
 		{:else}
 			<div class="flex flex-col gap-2">
 				{#each sessions as session (session.id)}
+					{@const browserUrl = podBrowserUrl(session)}
+					{@const url = browserUrl ?? portForwardLocalUrl(session)}
 					<div class="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background p-3">
 						<div class="min-w-0">
 							<div class="truncate text-xs font-medium">{sessionTitle(session)}</div>
 							<div class="truncate font-mono text-xs text-muted-foreground">
-								{portForwardLocalUrl(session)}
+								{url}
 							</div>
 							<div class="truncate text-xs text-muted-foreground">
 								{sessionResolution(session)}
@@ -353,14 +392,19 @@
 								/>
 							{/if}
 						</div>
-						<div class="flex items-center gap-2">
+						<div class="flex flex-wrap items-center gap-2">
 							<Badge variant={liveSessionBadgeVariant(session.status)}>
 								{session.status}
 							</Badge>
+							{#if browserUrl}
+								<!-- ADR 0003: even localhost may be an SSH tunnel to a different host. -->
+								<Button variant="outline" size="sm" disabled>Open in Browser</Button>
+								<span class="text-xs text-muted-foreground">This forward listens on the server.</span>
+							{/if}
 							<Button
 								variant="outline"
 								size="sm"
-								onclick={() => copySessionUrl(session)}
+								onclick={() => copySessionUrl(session, url)}
 								disabled={rows.pending(session.id) !== undefined}
 							>
 								{#if rows.pending(session.id) === "copy"}

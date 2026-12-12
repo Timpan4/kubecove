@@ -8,8 +8,8 @@ use kubecove_lib::models::{
     AppError, AppErrorKind, ClusterOperationResult, ClusterOperationTarget, DeploymentRevision,
     KubernetesYamlLintResult, ResourceActionConfirmation, ResourceActionKind,
     ResourceActionPreview, ResourceActionRequest, ResourceActionState, ResourceActionStateRequest,
-    ResourceSummary, StreamMessage, YamlApplyPreview, YamlApplyRequest, YamlApplyResult,
-    YamlEncoding, YamlViewMode,
+    ResourceSummary, StatefulSetRevisions, StreamMessage, YamlApplyPreview, YamlApplyRequest,
+    YamlApplyResult, YamlEncoding, YamlViewMode,
 };
 use serde::Deserialize;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -36,6 +36,8 @@ pub struct DetailTabs {
     #[serde(skip)]
     review_sequence: AtomicU64,
     logs: Logs,
+    #[serde(rename = "statefulSets", default)]
+    stateful_sets: Vec<StatefulSetCase>,
     #[serde(rename = "yamlReads")]
     yaml_reads: Vec<YamlRead>,
     revisions: Vec<DeploymentRevision>,
@@ -71,6 +73,15 @@ struct Logs {
     aggregate: Vec<StreamMessage>,
     #[serde(default)]
     cases: Vec<LogCase>,
+}
+
+#[derive(Deserialize)]
+struct StatefulSetCase {
+    cluster: String,
+    namespace: String,
+    name: String,
+    logs: Vec<StreamMessage>,
+    revisions: StatefulSetRevisions,
 }
 
 #[derive(Deserialize)]
@@ -212,9 +223,32 @@ impl DetailTabs {
         }
         let messages = match target {
             LogTarget::Pod(_) => self.logs.pod.clone(),
+            LogTarget::Aggregate(request) if request.target_kind == "StatefulSet" => {
+                let Some(case) = self.stateful_sets.iter().find(|case| {
+                    case.cluster == request.cluster_context
+                        && case.namespace == request.namespace
+                        && case.name == request.target_name
+                }) else {
+                    return ready(missing("StatefulSet logs"));
+                };
+                case.logs.clone()
+            }
             LogTarget::Aggregate(_) => self.logs.aggregate.clone(),
         };
         ready(Ok(LogStream::replay(messages)))
+    }
+
+    pub fn stateful_set_revisions(&self, resource: ResourceSummary) -> Read<StatefulSetRevisions> {
+        let case = self.stateful_sets.iter().find(|case| {
+            resource.kind == "StatefulSet"
+                && case.cluster == resource.cluster
+                && Some(&case.namespace) == resource.namespace.as_ref()
+                && case.name == resource.name
+        });
+        ready(case.map_or_else(
+            || missing("StatefulSet revisions"),
+            |case| Ok(case.revisions.clone()),
+        ))
     }
 
     pub fn deployment_revisions(&self, resource: ResourceSummary) -> Read<Vec<DeploymentRevision>> {

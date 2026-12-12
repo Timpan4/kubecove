@@ -4,6 +4,7 @@ use serde::de::DeserializeOwned;
 #[derive(Default)]
 pub(super) struct CoverageState {
     script: Mutex<String>,
+    pub(super) log_download: Mutex<Option<String>>,
     pending: Mutex<Vec<tokio::sync::oneshot::Sender<String>>>,
     pub(super) unexpected: super::unexpected::Unexpected,
 }
@@ -13,6 +14,10 @@ impl Fixture {
     #[allow(dead_code)]
     pub fn emit_coverage_log(&self) {
         self.detail_tabs.emit_log();
+    }
+    #[allow(dead_code)]
+    pub fn take_log_download(&self) -> Option<String> {
+        self.coverage_state.log_download.lock().unwrap().take()
     }
     pub(super) fn coverage_script(&self) -> String {
         self.coverage_state.script.lock().unwrap().clone()

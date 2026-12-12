@@ -7,6 +7,7 @@ A workspace saves a cluster context, a namespace scope, and resource kinds under
 - `create-defaults` creates a workspace for the default context with all namespaces.
 - `create-scoped` limits the workspace to chosen namespaces.
 - `create-save` names the workspace and opens its overview.
+- `live-sessions.context-stop-confirmation` covers leaving a workspace with active sessions. From the seeded workspace, choose another context. Choose Stay and verify the original context and listeners. Repeat with Stop and leave, then return and confirm the stopped listeners are gone.
 - `create-list` shows the saved workspace in the Workspaces list with its scope.
 - `create-persist` keeps the saved workspace after a page reload.
 

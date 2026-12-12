@@ -25,6 +25,13 @@ export const paletteActions = {
 	async expectPaletteEntry(page, step) {
 		await page.getByRole("option", { name: step.label, exact: true }).waitFor();
 	},
+	async expectPaletteActionRow(page, step) {
+		await page.getByRole("tab", { name: "Actions", selected: true }).waitFor();
+		await page.locator(`[data-resource-action="${step.row}"]`).waitFor();
+		if (await page.locator("[data-resource-action]").count() !== 1) {
+			throw new Error(`Expected only the ${step.row} action`);
+		}
+	},
 	async expectNoPaletteEntry(page, step) {
 		if (await page.getByRole("option", { name: step.label, exact: true }).count()) throw new Error(`${step.label} is a palette result`);
 	},

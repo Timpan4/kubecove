@@ -15,6 +15,19 @@ export async function exportCoverageLogs(client: TauriClient) {
 				cases.push({ script, request, messages, next: script === "logs-stream" && started ? coverageNextLog(started.streamId) : undefined });
 			}
 		}
+		const script = "logs-options";
+		configureCoverage(script);
+		const range = { start: "2026-06-29T10:00:01Z", end: "2026-06-29T10:00:03Z" };
+		for (const options of [
+			{ container: "app", previous: true },
+			{ container: "sidecar", previous: true },
+			{ container: "app", timeRange: range },
+			{ container: "app", previous: true, timeRange: range },
+		]) {
+			const request = { clusterContext: "mock-dev", namespace: "payments", podName: "payments-api-7d9c9b7f8d-k2r9p", tailLines: 200, batchLines: true, ...options };
+			const messages = await streamMessages(client, "start_pod_log_stream", request);
+			cases.push({ script, request, messages });
+		}
 	} finally { configureCoverage("base"); }
 	return cases;
 }

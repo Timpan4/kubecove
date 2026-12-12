@@ -274,6 +274,10 @@ impl Backend for Fixture {
     fn import_workspace(&self) -> Read<Option<String>> {
         self.import_workspace_read()
     }
+    fn export_logs(&self, content: String) -> Read<bool> {
+        *self.coverage_state.log_download.lock().unwrap() = Some(content);
+        Box::pin(async { Ok(true) })
+    }
     fn export_workspace(&self, _name: String, content: String) -> Read<bool> {
         self.export_workspace_read(content)
     }
@@ -486,6 +490,12 @@ impl Backend for Fixture {
     }
     fn log_stream(&self, target: LogTarget) -> Read<LogStream> {
         self.detail_tabs.log_stream(target, &self.coverage_script())
+    }
+    fn stateful_set_revisions(
+        &self,
+        resource: ResourceSummary,
+    ) -> Read<kubecove_lib::models::StatefulSetRevisions> {
+        self.detail_tabs.stateful_set_revisions(resource)
     }
     fn deployment_revisions(&self, resource: ResourceSummary) -> Read<Vec<DeploymentRevision>> {
         self.detail_tabs.deployment_revisions(resource)

@@ -3,6 +3,30 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "forward-start.container-port",
+      "title": "Choose a declared TCP port, correct the local port, and use the listener address for HTTPS",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "openResource", "kind": "Pod", "namespace": "todo", "name": "todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "showTab", "tab": "Forward" },
+        { "action": "pickPodPort", "options": ["web · https-ui (8181)", "sidecar (9001)"], "label": "web · https-ui (8181)", "local": "0" },
+        { "action": "forwardControl", "operation": "start" },
+        { "action": "expectForwardError", "message": "Local port must be between 1024 and 65535" },
+        { "action": "pickPodPort", "options": ["web · https-ui (8181)", "sidecar (9001)"], "label": "web · https-ui (8181)", "local": "18181" },
+        { "action": "forwardControl", "operation": "start" },
+        { "action": "expectForwardState", "target": "Pod/todo-web-54b7f7bdbc-5g7dz:8181", "local": "18181", "status": "listening", "count": 1 },
+        { "action": "expectForwardBrowser", "url": "https://127.0.0.1:18181" },
+        { "action": "replaySessions", "script": "failed" },
+        { "action": "expectForwardState", "target": "Pod/todo-web-54b7f7bdbc-5g7dz:8181", "local": "18181", "status": "error", "count": 1 },
+        { "action": "expectForwardBrowser", "url": "" },
+        { "action": "configureForward", "remote": "5432", "local": "15432" },
+        { "action": "forwardControl", "operation": "start" },
+        { "action": "expectForwardState", "target": "Pod/todo-web-54b7f7bdbc-5g7dz:5432", "local": "15432", "status": "listening", "count": 1 },
+        { "action": "expectForwardBrowser", "url": "" }
+      ]
+    },
+    {
       "id": "forward-start.exact-pod-ports",
       "title": "A Pod forward starts on the selected target and ports and disappears on stop",
       "steps": [
@@ -132,7 +156,8 @@
         { "action": "forwardControl", "operation": "start" },
         { "action": "expectForwardState", "target": "Pod/payments-api-7d9c9b7f8d-k2r9p:9090", "local": "19090", "status": "listening", "count": 1 },
         { "action": "closeDetail" },
-        { "action": "openLauncher" },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 3 port forwards and 1 exec session?", "choice": "stop" },
         { "action": "selectWorkspaceContext", "context": "docker-desktop" },
         { "action": "createWorkspace", "name": "Session cleanup workspace" },
         { "action": "openPage", "page": "Port Forwards" },
@@ -400,8 +425,66 @@
       ]
     },
     {
+      "id": "live-sessions.context-stop-confirmation",
+      "title": "Stay keeps the viewed context and its sessions, then Stop removes them even after returning",
+      "steps": [
+        { "action": "openPage", "page": "Port Forwards" },
+        { "action": "expectForwardState", "target": "Service/grafana:80", "local": "13000", "status": "listening", "count": 1 },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 1 exec session?", "choice": "stay" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "mock-dev" },
+        { "action": "expectForwardState", "target": "Service/grafana:80", "local": "13000", "status": "listening", "count": 1 },
+        { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 1 exec session?", "choice": "stop" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "admin@solid-k8s" },
+        { "action": "chooseClusterContext", "context": "mock-dev" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "mock-dev" },
+        { "action": "openPage", "page": "Port Forwards" },
+        { "action": "expectForwardState", "target": "Service/grafana:80", "local": "13000", "status": "stopped", "count": 0 }
+      ]
+    },
+    {
+      "id": "live-sessions.stale-stop-confirmation",
+      "title": "A terminal-only decision cannot stop listeners that appeared during review",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "coverageScript", "script": "empty" },
+        { "action": "requestLauncher" },
+        { "action": "expectPageText", "text": "Stop 1 exec session?" },
+        { "action": "coverageScript", "script": "base" },
+        { "action": "confirmSessionLeave", "title": "Stop 1 exec session?", "choice": "stop" },
+        { "action": "expectPageText", "text": "Cannot switch workspace. Live sessions changed. Please try switching again." },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 2 exec sessions?", "choice": "stay" }
+      ]
+    },
+    {
+      "id": "live-sessions.launcher-exec-and-forwards",
+      "title": "One launcher decision covers the open terminal and the other affected sessions",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 2 exec sessions?", "choice": "stay" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 2 exec sessions?", "choice": "stop" },
+        { "action": "expectNoWorkspaceShell" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "expectPageText", "text": "Stopped 2 port forwards and 1 exec session outside this workspace." }
+      ]
+    },
+    {
       "id": "live-sessions.launcher-open-stops-forwards",
-      "title": "Opening the launcher over a workspace stops its forwards and shows the cleanup notice when it reopens",
+      "title": "Stay preserves the forward and its detail, then Stop shows the cleanup notice when the workspace reopens",
       "steps": [
         { "action": "openResources" },
         { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
@@ -409,8 +492,12 @@
         { "action": "configureForward", "remote": "9090", "local": "19090" },
         { "action": "forwardControl", "operation": "start" },
         { "action": "expectForwardState", "target": "Pod/payments-api-7d9c9b7f8d-k2r9p:9090", "local": "19090", "status": "listening", "count": 1 },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 3 port forwards and 1 exec session?", "choice": "stay" },
+        { "action": "expectForwardState", "target": "Pod/payments-api-7d9c9b7f8d-k2r9p:9090", "local": "19090", "status": "listening", "count": 1 },
         { "action": "closeDetail" },
-        { "action": "openLauncher" },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 3 port forwards and 1 exec session?", "choice": "stop" },
         { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
         { "action": "expectPageText", "text": "Stopped 3 port forwards and 1 exec session outside this workspace." },
         { "action": "openPage", "page": "Port Forwards" },
@@ -433,7 +520,7 @@
         { "action": "forwardControl", "operation": "start" },
         { "action": "expectForwardState", "target": "Pod/payments-api-7d9c9b7f8d-k2r9p:9090", "local": "19090", "status": "listening", "count": 1 },
         { "action": "closeDetail" },
-        { "action": "openLauncher" },
+        { "action": "requestLauncher" },
         { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
         { "action": "expectNoPageText", "text": "outside this workspace." },
         { "action": "openPage", "page": "Port Forwards" },

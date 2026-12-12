@@ -61,6 +61,7 @@
 	import { desktopRemoteConnection } from "@/lib/remote-runtime";
 	import AppUsageFooter from "./AppUsageFooter.svelte";
 	import CommandPalette from "./CommandPalette.svelte";
+	import type { PaletteDetailTarget } from "@/features/command-palette/actions";
 	import DetailPanelFrame from "./DetailPanelFrame.svelte";
 	import ResourceInspector from "./ResourceInspector.svelte";
 	import WorkspaceHeader from "./WorkspaceHeader.svelte";
@@ -132,6 +133,7 @@
 	const resourceNamespaceOverride = $derived(controller.navigation.resourceNamespaceOverride);
 	const initialIncidentFilter = $derived(controller.navigation.initialIncidentFilter);
 	let commandOpen = $state(false);
+	let detailTarget = $state.raw<PaletteDetailTarget | null>(null);
 	const kubeconfigSourceKey = $derived($settingsStore.kubeconfigSourceKey);
 	const showCustomResources = $derived($settingsStore.showCustomResources);
 	const workspaceCustomResourcePrewarmQuery = createQuery<DiscoveredResourceKind[]>(() => ({
@@ -172,6 +174,9 @@
 	const resourceBrowserNamespaces = $derived(resourceBrowserScope.namespaces);
 	const fixedResourceKindScope = $derived(
 		selectedNode?.type === "kind",
+	);
+	const useWorkspaceKinds = $derived(
+		!resourceGitOpsFocusApplication && (selectedNode === null || selectedNode.type === "namespace"),
 	);
 	const includePresentCustomResources = $derived(
 		resourceBrowserScope.canQuery &&
@@ -318,6 +323,7 @@
 							argoApplicationSummary={resourceGitOpsFocusApplication}
 							{workspaceReadContext}
 							initialPathState={controller.resourceDetailPathState}
+							onPaletteTarget={(target) => (detailTarget = target)}
 							onPinToggle={() => togglePinnedResource(focusedResource)}
 							onClose={() => applyWorkspaceNavigation({ type: "clearResource" })}
 							onOpenHelmRelease={openHelmReleaseFromResource}
@@ -363,6 +369,8 @@
 							{workspaceReadContext}
 							initialNamespaces={resourceBrowserNamespaces}
 							initialKinds={resourceBrowserInitialKinds}
+							initialKindSelection={useWorkspaceKinds ? controller.kindSelection : null}
+							onKindSelectionChange={useWorkspaceKinds ? controller.rememberKinds : undefined}
 							availableKinds={resourceBrowserKinds}
 							defaultKinds={resourceGitOpsFocusApplication ? GITOPS_RESOURCE_KINDS : workspace.scope.kinds}
 							kindScopeLocked={fixedResourceKindScope}
@@ -436,8 +444,11 @@
 	{workspace}
 	{workspaceReadContext}
 	{presentCustomResourceKinds}
+	{detailTarget}
+	inSettings={viewMode === "settings"}
+	onClusterChange={changeClusterContext}
 	onNodeSelect={selectNode}
 	onResourceSelect={selectResource}
 	onOpenLauncher={openLauncher}
-	onOpenSettings={openSettings}
+	onToggleSettings={viewMode === "settings" ? closeSettings : openSettings}
 />

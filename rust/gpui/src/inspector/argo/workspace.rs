@@ -84,6 +84,11 @@ impl Inspector {
         self.search
             .update(cx, |search, cx| search.set_value("", window, cx));
         self.set_page(Page::Resources);
+        self.sidebar_tree.selected = None;
+        self.palette.kind = None;
+        self.live.selected = None;
+        self.live.kind_locked = false;
+        self.kind_selection.chosen = None;
         let mut namespaces: Vec<_> = app
             .resource_namespaces
             .iter()

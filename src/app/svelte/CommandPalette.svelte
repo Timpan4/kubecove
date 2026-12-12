@@ -21,6 +21,12 @@
 		filterNavigationEntries,
 		type PaletteNavigationEntry,
 	} from "@/features/command-palette/entries";
+	import {
+		contextCommands,
+		detailCommands,
+		type PaletteCommand,
+		type PaletteDetailTarget,
+	} from "@/features/command-palette/actions";
 	import { resourceKey } from "@/lib/resource-identity";
 	import { shouldToggleCommandPaletteShortcut } from "@/features/command-palette/shortcut";
 	import {
@@ -34,6 +40,7 @@
 		listArgoApplicationSets,
 		listArgoApplications,
 		listArgoAppProjects,
+		listKubeContexts,
 		listNamespaces,
 	} from "@/lib/tauri";
 	import { queryKeys, queryMatchers } from "@/lib/queryKeys";
@@ -61,19 +68,25 @@
 	workspace,
 	workspaceReadContext,
 	presentCustomResourceKinds,
+	detailTarget,
+	inSettings,
+	onClusterChange,
 	onNodeSelect,
 	onResourceSelect,
 	onOpenLauncher,
-	onOpenSettings,
+	onToggleSettings,
 }: {
 	open: boolean;
 	workspace: SavedWorkspace;
 	workspaceReadContext: WorkspaceReadContext;
 	presentCustomResourceKinds: DiscoveredResourceKind[];
+	detailTarget: PaletteDetailTarget | null;
+	inSettings: boolean;
+	onClusterChange: (context: string) => void;
 	onNodeSelect: (id: TreeNodeId) => void;
 	onResourceSelect: (resource: ResourceSummary, id: TreeNodeId) => void;
 	onOpenLauncher: () => void;
-	onOpenSettings: () => void;
+	onToggleSettings: () => void;
 } = $props();
 
 	const client = createTauriClient();
@@ -85,6 +98,13 @@
 
 	const sourceReady = $derived(workspaceReadContext.sourceReady);
 	const kubeconfigSourceKey = $derived(workspaceReadContext.kubeconfigSourceKey);
+	// Observe the header's context list, including its selected kubeconfig source.
+	const contextSource = $derived($settingsStore.kubeconfigSourceKey);
+	const contextsQuery = createQuery(() => ({
+		queryKey: queryKeys.kubeContexts(contextSource),
+		queryFn: () => listKubeContexts(client, contextSource),
+		enabled: false,
+	}));
 	const namespacesQuery = createQuery(() => ({
 		queryKey: queryKeys.namespaces(workspace.scope.clusterContext, kubeconfigSourceKey),
 		queryFn: () => listNamespaces(client, workspace.scope.clusterContext, kubeconfigSourceKey),
@@ -164,7 +184,16 @@
 			fluxDetectionQuery.data?.detected === true ||
 			showUnavailableGitOpsProviders,
 	);
-	const navigationEntries = $derived(buildNavigationEntries(gitOpsNavigationVisible));
+	const navigationEntries = $derived(buildNavigationEntries(gitOpsNavigationVisible, inSettings));
+	const commands = $derived(open ? detailCommands(detailTarget, workspaceReadContext) : []);
+	const visibleCommands = $derived.by(() => {
+		const term = query.trim().toLowerCase();
+		const visible = commands.filter(({ label }) => label.toLowerCase().includes(term));
+		if (open && sourceReady && contextsQuery.isSuccess) {
+			visible.push(...contextCommands(contextsQuery.data, workspace.scope.clusterContext, query, onClusterChange));
+		}
+		return visible;
+	});
 	const hasQuery = $derived(query.trim().length > 0);
 	const visibleNavigation = $derived(filterNavigationEntries(navigationEntries, query));
 	const namespaceIndex = $derived(buildNamespaceSearchIndex(namespacesQuery.data ?? []));
@@ -203,15 +232,17 @@
 			: [],
 	);
 	const hasResults = $derived(
-		visibleNavigation.length > 0 || visibleNamespaces.length > 0 || visibleResources.length > 0,
+		visibleCommands.length > 0 || visibleNavigation.length > 0 || visibleNamespaces.length > 0 || visibleResources.length > 0,
 	);
 
 	onMount(() => {
 		const handler = (event: KeyboardEvent) => {
 			if (!shouldToggleCommandPaletteShortcut(event)) return;
+			if (!open && event.target instanceof Element && event.target.closest('[role="dialog"], [role="alertdialog"]')) return;
 			event.preventDefault();
 			event.stopPropagation();
-			open = !open;
+			if (open) close();
+			else open = true;
 		};
 		window.addEventListener("keydown", handler, { capture: true });
 		return () => {
@@ -226,9 +257,15 @@
 
 	function selectNavigation(entry: PaletteNavigationEntry) {
 		close();
-		if (entry.action === "settings") onOpenSettings();
+		if (entry.action === "settings") onToggleSettings();
 		else if (entry.action === "launcher") onOpenLauncher();
 		else if (entry.nodeId) onNodeSelect(entry.nodeId);
+	}
+
+	function selectCommand(command: PaletteCommand) {
+		if (!open || !visibleCommands.includes(command)) return;
+		close();
+		command.run();
 	}
 
 	function selectNamespace(namespace: string) {
@@ -250,7 +287,7 @@
 		if (!next) query = "";
 	}}
 	title="Search"
-	description="Search views, namespaces, and resources"
+	description="Search views, namespaces, resources, and actions"
 	shouldFilter={false}
 >
 	<CommandInput
@@ -295,6 +332,16 @@
 					<CommandItem value={entry.id} onSelect={() => selectNavigation(entry)}>
 						<PanelsTopLeft class="shrink-0 text-muted-foreground" />
 						<span class="truncate">{entry.label}</span>
+					</CommandItem>
+				{/each}
+			</CommandGroup>
+		{/if}
+		{#if visibleCommands.length > 0}
+			<CommandGroup heading="Actions">
+				{#each visibleCommands as command (command.id)}
+					<CommandItem value={command.id} onSelect={() => selectCommand(command)}>
+						<PanelsTopLeft class="shrink-0 text-muted-foreground" />
+						<span class="truncate" title={command.label}>{command.label}</span>
 					</CommandItem>
 				{/each}
 			</CommandGroup>

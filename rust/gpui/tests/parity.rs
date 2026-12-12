@@ -262,6 +262,7 @@ fn finish(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         coverage::finish(window, cx, step);
     }
     terminal::finish(window, cx, step);
+    workspace::finish_launcher(window, cx, step);
     if step["action"] == "selectArgoPreference" {
         window.press("enter", cx);
     }

@@ -25,6 +25,7 @@
 	import type { IncidentSignal, IncidentSignalValuePart } from "./helpers";
 	import { metadataBadgeStyle, incidentToneClass, toneBadgeVariant, compactToneBadgeClass, restartsTone, containerTone, containerReadyLabel, containerStateLabel } from "./detailPresentation";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
+	import type { ResourceDetailSection } from "@/lib/types";
 
 	let {
 		detailsQuery,
@@ -48,6 +49,7 @@
 	} = $props();
 	const detailsLoading = loadingDelay(() => detailsQuery.isPending);
 	const signalsLoading = loadingDelay(() => eventsQuery.isPending);
+	const detailSections: ResourceDetailSection[] = $derived(detailsQuery.data?.detailSections ?? []);
 
 	function signalValueParts(signal: IncidentSignal): IncidentSignalValuePart[] {
 		return signal.valueParts ?? [{ kind: "text", text: signal.value }];
@@ -240,6 +242,19 @@
 						</div>
 					</section>
 				{/if}
+				{#each detailSections as section (section.title)}
+					<section class="rounded-md border bg-background/70 p-3 text-xs">
+						<h3 class="mb-2 font-semibold text-muted-foreground">{section.title}</h3>
+						<dl>
+							{#each section.rows as row}
+								<div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-2 border-b py-1.5 last:border-b-0">
+									<dt class="break-all text-muted-foreground">{row.label}</dt>
+									<dd class="break-words font-semibold">{row.value}</dd>
+								</div>
+							{/each}
+						</dl>
+					</section>
+				{/each}
 				<section class="@container rounded-md border bg-background/30 p-3">
 					<div class="mb-2 text-xs font-semibold uppercase text-muted-foreground">Metadata</div>
 					<div class="grid gap-3 @md:grid-cols-2">

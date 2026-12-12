@@ -1,0 +1,76 @@
+{
+	"fixture": "browser-mocks",
+	"context": "mock-dev",
+	"scenarios": [
+		{
+			"id": "forward-active.scoped-service-picker",
+			"title": "Saved forwards offer workspace Services and drop the previous Service and port when the namespace changes",
+			"steps": [
+				{ "action": "openResources" },
+				{ "action": "openResource", "kind": "Service", "namespace": "payments", "name": "payments-api" },
+				{ "action": "closeDetail" },
+				{ "action": "openPage", "page": "Port Forwards" },
+				{ "action": "presetControl", "operation": "add" },
+				{ "action": "pickFormOption", "label": "Saved forward cluster context", "option": "mock-dev" },
+				{ "action": "pickFormOption", "label": "Saved forward namespace", "option": "payments" },
+				{ "action": "pickFormOption", "label": "Saved forward Service name", "option": "payments-api" },
+				{ "action": "expectFormValue", "label": "Saved forward Service name", "value": "payments-api" },
+				{ "action": "configurePreset", "label": "Picker test", "context": "mock-dev", "namespace": "payments", "service": "payments-api", "remote": "80", "local": "18082" },
+				{ "action": "pickFormOption", "label": "Saved forward namespace", "option": "monitoring" },
+				{ "action": "expectFormValue", "label": "Saved forward Service name", "value": "" },
+				{ "action": "expectFormValue", "label": "Saved forward Service port", "value": "" },
+				{ "action": "expectFormValue", "label": "Saved forward local port", "value": "18082" },
+				{ "action": "pickFormOption", "label": "Saved forward Service name", "option": "grafana" },
+				{ "action": "expectFormValue", "label": "Saved forward Service name", "value": "grafana" }
+			]
+		},
+		{
+			"id": "forward-active.switch-preset-context",
+			"title": "Switching a grouped preset to another workspace context clears even a manually entered target",
+			"steps": [
+				{ "action": "openLauncher" },
+				{ "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+				{ "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+				{ "action": "saveWorkspace" },
+				{ "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+				{ "action": "openPage", "page": "Port Forwards" },
+				{ "action": "presetControl", "operation": "add" },
+				{ "action": "configurePreset", "label": "Manual", "context": "mock-dev", "namespace": "unlisted", "service": "custom", "remote": "8443", "local": "18443" },
+				{ "action": "expectFormValue", "label": "Saved forward Service name", "value": "custom" },
+				{ "action": "expectFormValue", "label": "Saved forward Service port", "value": "8443" },
+				{ "action": "pickFormOption", "label": "Saved forward cluster context", "option": "admin@solid-k8s" },
+				{ "action": "expectFormValue", "label": "Saved forward cluster context", "value": "admin@solid-k8s" },
+				{ "action": "expectFormValue", "label": "Saved forward namespace", "value": "" },
+				{ "action": "expectFormValue", "label": "Saved forward Service name", "value": "" },
+				{ "action": "expectFormValue", "label": "Saved forward Service port", "value": "" }
+			]
+		},
+		{
+			"id": "rbac.scoped-target-picker",
+			"title": "Choosing a discovered resource binds its API group and scopes the optional name without running a review",
+			"steps": [
+				{ "action": "openResources" },
+				{ "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+				{ "action": "closeDetail" },
+				{ "action": "openPage", "page": "RBAC" },
+				{ "action": "pickFormOption", "label": "Resource", "option": "deployments.apps" },
+				{ "action": "expectFormValue", "label": "Resource", "value": "deployments" },
+				{ "action": "expectFormValue", "label": "API group, blank for core", "value": "apps" },
+				{ "action": "pickFormOption", "label": "Namespace, blank for cluster", "option": "payments" },
+				{ "action": "pickFormOption", "label": "Resource name, optional", "option": "payments-api" },
+				{ "action": "expectFormValue", "label": "Resource name, optional", "value": "payments-api" },
+				{ "action": "pickFormOption", "label": "Namespace, blank for cluster", "option": "monitoring" },
+				{ "action": "expectFormValue", "label": "Resource name, optional", "value": "" },
+				{ "action": "pickFormOption", "label": "Resource", "option": "nodes" },
+				{ "action": "expectFormValue", "label": "API group, blank for core", "value": "" },
+				{ "action": "expectFormValue", "label": "Namespace, blank for cluster", "value": "" },
+				{ "action": "coverageFill", "label": "Resource", "value": "unlistedresources" },
+				{ "action": "expectFormValue", "label": "Resource", "value": "unlistedresources" },
+				{ "action": "coverageClick", "label": "Investigate identity" },
+				{ "action": "coverageClick", "label": "ServiceAccount" },
+				{ "action": "pickFormOption", "label": "ServiceAccount namespace", "option": "payments" },
+				{ "action": "expectFormValue", "label": "ServiceAccount namespace", "value": "payments" }
+			]
+		}
+	]
+}

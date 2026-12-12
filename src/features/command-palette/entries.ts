@@ -95,7 +95,7 @@ function kindEntry(section: SectionName, child: string): PaletteNavigationEntry 
  * Static navigation targets: every sidebar section and its curated kind
  * children, plus the two top-bar destinations (Settings, Workspaces).
  */
-export function buildNavigationEntries(gitOpsVisible: boolean): PaletteNavigationEntry[] {
+export function buildNavigationEntries(gitOpsVisible: boolean, inSettings = false): PaletteNavigationEntry[] {
 	const entries: PaletteNavigationEntry[] = [];
 	for (const section of STATIC_SECTION_NAMES) {
 		if (section === "argo" && !gitOpsVisible) continue;
@@ -106,8 +106,8 @@ export function buildNavigationEntries(gitOpsVisible: boolean): PaletteNavigatio
 	}
 	entries.push({
 		id: "action:settings",
-		label: "Settings",
-		searchText: "settings preferences",
+		label: inSettings ? "Back to app" : "Settings",
+		searchText: inSettings ? "toggle settings preferences back to app" : "toggle settings preferences",
 		nodeId: null,
 		action: "settings",
 	});

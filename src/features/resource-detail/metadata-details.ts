@@ -6,11 +6,15 @@ export interface RawObjectRow {
 	value: string;
 }
 
-export function formatObjectRows(value: JsonObject): RawObjectRow[] {
-	return Object.entries(value).map(([key, item]) => ({
-		key,
-		value: formatRawValue(item),
-	}));
+const structuredPodFields = new Set(["conditions", "containerStatuses", "initContainerStatuses", "ephemeralContainerStatuses"]);
+
+export function formatObjectRows(value: JsonObject, podStatus = false): RawObjectRow[] {
+	const rows: RawObjectRow[] = [];
+	for (const [key, item] of Object.entries(value)) {
+		if (podStatus && structuredPodFields.has(key)) continue;
+		rows.push({ key, value: formatRawValue(item) });
+	}
+	return rows;
 }
 
 function formatRawValue(value: JsonValue | undefined): string {

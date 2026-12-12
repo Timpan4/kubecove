@@ -56,6 +56,20 @@ export const logRowAndRestoreActions = {
 		if (step.control === "Auto-start") await prompt.getByRole("checkbox", { name: "Auto-start saved port forwards", exact: true }).click();
 		else await prompt.getByRole("button", { name: step.control, exact: true }).click();
 	},
+	async expectLogDownload(page, step) {
+		const [download] = await Promise.all([
+			page.waitForEvent("download"),
+			page.getByRole("button", { name: "Download visible logs", exact: true }).click(),
+		]);
+		try {
+			const path = await download.path();
+			if (!path || download.suggestedFilename() !== "kubecove-logs.txt" || await Bun.file(path).text() !== step.text) {
+				throw new Error("Download differs from visible log rows");
+			}
+		} finally {
+			await download.delete();
+		}
+	},
 	async expectLogLines(page, step) {
 		// Headlines of the rendered rows, in display order.
 		await page.waitForFunction((lines) => JSON.stringify([...document.querySelectorAll("[data-log-row]")].map((row) => row.querySelector("[data-log-headline]")?.textContent?.trim())) === JSON.stringify(lines), step.lines);

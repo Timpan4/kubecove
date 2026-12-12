@@ -4,6 +4,9 @@ The Resources view lists the workspace's resources in one table, grouped by owne
 
 ## Sub-features
 
+- `kind-picker.sticky-scope` keeps a manual kind selection across pages and namespaces. Clear the last kind and verify the empty scope before navigating. Select all kinds and verify newly discovered kinds are included.
+- `forward-active.scoped-service-picker` uses previously loaded Services. After browsing Services in payments, open Port Forwards, choose a Service in a saved forward, then change namespaces and check that the old Service and port clear. In RBAC Access Review, verify the resource and name suggestions belong to the inspected context.
+
 - `browse-open` opens the Resources view from the overview or the sidebar.
 - `browse-search` filters rows by name, namespace, kind, owner, GitOps owner, or Helm release.
 - `browse-kinds` adds or removes resource kinds from the table.

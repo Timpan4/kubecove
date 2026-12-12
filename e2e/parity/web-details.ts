@@ -30,6 +30,11 @@ export const detailsActions = {
 	async expectEvent(page, step) {
 		await expectResourceEvent(page, step);
 	},
+	async expectRevisionStatus(page, step) {
+		const pane = page.getByRole("tabpanel");
+		await pane.getByText(step.text, { exact: true }).waitFor();
+		await pane.getByText("Permission denied to list ControllerRevisions.", { exact: true }).waitFor({ state: step.forbidden ? "visible" : "hidden" });
+	},
 	async selectRevision(page, step) {
 		await revisionButton(page, step.label).click();
 	},

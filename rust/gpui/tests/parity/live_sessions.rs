@@ -1,4 +1,4 @@
-use super::{number, replace_text, string};
+use super::{locate, number, replace_text, string};
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{App, ElementId, Window, point};
 use serde_json::Value;
@@ -51,6 +51,18 @@ fn click_forward_control(window: &mut Window, cx: &mut App, step: &Value, op: &s
 
 pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
     match string(step, "action") {
+        "pickFormOption" => {
+            let label = format!("Choose {}", string(step, "label"));
+            locate::click_label(window, "page", &label, cx);
+            window.render_frame(cx);
+            let mut menu = window.within("popup-menu");
+            let item = locate::id(&menu.find_by_label(string(step, "option")));
+            menu.click(item, cx);
+        }
+        "expectFormValue" => assert_eq!(
+            window.find_by_label(string(step, "label")).value(),
+            Some(string(step, "value"))
+        ),
         "configurePreset" => {
             for (id, key) in [
                 ("preset-label", "label"),
@@ -79,6 +91,21 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
             }
         },
         "replaySessions" => {}
+        "requestLauncher" => window.click("header-workspaces", cx),
+        "confirmSessionLeave" => {
+            assert_eq!(
+                window.find("exec-leave-dialog").label(),
+                Some(string(step, "title"))
+            );
+            window.click(
+                if string(step, "choice") == "stay" {
+                    "exec-leave-cancel"
+                } else {
+                    "exec-leave-confirm"
+                },
+                cx,
+            );
+        }
         "confirmExecLeave" => window.click(
             if string(step, "choice") == "stay" {
                 "exec-leave-cancel"
@@ -87,6 +114,33 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
             },
             cx,
         ),
+        "pickPodPort" => {
+            let elements = window.elements();
+            let options: Vec<_> = elements
+                .iter()
+                .filter(|node| matches!(node.path().last(), Some(ElementId::Name(id)) if id.starts_with("forward-pod-port:")))
+                .map(|node| node.label().unwrap())
+                .collect();
+            assert_eq!(step["options"], serde_json::json!(options));
+            super::locate::click_label(window, "detail-body", string(step, "label"), cx);
+            replace_text(window, cx, "forward-local", string(step, "local"));
+        }
+        "expectForwardError" => {
+            assert_eq!(
+                window.find("forward-error").label(),
+                Some(string(step, "message"))
+            );
+        }
+        "expectForwardBrowser" => {
+            let url = step["url"].as_str().unwrap();
+            let buttons = window.find_all_by_label("Open in Browser");
+            if url.is_empty() {
+                assert!(buttons.is_empty());
+            } else {
+                assert_eq!(buttons.len(), 1);
+                assert_eq!(buttons[0].description(), Some(url));
+            }
+        }
         "configureForward" => {
             replace_text(window, cx, "forward-local", string(step, "local"));
             if window.try_find("forward-service-port").is_some() {

@@ -16,6 +16,7 @@ import type {
 	ResourceActionRequest,
 	ResourceActionState,
 	ResourceSummary,
+	StatefulSetRevisions,
 	StreamMessage,
 	YamlApplyPreview,
 } from "../../../src/lib/types";
@@ -49,6 +50,17 @@ export async function exportDetailTabs(client: TauriClient, resources: ResourceS
 		pod: await streamMessages(client, "start_pod_log_stream", { batchLines: true }),
 		aggregate: await streamMessages(client, "start_aggregated_log_stream", { batchLines: true }),
 	};
+	const statefulSets = [];
+	for (const row of resources) {
+		if (row.kind !== "StatefulSet" || row.dynamic || !row.namespace) continue;
+		const { name, namespace, cluster } = row;
+		const request = { clusterContext: cluster, namespace, targetName: name, targetKind: row.kind, batchLines: true };
+		statefulSets.push({
+			name, namespace, cluster,
+			revisions: await client.invoke<StatefulSetRevisions>("list_stateful_set_revisions", { clusterContext: cluster, name, namespace }),
+			logs: await streamMessages(client, "start_aggregated_log_stream", request),
+		});
+	}
 	const revisions = await client.invoke<DeploymentRevision[]>("list_deployment_revisions", { clusterContext, name: focus.name, namespace: focus.namespace });
 	const { name, namespace } = emptyTemplateRevisions;
 	const revisionCases = [
@@ -132,5 +144,5 @@ export async function exportDetailTabs(client: TauriClient, resources: ResourceS
 		const request = buildYamlApplyRequest({ resource: focus, yaml, yamlEncoding: "yaml", forceConflicts: false });
 		yamlLint.push({ request, result: await client.invoke<KubernetesYamlLintResult>("lint_kubernetes_yaml", { request }) });
 	}
-	return { logs, revisions, revisionCases, actions: { states, pausedState, previews, executions }, yamlApply, yamlLint, yamlReads };
+	return { logs, revisions, revisionCases, statefulSets, actions: { states, pausedState, previews, executions }, yamlApply, yamlLint, yamlReads };
 }

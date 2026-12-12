@@ -1,5 +1,6 @@
 use super::{
     log_batches::{emit_log_batch, read_log_batches},
+    log_window::{LogRange, log_params},
     send,
 };
 use crate::commands::ClusterAccess;
@@ -7,12 +8,13 @@ use crate::models::{LogLineSource, PodLogStreamRequest, StreamMessage, StreamSta
 use crate::runtime::Channel;
 use futures_util::{AsyncBufReadExt, io::AsyncBufRead};
 use k8s_openapi::api::core::v1::Pod;
-use kube::api::{Api, LogParams};
+use kube::api::Api;
 
 pub(super) async fn run_pod_log_stream(
     stream_id: String,
     access: ClusterAccess,
     request: PodLogStreamRequest,
+    range: Option<LogRange>,
     channel: Channel<StreamMessage>,
 ) {
     let client = match access.stream_client(&request.cluster_context).await {
@@ -29,21 +31,25 @@ pub(super) async fn run_pod_log_stream(
         }
     };
     let pods: Api<Pod> = Api::namespaced(client, &request.namespace);
-    let params = LogParams {
-        container: request.container.clone(),
-        follow: true,
-        tail_lines: Some(super::clamp_tail_lines(request.tail_lines)),
-        since_seconds: request.since_seconds,
-        timestamps: true,
-        ..LogParams::default()
-    };
+    let params = log_params(
+        request.container.clone(),
+        Some(super::clamp_tail_lines(request.tail_lines)),
+        request.since_seconds,
+        request.previous,
+        range,
+    );
 
     if !send(
         &channel,
         StreamMessage::Status {
             stream_id: stream_id.clone(),
             status: StreamStatus::Connected,
-            message: "Streaming logs".to_string(),
+            message: if params.follow {
+                "Streaming logs"
+            } else {
+                "Reading log snapshot"
+            }
+            .into(),
         },
     ) {
         return;
@@ -56,16 +62,17 @@ pub(super) async fn run_pod_log_stream(
                 pod_name: request.pod_name.clone(),
                 container: request.container.clone(),
             };
-            if let Err(err) = read_log_batches(&mut logs, &stream_id, Some(&source), |lines| {
-                emit_log_batch(
-                    &stream_id,
-                    Some(&source),
-                    request.batch_lines,
-                    lines,
-                    |message| send(&channel, message),
-                )
-            })
-            .await
+            if let Err(err) =
+                read_log_batches(&mut logs, &stream_id, Some(&source), range, |lines| {
+                    emit_log_batch(
+                        &stream_id,
+                        Some(&source),
+                        request.batch_lines,
+                        lines,
+                        |message| send(&channel, message),
+                    )
+                })
+                .await
             {
                 send(
                     &channel,

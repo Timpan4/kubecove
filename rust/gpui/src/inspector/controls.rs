@@ -11,6 +11,8 @@ use gpui_kit::{Div, FontWeight, HighlightStyle, Hsla, SharedString, div, prelude
 use std::ops::Range;
 use std::sync::Arc;
 
+pub(super) mod metadata;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Variant {
     Default,

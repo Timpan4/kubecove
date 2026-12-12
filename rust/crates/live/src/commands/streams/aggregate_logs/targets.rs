@@ -1,8 +1,9 @@
 use super::{LogSourceKey, MAX_AGGREGATED_LOG_SOURCES};
+use crate::commands::helpers::StatefulSetTarget;
 use crate::models::{AggregatedLogStreamRequest, AppError, AppErrorKind};
 use k8s_openapi::{
     api::{
-        apps::v1::Deployment,
+        apps::v1::{Deployment, StatefulSet},
         core::v1::{Pod, Service},
     },
     apimachinery::pkg::apis::meta::v1::LabelSelector,
@@ -16,7 +17,7 @@ use std::collections::BTreeMap;
 pub(super) async fn resolve_target_selector(
     client: Client,
     request: &AggregatedLogStreamRequest,
-) -> Result<String, AppError> {
+) -> Result<(String, Option<StatefulSetTarget>), AppError> {
     match request.target_kind.as_str() {
         "Deployment" => {
             let deployments: Api<Deployment> = Api::namespaced(client, &request.namespace);
@@ -24,7 +25,19 @@ pub(super) async fn resolve_target_selector(
                 .get(&request.target_name)
                 .await
                 .map_err(AppError::from)?;
-            selector_from_label_selector(&deployment.spec.selector)
+            Ok((
+                selector_from_label_selector(&deployment.spec.selector)?,
+                None,
+            ))
+        }
+        "StatefulSet" => {
+            let sets: Api<StatefulSet> = Api::namespaced(client, &request.namespace);
+            let set = sets
+                .get(&request.target_name)
+                .await
+                .map_err(AppError::from)?;
+            let target = StatefulSetTarget::from_set(&set)?;
+            Ok((target.selector.clone(), Some(target)))
         }
         "Service" => {
             let services: Api<Service> = Api::namespaced(client, &request.namespace);
@@ -32,10 +45,10 @@ pub(super) async fn resolve_target_selector(
                 .get(&request.target_name)
                 .await
                 .map_err(AppError::from)?;
-            service_label_selector(&service)
+            Ok((service_label_selector(&service)?, None))
         }
         _ => Err(AppError::new(
-            "aggregated logs support Deployment and selector-backed Service targets",
+            "aggregated logs support Deployment, StatefulSet and selector-backed Service targets",
             AppErrorKind::Validation,
         )),
     }
@@ -122,6 +135,7 @@ fn map_label_selector(selector: &BTreeMap<String, String>) -> String {
 
 #[derive(Default)]
 pub(super) struct PodSources {
+    target: Option<StatefulSetTarget>,
     containers: BTreeMap<String, Vec<String>>,
     total: usize,
 }
@@ -131,12 +145,26 @@ impl PodSources {
         self.total
     }
 
+    pub(super) fn for_target(target: Option<StatefulSetTarget>) -> Self {
+        Self {
+            target,
+            ..Self::default()
+        }
+    }
+
+    #[cfg(any(test, feature = "bench-support"))]
     pub(super) fn from_pods(pods: &[Pod]) -> Self {
         let mut sources = Self::default();
-        for pod in pods {
-            sources.update(pod);
-        }
+        sources.replace(pods);
         sources
+    }
+
+    pub(super) fn replace(&mut self, pods: &[Pod]) {
+        self.containers.clear();
+        self.total = 0;
+        for pod in pods {
+            self.update(pod);
+        }
     }
 
     pub(super) fn apply(&mut self, event: WatchEvent<Pod>) -> bool {
@@ -151,6 +179,13 @@ impl PodSources {
         let Some(name) = pod_name(pod) else {
             return false;
         };
+        if self
+            .target
+            .as_ref()
+            .is_some_and(|target| !target.owns(&pod.metadata))
+        {
+            return self.remove(name);
+        }
         let Some(spec) = pod
             .spec
             .as_ref()

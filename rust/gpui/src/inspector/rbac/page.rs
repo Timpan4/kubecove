@@ -136,6 +136,16 @@ fn search_placeholder(view: RbacView) -> String {
 }
 
 impl Inspector {
+    pub(in crate::inspector) fn reset_rbac_target_scope(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.rbac.context.is_empty() && self.rbac.context != self.scope.context {
+            self.rbac.verifier.reset_target(window, cx);
+        }
+    }
+
     /// Opens the cockpit on a category, or on Service Accounts from the section.
     pub(in crate::inspector) fn open_rbac(
         &mut self,

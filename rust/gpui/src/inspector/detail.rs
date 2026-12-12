@@ -90,15 +90,22 @@ const TABS: &[(DetailTab, &str, &str)] = &[
 
 /// `canShowLogs`, `canShowRevisions` and `isArgoApplication`; the other ported
 /// tabs always show. Exec and Forward are not ported yet.
-fn available(tab: DetailTab, resource: &ResourceSummary) -> bool {
+pub(super) fn available(tab: DetailTab, resource: &ResourceSummary) -> bool {
     let namespaced = resource.namespace.is_some();
+    let stateful = resource.kind == "StatefulSet"
+        && resource.dynamic != Some(true)
+        && resource
+            .api_version
+            .as_deref()
+            .is_none_or(|api| api == "apps/v1");
     match tab {
         DetailTab::Forward => namespaced && matches!(resource.kind.as_str(), "Pod" | "Service"),
         DetailTab::Exec => namespaced && resource.kind == "Pod",
         DetailTab::Logs => {
-            namespaced && matches!(resource.kind.as_str(), "Pod" | "Deployment" | "Service")
+            namespaced
+                && (stateful || matches!(resource.kind.as_str(), "Pod" | "Deployment" | "Service"))
         }
-        DetailTab::Revisions => namespaced && resource.kind == "Deployment",
+        DetailTab::Revisions => namespaced && (stateful || resource.kind == "Deployment"),
         DetailTab::Argo => {
             resource.kind == "Application"
                 && resource
@@ -215,7 +222,7 @@ impl ResourceDetail {
 }
 
 impl Inspector {
-    fn set_tab(&mut self, tab: DetailTab, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn set_tab(&mut self, tab: DetailTab, window: &mut Window, cx: &mut Context<Self>) {
         self.request_view();
         match &mut self.detail {
             Detail::Ready(detail) => {

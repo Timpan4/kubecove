@@ -19,6 +19,8 @@ interface OpenExecTab {
 
 interface StopPrompt {
 	sessions: OpenExecSession[];
+	title: string;
+	workspaceChange: boolean;
 	resolve: (stop: boolean) => void;
 }
 
@@ -54,25 +56,35 @@ export function hasOpenExecSessions(): boolean {
  * prompt twice. Resolves false when a stop fails, keeping the user on the Pod
  * where that tab shows the error.
  */
-export function confirmStoppingExecSessions(): Promise<boolean> {
+export async function confirmStoppingExecSessions(): Promise<boolean> {
 	const sessions = openExecSessions();
-	if (sessions.length === 0) return Promise.resolve(true);
+	if (sessions.length === 0) return true;
+	if (!(await askToStopSessions(sessions, 0, sessions.length, false))) return false;
+	return stopOpenExecSessions();
+}
+
+export function askToStopSessions(
+	sessions: OpenExecSession[],
+	forwards: number,
+	execs: number,
+	workspaceChange: boolean,
+): Promise<boolean> {
+	const items: string[] = [];
+	if (forwards) items.push(`${forwards} port ${forwards === 1 ? "forward" : "forwards"}`);
+	if (execs) items.push(`${execs} exec ${execs === 1 ? "session" : "sessions"}`);
 	stopPrompt?.resolve(false);
 	return new Promise((resolve) => {
-		stopPrompt = {
-			sessions,
-			resolve: (stop) => {
-				if (!stop) {
-					resolve(false);
-					return;
-				}
-				void Promise.all([...openTabs.values()].map((tab) => tab.stopAll()))
-					.then((stopped) => stopped.every(Boolean))
-					.catch(() => false)
-					.then(resolve);
-			},
-		};
+		stopPrompt = { sessions, title: `Stop ${items.join(" and ")}?`, workspaceChange, resolve };
 	});
+}
+
+export async function stopOpenExecSessions(): Promise<boolean> {
+	try {
+		const stopped = await Promise.all([...openTabs.values()].map((tab) => tab.stopAll()));
+		return stopped.every(Boolean);
+	} catch {
+		return false;
+	}
 }
 
 export const pendingStopPrompt = {

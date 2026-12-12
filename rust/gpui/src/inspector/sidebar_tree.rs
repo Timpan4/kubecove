@@ -177,6 +177,7 @@ impl Inspector {
         {
             if let Some(kind) = self.namespace_custom_target(ns, &target) {
                 self.select_namespace(Some(ns.clone()), window, cx);
+                self.kind_selection.chosen = None;
                 self.live.selected = Some(kind);
                 self.live.kind_locked = true;
                 self.sidebar_tree.selected = Some(target.clone());

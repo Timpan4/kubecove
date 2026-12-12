@@ -1,0 +1,108 @@
+<script lang="ts">
+	import { ChevronDown } from "lucide-svelte";
+	import {
+		Button, buttonClass, Input, Popover, PopoverContent, PopoverTrigger, SegmentedControl,
+	} from "@/components/ui/svelte";
+	import type { LogTimeRange } from "@/lib/types";
+	import { parseLogRange } from "./log-view";
+
+	let {
+		logTailLines = $bindable(200),
+		logSinceSeconds = $bindable(),
+		timeRange = $bindable(),
+		previous,
+	}: {
+		logTailLines: number;
+		logSinceSeconds?: number;
+		timeRange?: LogTimeRange;
+		previous: boolean;
+	} = $props();
+
+	const sinceOptions = [
+		{ value: "all", label: "Any time", seconds: undefined },
+		{ value: "300", label: "5m", seconds: 300 },
+		{ value: "900", label: "15m", seconds: 900 },
+		{ value: "3600", label: "1h", seconds: 3600 },
+	] as const;
+	let open = $state(false);
+	let from = $state("");
+	let until = $state("");
+	let invalid = $state(false);
+	const since = $derived(sinceOptions.find((option) => option.seconds === logSinceSeconds) ?? sinceOptions[0]);
+	const tail = $derived(logTailLines > 0 ? `Last ${logTailLines}` : "New only");
+
+	function setTailLines(event: Event) {
+		if (!(event.currentTarget instanceof HTMLInputElement)) return;
+		if (event.currentTarget.value === "" && event.type === "input") return;
+		const value = Number(event.currentTarget.value);
+		const min = previous || timeRange ? 1 : 0;
+		logTailLines = Math.min(1000, Math.max(min, Math.floor(value) || min));
+		event.currentTarget.value = String(logTailLines);
+	}
+
+	function applyRange() {
+		const range = parseLogRange(from, until);
+		invalid = !range;
+		if (!range) return;
+		timeRange = range;
+		logSinceSeconds = undefined;
+		if (!logTailLines) logTailLines = 200;
+		open = false;
+	}
+</script>
+
+<Popover bind:open>
+	<PopoverTrigger
+		type="button"
+		class={buttonClass({ variant: "outline", className: "shrink-0 font-normal" })}
+		aria-label="Log tail and time window"
+		title={timeRange ? `${timeRange.start} to ${timeRange.end} (exclusive)` : undefined}
+	>
+		{tail} · {timeRange ? "Custom" : since.label}
+		<ChevronDown data-icon="inline-end" />
+	</PopoverTrigger>
+	<PopoverContent align="end" class="flex w-72 flex-col gap-2.5 p-3 text-xs">
+		<label class="flex items-center justify-between gap-3 text-muted-foreground">
+			Tail lines
+			<Input
+				class="h-7 w-24 text-xs"
+				type="number"
+				min={previous || timeRange ? 1 : 0}
+				max="1000"
+				value={String(logTailLines)}
+				oninput={setTailLines}
+				onblur={setTailLines}
+				aria-label="Tail log lines"
+			/>
+		</label>
+		<div class="flex items-center justify-between gap-3 text-muted-foreground">
+			Since
+			<SegmentedControl
+				value={timeRange ? "custom" : since.value}
+				options={sinceOptions.map((option) => ({
+					value: option.value,
+					label: option.value === "all" ? "Any" : option.label,
+				}))}
+				onChange={(value) => {
+					timeRange = undefined;
+					invalid = false;
+					logSinceSeconds = sinceOptions.find((option) => option.value === value)?.seconds;
+				}}
+				ariaLabel="Log since window"
+			/>
+		</div>
+		<p class="text-muted-foreground">Custom UTC range within tail · end excluded</p>
+		<label class="flex items-center justify-between gap-3">
+			From
+			<Input class="h-7 w-48 text-xs" aria-label="Log start UTC" placeholder="YYYY-MM-DD HH:mm:ss" bind:value={from} />
+		</label>
+		<label class="flex items-center justify-between gap-3">
+			Until
+			<Input class="h-7 w-48 text-xs" aria-label="Log end UTC" placeholder="YYYY-MM-DD HH:mm:ss" bind:value={until} />
+		</label>
+		{#if invalid}
+			<p role="alert" class="text-destructive">Enter valid UTC times with start before end.</p>
+		{/if}
+		<Button variant="outline" onclick={applyRange}>Apply range</Button>
+	</PopoverContent>
+</Popover>

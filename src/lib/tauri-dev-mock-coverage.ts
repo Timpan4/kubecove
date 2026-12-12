@@ -3,16 +3,19 @@ import type { HelmReleaseList, IncidentCockpitSummary, PodLogStreamRequest, Rbac
 declare global { var __kubecoveParityCoverage: string | undefined; }
 let script = globalThis.__kubecoveParityCoverage ?? "base";
 const pending: (() => void)[] = [];
-let logSender: (() => void) | undefined;
+let logSender: { streamId: string; emit: () => void } | undefined;
 export function coverageNextLog(streamId: string): StreamMessage {
 	return { type: "logLine", streamId, line: "2026-06-29T10:01:00Z Newest controlled line" };
 }
 export function registerCoverageLogStream(streamId: string, send: (message: StreamMessage) => void): void {
-	logSender = () => send(coverageNextLog(streamId));
+	if (script === "logs-stream") logSender = { streamId, emit: () => send(coverageNextLog(streamId)) };
+}
+export function stopCoverageLogStream(streamId: string): void {
+	if (logSender?.streamId === streamId) logSender = undefined;
 }
 export function emitCoverageLog(): void {
 	if (!logSender) throw new Error("No controlled log stream");
-	logSender();
+	logSender.emit();
 }
 export function configureCoverage(next: string): void {
 	script = next;
@@ -26,7 +29,21 @@ export function coverageLogs(request: Partial<PodLogStreamRequest>, streamId: st
 	if (!script.startsWith("logs-")) return null;
 	const messages: StreamMessage[] = [{ type: "started", streamId, label: "Controlled log stream" }, { type: "status", streamId, status: "connected", message: "Controlled log stream connected" }];
 	if (script === "logs-failed") messages.push({ type: "error", streamId, message: "Controlled log stream failure" });
-	if (script === "logs-options") messages.push({ type: "logLine", streamId, line: `2026-06-29T10:00:00Z Selected ${request.container} tail ${request.tailLines} since ${request.sinceSeconds ?? "any"}` });
+	if (script === "logs-options") {
+		const selected = `${request.container} tail ${request.tailLines} since ${request.sinceSeconds ?? "any"}`;
+		if (request.previous && request.container === "sidecar") {
+			messages.push({ type: "error", streamId, message: "No previous instance of sidecar." });
+		} else {
+			const prefix = request.previous ? "Previous" : "Selected";
+			const range = request.timeRange;
+			for (const stamp of ["2026-06-29T10:00:00Z", "2026-06-29T10:00:02Z"]) {
+				if (range && (stamp < range.start || stamp >= range.end)) continue;
+				if (stamp.endsWith("02Z") && !range) continue;
+				messages.push({ type: "logLine", streamId, line: `${stamp} ${prefix} ${selected}${range ? " in range" : ""}` });
+			}
+		}
+		if (request.previous || request.timeRange) messages.push({ type: "stopped", streamId });
+	}
 	if (script === "logs-words") messages.push({ type: "logLine", streamId, line: `2026-06-29T10:00:00Z ${"Long wrapped evidence ".repeat(40).trimEnd()}` });
 	if (script === "logs-long") messages.push(
 		{ type: "logLine", streamId, line: `2026-06-29T10:00:00Z ${"LongWrappedEvidence".repeat(40)}ENDOFHEADLINE` },

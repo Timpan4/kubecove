@@ -5,6 +5,11 @@ use gpui_kit::{InputEvent, ScrollDelta, ScrollEvent, point, px};
 #[path = "../../parity/scroll.rs"]
 pub(super) mod parity_scroll;
 
+pub(super) fn open_launcher(driver: &mut Driver) {
+    driver.act(|window, cx| window.click("header-workspaces", cx));
+    driver.act(|window, cx| window.click("exec-leave-confirm", cx));
+}
+
 pub(super) fn reveal_detail(window: &mut gpui_kit::Window, id: &str, cx: &mut gpui_kit::App) {
     parity_scroll::reveal(window, "detail-body", id, cx);
 }
@@ -244,9 +249,9 @@ pub(super) fn setup(driver: &mut Driver, view: &str) {
         }
         "cluster-overview" => driver.act(|window, cx| window.click("nav:Cluster Overview", cx)),
         "rbac" => driver.act(|window, cx| window.click("nav:RBAC", cx)),
-        "workspaces" => driver.act(|window, cx| window.click("header-workspaces", cx)),
+        "workspaces" => open_launcher(driver),
         "workspace-editor" => {
-            driver.act(|window, cx| window.click("header-workspaces", cx));
+            open_launcher(driver);
             driver.act(|window, cx| window.click(("workspace-edit", 1_usize), cx));
         }
         "settings" => driver.act(|window, cx| window.click("open-settings", cx)),

@@ -86,6 +86,7 @@ export const yamlSteps = {
 	applyYaml: noPayload,
 	dryRunYaml: noPayload,
 	expectYamlReadOnly: noPayload,
+	expectLogDownload: (item) => ({ text: string(item.text) }),
 	expectLogLines: (item) => {
 		// An empty list asserts that no log row renders.
 		return { lines: strings(item.lines, true) };
@@ -121,6 +122,7 @@ export const yamlSteps = {
 		});
 	},
 	restorePromptControl: (item) => ({ control: oneOf(["Start saved", "Review", "Skip", "Auto-start"], item.control, "a restore prompt control") }),
+	expectRevisionStatus: (item) => ({ text: string(item.text), forbidden: boolean(item.forbidden) }),
 	selectRevision: (item) => ({ label: string(item.label) }),
 	reviewAction: (item) => ({ label: string(item.label) }),
 	expectRevisionDiff: (item) => ({ selected: string(item.selected), comparison: string(item.comparison), contains: strings(item.contains, false) }),

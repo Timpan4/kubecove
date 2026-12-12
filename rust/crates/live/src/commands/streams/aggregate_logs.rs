@@ -1,5 +1,6 @@
 use super::{
     log_batches::{emit_log_batch, read_log_batches},
+    log_window::{LogRange, log_params},
     send,
 };
 use crate::commands::ClusterAccess;
@@ -9,7 +10,7 @@ use futures_util::StreamExt;
 use k8s_openapi::api::core::v1::Pod;
 use kube::{
     Client,
-    api::{Api, ListParams, LogParams, WatchEvent, WatchParams},
+    api::{Api, ListParams, WatchEvent, WatchParams},
 };
 use kubecove_kube::commands::SessionScope;
 use std::{
@@ -35,6 +36,7 @@ struct LogStreamOptions {
     batch_lines: bool,
     tail_lines: Option<i64>,
     since_seconds: Option<i64>,
+    range: Option<LogRange>,
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -82,6 +84,7 @@ pub(super) async fn run_aggregated_log_stream(
     stream_id: String,
     access: ClusterAccess,
     request: AggregatedLogStreamRequest,
+    range: Option<LogRange>,
     channel: Channel<StreamMessage>,
 ) {
     let client = match access.stream_client(&request.cluster_context).await {
@@ -92,7 +95,7 @@ pub(super) async fn run_aggregated_log_stream(
         }
     };
 
-    let selector = match resolve_target_selector(client.clone(), &request).await {
+    let (selector, target) = match resolve_target_selector(client.clone(), &request).await {
         Ok(selector) => selector,
         Err(err) => {
             send_error(&channel, stream_id, err.message);
@@ -107,17 +110,50 @@ pub(super) async fn run_aggregated_log_stream(
             batch_lines: request.batch_lines,
             tail_lines: Some(super::clamp_tail_lines(request.tail_lines)),
             since_seconds: request.since_seconds,
+            range,
         },
         channel,
         stream_id,
         streams: SourceStreams::default(),
-        pods: PodSources::default(),
+        pods: PodSources::for_target(target),
         selected: Vec::new(),
     };
-    logs.watch_pods(&pods, &selector).await;
+    if range.is_some() {
+        logs.snapshot(&pods, &selector).await;
+    } else {
+        logs.watch_pods(&pods, &selector).await;
+    }
 }
 
 impl AggregateLogs {
+    /// A closed time window takes one list and one finite GET per selected
+    /// source. No watch, retry, or tail replay after EOF.
+    async fn snapshot(&mut self, pods: &Api<Pod>, selector: &str) {
+        let list = match pods.list(&ListParams::default().labels(selector)).await {
+            Ok(list) => list,
+            Err(error) => {
+                send_error(&self.channel, self.stream_id.clone(), error.to_string());
+                return;
+            }
+        };
+        self.pods.replace(&list.items);
+        if !self.sync_sources(None, "No matching Pods") {
+            return;
+        }
+        while let Some(result) = self.streams.tasks.join_next().await {
+            if let Err(error) = result {
+                send_error(&self.channel, self.stream_id.clone(), error.to_string());
+                return;
+            }
+        }
+        send(
+            &self.channel,
+            StreamMessage::Stopped {
+                stream_id: self.stream_id.clone(),
+            },
+        );
+    }
+
     async fn watch_pods(&mut self, pods: &Api<Pod>, selector: &str) {
         let list_params = ListParams::default().labels(selector);
         let watch_params = WatchParams::default()
@@ -130,7 +166,7 @@ impl AggregateLogs {
                 match pods.list(&list_params).await {
                     Ok(list) => {
                         cursor = usable_version(list.metadata.resource_version);
-                        self.pods = PodSources::from_pods(&list.items);
+                        self.pods.replace(&list.items);
                         if !self.sync_sources(None, WATCHING_FOR_PODS) {
                             return;
                         }
@@ -244,7 +280,7 @@ impl AggregateLogs {
             match pods.list(params).await {
                 Ok(list) => {
                     let previous_total = (!list_failed).then_some(self.pods.total());
-                    self.pods = PodSources::from_pods(&list.items);
+                    self.pods.replace(&list.items);
                     if !self.sync_sources(previous_total, POLLING_FOR_PODS) {
                         return;
                     }
@@ -346,6 +382,7 @@ impl AggregateLogs {
         if !self.streams.attached.insert(source.clone()) {
             options.tail_lines = Some(0);
         }
+        let follow = options.range.is_none();
         let stream = stream_log_source(
             self.client.clone(),
             self.namespace.clone(),
@@ -362,7 +399,9 @@ impl AggregateLogs {
                 stream.await;
             }
             // Instant EOF or an unavailable container must not spin on log GETs.
-            tokio::time::sleep(RECONNECT_DELAY).await;
+            if follow {
+                tokio::time::sleep(RECONNECT_DELAY).await;
+            }
         });
         self.streams.handles.insert(source, handle);
     }
@@ -389,27 +428,32 @@ async fn stream_log_source(
     stream_id: String,
 ) {
     let pods: Api<Pod> = Api::namespaced(client, &namespace);
-    let params = LogParams {
-        container: Some(source.container.clone()),
-        follow: true,
-        tail_lines: options.tail_lines,
-        since_seconds: options.since_seconds,
-        timestamps: true,
-        ..LogParams::default()
-    };
+    let params = log_params(
+        Some(source.container.clone()),
+        options.tail_lines,
+        options.since_seconds,
+        false,
+        options.range,
+    );
     match pods.log_stream(&source.pod_name, &params).await {
         Ok(logs) => {
             let mut logs = logs;
             let line_source = log_line_source(&source);
-            if let Err(err) = read_log_batches(&mut logs, &stream_id, Some(&line_source), |lines| {
-                emit_log_batch(
-                    &stream_id,
-                    Some(&line_source),
-                    options.batch_lines,
-                    lines,
-                    |message| send(&channel, message),
-                )
-            })
+            if let Err(err) = read_log_batches(
+                &mut logs,
+                &stream_id,
+                Some(&line_source),
+                options.range,
+                |lines| {
+                    emit_log_batch(
+                        &stream_id,
+                        Some(&line_source),
+                        options.batch_lines,
+                        lines,
+                        |message| send(&channel, message),
+                    )
+                },
+            )
             .await
             {
                 send_source_error(

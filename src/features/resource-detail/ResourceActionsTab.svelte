@@ -63,14 +63,20 @@
 		client,
 		resource,
 		kubeconfigSourceKey,
+		actionFilterRequest,
 	}: {
 		client: TauriClient;
 		resource: ResourceSummary;
 		kubeconfigSourceKey?: string;
+		actionFilterRequest?: { filter: "restart" | "scale" };
 	} = $props();
 
 	const permissionsLoading = loadingDelay(() => current.loading);
 	let filter = $state("");
+	// A repeated command reselects its row even after the filter was edited.
+	$effect(() => {
+		if (actionFilterRequest) filter = actionFilterRequest.filter;
+	});
 	let expanded = $state<ResourceActionRowId | null>(null);
 	let selectedRevision = $state<number | null>(null);
 	let newEnvironment = $state<Record<string, NewEntry>>({});

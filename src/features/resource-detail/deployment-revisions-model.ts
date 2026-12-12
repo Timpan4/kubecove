@@ -1,4 +1,10 @@
-import type { DeploymentRevision } from "@/lib/types";
+import type { DeploymentRevision, StatefulSetRevision } from "@/lib/types";
+
+export type WorkloadRevision = DeploymentRevision | StatefulSetRevision;
+
+export function comparisonText(revision: WorkloadRevision): string | null {
+	return "images" in revision ? revision.images : revision.podTemplateYaml;
+}
 
 export type DeploymentRevisionViewState = "loading" | "error" | "empty" | "single" | "compare";
 
@@ -10,7 +16,7 @@ export interface DeploymentRevisionSelection {
 export function deploymentRevisionViewState(
 	isPending: boolean,
 	isError: boolean,
-	revisions: DeploymentRevision[],
+	revisions: WorkloadRevision[],
 ): DeploymentRevisionViewState {
 	if (isPending) return "loading";
 	if (isError) return "error";
@@ -19,12 +25,12 @@ export function deploymentRevisionViewState(
 	return "compare";
 }
 
-export function revisionLabel(revision: DeploymentRevision): string {
-	return revision.revision === undefined ? revision.name : `Revision ${revision.revision}`;
+export function revisionLabel(revision: WorkloadRevision): string {
+	return revision.revision == null ? revision.name : `Revision ${revision.revision}`;
 }
 
 export function reconcileRevisionSelection(
-	revisions: DeploymentRevision[],
+	revisions: WorkloadRevision[],
 	selectedName: string | null,
 	comparisonName: string | null,
 ): DeploymentRevisionSelection {

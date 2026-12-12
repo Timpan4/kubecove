@@ -50,6 +50,7 @@
 
 
 	let {
+		kubeconfigSourceKey,
 		query,
 		view,
 		warningSummary,
@@ -63,6 +64,7 @@
 		reviewRecords,
 		onReviewRecordsChange,
 	}: {
+		kubeconfigSourceKey?: string;
 		query: {
 			data?: RbacInspectionSummary;
 			isPending: boolean;
@@ -467,7 +469,7 @@
 										onRecordsChange={onReviewRecordsChange}
 									/>
 								{/if}
-								<RbacVerifier model={verifier} cluster={inspection.cluster} />
+								<RbacVerifier model={verifier} {inspection} {kubeconfigSourceKey} />
 
 								<section class="rounded-md border p-3">
 									<p class="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">Input coverage</p>

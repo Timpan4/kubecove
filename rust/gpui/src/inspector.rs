@@ -46,6 +46,7 @@ mod live_status;
 mod load_trace;
 mod loading;
 mod log_row;
+mod log_view;
 mod logs_state;
 mod logs_tab;
 mod map;
@@ -291,15 +292,16 @@ impl Inspector {
                 };
                 // Picking the currently viewed context is a no-op (keeping any cluster group).
                 if this.effective_context().as_deref() != Some(context.as_ref()) {
-                    if this.defer_exec_leave(exec::LeaveIntent::Context(context.to_string()), cx) {
-                        // Show the context the view still uses.
-                        let current = SharedString::from(this.scope.context.clone());
-                        this.context_picker.update(cx, |picker, cx| {
-                            picker.set_selected_value(&current, window, cx)
-                        });
-                        return;
-                    }
-                    this.retarget_workspace(context.to_string(), window, cx);
+                    // Keep the picker on the committed view until the session check finishes.
+                    let current = SharedString::from(this.scope.context.clone());
+                    this.context_picker.update(cx, |picker, cx| {
+                        picker.set_selected_value(&current, window, cx)
+                    });
+                    this.request_workspace_leave(
+                        exec::LeaveIntent::Context(context.to_string()),
+                        window,
+                        cx,
+                    );
                 }
             }),
         ];
@@ -449,6 +451,10 @@ impl Inspector {
         self.close_detail(cx);
         self.map.read.cancel();
         self.set_page(page);
+        if self.workspace_kind_picker() {
+            self.restore_picker_kinds();
+            self.filter(cx);
+        }
         self.session_cleanup.notice = None;
         if page == Page::Helm && reset_helm_target {
             self.helm_page.set_target(destination.helm_target());
@@ -486,7 +492,7 @@ impl Inspector {
         self.palette.kind = None;
         self.live.selected = None;
         self.live.kind_locked = false;
-        self.kind_selection.chosen = None;
+        self.restore_picker_kinds();
         // The sidebar scope replaces any toolbar namespace selection.
         self.filters.namespaces.clear();
         if let Some(namespace) = &namespace {

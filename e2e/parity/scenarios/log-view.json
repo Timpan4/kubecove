@@ -1,0 +1,83 @@
+{
+	"fixture": "browser-mocks",
+	"context": "mock-dev",
+	"scenarios": [
+		{
+			"id": "logs.previous-range",
+			"title": "A previous container stays finite across tab changes and a UTC range can be applied and cleared",
+			"steps": [
+				{ "action": "coverageScript", "script": "logs-options" },
+				{ "action": "openResources" },
+				{ "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+				{ "action": "showTab", "tab": "Logs" },
+				{ "action": "expectLogLines", "lines": ["Selected app tail 200 since any"] },
+				{ "action": "coverageClick", "label": "Pause" },
+				{ "action": "coverageClick", "label": "Previous container" },
+				{ "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] },
+				{ "action": "coverageText", "text": "Snapshot", "visible": true },
+				{ "action": "showTab", "tab": "Details" },
+				{ "action": "showTab", "tab": "Logs" },
+				{ "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] },
+				{ "action": "coverageClick", "label": "Log tail and time window" },
+				{ "action": "coverageFill", "label": "Log start UTC", "value": "2026-06-29 10:00:01" },
+				{ "action": "coverageFill", "label": "Log end UTC", "value": "2026-06-29 10:00:00" },
+				{ "action": "coverageClick", "label": "Apply range" },
+				{ "action": "coverageText", "text": "Enter valid UTC times with start before end.", "visible": true },
+				{ "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] },
+				{ "action": "coverageFill", "label": "Log end UTC", "value": "2026-06-29 10:00:03" },
+				{ "action": "coverageClick", "label": "Apply range" },
+				{ "action": "expectLogLines", "lines": ["Previous app tail 200 since any in range"] },
+				{ "action": "coverageText", "text": "Snapshot", "visible": true },
+				{ "action": "coverageCopy", "label": "Copy visible logs", "text": "2026-06-29T10:00:02Z Previous app tail 200 since any in range", "match": "exact" },
+				{ "action": "expectLogDownload", "text": "2026-06-29T10:00:02Z Previous app tail 200 since any in range" },
+				{ "action": "coverageClick", "label": "Previous container" },
+				{ "action": "expectLogLines", "lines": ["Selected app tail 200 since any in range"] },
+				{ "action": "coverageText", "text": "Snapshot", "visible": true },
+				{ "action": "coverageClick", "label": "Log tail and time window" },
+				{ "action": "coverageClick", "label": "Any" },
+				{ "action": "coverageClick", "label": "Log tail and time window" },
+				{ "action": "expectLogLines", "lines": ["Selected app tail 200 since any"] },
+				{ "action": "coverageText", "text": "Live", "visible": true }
+			]
+		},
+		{
+			"id": "logs.previous-error",
+			"title": "An unavailable previous instance leaves no rows from the other container and current logs can recover",
+			"steps": [
+				{ "action": "coverageScript", "script": "logs-options" },
+				{ "action": "openResources" },
+				{ "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+				{ "action": "showTab", "tab": "Logs" },
+				{ "action": "expectLogLines", "lines": ["Selected app tail 200 since any"] },
+				{ "action": "coverageClick", "label": "Previous container" },
+				{ "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] },
+				{ "action": "coverageSelect", "label": "Log container", "value": "sidecar" },
+				{ "action": "coverageText", "text": "Log stream failed", "visible": true },
+				{ "action": "expectLogLines", "lines": [] },
+				{ "action": "coverageClick", "label": "Previous container" },
+				{ "action": "expectLogLines", "lines": ["Selected sidecar tail 200 since any"] }
+			]
+		},
+		{
+			"id": "logs.export-view",
+			"title": "Both exports preserve aggregate sources, level filters, display order and the text filter",
+			"steps": [
+				{ "action": "openResources" },
+				{ "action": "search", "value": "payments-api" },
+				{ "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+				{ "action": "showTab", "tab": "Logs" },
+				{ "action": "expectLogLines", "lines": ["boot payments-api", "handled GET /healthz 200", "downstream retry budget at 82%"] },
+				{ "action": "toggleLogLevel", "level": "WRN" },
+				{ "action": "expectLogLines", "lines": ["boot payments-api", "handled GET /healthz 200"] },
+				{ "action": "coverageClick", "label": "Oldest first" },
+				{ "action": "expectLogLines", "lines": ["handled GET /healthz 200", "boot payments-api"] },
+				{ "action": "coverageCopy", "label": "Copy visible logs", "text": "[payments-api-7db7c9c9d4-zl6pd/app] 2026-06-29T10:00:02Z handled GET /healthz 200\n[payments-api-background-reconciliation-worker-primary-7db7c9c9d4/payments-ledger-reconciliation-and-notification-processor] 2026-06-29T10:00:00Z boot payments-api", "match": "exact" },
+				{ "action": "expectLogDownload", "text": "[payments-api-7db7c9c9d4-zl6pd/app] 2026-06-29T10:00:02Z handled GET /healthz 200\n[payments-api-background-reconciliation-worker-primary-7db7c9c9d4/payments-ledger-reconciliation-and-notification-processor] 2026-06-29T10:00:00Z boot payments-api" },
+				{ "action": "filterLogs", "value": "healthz" },
+				{ "action": "expectLogLines", "lines": ["handled GET /healthz 200"] },
+				{ "action": "coverageCopy", "label": "Copy visible logs", "text": "[payments-api-7db7c9c9d4-zl6pd/app] 2026-06-29T10:00:02Z handled GET /healthz 200", "match": "exact" },
+				{ "action": "expectLogDownload", "text": "[payments-api-7db7c9c9d4-zl6pd/app] 2026-06-29T10:00:02Z handled GET /healthz 200" }
+			]
+		}
+	]
+}

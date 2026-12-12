@@ -224,6 +224,15 @@ impl Backend for NativeBackend {
         detail_reads::log_stream(self, target)
     }
 
+    fn stateful_set_revisions(&self, resource: ResourceSummary) -> Read<StatefulSetRevisions> {
+        self.read(commands::list_stateful_set_revisions(
+            resource.cluster,
+            resource.name,
+            resource.namespace.unwrap_or_default(),
+            None,
+        ))
+    }
+
     fn deployment_revisions(&self, resource: ResourceSummary) -> Read<Vec<DeploymentRevision>> {
         self.read(async move {
             let namespace = resource.namespace.unwrap_or_default();
@@ -362,6 +371,9 @@ impl Backend for NativeBackend {
     }
     fn import_workspace(&self) -> Read<Option<String>> {
         self.read(workspace_files::import())
+    }
+    fn export_logs(&self, content: String) -> Read<bool> {
+        self.read(workspace_files::export_logs(content))
     }
     fn export_workspace(&self, name: String, content: String) -> Read<bool> {
         self.read(workspace_files::export(name, content))
