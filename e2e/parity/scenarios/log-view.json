@@ -55,7 +55,11 @@
 				{ "action": "coverageClick", "label": "Any" },
 				{ "action": "coverageClick", "label": "Log tail and time window" },
 				{ "action": "expectLogLines", "lines": ["Selected app tail 200 since any"] },
-				{ "action": "coverageText", "text": "Live", "visible": true }
+				{ "action": "coverageText", "text": "Live", "visible": true },
+				{ "action": "coverageClick", "label": "Log tail and time window" },
+				{ "action": "coverageClick", "label": "Apply range" },
+				{ "action": "coverageText", "text": "Enter valid UTC times with start before end.", "visible": true },
+				{ "action": "expectLogLines", "lines": ["Selected app tail 200 since any"] }
 			]
 		},
 		{

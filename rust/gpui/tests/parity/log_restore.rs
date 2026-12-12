@@ -56,9 +56,15 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
             let position = row_position(window, string(step, "line"));
             let value = string(step, "value");
             let expected = if step["local"] == true {
+                // Lord Howe falls back from +11:00 to +10:30 in these fixtures.
+                let minutes = match value {
+                    "2026-04-04T14:45:00Z" => 660,
+                    "2026-04-04T15:15:00Z" | "2026-06-29T10:00:02Z" => 630,
+                    _ => panic!("missing Lord Howe fixture offset for {value}"),
+                };
                 chrono::DateTime::parse_from_rfc3339(value)
                     .unwrap()
-                    .with_timezone(&chrono::Local)
+                    .with_timezone(&chrono::FixedOffset::east_opt(minutes * 60).unwrap())
                     .format("%Y-%m-%d %H:%M:%S%.3f")
                     .to_string()
             } else {

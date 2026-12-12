@@ -1,3 +1,4 @@
+import { coverageModule } from "./web-coverage-module";
 import type { Page } from "playwright-core";
 
 function clipsHorizontalOverflow(element: Element): boolean {
@@ -7,7 +8,7 @@ function clipsHorizontalOverflow(element: Element): boolean {
 
 export async function checkLogCoverage(page: Page, check: string): Promise<void> {
 	if (check === "emit-log") {
-		await page.evaluate("import('/src/lib/tauri-dev-mock-coverage.ts').then(m => m.emitCoverageLog())");
+		await page.evaluate(async (path) => (await import(path)).emitCoverageLog(), coverageModule);
 	} else if (check === "log-wrap") {
 		const row = page.locator("[data-log-row]").first();
 		const before = await row.boundingBox();

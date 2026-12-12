@@ -120,39 +120,63 @@ pub(super) fn check(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, check
             // GPUI only knows the heights of measured rows. Scroll through
             // successive batches and require progress on every wheel event.
             window.pointer_move(bounds.center(), None, cx);
-            let mut previous = 200;
-            loop {
-                let first = window
-                    .elements()
-                    .iter()
-                    .filter(|row| row.visible())
-                    .filter_map(|row| match row.path().last()? {
-                        gpui_kit::ElementId::NamedInteger(name, index)
-                            if name.as_ref() == "log-row" =>
-                        {
-                            Some(*index)
-                        }
-                        _ => None,
-                    })
-                    .min()
-                    .expect("visible log rows");
-                assert!(first < previous, "scroll stalled at log row {first}");
-                if first == 0 {
-                    break;
-                }
-                previous = first;
-                window.dispatch_event(
-                    ScrollEvent {
-                        position: bounds.center(),
-                        delta: ScrollDelta::Pixels(point(px(0.), bounds.size.height * 10.)),
-                        ..Default::default()
+            for (target, direction) in [(0usize, 1.), (199, -1.)] {
+                let mut previous = None;
+                for _ in 0..=200 {
+                    let viewport = window.find("log-viewport").bounds();
+                    let clip = viewport.intersect(&window.find("detail-body").bounds());
+                    let rows = window.elements();
+                    let visible = rows.iter().filter_map(|row| {
+                        let gpui_kit::ElementId::NamedInteger(name, index) = row.path().last()?
+                        else {
+                            return None;
+                        };
+                        let rect = row.bounds();
+                        (name.as_ref() == "log-row"
+                            && row.visible()
+                            && rect.intersect(&clip).size.height > px(0.))
+                        .then_some((usize::try_from(*index).unwrap(), rect))
+                    });
+                    // A long wrapped row may consume several wheels without
+                    // changing its index. Measure its edge relative to the pane.
+                    let (index, rect) = if target == 0 {
+                        visible.min_by_key(|row| row.0)
+                    } else {
+                        visible.max_by_key(|row| row.0)
                     }
-                    .to_platform_input(),
-                    cx,
-                );
-                window.render_frame(cx);
+                    .expect("visible log rows");
+                    let gap = if target == 0 {
+                        clip.top() - rect.top()
+                    } else {
+                        rect.bottom() - clip.bottom()
+                    };
+                    let remaining = (index.abs_diff(target), gap);
+                    if let Some(last) = previous {
+                        assert!(
+                            remaining < last,
+                            "scroll stalled toward {target} at row {index}, gap {gap:?}"
+                        );
+                    }
+                    if index == target && gap <= px(0.) {
+                        break;
+                    }
+                    previous = Some(remaining);
+                    window.dispatch_event(
+                        ScrollEvent {
+                            position: clip.center(),
+                            delta: ScrollDelta::Pixels(point(
+                                px(0.),
+                                clip.size.height * (10. * direction),
+                            )),
+                            ..Default::default()
+                        }
+                        .to_platform_input(),
+                        cx,
+                    );
+                    window.render_frame(cx);
+                }
+                check_edge(window, target);
             }
-            check_edge(window, 0);
         }
         "log-jump" => {
             assert_eq!(window.find("log-jump").label(), Some("1 new line"));

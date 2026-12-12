@@ -83,13 +83,18 @@ fn tail_menu(
                 .rounded(px(6.))
                 .child(ui::medium(ui::xs(*short)))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if let Some(logs) = this.logs_state()
-                        && (logs.view.range.is_some() || logs.since != seconds)
-                    {
-                        logs.view.range = None;
+                    if let Some(logs) = this.logs_state() {
+                        let restart = logs.view.range.take().is_some() || logs.since != seconds;
+                        for field in [&logs.view.from, &logs.view.until] {
+                            field.update(cx, |input, cx| input.set_value("", window, cx));
+                        }
                         logs.view.invalid = false;
                         logs.since = seconds;
-                        this.restart_logs(window, cx);
+                        if restart {
+                            this.restart_logs(window, cx);
+                        } else {
+                            cx.notify();
+                        }
                     }
                 }));
             let segment = control_motion::eased(
@@ -563,7 +568,9 @@ fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> 
 }
 
 fn viewport(logs: &LogsState, connecting: bool, cx: &mut Context<Inspector>) -> impl IntoElement {
-    let before_scroll = logs.list.logical_scroll_top();
+    let before_scroll = std::rc::Rc::new(std::cell::Cell::new(None));
+    let capture = before_scroll.clone();
+    let list_state = logs.list.clone();
     let frame = div()
         .id("log-viewport")
         .test_support()
@@ -577,13 +584,31 @@ fn viewport(logs: &LogsState, connecting: bool, cx: &mut Context<Inspector>) -> 
         .border_1()
         .border_color(Tokens::border())
         .bg(Tokens::background().opacity(0.5))
+        // Several wheel events can arrive between renders. Sample each one
+        // in capture, before the list changes its offset during bubbling.
+        .child(
+            gpui_kit::canvas(
+                |_, _, _| (),
+                move |_, _, window, _| {
+                    window.on_mouse_event(move |_: &gpui_kit::ScrollEvent, phase, _, _| {
+                        if phase == gpui_kit::DispatchPhase::Capture {
+                            capture.set(Some(list_state.logical_scroll_top()));
+                        }
+                    });
+                },
+            )
+            .absolute(),
+        )
         // The list handles the wheel first. Let the outer inspector scroll
         // only at the list boundary, so it cannot hide rows as they move.
         .on_scroll(cx.listener(move |this, _: &gpui_kit::ScrollEvent, _, cx| {
             let Some(logs) = this.logs_state() else {
                 return;
             };
-            if logs.list.logical_scroll_top() != before_scroll {
+            if before_scroll
+                .take()
+                .is_some_and(|offset| offset != logs.list.logical_scroll_top())
+            {
                 cx.stop_propagation();
             }
             if logs.unseen > 0 && logs.pinned() {

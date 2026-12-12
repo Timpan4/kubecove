@@ -1,3 +1,4 @@
+import { coverageModule } from "./web-coverage-module";
 import type { WebActions } from "./web-action";
 import { localClock } from "./log-clock";
 import { expectLogToolbarFit } from "./web-logs-toolbar";
@@ -92,11 +93,10 @@ export const logRowAndRestoreActions = {
 		await expectLogToolbarFit(page, step.state);
 	},
 	async setLogTimezone(page, step) {
-		await page.evaluate(async (zone) => {
-			const path = "/src/lib/tauri-dev-mock-coverage.ts";
+		await page.evaluate(async ({ path, zone }) => {
 			const { setLogTimezone } = await import(path);
 			await setLogTimezone(zone);
-		}, step.zone);
+		}, { path: coverageModule, zone: step.zone });
 	},
 	async fillLocalLogTime(page, step) {
 		const local = localClock(step.utc);

@@ -44,14 +44,14 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 "status {:?} does not start with {state}",
                 status.label()
             );
-            let panel = window.find("detail-body").bounds();
-            let clip = status
+            let panel = window
+                .find("detail-body")
                 .bounds()
-                .intersect(&panel)
                 .intersect(&gpui_kit::Bounds {
                     origin: Default::default(),
                     size: window.viewport_size(),
                 });
+            let clip = status.bounds().intersect(&panel);
             // The parity driver's NoopTextSystem gives each glyph 0.6 em. Allow a pixel for snapping.
             for id in ["log-status-state", "log-status-count", "log-status-zone"] {
                 let part = window.find(id);
@@ -78,11 +78,13 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 action,
             ];
             for (index, id) in ids.iter().copied().enumerate() {
-                let bounds = window.find(id).bounds();
+                let control = window.find(id);
+                let bounds = control.bounds();
                 assert!(
-                    bounds.left() >= panel.left()
-                        && bounds.right() <= panel.right()
-                        && bounds.right() > bounds.left(),
+                    control.visible()
+                        && bounds.size.width > gpui_kit::px(0.)
+                        && bounds.size.height > gpui_kit::px(0.)
+                        && bounds.intersect(&panel) == bounds,
                     "{id} {bounds:?} leaves the detail panel {panel:?}"
                 );
                 for &other in &ids[index + 1..] {

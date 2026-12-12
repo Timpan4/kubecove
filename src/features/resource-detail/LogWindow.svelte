@@ -106,6 +106,8 @@
 				}))}
 				onChange={(value) => {
 					timeRange = undefined;
+					from = "";
+					until = "";
 					invalid = false;
 					logSinceSeconds = sinceOptions.find((option) => option.value === value)?.seconds;
 				}}

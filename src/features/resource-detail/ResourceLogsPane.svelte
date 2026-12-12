@@ -297,7 +297,16 @@
 			if (pinnedToLatest) unseenCount = 0;
 		};
 		viewport.addEventListener("scroll", onScroll, { passive: true });
-		return () => viewport.removeEventListener("scroll", onScroll);
+		// Resizing a pinned viewport changes the last scroll position even
+		// when no lines arrived. Leave readers who scrolled back in place.
+		const resize = new ResizeObserver(() => {
+			if (active && pinnedToLatest && viewport.scrollTop === programmaticScrollTop) scrollToLatest(viewport);
+		});
+		resize.observe(viewport);
+		return () => {
+			resize.disconnect();
+			viewport.removeEventListener("scroll", onScroll);
+		};
 	});
 
 	$effect(() => {
