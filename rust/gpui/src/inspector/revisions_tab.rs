@@ -2,12 +2,12 @@
 //! `DeploymentRevisionsTab.svelte` and its pane-width breakpoint.
 
 use super::Inspector;
-use super::controls::diff_pre;
+use super::controls::{diff_colors, diff_pre};
 use super::detail::{Detail, ResourceDetail};
 use super::request::Query;
 use crate::targets::ObservedElement;
 use crate::targets::TestSupportExt;
-use crate::theme::Tokens;
+use crate::theme::{MONO, Tokens};
 use crate::ui;
 use crate::unified_diff::{self, DiffLine};
 use gpui_kit::component::select::{SearchableVec, Select, SelectEvent, SelectState};
@@ -267,6 +267,28 @@ fn revision_button(
         }))
 }
 
+/// Image digests need the whole line, including the suffix, in a narrow inspector.
+fn image_diff(lines: &[DiffLine]) -> Div {
+    div()
+        .w_full()
+        .p(px(12.))
+        .font_family(MONO)
+        .text_size(px(12.))
+        .line_height(px(20.))
+        .children(lines.iter().enumerate().map(|(index, line)| {
+            let (background, foreground) = diff_colors(line.kind);
+            div()
+                .id(("revision-image-line", index))
+                .test_support()
+                .aria_label(line.text.clone())
+                .w_full()
+                .min_h(px(20.))
+                .bg(background)
+                .text_color(foreground)
+                .child(line.text.clone())
+        }))
+}
+
 pub(super) fn revisions_tab(
     detail: &ResourceDetail,
     width: f32,
@@ -416,7 +438,11 @@ pub(super) fn revisions_tab(
                         .id("revision-diff")
                         .test_support()
                         .aria_label(state.diff_text.clone())
-                        .child(diff_pre("revision-diff-lines", &state.diff))
+                        .when_else(
+                            stateful,
+                            |pane| pane.child(image_diff(&state.diff)),
+                            |pane| pane.child(diff_pre("revision-diff-lines", &state.diff)),
+                        )
                         .into_any_element()
                 },
             ),

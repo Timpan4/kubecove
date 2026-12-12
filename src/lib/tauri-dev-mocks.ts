@@ -188,7 +188,7 @@ const handlers = {
 			truncated: false,
 			forbidden,
 			revisions: forbidden ? [] : [
-				{ name: "ledger-87bbc6", revision: "12", createdAt: now, images: "ledger: example/ledger:1.2" },
+				{ name: "ledger-87bbc6", revision: "12", createdAt: now, images: "ledger: example/ledger:1.2\nproxy: registry.example.internal/platform/payments/ledger/sidecars/telemetry-proxy@sha256:1e98caf91e98caf91e98caf91e98caf91e98caf91e98caf91e98caf91e98caf9" },
 				{ name: "ledger-765d9c", revision: "11", createdAt: "2026-06-28T09:30:00Z", images: "ledger: example/ledger:1.1" },
 			],
 		};

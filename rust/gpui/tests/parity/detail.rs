@@ -248,17 +248,17 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                     .as_str()
                 )
             );
-            if window.try_find("revision-status").is_some() {
-                let width = window.find("revision-diff").bounds().size.width;
+            let expected = strings(step, "contains");
+            for line in expected.iter().filter(|s| s.contains("@sha256:")) {
+                let pane = window.find("revision-diff").bounds();
+                let rendered = window.find_by_label(line).bounds();
+                assert!(rendered.left() >= pane.left() && rendered.right() <= pane.right());
                 assert!(
-                    width >= gpui_kit::px(240.),
-                    "image comparison too narrow: {width:?}"
+                    rendered.size.height > gpui_kit::px(20.),
+                    "image digest did not wrap"
                 );
             }
-            contains_lines(
-                window.find("revision-diff").label(),
-                &strings(step, "contains"),
-            );
+            contains_lines(window.find("revision-diff").label(), &expected);
         }
         "reviewAction" => {
             let id = match string(step, "label") {
