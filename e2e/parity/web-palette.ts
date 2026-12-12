@@ -35,12 +35,16 @@ export const paletteActions = {
 		await dialog.getByRole("group", { name: "Go to", exact: true }).getByRole("option").first().waitFor();
 		await page.waitForFunction(() => {
 			const list = document.querySelector('[role="dialog"] [role="listbox"]');
-			const item = list?.querySelector('[role="group"][aria-label="Actions"] [role="option"]');
+			const group = list?.querySelector('[role="group"][aria-label="Actions"]');
+			const heading = group?.firstElementChild;
+			const item = group?.querySelector('[role="option"]');
 			const destination = list?.querySelector('[role="group"][aria-label="Go to"] [role="option"]');
-			if (!list || !item || !destination || list.querySelector('[role="option"]') !== item) return false;
+			if (!list || !heading || heading.textContent?.trim() !== "Actions" || !item || !destination || list.querySelector('[role="option"]') !== item) return false;
+			const title = heading.getBoundingClientRect();
 			const first = item.getBoundingClientRect();
 			const viewport = list.getBoundingClientRect();
-			return first.height > 0 && first.top >= viewport.top && first.bottom <= viewport.bottom &&
+			return title.height > 0 && title.top >= viewport.top && title.bottom <= first.top &&
+				first.height > 0 && first.top >= viewport.top && first.bottom <= viewport.bottom &&
 				destination.getBoundingClientRect().top >= first.bottom;
 		});
 	},

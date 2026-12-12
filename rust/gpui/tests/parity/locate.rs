@@ -60,7 +60,11 @@ pub fn click_in(window: &mut Window, area: &'static str, target: ElementId, cx: 
     window.render_frame(cx);
     let element = window.find(target.clone());
     if !element.visible() {
-        let bounds = window.find(area).bounds();
+        let mut bounds = window.find(area).bounds();
+        if area == "revision-list" {
+            bounds = bounds.intersect(&window.find("detail-body").bounds());
+            assert!(bounds.size.height > px(8.), "no visible revision rows");
+        }
         let position = bounds.origin + point(px(4.), px(4.));
         let delta = bounds.center().y - element.bounds().center().y;
         window.pointer_move(position, None, cx);

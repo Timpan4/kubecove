@@ -307,6 +307,9 @@ impl Inspector {
         ) {
             self.supersede_navigation();
             let _ = self.take_draft_navigation();
+            if self.palette.kind.take().is_some() && self.page == Page::ClusterOverview {
+                self.filter(cx);
+            }
             cx.notify();
             return;
         }

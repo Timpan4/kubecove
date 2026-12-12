@@ -150,7 +150,7 @@ impl Inspector {
         health: HealthSummary,
         has_data: bool,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> AnyElement {
         let summary = if has_data {
             format!(
                 "{} resource{} loaded from the saved scope.",
@@ -306,6 +306,9 @@ impl Inspector {
                     },
                 ),
         )
+        .id("overview-health-card")
+        .test_support()
+        .into_any_element()
     }
     fn overview_findings(
         &self,

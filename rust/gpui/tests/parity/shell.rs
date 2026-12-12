@@ -42,10 +42,14 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             let id = format!("compare:{}:{}", string(step, "title"), string(step, "side"));
             assert!(seek(window, cx, "page", &id));
             if let Some(before) = step["beforeHealth"].as_bool() {
-                let compare = window.find(id.clone()).bounds().top();
-                let health = window.find("overview-health:Degraded").bounds().top();
-                assert_ne!(compare, health);
-                assert_eq!(compare < health, before);
+                let compare = window.find("overview-compare-card").bounds();
+                let health = window.find("overview-health-card").bounds();
+                assert!(compare.bottom() > compare.top() && health.bottom() > health.top());
+                assert!(if before {
+                    compare.bottom() <= health.top()
+                } else {
+                    health.bottom() <= compare.top()
+                });
             }
             assert!(
                 window
