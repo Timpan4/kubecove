@@ -12,7 +12,6 @@ use super::friendly_error;
 use super::logs_state::LogsState;
 use super::logs_tab::logs_tab;
 use super::revisions_tab::{RevisionsState, revisions_tab};
-use super::windowed::row_id;
 use super::yaml::{self, YamlApply, YamlMarks, yaml_tab};
 use crate::control_motion;
 use crate::targets::TestSupportExt;
@@ -91,15 +90,22 @@ const TABS: &[(DetailTab, &str, &str)] = &[
 
 /// `canShowLogs`, `canShowRevisions` and `isArgoApplication`; the other ported
 /// tabs always show. Exec and Forward are not ported yet.
-fn available(tab: DetailTab, resource: &ResourceSummary) -> bool {
+pub(super) fn available(tab: DetailTab, resource: &ResourceSummary) -> bool {
     let namespaced = resource.namespace.is_some();
+    let stateful = resource.kind == "StatefulSet"
+        && resource.dynamic != Some(true)
+        && resource
+            .api_version
+            .as_deref()
+            .is_none_or(|api| api == "apps/v1");
     match tab {
         DetailTab::Forward => namespaced && matches!(resource.kind.as_str(), "Pod" | "Service"),
         DetailTab::Exec => namespaced && resource.kind == "Pod",
         DetailTab::Logs => {
-            namespaced && matches!(resource.kind.as_str(), "Pod" | "Deployment" | "Service")
+            namespaced
+                && (stateful || matches!(resource.kind.as_str(), "Pod" | "Deployment" | "Service"))
         }
-        DetailTab::Revisions => namespaced && resource.kind == "Deployment",
+        DetailTab::Revisions => namespaced && (stateful || resource.kind == "Deployment"),
         DetailTab::Argo => {
             resource.kind == "Application"
                 && resource
@@ -112,8 +118,10 @@ fn available(tab: DetailTab, resource: &ResourceSummary) -> bool {
 }
 
 pub(super) struct ResourceDetail {
+    /// Dropped with this detail so a replacement can never resume its navigation.
+    pub(super) draft_refusal: Option<super::draft_navigation::DraftRefusal>,
     pub data: ResourceDetailsFull,
-    pub timeline_layout: u64,
+    pub timeline_viewport: gpui_kit::Size<gpui_kit::Pixels>,
     pub timeline_source: Arc<[u8]>,
     pub scroll: ScrollHandle,
     pub editor: Entity<EditorState>,
@@ -132,6 +140,8 @@ pub(super) struct ResourceDetail {
     pub opened_health: HealthAssessment,
     /// Whether the Details tab's health evidence disclosure is open.
     pub evidence_open: bool,
+    pub raw_status_open: bool,
+    pub raw_status_focus: gpui_kit::FocusHandle,
     pub argo: Option<ArgoTab>,
     pub actions: Option<ActionsState>,
     pub forward: super::forward_tab::ForwardForm,
@@ -153,11 +163,6 @@ impl ResourceDetail {
         let timeline_source: Arc<[u8]> = serde_json::to_vec(&(&data.summary, &data.status))
             .expect("detail models serialize")
             .into();
-        let timeline_layout = row_id((
-            &timeline_source,
-            f32::from(viewport.width).to_bits(),
-            f32::from(viewport.height).to_bits(),
-        ));
         let (factory, syntax) = yaml::fold_factory();
         let editor = cx.new(|cx| {
             let mut editor = yaml::viewer(data.yaml.clone(), window, cx)
@@ -185,6 +190,7 @@ impl ResourceDetail {
             cx,
         );
         Self {
+            draft_refusal: None,
             metadata: Default::default(),
             lenses: Vec::new(),
             lint: yaml::Lint::new(syntax),
@@ -192,8 +198,10 @@ impl ResourceDetail {
             forward,
             opened_health: data.summary.health_assessment.clone(),
             evidence_open: false,
+            raw_status_open: false,
+            raw_status_focus: cx.focus_handle().tab_stop(true),
             data,
-            timeline_layout,
+            timeline_viewport: viewport,
             timeline_source,
             scroll: ScrollHandle::default(),
             editor,
@@ -221,12 +229,19 @@ impl ResourceDetail {
 }
 
 impl Inspector {
-    fn set_tab(&mut self, tab: DetailTab, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn set_tab(&mut self, tab: DetailTab, window: &mut Window, cx: &mut Context<Self>) {
         self.request_view();
-        match &mut self.detail {
+        let changed = match &mut self.detail {
             Detail::Ready(detail) => {
                 detail.secrets = Default::default();
-                detail.tab = tab;
+                let previous = std::mem::replace(&mut detail.tab, tab);
+                if previous != tab {
+                    detail.scroll.set_offset(Default::default());
+                }
+                if previous == DetailTab::Forward && previous != tab {
+                    detail.forward.pod_ports = Default::default();
+                }
+                previous != tab
             }
             // `settle_detail` opens the tab picked while the read runs.
             Detail::Loading(loading) => {
@@ -234,9 +249,10 @@ impl Inspector {
                 cx.notify();
                 return;
             }
-            Detail::Closed | Detail::Failed(_) => {}
-        }
+            Detail::Closed | Detail::Failed(_) => return,
+        };
         match tab {
+            DetailTab::Forward if changed => self.refresh_pod_ports(cx),
             DetailTab::Logs => self.open_logs(window, cx),
             DetailTab::Revisions => self.open_revisions(window, cx),
             DetailTab::Argo => self.open_argo(window, cx),
@@ -266,6 +282,18 @@ impl Inspector {
             return;
         }
         self.close_detail(cx);
+        self.load_closed_detail(resource, tab, window, cx);
+    }
+
+    /// Passive restoration fills an empty pane without cancelling a pending workspace review.
+    pub(super) fn load_closed_detail(
+        &mut self,
+        resource: ResourceSummary,
+        tab: Option<DetailTab>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        debug_assert!(matches!(self.detail, Detail::Closed));
         self.visit_resource(&resource, cx);
         let read = self.backend.details(resource.clone());
         let read = self.timings.measure("get_resource_details", read);
@@ -312,10 +340,15 @@ impl Inspector {
         self.apply_yaml_defaults(cx, window);
         self.load_events(window, cx);
         if let Some(tab) = tab
-            && let Detail::Ready(detail) = &self.detail
+            && let Detail::Ready(detail) = &mut self.detail
             && available(tab, &detail.data.summary)
         {
-            self.set_tab(tab, window, cx);
+            if tab == DetailTab::Forward {
+                // The opening read already supplied current Pod ports.
+                detail.tab = tab;
+            } else {
+                self.set_tab(tab, window, cx);
+            }
         }
     }
 }

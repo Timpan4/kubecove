@@ -270,6 +270,13 @@ impl ResourceObservation {
         }
     }
 
+    pub(super) fn namespaces_for(&self, context: &str) -> &[NamespaceSummary] {
+        self.position(context)
+            .and_then(|index| self.parts.get(index))
+            .filter(|part| part.shown)
+            .map_or(&[], |part| part.namespaces.as_slice())
+    }
+
     /// The namespaces of every context whose rows show, once each by name,
     /// in context rank order. `None` while no context's rows show.
     pub(super) fn shown_namespaces(&self) -> Option<Vec<NamespaceSummary>> {

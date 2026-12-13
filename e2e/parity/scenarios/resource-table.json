@@ -3,6 +3,30 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "resources.table-grouping",
+      "title": "Owner + kind is the default, Owner ignores collapsed kinds and Flat survives restart",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api-" },
+        { "action": "expectResourceGrouping", "mode": "Owner + kind" },
+        { "action": "expectResourceGroup", "label": "Owned by Argo CD: shop (partial evidence)", "expanded": true },
+        { "action": "toggleResourceGroup", "label": "Pods" },
+        { "action": "setResourceGrouping", "mode": "Owner" },
+        { "action": "expectResourceGrouping", "mode": "Owner" },
+        { "action": "expectResourceGroup", "label": "Owned by Argo CD: shop (partial evidence)", "expanded": true },
+        { "action": "expectResourceOrder", "names": ["payments-api-7d9c9b7f8d-k2r9p", "payments-api-7d9c9b7f8d-x4m8v", "payments-api-config", "payments-api-secrets"] },
+        { "action": "expectResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
+        { "action": "sortResourceTable", "column": "Name" },
+        { "action": "expectResourceOrder", "names": ["payments-api-secrets", "payments-api-config", "payments-api-7d9c9b7f8d-x4m8v", "payments-api-7d9c9b7f8d-k2r9p"] },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "expectResourceGrouping", "mode": "Flat" },
+        { "action": "expectResourceOrder", "names": ["payments-api-secrets", "payments-api-config", "payments-api-7d9c9b7f8d-x4m8v", "payments-api-7d9c9b7f8d-k2r9p"] },
+        { "action": "restartClient" },
+        { "action": "openResources" },
+        { "action": "expectResourceGrouping", "mode": "Flat" }
+      ]
+    },
+    {
       "id": "resources.table-search-identity",
       "title": "Search matches API identity, GitOps owner terms and Helm release",
       "steps": [
@@ -14,6 +38,20 @@
         { "action": "expectResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
         { "action": "search", "value": "metrics-gateway" },
         { "action": "expectResource", "kind": "Deployment", "name": "metrics-gateway", "namespace": "platform" }
+      ]
+    },
+    {
+      "id": "resources.kind-sort-grouped",
+      "title": "Grouping by owner and kind keeps an active Kind sort available to the keyboard",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "setResourceGrouping", "mode": "Owner" },
+        { "action": "sortResourceTable", "column": "Kind" },
+        { "action": "setResourceGrouping", "mode": "Owner + kind" },
+        { "action": "expectResourceColumns", "columns": ["Name", "Status", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Age"] },
+        { "action": "sortResourceTable", "column": "Kind", "key": "Enter" },
+        { "action": "sortResourceTable", "column": "Name" },
+        { "action": "expectResourceColumns", "columns": ["Name", "Status", "Namespace", "Ready", "Restarts", "CPU", "Memory", "Age"] }
       ]
     },
     {
@@ -140,6 +178,7 @@
       "title": "A row owned only through its ownerRef groups and filters under its parent's GitOps owner, and follows a live owner change",
       "steps": [
         { "action": "openResources" },
+        { "action": "setResourceGrouping", "mode": "Owner" },
         { "action": "search", "value": "checkout-worker" },
         { "action": "expectResourceGroup", "label": "Owned by Argo CD: shop (partial evidence)", "expanded": true },
         { "action": "expectResource", "kind": "Pod", "name": "checkout-worker-6bfbd7d5dd-9qj2f", "namespace": "payments" },
@@ -162,6 +201,7 @@
       "title": "A row owned only through its ownerRef inherits a parent whose GitOps owner comes only from its Argo CD name annotation",
       "steps": [
         { "action": "openResources" },
+        { "action": "setResourceGrouping", "mode": "Owner" },
         { "action": "search", "value": "checkout-worker" },
         { "action": "replayLiveData", "script": "annotation-ownership" },
         { "action": "expectResourceGroup", "label": "Owned by Argo CD: checkout-legacy (partial evidence)", "expanded": true },
@@ -183,6 +223,7 @@
       "title": "Clicking any cell of a resource row opens its detail",
       "steps": [
         { "action": "openResources" },
+        { "action": "setResourceGrouping", "mode": "Owner" },
         { "action": "search", "value": "payments-api-7d9c9b7f8d" },
         { "action": "openResourceRow", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments", "column": "Namespace" },
         { "action": "expectDetail", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
@@ -239,6 +280,7 @@
       "title": "Each page admits the columns its rows report, Helm-only rows admit no Owner column, and cells show the reported values",
       "steps": [
         { "action": "openResources" },
+        { "action": "setResourceGrouping", "mode": "Owner" },
         { "action": "expectResourceColumns", "columns": ["Name", "Status", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Owner", "Age"] },
         { "action": "coverageClick", "label": "Next" },
         { "action": "expectResourceColumns", "columns": ["Name", "Status", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Age"] },

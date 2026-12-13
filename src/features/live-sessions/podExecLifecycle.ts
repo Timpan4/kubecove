@@ -1,4 +1,5 @@
 import { queryKeys } from "@/lib/queryKeys";
+import type { ExecStart } from "./execReview";
 import {
 	listPodExecSessions,
 	startPodExecSession,
@@ -61,14 +62,18 @@ export async function startPodExec({
 	client,
 	request,
 	channel,
+	identity,
 	invalidateQueries,
 }: {
 	client: TauriClient;
 	request: PodExecSessionRequest;
 	channel: Parameters<typeof startPodExecSession>[2];
+	identity: ExecStart;
 	invalidateQueries: InvalidatePodExecQueries;
 }): Promise<PodExecSessionSummary> {
 	const session = await startPodExecSession(client, request, channel);
+	// The terminal channel may already be closed while this refetch is pending.
+	identity.assign(session.id);
 	await invalidatePodExecQueries(invalidateQueries);
 	return session;
 }

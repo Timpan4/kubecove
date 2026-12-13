@@ -15,19 +15,18 @@ use serde_json::{Map, Value, json};
 
 pub async fn get_pod_logs(arguments: args::PodLogsArgs) -> Result<Value, AppError> {
     let (_, cluster) = access_for(arguments.context)?;
-    let read = read_pod_logs(
-        PodLogStreamRequest {
-            batch_lines: false,
-            cluster_context: cluster.clone(),
-            kubeconfig_env_var: None,
-            namespace: arguments.namespace,
-            pod_name: arguments.pod,
-            container: arguments.container,
-            tail_lines: arguments.tail_lines,
-            since_seconds: arguments.since_seconds,
-        },
-        arguments.previous,
-    )
+    let read = read_pod_logs(PodLogStreamRequest {
+        batch_lines: false,
+        cluster_context: cluster.clone(),
+        kubeconfig_env_var: None,
+        namespace: arguments.namespace,
+        pod_name: arguments.pod,
+        container: arguments.container,
+        tail_lines: arguments.tail_lines,
+        since_seconds: arguments.since_seconds,
+        previous: arguments.previous,
+        time_range: None,
+    })
     .await?;
     let mut body = Map::new();
     body.insert("context".into(), cluster.into());

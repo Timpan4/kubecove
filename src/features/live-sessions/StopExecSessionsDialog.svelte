@@ -24,13 +24,18 @@
 >
 	<DialogContent class="max-w-sm">
 		<DialogHeader>
-			<DialogTitle>Stop {count} exec {count === 1 ? "session" : "sessions"}?</DialogTitle>
+			<DialogTitle>{prompt?.title}</DialogTitle>
 			<DialogDescription>
-				Leaving <span class="font-mono">{podNames}</span> stops {count === 1 ? "this session" : "these sessions"}. Terminal output is not kept.
+				{#if prompt?.workspaceChange}
+					Leaving this view stops live sessions outside the new scope.
+				{/if}
+				{#if count}
+					Leaving <span class="font-mono">{podNames}</span> stops {count === 1 ? "this session" : "these sessions"}. Terminal output is not kept.
+				{/if}
 			</DialogDescription>
 		</DialogHeader>
 		<ul class="flex flex-col gap-1.5 text-xs">
-			{#each prompt?.sessions ?? [] as session (session.id)}
+			{#each prompt?.sessions ?? [] as session (session.startKey)}
 				<li class="flex min-w-0 items-center gap-2">
 					<span class="size-[7px] shrink-0 rounded-full bg-emerald-500"></span>
 					<span class="truncate font-mono">{podExecCommandLabel(session.command)}</span>

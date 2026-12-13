@@ -100,7 +100,11 @@ test("release creation and synchronization use the approved token with verified 
   for (const name of ["Verify release automation token", "Commit release branch", "Open release PR"]) {
     assert.match(step(prepare, name).env.GH_TOKEN, /^\$\{\{ secrets\.NIX_LOCK_REFRESH_TOKEN \}\}$/);
   }
-  assert.deepEqual(preparation.permissions, { contents: "read" });
+  assert.deepEqual(preparation.permissions, {
+    contents: "read", actions: "read", checks: "read", "pull-requests": "read", statuses: "read",
+  });
+  assert.equal(step(prepare, "Merge the scheduled patch after CI").if,
+    "github.event_name == 'schedule' && steps.open.outputs.number != ''");
   assert.match(step(prepare, "Commit release branch").run, /node scripts\/commit-release-pr\.mjs/);
 });
 

@@ -39,7 +39,7 @@ const finiteKeys = [
 	queryKeys.resourceKinds("dev"),
 	queryKeys.presentCustomResourceKinds("dev", ["shop"]),
 	queryKeys.resources("dev", [{ kind: "Pod", namespace: "shop" }]),
-	queryKeys.deploymentRevisions(deployment),
+	queryKeys.workloadRevisions(deployment),
 	queryKeys.resourceTopology("dev", ["shop"], "ownership"),
 	queryKeys.resourceMetrics("dev", ["shop"]),
 	queryKeys.resourceDetails(deployment),
@@ -186,7 +186,7 @@ describe("query catalog matchers", () => {
 			queryKeys.resourceDetails({ ...deployment, namespace: "other" }, undefined, view),
 			queryKeys.resourceDetails(deployment, "OTHER", view),
 			queryKeys.resourceEvents(deployment),
-			queryKeys.deploymentRevisions(deployment),
+			queryKeys.workloadRevisions(deployment),
 		]);
 
 		expect(selected(queryClient, queryMatchers.yamlApply(deployment, undefined, view))).toEqual(applied);
@@ -199,7 +199,7 @@ describe("query catalog matchers", () => {
 			queryKeys.resourceDetails(deployment),
 			queryKeys.resourceDetails(deployment, undefined, { yamlViewMode: "applyClean" }),
 			queryKeys.resourceYaml(deployment, undefined, { redactSecrets: false }, 2),
-			queryKeys.deploymentRevisions(deployment),
+			queryKeys.workloadRevisions(deployment),
 			queryKeys.resources("dev", [{ kind: "Deployment", namespace: "shop" }]),
 			queryKeys.resourceTopology("dev", ["shop"], "networkFlow"),
 		]);

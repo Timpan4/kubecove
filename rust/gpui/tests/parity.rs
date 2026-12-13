@@ -133,8 +133,6 @@ fn row(step: &Value) -> String {
     }
 }
 
-/// The first detail tab, at the top of the scrolling detail body.
-const DETAIL_TOP: &str = "show-details";
 /// The RBAC page's scrolling content, below the fixed workspace header.
 const RBAC_TOP: &str = "page";
 
@@ -262,6 +260,8 @@ fn finish(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         coverage::finish(window, cx, step);
     }
     terminal::finish(window, cx, step);
+    workspace::finish_launcher(window, cx, step);
+    workspace_editing::finish(window, cx, step);
     if step["action"] == "selectArgoPreference" {
         window.press("enter", cx);
     }

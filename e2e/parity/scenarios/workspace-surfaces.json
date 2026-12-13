@@ -211,7 +211,11 @@
         { "action": "searchPalette", "value": "Cluster Overview › Node" },
         { "action": "choosePaletteEntry", "label": "Cluster Overview › Node" },
         { "action": "expectClusterResource", "kind": "Node", "name": "dev-control-plane" },
-        { "action": "expectNoClusterResource", "kind": "StorageClass", "name": "local-path" }
+        { "action": "expectNoClusterResource", "kind": "StorageClass", "name": "local-path" },
+        { "action": "openPalette", "via": "button" },
+        { "action": "searchPalette", "value": "Cluster Overview" },
+        { "action": "choosePaletteEntry", "label": "Cluster Overview" },
+        { "action": "expectClusterResource", "kind": "StorageClass", "name": "local-path" }
       ]
     },
     {

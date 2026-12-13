@@ -52,9 +52,9 @@ impl Render for Inspector {
         });
         let drawer = self.navigation_drawer(workspace && compact, window, cx);
         self.drop_closed_namespace_kinds();
-        if self.notice.as_deref() == Some(Self::UNSAVED_DRAFT_NOTICE) && !self.dirty(cx) {
-            self.notice = None;
-        }
+        self.sync_draft_refusal(cx);
+        let is_draft_notice = self.draft_refused();
+        let can_discard = is_draft_notice && self.can_discard_open_drafts(cx);
         let probe = self.presentation_frame(started, cx.entity_id());
         let foreground_bar = self.foreground_bar(window, cx);
         let view = div()
@@ -108,19 +108,21 @@ impl Render for Inspector {
                     .bg(Tokens::background())
                     .child(self.header(cx, compact))
                     .when_some(
-                        self.persistence_error.clone().or_else(|| {
-                            let notice = self.notice.clone()?;
-                            if notice == Self::UNSAVED_DRAFT_NOTICE
-                                && !self.can_discard_open_drafts(cx)
-                            {
-                                return Some(Self::APPLYING_DRAFT_NOTICE.into());
-                            }
-                            Some(notice)
-                        }),
+                        if is_draft_notice {
+                            Some(
+                                if can_discard {
+                                    Self::UNSAVED_DRAFT_NOTICE
+                                } else {
+                                    Self::APPLYING_DRAFT_NOTICE
+                                }
+                                .to_owned(),
+                            )
+                        } else {
+                            self.persistence_error
+                                .clone()
+                                .or_else(|| self.notice.clone())
+                        },
                         |main, notice| {
-                            let is_draft_notice = self.persistence_error.is_none()
-                                && self.notice.as_deref() == Some(Self::UNSAVED_DRAFT_NOTICE);
-                            let can_discard = is_draft_notice && self.can_discard_open_drafts(cx);
                             main.child(
                                 div()
                                     .id("notice")
@@ -152,7 +154,7 @@ impl Render for Inspector {
                                                     .test_support()
                                                     .child(ui::xs("Stay"))
                                                     .on_click(cx.listener(|this, _, _, cx| {
-                                                        this.notice = None;
+                                                        let _ = this.take_draft_navigation();
                                                         cx.notify();
                                                     })),
                                                 )

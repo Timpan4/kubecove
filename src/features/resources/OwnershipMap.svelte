@@ -49,6 +49,7 @@
 		mode,
 		selectedNodeId,
 		showFullTopologyOnSelection = false,
+		onFullMapChange,
 		fitViewKey,
 		onModeChange,
 		onNodeSelect,
@@ -66,6 +67,7 @@
 		mode: TopologyMode;
 		selectedNodeId: string | null;
 		showFullTopologyOnSelection?: boolean;
+		onFullMapChange?: (full: boolean) => void;
 		fitViewKey: string;
 		onModeChange: (mode: TopologyMode) => void;
 		onNodeSelect: (nodeId: string, resource: ResourceSummary | null) => void;
@@ -181,8 +183,8 @@
 
 <svelte:window onfocus={() => (windowActive = true)} onblur={() => (windowActive = false)} />
 
-<div class="relative flex h-full min-h-[400px] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-surface-1 shadow-sm">
-	<div class="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+<div class="@container relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-surface-1 shadow-sm">
+	<div class="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-3">
 		<div class="flex min-w-0 items-center gap-2">
 			{#if onMapToggle}
 				<Button
@@ -198,23 +200,32 @@
 				</Button>
 			{/if}
 			{#if mode === "networkFlow"}
-				<Network />
+				<Network class="hidden @min-[600px]:block" />
 			{:else}
-				<GitBranch />
+				<GitBranch class="hidden @min-[600px]:block" />
 			{/if}
 			<div class="min-w-0">
 				<div class="truncate text-xs font-semibold" bind:this={mapHeading} tabindex="-1">{title}</div>
 				<div class="text-[0.6875rem] text-muted-foreground">
 					{#if focusedGraph}
 						{graph?.nodes.length ?? 0} focused / {topology?.nodes.length ?? 0} nodes
-						/ {graph?.edges.length ?? 0} edges
+						<span class="sr-only @min-[600px]:not-sr-only">/ {graph?.edges.length ?? 0} edges</span>
 					{:else}
 						{topology?.nodes.length ?? 0} nodes / {graph?.edges.length ?? 0} edges
 					{/if}
 				</div>
 			</div>
 		</div>
-		<div class="flex items-center gap-2">
+		<div class="flex flex-wrap items-center gap-2">
+			{#if selectedNodeId && onFullMapChange}
+				<Button
+					type="button" size="sm" variant={showFullTopologyOnSelection ? "secondary" : "outline"}
+					class="h-7 px-2 text-xs" aria-pressed={showFullTopologyOnSelection}
+					aria-label="Keep full map visible during selection"
+					title="Keep full map visible during selection"
+					onclick={() => onFullMapChange?.(!showFullTopologyOnSelection)}
+				>Full map</Button>
+			{/if}
 			{#if contexts.length > 1}
 				<MapContextSelect {contexts} value={mapContext} onChange={onMapContextChange} />
 			{/if}
@@ -247,7 +258,7 @@
 	</div>
 
 	{#if loading.active}
-		<div class="flex min-h-80 flex-1 items-center justify-center gap-2 text-xs text-muted-foreground">
+		<div class="flex min-h-0 flex-1 items-center justify-center gap-2 text-xs text-muted-foreground">
 			{#if loading.shown}
 				<Spinner />
 				<span>Loading topology</span>
@@ -271,7 +282,7 @@
 			{#if topology && error}{@render mapRefreshError()}{/if}
 		</div>
 	{:else}
-		<p class="border-b px-3 py-1.5 text-[0.6875rem] text-muted-foreground">
+		<p class="sr-only focus-within:not-sr-only focus-within:border-b focus-within:px-3 focus-within:py-1.5 text-[0.6875rem] text-muted-foreground">
 			Drag to pan. Scroll or use controls to zoom. Press Tab to reach graph nodes, or
 			<Button
 				variant="link"
@@ -320,22 +331,21 @@
 						{viewportHeight}
 						viewportKey={fitViewportKey}
 					/>
-					<Controls position="top-left" orientation="horizontal" showLock={false} />
+					<Controls title="Drag to pan. Scroll or use the controls to zoom." position="top-left" orientation="horizontal" showLock={false} />
 				</SvelteFlow>
 			{/if}
 			<div class="absolute inset-x-0 bottom-0" bind:this={afterGraphElement} tabindex="-1"></div>
 			{#if error}{@render mapRefreshError()}{/if}
 		</div>
 		{#if topology.warnings.length > 0}
-			<div class="flex flex-col gap-1 border-t px-3 py-2 text-[0.6875rem] text-muted-foreground">
-				<div class="font-semibold text-foreground">Topology warnings</div>
-				{#each topology.warnings.slice(0, 3) as warning (warning)}
-					<div class="truncate">{warning}</div>
-				{/each}
-				{#if topology.warnings.length > 3}
-					<div>{topology.warnings.length - 3} more warnings</div>
-				{/if}
-			</div>
+			<details class="shrink-0 border-t px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">
+				<summary class="cursor-pointer font-semibold text-foreground">Topology warnings ({topology.warnings.length})</summary>
+				<div class="max-h-12 min-w-0 overflow-auto">
+					{#each topology.warnings as warning}
+						<div class="break-words">{warning}</div>
+					{/each}
+				</div>
+			</details>
 		{/if}
 	{/if}
 </div>

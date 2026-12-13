@@ -158,7 +158,7 @@ fn destination(section: &str, label: &'static str, child: Option<&'static str>) 
 
 /// `buildNavigationEntries`: every section and its kind children, then the
 /// two header destinations.
-pub fn navigation(gitops_visible: bool) -> Vec<NavEntry> {
+pub fn navigation(gitops_visible: bool, in_settings: bool) -> Vec<NavEntry> {
     let mut entries = Vec::new();
     for (section, label, children) in SECTIONS {
         if *section == "argo" && !gitops_visible {
@@ -179,8 +179,18 @@ pub fn navigation(gitops_visible: bool) -> Vec<NavEntry> {
     }
     entries.push(NavEntry {
         id: "action:settings".into(),
-        label: "Settings".into(),
-        search: "settings preferences".into(),
+        label: if in_settings {
+            "Back to app"
+        } else {
+            "Settings"
+        }
+        .into(),
+        search: if in_settings {
+            "toggle settings preferences back to app"
+        } else {
+            "toggle settings preferences"
+        }
+        .into(),
         destination: Destination::Settings,
     });
     entries.push(NavEntry {
@@ -203,12 +213,9 @@ pub fn filter_navigation(entries: &[NavEntry], query: &str) -> Vec<usize> {
         .collect()
 }
 
-/// `filterNamespaces` capped at [`NAMESPACE_CAP`]; empty without a query.
+/// `filterNamespaces` capped at [`NAMESPACE_CAP`]. The caller decides when to browse with an empty query.
 pub fn filter_namespaces<'a>(namespaces: &'a [String], query: &str) -> Vec<&'a str> {
     let term = query.trim().to_lowercase();
-    if term.is_empty() {
-        return vec![];
-    }
     namespaces
         .iter()
         .filter(|namespace| namespace.to_lowercase().contains(&term))
@@ -239,12 +246,9 @@ pub fn search_text(resource: &ResourceSummary) -> String {
     .to_lowercase()
 }
 
-/// `filterResourceSearchIndex` capped at [`RESOURCE_CAP`]; empty without a query.
+/// `filterResourceSearchIndex` capped at [`RESOURCE_CAP`]. The caller decides when to browse with an empty query.
 pub fn filter_resources(index: &[String], query: &str) -> Vec<usize> {
     let term = query.trim().to_lowercase();
-    if term.is_empty() {
-        return vec![];
-    }
     index
         .iter()
         .enumerate()

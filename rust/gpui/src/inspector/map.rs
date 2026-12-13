@@ -17,6 +17,7 @@ use paint::PreparedEdges;
 
 use super::Inspector;
 use super::resources::Panel;
+use crate::model::SelectionIdentity;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::topology::{self, Viewport};
@@ -39,11 +40,19 @@ pub(super) enum TopologyLoad {
 
 type CachedEdges = (Rc<topology::View>, Rc<PreparedEdges>);
 
+#[derive(Clone, Copy)]
+enum Adjustment {
+    Manual(Viewport),
+    FitAll,
+}
+
 pub(super) struct MapState {
     pub topology: TopologyLoad,
     pub(super) read: reads::ReadState,
     node_ids: Vec<SharedString>,
     pub(super) expanded: HashSet<String>,
+    warnings_open: bool,
+    warnings_focus: FocusHandle,
     pub network: bool,
     /// The workspace context chosen in the "Map context" select (`map_context.rs`).
     pub(super) context: Option<String>,
@@ -60,7 +69,7 @@ pub(super) struct MapState {
     /// The graph viewport's origin in window coordinates, measured with its size.
     origin: Rc<Cell<(f32, f32)>>,
     /// A pan or zoom, kept while the fitted viewport it started from is current.
-    adjusted: Option<(Viewport, Viewport)>,
+    adjusted: Option<(Viewport, Adjustment)>,
     /// The animated move from one fit to the next (`motion.rs`).
     motion: motion::Motion,
     /// The phases of the moving dashes and pulses (`flow.rs`).
@@ -80,8 +89,8 @@ pub(super) struct MapState {
     focus_view: Weak<topology::View>,
     /// The zoom in, zoom out and fit controls, in Tab order.
     zoom_focus: Option<[FocusHandle; 3]>,
-    /// The Ownership and Network Flow mode buttons, in Tab order.
-    mode_focus: Option<[FocusHandle; 2]>,
+    /// Ownership, Network Flow and the full map preference.
+    mode_focus: Option<[FocusHandle; 3]>,
     /// The "skip graph" link, a tab stop before the graph nodes.
     skip_link: Option<FocusHandle>,
     /// Where "skip graph" moves focus: the element right after the graph.
@@ -142,6 +151,8 @@ impl MapState {
             read: Default::default(),
             node_ids: Vec::new(),
             expanded: HashSet::new(),
+            warnings_open: false,
+            warnings_focus: cx.focus_handle().tab_stop(true),
             network: false,
             context: None,
             context_open: false,
@@ -178,19 +189,11 @@ impl MapState {
 
 /// Every input to the derived view is compared before reusing it.
 struct ViewInputs {
+    full: bool,
     expanded: HashSet<String>,
     network: bool,
     data: Rc<topology::Prepared>,
     selected: Option<SelectionIdentity>,
-}
-
-#[derive(PartialEq)]
-struct SelectionIdentity {
-    cluster: String,
-    kind: String,
-    namespace: Option<String>,
-    name: String,
-    api_version: Option<String>,
 }
 
 impl ViewInputs {
@@ -198,21 +201,17 @@ impl ViewInputs {
         &self,
         data: &Rc<topology::Prepared>,
         selected: Option<&ResourceSummary>,
+        full: bool,
         expanded: &HashSet<String>,
         network: bool,
     ) -> bool {
         Rc::ptr_eq(&self.data, data)
+            && self.full == full
             && self.expanded == *expanded
             && self.network == network
             && match (&self.selected, selected) {
                 (None, None) => true,
-                (Some(identity), Some(resource)) => {
-                    identity.cluster == resource.cluster
-                        && identity.kind == resource.kind
-                        && identity.namespace == resource.namespace
-                        && identity.name == resource.name
-                        && identity.api_version == resource.api_version
-                }
+                (Some(identity), Some(resource)) => identity.matches(resource),
                 _ => false,
             }
     }
@@ -232,11 +231,9 @@ impl Inspector {
         let view = topology.map(|topology| {
             let _span = crate::frame_profile::scope("map", "prepare_view");
             let rows = self.visible.generation();
-            let selected = if self.persisted.preferences.show_full_topology_on_selection {
-                None
-            } else {
-                self.detail.resource()
-            };
+            let selected = self.detail.resource();
+            let full =
+                selected.is_some() && self.persisted.preferences.show_full_topology_on_selection;
             let nodes = (topology.nodes.as_ptr() as usize, topology.nodes.len());
             let edges = (topology.edges.as_ptr() as usize, topology.edges.len());
             let mut prepared = self.map.prepared.borrow_mut();
@@ -299,7 +296,13 @@ impl Inspector {
             let mut built = cache.borrow_mut();
             match &*built {
                 Some((inputs, view))
-                    if inputs.matches(data, selected, &self.map.expanded, self.map.network) =>
+                    if inputs.matches(
+                        data,
+                        selected,
+                        full,
+                        &self.map.expanded,
+                        self.map.network,
+                    ) =>
                 {
                     view.clone()
                 }
@@ -310,18 +313,14 @@ impl Inspector {
                         selected,
                         &self.map.expanded,
                         self.map.network,
+                        full,
                     ));
                     let inputs = ViewInputs {
+                        full,
                         expanded: self.map.expanded.clone(),
                         network: self.map.network,
                         data: data.clone(),
-                        selected: selected.map(|resource| SelectionIdentity {
-                            cluster: resource.cluster.clone(),
-                            kind: resource.kind.clone(),
-                            namespace: resource.namespace.clone(),
-                            name: resource.name.clone(),
-                            api_version: resource.api_version.clone(),
-                        }),
+                        selected: selected.map(SelectionIdentity::from),
                     };
                     *built = Some((inputs, view.clone()));
                     view
@@ -355,10 +354,46 @@ impl Inspector {
                 view.as_ref().map_or(0, |view| view.topology_nodes)
             ),
         };
+        let compact = self.section_width(window)
+            < if self.table_open && self.detail.resource().is_none() {
+                1440.
+            } else {
+                600.
+            };
+        let counts = if compact && view.as_ref().is_some_and(|view| view.focused) {
+            subtitle
+                .rsplit_once(" / ")
+                .map_or(&subtitle[..], |(nodes, _)| nodes)
+        } else {
+            &subtitle
+        };
         let warnings = topology.map_or(&[][..], |topology| &topology.warnings[..]);
         // Built before `segment` borrows `cx` for its click listeners.
         let context_select = self.map_context_select(cx);
         let mode_focus = self.map.mode_focus.clone();
+        let full = self.persisted.preferences.show_full_topology_on_selection;
+        let full_toggle = self.detail.resource().map(|_| {
+            ui::outline_button()
+                .id("panel-control:Keep full map visible during selection")
+                .test_support()
+                .role(gpui_kit::Role::Button)
+                .aria_label("Keep full map visible during selection")
+                .aria_description(if full { "pressed" } else { "unpressed" })
+                .h(px(28.))
+                .px(px(8.))
+                .cursor_pointer()
+                .when_some(mode_focus.as_ref(), |button, handles| {
+                    button
+                        .track_focus(&handles[2])
+                        .focus_visible(|style| style.border_color(Tokens::ring()))
+                })
+                .when(full, |button| button.bg(Tokens::secondary()))
+                .child(ui::medium(ui::xs("Full map")))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.persisted.preferences.show_full_topology_on_selection = !full;
+                    this.save_preferences(cx);
+                }))
+        });
         let segment = |icon: &str, label: &'static str, active: bool| {
             let network = label == "Network Flow";
             let focus = mode_focus
@@ -403,7 +438,7 @@ impl Inspector {
             .justify_between()
             .gap(px(8.))
             .px(px(12.))
-            .py(px(8.))
+            .py(px(12.))
             .border_b_1()
             .border_color(Tokens::border())
             .child(
@@ -423,15 +458,17 @@ impl Inspector {
                                 cx.notify();
                             })),
                     )
-                    .child(ui::icon(
-                        if self.map.network {
-                            "network"
-                        } else {
-                            "git-branch"
-                        },
-                        24.,
-                        Tokens::foreground(),
-                    ))
+                    .when(!compact, |heading| {
+                        heading.child(ui::icon(
+                            if self.map.network {
+                                "network"
+                            } else {
+                                "git-branch"
+                            },
+                            24.,
+                            Tokens::foreground(),
+                        ))
+                    })
                     .child(
                         div()
                             .min_w_0()
@@ -444,7 +481,7 @@ impl Inspector {
                                 .truncate(),
                             )
                             .child(
-                                ui::muted(ui::text(subtitle.clone(), 11., 16.))
+                                ui::muted(ui::text(counts.to_owned(), 11., 16.))
                                     .id("map-counts")
                                     .test_support()
                                     .aria_label(subtitle),
@@ -456,6 +493,8 @@ impl Inspector {
                     .flex()
                     .items_center()
                     .gap(px(8.))
+                    .flex_wrap()
+                    .children(full_toggle)
                     .children(context_select)
                     .child(
                         div()
@@ -477,7 +516,7 @@ impl Inspector {
             div()
                 .flex()
                 .flex_1()
-                .min_h(px(320.))
+                .min_h_0()
                 .items_center()
                 .justify_center()
                 .gap(px(8.))
@@ -524,17 +563,9 @@ impl Inspector {
                 let mut body = vec![
                     div()
                         .flex()
-                        .flex_wrap()
-                        .px(px(12.))
-                        .py(px(6.))
-                        .border_b_1()
-                        .border_color(Tokens::border())
-                        .child(ui::muted(ui::text(
-                            "Drag to pan. Scroll or use controls to zoom. Press Tab to reach graph nodes, or\u{a0}",
-                            11.,
-                            16.,
-                        )))
-                        // Button `variant="link"`: `text-primary`.
+                        .items_center()
+                        .when(!self.map.skip_link.as_ref().is_some_and(|focus| focus.is_focused(window)), |hint| hint.h(px(0.)).overflow_hidden())
+                        .child(ui::muted(ui::text("Drag to pan. Scroll to zoom. Tab to reach nodes or ",11.,16.)))
                         .child(
                             ui::text("skip graph", 11., 16.)
                                 .id("map-skip-graph")
@@ -584,23 +615,53 @@ impl Inspector {
                     body.push(
                         div()
                             .flex()
-                            .flex_col()
-                            .gap(px(4.))
+                            .gap(px(8.))
                             .px(px(12.))
-                            .py(px(8.))
+                            .py(px(4.))
                             .border_t_1()
                             .border_color(Tokens::border())
-                            .child(ui::semibold(ui::text("Topology warnings", 11., 16.)))
-                            .children(warnings.iter().take(3).map(|warning| {
-                                ui::muted(ui::text(warning.clone(), 11., 16.)).truncate().id(SharedString::from(format!("map-warning:{warning}"))).test_support().aria_label(warning.clone())
-                            }))
-                            .when(warnings.len() > 3, |list| {
-                                list.child(ui::muted(ui::text(
-                                    format!("{} more warnings", warnings.len() - 3),
-                                    11.,
-                                    16.,
-                                )))
-                            })
+                            .child(
+                                div()
+                                    .id("panel-control:Topology warnings")
+                                    .test_support()
+                                    .role(gpui_kit::Role::Button)
+                                    .aria_label(format!("Topology warnings ({})", warnings.len()))
+                                    .aria_expanded(self.map.warnings_open)
+                                    .track_focus(&self.map.warnings_focus)
+                                    .focus_visible(|style| style.bg(Tokens::muted()))
+                                    .flex_none()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.))
+                                    .cursor_pointer()
+                                    .child(ui::semibold(ui::text(
+                                        format!("Topology warnings ({})", warnings.len()),
+                                        11.,
+                                        16.,
+                                    )))
+                                    .child(ui::icon(
+                                        if self.map.warnings_open { "chevron-down" } else { "chevron-right" },
+                                        12.,
+                                        Tokens::muted_foreground(),
+                                    ))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.map.warnings_open = !this.map.warnings_open;
+                                        cx.notify();
+                                    })),
+                            )
+                            .when(self.map.warnings_open, |row| row.child(
+                                div()
+                                    .min_w_0()
+                                    .max_h(px(48.))
+                                    .id("map-warnings")
+                                    .overflow_y_scroll()
+                                    .children(warnings.iter().enumerate().map(|(index, warning)| {
+                                        ui::muted(ui::text(warning.clone(), 11., 16.))
+                                            .id(("map-warning", index))
+                                            .test_support()
+                                            .aria_label(warning.clone())
+                                    })),
+                            ))
                             .into_any_element(),
                     );
                 }
@@ -623,7 +684,7 @@ impl Inspector {
         };
         ui::card()
             .size_full()
-            .min_h(px(400.))
+            .min_h_0()
             .shadow_sm()
             .child(header)
             .when_some(self.map.read.error.as_ref(), |panel, error| {

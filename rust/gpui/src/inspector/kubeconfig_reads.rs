@@ -31,6 +31,12 @@ struct CachedContexts {
 }
 
 impl KubeconfigReads {
+    pub(super) fn source_key(&self) -> Option<&str> {
+        self.source
+            .as_ref()
+            .map(|(_, source)| source.source_key.as_str())
+    }
+
     /// Stores the source a saved change returned, as `KubeconfigSettings.svelte` writes it to
     /// the query cache with `setQueryData`. Returns whether its source key differs from the
     /// cached one: contexts are keyed by source, so only then do they need a new read.
@@ -83,6 +89,7 @@ impl Inspector {
         if !self.launcher.kubeconfig.replace_source(source) {
             return;
         }
+        self.reset_rbac_source(window, cx);
         for page in [Page::GitOps, Page::Helm, Page::Rbac, Page::Incidents] {
             self.invalidate_page_read(page);
         }

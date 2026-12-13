@@ -4,14 +4,15 @@
 
 use super::{
     clamp_tail_lines,
-    logs::{LOG_LINE_TRUNCATION_NOTICE, read_log_line},
+    log_window::{LogRange, log_params},
+    logs::{LOG_LINE_TRUNCATION_NOTICE, read_windowed_line},
     validate_pod_log_stream_request,
 };
 use crate::commands::ClusterAccess;
 use crate::models::{AppError, AppErrorKind, PodLogStreamRequest};
 use futures_util::io::AsyncBufRead;
 use k8s_openapi::api::core::v1::Pod;
-use kube::api::{Api, LogParams};
+use kube::api::Api;
 use kubecove_kube::commands::{FiniteRead, diagnostic_field};
 use std::collections::VecDeque;
 
@@ -36,11 +37,8 @@ pub struct PodLogRead {
 /// Reads the last lines of one container's log, oldest first, with timestamps.
 /// `previous` reads the last terminated container instance. Without a container it
 /// reads the one `kubectl logs` would: the annotated default, else the first.
-pub async fn read_pod_logs(
-    request: PodLogStreamRequest,
-    previous: bool,
-) -> Result<PodLogRead, AppError> {
-    validate_pod_log_stream_request(&request)?;
+pub async fn read_pod_logs(request: PodLogStreamRequest) -> Result<PodLogRead, AppError> {
+    let range = validate_pod_log_stream_request(&request)?;
     FiniteRead::new("read_pod_logs")
         .label("context", &request.cluster_context)
         .label("namespace", &request.namespace)
@@ -56,21 +54,20 @@ pub async fn read_pod_logs(
                         &pods.get(&request.pod_name).await.map_err(AppError::from)?,
                     )?,
                 };
-                let params = LogParams {
-                    container: Some(container.clone()),
-                    follow: false,
-                    tail_lines: Some(clamp_tail_lines(request.tail_lines)),
-                    since_seconds: request.since_seconds,
-                    timestamps: true,
-                    previous,
-                    ..LogParams::default()
-                };
+                let mut params = log_params(
+                    Some(container.clone()),
+                    Some(clamp_tail_lines(request.tail_lines)),
+                    request.since_seconds,
+                    request.previous,
+                    range,
+                );
+                params.follow = false;
                 let logs = pods
                     .log_stream(&request.pod_name, &params)
                     .await
                     .map_err(AppError::from)?;
                 futures_util::pin_mut!(logs);
-                let tail = read_newest_lines(&mut logs, MAX_LOG_READ_BYTES)
+                let tail = read_newest_lines(&mut logs, MAX_LOG_READ_BYTES, range)
                     .await
                     .map_err(|error| AppError::new(error.to_string(), AppErrorKind::Cluster))?;
                 Ok(PodLogRead {
@@ -103,13 +100,14 @@ struct NewestLines {
 async fn read_newest_lines(
     reader: &mut (impl AsyncBufRead + Unpin),
     budget: usize,
+    range: Option<LogRange>,
 ) -> std::io::Result<NewestLines> {
     let mut tail = NewestLines {
         lines: VecDeque::new(),
         bytes: 0,
         truncated: false,
     };
-    while let Some(line) = read_log_line(reader).await? {
+    while let Some(line) = read_windowed_line(reader, range).await? {
         tail.bytes += line.len();
         tail.lines.push_back(line);
         while tail.bytes > budget && tail.lines.len() > 1 {
@@ -186,10 +184,34 @@ mod tests {
     use super::*;
     use futures_util::io::{BufReader, Cursor};
 
-    async fn newest(input: &str, budget: usize) -> NewestLines {
-        read_newest_lines(&mut BufReader::new(Cursor::new(input.as_bytes())), budget)
+    // A non-UTF-8 payload after the exclusive end cannot invalidate or evict the tail.
+    #[tokio::test]
+    async fn newest_ignores_invalid_bytes_after_the_window() {
+        let range = super::super::log_window::validate_range(
+            Some(&crate::models::LogTimeRange {
+                start: "2026-06-29T10:00:00Z".into(),
+                end: "2026-06-29T10:01:00Z".into(),
+            }),
+            None,
+        )
+        .unwrap();
+        let input = b"2026-06-29T10:00:00Z ok\n2026-06-29T10:01:00Z \xff\n";
+        let mut reader = BufReader::new(&input[..]);
+        let tail = read_newest_lines(&mut reader, MAX_LOG_READ_BYTES, range)
             .await
-            .unwrap()
+            .unwrap();
+        assert_eq!(Vec::from(tail.lines), ["2026-06-29T10:00:00Z ok"]);
+        assert!(!tail.truncated);
+    }
+
+    async fn newest(input: &str, budget: usize) -> NewestLines {
+        read_newest_lines(
+            &mut BufReader::new(Cursor::new(input.as_bytes())),
+            budget,
+            None,
+        )
+        .await
+        .unwrap()
     }
 
     // Failure modes: the budget keeps the oldest lines instead of the newest; an exact fit
