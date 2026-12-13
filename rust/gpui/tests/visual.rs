@@ -26,7 +26,7 @@ mod parity_locate;
 mod visual {
     use crate::common::Fixture;
     use crate::{parity_locate, parity_scroll};
-    use gpui_kit::test::{TestEventExt, TestWindowExt};
+    use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
     use gpui_kit::{
         AnyWindowHandle, AppContext, Bounds, HeadlessAppContext, InputEvent, ScrollDelta,
         ScrollEvent, WindowBounds, WindowOptions, point, px, size,
@@ -63,6 +63,18 @@ mod visual {
             })
             .unwrap();
             cx.run_until_parked();
+        }
+        if view == "settings-updates.header-popover" {
+            cx.update_window(handle, |_, window, _| {
+                assert!(
+                    window
+                        .elements()
+                        .iter()
+                        .any(|element| element.label() == Some("Filter pods by owner.")),
+                    "the update popover must show the release note before capture"
+                );
+            })
+            .unwrap();
         }
         let image = cx
             .capture_screenshot(handle)
@@ -149,6 +161,10 @@ mod visual {
             // The web capture sets this phase and reloads before it opens the launcher.
             if view == "launcher-errors" {
                 *backend.shell_read_phase.lock().unwrap() = "contexts-failed".into();
+            }
+            // The startup check opens the offer automatically. Clicking the trigger would close it.
+            if view == "settings-updates.header-popover" {
+                backend.settings_script("update-available");
             }
             let mut cx = HeadlessAppContext::with_platform(
                 gpui_kit::platform::current_platform(true).text_system(),
@@ -307,7 +323,7 @@ mod visual {
                         }
                     }
                 }
-                "overview" => {}
+                "overview" | "settings-updates.header-popover" => {}
                 "live-limited" | "live-failed" | "live-reconnecting" => {
                     act(&mut cx, handle, |window, cx| {
                         window.click("open-resources", cx)

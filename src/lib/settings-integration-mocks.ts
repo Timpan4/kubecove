@@ -45,7 +45,7 @@ function applyUpdateScript(script: UpdateScript): void {
 		check: async () => script === "no-update" ? null : {
 			currentVersion: "0.13.0",
 			version: "0.14.0",
-			body: script === "update-available" ? "Fixes topology edges." : undefined,
+			body: script === "update-available" ? "### Added\n\n- Filter pods by owner.\n\n### Fixed\n\n- Fixes topology edges." : undefined,
 			downloadAndInstall: async (onEvent) => {
 				if (script !== "update-installs" && script !== "update-download-waits") throw new Error("Invalid update signature");
 				onEvent?.({ event: "Started", data: { contentLength: 100 } });
