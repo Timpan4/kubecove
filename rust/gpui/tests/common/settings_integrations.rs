@@ -185,7 +185,10 @@ impl Fixture {
             }
             "update-available" => UpdateStatus::Available(AvailableUpdate {
                 version: "0.14.0".into(),
-                notes: Some("Fixes topology edges.".into()),
+                notes: Some(
+                    "### Added\n\n- Filter pods by owner.\n\n### Fixed\n\n- Fixes topology edges."
+                        .into(),
+                ),
                 ..Default::default()
             }),
             _ => UpdateStatus::UpToDate,

@@ -1,6 +1,8 @@
 name: Prepare Release PR
 
 on:
+  schedule:
+    - cron: "17 1 * * *" # UTC
   workflow_dispatch:
     inputs:
       bump:
@@ -14,6 +16,10 @@ on:
 
 permissions:
   contents: read
+  actions: read
+  checks: read
+  pull-requests: read
+  statuses: read
 
 concurrency:
   group: prepare-release-pr
@@ -23,7 +29,9 @@ jobs:
   prepare:
     name: Prepare release PR
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 75
+    env:
+      NIGHTLY_RELEASE: ${{ github.event_name == 'schedule' }}
 
     steps:
       - name: Verify release automation token
@@ -52,10 +60,12 @@ jobs:
       - name: Prepare release files
         id: release
         env:
-          RELEASE_BUMP: ${{ inputs.bump }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_BUMP: ${{ inputs.bump || 'patch' }}
         run: bun scripts/prepare-release-pr.ts "$RELEASE_BUMP"
 
       - name: Install Nix
+        if: steps.release.outputs.branch != ''
         uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           extra_nix_config: |
@@ -66,9 +76,12 @@ jobs:
       # of that tag, so the release commit carries a bun.nix regenerated from
       # its own bun.lock.
       - name: Regenerate bun.nix
+        if: steps.release.outputs.branch != ''
         run: nix run --inputs-from . bun2nix -- -o bun.nix
 
       - name: Commit release branch
+        id: commit
+        if: steps.release.outputs.branch != ''
         env:
           GH_TOKEN: ${{ secrets.NIX_LOCK_REFRESH_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -80,6 +93,8 @@ jobs:
           node scripts/commit-release-pr.mjs
 
       - name: Open release PR
+        id: open
+        if: steps.release.outputs.branch != ''
         env:
           GH_TOKEN: ${{ secrets.NIX_LOCK_REFRESH_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -101,7 +116,26 @@ jobs:
           EOF
           )"
           if [ -n "$existing_pr" ]; then
+            if [[ "$NIGHTLY_RELEASE" == true ]]; then exit 1; fi
             gh pr edit "$existing_pr" --title "$RELEASE_TITLE" --body "$body" --add-label release
           else
-            gh pr create --base main --head "$BRANCH_NAME" --title "$RELEASE_TITLE" --body "$body" --label release
+            url="$(gh pr create --base main --head "$BRANCH_NAME" --title "$RELEASE_TITLE" --body "$body" --label release)"
+            echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Merge the scheduled patch after CI
+        if: github.event_name == 'schedule' && steps.open.outputs.number != ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          WRITE_TOKEN: ${{ secrets.NIX_LOCK_REFRESH_TOKEN }}
+          RELEASE_SHA: ${{ steps.commit.outputs.sha }}
+          BASE_SHA: ${{ steps.release.outputs.base }}
+          PR_NUMBER: ${{ steps.open.outputs.number }}
+          BRANCH_NAME: ${{ steps.release.outputs.branch }}
+          RELEASE_TITLE: ${{ steps.release.outputs.title }}
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url');
+            const { join } = require('node:path');
+            const { mergeNightly } = await import(pathToFileURL(join(process.env.GITHUB_WORKSPACE, 'scripts/nightly-release.mjs')).href);
+            await mergeNightly({ github, writer: getOctokit(process.env.WRITE_TOKEN), context, core });

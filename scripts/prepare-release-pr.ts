@@ -6,8 +6,10 @@ import {
 	computeNextReleaseVersion,
 	latestReleaseTagVersionFromRefs,
 	updateWorkspaceReleaseVersions,
+	shouldPrepareNightly,
+	readWorkspaceReleaseVersions,
 } from "./release-versions";
-import { updateChangelog } from "./release-notes";
+import { releaseSubject, updateChangelog } from "./release-notes";
 
 // SAFETY: `validBumps` rejects any CLI value outside the release-bump union before it is used.
 const bump = Bun.argv[2] as ReleaseBump | undefined;
@@ -17,12 +19,26 @@ if (!bump || !validBumps.has(bump)) {
 	fail("Usage: bun scripts/prepare-release-pr.ts <patch|minor|major>");
 }
 
-run("git", ["fetch", "--quiet", "--tags", "origin"]);
-
 const latestTagVersion = readLatestRemoteReleaseTagVersion();
 const currentVersion = latestTagVersion ?? "0.0.0";
 const nextVersion = computeNextReleaseVersion(currentVersion, bump);
 const latestTag = latestTagVersion ? `${RELEASE_TAG_PREFIX}${latestTagVersion}` : null;
+if (latestTag) run("git", ["fetch", "--quiet", "--no-tags", "origin", `refs/tags/${latestTag}:refs/tags/${latestTag}`]);
+if (process.env.NIGHTLY_RELEASE === "true") {
+	const published = run("gh", ["api", "repos/{owner}/{repo}/releases/latest", "--jq", ".tag_name"]).stdout.trim();
+	const open = run("gh", ["api", "--paginate", "repos/{owner}/{repo}/pulls?state=open&base=main",
+		"--jq", '.[] | select(.head.repo.full_name == .base.repo.full_name and (.head.ref | startswith("release/app-v"))) | .number',
+	]).stdout.trim();
+	const head = run("git", ["rev-parse", "HEAD"]).stdout.trim();
+	const baseline = latestTag && run("git", ["rev-parse", latestTag + "^{commit}"]).stdout.trim();
+	if (!shouldPrepareNightly(readWorkspaceReleaseVersions().packageVersion, latestTagVersion, published, head !== baseline, Boolean(open))) {
+		console.log(open ? "A release PR is already open." : "Main is already published.");
+		process.exit(0);
+	}
+	if (!baseline || bump !== "patch") fail("Nightly releases require a previous release and a patch bump.");
+	run("git", ["merge-base", "--is-ancestor", baseline, head]);
+	writeOutput("base", head);
+}
 const subjects = readReleaseSubjects(latestTag);
 const today = new Date().toISOString().slice(0, 10);
 
@@ -52,11 +68,13 @@ function readLatestRemoteReleaseTagVersion(): string | null {
 
 function readReleaseSubjects(latestTag: string | null): string[] {
 	const range = latestTag ? `${latestTag}..HEAD` : "HEAD";
-	const result = run("git", ["log", "--no-merges", "--format=%s", range]);
-	return result.stdout
-		.split(/\r?\n/)
-		.map((line) => line.trim())
-		.filter(Boolean);
+	const result = run("git", ["log", "--no-merges", "-z", "--format=%s%x00%b", range]);
+	const fields = result.stdout.split("\0");
+	const subjects: string[] = [];
+	for (let i = 0; i + 1 < fields.length; i += 2) {
+		subjects.push(releaseSubject(fields[i] ?? "", fields[i + 1] ?? ""));
+	}
+	return subjects;
 }
 
 function writeOutput(key: string, value: string): void {
