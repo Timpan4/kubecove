@@ -70,7 +70,7 @@ impl std::fmt::Debug for PresentedCertificate {
 pub(crate) fn pinned_tls_config(
     pinned: Option<String>,
 ) -> Result<(ClientConfig, PresentedCertificate), AppError> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::tls_provider());
     let presented = PresentedCertificate::default();
     let verifier = PinnedCertificateVerifier {
         pinned,
@@ -168,7 +168,7 @@ mod tests {
         let verifier = PinnedCertificateVerifier {
             pinned: pinned.map(str::to_owned),
             presented: presented.clone(),
-            provider: Arc::new(rustls::crypto::ring::default_provider()),
+            provider: Arc::new(crate::tls_provider()),
         };
         let accepted = verifier
             .verify_server_cert(

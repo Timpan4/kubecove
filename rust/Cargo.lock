@@ -1785,7 +1785,6 @@ dependencies = [
  "open",
  "reqwest",
  "ring",
- "rustls",
  "serde",
  "serde_json",
  "subtle",

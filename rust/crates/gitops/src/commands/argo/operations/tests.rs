@@ -27,7 +27,7 @@ impl SecureStore for MemorySessionStore {
 }
 
 fn connection(generation: &str) -> Arc<ConnectedArgo> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    crate::install_tls_provider();
     Arc::new(ConnectedArgo {
         profile: ArgoConnectionProfile {
             id: "server".into(),
