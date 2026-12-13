@@ -6,7 +6,7 @@ use super::Inspector;
 use super::detail::Detail;
 use super::friendly_error::redact_detail;
 use super::live_data::COALESCE;
-use super::windowed::{Windowed, row_id};
+use super::windowed::Windowed;
 use crate::incident::{self, EventFilter, SignalTone};
 use crate::theme::{Palette, Tokens};
 use crate::ui;
@@ -17,21 +17,19 @@ use gpui_kit::{
 };
 use kubecove_lib::models::{AppError, ResourceEventSummary};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::rc::Rc;
 use std::time::Instant;
 use tokio::sync::mpsc;
 
 pub(super) enum EventsLoad {
     Pending,
     /// Sorted by `sortIncidentEvents`.
-    Ready(Vec<ResourceEventSummary>),
+    Ready(Rc<Vec<ResourceEventSummary>>),
     Failed(String),
 }
 
 pub(super) struct EventsState {
     pub load: EventsLoad,
-    pub layout_key: u64,
-    pub layout_source: Arc<[u8]>,
     pub search: Entity<InputState>,
     pub filter: EventFilter,
     /// `ResourceTimeline.svelte` expansion: entries follow the default
@@ -58,8 +56,6 @@ impl EventsState {
         });
         Self {
             load: EventsLoad::Pending,
-            layout_key: 0,
-            layout_source: Arc::default(),
             search,
             filter: EventFilter::All,
             default_open: false,
@@ -82,15 +78,10 @@ impl EventsState {
 
     fn set_ready(&mut self, mut events: Vec<ResourceEventSummary>) {
         incident::sort_events(&mut events);
-        let source: Arc<[u8]> = serde_json::to_vec(&events)
-            .expect("event models serialize")
-            .into();
-        if self.layout_source != source {
+        if !matches!(&self.load, EventsLoad::Ready(previous) if **previous == events) {
             self.rows = Windowed::default();
+            self.load = EventsLoad::Ready(Rc::new(events));
         }
-        self.layout_key = row_id(&source);
-        self.layout_source = source;
-        self.load = EventsLoad::Ready(events);
         self.refresh_error = None;
     }
 
@@ -125,8 +116,6 @@ impl Inspector {
             .measure("events", backend.events(resource.clone(), uid.clone()));
         detail.events.load = EventsLoad::Pending;
         detail.events.refresh_error = None;
-        detail.events.layout_key = 0;
-        detail.events.layout_source = Arc::default();
         detail.events.rows = Windowed::default();
         // A single slot keeps one trailing refresh while the detail reads or cools down.
         let (refresh, mut requested) = mpsc::channel(1);

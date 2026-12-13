@@ -3,11 +3,13 @@ mod aggregate_logs;
 mod kinds;
 mod log_batches;
 mod log_read;
+mod log_window;
 mod logs;
 mod registry;
 mod watch;
 
 pub use log_read::{MAX_LOG_READ_BYTES, read_pod_logs};
+use log_window::{LogRange, validate_range};
 
 #[cfg(feature = "bench-support")]
 pub use aggregate_logs::benchmark_log_sources_from_pods;
@@ -82,7 +84,9 @@ fn clamp_tail_lines(tail_lines: Option<i64>) -> i64 {
     tail_lines.unwrap_or(200).min(MAX_LOG_TAIL_LINES)
 }
 
-fn validate_pod_log_stream_request(request: &PodLogStreamRequest) -> Result<(), AppError> {
+fn validate_pod_log_stream_request(
+    request: &PodLogStreamRequest,
+) -> Result<Option<LogRange>, AppError> {
     if request.cluster_context.trim().is_empty()
         || request.namespace.trim().is_empty()
         || request.pod_name.trim().is_empty()
@@ -94,7 +98,8 @@ fn validate_pod_log_stream_request(request: &PodLogStreamRequest) -> Result<(), 
     }
     crate::commands::helpers::validate_namespace(Some(&request.namespace))?;
     crate::commands::helpers::validate_path_segment(&request.pod_name, "Pod name")?;
-    validate_log_window(request.tail_lines, request.since_seconds)
+    validate_log_window(request.tail_lines, request.since_seconds)?;
+    validate_range(request.time_range.as_ref(), request.since_seconds)
 }
 
 fn validate_log_window(
@@ -118,7 +123,7 @@ fn validate_log_window(
 
 fn validate_aggregated_log_stream_request(
     request: &AggregatedLogStreamRequest,
-) -> Result<(), AppError> {
+) -> Result<Option<LogRange>, AppError> {
     if request.cluster_context.trim().is_empty()
         || request.namespace.trim().is_empty()
         || request.target_kind.trim().is_empty()
@@ -131,13 +136,17 @@ fn validate_aggregated_log_stream_request(
     }
     crate::commands::helpers::validate_namespace(Some(&request.namespace))?;
     crate::commands::helpers::validate_path_segment(&request.target_name, "log target")?;
-    if !matches!(request.target_kind.as_str(), "Deployment" | "Service") {
+    if !matches!(
+        request.target_kind.as_str(),
+        "Deployment" | "StatefulSet" | "Service"
+    ) {
         return Err(AppError::new(
-            "aggregated logs support Deployment and selector-backed Service targets",
+            "aggregated logs support Deployment, StatefulSet and selector-backed Service targets",
             AppErrorKind::Validation,
         ));
     }
-    validate_log_window(request.tail_lines, request.since_seconds)
+    validate_log_window(request.tail_lines, request.since_seconds)?;
+    validate_range(request.time_range.as_ref(), request.since_seconds)
 }
 
 pub async fn refresh_resource_cache(
@@ -304,13 +313,14 @@ pub async fn start_pod_log_stream(
     channel: Channel<StreamMessage>,
     registry: State<'_, StreamRegistry>,
 ) -> Result<String, AppError> {
-    validate_pod_log_stream_request(&request)?;
+    let range = validate_pod_log_stream_request(&request)?;
     let access = ClusterAccess::resolve(request.kubeconfig_env_var.as_deref())?;
     let stream_id = registry.stream_id("logs");
     let handle = crate::runtime::spawn(logs::run_pod_log_stream(
         stream_id.clone(),
         access,
         request,
+        range,
         channel.clone(),
     ));
     registry.insert_handles(stream_id.clone(), vec![handle]);
@@ -329,13 +339,14 @@ pub async fn start_aggregated_log_stream(
     channel: Channel<StreamMessage>,
     registry: State<'_, StreamRegistry>,
 ) -> Result<String, AppError> {
-    validate_aggregated_log_stream_request(&request)?;
+    let range = validate_aggregated_log_stream_request(&request)?;
     let access = ClusterAccess::resolve(request.kubeconfig_env_var.as_deref())?;
     let stream_id = registry.stream_id("logs");
     let handle = crate::runtime::spawn(aggregate_logs::run_aggregated_log_stream(
         stream_id.clone(),
         access,
         request,
+        range,
         channel.clone(),
     ));
     registry.insert_handles(stream_id.clone(), vec![handle]);
@@ -367,9 +378,11 @@ mod tests {
             kubeconfig_env_var: None,
             namespace: "default".to_string(),
             pod_name: "api-0".to_string(),
+            previous: false,
             container: Some("api".to_string()),
             tail_lines: Some(200),
             since_seconds: None,
+            time_range: None,
         }
     }
 
@@ -383,6 +396,7 @@ mod tests {
             target_name: "api".to_string(),
             tail_lines: Some(200),
             since_seconds: None,
+            time_range: None,
         }
     }
 
@@ -440,6 +454,13 @@ mod tests {
     #[test]
     fn aggregated_log_validation_requires_supported_target_and_non_negative_limits() {
         assert!(validate_aggregated_log_stream_request(&valid_aggregated_log_request()).is_ok());
+        assert!(
+            validate_aggregated_log_stream_request(&AggregatedLogStreamRequest {
+                target_kind: "StatefulSet".into(),
+                ..valid_aggregated_log_request()
+            })
+            .is_ok()
+        );
 
         assert_eq!(
             validate_aggregated_log_stream_request(&AggregatedLogStreamRequest {
@@ -452,12 +473,12 @@ mod tests {
         );
         assert_eq!(
             validate_aggregated_log_stream_request(&AggregatedLogStreamRequest {
-                target_kind: "StatefulSet".to_string(),
+                target_kind: "DaemonSet".to_string(),
                 ..valid_aggregated_log_request()
             })
             .expect_err("unsupported kind")
             .message,
-            "aggregated logs support Deployment and selector-backed Service targets",
+            "aggregated logs support Deployment, StatefulSet and selector-backed Service targets",
         );
         assert_eq!(
             validate_aggregated_log_stream_request(&AggregatedLogStreamRequest {

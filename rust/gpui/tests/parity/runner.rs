@@ -8,7 +8,7 @@ use super::*;
 /// A panic that unwinds through `update_window` skips GPUI's end-of-update bookkeeping, so
 /// effects stop flushing for the rest of the process and later scenarios fail on missing
 /// elements.
-fn check_in_window(
+pub(super) fn check_in_window(
     cx: &mut TestAppContext,
     handle: AnyWindowHandle,
     check: impl FnOnce(&mut gpui_kit::Window, &mut gpui_kit::App),
@@ -407,6 +407,14 @@ pub(super) fn run_scenario(
             backend.terminal_output(string(step, "container"), string(step, "data"));
             cx.run_until_parked();
         }
+        let mut events_offset = None;
+        if step["action"] == "resizeViewport" && step["preserveEventScroll"] == true {
+            check_in_window(cx, handle, |window, _| {
+                let offset = detail_scroll::event_offset(window);
+                assert!(offset > px(0.), "Events must be scrolled before resize");
+                events_offset = Some(offset);
+            });
+        }
         if step["action"] == "resizeViewport" {
             cx.simulate_window_resize(
                 handle,
@@ -437,6 +445,11 @@ pub(super) fn run_scenario(
         cx.update_window(handle, |_, window, cx| window.render_frame(cx))
             .unwrap();
         cx.run_until_parked();
+        if let Some(before) = events_offset {
+            check_in_window(cx, handle, |window, _| {
+                assert_eq!(detail_scroll::event_offset(window), before);
+            });
+        }
         if !held_overlays {
             check_in_window(cx, handle, overlay_motion::settle);
         }
@@ -474,6 +487,9 @@ pub(super) fn run_scenario(
                 .advance_clock(std::time::Duration::from_millis(250));
             cx.run_until_parked();
         }
+        if step["action"] == "configurePreset" {
+            live_sessions::fill_preset(cx, handle, step);
+        }
         check_in_window(cx, handle, |window, cx| {
             window.render_frame(cx);
             act(window, cx, step);
@@ -487,6 +503,12 @@ pub(super) fn run_scenario(
             finish(window, cx, step);
         });
         cx.run_until_parked();
+        if step["action"] == "expectLogDownload" {
+            assert_eq!(
+                backend.take_log_download().as_deref(),
+                Some(string(step, "text"))
+            );
+        }
         if matches!(string(step, "action"), "editYaml" | "replaceYamlDraft") {
             // The editor lints a changed draft after its 450 ms delay.
             cx.background_executor

@@ -1,8 +1,8 @@
 //! Toolbar controls for the resource filters in `resource_filters.rs`, laid
 //! out as `ResourceBrowserTopBar.svelte` lays them out.
-use super::Inspector;
 use super::overlay_motion::{Overlay, Shown};
 use super::resource_filters::{HealthFilter, namespace_label, next_namespace_selection};
+use super::{Inspector, exec::LeaveIntent};
 use crate::targets::TestSupportExt;
 use crate::{theme::Tokens, ui};
 use gpui_kit::component::input::Input;
@@ -200,9 +200,22 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_leave(cx) {
-            return;
+        let intent = LeaveIntent::ToggleNamespace {
+            name: namespace,
+            checked,
+        };
+        if let Some(intent) = self.guard_exec_leave(intent, cx) {
+            self.leave_for(intent, window, cx);
         }
+    }
+
+    pub(super) fn apply_namespace_toggle(
+        &mut self,
+        namespace: String,
+        checked: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let available: Vec<String> = self
             .namespaces
             .iter()
@@ -214,10 +227,9 @@ impl Inspector {
     }
 
     fn select_all_namespaces(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.can_leave(cx) {
-            return;
-        }
-        self.set_namespace_selection(Vec::new(), window, cx);
+        self.navigate_or_defer(window, cx, |this, window, cx| {
+            this.set_namespace_selection(Vec::new(), window, cx);
+        });
     }
 
     fn set_namespace_selection(
@@ -359,13 +371,11 @@ impl Inspector {
             .aria_description(if active { "pressed" } else { "unpressed" })
             .cursor_pointer()
             .flex()
-            .flex_col()
-            .justify_center()
-            .gap(px(2.))
-            .min_w_0()
-            .min_h(px(48.))
-            .px(px(10.))
-            .py(px(6.))
+            .items_center()
+            .justify_between()
+            .gap(px(8.))
+            .h(px(28.))
+            .px(px(8.))
             .rounded(px(8.))
             .border_1()
             .border_color(if active {
@@ -439,16 +449,12 @@ impl Inspector {
                     .aria_label("Hide historical ReplicaSets")
                     .aria_description(if checked { "checked" } else { "unchecked" })
                     .flex_none()
-                    .mt(px(8.))
-                    .pt(px(8.))
-                    .border_t_1()
-                    .border_color(Tokens::border())
                     .flex()
                     .items_center()
                     .gap(px(8.))
                     .cursor_pointer()
                     .child(check_box(checked))
-                    .child(ui::muted(ui::xs("Hide historical ReplicaSets")))
+                    .child(ui::muted(ui::text("Hide historical ReplicaSets", 11., 16.)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.filters.hide_historical_replicasets = !checked;
                         cx.notify();

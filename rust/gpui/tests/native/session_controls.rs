@@ -2,7 +2,7 @@
 //! cancellation during open, and output after its detail is gone.
 use super::{Controlled, open};
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AppContext, TestAppContext};
+use gpui_kit::{AppContext, ScrollDelta, TestAppContext, point, px};
 use kubecove_gpui::backend::{ExecStream, Read};
 use kubecove_lib::models::*;
 use std::sync::{
@@ -12,7 +12,7 @@ use std::sync::{
 
 #[gpui_kit::test]
 fn header_sessions_dismiss_without_stopping_sessions(cx: &mut TestAppContext) {
-    let backend = Arc::new(Controlled::default());
+    let backend = Arc::new(Controlled::with_forwards());
     let handle = open(cx, backend.clone());
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
@@ -39,6 +39,7 @@ fn header_sessions_dismiss_without_stopping_sessions(cx: &mut TestAppContext) {
 
 #[derive(Default)]
 pub struct SessionControls {
+    pub seed_forwards: bool,
     pub enabled: AtomicBool,
     pub transport: AtomicBool,
     pub pending: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
@@ -46,6 +47,14 @@ pub struct SessionControls {
     pub stopped_forwards: Arc<Mutex<Vec<String>>>,
     /// Output the next exec session prints, then keeps open as a shell does.
     pub exec_output: Mutex<Option<String>>,
+}
+
+impl Controlled {
+    pub(super) fn with_forwards() -> Self {
+        let mut backend = Self::default();
+        backend.sessions.seed_forwards = true;
+        backend
+    }
 }
 impl SessionControls {
     pub fn forward(&self, request: PortForwardRequest) -> Read<PortForwardSessionSummary> {
@@ -198,6 +207,11 @@ fn start_forward(cx: &mut TestAppContext, backend: Arc<Controlled>) -> gpui_kit:
     cx.update_window(handle, |_, w, cx| {
         w.render_frame(cx);
         w.click("show-forward", cx);
+    })
+    .unwrap();
+    // Let the Pod port read settle before exercising the start command.
+    cx.run_until_parked();
+    cx.update_window(handle, |_, w, cx| {
         w.render_frame(cx);
         w.click("forward-remote", cx);
         w.input("9090", cx);
@@ -322,6 +336,12 @@ fn deleting_the_edited_preset_closes_its_form(cx: &mut TestAppContext) {
         w.click("edit-preset:0", cx);
         w.render_frame(cx);
         assert!(w.try_find("preset-save").is_some());
+        assert_eq!(w.find("preset-service").value(), Some("payments-api"));
+        // Opening the editor pushes the saved row below the page viewport.
+        let delta =
+            w.find("page").bounds().center().y - w.find("remove-preset:0").bounds().center().y;
+        w.scroll("page", ScrollDelta::Pixels(point(px(0.), delta)), cx);
+        w.render_frame(cx);
         w.click("remove-preset:0", cx);
         w.render_frame(cx);
         assert!(w.try_find("preset:0").is_none());

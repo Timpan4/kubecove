@@ -3,6 +3,49 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "logs.short-narrow-scroll",
+      "title": "At minimum inspector width a short window still scrolls between the last and first log rows",
+      "steps": [
+        { "action": "coverageScript", "script": "logs-stream" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "resizeDetail", "key": "Home" },
+        { "action": "resizeViewport", "width": 800, "height": 520 },
+        { "action": "showTab", "tab": "Logs" },
+        { "action": "expectLogToolbarFit", "state": "Live" },
+        { "action": "resizeViewport", "width": 800, "height": 360 },
+        { "action": "resizeViewport", "width": 800, "height": 640 },
+        { "action": "expectLogToolbarFit", "state": "Live" },
+        { "action": "resizeViewport", "width": 800, "height": 360 },
+        { "action": "coverageCheck", "check": "log-scroll-back" }
+      ]
+    },
+    {
+      "id": "logs.narrow-reload",
+      "title": "At minimum inspector width the YAML tab leaves the previous log Reload control reachable",
+      "steps": [
+        { "action": "coverageScript", "script": "logs-options" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "resizeDetail", "key": "Home" },
+        { "action": "showTab", "tab": "Logs" },
+        { "action": "expectLogLines", "lines": ["Selected app tail 200 since any"] },
+        { "action": "coverageClick", "label": "Previous container" },
+        { "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] },
+        { "action": "showTab", "tab": "YAML" },
+        { "action": "showTab", "tab": "Logs" },
+        { "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] },
+        { "action": "coverageScript", "script": "logs-failed" },
+        { "action": "expectLogToolbarFit", "state": "Snapshot" },
+        { "action": "coverageClick", "label": "Reload" },
+        { "action": "coverageText", "text": "Log stream error", "visible": true },
+        { "action": "expectLogLines", "lines": [] },
+        { "action": "coverageScript", "script": "logs-options" },
+        { "action": "coverageClick", "label": "Reload" },
+        { "action": "expectLogLines", "lines": ["Previous app tail 200 since any"] }
+      ]
+    },
+    {
       "id": "events.scroll-overflow",
       "title": "A long event list scrolls through the detail pane",
       "steps": [
@@ -36,7 +79,11 @@
         {
           "action": "expectDetailScroll",
           "view": "events"
-        }
+        },
+        { "action": "resizeViewport", "width": 1440, "height": 520, "preserveEventScroll": true },
+        { "action": "resizeViewport", "width": 1440, "height": 900, "preserveEventScroll": true },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectDetailScroll", "view": "timeline" }
       ]
     },
     {

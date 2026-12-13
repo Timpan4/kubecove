@@ -16,8 +16,8 @@ pub(crate) use rows::{
     identity_hash_of, watch_lists,
 };
 use std::collections::{HashMap, HashSet};
-pub(crate) use table::project_table_page;
 pub use table::{Entry, TablePage, TableView, indexed_table_page};
+pub(crate) use table::{SelectionIdentity, project_table_page};
 #[cfg(test)]
 use table::{display_order, grouped_page};
 

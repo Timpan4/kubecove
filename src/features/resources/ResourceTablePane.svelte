@@ -7,22 +7,25 @@
 	import { STATUS_BADGE_STYLES } from "@/components/status-badge-styles";
 	import type { ChipVariant } from "@/features/argo/status";
 	import { gitOpsOwnership } from "@/lib/gitops-ownership-evidence";
-	import { findResourceIndex, resourceKey } from "@/lib/resource-identity";
+	import { resourceKey } from "@/lib/resource-identity";
 	import { formatCpuMillicores, formatMemoryBytes, resourceMetricFor, type ResourceMetricIndex } from "@/lib/resource-metrics";
 	import type { ResourceSummary } from "@/lib/types";
 	import { cnfast } from "@/lib/utils";
 	import { EMPTY_PAGE_CLASS, ROW_CLASS, SELECTED_ROW_CLASS, STICKY_APP_GROUP_TOP, STICKY_TYPE_GROUP_TOP, TABLE_CLASS } from "./constants";
 	import { resourceReadyChip } from "./helpers";
 	import { CPU_USAGE_DESCRIPTION, MEMORY_USAGE_DESCRIPTION, READINESS_NOT_REPORTED, RESTART_COUNT_NOT_REPORTED } from "./operational-data";
+	import type { ResourceGrouping } from "@/lib/settings";
 	import type { ResourceSortColumn, ResourceTableModel, ResourceTablePage } from "./resourceTableTypes";
 	import ResourceTableStatus from "./ResourceTableStatus.svelte";
 
 	let {
-		tableModel, tablePanelOpen = $bindable(), tableHeadingElement = $bindable(),
+		tableModel, setGrouping, revealSelectedPage, tablePanelOpen = $bindable(), tableHeadingElement = $bindable(),
 		pageIndex = $bindable(), sortColumn = $bindable(), sortDesc = $bindable(),
 		collapsedGroups = $bindable(), selectedResource, metricsIndex, contexts, title,
 		pinnedResourceKeys, updatesCurrent, selectResource, onResourcePinToggle,
 	}: {
+		setGrouping: (grouping: ResourceGrouping) => void;
+		revealSelectedPage: () => void;
 		tableModel: ResourceTablePage & Pick<ResourceTableModel, "entries">;
 		tablePanelOpen: boolean;
 		tableHeadingElement: HTMLHeadingElement | undefined;
@@ -40,45 +43,56 @@
 		onResourcePinToggle: (resource: ResourceSummary) => void;
 	} = $props();
 
+	const groupings = [
+		["owner", "Owner"],
+		["ownerKind", "Owner + kind"],
+		["flat", "Flat"],
+	] as const;
 	const EMPTY_CELL = "—";
 	const multiContext = $derived(tableModel.multiContext);
 	const pinnedResourceKeySet = $derived(new Set(pinnedResourceKeys));
 	let tableViewportElement = $state<HTMLDivElement | null>(null);
-	let appliedSelectionScrollKey = $state("");
 	const pageMetrics = $derived(tableModel.pageRows.map((row) => resourceMetricFor(metricsIndex, row, row.metrics)));
 	const cpuVisible = $derived(pageMetrics.some((metric) => metric?.cpuMillicores !== undefined));
 	const memoryVisible = $derived(pageMetrics.some((metric) => metric?.memoryBytes !== undefined));
+	let tableWidth = $state(0);
+	// In the split view these values already appear in the pinned group rows.
+	const groupedLabels = $derived(tableWidth < 1100 && tableModel.groupedByGitOps && tableModel.grouping === "ownerKind");
+	const showKind = $derived(!groupedLabels || sortColumn === "kind");
+	const showOwner = $derived(tableModel.columnVisibility.gitOps && !groupedLabels);
 	const tableVisibleColumnCount = $derived(
-		6 + Number(multiContext) +
+		5 + Number(showKind) + Number(multiContext) +
 			Number(tableModel.columnVisibility.ready) +
 			Number(tableModel.columnVisibility.restarts) +
 			Number(cpuVisible) +
 			Number(memoryVisible) +
-			Number(tableModel.columnVisibility.gitOps),
+			Number(showOwner),
 	);
 	const tableMinWidth = $derived(
 		250 +
 			130 + (multiContext ? 130 : 0) +
 			105 +
-			100 +
+			(showKind ? 100 : 0) +
 			(tableModel.columnVisibility.ready ? 70 : 0) +
 			(tableModel.columnVisibility.restarts ? 75 : 0) +
 			(cpuVisible ? 65 : 0) +
 			(memoryVisible ? 85 : 0) +
-			(tableModel.columnVisibility.gitOps ? 110 : 0) +
+			(showOwner ? 110 : 0) +
 			65 +
 			40,
 	);
 	const tableStickyMeasureKey = $derived(
 		`${tablePanelOpen}:${tableModel.entries.length}:${tableVisibleColumnCount}`,
 	);
-	const selectedResourceKey = $derived(
-		selectedResource ? resourceKey(selectedResource) : "",
-	);
 	const selectedPageRow = $derived(
 		selectedResource
-			? tableModel.pageRows[findResourceIndex(tableModel.pageRows, selectedResource, (row) => row)]
+			? tableModel.rowForResource(selectedResource)
 			: undefined,
+	);
+	// A watch update can move the selected row without a request to jump back.
+	let groupToggle = $state(0);
+	const selectedResourceKey = $derived(
+		selectedResource ? `${resourceKey(selectedResource)}:${tableModel.grouping}:${sortColumn}:${sortDesc}:${pageIndex}:${groupToggle}` : "",
 	);
 	$effect(() => {
 		const measureKey = tableStickyMeasureKey;
@@ -98,17 +112,7 @@
 
 	$effect(() => {
 		const viewport = tableViewportElement;
-		const scrollKey = selectedResourceKey;
-		if (!scrollKey) {
-			appliedSelectionScrollKey = "";
-			return;
-		}
-		if (appliedSelectionScrollKey === scrollKey) return;
-		const entries = tableModel.entries;
-		if (!tablePanelOpen || !viewport || entries.length === 0) {
-			return;
-		}
-		appliedSelectionScrollKey = scrollKey;
+		if (!selectedResourceKey || !tablePanelOpen || !viewport) return;
 		let secondFrame: number | null = null;
 		const firstFrame = window.requestAnimationFrame(() => {
 			scrollSelectedTableRowIntoView(viewport);
@@ -127,6 +131,7 @@
 			sortColumn = column;
 			sortDesc = false;
 		}
+		revealSelectedPage();
 	}
 
 	function toggleGroup(key: string) {
@@ -134,13 +139,26 @@
 		if (next.has(key)) next.delete(key);
 		else next.add(key);
 		collapsedGroups = next;
+		groupToggle++;
 	}
 
 	function scrollSelectedTableRowIntoView(viewport: HTMLDivElement) {
 		const selectedRow = viewport.querySelector<HTMLElement>(
 			"tr[data-resource-selected='true']",
 		);
-		selectedRow?.scrollIntoView({ block: "center", inline: "nearest" });
+		if (!selectedRow) return;
+		const row = selectedRow.getBoundingClientRect();
+		const top = viewport.getBoundingClientRect().top;
+		const bottom = top + viewport.clientHeight;
+		let visibleTop = top;
+		for (const cell of viewport.querySelectorAll("thead th:first-child, [data-sticky]")) {
+			if (!(cell.compareDocumentPosition(selectedRow) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+			const bounds = cell.getBoundingClientRect();
+			if (bounds.top <= visibleTop + 1 && bounds.bottom > visibleTop) visibleTop = bounds.bottom;
+		}
+		if (row.top < visibleTop || row.bottom > bottom) {
+			viewport.scrollTop += row.top < visibleTop ? row.top - visibleTop : row.bottom - bottom;
+		}
 	}
 
 	function measureTableStickyOffsets(viewport: HTMLDivElement) {
@@ -150,10 +168,10 @@
 		const appGroupHeight = appGroupCell
 			? Math.round(appGroupCell.getBoundingClientRect().height)
 			: 0;
-		viewport.style.setProperty("--sticky-app-top", `${Math.max(headerHeight - 1, 0)}px`);
+		viewport.style.setProperty("--sticky-app-top", `${headerHeight}px`);
 		viewport.style.setProperty(
 			"--sticky-type-top",
-			`${Math.max(headerHeight + appGroupHeight - 2, 0)}px`,
+			`${headerHeight + appGroupHeight}px`,
 		);
 	}
 
@@ -168,10 +186,10 @@
 
 {#if tablePanelOpen}
 	<aside
-		class="flex h-full min-h-[400px] min-w-0 flex-col overflow-hidden rounded-lg border bg-surface-1 shadow-sm"
+		class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-surface-1 shadow-sm"
 	>
-		<div class="flex items-start justify-between gap-2 border-b px-3 py-2">
-			<div class="min-w-0">
+		<div class="flex flex-wrap items-center gap-2 border-b px-3 py-2.5">
+			<div class="mr-auto min-w-0">
 				<div class="flex min-w-0 items-center gap-2">
 					<Table2 class="size-4 shrink-0 text-muted-foreground" />
 					<h2 class="truncate text-sm font-semibold" bind:this={tableHeadingElement} tabindex="-1">Resource Table</h2>
@@ -179,6 +197,16 @@
 				<p class="mt-0.5 text-xs text-muted-foreground">
 					{tableModel.totalRows} resources{multiContext ? ` · ${contexts.length} contexts` : ""} · page {tableModel.safePageIndex + 1} of {tableModel.pageCount}
 				</p>
+			</div>
+			<div role="group" aria-label="Group resources" class="inline-flex items-center rounded-md border bg-background p-0.5">
+				{#each groupings as [mode, label] (mode)}
+					<Button
+						type="button" size="sm" variant={tableModel.grouping === mode ? "secondary" : "ghost"}
+						class="h-6 rounded-sm px-2 text-xs"
+						aria-label={`Group resources: ${label}`} aria-pressed={tableModel.grouping === mode}
+						onclick={() => setGrouping(mode)}
+					>{label}</Button>
+				{/each}
 			</div>
 			<Button
 				type="button"
@@ -193,6 +221,7 @@
 		</div>
 		<div
 			bind:this={tableViewportElement}
+			bind:clientWidth={tableWidth}
 			class="scrollbar-classic h-full min-h-0 flex-1 overflow-auto [&_[data-slot=table-container]]:overflow-visible"
 		>
 			<Table aria-label={`${title} resource table`} class={TABLE_CLASS} style={`min-width: ${tableMinWidth}px;`}>
@@ -201,12 +230,12 @@
 					<col style="width: 130px;" />
 					{#if multiContext}<col style="width: 130px;" />{/if}
 					<col style="width: 105px;" />
-					<col style="width: 100px;" />
+					{#if showKind}<col style="width: 100px;" />{/if}
 					{#if tableModel.columnVisibility.ready}<col style="width: 70px;" />{/if}
 					{#if tableModel.columnVisibility.restarts}<col style="width: 75px;" />{/if}
 					{#if cpuVisible}<col style="width: 65px;" />{/if}
 					{#if memoryVisible}<col style="width: 85px;" />{/if}
-					{#if tableModel.columnVisibility.gitOps}<col style="width: 110px;" />{/if}
+					{#if showOwner}<col style="width: 110px;" />{/if}
 					<col style="width: 65px;" />
 					<col style="width: 40px;" />
 				</colgroup>
@@ -216,12 +245,12 @@
 						<TableHead>{@render SortButton("status", "Status")}</TableHead>
 						{#if multiContext}<TableHead>{@render SortButton("context", "Context")}</TableHead>{/if}
 						<TableHead>{@render SortButton("namespace", "Namespace")}</TableHead>
-						<TableHead>{@render SortButton("kind", "Kind")}</TableHead>
+						{#if showKind}<TableHead>{@render SortButton("kind", "Kind")}</TableHead>{/if}
 						{#if tableModel.columnVisibility.ready}<TableHead>{@render SortButton("ready", "Ready")}</TableHead>{/if}
 						{#if tableModel.columnVisibility.restarts}<TableHead>{@render SortButton("restarts", "Restarts")}</TableHead>{/if}
 						{#if cpuVisible}<TableHead>{@render SortButton("cpu", "CPU", CPU_USAGE_DESCRIPTION)}</TableHead>{/if}
 						{#if memoryVisible}<TableHead>{@render SortButton("memory", "Memory", MEMORY_USAGE_DESCRIPTION)}</TableHead>{/if}
-						{#if tableModel.columnVisibility.gitOps}<TableHead>Owner</TableHead>{/if}
+						{#if showOwner}<TableHead>Owner</TableHead>{/if}
 						<TableHead>{@render SortButton("age", "Age")}</TableHead>
 						<TableHead><span class="sr-only">Pin</span></TableHead>
 					</TableRow>
@@ -270,13 +299,14 @@
 								<TableRow class="text-[0.72rem] font-bold uppercase text-foreground hover:bg-transparent">
 									<TableCell
 										colspan={tableVisibleColumnCount}
+										data-sticky="type-group"
 										class={cnfast("sticky z-10 !p-0 bg-card", STICKY_TYPE_GROUP_TOP)}
 									>
 				<Button
 					type="button"
 					variant="ghost"
 					class={cnfast(
-						"h-auto w-full justify-start rounded-none border-0 bg-card py-1.5 pr-3 text-left text-[0.6875rem] text-inherit hover:bg-muted/40",
+						"h-auto w-full justify-start rounded-none border-0 bg-card py-2 pr-3 text-left text-[0.6875rem] text-inherit hover:bg-muted/40",
 						tableModel.groupedByGitOps ? "pl-6" : "pl-3",
 					)}
 					onclick={() => toggleGroup(entry.key)}
@@ -300,6 +330,7 @@
 								{@const metric = resourceMetricFor(metricsIndex, row, row.metrics)}
 								{@const rowSelected = row === selectedPageRow}
 								<TableRow
+									data-resource-kind={row.kind}
 									data-resource-selected={rowSelected ? "true" : undefined}
 									class={cnfast(ROW_CLASS, "cursor-pointer", rowSelected && SELECTED_ROW_CLASS)}
 									onclick={(event: MouseEvent) => {
@@ -308,8 +339,10 @@
 									}}
 								>
 									<TableCell class="font-medium">
+										{#if !showKind}<span class="sr-only">{row.kind}</span>{/if}
 										<CopyableText
 											value={row.name}
+											keepSuffix={row.kind === "Pod" ? row.name.match(/-[a-z0-9]{4,6}$/i)?.[0].length : 0}
 											label="resource name"
 											onActivate={() => selectResource(row)}
 											actionLabel={`Open resource ${row.name}`}
@@ -323,9 +356,11 @@
 								<TableCell>
 									<span class="block min-w-0 truncate" title={row.namespace ?? EMPTY_CELL}>{row.namespace ?? EMPTY_CELL}</span>
 								</TableCell>
-								<TableCell>
-									<span class="block min-w-0 truncate" title={row.kind}>{row.kind}</span>
-								</TableCell>
+								{#if showKind}
+									<TableCell>
+										<span class="block min-w-0 truncate" title={row.kind}>{row.kind}</span>
+									</TableCell>
+								{/if}
 									{#if tableModel.columnVisibility.ready}
 										<TableCell>
 											{@const ready = resourceReadyChip(row)}
@@ -360,7 +395,7 @@
 									{#if memoryVisible}
 											<TableCell title={MEMORY_USAGE_DESCRIPTION} aria-label={`Memory usage ${formatMemoryBytes(metric?.memoryBytes)}`}>{formatMemoryBytes(metric?.memoryBytes)}</TableCell>
 									{/if}
-									{#if tableModel.columnVisibility.gitOps}
+									{#if showOwner}
 										<TableCell>
 											{@const owner = gitOpsOwnership(row)?.ownerName ?? row.helmRelease ?? EMPTY_CELL}
 											<span class="block min-w-0 truncate" title={owner}>{owner}</span>

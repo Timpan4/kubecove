@@ -60,7 +60,18 @@ pub struct ResourceWatchStart {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct LogTimeRange {
+    /// RFC 3339, inclusive.
+    pub start: String,
+    /// RFC 3339, exclusive.
+    pub end: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PodLogStreamRequest {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub previous: bool,
     #[serde(default)]
     pub batch_lines: bool,
     pub cluster_context: String,
@@ -74,6 +85,8 @@ pub struct PodLogStreamRequest {
     pub tail_lines: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since_seconds: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_range: Option<LogTimeRange>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -91,6 +104,8 @@ pub struct AggregatedLogStreamRequest {
     pub tail_lines: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since_seconds: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_range: Option<LogTimeRange>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

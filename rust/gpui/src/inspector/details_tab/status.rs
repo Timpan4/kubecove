@@ -305,16 +305,23 @@ fn finalizers(value: &Value) -> String {
     }
 }
 
-/// Raw status key/value table. Nested values use pretty JSON, as `formatRawValue` does.
-pub(super) fn status_details(detail: &ResourceDetail) -> Option<Div> {
-    let Some(Value::Object(status)) = detail.data.status.as_ref() else {
-        return None;
-    };
-    if status.is_empty() {
-        return None;
-    }
-    let rows = status
+/// Keep the full payload behind a disclosure when Pod tables summarize any arrays.
+pub(super) fn status_details(detail: &ResourceDetail, cx: &mut Context<Inspector>) -> Option<Div> {
+    let payload = detail.data.status.as_ref()?;
+    let status = payload.as_object().filter(|status| !status.is_empty())?;
+    let summary = &detail.data.summary;
+    let pod = summary.kind == "Pod" && summary.dynamic != Some(true);
+    let rows: Vec<_> = status
         .iter()
+        .filter(|(key, _)| {
+            !pod || !matches!(
+                key.as_str(),
+                "conditions"
+                    | "containerStatuses"
+                    | "initContainerStatuses"
+                    | "ephemeralContainerStatuses"
+            )
+        })
         .map(|(key, value)| {
             let text = raw_status_value(value);
             vec![
@@ -331,7 +338,65 @@ pub(super) fn status_details(detail: &ResourceDetail) -> Option<Div> {
             ]
         })
         .collect();
-    Some(section("Status details", table(&["Status", "Value"], rows)))
+    let has_summary = rows.len() < status.len();
+    let mut column = div().flex().flex_col().gap(px(12.));
+    if !rows.is_empty() {
+        column = column.child(section("Status details", table(&["Status", "Value"], rows)));
+    }
+    if has_summary {
+        column = column.child(raw_pod_status(payload, detail, cx));
+    }
+    Some(column)
+}
+
+fn raw_pod_status(payload: &Value, detail: &ResourceDetail, cx: &mut Context<Inspector>) -> Div {
+    let open = detail.raw_status_open;
+    let toggle = div()
+        .id("details-raw-pod-status")
+        .test_support()
+        .aria_label("Raw Pod status")
+        .role(gpui_kit::Role::Button)
+        .aria_expanded(open)
+        .track_focus(&detail.raw_status_focus)
+        .tab_index(0)
+        .focus_visible(|style| style.bg(Tokens::border()))
+        .cursor_pointer()
+        .px(px(12.))
+        .py(px(8.))
+        // GPUI sends one click on Enter or Space release, including after key repeats.
+        .on_click(cx.listener(|this, _, _, cx| {
+            if let Some(detail) = this.details_status_detail() {
+                detail.raw_status_open = !detail.raw_status_open;
+                cx.notify();
+            }
+        }))
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .child(ui::icon(
+            if open {
+                "chevron-down"
+            } else {
+                "chevron-right"
+            },
+            12.,
+            Tokens::foreground(),
+        ))
+        .child(ui::muted(ui::semibold(ui::caps("Raw Pod status", 12.))));
+    div()
+        .rounded(px(8.))
+        .border_1()
+        .border_color(Tokens::border())
+        .bg(Tokens::background().opacity(0.3))
+        .child(toggle)
+        .when(open, |block| {
+            let text = raw_status_value(payload);
+            block.child(labelled(
+                "details-raw-pod-status-value".into(),
+                text.clone(),
+                ui::xs(text).font_family(MONO).p(px(12.)),
+            ))
+        })
 }
 
 fn raw_status_value(value: &Value) -> String {

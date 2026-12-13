@@ -130,6 +130,18 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then sidecar="$sidecar.exe"; fi
           "$sidecar" -v
 
+      # cargo-packager 0.11.8 downloads AppRun with mode 0764. Its copy into the
+      # AppDir becomes 0744 under umask 022, so only the build user can run it.
+      - name: Prepare executable AppImage launcher
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          launcher="$RUNNER_TEMP/AppRun-x86_64"
+          curl --fail --location --retry 3 --output "$launcher" \
+            https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          echo "f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f  $launcher" | sha256sum --check
+          install -Dm755 "$launcher" "${XDG_CACHE_HOME:-$HOME/.cache}/.cargo-packager/AppImage/AppRun-x86_64"
+
       - name: Bundle GPUI client
         env:
           BUNDLE_TARGET: ${{ matrix.bundle-target }}

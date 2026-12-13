@@ -1,7 +1,7 @@
 //! Pan, zoom, viewport culling and node focus for `OwnershipMap.svelte`.
 use super::cards::{group_card, resource_card, selection_ring};
 use super::paint::{PreparedEdges, edge_bounds};
-use super::{Inspector, ZOOM_STEP};
+use super::{Adjustment, Inspector, ZOOM_STEP};
 use crate::targets::TestSupportExt;
 use crate::{
     theme::Tokens,
@@ -109,7 +109,12 @@ impl Inspector {
             ControlAction::ZoomOut => self.zoom_map(1. / ZOOM_STEP, cx),
             ControlAction::Fit => {
                 // xyflow's `fitView` without a duration jumps to the fit.
-                self.map.adjusted = None;
+                self.map.adjusted = self
+                    .map
+                    .cache
+                    .as_ref()
+                    .and_then(|view| self.map_viewports(view).0)
+                    .map(|fit| (fit, Adjustment::FitAll));
                 self.map.motion.stop();
                 cx.notify();
             }
@@ -136,11 +141,11 @@ impl Inspector {
         let ratio = zoom / current.zoom;
         self.map.adjusted = Some((
             fit,
-            Viewport {
+            Adjustment::Manual(Viewport {
                 x: anchor_x - (anchor_x - current.x) * ratio,
                 y: anchor_y - (anchor_y - current.y) * ratio,
                 zoom,
-            },
+            }),
         ));
         cx.notify();
     }
@@ -173,11 +178,11 @@ impl Inspector {
         let (center_x, center_y) = (node.x + node.width / 2., node.y + node.height / 2.);
         self.map.adjusted = Some((
             fit,
-            Viewport {
+            Adjustment::Manual(Viewport {
                 x: width / 2. - center_x * zoom,
                 y: height / 2. - center_y * zoom,
                 zoom,
-            },
+            }),
         ));
     }
 
@@ -240,6 +245,7 @@ impl Inspector {
             return div().into_any_element();
         };
         let (fit, viewport) = self.map_viewports(view);
+        self.map.motion.shown.set(viewport);
         let shown = self.map_cull(view, viewport);
         let size = self.map.size.clone();
         let origin = self.map.origin.clone();
@@ -299,12 +305,14 @@ impl Inspector {
                                 self.map.network,
                                 self.resource_metric(&resource.summary),
                             )
+                            .into_any_element()
                         }
                         FlowItem::Group {
                             kind,
                             members,
                             expanded,
-                        } => group_card(kind, members.len(), *expanded, node.dimmed, z),
+                        } => group_card(kind, members.len(), *expanded, node.dimmed, z)
+                            .into_any_element(),
                     };
                     let id = node_id(&node.item, &self.map);
                     let focus = self.map.node_focus(&node.item);
@@ -350,7 +358,7 @@ impl Inspector {
             )
             .relative()
             .flex_1()
-            .min_h(px(320.))
+            .min_h_0()
             .overflow_hidden()
             .child(edge_layer)
             .children(nodes)
@@ -399,7 +407,7 @@ impl Inspector {
                     if let (Some(fit), Some(viewport)) = (fit, viewport)
                         && this.map.motion.running()
                     {
-                        this.map.adjusted = Some((fit, viewport));
+                        this.map.adjusted = Some((fit, Adjustment::Manual(viewport)));
                     }
                 }),
             )
@@ -419,11 +427,11 @@ impl Inspector {
                     }
                     this.map.adjusted = Some((
                         fit,
-                        Viewport {
+                        Adjustment::Manual(Viewport {
                             x: base.x + dx,
                             y: base.y + dy,
                             zoom: base.zoom,
-                        },
+                        }),
                     ));
                     cx.notify();
                 }),

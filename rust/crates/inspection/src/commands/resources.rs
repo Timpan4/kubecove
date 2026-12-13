@@ -10,6 +10,8 @@ mod ingress_status;
 mod kubeconform;
 mod revisions;
 mod scope;
+mod stateful_revisions;
+pub use stateful_revisions::list_stateful_set_revisions;
 mod summary;
 mod summary_cluster;
 mod summary_core;

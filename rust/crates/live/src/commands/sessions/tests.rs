@@ -24,9 +24,35 @@ fn valid_request() -> PortForwardRequest {
         target_kind: Some("Pod".to_string()),
         target_name: Some("api-0".to_string()),
         pod_name: None,
+        browser_scheme: None,
         remote_port: 8080,
         local_port: Some(18080),
     }
+}
+
+#[test]
+fn forward_summary_uses_bound_port_and_only_pod_web_hints() {
+    use crate::models::PortForwardScheme;
+    let mut request = valid_request();
+    request.remote_port = 8181;
+    request.browser_scheme = Some(PortForwardScheme::Https);
+    request.local_port = None;
+    let summary = |request: &PortForwardRequest| {
+        let mut target = test_target("kind-dev", None);
+        target.request = target::validate_target(request).unwrap();
+        lifecycle::session_summary("test".into(), &target, 18181)
+    };
+    assert_eq!(summary(&request).local_url, "https://127.0.0.1:18181");
+    request.target_kind = Some("Service".into());
+    let service = summary(&request);
+    assert_eq!(service.browser_scheme, None);
+    assert_eq!(service.local_url, "http://127.0.0.1:18181");
+    request.target_kind = Some("Pod".into());
+    request.browser_scheme = None;
+    request.remote_port = 8443;
+    assert_eq!(summary(&request).local_url, "https://127.0.0.1:18181");
+    request.remote_port = 5432;
+    assert_eq!(summary(&request).browser_scheme, None);
 }
 
 const CURRENT_SOURCE: &str = "kubeconfigSource=current";
@@ -41,6 +67,7 @@ fn test_target(cluster_context: &str, kubeconfig_source_key: Option<&str>) -> Po
             namespace: "default".to_string(),
             target_kind: PortForwardTargetKind::Pod,
             target_name: "api-0".to_string(),
+            browser_scheme: None,
             remote_port: 8080,
             local_port: None,
         },

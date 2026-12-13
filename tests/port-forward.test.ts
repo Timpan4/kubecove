@@ -18,6 +18,7 @@ import { createSavedPortForward } from "../src/lib/workspaces";
 
 const baseSession: PortForwardSessionSummary = {
 	id: "port-forward-1",
+	kubeconfigSourceKey: "kubeconfigEnv=KUBECONFIG",
 	clusterContext: "kind-dev",
 	namespace: "payments",
 	targetKind: "Pod",
@@ -63,7 +64,7 @@ describe("port-forward helpers", () => {
 			"Remote port must be between 1 and 65535",
 		);
 		expect(parsePortForwardForm({ remotePort: "8080", localPort: "80" })).toBe(
-			"Local port must be 1024 or higher",
+			"Local port must be between 1024 and 65535",
 		);
 	});
 
@@ -140,6 +141,9 @@ spec:
 
 		expect(portForwardLocalUrl({ ...baseSession, localUrl: "" })).toBe(
 			"http://127.0.0.1:18080",
+		);
+		expect(portForwardLocalUrl({ ...baseSession, localUrl: "", browserScheme: "https" })).toBe(
+			"https://127.0.0.1:18080",
 		);
 		expect(sortPortForwardSessions(sessions).map((session) => session.id)).toEqual([
 			"a",
@@ -224,7 +228,7 @@ spec:
 				localPort: "",
 				label: "",
 			}),
-		).toBe("Cluster context is required");
+		).toEqual({ field: "clusterContext", message: "Cluster context is required" });
 		expect(
 			parseSavedPortForwardForm({
 				clusterContext: "kind-dev",
@@ -234,7 +238,7 @@ spec:
 				localPort: "80",
 				label: "",
 			}),
-		).toBe("Local port must be 1024 or higher");
+		).toEqual({ field: "localPort", message: "Local port must be between 1024 and 65535" });
 	});
 
 });

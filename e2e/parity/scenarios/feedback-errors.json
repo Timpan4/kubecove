@@ -49,6 +49,9 @@
         { "action": "openResources" },
         { "action": "copyResourceName", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
         { "action": "expectCopyToast", "text": "Copied resource name: payments-api" },
+        { "action": "dismissCopyToast" },
+        { "action": "copyResourceName", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-x4m8v" },
+        { "action": "expectCopyToast", "text": "Copied resource name: payments-api-7d9c9b7f8d-x4m8v" },
         { "action": "dismissCopyToast" }
       ]
     }

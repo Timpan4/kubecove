@@ -16,6 +16,7 @@
 		type ArgoResourceFilter,
 	} from "@/features/gitops/argo-workspace-model";
 	import type { ArgoApplicationSummary } from "@/lib/gitops-types";
+	import type { ResourceGrouping } from "@/lib/settings";
 	import { settingsStore } from "@/lib/settings-store";
 	import { resourceKindOrder } from "@/lib/resource-kind-order";
 	import type { PathStateResourceBrowserState } from "@/lib/path-state";
@@ -24,7 +25,7 @@
 	import type { WorkspaceReadContext } from "@/lib/workspaceReadContext";
 	import { findResourceIndex, resourceKey } from "@/lib/resource-identity";
 	import { PAGE_SIZE } from "./constants";
-	import { kindFetchKeys, kindKey } from "@/lib/kind-identity";
+	import { kindFetchKeys, kindKey, sameKinds } from "@/lib/kind-identity";
 	import { contextsLoadingNotice } from "./contextResults";
 	import type { HealthFilter } from "./helpers";
 	import ResourceBrowserTopBar from "./ResourceBrowserTopBar.svelte";
@@ -32,6 +33,7 @@
 		allKindOptions,
 		filterResourcesByKinds,
 		createTableTopologyFilter,
+		type KindPickerSelection,
 		nextNamespaceSelection,
 		syncedTopologyNodeId as resolveSyncedTopologyNodeId,
 		topologyLinkKinds,
@@ -52,9 +54,12 @@
 		workspaceReadContext,
 		initialNamespaces,
 		initialKinds,
+		initialKindSelection = null,
+		onKindSelectionChange,
 		availableKinds = initialKinds,
 		defaultKinds = initialKinds,
 		kindScopeLocked = false,
+		onBackToKinds,
 		selectAddedKinds = true,
 		customResourcesEnabled = true,
 		customResourcesStatus = null,
@@ -69,8 +74,7 @@
 		pinnedResourceKeys = [],
 		onResourceSelect = () => {},
 		onResourcePinToggle = () => {},
-		onResourceClose = () => {},
-		canCloseResource = () => true,
+		onScopeChange = (apply: () => void, valid?: () => boolean) => { if (!valid || valid()) apply(); },
 		onArgoApplicationInspect = () => {},
 		onPathStateChange = () => {},
 	}: {
@@ -78,10 +82,13 @@
 		workspaceReadContext: WorkspaceReadContext;
 		initialNamespaces: string[];
 		initialKinds: ResourceKindSelection[];
+		initialKindSelection?: KindPickerSelection | null;
+		onKindSelectionChange?: (selection: KindPickerSelection) => void;
 		availableKinds?: ResourceKindSelection[];
 		/** The workspace's default kinds. A selection that leaves one out also maps resources one edge from the selected kinds. */
 		defaultKinds?: ResourceKindSelection[];
 		kindScopeLocked?: boolean;
+		onBackToKinds: (namespaces: string[] | undefined, search: string, gitOpsFilter: string, health: HealthFilter) => void;
 		/** Whether available kinds beyond the initial ones, such as discovered custom kinds, join the selection. */
 		selectAddedKinds?: boolean;
 		customResourcesEnabled?: boolean;
@@ -97,9 +104,8 @@
 		pinnedResourceKeys?: string[];
 		onResourceSelect?: (resource: ResourceSummary, source?: "explicit" | "restore") => void;
 		onResourcePinToggle?: (resource: ResourceSummary) => void;
-		onResourceClose?: () => void;
-		/** False keeps the selection and the scope, such as while the open YAML draft has unsaved changes. */
-		canCloseResource?: () => boolean;
+		/** Commit the new scope only after the open detail can close. */
+		onScopeChange?: (apply: () => void, valid?: () => boolean) => void;
 		onArgoApplicationInspect?: (app: ArgoApplicationSummary) => void;
 		onPathStateChange?: (state: PathStateResourceBrowserState) => void;
 	} = $props();
@@ -109,6 +115,7 @@
 	const scope = resourceBrowserScope({
 		get initialNamespaces() { return initialNamespaces; },
 		get initialKinds() { return initialKinds; },
+		get initialKindSelection() { return initialKindSelection; },
 		get availableKinds() { return availableKinds; },
 		get initialSearch() { return initialSearch; },
 		get initialGitOpsFilter() { return initialGitOpsFilter; },
@@ -153,6 +160,11 @@
 			? [...initialKinds]
 			: allKindOptions(customResourcesEnabled ? reads.kinds : []),
 	);
+	$effect.pre(() => {
+		if (scope.kindMode === "all" && !sameKinds(scope.selectedKinds, kindOptions)) {
+			scope.selectedKinds = [...kindOptions];
+		}
+	});
 	const selectedNamespaceSet = $derived(new Set(scope.selectedNamespaces));
 	const selectedKindSet = $derived(new Set(scope.selectedKinds.map(kindKey)));
 	const scopedRows = $derived(
@@ -198,6 +210,7 @@
 	));
 	const tableDisplay = $derived(buildResourceTableDisplayFromMembership(membership, sortedRows, {
 		preferredGitOpsResourceKeys: gitOpsFocusApplication ? focusedArgoResourceKeys : undefined,
+		grouping: $settingsStore.resourceGrouping,
 		kindOrder: resourceKindOrder($settingsStore.resourceKindLanes),
 	}));
 	const tablePage = $derived(buildResourceTablePage(tableDisplay, scope.pageIndex));
@@ -211,7 +224,16 @@
 		topologyQuery.data, membership.filteredRows, hideHistoricalReplicaSets,
 		topologyLinkKinds(scope.selectedKinds, defaultKinds),
 	));
-	const inspectorOpen = $derived(Boolean(selectedResource));
+	function setGrouping(grouping: ResourceGrouping) {
+		$settingsStore.setResourceGrouping(grouping);
+		revealSelectedPage();
+	}
+	function revealSelectedPage() {
+		if (!selectedResource) return;
+		const selected = tableDisplay.rowForResource(selectedResource);
+		const index = selected ? tableDisplay.displayRows.indexOf(selected) : -1;
+		if (index >= 0) scope.pageIndex = Math.floor(index / PAGE_SIZE);
+	}
 	const syncedTopologyNodeId = $derived(
 		resolveSyncedTopologyNodeId({
 			selectedTopologyNodeId: scope.selectedTopologyNodeId,
@@ -287,7 +309,7 @@
 	);
 	const errorReplacesBrowser = $derived(Boolean(resourceError && (!resourcesQuery.data || workspaceReadContext.sourceError)));
 	// With every kind unchecked the top bar stays, so the kind picker can bring one back without a scope reset.
-	const topBarShown = $derived(Boolean(clusterContext) && (fetchKeys.length === 0 || (!errorReplacesBrowser && !loading.active)));
+	const topBarShown = $derived(Boolean(clusterContext) && (fetchKeys.length === 0 || kindScopeLocked || (!errorReplacesBrowser && !loading.active)));
 	const panelsShown = $derived(Boolean(clusterContext) && fetchKeys.length > 0 && !errorReplacesBrowser && !loading.active);
 
 	$effect.pre(() => {
@@ -323,28 +345,45 @@
 		appliedTargetResourceKey = targetResourceKey;
 	});
 
+	function selectNamespaces(selection: () => string[], valid?: () => boolean) {
+		onScopeChange(() => {
+			scope.selectedNamespaces = selection();
+			scope.namespacesEdited = true;
+			scope.pageIndex = 0;
+			scope.selectedTopologyNodeId = null;
+		}, valid);
+	}
+
 	function toggleNamespace(namespace: string, checked: boolean) {
-		if (!canCloseResource()) return;
-		scope.selectedNamespaces = nextNamespaceSelection(
+		selectNamespaces(() => nextNamespaceSelection(
 			scope.selectedNamespaces,
 			namespaceOptions.map((option) => option.name),
 			namespace,
 			checked,
-		);
-		scope.pageIndex = 0;
-		onResourceClose();
-		scope.selectedTopologyNodeId = null;
+		), () => !checked || namespaceOptions.some((option) => option.name === namespace));
 	}
 
 	function toggleKind(kind: ResourceKindSelection, checked: boolean) {
-		if (!canCloseResource()) return;
 		const key = kindKey(kind);
-		scope.selectedKinds = checked
-			? [...scope.selectedKinds, kind]
-			: scope.selectedKinds.filter((item) => kindKey(item) !== key);
-		scope.pageIndex = 0;
-		onResourceClose();
-		scope.selectedTopologyNodeId = null;
+		applyKindSelection(() => {
+			const selected = scope.kindMode === "all" ? kindOptions : scope.selectedKinds;
+			if (!checked) return selected.filter((item) => kindKey(item) !== key);
+			const option = kindOptions.find((item) => kindKey(item) === key);
+			if (!option) return null;
+			return selected.some((item) => kindKey(item) === key) ? selected : [...selected, option];
+		}, () => !checked || kindOptions.some((item) => kindKey(item) === key));
+	}
+
+	function applyKindSelection(next: () => KindPickerSelection | null, valid?: () => boolean) {
+		onScopeChange(() => {
+			const selection = next();
+			if (selection === null) return;
+			scope.kindMode = selection === "all" ? "all" : "explicit";
+			scope.selectedKinds = selection === "all" ? [...kindOptions] : selection;
+			onKindSelectionChange?.(selection);
+			scope.pageIndex = 0;
+			scope.selectedTopologyNodeId = null;
+		}, valid);
 	}
 
 	function selectHealth(filter: HealthFilter) {
@@ -417,7 +456,7 @@
 			<span>{contextsLoadingText}</span>
 		</p>
 	{/if}
-	{#if !clusterContext || (fetchKeys.length > 0 && (resourceError || loading.active))}
+	{#if !topBarShown && (!clusterContext || (fetchKeys.length > 0 && (resourceError || loading.active)))}
 		<div class="flex justify-end">{@render refreshControls()}</div>
 	{/if}
 	{#if gitOpsFocusApplication}
@@ -437,6 +476,9 @@
 	{#if topBarShown}
 		<ResourceBrowserTopBar
 			{kindScopeLocked}
+			onBackToKinds={() => onBackToKinds(
+				!scope.namespacesEdited && !initialNamespaces.length ? undefined : [...scope.selectedNamespaces],
+				scope.search, scope.gitOpsFilter, scope.healthFilter)}
 			selectedNamespaces={scope.selectedNamespaces} selectedKinds={scope.selectedKinds}
 			namespaceOptions={namespaceOptions}
 			kindOptions={kindOptions}
@@ -456,20 +498,8 @@
 			onContextFilterChange={(next) => { scope.contextFilter = next; scope.pageIndex = 0; }}
 			{customResourcesStatus}
 			{refreshControls}
-			onAllNamespacesSelect={() => {
-				if (!canCloseResource()) return;
-				scope.selectedNamespaces = [];
-				scope.pageIndex = 0;
-				onResourceClose();
-				scope.selectedTopologyNodeId = null;
-			}}
-			onAllKindsSelect={() => {
-				if (!canCloseResource()) return;
-				scope.selectedKinds = [...kindOptions];
-				scope.pageIndex = 0;
-				onResourceClose();
-				scope.selectedTopologyNodeId = null;
-			}}
+			onAllNamespacesSelect={() => selectNamespaces(() => [])}
+			onAllKindsSelect={() => applyKindSelection(() => "all")}
 			onNamespaceToggle={toggleNamespace}
 			onKindToggle={toggleKind}
 			onHealthSelect={selectHealth}
@@ -518,10 +548,10 @@
 			</div>
 		{/if}
 		<div
-			class={inspectorOpen && scope.mapPanelOpen && scope.tablePanelOpen
-				? "grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[minmax(400px,1fr)_minmax(400px,1fr)] gap-3"
-				: scope.mapPanelOpen && scope.tablePanelOpen
-					? "grid min-h-0 min-w-0 flex-1 gap-3 min-[1101px]:grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)]"
+			class={scope.mapPanelOpen && scope.tablePanelOpen
+				? selectedResource
+					? "grid min-h-[610px] min-w-0 flex-1 grid-cols-1 grid-rows-[minmax(190px,42fr)_minmax(408px,58fr)] gap-3"
+					: "grid min-h-[380px] min-w-0 flex-1 grid-cols-[minmax(0,42fr)_minmax(0,58fr)] grid-rows-[minmax(0,1fr)] gap-3"
 				: scope.mapPanelOpen
 					? "grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_3rem] gap-3"
 					: scope.tablePanelOpen
@@ -534,13 +564,14 @@
 				isLoading={topologyQuery.isPending && !topologyQuery.data}
 				isError={topologyQuery.isError && !topologyQuery.data} error={topologyQuery.error}
 				mode={scope.topologyMode} selectedNodeId={syncedTopologyNodeId} {showFullTopologyOnSelection}
+				onFullMapChange={$settingsStore.setShowFullTopologyOnSelection}
 				fitViewKey={reads.topologyFitViewKey} contexts={reads.contexts} mapContext={reads.mapContext}
 				onMapContextChange={(context) => { reads.selectMapContext(context); scope.selectedTopologyNodeId = null; }}
 				onModeChange={(mode) => { scope.topologyMode = mode; scope.selectedTopologyNodeId = null; }}
 				onNodeSelect={selectTopologyResource} onMapToggle={closeMapPanel}
 			/>
 			<ResourceTablePane
-				{tableModel} bind:tablePanelOpen={scope.tablePanelOpen} bind:tableHeadingElement bind:pageIndex={scope.pageIndex}
+				{tableModel} {setGrouping} {revealSelectedPage} bind:tablePanelOpen={scope.tablePanelOpen} bind:tableHeadingElement bind:pageIndex={scope.pageIndex}
 				bind:sortColumn={scope.sortColumn} bind:sortDesc={scope.sortDesc} bind:collapsedGroups={scope.collapsedGroups}
 				{selectedResource} metricsIndex={reads.metricsIndex} contexts={reads.contexts} {title}
 				{pinnedResourceKeys} {updatesCurrent} {selectResource} {onResourcePinToggle}

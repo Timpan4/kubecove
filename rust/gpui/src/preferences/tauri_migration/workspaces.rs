@@ -485,6 +485,7 @@ fn parse_port_forward(value: &Value) -> Option<SavedForward> {
             kubeconfig_env_var: None,
             namespace,
             target_kind: Some("Service".into()),
+            browser_scheme: None,
             target_name: Some(service_name),
             pod_name: None,
             remote_port: i64::from(service_port),

@@ -314,3 +314,16 @@ function comparePrerelease(left: string[], right: string[]): number {
 
 	return 0;
 }
+
+export function shouldPrepareNightly(
+	workspace: string,
+	latestTag: string | null,
+	publishedTag: string,
+	hasChanges: boolean,
+	openRelease: boolean,
+): boolean {
+	if (workspace !== latestTag || publishedTag !== RELEASE_TAG_PREFIX + workspace) {
+		throw new Error("Main, the latest app tag and the published release disagree. Check Tag Release and Release before cutting another patch.");
+	}
+	return hasChanges && !openRelease;
+}

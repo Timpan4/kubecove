@@ -217,6 +217,8 @@ impl Inspector {
             &self.scope.context,
             self.scope.namespace.as_deref(),
         ));
+        self.reset_rbac_target_scope(window, cx);
+        self.reset_preset_scope();
         self.observation.reset_scope();
         self.sync_page_reads(cx);
         self.kind_selection.reads.clear();

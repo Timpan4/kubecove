@@ -9,6 +9,8 @@ describe("ownership map selection rendering", () => {
 	it("keeps topology errors accessible while showing the last graph and after recovery", async () => {
 		const artifacts = process.env.KUBECOVE_E2E_ARTIFACTS;
 		if (!artifacts) throw new Error("Artifact directory is required");
+		// The fixed 432px fixture needs its bottom warning control in the viewport.
+		await browser.setWindowSize(800, 640);
 		await browser.url("/");
 		await browser.execute(async (fixture) => (await import(/* @vite-ignore */ fixture)).mountOwnershipMap(true), FIXTURE);
 		const disclosure = $("summary=Map refresh failed");
@@ -40,7 +42,13 @@ describe("ownership map selection rendering", () => {
 				const edgeCount = retainedEmpty ? 0 : (await graph()).edges;
 				if (!retainedEmpty) {
 					expect(edgeCount).toBeGreaterThan(0);
-					await expect($("div=Last observed topology warning")).toBeDisplayed();
+					const summary = $("summary=Topology warnings (1)");
+					const warning = $("div=Last observed topology warning");
+					await expect(summary).toBeDisplayed();
+					await expect(warning).not.toBeDisplayed();
+					await summary.click();
+					await expect(warning).toBeDisplayed();
+					await summary.click();
 				}
 				await browser.execute(async (fixture) => (await import(/* @vite-ignore */ fixture)).failOwnershipMapTopology(), FIXTURE);
 				await expect(disclosure).toBeDisplayed();
@@ -60,6 +68,9 @@ describe("ownership map selection rendering", () => {
 				await browser.keys("Enter");
 				const technicalDetail = $("details[open] pre");
 				await expect(technicalDetail).toBeDisplayed();
+				// The disclosure scrolls independently in a compact map. Bring its
+				// first line into the clip before WebDriver reads the rendered text.
+				await technicalDetail.scrollIntoView({ block: "start" });
 				expect(await technicalDetail.getText()).toContain("Topology request unavailable");
 				expect(await browser.execute(() => {
 					const detail = document.querySelector("details[open] pre");

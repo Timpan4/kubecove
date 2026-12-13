@@ -20,6 +20,14 @@ export function buildCompactUnifiedDiff(
 	return buildUnifiedDiff(currentYaml, dryRunYaml, DIFF_CONTEXT_LINES);
 }
 
+export function buildRevisionImageDiff(comparison: string, selected: string): UnifiedDiffLine[] {
+	return buildUnifiedDiff(comparison, selected, DIFF_CONTEXT_LINES, {
+		oldName: "comparison",
+		newName: "selected",
+		emptyMessage: "No image changes.",
+	});
+}
+
 export function buildArgoResourceDiff(
 	targetYaml: string,
 	liveYaml: string,

@@ -41,7 +41,7 @@ const F = {
 	presentCustomResourceKinds: finite("kube-present-custom-resource-kinds"),
 	resources: finite("resources", "large"),
 	workspaceResources: finite("workspace-resources", "large"),
-	deploymentRevisions: finite("deployment-revisions"),
+	workloadRevisions: finite("workload-revisions"),
 	resourceTopology: finite("resource-topology", "large"),
 	resourceMetrics: finite("resource-metrics", "large"),
 	resourceDetails: finite("resource-details"),
@@ -158,8 +158,8 @@ export const queryKeys = {
 			[...contexts],
 			...resourceScopeParts(fetchKeys),
 		] as const,
-	deploymentRevisions: (resource: ResourceSummary, source?: string) =>
-		resourceKey(F.deploymentRevisions, resource, source),
+	workloadRevisions: (resource: ResourceSummary, source?: string) =>
+		resourceKey(F.workloadRevisions, resource, source),
 	/** `customResourceKinds` refetches the map when the browsed custom kinds change. */
 	resourceTopology: (
 		context: string,
@@ -393,7 +393,7 @@ export const queryMatchers = {
 		return (query) =>
 			dependsOnResource(
 				query,
-				[F.resourceDetails, F.resourceYaml, F.deploymentRevisions],
+				[F.resourceDetails, F.resourceYaml, F.workloadRevisions],
 				resource,
 				source,
 			) ||

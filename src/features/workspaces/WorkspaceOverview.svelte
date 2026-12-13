@@ -228,7 +228,15 @@
 		</Alert>
 	{/if}
 
+	{#if view.multiContext}
+		{@render comparisons()}
+	{/if}
 	<OverviewLayout {view} />
+	{#if !view.multiContext}
+		{@render comparisons()}
+	{/if}
+</section>
+{#snippet comparisons()}
 	{#if compareSummaries.length > 0}
 		<Card>
 			<CardHeader>
@@ -248,7 +256,7 @@
 			</CardContent>
 		</Card>
 	{/if}
-</section>
+{/snippet}
 {#snippet LoadState()}
 	{#if healthLoading.active}
 		<div class="flex min-h-16 items-center justify-center gap-2 text-sm text-muted-foreground">

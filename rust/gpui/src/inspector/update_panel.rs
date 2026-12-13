@@ -185,7 +185,7 @@ impl Inspector {
                             .absolute()
                             .top(px(36.))
                             .right_0()
-                            .w(px(320.))
+                            .w(px(384.))
                             .shadow_lg(),
                     ),
                 )
@@ -197,26 +197,45 @@ impl Inspector {
 
     fn update_panel_card(&self, cx: &mut Context<Self>) -> Div {
         let state = &self.updates;
-        let mut header = div()
+        let available = self.available_version();
+        let offer = state.check.is_none() && state.offered().is_some();
+        let mut current = format!("Current version {}", env!("CARGO_PKG_VERSION"));
+        let title = match available {
+            Some(version) if offer => format!("KubeCove {version} is available."),
+            version => {
+                if let Some(version) = version {
+                    current.push_str(&format!(" → {version}"));
+                }
+                "App updates".to_owned()
+            }
+        };
+        let header = div()
             .flex()
-            .items_start()
-            .justify_between()
+            .items_center()
             .gap(px(12.))
             .child(
                 div()
+                    .size(px(36.))
+                    .rounded(px(8.))
+                    .bg(Tokens::muted())
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(ui::icon(
+                        if offer { "download" } else { "refresh-cw" },
+                        20.,
+                        Tokens::foreground(),
+                    )),
+            )
+            .child(
+                div()
                     .min_w_0()
-                    .child(ui::semibold(ui::sm("App updates")))
-                    .child(
-                        ui::muted(ui::xs(format!(
-                            "Current version {}",
-                            env!("CARGO_PKG_VERSION")
-                        )))
-                        .mt(px(4.)),
-                    ),
+                    .child(labelled(
+                        ui::semibold(ui::text(title.clone(), 16., 24.)),
+                        &title,
+                    ))
+                    .child(ui::muted(ui::xs(current))),
             );
-        if let Some(version) = self.available_version() {
-            header = header.child(ui::outline_badge(version));
-        }
         let last_checked = state
             .checked_at
             .as_deref()
@@ -246,11 +265,11 @@ impl Inspector {
             .flex()
             .flex_col()
             .gap(px(12.))
-            .p(px(12.))
+            .p(px(16.))
             .rounded(px(8.))
             .border_1()
             .border_color(Tokens::border())
-            .bg(Tokens::card())
+            .bg(Tokens::surface2())
             .child(header)
             .child(self.update_body(cx))
             .child(footer)
@@ -338,23 +357,13 @@ impl Inspector {
         }
         match &state.status {
             UpdateStatus::Available(update) => {
-                let title = format!("KubeCove {} is available.", update.version);
-                let mut body = body.child(labelled(ui::sm(title.clone()), &title));
-                if let Some(notes) = &update.notes {
-                    body = body.child(
-                        div()
-                            .id("header-update-notes")
-                            .max_h(px(112.))
-                            .overflow_y_scroll()
-                            .p(px(8.))
-                            .rounded(px(4.))
-                            .border_1()
-                            .border_color(Tokens::border())
-                            .bg(Tokens::muted().opacity(0.4))
-                            .child(ui::muted(ui::xs(notes.clone())).line_height(px(19.5)))
-                            .test_support()
-                            .aria_label(notes.clone()),
-                    );
+                let mut body = body.gap(px(12.));
+                if let Some(notes) = update
+                    .notes
+                    .as_deref()
+                    .filter(|notes| !notes.trim().is_empty())
+                {
+                    body = body.child(release_notes(notes));
                 }
                 body.child(
                     div()
@@ -415,4 +424,57 @@ fn labelled(element: Div, text: &str) -> AnyElement {
         .test_support()
         .aria_label(text.to_owned())
         .into_any_element()
+}
+
+// The feed is plain text. Recognize only the headings and bullets our changelog emits.
+fn release_notes(notes: &str) -> impl IntoElement {
+    let mut list = div().flex().flex_col().py(px(8.)).pr(px(8.));
+    for (index, line) in notes
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .enumerate()
+    {
+        let (row, text) = if let Some(title) = line.strip_prefix("### ") {
+            (
+                ui::semibold(ui::muted(ui::xs(title.to_owned())))
+                    .mt(px(if index == 0 { 0. } else { 12. }))
+                    .mb(px(4.)),
+                title,
+            )
+        } else if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+            (
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .py(px(2.))
+                    .child(
+                        div()
+                            .mt(px(8.))
+                            .size(px(4.))
+                            .flex_shrink_0()
+                            .rounded_full()
+                            .bg(Tokens::muted_foreground()),
+                    )
+                    .child(ui::text(item.to_owned(), 13., 20.).min_w_0()),
+                item,
+            )
+        } else {
+            (ui::text(line.to_owned(), 13., 20.), line)
+        };
+        list = list.child(
+            row.id(("update-note", index))
+                .test_support()
+                .aria_label(text.to_owned()),
+        );
+    }
+    div()
+        .id("header-update-notes")
+        .max_h(px(240.))
+        .overflow_y_scroll()
+        .border_t_1()
+        .border_b_1()
+        .border_color(Tokens::border())
+        .child(list)
 }

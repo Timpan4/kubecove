@@ -7,7 +7,7 @@ use super::{
 use crate::targets::TestSupportExt;
 use crate::{
     backend::Read,
-    live_sessions::{forward_status, forward_title},
+    live_sessions::{forward_status, forward_title, matches_preset, reusable_saved_forward},
     theme::Tokens,
     ui,
 };
@@ -150,7 +150,7 @@ impl Inspector {
         );
     }
     pub(super) fn stop_exec_id(&mut self, id: String, cx: &mut Context<Self>) {
-        if self.sessions.action.running() {
+        if self.sessions.action.running() || self.exec.session_stop_owned(&id) {
             return;
         }
         let read = self.backend.stop_exec(id);
@@ -194,6 +194,7 @@ impl Inspector {
                         target_kind: Some(session.target_kind),
                         target_name: Some(session.target_name),
                         pod_name: None,
+                        browser_scheme: session.browser_scheme,
                         remote_port: session.remote_port.into(),
                         local_port: Some(session.local_port.into()),
                     })
@@ -208,15 +209,19 @@ impl Inspector {
     pub(super) fn forward_card(
         &self,
         session: &PortForwardSessionSummary,
+        browser_url: Option<String>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let id = session.id.clone();
+        let url = browser_url
+            .clone()
+            .unwrap_or_else(|| crate::live_sessions::local_url(session));
         div()
             .id(SharedString::from(format!("forward-card:{}", session.id)))
             .test_support()
             .aria_label(forward_title(session))
             .aria_description(format!(
-                "{} {} {}:{}",
+                "{} {} {}:{} {url}",
                 session.local_port,
                 forward_status(session.status).0,
                 session.resolved_pod_name,
@@ -240,10 +245,7 @@ impl Inspector {
                         session.local_port,
                         forward_title(session)
                     ))))
-                    .child(
-                        ui::muted(ui::xs(crate::live_sessions::local_url(session)))
-                            .font_family(crate::theme::MONO),
-                    )
+                    .child(ui::muted(ui::xs(url.clone())).font_family(crate::theme::MONO))
                     .child(ui::muted(ui::xs(format!(
                         "Pod/{}:{}",
                         session.resolved_pod_name, session.resolved_pod_port
@@ -266,11 +268,26 @@ impl Inspector {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap(px(8.))
                     .child(ui::outline_badge(forward_status(session.status).0))
+                    .when_some(browser_url, |row, address| {
+                        row.child(
+                            button(Variant::Outline, 24., self.sessions.action.running())
+                                .id(SharedString::from(format!("open-forward:{}", session.id)))
+                                .test_support()
+                                .aria_label("Open in Browser")
+                                .aria_description(address.clone())
+                                .child(ui::xs("Open in Browser"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if !this.sessions.action.running() {
+                                        cx.open_url(&address);
+                                    }
+                                })),
+                        )
+                    })
                     .child({
-                        let url = crate::live_sessions::local_url(session);
                         button(Variant::Outline, 24., false)
                             .id(SharedString::from(format!("copy-forward:{}", session.id)))
                             .test_support()
@@ -330,6 +347,14 @@ impl Inspector {
         cx.notify();
     }
     pub(super) fn restore_forwards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sessions.forward_inventory().is_some() {
+            self.start_workspace_forwards(window, cx);
+        }
+    }
+
+    // Workspace entry must not inherit the previous workspace's failed poll.
+    // Every request gets a fresh listener inventory before it can start.
+    pub(super) fn start_workspace_forwards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.sessions.action.running() {
             return;
         }
@@ -346,7 +371,7 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.sessions.action.running() {
+        if self.sessions.action.running() || self.sessions.forward_inventory().is_none() {
             return;
         }
         let Some(saved) = self
@@ -370,7 +395,10 @@ impl Inspector {
             Box::pin(async move {
                 let mut started = Vec::new();
                 for request in requests {
-                    let sessions = match backend.live_sessions().await {
+                    let sessions = match backend
+                        .live_sessions(crate::backend::SessionRead::Forwards)
+                        .await
+                    {
                         Ok(sessions) => sessions,
                         Err(error) => {
                             started.push(Err(error));
@@ -381,21 +409,17 @@ impl Inspector {
                         .for_contexts(std::slice::from_ref(&request.cluster_context))
                         .0
                         .into_iter()
-                        .find(|s| {
-                            Some(&s.target_kind) == request.target_kind.as_ref()
-                                && Some(&s.target_name) == request.target_name.as_ref()
-                                && s.namespace == request.namespace
-                                && i64::from(s.remote_port) == request.remote_port
-                                && request
-                                    .local_port
-                                    .is_none_or(|p| p == i64::from(s.local_port))
+                        .filter(|s| matches_preset(s, &request))
+                        // A newer listener can coexist with an older failed attempt.
+                        .min_by_key(|s| {
+                            (
+                                !reusable_saved_forward(s),
+                                s.status
+                                    == kubecove_lib::models::PortForwardSessionStatus::Reconnecting,
+                            )
                         });
                     if let Some(previous) = previous {
-                        if !matches!(
-                            previous.status,
-                            kubecove_lib::models::PortForwardSessionStatus::Stopped
-                                | kubecove_lib::models::PortForwardSessionStatus::Error
-                        ) {
+                        if reusable_saved_forward(previous) {
                             continue;
                         }
                         match backend.stop_forward(previous.id.clone()).await {

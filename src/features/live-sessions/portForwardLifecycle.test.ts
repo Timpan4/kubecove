@@ -132,9 +132,16 @@ describe("port forward lifecycle", () => {
 			label: "API",
 		};
 
-		expect(parseSavedPortForwardForWorkspace(values, workspace)).toBe(
-			"Cluster context must be in the current workspace scope.",
-		);
+		expect(parseSavedPortForwardForWorkspace(values, workspace)).toEqual({
+			field: "clusterContext",
+			message: "Cluster context must be in the current workspace scope.",
+		});
+		expect(parseSavedPortForwardForWorkspace(
+			{ ...values, clusterContext: "prod", servicePort: " " }, workspace,
+		)).toEqual({ field: "servicePort", message: "Service port is required" });
+		expect(parseSavedPortForwardForWorkspace(
+			{ ...values, clusterContext: "prod", localPort: "1023" }, workspace,
+		)).toEqual({ field: "localPort", message: "Local port must be between 1024 and 65535" });
 		expect(
 			parseSavedPortForwardForWorkspace(
 				{ ...values, clusterContext: "prod" },
@@ -199,6 +206,43 @@ describe("port forward lifecycle", () => {
 				startedWorkspaceIds,
 			}),
 		).toBe(false);
+	});
+
+	test("reuses a reconnecting listener even when an older matching session failed", async () => {
+		const calls: string[] = [];
+		const client = createMockTauriClient({
+			stop_port_forward: () => { calls.push("stop"); return true; },
+			start_pod_port_forward: () => { calls.push("start"); return session("new", "kind-dev"); },
+		});
+		const matching = {
+			...session("existing", "kind-dev"),
+			kubeconfigSourceKey: "kubeconfigEnv=OPS_CONFIG",
+			targetKind: "Service",
+			targetName: "api",
+		};
+		const result = await startSavedPortForward({
+			client,
+			workspaceId: "ops",
+			portForward: {
+				id: "saved-1",
+				clusterContext: "kind-dev",
+				namespace: "payments",
+				serviceName: "api",
+				servicePort: 8080,
+				createdAt: matching.startedAt,
+				updatedAt: matching.startedAt,
+			},
+			knownSessions: [
+				{ ...matching, id: "failed", status: "error" },
+				{ ...matching, status: "reconnecting" },
+			],
+			kubeconfigSource: "kubeconfigEnv=OPS_CONFIG",
+			updateSavedPortForward: () => {},
+			invalidateQueries: async () => {},
+		});
+		expect(calls).toEqual([]);
+		expect(result.skipped).toBe(true);
+		expect(result.session?.id).toBe("existing");
 	});
 
 	test("summarizes restore conflicts before generic failures", () => {
