@@ -138,7 +138,7 @@ jobs:
       # Only one main build per key saves objects. Shards use the binary artifact.
       - name: Cache Rust builds
         if: ${{ inputs.build != '' }}
-        uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1
+        uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1
         with:
           version: "1.30.0"
           working-directory: rust/gpui
