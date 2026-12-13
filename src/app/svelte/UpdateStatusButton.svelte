@@ -7,7 +7,7 @@
 		RotateCw,
 		X,
 	} from "lucide-svelte";
-	import { Badge, Button, Popover, PopoverContent, PopoverTrigger, buttonClass } from "@/components/ui/svelte";
+	import { Button, Popover, PopoverContent, PopoverTrigger, buttonClass } from "@/components/ui/svelte";
 	import { isAppUpdatesEnabled } from "@/lib/release-channel";
 	import { cnfast } from "@/lib/utils";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
@@ -92,28 +92,46 @@
 
 			<PopoverContent
 				align="end"
-				class="flex w-80 max-w-[calc(100vw-1rem)] flex-col gap-3"
+				class="flex w-96 max-w-[calc(100vw-1rem)] flex-col gap-3"
 				role="dialog"
 				aria-label="App updates"
 			>
-				<div class="flex items-start justify-between gap-3">
-					<div class="min-w-0">
-						<div class="text-sm font-semibold text-foreground">App updates</div>
-						<div class="mt-1 text-xs text-muted-foreground">Current version {update.currentVersion}</div>
+				<div class="flex items-center gap-3">
+					<div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+						{#if update.status === "available"}
+							<Download class="size-5" />
+						{:else}
+							<RefreshCw class="size-5" />
+						{/if}
 					</div>
-					{#if update.availableVersion}
-						<Badge variant="secondary">{update.availableVersion}</Badge>
-					{/if}
+					<div class="min-w-0">
+						<h2 class="text-base font-semibold text-foreground">
+							{update.status === "available" ? `KubeCove ${update.availableVersion} is available.` : "App updates"}
+						</h2>
+						<div class="text-xs text-muted-foreground">
+							Current version {update.currentVersion}
+							{#if update.status !== "available" && update.availableVersion} → {update.availableVersion}{/if}
+						</div>
+					</div>
 				</div>
 
 				{#if update.status === "available"}
 					<div class="flex flex-col gap-3">
-						<div class="text-sm text-foreground">KubeCove {update.availableVersion} is available.</div>
-						{#if update.releaseNotes}
-							<div
-								class="max-h-28 overflow-y-auto rounded-sm border bg-muted/40 p-2 text-xs leading-relaxed text-muted-foreground"
-							>
-								{update.releaseNotes}
+						{#if update.releaseNotes?.trim()}
+							<div class="max-h-[min(15rem,40vh)] overflow-y-auto border-y py-2 pr-2 text-[13px] leading-5 [overflow-wrap:anywhere]">
+								{#each update.releaseNotes.split(/\r?\n/) as raw}
+									{@const line = raw.trim()}
+									{#if line.startsWith("### ")}
+										<h3 class="mt-3 mb-1 text-xs font-semibold text-muted-foreground first:mt-0">{line.slice(4)}</h3>
+									{:else if line.startsWith("- ") || line.startsWith("* ")}
+										<div class="flex items-start gap-2 py-0.5">
+											<span class="mt-2 size-1 shrink-0 rounded-full bg-muted-foreground"></span>
+											<span>{line.slice(2)}</span>
+										</div>
+									{:else if line}
+										<p>{line}</p>
+									{/if}
+								{/each}
 							</div>
 						{/if}
 						<div class="flex justify-end gap-2">
