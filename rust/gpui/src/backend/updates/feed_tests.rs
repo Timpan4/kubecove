@@ -12,7 +12,7 @@ async fn check(
     current: Version,
     response: (&'static str, &'static str),
 ) -> Result<UpdateStatus, AppError> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    kubecove_lib::install_tls_provider();
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let address = listener.local_addr().unwrap();
     let endpoint = format!("http://{address}/latest-desktop.json");

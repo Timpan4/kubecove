@@ -26,7 +26,7 @@ fn connection_with_tunnel(
     generation: &str,
     tunnel: Option<ArgoServiceTunnel>,
 ) -> Arc<ConnectedArgo> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    crate::install_tls_provider();
     Arc::new(ConnectedArgo {
         profile: profile(),
         token: "token".into(),

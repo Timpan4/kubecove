@@ -111,7 +111,7 @@ fn running_rotation_revokes_old_token_and_restart_reuses_saved_settings() {
     assert!(status.running, "test-chosen loopback listener must start");
     let url = status.url.unwrap();
     let original = runtime.block_on(backend.reveal_mcp_token()).unwrap();
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    kubecove_lib::install_tls_provider();
     // Rotation restarts the listener, so each authentication probe opens a new connection.
     let request = |token: String| {
         reqwest::Client::builder()

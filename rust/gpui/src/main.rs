@@ -27,7 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // reqwest is built with `rustls-no-provider`, so a TLS client such as the update check
     // panics unless a provider is installed first. Only the first installation takes effect.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    kubecove_lib::install_tls_provider();
     #[cfg(not(feature = "e2e"))]
     let local = {
         let directory = config_directory()?;
