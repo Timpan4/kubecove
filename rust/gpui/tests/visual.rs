@@ -26,7 +26,7 @@ mod parity_locate;
 mod visual {
     use crate::common::Fixture;
     use crate::{parity_locate, parity_scroll};
-    use gpui_kit::test::{TestEventExt, TestWindowExt};
+    use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
     use gpui_kit::{
         AnyWindowHandle, AppContext, Bounds, HeadlessAppContext, InputEvent, ScrollDelta,
         ScrollEvent, WindowBounds, WindowOptions, point, px, size,
