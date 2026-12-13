@@ -64,6 +64,18 @@ mod visual {
             .unwrap();
             cx.run_until_parked();
         }
+        if view == "settings-updates.header-popover" {
+            cx.update_window(handle, |_, window, _| {
+                assert!(
+                    window
+                        .elements()
+                        .iter()
+                        .any(|element| element.label() == Some("Filter pods by owner.")),
+                    "the update popover must show the release note before capture"
+                );
+            })
+            .unwrap();
+        }
         let image = cx
             .capture_screenshot(handle)
             .expect("offscreen rendering must be available");
@@ -150,6 +162,7 @@ mod visual {
             if view == "launcher-errors" {
                 *backend.shell_read_phase.lock().unwrap() = "contexts-failed".into();
             }
+            // The startup check opens the offer automatically. Clicking the trigger would close it.
             if view == "settings-updates.header-popover" {
                 backend.settings_script("update-available");
             }

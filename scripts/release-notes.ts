@@ -149,14 +149,14 @@ function categoryForSubject(subject: string): keyof ChangelogSections | null {
 	}
 	if (/^(add|introduce|enable|support|allow)\b/.test(lower)) return "added";
 	if (/^(restore|prevent|correct|resolve|avoid|repair|stop)\b/.test(lower)) return "fixed";
-	if (/^(docs|test|ci|build)(\(|:)/.test(lower)) return "release";
+	if (/^(docs|test|ci|build)(\([^)]+\))?:/.test(lower)) return "release";
 	return "improved";
 }
 
 function normalizeSubject(subject: string): string {
 	const normalized = subject
 		.replace(/^(?:✨|🐛|🚀|♻️|🎨|🔧|✅)\s*/u, "")
-		.replace(/^(feat|fix|perf|refactor|style|chore|release|docs|test|ci|build)(\([^)]+\))?(:\s*|\s+)/i, "")
+		.replace(/^(feat|fix|perf|refactor|style|chore|release)(\([^)]+\))?(:\s*|\s+)|^(docs|test|ci|build)(\([^)]+\))?:\s*/i, "")
 		.trim()
 		.replace(/\.$/, "");
 	if (!normalized) return "";

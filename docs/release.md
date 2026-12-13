@@ -22,7 +22,7 @@ KubeCove is inspection-first outside ADR-approved live sessions and guarded oper
 
 **Prepare Release PR** checks main daily at 01:17 UTC. It skips an unchanged main or an open release PR. The version on main, newest app tag and latest published GitHub Release must agree, and the published commit must be an ancestor of main. A draft, failed publication or yanked release needs maintainer attention before automation resumes.
 
-For new commits the scheduled run creates a signed patch PR on a fresh branch. It waits for CI, Parity, CodSpeed and the other reported checks, then squash-merges the prepared commit using the release automation token. The existing tag, signing and publication gates still apply. The job has a 75-minute limit. A failed check, changed PR, newer main or timeout leaves the PR for manual review. Resolve that PR before the next patch. A leftover branch from a failed preparation also needs review.
+For new commits the scheduled run creates a signed patch PR on a fresh branch. It waits for CI, Parity, CodSpeed, Native tsrs checks and the other reported checks, then squash-merges the prepared commit using the release automation token. The existing tag, signing and publication gates still apply. The job has a 75-minute limit. A failed check, changed PR, newer main or timeout leaves the PR for manual review. Resolve that PR before the next patch. A leftover branch from a failed preparation also needs review.
 
 ### Write a release highlight
 

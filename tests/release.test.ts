@@ -306,6 +306,17 @@ example = "9.9.9"
 		expect(releaseSubject("Rework search (#91)", "Release-note: feat: Filter pods by owner")).toBe("feat: Filter pods by owner (#91)");
 	});
 
+	test("preserves ordinary words at the start of curated notes", () => {
+		const notes = classifyReleaseSubjects([
+			releaseSubject("Rewrite logging (#42)", "Release-note: Build logs now stream live"),
+			"Test results include the namespace",
+			"build(linux): refresh packaging",
+			"docs: update the guide",
+		]);
+		expect(notes.improved).toEqual(["Build logs now stream live (#42).", "Test results include the namespace."]);
+		expect(notes.release).toEqual(["Refresh packaging.", "Update the guide."]);
+	});
+
 	test("classifies release notes from existing commit prefixes", () => {
 		const sections = classifyReleaseSubjects([
 			"✨ feat kubeconfig env var selection (#291)",

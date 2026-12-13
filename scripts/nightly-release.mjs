@@ -1,5 +1,8 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { mergeReadiness, readChecks, readRuns } from "./dependabot-automerge.mjs";
+import { followedWorkflows, mergeReadiness, readChecks, readRuns } from "./dependabot-automerge.mjs";
+
+// Every patch changes package.json, so the path-filtered native workflow must report.
+const releaseWorkflows = [...followedWorkflows, "Native tsrs checks"];
 
 export function nightlyMergeDecision(pull, expected, checks, runs) {
   if (pull.state !== "open" || pull.draft || pull.title !== expected.title ||
@@ -8,7 +11,7 @@ export function nightlyMergeDecision(pull, expected, checks, runs) {
       !pull.labels.some(label => label.name === "release")) {
     throw new Error("Release PR changed during preparation. Review it manually.");
   }
-  const { action, reason } = mergeReadiness(checks, runs);
+  const { action, reason } = mergeReadiness(checks, runs, releaseWorkflows);
   if (action === "block") throw new Error(reason);
   return action === "arm" && checks.every(check => check.state === "pass") ? "merge" : "wait";
 }
@@ -23,7 +26,7 @@ export async function mergeNightly({ github, writer, context, core }) {
   const number = Number(process.env.PR_NUMBER);
   for (;;) {
     const checks = await readChecks(github, repo, { number, sha: expected.sha });
-    const runs = await readRuns(github, repo, expected.sha, expected.branch);
+    const runs = await readRuns(github, repo, expected.sha, expected.branch, releaseWorkflows);
     const { data: pull } = await github.rest.pulls.get({ ...repo, pull_number: number });
     if (nightlyMergeDecision(pull, expected, checks, runs) === "merge") break;
     core.info("Waiting for release checks on " + expected.sha);
