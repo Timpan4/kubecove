@@ -18,7 +18,25 @@ Windows releases use NSIS so in-app updates share one installer path. An older M
 
 KubeCove is inspection-first outside ADR-approved live sessions and guarded operations. Pod and selector-backed Service port-forwarding follows [ADR 0003](decisions/0003-guarded-live-sessions.md); guarded resource operations follow [ADR 0004](decisions/0004-guarded-cluster-operations.md); exact-Pod exec follows [ADR 0005](decisions/0005-guarded-pod-exec-sessions.md); selected-resource YAML apply follows [ADR 0006](decisions/0006-guarded-selected-resource-yaml-apply.md); connected Argo CD follows [ADR 0013](decisions/0013-argocd-connected-inspection-and-operations.md); runtime Secret disclosure follows [ADR 0014](decisions/0014-runtime-secret-disclosure.md).
 
-## Maintainer Release Flow
+## Nightly patches
+
+**Prepare Release PR** checks main daily at 01:17 UTC. It skips an unchanged main or an open release PR. The version on main, newest app tag and latest published GitHub Release must agree, and the published commit must be an ancestor of main. A draft, failed publication or yanked release needs maintainer attention before automation resumes.
+
+For new commits the scheduled run creates a signed patch PR on a fresh branch. It waits for CI, Parity, CodSpeed and the other reported checks, then squash-merges the prepared commit using the release automation token. The existing tag, signing and publication gates still apply. The job has a 75-minute limit. A failed check, changed PR, newer main or timeout leaves the PR for manual review. Resolve that PR before the next patch. A leftover branch from a failed preparation also needs review.
+
+### Write a release highlight
+
+Use a short PR title that describes what someone can do. For an engineering title, put a single line like this in the squash commit body.
+
+```text
+Release-note: feat: Filter the command palette by category and preview a result without leaving your current resource.
+```
+
+Preparation keeps the PR number and groups additions, improvements, fixes and maintenance. Dependency bumps share one entry. The same notes go to GitHub Releases and the desktop updater. The update menu renders level-three headings and list items as text.
+
+## Manual releases
+
+Manual runs never enable automatic merging.
 
 1. Run the GitHub Actions workflow **Prepare Release PR** with a `patch`, `minor`, or `major` bump.
 2. Review the version metadata, the generated `CHANGELOG.md` section and `bun run docs:check`, and check release claims against the implemented guarded-operation contracts.

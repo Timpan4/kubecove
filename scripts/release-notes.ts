@@ -1,6 +1,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+// A squash commit can supply the user-facing result instead of its engineering title.
+export function releaseSubject(title: string, body: string): string {
+	const note = body.match(/^Release-note:[ \t]*(.+)$/im)?.[1]?.trim();
+	const reference = title.match(/\(#\d+\)$/)?.[0];
+	if (!note) return title.trim();
+	return reference && !note.includes(reference) ? note.replace(/\.$/, "") + " " + reference : note;
+}
+
 export type ChangelogSections = {
 	added: string[];
 	improved: string[];
@@ -19,10 +27,10 @@ export function buildChangelogSection(
 	appendCategory(parts, "Added", sections.added);
 	appendCategory(parts, "Improved", sections.improved);
 	appendCategory(parts, "Fixed", sections.fixed);
-	appendCategory(parts, "Release", sections.release);
+	appendCategory(parts, "Maintenance", sections.release);
 
 	if (parts.length === 1) {
-		parts.push("### Release", "", "- Prepared KubeCove beta release metadata.");
+		parts.push("### Maintenance", "", "- Updated KubeCove release files.");
 	}
 
 	return `${parts.join("\n")}\n`;
@@ -31,8 +39,13 @@ export function buildChangelogSection(
 export function classifyReleaseSubjects(subjects: string[]): ChangelogSections {
 	const sections: ChangelogSections = { added: [], improved: [], fixed: [], release: [] };
 	const seen = new Set<string>();
+	const dependencies = new Set<string>();
 
 	for (const subject of subjects) {
+		if (/^chore\(deps(?:-dev)?\):/i.test(subject)) {
+			dependencies.add(subject);
+			continue;
+		}
 		const category = categoryForSubject(subject);
 		if (!category) continue;
 		const bullet = normalizeSubject(subject);
@@ -41,6 +54,12 @@ export function classifyReleaseSubjects(subjects: string[]): ChangelogSections {
 		sections[category].push(bullet);
 	}
 
+	if (dependencies.size) {
+		const refs = [...dependencies].flatMap((title) => title.match(/#\d+(?=\)$)/) ?? []);
+		const count = dependencies.size;
+		const summary = count === 1 ? "1 dependency update" : count + " dependency updates";
+		sections.release.push(summary + (refs.length ? " (" + refs.join(", ") + ")" : "") + ".");
+	}
 	return sections;
 }
 
@@ -124,18 +143,20 @@ function categoryForSubject(subject: string): keyof ChangelogSections | null {
 		/^(🎨\s*)?(style)(\(.+\))?:?\s/.test(lower) ||
 		["🚀", "♻️", "🎨"].some((prefix) => subject.startsWith(prefix))
 	) return "improved";
+	if (/^(🔧\s*)?chore\s/.test(lower) && !lower.includes("release")) return null;
 	if (/^(🔧\s*)?(chore|release)(\(.+\))?:?\s/.test(lower) || subject.startsWith("🔧")) {
-		return lower.includes("release") || lower.includes("prepare kubecove") ? "release" : null;
+		return "release";
 	}
-	if (lower.startsWith("improve ") || lower.startsWith("keep ")) return "improved";
-	return null;
+	if (/^(add|introduce|enable|support|allow)\b/.test(lower)) return "added";
+	if (/^(restore|prevent|correct|resolve|avoid|repair|stop)\b/.test(lower)) return "fixed";
+	if (/^(docs|test|ci|build)(\(|:)/.test(lower)) return "release";
+	return "improved";
 }
 
 function normalizeSubject(subject: string): string {
 	const normalized = subject
 		.replace(/^(?:✨|🐛|🚀|♻️|🎨|🔧|✅)\s*/u, "")
-		.replace(/^(feat|fix|perf|refactor|style|chore|release)(\([^)]+\))?:\s*/i, "")
-		.replace(/^(feat|fix|perf|refactor|style|chore|release)\s+/i, "")
+		.replace(/^(feat|fix|perf|refactor|style|chore|release|docs|test|ci|build)(\([^)]+\))?(:\s*|\s+)/i, "")
 		.trim()
 		.replace(/\.$/, "");
 	if (!normalized) return "";
