@@ -1,5 +1,5 @@
 import type { JsonObject } from "../../src/lib/types";
-import { type StepParsers, boolean, count, isBoolean, isString, object, oneOf, optionalBoolean, string, strings, noPayload, withOptional } from "./contract-values";
+import { type StepParsers, boolean, count, isBoolean, isString, object, oneOf, optionalBoolean, plainString, string, strings, noPayload, withOptional } from "./contract-values";
 
 const FILTERS = ["Degraded", "Needs attention", "Healthy", "Unknown", "Not evaluated", "Restart evidence"] as const;
 
@@ -52,7 +52,7 @@ export const overviewSteps = {
 		});
 	},
 	expectOverviewScope: (item) => ({ labels: strings(item.labels, false) }),
-	expectCompareTotal: (item) => ({ title: string(item.title), side: string(item.side), total: count(item.total) }),
+	expectCompareTotal: (item) => withOptional({ title: string(item.title), side: string(item.side), total: count(item.total) }, { beforeHealth: optionalBoolean(item.beforeHealth) }),
 	retryOverview: noPayload,
 	expectOverviewRetry: noPayload,
 	dragKind: (item) => ({ kind: string(item.kind), target: string(item.target) }),
@@ -74,7 +74,7 @@ export const overviewSteps = {
 	openNamespaceList: noPayload,
 	openNavigationDrawer: noPayload,
 	expectNamespaceRow: (item) => ({ name: string(item.name), age: string(item.age) }),
-	resizeViewport: (item) => ({ width: count(item.width), height: count(item.height) }),
+	resizeViewport: (item) => withOptional({ width: count(item.width), height: count(item.height) }, { preserveEventScroll: optionalBoolean(item.preserveEventScroll) }),
 	expectNavigationDrawer: (item) => {
 		if (!isBoolean(item.open)) throw new Error("Expected drawer state");
 		return { open: item.open };
@@ -113,6 +113,7 @@ export const overviewSteps = {
 	toggleKind: (item) => ({ kind: string(item.kind), checked: boolean(item.checked) }),
 	expectKindChecked: (item) => ({ kind: string(item.kind), checked: boolean(item.checked) }),
 	openKindPicker: noPayload,
+	backToKinds: noPayload,
 	closeKindPicker: noPayload,
 	selectAllKinds: noPayload,
 	openPage: (item) => ({ page: string(item.page) }),
@@ -132,6 +133,12 @@ export const overviewSteps = {
 	expectOpenWorkspace: (item) => ({ name: string(item.name), context: string(item.context) }),
 	openPalette: (item) => ({ via: oneOf(["button", "shortcut"], item.via, "how the palette opens") }),
 	expectPaletteEntry: (item) => ({ label: string(item.label) }),
+	expectPaletteActions: noPayload,
+	filterPalette: (item) => ({ filter: oneOf(["All", "Views", "Actions", "Resources", "Namespaces"], item.filter, "a palette filter") }),
+	togglePalettePreview: noPayload,
+	expectPalettePreview: (item) => ({ title: plainString(item.title) }),
+	openPalettePreview: noPayload,
+	expectPaletteActionRow: (item) => ({ row: oneOf(["replicas", "restart"], item.row, "a workload action row") }),
 	expectNoPaletteEntry: (item) => ({ label: string(item.label) }),
 	choosePaletteEntry: (item) => ({ label: string(item.label) }),
 	expandNav: (item) => ({ page: string(item.page) }),

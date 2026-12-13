@@ -351,6 +351,12 @@ fn apply_scalar_preferences(
             _ => *skipped += 1,
         }
     }
+    if let Some(value) = incoming("resourceGrouping") {
+        match serde::Deserialize::deserialize(value) {
+            Ok(grouping) => prefs.resource_grouping = grouping,
+            Err(_) => *skipped += 1,
+        }
+    }
     if let Some(value) = incoming("resourceKindLanes") {
         match parse_kind_lanes(value) {
             Some(lanes) => prefs.resource_kind_lanes = lanes,

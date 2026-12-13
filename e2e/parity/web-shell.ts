@@ -1,4 +1,4 @@
-import { escapeRegExp } from "./web-locators";
+import { escapeRegExp, paletteButton } from "./web-locators";
 import { sharedActions, type WebActions } from "./web-action";
 import { loadDeferredPage } from "./web-deferred";
 import type { Page } from "playwright-core";
@@ -18,11 +18,25 @@ export function seedsWorkspace(scenario: Scenario): boolean {
  */
 export async function storeReloadHolds(page: Page, steps: Step[], index: number): Promise<void> {
     const step = steps[index];
-    if (step?.action !== "configureShellRead" || step.phase === "ready") return;
+    const restart = step?.action === "restartClient";
+    if (!restart && (step?.action !== "configureShellRead" || step.phase === "ready")) return;
+    // A restart preserves all active holds, even across intervening assertions.
     const holds: TimingControl[] = [];
-    for (const next of steps.slice(index + 1)) {
-        if (next.action !== "mockTiming" || next.control.operation !== "hold") break;
-        holds.push(next.control);
+    if (restart) {
+        const active = new Map<string, TimingControl>();
+        for (const prior of steps.slice(0, index)) {
+            if (prior.action !== "mockTiming") continue;
+            const control = prior.control;
+            const key = JSON.stringify([control.command, control.context]);
+            if (control.operation === "hold") active.set(key, control);
+            if (["release", "fail", "failOnce"].includes(control.operation)) active.delete(key);
+        }
+        holds.push(...active.values());
+    } else {
+        for (const next of steps.slice(index + 1)) {
+            if (next.action !== "mockTiming" || next.control.operation !== "hold") break;
+            holds.push(next.control);
+        }
     }
     if (holds.length) await page.evaluate(([key, value]) => sessionStorage.setItem(key, value), [STARTUP_HOLDS_KEY, JSON.stringify(holds)]);
 }
@@ -34,25 +48,33 @@ export async function seedWorkspace(page: Page): Promise<void> {
     await page.waitForURL(/#\/workspace\/[^/]+\/overview$/);
 }
 
+// Most scenarios need the launcher itself. Guard scenarios use requestLauncher
+// and answer the prompt explicitly, including the Stay path.
+async function openLauncher(page: Page) {
+	const launcher = page.getByRole("button", { name: "Create workspace", exact: true });
+	const open = page.getByRole("button", { name: "Open workspaces", exact: true });
+	await launcher.or(open).first().waitFor();
+	if (await launcher.isVisible()) return;
+	await open.click();
+	const stop = page.getByRole("dialog").getByRole("button", { name: "Stop and leave", exact: true });
+	await launcher.or(stop).first().waitFor();
+	if (await stop.isVisible()) await stop.click();
+	await launcher.waitFor();
+}
+
 export const shellActions = {
 	async startWithoutWorkspace(page) {
 		await page.getByRole("button", { name: "Create workspace", exact: true }).waitFor();
 	},
 	async expectNoWorkspaceShell(page) {
-		await page.getByRole("button", { name: "Search views, namespaces, and resources", exact: true }).waitFor({ state: "detached" });
+		await paletteButton(page).waitFor({ state: "detached" });
 		if (await page.getByRole("tree").count()) throw new Error("Sidebar rendered without an open workspace");
 	},
 	async expectPaletteUnavailable(page) {
 		await page.keyboard.press("ControlOrMeta+K");
 		if (await page.getByRole("dialog").count()) throw new Error("Palette opened without an open workspace");
 	},
-	async openLauncher(page) {
-		// Wait for either view: a launcher that renders after a one-off visibility check is still the launcher.
-		const launcher = page.getByRole("button", { name: "Create workspace", exact: true });
-		const open = page.getByRole("button", { name: "Open workspaces", exact: true });
-		await launcher.or(open).first().waitFor();
-		if (!await launcher.isVisible()) await open.click();
-	},
+	openLauncher,
 	...sharedActions(["expectOverviewShortcuts", "overviewShortcut"], async (page, step) => {
 		const section = page.getByRole("heading", { name: "Shortcuts", exact: true }).locator("xpath=ancestor::section[1]");
 		if (step.action === "overviewShortcut") await section.getByRole("button", { name: step.label, exact: true }).click();
@@ -68,6 +90,15 @@ export const shellActions = {
 		const comparison = page.getByText(step.title, { exact: true }).locator("..");
 		const side = comparison.getByText(step.side, { exact: true }).locator("..");
 		await side.getByText(new RegExp(`^${step.total} total /`)).waitFor();
+		if (step.beforeHealth !== undefined) {
+			const health = page.getByText("Resource Health", { exact: true });
+			await health.waitFor();
+			await page.waitForFunction(({ card, health, before }) => {
+				const a = card.closest('[data-slot="card"]')?.getBoundingClientRect();
+				const b = health.closest('[data-slot="card"]')?.getBoundingClientRect();
+				return a && b && a.height > 0 && b.height > 0 && (before ? a.bottom <= b.top : b.bottom <= a.top);
+			}, { card: await comparison.elementHandle(), health: await health.elementHandle(), before: step.beforeHealth });
+		}
 	},
 	async retryOverview(page) {
 		await page.getByRole("button", { name: "Retry workspace resources", exact: true }).click();
@@ -180,7 +211,7 @@ export const shellActions = {
 	},
 	async overviewOperation(page, step) {
 		if (step.destination === "Resources") await page.getByRole("button", { name: "Open resources", exact: true }).click();
-		else if (step.destination === "Workspaces") await page.getByRole("button", { name: "Open workspaces", exact: true }).click();
+		else if (step.destination === "Workspaces") await openLauncher(page);
 		else if (step.destination === "Incidents") await page.getByRole("button", { name: "Open incident queue", exact: true }).click();
 		else await page.getByRole("treeitem", { name: "Port Forwards", exact: true }).click();
 	},

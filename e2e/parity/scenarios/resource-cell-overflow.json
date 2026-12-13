@@ -7,6 +7,7 @@
       "title": "Long namespace, kind and owner values truncate inside their columns and show the full value on hover, while a short Deployment kind is not truncated",
       "steps": [
         { "action": "openResources" },
+        { "action": "setResourceGrouping", "mode": "Owner" },
         { "action": "search", "value": "argocd-server" },
         { "action": "expectResource", "kind": "Deployment", "name": "argocd-server", "namespace": "argocd" },
         { "action": "expectResourceCellFits", "kind": "Deployment", "name": "argocd-server", "namespace": "argocd", "column": "Kind", "text": "Deployment", "truncated": false },

@@ -173,8 +173,10 @@ export const resources: ResourceSummary[] = [
 	res("Pod", "traefik-6d89b8d6f8-mk7r5", "traefik", "healthy", "1/1", "Running", 0, "platform"),
 	res("Service", "traefik", "traefik", "healthy", undefined, "LoadBalancer", 0, "platform"),
 	res("Secret", "traefik-gateway-tls", "traefik", "unknown", undefined, "Redacted", 0, "platform"),
-	res("Deployment", "payments-api", "payments", "healthy", "3/3", "Synced", 0, "shop"),
+	// Typed Deployment summaries carry apps/v1 but omit dynamic discovery fields.
+	res("Deployment", "payments-api", "payments", "healthy", "3/3", "Synced", 0, "shop", { plural: undefined, namespaced: undefined }),
 	res("Pod", "payments-api-7d9c9b7f8d-k2r9p", "payments", "attention", "1/1", "Running", 2, "shop", {
+		uid: "mock-uid-1",
 		// Partial completeness drives the table's Partial marker in parity scenarios.
 		healthAssessment: { ...mockHealthAssessment("needsAttention", "attention"), completeness: "partial" },
 	}),
@@ -189,7 +191,7 @@ export const resources: ResourceSummary[] = [
 	// No other payments row is named checkout-worker, so the reference resolves to the Deployment.
 	res("Pod", "checkout-worker-6bfbd7d5dd-9qj2f", "payments", "restarted", "1/1", "Running", 4, "none", { ownerRef: "checkout-worker" }),
 	res("Deployment", "todo-web", "todo", "healthy", "1/1", "Synced", 0, "todo"),
-	res("Pod", "todo-web-54b7f7bdbc-5g7dz", "todo", "healthy", "1/1", "Running", 0, "todo"),
+	res("Pod", "todo-web-54b7f7bdbc-5g7dz", "todo", "healthy", "1/1", "Running", 0, "todo", { uid: "mock-todo-web-pod" }),
 	res("Service", "todo-web", "todo", "healthy", undefined, "ClusterIP", 0, "todo"),
 	res("Ingress", "todo-web", "todo", "healthy", undefined, "Ready", 0, "todo", { apiVersion: "networking.k8s.io/v1" }),
 	res("ConfigMap", "todo-web-content", "todo", "healthy", undefined, "Active", 0, "todo"),

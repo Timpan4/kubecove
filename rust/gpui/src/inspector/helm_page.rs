@@ -322,6 +322,10 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         if !self.can_leave(cx) {
+            self.defer_navigation(
+                move |this, window, cx| this.open_helm_resources(namespace, name, window, cx),
+                cx,
+            );
             return;
         }
         self.search

@@ -270,17 +270,22 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         "pagination" => {
             // Every row on the page, sorted, after checking that the group headers'
             // page counts add up to it. The table mounts only rows near its viewport,
-            // so this scrolls through the page and keys each element by its path.
+            // so scroll through it. A sticky group changes parents as it pins,
+            // but its group-count ID stays the same.
             let rows = |window: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
                 let mut rows = std::collections::BTreeSet::new();
                 let suffixes = [" resources on this page", " on this page"];
                 let mut groups = suffixes.map(|_| std::collections::HashMap::new());
                 super::detail::scan_table(window, cx, |window| {
                     for element in window.elements() {
-                        if let Some(ElementId::Name(name)) = element.path().last()
-                            && name.starts_with("resource:")
-                        {
+                        let Some(ElementId::Name(name)) = element.path().last() else {
+                            continue;
+                        };
+                        if name.starts_with("resource:") {
                             rows.insert(name.to_string());
+                        }
+                        if !name.starts_with("group-count:") {
+                            continue;
                         }
                         for (suffix, counts) in suffixes.iter().zip(&mut groups) {
                             if let Some(count) = element
@@ -288,7 +293,7 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                                 .and_then(|label| label.strip_suffix(suffix))
                                 .and_then(|number| number.parse::<usize>().ok())
                             {
-                                counts.insert(format!("{:?}", element.path()), count);
+                                counts.insert(name.clone(), count);
                             }
                         }
                     }

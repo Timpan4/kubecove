@@ -63,6 +63,21 @@ describe("browser mock inspection", () => {
 		const rowSelector = `tr:has(button[aria-label="Open resource ${name}"])`;
 		const closeSelector = 'button[aria-label="Close resource details"]';
 		const cellCount = await $(rowSelector).$$("td").length;
+		expect(cellCount).toBeGreaterThan(1);
+		const nameButton = await $(rowSelector).$('button[aria-label^="Open resource "]');
+		const suffixLayout = await browser.execute((button: HTMLElement) => {
+			const [prefix, suffix] = Array.from(button.children);
+			if (!prefix || !suffix) {
+				throw new Error("Expected separate prefix and suffix elements in the resource name button");
+			}
+			const box = suffix.getBoundingClientRect();
+			return {
+				truncated: prefix.scrollWidth > prefix.clientWidth && getComputedStyle(prefix).textOverflow === "ellipsis",
+				suffix: suffix.textContent,
+				fits: suffix.scrollWidth <= suffix.clientWidth && box.right <= button.getBoundingClientRect().right + 1,
+			};
+		}, nameButton);
+		expect(suffixLayout).toEqual({ truncated: true, suffix: "-k2r9p", fits: true });
 
 		for (let index = 0; index < cellCount; index++) {
 			const cell = await $(rowSelector).$(`td:nth-child(${index + 1})`);

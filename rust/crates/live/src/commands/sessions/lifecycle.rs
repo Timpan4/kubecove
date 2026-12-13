@@ -368,7 +368,13 @@ pub(super) fn session_summary(
         resolved_pod_port: target.pod_port,
         local_port,
         local_address: LOCAL_ADDRESS.to_string(),
-        local_url: format!("http://{LOCAL_ADDRESS}:{local_port}"),
+        browser_scheme: request.browser_scheme,
+        local_url: format!(
+            "{}://{LOCAL_ADDRESS}:{local_port}",
+            request
+                .browser_scheme
+                .map_or("http", |scheme| scheme.as_str())
+        ),
         status: PortForwardSessionStatus::Listening,
         started_at: Utc::now().to_rfc3339(),
         last_error: None,

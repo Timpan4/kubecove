@@ -39,6 +39,7 @@ pub fn reveal(window: &mut gpui_kit::Window, anchor: &str, id: &str, cx: &mut gp
             | "gitops-list"
             | "helm-list"
     );
+    let detail = anchor == "detail-body";
     let anchor = window.find(gpui_kit::ElementId::Name(anchor.to_owned().into()));
     if target.visible()
         && (!scroll_container
@@ -50,7 +51,13 @@ pub fn reveal(window: &mut gpui_kit::Window, anchor: &str, id: &str, cx: &mut gp
     }
     assert!(anchor.visible(), "scroll anchor is offscreen");
     let position = anchor.bounds().origin + point(px(4.), px(4.));
-    let delta = window.viewport_size().height / 2. - target.bounds().center().y;
+    // A pinned tab strip can leave the viewport centre above the detail body.
+    let center = if detail {
+        anchor.bounds().center().y
+    } else {
+        window.viewport_size().height / 2.
+    };
+    let delta = center - target.bounds().center().y;
     window.pointer_move(position, None, cx);
     window.dispatch_event(
         ScrollEvent {

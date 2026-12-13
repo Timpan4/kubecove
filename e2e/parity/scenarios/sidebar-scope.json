@@ -14,6 +14,8 @@
         { "action": "expectResource", "kind": "Ingress", "namespace": "monitoring", "name": "grafana" },
         { "action": "expectNoResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
         { "action": "expectNoResource", "kind": "Secret", "namespace": "payments", "name": "payments-api-secrets" },
+        { "action": "clickMapControl", "control": "Fit View" },
+        { "action": "expectMapNodeInView", "id": "mock-dev:v1:Service:payments:payments-api", "inView": true },
         { "action": "selectTopologyNode", "id": "mock-dev:v1:Service:payments:payments-api" },
         { "action": "closeDetail" },
         { "action": "openKindPicker" },

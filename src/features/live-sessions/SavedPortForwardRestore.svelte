@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { useQueryClient } from "@tanstack/svelte-query";
+	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import { Cable, Eye, Play, X } from "lucide-svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
 	import {
@@ -15,7 +15,9 @@
 	import { getSettingsSnapshot, settingsStore } from "@/lib/settings-store";
 	import type { TauriClient } from "@/lib/tauri";
 	import type { SavedWorkspace } from "@/lib/workspace-model";
+	import { isReusableSavedForwardSession, savedPortForwardMatchesSession } from "./helpers";
 	import {
+		portForwardQueryOptions,
 		savedPortForwardStartFailureMessage,
 		shouldAutoStartSavedPortForwards,
 		shouldShowSavedPortForwardRestorePrompt,
@@ -39,9 +41,15 @@
 	const autoStartedWorkspaceIds = new Set<string>();
 	const autoStart = $derived($settingsStore.autoStartSavedPortForwards);
 	const kubeconfigSourceKey = $derived($settingsStore.kubeconfigSourceKey);
-	const savedCount = $derived(workspace.portForwards?.length ?? 0);
+	// Observe the header's shared session query without scheduling another poll.
+	const forwards = createQuery(() => portForwardQueryOptions(client, { enabled: false }));
+	const reviewOnly = $derived(forwards.isError);
+	const savedCount = $derived((workspace.portForwards ?? []).filter((preset) =>
+		reviewOnly || !forwards.data?.some((session) => isReusableSavedForwardSession(session) &&
+			savedPortForwardMatchesSession(preset, session, kubeconfigSourceKey)),
+	).length);
 	const showPrompt = $derived(
-		shouldShowSavedPortForwardRestorePrompt({
+		(reviewOnly || forwards.data !== undefined) && savedCount > 0 && shouldShowSavedPortForwardRestorePrompt({
 			workspace,
 			autoStart,
 			dismissedWorkspaceId,
@@ -97,10 +105,14 @@
 		<Cable class="size-3.5" />
 		<AlertTitle>Saved port forwards available</AlertTitle>
 		<AlertDescription class="flex flex-wrap items-center justify-between gap-3">
-			<span>
-				This workspace has {savedCount} saved Service{" "}
-				{savedCount === 1 ? "forward" : "forwards"} ready to start.
-			</span>
+			{#if reviewOnly}
+				<span>Live sessions unavailable. Review saved Service forwards.</span>
+			{:else}
+				<span>
+					This workspace has {savedCount} saved Service{" "}
+					{savedCount === 1 ? "forward" : "forwards"} ready to start.
+				</span>
+			{/if}
 			{#if restoreError}
 				<div class="w-full">
 					<FriendlyError
@@ -115,26 +127,28 @@
 				</div>
 			{/if}
 			<span class="flex flex-wrap items-center gap-2">
-				<Field orientation="horizontal" class="w-auto pr-2">
-					<FieldLabel class="items-center gap-2 text-xs text-muted-foreground">
-						<Checkbox
-							checked={autoStart}
-							onCheckedChange={(checked: boolean) =>
-								getSettingsSnapshot().setAutoStartSavedPortForwards(checked)}
-							aria-label="Auto-start saved port forwards"
-						/>
-						Auto-start
-					</FieldLabel>
-				</Field>
-				<Button
-					type="button"
-					size="sm"
-					disabled={starting}
-					onclick={() => void startAll(true)}
-				>
-					<Play data-icon="inline-start" />
-					Start saved
-				</Button>
+				{#if !reviewOnly}
+					<Field orientation="horizontal" class="w-auto pr-2">
+						<FieldLabel class="items-center gap-2 text-xs text-muted-foreground">
+							<Checkbox
+								checked={autoStart}
+								onCheckedChange={(checked: boolean) =>
+									getSettingsSnapshot().setAutoStartSavedPortForwards(checked)}
+								aria-label="Auto-start saved port forwards"
+							/>
+							Auto-start
+						</FieldLabel>
+					</Field>
+					<Button
+						type="button"
+						size="sm"
+						disabled={starting}
+						onclick={() => void startAll(true)}
+					>
+						<Play data-icon="inline-start" />
+						Start saved
+					</Button>
+				{/if}
 				<Button type="button" size="sm" variant="outline" onclick={onReview}>
 					<Eye data-icon="inline-start" />
 					Review

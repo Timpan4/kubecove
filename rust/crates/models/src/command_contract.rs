@@ -44,6 +44,12 @@ macro_rules! command_contract {
                 namespace: String,
                 kubeconfigEnvVar: Option<String>,
             );
+            both async fn list_stateful_set_revisions(
+                clusterContext: String,
+                name: String,
+                namespace: String,
+                kubeconfigEnvVar: Option<String>,
+            );
             both async fn list_dynamic_resources(
                 clusterContext: String,
                 resourceKind: DiscoveredResourceKind,

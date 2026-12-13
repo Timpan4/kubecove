@@ -297,6 +297,8 @@ fn backend_reads(context: &str) -> (Arc<dyn Backend>, Vec<Value>) {
             container: Some("app".into()),
             tail_lines: Some(500),
             since_seconds: None,
+            previous: false,
+            time_range: None,
         });
         push(
             timed(

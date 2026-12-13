@@ -19,6 +19,7 @@ mod state;
 #[path = "../../tests/native/terminal_buffer.rs"]
 mod terminal_buffer_tests;
 mod view;
+mod workspace_leave;
 
 pub(super) use leave::LeaveIntent;
 pub(super) use state::ExecState;

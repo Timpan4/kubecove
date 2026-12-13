@@ -2,11 +2,34 @@
 	import { ShieldCheck } from "lucide-svelte";
 	import TimestampText from "@/components/TimestampText.svelte";
 	import { Button, Input } from "@/components/ui/svelte";
+	import MetadataField from "@/features/resources/MetadataField.svelte";
+	import { resourceKey, targetMetadata } from "@/features/resources/targetMetadata.svelte";
+	import type { RbacInspectionSummary } from "@/lib/types";
 	import { cnfast } from "@/lib/utils";
 	import { identityLabel, type InspectorIdentity } from "./observedPermissions";
 	import type { rbacVerifier } from "./rbacVerifierState.svelte";
 
-	let { model, cluster }: { model: ReturnType<typeof rbacVerifier>; cluster: string } = $props();
+	let { model, inspection, kubeconfigSourceKey }: {
+		model: ReturnType<typeof rbacVerifier>;
+		inspection: RbacInspectionSummary;
+		kubeconfigSourceKey?: string;
+	} = $props();
+	const cluster = $derived(inspection.cluster);
+	const metadata = targetMetadata(() => cluster, () => kubeconfigSourceKey);
+	const namespaces = $derived.by(() => {
+		const names = new Set(metadata.namespaces);
+		for (const item of inspection.namespaceAccess) if (item.cluster === cluster) names.add(item.namespace);
+		return [...names].sort();
+	});
+	const resources = $derived([...metadata.resources.keys()].sort());
+	const names = $derived(metadata.resourceNames(model.namespace.trim(), model.apiGroup.trim(), model.resource.trim()));
+
+	function pickResource(key: string) {
+		const dot = key.indexOf(".");
+		model.resource = dot < 0 ? key : key.slice(0, dot);
+		model.apiGroup = dot < 0 ? "" : key.slice(dot + 1);
+		if (metadata.resources.get(key) === false) model.namespace = "";
+	}
 	const activeIdentity = $derived(model.activeIdentity);
 	const accessReview = $derived(model.accessReview);
 	const identityOptions: Array<[InspectorIdentity["kind"], string]> = [
@@ -23,7 +46,7 @@
 			<ShieldCheck class="size-4 text-primary" />
 			<p class="text-sm font-semibold">Verify exact action</p>
 		</div>
-		<p class="mt-1 text-xs text-muted-foreground">Live SubjectAccessReview. Manual only.</p>
+		<p class="mt-1 break-all text-xs text-muted-foreground">Live SubjectAccessReview · {cluster}. Manual only.</p>
 	</div>
 	<div class="space-y-2.5 p-3">
 		{#if !model.manual && activeIdentity.name}
@@ -40,7 +63,8 @@
 			</div>
 			<Input bind:value={model.identityName} oninput={model.editManualIdentity} aria-label="Identity name" placeholder={model.identityKind === "group" ? "Group" : "Identity name"} />
 			{#if model.identityKind === "serviceAccount"}
-				<Input bind:value={model.identityNamespace} oninput={model.editManualIdentity} aria-label="ServiceAccount namespace" placeholder="Namespace" />
+				<MetadataField value={model.identityNamespace} options={namespaces} label="ServiceAccount namespace" placeholder="Namespace"
+					onChange={(value) => { model.editManualIdentity(); model.identityNamespace = value; }} />
 			{:else if model.identityKind === "user"}
 				<Input bind:value={model.identityGroups} oninput={model.editManualIdentity} aria-label="Groups" placeholder="Groups, comma-separated" />
 			{/if}
@@ -53,11 +77,15 @@
 		<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
 			<Input bind:value={model.verb} aria-label="Verb" placeholder="Verb" />
 			{#if model.targetKind === "resource"}
-				<Input bind:value={model.resource} aria-label="Resource" placeholder="Resource" />
+				<MetadataField value={model.resource} options={resources} label="Resource" placeholder="Resource"
+					selected={resourceKey(model.apiGroup, model.resource)}
+					onChange={(value) => (model.resource = value)} onPick={pickResource} />
 				<Input bind:value={model.apiGroup} aria-label="API group, blank for core" placeholder="API group (core)" />
-				<Input bind:value={model.namespace} aria-label="Namespace, blank for cluster" placeholder="Namespace (cluster if blank)" />
+				<MetadataField value={model.namespace} options={namespaces} label="Namespace, blank for cluster"
+					placeholder="Namespace (cluster if blank)" onChange={(value) => (model.namespace = value)} />
 				<Input bind:value={model.subresource} aria-label="Subresource, optional" placeholder="Subresource" />
-				<Input bind:value={model.resourceName} aria-label="Resource name, optional" placeholder="Resource name" />
+				<MetadataField value={model.resourceName} options={names} label="Resource name, optional"
+					placeholder="Resource name" onChange={(value) => (model.resourceName = value)} />
 			{:else}
 				<Input bind:value={model.nonResourceUrl} aria-label="Non-resource URL" placeholder="/path" />
 			{/if}

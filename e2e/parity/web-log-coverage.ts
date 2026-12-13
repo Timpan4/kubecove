@@ -1,3 +1,4 @@
+import { coverageModule } from "./web-coverage-module";
 import type { Page } from "playwright-core";
 
 function clipsHorizontalOverflow(element: Element): boolean {
@@ -7,7 +8,7 @@ function clipsHorizontalOverflow(element: Element): boolean {
 
 export async function checkLogCoverage(page: Page, check: string): Promise<void> {
 	if (check === "emit-log") {
-		await page.evaluate("import('/src/lib/tauri-dev-mock-coverage.ts').then(m => m.emitCoverageLog())");
+		await page.evaluate(async (path) => (await import(path)).emitCoverageLog(), coverageModule);
 	} else if (check === "log-wrap") {
 		const row = page.locator("[data-log-row]").first();
 		const before = await row.boundingBox();
@@ -93,10 +94,35 @@ export async function checkLogCoverage(page: Page, check: string): Promise<void>
 			// The same one CSS pixel tolerance used for tail-following in ResourceLogsPane.
 			return Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop) <= 1;
 		}, await viewport.elementHandle());
+		await viewport.scrollIntoViewIfNeeded();
+		const checkRow = async (index: number) => {
+			const row = viewport.locator("[data-log-row]").nth(index - 1);
+			await row.waitFor();
+			const message = await row.locator("[data-log-headline]").textContent();
+			if (message?.trim() !== `Earlier controlled line ${index}`) throw new Error(`Log row ${index} contains ${JSON.stringify(message)}`);
+			if (!await row.evaluate((element) => {
+				const viewport = element.closest("[data-log-viewport]");
+				if (!viewport) return false;
+				const view = viewport.getBoundingClientRect();
+				let top = Math.max(0, view.top);
+				let bottom = Math.min(innerHeight, view.bottom);
+				for (let parent = viewport.parentElement; parent; parent = parent.parentElement) {
+					if (getComputedStyle(parent).overflowY === "visible") continue;
+					const y = parent.getBoundingClientRect().top + parent.clientTop;
+					top = Math.max(top, y);
+					bottom = Math.min(bottom, y + parent.clientHeight);
+				}
+				const box = element.getBoundingClientRect();
+				return bottom - top >= 96 && box.top >= top && box.bottom <= bottom &&
+					element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+			})) throw new Error(`Log row ${index} is clipped or obscured`);
+		};
+		await checkRow(200);
 		const height = await viewport.evaluate((element) => element.scrollHeight);
 		await viewport.hover();
 		await page.mouse.wheel(0, -height);
 		await page.waitForFunction((element) => element?.scrollTop === 0, await viewport.elementHandle());
+		await checkRow(1);
 	} else if (check === "log-jump") {
 		await page.getByRole("button", { name: /1 new line/ }).click();
 		const newest = page.getByText("Newest controlled line", { exact: true });

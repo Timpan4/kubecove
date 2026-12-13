@@ -26,7 +26,7 @@ mod parity_locate;
 mod visual {
     use crate::common::Fixture;
     use crate::{parity_locate, parity_scroll};
-    use gpui_kit::test::{TestEventExt, TestWindowExt};
+    use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
     use gpui_kit::{
         AnyWindowHandle, AppContext, Bounds, HeadlessAppContext, InputEvent, ScrollDelta,
         ScrollEvent, WindowBounds, WindowOptions, point, px, size,
@@ -64,6 +64,18 @@ mod visual {
             .unwrap();
             cx.run_until_parked();
         }
+        if view == "settings-updates.header-popover" {
+            cx.update_window(handle, |_, window, _| {
+                assert!(
+                    window
+                        .elements()
+                        .iter()
+                        .any(|element| element.label() == Some("Filter pods by owner.")),
+                    "the update popover must show the release note before capture"
+                );
+            })
+            .unwrap();
+        }
         let image = cx
             .capture_screenshot(handle)
             .expect("offscreen rendering must be available");
@@ -88,6 +100,17 @@ mod visual {
         })
         .unwrap();
         cx.run_until_parked();
+    }
+
+    fn open_launcher(cx: &mut HeadlessAppContext, handle: AnyWindowHandle) {
+        act(cx, handle, |window, cx| {
+            window.click("header-workspaces", cx)
+        });
+        act(cx, handle, |window, cx| {
+            if window.try_find("exec-leave-confirm").is_some() {
+                window.click("exec-leave-confirm", cx);
+            }
+        });
     }
 
     /// Keep the visible context when revealing a control, as browser automation does.
@@ -138,6 +161,10 @@ mod visual {
             // The web capture sets this phase and reloads before it opens the launcher.
             if view == "launcher-errors" {
                 *backend.shell_read_phase.lock().unwrap() = "contexts-failed".into();
+            }
+            // The startup check opens the offer automatically. Clicking the trigger would close it.
+            if view == "settings-updates.header-popover" {
+                backend.settings_script("update-available");
             }
             let mut cx = HeadlessAppContext::with_platform(
                 gpui_kit::platform::current_platform(true).text_system(),
@@ -296,7 +323,7 @@ mod visual {
                         }
                     }
                 }
-                "overview" => {}
+                "overview" | "settings-updates.header-popover" => {}
                 "live-limited" | "live-failed" | "live-reconnecting" => {
                     act(&mut cx, handle, |window, cx| {
                         window.click("open-resources", cx)
@@ -507,13 +534,9 @@ mod visual {
                     window.click("nav:Cluster Overview", cx)
                 }),
                 "rbac" => act(&mut cx, handle, |window, cx| window.click("nav:RBAC", cx)),
-                "workspaces" => act(&mut cx, handle, |window, cx| {
-                    window.click("header-workspaces", cx)
-                }),
+                "workspaces" => open_launcher(&mut cx, handle),
                 "launcher-errors" => {
-                    act(&mut cx, handle, |window, cx| {
-                        window.click("header-workspaces", cx)
-                    });
+                    open_launcher(&mut cx, handle);
                     // The context read fails after its retries, which the parity runner
                     // also waits out before `expectLauncherRetry`.
                     for millis in [1000, 2000] {
@@ -522,9 +545,7 @@ mod visual {
                     }
                 }
                 "workspace-editor" => {
-                    act(&mut cx, handle, |window, cx| {
-                        window.click("header-workspaces", cx)
-                    });
+                    open_launcher(&mut cx, handle);
                     act(&mut cx, handle, |window, cx| {
                         window.click(("workspace-edit", 1_usize), cx)
                     });
@@ -532,11 +553,16 @@ mod visual {
                 "settings" => act(&mut cx, handle, |window, cx| {
                     window.click("open-settings", cx)
                 }),
-                "palette" => {
+                "palette" | "palette-preview" => {
                     act(&mut cx, handle, |window, cx| {
                         window.click("open-palette", cx)
                     });
                     act(&mut cx, handle, |window, cx| window.input("payments", cx));
+                    if view == "palette-preview" {
+                        act(&mut cx, handle, |window, cx| {
+                            window.click("palette-preview-toggle", cx)
+                        });
+                    }
                 }
                 "gitops" | "gitops-list" | "flux" => {
                     act(&mut cx, handle, |window, cx| window.click("nav:GitOps", cx));

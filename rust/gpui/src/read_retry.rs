@@ -32,14 +32,25 @@ fn transient(error: &AppError) -> bool {
 /// The caller's GPUI task owns attempts and timers. Dropping it cancels both.
 pub(crate) fn read<T: Send + 'static>(
     executor: BackgroundExecutor,
+    attempt: impl FnMut() -> Read<T> + Send + 'static,
+) -> Read<T> {
+    read_with_partial(executor, attempt, |_| None)
+}
+
+pub(crate) fn read_with_partial<T: Send + 'static>(
+    executor: BackgroundExecutor,
     mut attempt: impl FnMut() -> Read<T> + Send + 'static,
+    partial: impl Fn(&T) -> Option<AppError> + Send + 'static,
 ) -> Read<T> {
     let first = attempt();
     Box::pin(retry_read(
         first,
         attempt,
         move |delay| executor.timer(delay),
-        transient,
+        move |result| match result {
+            Ok(data) => partial(data).as_ref().is_some_and(transient),
+            Err(error) => transient(error),
+        },
     ))
 }
 
@@ -48,8 +59,8 @@ pub(crate) async fn cancelled_read<T, Wait: std::future::Future<Output = ()>>(
     wait: impl FnMut(Duration) -> Wait,
 ) -> Result<T, AppError> {
     let first = read();
-    retry_read(first, read, wait, |error| {
-        error.kind == AppErrorKind::Cancelled && transient(error)
+    retry_read(first, read, wait, |result| {
+        matches!(result, Err(error) if error.kind == AppErrorKind::Cancelled && transient(error))
     })
     .await
 }
@@ -58,12 +69,12 @@ async fn retry_read<T, Wait: std::future::Future<Output = ()>>(
     mut pending: Read<T>,
     mut read: impl FnMut() -> Read<T>,
     mut wait: impl FnMut(Duration) -> Wait,
-    transient: impl Fn(&AppError) -> bool,
+    transient: impl Fn(&Result<T, AppError>) -> bool,
 ) -> Result<T, AppError> {
     // query-retry.ts permits two retries. TanStack 5.105.1 waits 1000 then 2000 ms.
     for delay in [1000, 2000] {
         match pending.await {
-            Err(error) if transient(&error) => wait(Duration::from_millis(delay)).await,
+            result if transient(&result) => wait(Duration::from_millis(delay)).await,
             result => return result,
         }
         pending = read();

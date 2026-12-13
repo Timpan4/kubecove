@@ -1,3 +1,4 @@
+import { paletteButton, paletteInput } from "../web-locators";
 // Captures reference screenshots of the Svelte web frontend with browser mocks.
 // Usage: bun e2e/parity/visual/capture-web.ts <output-dir>
 import { mkdir, writeFile } from "node:fs/promises";
@@ -9,6 +10,14 @@ import { VIEWPORT, VIEWS, type View } from "./views";
 
 async function show(page: Page, view: View) {
 	switch (view) {
+        case "settings-updates.header-popover":
+            await action(page, { action: "configureSettingsMock", script: "update-available" });
+            await action(page, { action: "openLauncher" });
+            await action(page, { action: "openSavedWorkspace", name: "Parity mock workspace" });
+            await action(page, { action: "updateStatusControl", control: "Open" });
+            await action(page, { action: "updateStatusControl", control: "Check" });
+            await page.getByText("Filter pods by owner.").waitFor();
+            return;
         case "workspace-editor":
             await action(page, { action: "openLauncher" });
             await action(page, { action: "editSavedWorkspace", name: "Parity mock workspace" });
@@ -198,9 +207,14 @@ async function show(page: Page, view: View) {
 			await page.getByRole("heading", { level: 2, name: "General", exact: true }).waitFor();
 			return;
 		case "palette":
-			await page.getByRole("button", { name: "Search views, namespaces, and resources", exact: true }).click();
-			await page.getByPlaceholder("Search views, namespaces, and resources...").fill("payments");
+		case "palette-preview":
+			await paletteButton(page).click();
+			await paletteInput(page).fill("payments");
 			await page.getByRole("option").first().waitFor();
+			if (view === "palette-preview") {
+				await page.getByRole("button", { name: "Preview", exact: true }).click();
+				await page.getByRole("region", { name: "Selection preview" }).waitFor();
+			}
 			return;
 		case "gitops":
 		case "gitops-list":
@@ -232,7 +246,7 @@ async function show(page: Page, view: View) {
 			if (view === "argo-workspace") {
 				await page.getByRole("button", { name: "View resources for platform-argocd", exact: true }).first().click();
 				await page.getByRole("heading", { level: 2 }).filter({ hasText: "platform-argocd" }).waitFor();
-				await page.getByLabel("Argo CD resource filters").waitFor();
+				await page.getByLabel("GitOps release path").waitFor();
 			}
 			return;
 		case "helm":
@@ -251,7 +265,7 @@ async function show(page: Page, view: View) {
 					if (!(details instanceof HTMLElement) || !(viewport instanceof HTMLElement)) throw new Error("Helm details scroll viewport missing");
 					viewport.scrollTop += details.getBoundingClientRect().top - viewport.getBoundingClientRect().top - viewport.clientTop;
 				});
-				const header = await page.getByRole("button", { name: "Search views, namespaces, and resources", exact: true }).boundingBox();
+				const header = await paletteButton(page).boundingBox();
 				if (!header || header.y < 0) throw new Error("Helm details capture scrolled the workspace header out of view");
 			}
 			return;

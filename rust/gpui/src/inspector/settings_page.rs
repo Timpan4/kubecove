@@ -90,9 +90,14 @@ impl SettingsState {
 
 impl Inspector {
     pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.workspace_open() && !self.can_leave(cx) {
-            return;
+        if self.workspace_open() {
+            self.navigate_or_defer(window, cx, Self::show_settings);
+        } else {
+            self.show_settings(window, cx);
         }
+    }
+
+    fn show_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.workspace_open() && self.page != Page::Settings {
             self.settings.return_page = Some(self.page);
         }
@@ -111,7 +116,7 @@ impl Inspector {
         self.open_page(Page::Settings, cx);
     }
 
-    fn close_settings(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn close_settings(&mut self, cx: &mut Context<Self>) {
         // Without an open workspace there is no Workspace Overview, so Back returns to the
         // launcher, as the web's settings view does.
         if !self.workspace_open() {

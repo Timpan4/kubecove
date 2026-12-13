@@ -36,6 +36,8 @@ pub(in crate::inspector) struct ApplicationWorkspace {
     /// Each identity's filter memberships, rebuilt only after a read completes.
     identities: HashMap<String, [bool; 6]>,
     counts: [usize; 6],
+    details_open: bool,
+    details_focus: gpui_kit::FocusHandle,
     pub(super) filter: Option<usize>,
     /// The snapshot read in flight. A new read or closing the workspace cancels it.
     task: Option<Task<()>>,
@@ -70,9 +72,17 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_leave(cx) {
-            return;
-        }
+        self.navigate_or_defer(window, cx, move |this, window, cx| {
+            this.show_application_resources(app, window, cx);
+        });
+    }
+
+    fn show_application_resources(
+        &mut self,
+        app: ArgoApplicationSummary,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.visit_scope(
             crate::workspaces::entries::EntryKind::App,
             app.cluster.clone(),
@@ -84,6 +94,11 @@ impl Inspector {
         self.search
             .update(cx, |search, cx| search.set_value("", window, cx));
         self.set_page(Page::Resources);
+        self.sidebar_tree.selected = None;
+        self.palette.kind = None;
+        self.live.selected = None;
+        self.live.kind_locked = false;
+        self.kind_selection.chosen = None;
         let mut namespaces: Vec<_> = app
             .resource_namespaces
             .iter()
@@ -112,6 +127,8 @@ impl Inspector {
             namespaces,
             identities: HashMap::new(),
             counts: [0; 6],
+            details_open: false,
+            details_focus: cx.focus_handle().tab_stop(true),
             filter: None,
             task: None,
         });

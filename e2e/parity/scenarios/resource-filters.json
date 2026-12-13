@@ -102,6 +102,7 @@
         { "action": "toggleKind", "kind": "ReplicaSet", "checked": false },
         { "action": "closeKindPicker" },
         { "action": "expectTopologyEdge", "source": "mock-dev:apps/v1:Deployment:payments:payments-api", "target": "mock-dev:apps/v1:ReplicaSet:payments:payments-api-6b5f8c9d7" },
+        { "action": "panelControl", "control": "Filters" },
         { "action": "setHistoricalReplicaSets", "checked": true },
         { "action": "expectNoTopologyNode", "id": "mock-dev:apps/v1:ReplicaSet:payments:payments-api-6b5f8c9d7" },
         { "action": "expectResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
