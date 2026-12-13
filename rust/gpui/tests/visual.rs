@@ -150,6 +150,9 @@ mod visual {
             if view == "launcher-errors" {
                 *backend.shell_read_phase.lock().unwrap() = "contexts-failed".into();
             }
+            if view == "settings-updates.header-popover" {
+                backend.settings_script("update-available");
+            }
             let mut cx = HeadlessAppContext::with_platform(
                 gpui_kit::platform::current_platform(true).text_system(),
                 Arc::new(AppAssets),
@@ -307,7 +310,7 @@ mod visual {
                         }
                     }
                 }
-                "overview" => {}
+                "overview" | "settings-updates.header-popover" => {}
                 "live-limited" | "live-failed" | "live-reconnecting" => {
                     act(&mut cx, handle, |window, cx| {
                         window.click("open-resources", cx)

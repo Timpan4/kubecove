@@ -10,6 +10,14 @@ import { VIEWPORT, VIEWS, type View } from "./views";
 
 async function show(page: Page, view: View) {
 	switch (view) {
+        case "settings-updates.header-popover":
+            await action(page, { action: "configureSettingsMock", script: "update-available" });
+            await action(page, { action: "openLauncher" });
+            await action(page, { action: "openSavedWorkspace", name: "Parity mock workspace" });
+            await action(page, { action: "updateStatusControl", control: "Open" });
+            await action(page, { action: "updateStatusControl", control: "Check" });
+            await page.getByText("Filter pods by owner.").waitFor();
+            return;
         case "workspace-editor":
             await action(page, { action: "openLauncher" });
             await action(page, { action: "editSavedWorkspace", name: "Parity mock workspace" });

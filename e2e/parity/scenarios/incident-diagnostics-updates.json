@@ -31,7 +31,7 @@
       ]
     },
     {
-      "id": "settings-updates.header-popover",
+      "id": "settings-updates.header-popover.available",
       "title": "The header update popover shows release notes and dismisses the version",
       "steps": [
         { "action": "configureSettingsMock", "script": "update-available" },
@@ -48,7 +48,10 @@
         { "action": "updateStatusControl", "control": "Open" },
         { "action": "updateStatusControl", "control": "Check" },
         { "action": "expectSettingsText", "value": "KubeCove 0.14.0 is available." },
+        { "action": "expectSettingsText", "value": "Filter pods by owner." },
         { "action": "expectSettingsText", "value": "Fixes topology edges." },
+        { "action": "expectNoSettingsText", "value": "### Fixed" },
+        { "action": "expectNoSettingsText", "value": "- Filter pods by owner." },
         { "action": "updateStatusControl", "control": "Later" },
         { "action": "expectNoSettingsText", "value": "KubeCove 0.14.0 is available." }
       ]
