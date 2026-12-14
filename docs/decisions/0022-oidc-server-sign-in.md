@@ -78,8 +78,10 @@ sent: the server strips them, and a deployment should hold none.
 - Each session has its own slot for its user's ID token (ADR 0020, session
   amendment of 2026-10-11). A client built for the session carries the slot
   and reads it when each request is sent, so a renewed token applies to
-  cached clients and watch reconnects. An empty slot sends no credentials.
-  A client cannot be built outside a session.
+  cached clients and watch reconnects. An unusable slot blocks dispatch.
+  [ADR 0037](0037-session-revocation-and-action-authorization.md) disables
+  inner retries and makes session closure permanent. A client cannot be
+  built outside a session.
 - The slot is set when a session starts or resumes, and cleared when that
   session ends, signs out, or its sign-in expires or is revoked.
 - Kubeconfig source settings are shared by all users, so they are read-only

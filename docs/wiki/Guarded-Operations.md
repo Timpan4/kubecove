@@ -7,7 +7,7 @@ Related: [Resource Details](https://github.com/Timpan4/kubecove/wiki/Resource-De
 ## Prerequisites
 
 - Select one built-in, namespaced resource in a workspace context. Custom Resources and Secrets have no actions.
-- Use a kubeconfig identity that is authorized for the action. The check is a Kubernetes dry-run, so it needs the same authorization.
+- Use an identity authorized for the action and able to create Kubernetes `SelfSubjectAccessReview` requests. The dry run requires the same permission as the live action.
 - Confirm the exact target before changing it. An action never applies to a selector or a group of resources.
 
 | Action | Row | Supported kinds |
@@ -32,13 +32,16 @@ flowchart TD
     D -- No --> E[Read error, fix access or input, check again]
     D -- Yes --> F[Review the API server result]
     F --> G[Apply or Delete]
-    G --> H[Check refreshed resource state]
+    G --> I{Repeated dry run passes, permission confirmed and review current?}
+    I -- No --> E
+    I -- Yes --> H[Write and check refreshed resource state]
 ```
 
 1. Every action starts with a dry-run against the API server. A dry-run changes nothing in the cluster.
 2. The review dialog shows **API server result**, a diff between the current object and the object the server would store.
-3. **Apply** runs the action. It repeats the dry-run and is rejected when the resource's UID or resourceVersion has changed since the review. In that case, check the changes again.
-4. After a successful action, details, YAML, revisions and resource lists refresh. Inspect the refreshed state before follow-up work.
+3. **Apply** or **Delete** checks the UID and resourceVersion and repeats the dry run. KubeCove then asks Kubernetes to confirm the exact write permission for that object. If the answer is missing, inconclusive or denied, KubeCove stops.
+4. You have five minutes from the start of preview, including the final checks. If time runs out or a check fails, preview again. Each confirmation works only once in the session that created it.
+5. After a successful action, details, YAML, revisions and resource lists refresh. Inspect the refreshed state before follow-up work.
 
 Changing the selected resource or the kubeconfig source discards pending edits and reviews.
 
@@ -80,7 +83,7 @@ Delete targets one resource. The review names that resource. It does not analyze
 
 ## Skip change review
 
-**Settings** → **Advanced** → **Skip change review** is off by default and warns before you enable it. When it is on, a successful dry-run applies without showing the diff, in every context. The dry-run still runs, a failed dry-run still opens the error, and delete always opens its confirmation dialog.
+**Settings** → **Advanced** → **Skip change review** is off by default and warns before you enable it. When it is on, KubeCove skips the diff for successful previews in every context. The time limit, dry runs and final permission check still apply. A failed dry run still opens the error, and delete always opens its confirmation dialog.
 
 ## Failure and recovery
 

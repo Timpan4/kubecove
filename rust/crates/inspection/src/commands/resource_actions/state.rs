@@ -1,5 +1,4 @@
 use super::{kind_api_resource, owned_revision_template};
-use crate::commands::builtin_kinds::builtin_kind;
 use crate::models::{
     AppError, AppErrorKind, ClusterOperationTarget, ResourceActionContainer, ResourceActionEnv,
     ResourceActionKind, ResourceActionPermission, ResourceActionRevision, ResourceActionState,
@@ -37,19 +36,19 @@ pub(super) async fn access_review(
     verb: &str,
     resource: &str,
 ) -> Result<bool, AppError> {
-    let group = builtin_kind(&target.kind).map_or_default(|kind| kind.group.to_string());
+    let kind = kind_api_resource(&target.kind)?;
     let api = Api::<SelfSubjectAccessReview>::all(client);
     let review = SelfSubjectAccessReview {
         metadata: ObjectMeta::default(),
         spec: SelfSubjectAccessReviewSpec {
             resource_attributes: Some(ResourceAttributes {
-                group: Some(group),
+                group: Some(kind.group),
                 namespace: target.namespace.clone(),
                 name: (verb != "list").then(|| target.name.clone()),
                 resource: Some(resource.to_string()),
                 subresource: None,
                 verb: Some(verb.to_string()),
-                version: None,
+                version: Some(kind.version),
                 field_selector: None,
                 label_selector: None,
             }),

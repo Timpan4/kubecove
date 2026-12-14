@@ -29,6 +29,14 @@ pub struct Owner {
     _release_heap: ReleaseHeapOnDrop,
 }
 
+impl Owner {
+    fn mark_ended(&self) {
+        self.backend.resource_action_reviews.close();
+        self.backend.scope.close_bearer();
+        self.ended.cancel();
+    }
+}
+
 /// The session's browser socket. Each connect bumps the generation, so a
 /// replaced socket's disconnect and a stale expiry timer are both ignored.
 #[derive(Default)]
@@ -214,7 +222,7 @@ impl Sessions {
                 if !still_waiting || owner.ended.is_cancelled() {
                     return;
                 }
-                owner.ended.cancel();
+                owner.mark_ended();
                 owner.channels.close();
                 drop(socket);
                 sessions.remove(&owner).await;
@@ -230,7 +238,7 @@ impl Sessions {
             let _transition = self.transition.lock().await;
             let owners = std::mem::take(&mut *self.owners.lock().await);
             for owner in &owners {
-                owner.ended.cancel();
+                owner.mark_ended();
             }
             owners
         };
@@ -244,7 +252,7 @@ impl Sessions {
         let owner = {
             let _transition = self.transition.lock().await;
             let owner = self.owner(resume).await?;
-            owner.ended.cancel();
+            owner.mark_ended();
             self.remove(&owner).await;
             owner
         };
@@ -258,10 +266,8 @@ impl Sessions {
     /// waiting here for one session's slow request must not hold up every
     /// other session's login, resume and close.
     async fn end(&self, owner: &Owner) -> Result<(), AppError> {
-        owner.ended.cancel();
         owner.channels.close();
         let _requests = owner.request_gate.write().await;
-        owner.backend.scope.set_bearer(None);
         owner.tunnels.close_all();
         let result = owner.backend.cleanup().await;
         if let Err(error) = &result {

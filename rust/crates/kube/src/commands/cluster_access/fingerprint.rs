@@ -170,7 +170,7 @@ pub(crate) fn fingerprint_kubeconfig_with_principal(
 
 /// Computes the exact forwarded-bearer credential digest under
 /// `credential_namespace`. Shared by fingerprinting and per-request dispatch
-/// validation in `BoundForwardedBearerLayer`.
+/// validation in `ForwardedBearerLayer`.
 ///
 /// Binds the exact forwarded bearer token rather than normalizing JWT claims,
 /// because Kubernetes OIDC authenticators can map arbitrary claims or array

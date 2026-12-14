@@ -2,7 +2,7 @@ use crate::models::AppErrorKind;
 use crate::models::{AppError, ClusterContext};
 use kube::{
     Config,
-    config::{AuthInfo, KubeConfigOptions, Kubeconfig},
+    config::{KubeConfigOptions, Kubeconfig},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -224,7 +224,7 @@ impl KubeconfigSource {
         // The signed-in user's token replaces the kubeconfig's identity, and
         // the server's own credentials must never stand in for it.
         if super::helpers::forwarded_bearer::forwarded_bearer_enabled() {
-            config.auth_info = AuthInfo::default();
+            super::helpers::forwarded_bearer::configure_forwarding(&mut config);
         }
         Ok(config)
     }
