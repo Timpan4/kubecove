@@ -121,13 +121,35 @@ fn validates_target_command_confirmation_and_terminal_size() {
     );
 }
 
+// A stop can race the gap between publishing Started and attaching the task.
+// The late task must be cancelled, without reviving the stopped session.
+#[tokio::test]
+async fn stopped_exec_rejects_a_late_task() {
+    let registry = PodExecRegistry::default();
+    let (sender, _commands) = tokio::sync::mpsc::channel(1);
+    let pending = registry.insert(test_summary("exec-1"), sender);
+    assert!(registry.stop("exec-1"));
+    let (done, cancelled) = tokio::sync::oneshot::channel::<()>();
+    pending.attach(crate::runtime::spawn(async move {
+        let _done = done;
+        std::future::pending::<()>().await;
+    }));
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_secs(2), cancelled)
+            .await
+            .unwrap()
+            .is_err()
+    );
+    assert_eq!(registry.list().len(), 0);
+}
+
 #[tokio::test]
 async fn stdin_is_bounded_and_acknowledged_after_write() {
     use super::registry::{COMMAND_CAPACITY, INPUT_CHUNK_BYTES};
     use futures_util::FutureExt;
     let registry = PodExecRegistry::default();
     let (sender, mut receiver) = tokio::sync::mpsc::channel(COMMAND_CAPACITY);
-    registry.insert(test_summary("exec-1"), sender);
+    let _pending = registry.insert(test_summary("exec-1"), sender);
     assert!(
         registry
             .write_stdin("exec-1", "x".repeat(INPUT_CHUNK_BYTES + 1))
@@ -170,7 +192,7 @@ async fn stdin_reports_closed_session_instead_of_success() {
     use futures_util::FutureExt;
     let registry = PodExecRegistry::default();
     let (sender, receiver) = tokio::sync::mpsc::channel(COMMAND_CAPACITY);
-    registry.insert(test_summary("exec-1"), sender);
+    let _pending = registry.insert(test_summary("exec-1"), sender);
     let mut write = Box::pin(registry.write_stdin("exec-1", "input".into()));
     assert!((&mut write).now_or_never().is_none());
     drop(receiver);

@@ -20,7 +20,7 @@ fn sample(text: &str, series: &str) -> f64 {
         .unwrap()
 }
 
-async fn read_namespaces(store: &ClusterLiveStore) {
+pub(super) async fn read_namespaces(store: &ClusterLiveStore) {
     store
         .namespaces("source".into(), "context".into(), || async {
             Ok::<_, AppError>(vec![NamespaceSummary {
