@@ -545,7 +545,7 @@ mod tests {
         };
         let (id, _) = issue(&sessions, request, None, None).unwrap();
         let reviewed = peek(&sessions, &id, None).unwrap();
-        consume(&sessions, &id, &reviewed).unwrap();
+        consume(&sessions, reviewed).unwrap();
 
         let restarted = FileCredentialStore::open(&path).unwrap();
         let restarted_sessions =
