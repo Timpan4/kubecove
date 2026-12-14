@@ -17,6 +17,8 @@
 //!   rotation, cannot be created before the config directory exists, or leaves a
 //!   staging file behind.
 
+mod helm;
+
 use crate::{
     EndpointPolicy, McpContext, McpEndpoint, TOOL_NAMES, compact::page, load_or_create_token,
     rotate_token,

@@ -92,8 +92,8 @@ return {
 	},
 	connect_argo_server: async (args) => {
         if (argoScript === "target-mismatch") throw new Error("Fixture tunnel target changed");
-        // A connect error can quote the request URL with its token, which the dialog must redact.
-        if (argoScript === "credential-error") throw new Error("Fixture rejected https://argocd.example.test/api/v1/session?token=parity-leaked-secret");
+        // A connect error can include the request URL and serialized credentials.
+        if (argoScript === "credential-error") throw new Error("Fixture rejected https://argocd.example.test/api/v1/session?token=parity-leaked-secret {\"authorization\":\"Basic Zml4dHVyZTph\",\"password\":\"two words, more\",\"status\":401}");
         // Parity scenarios type this token for another server, so it must never reach a saved profile.
         if (args?.token === "token-for-another-server") throw new Error("Fixture received a token meant for another server");
 		await holdArgo("connect-pending");

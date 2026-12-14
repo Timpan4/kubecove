@@ -92,6 +92,7 @@ describe("browser OIDC session lifecycle", () => {
 		const requests: { url: string; init?: RequestInit }[] = [];
 		let sessionRequests = 0;
 		let authChecks = 0;
+		let errorMessage = "Invalid token=diagnostics-fixture-secret";
 		let errorKind: string | { toString: null } = "validation";
 		setFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = String(input);
@@ -108,7 +109,7 @@ describe("browser OIDC session lifecycle", () => {
 			}
 			if (url.endsWith("/api/v1/oidc/logout")) return jsonResponse({});
 			if (url.endsWith("/api/v1/invoke/list_namespaces")) {
-				return jsonResponse({ kind: errorKind, message: "Invalid token=diagnostics-fixture-secret" }, 400);
+				return jsonResponse({ kind: errorKind, message: errorMessage }, 400);
 			}
 			throw new Error(`Unexpected request to ${url}`);
 		});
@@ -129,11 +130,16 @@ describe("browser OIDC session lifecycle", () => {
 				message: "Invalid token=[REDACTED]",
 			});
 			const event = getDiagnosticsSnapshot().frontendEvents.findLast(({ event }) => event === "tauri.invoke.error");
-			expect(event?.data.error).toBe("Invalid token=[REDACTED]");
+			expect(event?.data).toEqual({ cmd: "list_namespaces", ms: expect.any(Number) });
+			errorMessage = 'Proxy rejected {"authorization":"Basic Zml4dHVyZTph","status":401}';
+			const safeMessage = 'Proxy rejected {"authorization":"[REDACTED]","status":401}';
 			errorKind = { toString: null };
 			const error: unknown = await createBrowserTauriClient().invoke("list_namespaces").catch((cause) => cause);
 			expect(error).toBeInstanceOf(Error);
-			expect(error).toHaveProperty("message", "Invalid token=[REDACTED]");
+			expect(error).toHaveProperty("message", safeMessage);
+			const latest = getDiagnosticsSnapshot().frontendEvents.findLast(({ event }) => event === "tauri.invoke.error");
+			expect(latest?.data).toEqual({ cmd: "list_namespaces", ms: expect.any(Number) });
+			expect(getDiagnosticsSnapshot().traceLines.join("\n")).not.toContain("Proxy rejected");
 			expect(error).not.toHaveProperty("kind");
 		} finally {
 			setDiagnosticsEnabled(false);

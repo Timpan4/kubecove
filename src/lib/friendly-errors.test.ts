@@ -102,6 +102,27 @@ describe("friendlyError", () => {
 		expect(detail).toBe("Authorization: Basic [REDACTED]");
 	});
 
+	test("redacts quoted credentials as complete values in summaries, details and clipboard text", () => {
+		const fields = {
+			Authorization: "Basic Zml4dHVyZTph",
+			password: 'two words, "quoted" and } more',
+			"X-API-Key": "one, two",
+			refresh_token: "sample refresh",
+			status: "denied",
+		};
+		const message = `Proxy: ${JSON.stringify(fields)}`;
+		const expected = 'Proxy: {"Authorization":"[REDACTED]","password":"[REDACTED]","X-API-Key":"[REDACTED]","refresh_token":"[REDACTED]","status":"denied"}';
+		const result = friendlyError({ kind: "unsupportedOperation", message });
+		expect(result.summary).toBe(expected);
+		expect(result.technicalDetail).toBe(expected);
+		expect(result.copyText).toBe(expected);
+		expect(messageFromFriendlyError(result.copyText)).toBe(expected);
+	});
+
+	test("redacts a quoted secret even when the error is truncated", () => {
+		expect(messageFromFriendlyError('denied: client_secret="first part, last part')).toBe('denied: client_secret="[REDACTED]"');
+	});
+
 	test("redacts API key query parameters from technical and copied detail", () => {
 		const presentation = friendlyError(
 			"request failed for https://api.example.test?api_key=query-secret",
