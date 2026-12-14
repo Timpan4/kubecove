@@ -14,15 +14,8 @@ pub(super) fn apply_incident_health_evidence(
     warning_events: &[ResourceEventSummary],
     restart_evidence: Option<&RestartEvidence>,
 ) {
+    let kubernetes_concern = has_current_kubernetes_concern(resource);
     let base_assessment = std::mem::take(&mut resource.health_assessment);
-    let kubernetes_concern = base_assessment.evidence.iter().any(|evidence| {
-        evidence.source == HealthAssessmentSource::Kubernetes
-            && evidence.current
-            && matches!(
-                evidence.state,
-                Some(HealthAssessmentState::NeedsAttention | HealthAssessmentState::Degraded)
-            )
-    });
     let recognized_semantics = base_assessment.state != HealthAssessmentState::NotEvaluated;
     let provider_available = base_assessment.completeness == HealthAssessmentCompleteness::Complete;
     let mut evidence = base_assessment.evidence;

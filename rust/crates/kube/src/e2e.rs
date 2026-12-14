@@ -106,13 +106,14 @@ fn canonical_existing_path(
             AppErrorKind::Validation,
         ));
     }
-    let metadata = fs::metadata(&path).map_err(|error| {
+    let unavailable = |error: std::io::Error| {
         AppError::new(
             format!("{name} path is unavailable"),
             AppErrorKind::Validation,
         )
         .with_source(error)
-    })?;
+    };
+    let metadata = fs::metadata(&path).map_err(unavailable)?;
     if (directory && !metadata.is_dir()) || (!directory && !metadata.is_file()) {
         let kind = if directory {
             "directory"
@@ -124,14 +125,7 @@ fn canonical_existing_path(
             AppErrorKind::Validation,
         ));
     }
-    let canonical = fs::canonicalize(&path).map_err(|error| {
-        AppError::new(
-            format!("{name} path is unavailable"),
-            AppErrorKind::Validation,
-        )
-        .with_source(error)
-    })?;
-    Ok(canonical)
+    fs::canonicalize(&path).map_err(unavailable)
 }
 
 fn validate_kubeconfig(config: &Kubeconfig, cluster: &str) -> Result<(), AppError> {

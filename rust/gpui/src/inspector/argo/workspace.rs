@@ -54,6 +54,21 @@ impl ApplicationWorkspace {
     }
 }
 
+fn resource_key(row: &ResourceSummary) -> String {
+    let group = row.group.as_deref().unwrap_or_else(|| {
+        row.api_version
+            .as_deref()
+            .and_then(|version| version.split_once('/').map(|(group, _)| group))
+            .unwrap_or_default()
+    });
+    key(
+        group,
+        &row.kind,
+        row.namespace.as_deref().unwrap_or_default(),
+        &row.name,
+    )
+}
+
 fn key(group: &str, kind: &str, namespace: &str, name: &str) -> String {
     format!(
         "{}:{}:{}:{}",
@@ -271,23 +286,12 @@ impl Inspector {
         {
             return false;
         }
-        let group = row.group.as_deref().unwrap_or_else(|| {
-            row.api_version
-                .as_deref()
-                .and_then(|version| version.split_once('/').map(|(group, _)| group))
-                .unwrap_or_default()
-        });
         let Some(filter) = state.filter else {
             return true;
         };
         state
             .identities
-            .get(&key(
-                group,
-                &row.kind,
-                row.namespace.as_deref().unwrap_or_default(),
-                &row.name,
-            ))
+            .get(&resource_key(row))
             .is_some_and(|filters| filters[filter])
     }
 
@@ -300,18 +304,7 @@ impl Inspector {
         else {
             return false;
         };
-        let group = row.group.as_deref().unwrap_or_else(|| {
-            row.api_version
-                .as_deref()
-                .and_then(|version| version.split_once('/').map(|(group, _)| group))
-                .unwrap_or_default()
-        });
-        state.identities.contains_key(&key(
-            group,
-            &row.kind,
-            row.namespace.as_deref().unwrap_or_default(),
-            &row.name,
-        ))
+        state.identities.contains_key(&resource_key(row))
     }
 
     pub(in crate::inspector) fn application_resource_filters(

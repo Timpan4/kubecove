@@ -14,6 +14,19 @@ use crate::{
 use gpui_kit::{Context, SharedString, Window, div, prelude::*, px};
 use kubecove_lib::models::{AppError, AppErrorKind, PortForwardRequest, PortForwardSessionSummary};
 
+fn stopped(read: Read<bool>) -> Read<()> {
+    Box::pin(async move {
+        if read.await? {
+            Ok(())
+        } else {
+            Err(AppError::new(
+                "Session was not stopped",
+                AppErrorKind::Cluster,
+            ))
+        }
+    })
+}
+
 impl Inspector {
     fn run_forward_action(
         &mut self,
@@ -135,38 +148,14 @@ impl Inspector {
         }
         let read = self.backend.stop_forward(id);
         let read = self.timings.measure("stop_forward", read);
-        self.run_session_action(
-            Box::pin(async move {
-                if read.await? {
-                    Ok(())
-                } else {
-                    Err(AppError::new(
-                        "Session was not stopped",
-                        AppErrorKind::Cluster,
-                    ))
-                }
-            }),
-            cx,
-        );
+        self.run_session_action(stopped(read), cx);
     }
     pub(super) fn stop_exec_id(&mut self, id: String, cx: &mut Context<Self>) {
         if self.sessions.action.running() || self.exec.session_stop_owned(&id) {
             return;
         }
         let read = self.backend.stop_exec(id);
-        self.run_session_action(
-            Box::pin(async move {
-                if read.await? {
-                    Ok(())
-                } else {
-                    Err(AppError::new(
-                        "Session was not stopped",
-                        AppErrorKind::Cluster,
-                    ))
-                }
-            }),
-            cx,
-        );
+        self.run_session_action(stopped(read), cx);
     }
     pub(super) fn reconnect_forward(
         &mut self,

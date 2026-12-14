@@ -253,12 +253,7 @@ impl Inspector {
         let lines = Rc::new(lines);
         let edge_layer = canvas(
             move |bounds, window, _| {
-                origin.set((f32::from(bounds.origin.x), f32::from(bounds.origin.y)));
-                let measured = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-                if size.get() != measured {
-                    size.set(measured);
-                    window.on_next_frame(move |_, cx| cx.notify(entity));
-                }
+                super::super::viewport::measure_canvas(&origin, &size, bounds, window, entity);
             },
             move |bounds, (), window, _| {
                 let Some(viewport) = viewport else {
