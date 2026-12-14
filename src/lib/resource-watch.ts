@@ -1,9 +1,8 @@
 import {
-	closeStreamChannel,
 	createStreamChannel,
 	startResourceWatch,
-	stopStream,
 } from "./tauri-streams";
+import { createWatchAttempt, type ActiveWatch } from "./watch-attempt";
 import type { TauriClient } from "./tauri-runtime";
 import type { StreamMessage, WatchResourceKey } from "./types";
 import { messageFromError } from "./error-redaction";
@@ -45,25 +44,20 @@ export interface ResourceScopeObserver {
 	checkReads: () => void;
 }
 
-type WatchChannel = ReturnType<typeof createStreamChannel>;
-
-// The stream's lifecycle. Idle watches restart on the next recovery tick; waiting
-// watches start when the view's rows for their key load; closed is final.
 type WatchPhase =
 	| { kind: "idle" }
 	| { kind: "waiting" }
-	| { kind: "opening"; channel: WatchChannel }
-	| { kind: "running"; channel: WatchChannel; id: string }
+	| { kind: "active"; watch: ActiveWatch }
 	| { kind: "closed" };
+
+type Connection =
+	| { kind: "starting" | "connected"; error: null }
+	| { kind: "lost"; error: string | null };
 
 interface WatchRegistration {
 	key: WatchResourceKey;
 	phase: WatchPhase;
-	// What the running stream last reported.
-	connected: boolean;
-	// The stream failed, dropped or ended. A watch that has not connected yet is not lost.
-	lost: boolean;
-	error: string | null;
+	connection: Connection;
 	permissionWarning: string | null;
 }
 
@@ -93,9 +87,7 @@ export function observeResourceScope({
 	const register = (key: WatchResourceKey): WatchRegistration => ({
 		key,
 		phase: { kind: "idle" },
-		connected: false,
-		lost: false,
-		error: null,
+		connection: { kind: "starting", error: null },
 		permissionWarning: null,
 	});
 	let watches = keys.map(register);
@@ -121,7 +113,7 @@ export function observeResourceScope({
 	function publish() {
 		if (disposed) return;
 		const available = watches.filter((watch) => !watch.permissionWarning);
-		const disconnected = available.filter((watch) => !watch.connected);
+		const disconnected = available.filter((watch) => watch.connection.kind !== "connected");
 		const connected = disconnected.length === 0;
 		const warnings = [...new Set([
 			...watches.flatMap((watch) => watch.permissionWarning ? [watch.permissionWarning] : []),
@@ -129,7 +121,7 @@ export function observeResourceScope({
 		])];
 		// Watches that are still opening next to connected ones are starting, not recovering.
 		const status = !connected
-			? disconnected.some((watch) => watch.lost) ? "reconnecting" : "connecting"
+			? disconnected.some((watch) => watch.connection.kind === "lost") ? "reconnecting" : "connecting"
 			: available.length === 0 ? "polling"
 			: warnings.length ? "partial" : "connected";
 		handlers.onState({
@@ -139,7 +131,7 @@ export function observeResourceScope({
 				: status === "polling" ? "Watch access is unavailable. Readable resources refresh periodically."
 				: status === "partial" ? "Live updates connected for permitted resources. Readable resources without watch access refresh periodically."
 				: connected ? "Live updates connected" : "Reconnecting; periodically reloading this view",
-			error: watches.find((watch) => watch.error)?.error ?? null,
+			error: watches.find((watch) => watch.connection.error)?.connection.error ?? null,
 			reloadError: reloadError ?? handlers.readError?.() ?? null,
 			warnings,
 		});
@@ -155,63 +147,44 @@ export function observeResourceScope({
 			watch.phase = { kind: "waiting" };
 			return;
 		}
-		const channel = openChannel((event) => {
-			if (disposed || (watch.phase.kind !== "opening" && watch.phase.kind !== "running") || watch.phase.channel !== channel) return;
+		function lost(error = watch.connection.error) {
+			watch.connection = { kind: "lost", error };
+			needsCatchUp = true;
+		}
+		const attempt = createWatchAttempt(client, (event) => {
+			if (disposed) return;
 			if (event.type === "status") {
 				watch.permissionWarning = event.status === "forbidden" ? event.message : null;
-				watch.connected = event.status === "connected";
-				watch.lost = !watch.connected && !watch.permissionWarning;
-				if (watch.lost) needsCatchUp = true;
-				else watch.error = null;
+				if (event.status === "connected") watch.connection = { kind: "connected", error: null };
+				else if (watch.permissionWarning) watch.connection = { kind: "starting", error: null };
+				else lost();
 			} else if (event.type === "error") {
-				watch.connected = false;
-				watch.lost = true;
-				watch.error = event.message;
-				needsCatchUp = true;
+				lost(event.message);
 			} else if (event.type === "stopped") {
-				// Also reached while opening: the start result below then finds the watch idle.
 				watch.phase = { kind: "idle" };
-				watch.connected = false;
-				watch.lost = true;
-				needsCatchUp = true;
-				closeStreamChannel(channel);
+				lost();
+				attempt.watch.ended();
 			} else if (event.type === "resourceChanged") {
 				handlers.onChange(event, watch.key);
 			}
 			publish();
-		}, client);
-		const opening: WatchPhase = { kind: "opening", channel };
-		watch.phase = opening;
-		void startResourceWatch(
-			client,
-			clusterContext,
-			[resourceVersion === undefined ? watch.key : { ...watch.key, resourceVersion }],
-			channel,
-			kubeconfigEnvVar,
-		)
-			.then((id) => {
-				if (disposed || watch.phase !== opening) {
-					void stopStream(client, id).catch(() => {});
-					return;
-				}
-				watch.phase = { kind: "running", channel, id };
-			})
-			.catch((error) => {
-				if (watch.phase !== opening) return;
+		}, openChannel);
+		watch.phase = { kind: "active", watch: attempt.watch };
+		const key = resourceVersion === undefined ? watch.key : { ...watch.key, resourceVersion };
+		attempt.start(
+			(channel) => startResourceWatch(client, clusterContext, [key], channel, kubeconfigEnvVar),
+			(error) => {
 				watch.phase = { kind: "idle" };
-				watch.error = messageFromError(error);
-				watch.connected = false;
-				watch.lost = true;
-				needsCatchUp = true;
-				closeStreamChannel(channel);
+				lost(messageFromError(error));
 				publish();
-			});
+			},
+		);
 	}
 	function tick() {
 		if (disposed) return;
 		for (const watch of watches) start(watch);
 		// A waiting watch has lost nothing: its rows have not loaded yet.
-		if (watches.some((watch) => !watch.connected && !watch.permissionWarning && watch.phase.kind !== "waiting")) needsCatchUp = true;
+		if (watches.some((watch) => watch.connection.kind !== "connected" && !watch.permissionWarning && watch.phase.kind !== "waiting")) needsCatchUp = true;
 		const readError = handlers.readError?.();
 		if (needsCatchUp || reloadError || readError || watches.some((watch) => watch.permissionWarning)) {
 			const recoveryKeys = watches.filter((watch) => watch.permissionWarning).map((watch) => watch.key);
@@ -232,8 +205,7 @@ export function observeResourceScope({
 	function close(watch: WatchRegistration) {
 		const previous = watch.phase;
 		watch.phase = { kind: "closed" };
-		if (previous.kind === "opening" || previous.kind === "running") closeStreamChannel(previous.channel);
-		if (previous.kind === "running") void stopStream(client, previous.id).catch(() => {});
+		if (previous.kind === "active") previous.watch.close();
 	}
 
 	return {
@@ -258,7 +230,7 @@ export function observeResourceScope({
 			watches = [...kept, ...added];
 			const resumed = kept.filter((watch) => watch.phase.kind === "waiting");
 			for (const watch of [...resumed, ...added]) start(watch);
-			if (added.length === 0 && !resumed.some((watch) => watch.phase.kind === "opening")) {
+			if (added.length === 0 && !resumed.some((watch) => watch.phase.kind === "active")) {
 				publish();
 				return;
 			}
