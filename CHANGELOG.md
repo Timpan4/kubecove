@@ -3,6 +3,16 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.17.2 - 2026-12-14
+### Improved
+
+- Automate nightly patches and show release highlights in the update menu (#913).
+
+### Maintenance
+
+- Refresh flake.lock and bun.nix (#865).
+- 7 dependency updates (#917, #915, #916, #901, #908, #902, #898).
+
 ## 0.17.1 - 2026-12-12
 ### Added
 
