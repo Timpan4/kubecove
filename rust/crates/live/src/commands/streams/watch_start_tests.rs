@@ -136,9 +136,10 @@ impl PodWatch {
             std::future::ready(Ok::<_, std::convert::Infallible>(response))
         });
         let registry = StreamRegistry::default();
-        let (_, broadcaster, started) =
-            registry.subscribe_resource("first", "source", CONTEXT, &start, channel);
-        assert!(started);
+        let broadcaster = registry
+            .subscribe_resource("first", "source", CONTEXT, &start, channel)
+            .expect("first subscriber starts the watch")
+            .broadcaster();
         let access = FixedClusterAccess::new(Client::new(service, "default")).access();
         let run = tokio::spawn(run_resource_watch(
             access,
@@ -257,14 +258,14 @@ async fn watch_until(kind: &'static str, respond: fn(usize) -> Response<Body>) -
 
 fn join(watch: &PodWatch, stream: &str, version: Option<&str>) -> usize {
     let messages: Messages = Arc::default();
-    let (_, _, started) = watch.registry.subscribe_resource(
+    let pending = watch.registry.subscribe_resource(
         stream,
         "source",
         CONTEXT,
         &pod_start(Some("apps"), version),
         recording_channel(&messages),
     );
-    assert!(!started, "{stream} joins the running watch");
+    assert!(pending.is_none(), "{stream} joins the running watch");
     resyncs(&messages)
 }
 

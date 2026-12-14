@@ -179,10 +179,7 @@ impl Inspector {
                 this.settings.integrations.sign_in = None;
                 match result {
                     Ok(summary) => this.apply_remote_summary(summary, window, cx),
-                    Err(error) => {
-                        this.settings.integrations.remote_error = Some(error.message);
-                        this.refresh_remote_status(window, cx);
-                    }
+                    Err(error) => this.remote_call_failed(error.message, window, cx),
                 }
                 cx.notify();
             });
@@ -234,15 +231,17 @@ impl Inspector {
                 match result {
                     Ok(summary) => this.apply_remote_summary(Some(summary), window, cx),
                     // The host's state replaces the Connecting state shown while the call ran.
-                    Err(error) => {
-                        this.settings.integrations.remote_error = Some(error.message);
-                        this.refresh_remote_status(window, cx);
-                    }
+                    Err(error) => this.remote_call_failed(error.message, window, cx),
                 }
                 cx.notify();
             });
         });
         self.start_remote_call(task, cx);
+    }
+
+    fn remote_call_failed(&mut self, message: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings.integrations.remote_error = Some(message);
+        self.refresh_remote_status(window, cx);
     }
 
     fn apply_remote_summary(

@@ -253,6 +253,12 @@ pub(super) struct ForwardConnections {
     relaying: u32,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum ConnectionPhase {
+    Resolving,
+    Relaying,
+}
+
 /// What a forward's listener or one of its connections reports.
 pub(super) enum ForwardEvent {
     /// A connection was accepted and is resolving its target Pod.
@@ -260,9 +266,7 @@ pub(super) enum ForwardEvent {
     Resolved,
     /// A connection's task ended. It reports this before the relay sees the
     /// task finish and reports `Closed` or `Failed`.
-    Ended {
-        resolved: bool,
-    },
+    Ended(ConnectionPhase),
     /// `idle` is true when the relay has no other connection task open.
     Closed {
         idle: bool,
@@ -301,10 +305,10 @@ pub(super) fn apply_forward_event(
             connections.relaying += 1;
             summary.last_error = None;
         }
-        ForwardEvent::Ended { resolved: true } => {
+        ForwardEvent::Ended(ConnectionPhase::Relaying) => {
             connections.relaying = connections.relaying.saturating_sub(1);
         }
-        ForwardEvent::Ended { resolved: false } => {
+        ForwardEvent::Ended(ConnectionPhase::Resolving) => {
             connections.resolving = connections.resolving.saturating_sub(1);
         }
         ForwardEvent::Closed { idle } => {

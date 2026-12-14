@@ -289,13 +289,7 @@ pub async fn connect_argo_server(
     }) {
         token
     } else {
-        let user = username.ok_or_else(|| {
-            AppError::new(
-                "token or local login credentials required",
-                AppErrorKind::ArgoConnection,
-            )
-        })?;
-        let password = password.ok_or_else(|| {
+        let (user, password) = username.zip(password).ok_or_else(|| {
             AppError::new(
                 "token or local login credentials required",
                 AppErrorKind::ArgoConnection,
@@ -460,4 +454,20 @@ pub async fn get_argo_application_inspector(
             },
         )
         .await
+}
+
+#[cfg(test)]
+fn test_profile() -> ArgoConnectionProfile {
+    ArgoConnectionProfile {
+        id: "server".into(),
+        url: "https://argo.example/argo-cd".into(),
+        endpoint: ArgoServerEndpoint::ExternalHttps {
+            url: "https://argo.example/argo-cd".into(),
+        },
+        cluster_context: Some("cluster".into()),
+        workspace_id: Some("workspace".into()),
+        kubeconfig_source_key: Some("kubeconfigSource=test".into()),
+        transport: "connected".into(),
+        remember_credential: true,
+    }
 }

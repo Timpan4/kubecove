@@ -1,29 +1,11 @@
 use super::*;
-use crate::commands::{ClientIntent, FixedClusterAccess};
+use crate::commands::ClientIntent;
+use crate::commands::operations::tests::{json_response, mock_cluster};
 use crate::models::AppErrorKind;
-use http::{Method, Request, Response, header::CONTENT_TYPE};
-use kube::{Client, client::Body};
+use http::{Method, Request};
+use kube::client::Body;
 use serde_json::json;
-use std::{sync::Arc, time::Duration};
-
-type MockHandle = tower_test::mock::Handle<Request<Body>, Response<Body>>;
-
-/// A session whose requests resolve to a mock cluster, and that cluster's handle.
-fn mock_cluster() -> (Arc<FixedClusterAccess>, MockHandle) {
-    let (service, handle) = tower_test::mock::pair::<Request<Body>, Response<Body>>();
-    (
-        FixedClusterAccess::new(Client::new(service, "default")),
-        handle,
-    )
-}
-
-fn json_response(status: u16, body: serde_json::Value) -> Response<Body> {
-    Response::builder()
-        .status(status)
-        .header(CONTENT_TYPE, "application/json")
-        .body(Body::from(serde_json::to_vec(&body).unwrap()))
-        .unwrap()
-}
+use std::time::Duration;
 
 fn service_manifest() -> serde_json::Value {
     json!({

@@ -87,17 +87,7 @@ function buildUnifiedDiff(
 			type: "hunk",
 			text: `@@ -${hunkRange(hunk.oldStart, hunk.oldLines)} +${hunkRange(hunk.newStart, hunk.newLines)} @@`,
 		});
-		for (const line of hunk.lines) {
-			if (line.startsWith("+")) {
-				lines.push({ type: "add", text: line });
-			} else if (line.startsWith("-")) {
-				lines.push({ type: "remove", text: line });
-			} else if (line.startsWith("\\")) {
-				lines.push({ type: "empty", text: line });
-			} else {
-				lines.push({ type: "context", text: line });
-			}
-		}
+		appendHunkLines(lines, hunk.lines);
 	}
 
 	if (patch.hunks.length === 0) {
@@ -105,6 +95,20 @@ function buildUnifiedDiff(
 	}
 
 	return lines;
+}
+
+function appendHunkLines(lines: UnifiedDiffLine[], hunk: string[]) {
+	for (const line of hunk) {
+		if (line.startsWith("+")) {
+			lines.push({ type: "add", text: line });
+		} else if (line.startsWith("-")) {
+			lines.push({ type: "remove", text: line });
+		} else if (line.startsWith("\\")) {
+			lines.push({ type: "empty", text: line });
+		} else {
+			lines.push({ type: "context", text: line });
+		}
+	}
 }
 
 // structuredPatch starts an empty range at the line after it. GNU unified
@@ -131,17 +135,7 @@ function buildCleanDiff(
 	const lines: UnifiedDiffLine[] = [];
 
 	for (const hunk of patch.hunks) {
-		for (const line of hunk.lines) {
-			if (line.startsWith("+")) {
-				lines.push({ type: "add", text: line });
-			} else if (line.startsWith("-")) {
-				lines.push({ type: "remove", text: line });
-			} else if (line.startsWith("\\")) {
-				lines.push({ type: "empty", text: line });
-			} else {
-				lines.push({ type: "context", text: line });
-			}
-		}
+		appendHunkLines(lines, hunk.lines);
 	}
 
 	if (patch.hunks.length === 0) {

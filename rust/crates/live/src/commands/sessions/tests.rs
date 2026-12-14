@@ -1,7 +1,7 @@
 use super::*;
 use crate::commands::{LiveSessionScope, SessionScope};
 use crate::models::{LiveSessionCleanupRequest, PortForwardSessionStatus};
-use lifecycle::{ForwardConnections, ForwardEvent, apply_forward_event};
+use lifecycle::{ConnectionPhase, ForwardConnections, ForwardEvent, apply_forward_event};
 use std::{
     future::Future,
     sync::{
@@ -148,6 +148,30 @@ fn session_snapshot(
         .find(|session| session.id == session_id)
 }
 
+// Dropping a lookup must not decrement a live relay. Dropping the last relay
+// must expose another pending lookup, even when the previous lookup failed.
+#[tokio::test]
+async fn cancelled_connections_release_only_their_own_phase() {
+    use PortForwardSessionStatus as Status;
+    let registry = PortForwardRegistry::default();
+    let (id, _) = spawn_session_with_handler(&registry, |_| async { Ok(()) }).await;
+    let start = || runner::ResolvingConnection::new(registry.clone(), id.clone());
+    let snapshot = || session_snapshot(&registry, &id).unwrap();
+    let lookup = start();
+    assert_eq!(snapshot().status, Status::Reconnecting);
+    let mut target = test_target("kind-dev", None);
+    target.pod_name = "api-1".into();
+    let relay = lookup.resolved(target);
+    assert_eq!(snapshot().resolved_pod_name, "api-1");
+    drop(start());
+    assert_eq!(snapshot().status, Status::Connected);
+    let pending = start();
+    drop(relay);
+    assert_eq!(snapshot().status, Status::Reconnecting);
+    drop(pending);
+    assert!(registry.stop(&id));
+}
+
 #[test]
 fn forward_status_describes_every_open_connection_and_stopped_is_final() {
     use PortForwardSessionStatus as Status;
@@ -164,7 +188,10 @@ fn forward_status_describes_every_open_connection_and_stopped_is_final() {
     // A second connection resolving or failing leaves the relaying one visible.
     apply(&mut summary, ForwardEvent::Resolving);
     assert_eq!(summary.status, Status::Connected);
-    apply(&mut summary, ForwardEvent::Ended { resolved: false });
+    apply(
+        &mut summary,
+        ForwardEvent::Ended(ConnectionPhase::Resolving),
+    );
     apply(
         &mut summary,
         ForwardEvent::Failed {
@@ -177,11 +204,14 @@ fn forward_status_describes_every_open_connection_and_stopped_is_final() {
 
     // The last relaying connection ends while another is still resolving.
     apply(&mut summary, ForwardEvent::Resolving);
-    apply(&mut summary, ForwardEvent::Ended { resolved: true });
+    apply(&mut summary, ForwardEvent::Ended(ConnectionPhase::Relaying));
     apply(&mut summary, ForwardEvent::Closed { idle: false });
     assert_eq!(summary.status, Status::Reconnecting);
 
-    apply(&mut summary, ForwardEvent::Ended { resolved: false });
+    apply(
+        &mut summary,
+        ForwardEvent::Ended(ConnectionPhase::Resolving),
+    );
     apply(&mut summary, ForwardEvent::Closed { idle: true });
     assert_eq!(summary.status, Status::Listening);
     assert_eq!(summary.last_error, None);

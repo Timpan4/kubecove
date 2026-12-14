@@ -273,12 +273,7 @@ impl Inspector {
         let motion = self.map.edge_clock.motion();
         let edge_layer = canvas(
             move |bounds, window, _| {
-                origin.set((f32::from(bounds.origin.x), f32::from(bounds.origin.y)));
-                let measured = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-                if size.get() != measured {
-                    size.set(measured);
-                    window.on_next_frame(move |_, cx| cx.notify(entity));
-                }
+                measure_canvas(&origin, &size, bounds, window, entity);
             },
             move |bounds, (), window, _| {
                 if let Some(viewport) = viewport {
@@ -499,5 +494,20 @@ impl Inspector {
                 cx.notify();
             }
         }
+    }
+}
+
+pub(super) fn measure_canvas(
+    origin: &std::cell::Cell<(f32, f32)>,
+    size: &std::cell::Cell<(f32, f32)>,
+    bounds: gpui_kit::Bounds<gpui_kit::Pixels>,
+    window: &mut Window,
+    entity: gpui_kit::EntityId,
+) {
+    origin.set((f32::from(bounds.origin.x), f32::from(bounds.origin.y)));
+    let measured = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    if size.get() != measured {
+        size.set(measured);
+        window.on_next_frame(move |_, cx| cx.notify(entity));
     }
 }

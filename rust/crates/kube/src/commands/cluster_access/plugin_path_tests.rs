@@ -27,6 +27,23 @@ impl Fixture {
         fs::create_dir(&path).unwrap();
         Self(path)
     }
+    fn stalled_shell(&self) -> (PathBuf, PathBuf, PathBuf) {
+        let fifo = self.0.join("wait");
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let started = self.0.join("started");
+        let shell = self.script(
+            "shell",
+            "printf x > \"$STARTED\"\nread -r value < \"$WAIT\"",
+        );
+        (shell, started, fifo)
+    }
+
     fn script(&self, name: &str, body: &str) -> PathBuf {
         let path = self.0.join(name);
         fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
@@ -38,6 +55,26 @@ impl Drop for Fixture {
     fn drop(&mut self) {
         fs::remove_dir_all(&self.0).unwrap();
     }
+}
+
+async fn probe_stalled_shell(
+    cache: &OnceCell<Option<String>>,
+    shell: PathBuf,
+    started: &std::path::Path,
+    fifo: &std::path::Path,
+) -> Option<String> {
+    cache
+        .get_or_init(|| async {
+            read_shell_path(
+                Command::new("sh")
+                    .arg(shell)
+                    .env("STARTED", started)
+                    .env("WAIT", fifo),
+            )
+            .await
+        })
+        .await
+        .clone()
 }
 
 fn config() -> Config {
@@ -143,38 +180,17 @@ async fn shell_command_returns_the_exported_path() {
 async fn cancelled_shell_probe_releases_shared_initialization_for_retry() {
     use futures_util::FutureExt;
     let fixture = Fixture::new();
-    let fifo = fixture.0.join("wait");
-    assert!(
-        std::process::Command::new("mkfifo")
-            .arg(&fifo)
-            .status()
-            .unwrap()
-            .success()
-    );
-    let started = fixture.0.join("started");
-    let shell = fixture.script(
-        "shell",
-        "printf x > \"$STARTED\"\nread -r value < \"$WAIT\"",
-    );
+    let (shell, started, fifo) = fixture.stalled_shell();
     // A concurrent child can inherit this writer until its own exec closes it.
     let _writer = fs::OpenOptions::new().write(true).open(&shell).unwrap();
     let cache = OnceCell::new();
     let mut config = config();
     {
-        let recovery = recover(&mut config, None, async {
-            cache
-                .get_or_init(|| async {
-                    read_shell_path(
-                        Command::new("sh")
-                            .arg(shell)
-                            .env("STARTED", &started)
-                            .env("WAIT", &fifo),
-                    )
-                    .await
-                })
-                .await
-                .clone()
-        });
+        let recovery = recover(
+            &mut config,
+            None,
+            probe_stalled_shell(&cache, shell, &started, &fifo),
+        );
         tokio::pin!(recovery);
         tokio::select! {
             () = &mut recovery => panic!("shell must still be waiting"),
@@ -194,37 +210,16 @@ async fn cancelled_shell_probe_releases_shared_initialization_for_retry() {
 async fn stalled_shell_deadline_caches_fallback_without_changing_exec_configuration() {
     use futures_util::FutureExt;
     let fixture = Fixture::new();
-    let fifo = fixture.0.join("wait");
-    assert!(
-        std::process::Command::new("mkfifo")
-            .arg(&fifo)
-            .status()
-            .unwrap()
-            .success()
-    );
-    let started = fixture.0.join("started");
-    let shell = fixture.script(
-        "shell",
-        "printf x > \"$STARTED\"\nread -r value < \"$WAIT\"",
-    );
+    let (shell, started, fifo) = fixture.stalled_shell();
     let cache = OnceCell::new();
     let mut config = config();
     let before = serde_json::to_value(&config.auth_info.exec).unwrap();
     {
-        let recovery = recover(&mut config, Some(OsStr::new("/usr/bin:/bin")), async {
-            cache
-                .get_or_init(|| async {
-                    read_shell_path(
-                        Command::new("sh")
-                            .arg(shell)
-                            .env("STARTED", &started)
-                            .env("WAIT", &fifo),
-                    )
-                    .await
-                })
-                .await
-                .clone()
-        });
+        let recovery = recover(
+            &mut config,
+            Some(OsStr::new("/usr/bin:/bin")),
+            probe_stalled_shell(&cache, shell, &started, &fifo),
+        );
         tokio::pin!(recovery);
         tokio::select! {
             () = &mut recovery => panic!("shell must still be waiting"),

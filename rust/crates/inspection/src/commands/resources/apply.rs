@@ -2,13 +2,15 @@ mod execution;
 pub(crate) mod linting;
 pub(crate) mod validation;
 
-use crate::commands::{ClusterAccess, helpers::serialize_resource_document};
+use crate::commands::{
+    ClusterAccess, helpers::serialize_resource_document, operations::resource_identity,
+};
 use crate::models::{AppError, YamlApplyPreview, YamlApplyRequest, YamlApplyResult, YamlViewMode};
 use kube::api::Patch;
 
 use execution::{
-    apply_api, apply_error, apply_identity, apply_patch_params, guard_apply_manifest,
-    reviewed_apply_identity, validate_apply_identity,
+    apply_api, apply_error, apply_patch_params, guard_apply_manifest, reviewed_apply_identity,
+    validate_apply_identity,
 };
 use validation::validate_yaml_apply;
 
@@ -22,7 +24,7 @@ pub async fn prepare_yaml_apply(request: YamlApplyRequest) -> Result<YamlApplyPr
         .get(&validated.request.name)
         .await
         .map_err(AppError::from)?;
-    let (uid, resource_version) = apply_identity(&current)?;
+    let (uid, resource_version) = resource_identity(&current)?;
     let encoding = validated.request.yaml_encoding;
     let current_yaml = serialize_resource_document(&current, YamlViewMode::ApplyClean, encoding)?;
     let manifest = guard_apply_manifest(validated.manifest, &resource_version);
@@ -56,7 +58,7 @@ pub async fn apply_yaml(request: YamlApplyRequest) -> Result<YamlApplyResult, Ap
         .get(&validated.request.name)
         .await
         .map_err(AppError::from)?;
-    let (uid, resource_version) = apply_identity(&current)?;
+    let (uid, resource_version) = resource_identity(&current)?;
     validate_apply_identity(
         expected_uid,
         expected_resource_version,
@@ -94,3 +96,24 @@ pub async fn apply_yaml(request: YamlApplyRequest) -> Result<YamlApplyResult, Ap
 #[cfg(test)]
 #[path = "apply_client_tests.rs"]
 mod apply_client_tests;
+
+#[cfg(test)]
+fn base_request(yaml: &str) -> YamlApplyRequest {
+    YamlApplyRequest {
+        cluster_context: "kind-kind".to_string(),
+        kubeconfig_env_var: None,
+        kind: "Service".to_string(),
+        api_version: Some("v1".to_string()),
+        group: None,
+        version: None,
+        plural: None,
+        namespaced: Some(true),
+        name: "api".to_string(),
+        namespace: Some("default".to_string()),
+        yaml: yaml.to_string(),
+        yaml_encoding: crate::models::YamlEncoding::default(),
+        force_conflicts: false,
+        expected_uid: None,
+        expected_resource_version: None,
+    }
+}

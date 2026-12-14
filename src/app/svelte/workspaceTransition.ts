@@ -30,22 +30,22 @@ export function createWorkspaceTransitionCoordinator<T>(
 	let latest: Request | undefined;
 	let running: Promise<void> | null = null;
 
+	function reportError(cause: unknown) {
+		hooks.onCancelError?.(cause instanceof Error ? cause : new Error(String(cause)));
+	}
+
 	async function run() {
 		while (latest !== undefined) {
 			try {
 				try {
 					await hooks.suspend();
 				} catch (error) {
-					hooks.onCancelError?.(
-						error instanceof Error ? error : new Error(String(error)),
-					);
+					reportError(error);
 				}
 				try {
 					await hooks.cancel();
 				} catch (error) {
-					hooks.onCancelError?.(
-						error instanceof Error ? error : new Error(String(error)),
-					);
+					reportError(error);
 				}
 				const request = latest;
 				latest = undefined;
@@ -60,9 +60,7 @@ export function createWorkspaceTransitionCoordinator<T>(
 					try {
 						hooks.apply(destination);
 					} catch (error) {
-						hooks.onCancelError?.(
-							error instanceof Error ? error : new Error(String(error)),
-						);
+						reportError(error);
 					}
 				}
 			} finally {

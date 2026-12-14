@@ -575,15 +575,7 @@ impl Inspector {
         // The first card row under the header takes the section's `space-y-4`.
         let gap = if row == 0 { 16. } else { dui::CARD_GAP };
         let body = dui::continuation(page.mode, self.gitops_row_body(row, cx), last, gap);
-        if page.layout.rail_beside {
-            div()
-                .flex()
-                .gap(px(16.))
-                .child(dui::rail_spacer().self_stretch())
-                .child(body)
-        } else {
-            div().child(body)
-        }
+        dui::with_rail(body, page.layout.rail_beside)
     }
 
     /// One card row or list row.
