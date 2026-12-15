@@ -1,0 +1,16 @@
+name: PR closed
+
+on:
+  pull_request:
+    types: [closed]
+
+# Signal Cancel obsolete CI via workflow_run. Only the default-branch workflow
+# needs permission to cancel runs, including those from forks and Dependabot.
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "PR closed"
