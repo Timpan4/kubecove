@@ -455,3 +455,28 @@ isolated_test!(
         let _ = fs::remove_file(operator_path);
     }
 );
+
+// The sign-in command must name the file the client used, even when HOME
+// and USERPROFILE point at different directories on Windows.
+isolated_test!(default_origin_matches_the_platform_loader, {
+    let root = env::temp_dir().join(unique_env_var("DIVERGENT_HOMES"));
+    remove_env(DEFAULT_KUBECONFIG_ENV_VAR);
+    for name in ["HOME", "USERPROFILE"] {
+        let home = root.join(name);
+        set_env(name, &home);
+        fs::create_dir_all(home.join(".kube")).unwrap();
+        let fixture = write_kubeconfig(name);
+        fs::copy(&fixture, home.join(".kube").join("config")).unwrap();
+        fs::remove_file(fixture).unwrap();
+    }
+    let source = KubeconfigSource::from_settings(None, Vec::new(), true).unwrap();
+    let loaded = source.read_configured_kubeconfig(Fallback::Allow).unwrap();
+    let expected = Kubeconfig::read().unwrap().current_context.unwrap();
+    assert_eq!(loaded.kubeconfig.current_context.as_ref(), Some(&expected));
+    assert_eq!(
+        loaded.files,
+        vec![root.join(expected).join(".kube").join("config")]
+    );
+    assert_eq!(source.effective_kubeconfig_paths(), loaded.files);
+    fs::remove_dir_all(root).unwrap();
+});

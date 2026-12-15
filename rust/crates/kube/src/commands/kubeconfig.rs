@@ -209,7 +209,9 @@ impl KubeconfigSource {
     }
 
     pub(crate) fn read_kubeconfig_for_operation(&self) -> Result<Kubeconfig, AppError> {
-        Ok(self.read_configured_kubeconfig(Fallback::Refuse)?.kubeconfig)
+        Ok(self
+            .read_configured_kubeconfig(Fallback::Refuse)?
+            .kubeconfig)
     }
 
     pub(crate) async fn config_for_context(
@@ -296,10 +298,11 @@ impl KubeconfigSource {
 
     fn read_configured_kubeconfig(&self, fallback: Fallback) -> Result<LoadedKubeconfig, AppError> {
         let Some(paths) = self.configured_paths() else {
+            let (kubeconfig, files) = read_standard_kubeconfig()?;
             return Ok(LoadedKubeconfig {
-                kubeconfig: Kubeconfig::read()?,
+                kubeconfig,
                 warnings: Vec::new(),
-                files: standard_kubeconfig_files(),
+                files,
             });
         };
 
@@ -697,15 +700,34 @@ fn read_default_kubeconfig_without_env()
     if let Some(path) = default_kubeconfig_path().filter(|path| path.exists()) {
         return Ok((Kubeconfig::read_from(&path)?, vec![path]));
     }
-    Ok((Kubeconfig::read()?, standard_kubeconfig_files()))
+    read_standard_kubeconfig()
 }
 
-/// The files `Kubeconfig::read` merges: the `KUBECONFIG` list, else the default file.
+// Match kube-rs discovery, including the platform home directory on Windows.
+// Keep the exact paths used for loading rather than reconstructing them later.
 fn standard_kubeconfig_files() -> Vec<PathBuf> {
-    standard_kubeconfig_paths()
-        .into_iter()
-        .map(|configured| configured.path)
-        .collect()
+    env::var_os(DEFAULT_KUBECONFIG_ENV_VAR)
+        .and_then(split_non_empty_paths)
+        .unwrap_or_else(|| {
+            env::home_dir()
+                .map(|home| home.join(".kube").join("config"))
+                .into_iter()
+                .collect()
+        })
+}
+
+fn read_standard_kubeconfig() -> Result<(Kubeconfig, Vec<PathBuf>), kube::config::KubeconfigError> {
+    let files = standard_kubeconfig_files();
+    let config = match files.as_slice() {
+        [] => Kubeconfig::read()?,
+        [only] => Kubeconfig::read_from(only)?,
+        paths => paths
+            .iter()
+            .try_fold(Kubeconfig::default(), |merged, path| {
+                merged.merge(Kubeconfig::read_from(path)?)
+            })?,
+    };
+    Ok((config, files))
 }
 
 #[derive(Debug, Clone)]
