@@ -7,8 +7,10 @@ import {
 	latestReleaseTagVersionFromRefs,
 	updateWorkspaceReleaseVersions,
 	shouldPrepareNightly,
+	retrySnapshot,
 	readWorkspaceReleaseVersions,
 } from "./release-versions";
+import { openReleases } from "./open-releases";
 import { releaseSubject, updateChangelog } from "./release-notes";
 
 // SAFETY: `validBumps` rejects any CLI value outside the release-bump union before it is used.
@@ -24,19 +26,24 @@ const currentVersion = latestTagVersion ?? "0.0.0";
 const nextVersion = computeNextReleaseVersion(currentVersion, bump);
 const latestTag = latestTagVersion ? `${RELEASE_TAG_PREFIX}${latestTagVersion}` : null;
 if (latestTag) run("git", ["fetch", "--quiet", "--no-tags", "origin", `refs/tags/${latestTag}:refs/tags/${latestTag}`]);
+const tagName = `${RELEASE_TAG_PREFIX}${nextVersion}`;
+let branchName = `release/${tagName}`;
 if (process.env.NIGHTLY_RELEASE === "true") {
 	const published = run("gh", ["api", "repos/{owner}/{repo}/releases/latest", "--jq", ".tag_name"]).stdout.trim();
-	const open = run("gh", ["api", "--paginate", "repos/{owner}/{repo}/pulls?state=open&base=main",
-		"--jq", '.[] | select(.head.repo.full_name == .base.repo.full_name and (.head.ref | startswith("release/app-v"))) | .number',
-	]).stdout.trim();
+	const open = openReleases();
+	const retry = retrySnapshot(open, nextVersion);
 	const head = run("git", ["rev-parse", "HEAD"]).stdout.trim();
 	const baseline = latestTag && run("git", ["rev-parse", latestTag + "^{commit}"]).stdout.trim();
-	if (!shouldPrepareNightly(readWorkspaceReleaseVersions().packageVersion, latestTagVersion, published, head !== baseline, Boolean(open))) {
-		console.log(open ? "A release PR is already open." : "Main is already published.");
+	if (!shouldPrepareNightly(readWorkspaceReleaseVersions().packageVersion, latestTagVersion, published, head !== baseline, open.length > 0 && !retry)) {
+		console.log(open.length ? "A release PR is already open." : "Main is already published.");
 		process.exit(0);
 	}
 	if (!baseline || bump !== "patch") fail("Nightly releases require a previous release and a patch bump.");
 	run("git", ["merge-base", "--is-ancestor", baseline, head]);
+	const attempt = `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`;
+	if (!/^\d+-\d+$/.test(attempt)) fail("Scheduled preparation requires a GitHub run ID and attempt.");
+	branchName += `-nightly-${attempt}`;
+	if (retry) writeOutput("retry", retry);
 	writeOutput("base", head);
 }
 const subjects = readReleaseSubjects(latestTag);
@@ -45,8 +52,6 @@ const today = new Date().toISOString().slice(0, 10);
 updateWorkspaceReleaseVersions(nextVersion);
 updateChangelog(nextVersion, today, subjects);
 
-const tagName = `${RELEASE_TAG_PREFIX}${nextVersion}`;
-const branchName = `release/${tagName}`;
 const title = `🔧 release KubeCove v${nextVersion}`;
 
 writeOutput("version", nextVersion);

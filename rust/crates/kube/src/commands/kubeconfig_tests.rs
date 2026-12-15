@@ -164,9 +164,10 @@ isolated_test!(
         .expect("source");
 
         let missing_key = source.key();
-        let (_, warnings) = source
+        let warnings = source
             .read_configured_kubeconfig(Fallback::Allow)
-            .expect("app fallback");
+            .expect("app fallback")
+            .warnings;
         assert_eq!(warnings.len(), 1);
         assert_eq!(warnings[0].source, "env");
         assert!(warnings[0].message.contains(DEFAULT_KUBECONFIG_ENV_VAR));
@@ -260,17 +261,22 @@ isolated_test!(unset_env_and_app_paths_merge_platform_default_in_order, {
     );
 
     fs::write(&default_path, "not: [valid").expect("write malformed default kubeconfig");
-    let (_, warnings) = source
+    let loaded = source
         .read_configured_kubeconfig(Fallback::Allow)
         .expect("app fallback");
+    // Only files that loaded name the source; the default stays in the
+    // cache-invalidation list.
+    assert_eq!(loaded.files, vec![app_path.clone()]);
+    let warnings = loaded.warnings;
     assert_eq!(warnings.len(), 1);
     assert_eq!(warnings[0].source, "default");
     assert!(warnings[0].path.is_none());
 
     fs::remove_file(&default_path).expect("remove default kubeconfig");
-    let (_, warnings) = source
+    let warnings = source
         .read_configured_kubeconfig(Fallback::Allow)
-        .expect("app fallback");
+        .expect("app fallback")
+        .warnings;
     assert!(warnings.is_empty());
 
     let _ = fs::remove_dir_all(home);
@@ -295,19 +301,21 @@ isolated_test!(missing_app_path_warns_and_falls_back_when_default_exists, {
     )
     .expect("source");
 
-    let (kubeconfig, warnings) = source
+    let loaded = source
         .read_configured_kubeconfig(Fallback::Allow)
         .expect("default fallback");
 
     assert_eq!(
-        kubeconfig.current_context.as_deref(),
+        loaded.kubeconfig.current_context.as_deref(),
         Some("default-context")
     );
     assert!(
-        warnings
+        loaded
+            .warnings
             .iter()
             .any(|warning| warning.path.as_deref() == Some(missing.to_string_lossy().as_ref()))
     );
+    assert_eq!(loaded.files, vec![default_path.clone()]);
 
     let _ = fs::remove_dir_all(home);
     let _ = fs::remove_file(default_source);
@@ -447,3 +455,28 @@ isolated_test!(
         let _ = fs::remove_file(operator_path);
     }
 );
+
+// The sign-in command must name the file the client used, even when HOME
+// and USERPROFILE point at different directories on Windows.
+isolated_test!(default_origin_matches_the_platform_loader, {
+    let root = env::temp_dir().join(unique_env_var("DIVERGENT_HOMES"));
+    remove_env(DEFAULT_KUBECONFIG_ENV_VAR);
+    for name in ["HOME", "USERPROFILE"] {
+        let home = root.join(name);
+        set_env(name, &home);
+        fs::create_dir_all(home.join(".kube")).unwrap();
+        let fixture = write_kubeconfig(name);
+        fs::copy(&fixture, home.join(".kube").join("config")).unwrap();
+        fs::remove_file(fixture).unwrap();
+    }
+    let source = KubeconfigSource::from_settings(None, Vec::new(), true).unwrap();
+    let loaded = source.read_configured_kubeconfig(Fallback::Allow).unwrap();
+    let expected = Kubeconfig::read().unwrap().current_context.unwrap();
+    assert_eq!(loaded.kubeconfig.current_context.as_ref(), Some(&expected));
+    assert_eq!(
+        loaded.files,
+        vec![root.join(expected).join(".kube").join("config")]
+    );
+    assert_eq!(source.effective_kubeconfig_paths(), loaded.files);
+    fs::remove_dir_all(root).unwrap();
+});

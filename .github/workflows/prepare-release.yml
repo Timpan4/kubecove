@@ -101,6 +101,8 @@ jobs:
           BRANCH_NAME: ${{ steps.release.outputs.branch }}
           RELEASE_TITLE: ${{ steps.release.outputs.title }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_SHA: ${{ steps.commit.outputs.sha }}
+          RETRY_SNAPSHOT: ${{ steps.release.outputs.retry }}
         run: |
           set -euo pipefail
           gh label create release --description "Release automation marker" --color "0E8A16" 2>/dev/null || true
@@ -115,11 +117,18 @@ jobs:
           - GitHub release workflow will run typecheck, tests, platform builds, updater asset checks, and publish gates.
           EOF
           )"
+          if [[ "$NIGHTLY_RELEASE" == true ]]; then
+            body+=$'\n\n'"<!-- nightly-release:${RELEASE_SHA} -->"
+            bun scripts/open-releases.ts
+          fi
           if [ -n "$existing_pr" ]; then
             if [[ "$NIGHTLY_RELEASE" == true ]]; then exit 1; fi
             gh pr edit "$existing_pr" --title "$RELEASE_TITLE" --body "$body" --add-label release
           else
             url="$(gh pr create --base main --head "$BRANCH_NAME" --title "$RELEASE_TITLE" --body "$body" --label release)"
+            if [[ "$NIGHTLY_RELEASE" == true && -n "$RETRY_SNAPSHOT" ]]; then
+              REPLACEMENT_PR="${url##*/}" bun scripts/open-releases.ts
+            fi
             echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
           fi
 
