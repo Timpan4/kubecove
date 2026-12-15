@@ -77,6 +77,11 @@ pub struct SessionInfo {
     pub server_version: &'static str,
 }
 
+/// A session removed from the active set. Only this owner can drain its
+/// in-flight requests and retire the cache counters.
+#[must_use]
+struct RetiredOwner(Arc<Owner>);
+
 pub struct Sessions {
     owners: Mutex<Vec<Arc<Owner>>>,
     // Expiry, close and shutdown must not race one another's cleanup.
@@ -150,11 +155,16 @@ impl Sessions {
         Ok(info)
     }
 
-    async fn remove(&self, owner: &Arc<Owner>) {
+    async fn retire(
+        &self,
+        owner: Arc<Owner>,
+        _transition: tokio::sync::MutexGuard<'_, ()>,
+    ) -> RetiredOwner {
         self.owners
             .lock()
             .await
-            .retain(|other| !Arc::ptr_eq(other, owner));
+            .retain(|other| !Arc::ptr_eq(other, &owner));
+        RetiredOwner(owner)
     }
 
     fn info(&self, owner: &Owner) -> SessionInfo {
@@ -212,8 +222,8 @@ impl Sessions {
                 () = owner.ended.cancelled() => return,
                 () = tokio::time::sleep(sessions.grace) => {}
             }
-            {
-                let _transition = sessions.transition.lock().await;
+            let retired = {
+                let transition = sessions.transition.lock().await;
                 let socket = owner.socket.lock().await;
                 let still_waiting = matches!(
                     *socket,
@@ -225,10 +235,10 @@ impl Sessions {
                 owner.mark_ended();
                 owner.channels.close();
                 drop(socket);
-                sessions.remove(&owner).await;
-            }
-            observe::session_expired(owner.session_id, sessions.grace);
-            let _ = sessions.end(&owner).await;
+                sessions.retire(owner, transition).await
+            };
+            observe::session_expired(retired.0.session_id, sessions.grace);
+            let _ = sessions.end(retired).await;
         });
         socket.replace(SocketState::Grace { generation, expiry });
     }
@@ -244,28 +254,21 @@ impl Sessions {
         };
         for owner in owners {
             observe::session_closed(owner.session_id, CloseReason::Shutdown);
-            let _ = self.end(&owner).await;
+            let _ = self.end(RetiredOwner(owner)).await;
         }
     }
 
     pub async fn close(&self, resume: &str, reason: CloseReason) -> Result<(), AppError> {
-        let owner = {
-            let _transition = self.transition.lock().await;
-            let owner = self.owner(resume).await?;
-            owner.mark_ended();
-            self.remove(&owner).await;
-            owner
-        };
-        observe::session_closed(owner.session_id, reason);
-        self.end(&owner).await
+        let transition = self.transition.lock().await;
+        let owner = self.owner(resume).await?;
+        owner.mark_ended();
+        let retired = self.retire(owner, transition).await;
+        observe::session_closed(retired.0.session_id, reason);
+        self.end(retired).await
     }
 
-    /// Stops everything the session runs, after its in-flight requests finish,
-    /// then retires its cache counters. Callers mark the session ended and
-    /// remove it under `transition` first, and call this after releasing it:
-    /// waiting here for one session's slow request must not hold up every
-    /// other session's login, resume and close.
-    async fn end(&self, owner: &Owner) -> Result<(), AppError> {
+    // Never hold the global transition lock while draining a slow request.
+    async fn end(&self, RetiredOwner(owner): RetiredOwner) -> Result<(), AppError> {
         owner.channels.close();
         let _requests = owner.request_gate.write().await;
         owner.tunnels.close_all();

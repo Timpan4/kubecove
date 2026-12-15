@@ -340,24 +340,6 @@ pub(super) fn action_value(object: &DynamicObject) -> Result<Value, AppError> {
     Ok(value)
 }
 
-pub(super) fn action_identity(object: &DynamicObject) -> Result<(String, String), AppError> {
-    let uid = object
-        .metadata
-        .uid
-        .clone()
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| AppError::new("resource UID is missing", AppErrorKind::InvalidResource))?;
-    let resource_version = object
-        .metadata
-        .resource_version
-        .clone()
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| {
-            AppError::new("resourceVersion is missing", AppErrorKind::InvalidResource)
-        })?;
-    Ok((uid, resource_version))
-}
-
 pub(super) fn action_yaml(value: &Value) -> Result<String, AppError> {
     let value = action_review_value(value);
     crate::commands::helpers::serialize_json_value_document(

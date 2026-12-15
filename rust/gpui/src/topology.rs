@@ -152,6 +152,23 @@ fn selected_id<'a>(nodes: &[&'a TopologyNode], resource: &ResourceSummary) -> Op
         .map(|node| node.id.as_str())
 }
 
+fn visit_descendants(
+    graph: &Graph,
+    mut pending: Vec<usize>,
+    nodes: &mut [bool],
+    edges: &mut [bool],
+) {
+    while let Some(node) = pending.pop() {
+        for &edge in &graph.outgoing[node] {
+            let target = graph.endpoints[edge].1;
+            if !std::mem::replace(&mut edges[edge], true) && !nodes[target] {
+                nodes[target] = true;
+                pending.push(target);
+            }
+        }
+    }
+}
+
 /// `selectedTopologyPath`: ancestors and descendants of `selected`.
 fn selected_path(graph: &Graph, selected: usize) -> (Vec<bool>, Vec<bool>) {
     let mut nodes = vec![false; graph.nodes.len()];
@@ -167,16 +184,7 @@ fn selected_path(graph: &Graph, selected: usize) -> (Vec<bool>, Vec<bool>) {
             }
         }
     }
-    let mut pending = vec![selected];
-    while let Some(node) = pending.pop() {
-        for &edge in &graph.outgoing[node] {
-            let target = graph.endpoints[edge].1;
-            if !std::mem::replace(&mut edges[edge], true) && !nodes[target] {
-                nodes[target] = true;
-                pending.push(target);
-            }
-        }
-    }
+    visit_descendants(graph, vec![selected], &mut nodes, &mut edges);
     (nodes, edges)
 }
 
@@ -201,16 +209,7 @@ fn root_subtree(graph: &Graph, selected: usize) -> (Vec<bool>, Vec<bool>) {
     for &root in &roots {
         nodes[root] = true;
     }
-    let mut pending = roots;
-    while let Some(node) = pending.pop() {
-        for &edge in &graph.outgoing[node] {
-            let target = graph.endpoints[edge].1;
-            if !std::mem::replace(&mut edges[edge], true) && !nodes[target] {
-                nodes[target] = true;
-                pending.push(target);
-            }
-        }
-    }
+    visit_descendants(graph, roots, &mut nodes, &mut edges);
     (nodes, edges)
 }
 

@@ -13,6 +13,20 @@ pub enum ResourceActionKind {
     Delete,
 }
 
+impl ResourceActionKind {
+    /// The wire name, as `review.action` prints in the web dialog title.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Edit => "edit",
+            Self::Restart => "restart",
+            Self::Pause => "pause",
+            Self::Resume => "resume",
+            Self::Rollback => "rollback",
+            Self::Delete => "delete",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResourceActionStateRequest {

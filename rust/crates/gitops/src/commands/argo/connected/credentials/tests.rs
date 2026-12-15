@@ -1,3 +1,4 @@
+use super::super::test_profile as profile;
 use super::*;
 use serde_json::json;
 use std::{collections::HashMap, sync::Mutex};
@@ -28,21 +29,6 @@ impl CredentialStore for MemoryCredentialStore {
     fn delete(&self, key: &str) -> Result<(), AppError> {
         self.0.lock().unwrap().remove(key);
         Ok(())
-    }
-}
-
-fn profile() -> ArgoConnectionProfile {
-    ArgoConnectionProfile {
-        id: "server".into(),
-        url: "https://argo.example/argo-cd".into(),
-        endpoint: ArgoServerEndpoint::ExternalHttps {
-            url: "https://argo.example/argo-cd".into(),
-        },
-        cluster_context: Some("cluster".into()),
-        workspace_id: Some("workspace".into()),
-        kubeconfig_source_key: Some("kubeconfigSource=test".into()),
-        transport: "connected".into(),
-        remember_credential: true,
     }
 }
 

@@ -30,15 +30,8 @@ impl Inspector {
         let Detail::Ready(detail) = &self.detail else {
             return div().into_any_element();
         };
-        let status = detail.data.status.as_ref();
-        let mut containers: Vec<String> = status
-            .into_iter()
-            .flat_map(|s| {
-                ["containerStatuses", "ephemeralContainerStatuses"]
-                    .into_iter()
-                    .flat_map(|key| s[key].as_array().into_iter().flatten())
-            })
-            .filter_map(|c| c["name"].as_str().map(str::to_owned))
+        let mut containers: Vec<String> = super::container_names(&detail.data)
+            .map(str::to_owned)
             .collect();
         if containers.is_empty() {
             containers.push(String::new());

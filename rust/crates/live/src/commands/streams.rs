@@ -193,22 +193,21 @@ pub async fn start_resource_watch(
     let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?;
     let stream_id = registry.stream_id("resources");
     for start in keys {
-        let (watch_key, broadcaster, should_start) = registry.subscribe_resource(
+        if let Some(pending) = registry.subscribe_resource(
             &stream_id,
             access.source_key(),
             &cluster_context,
             &start,
             channel.clone(),
-        );
-        if should_start {
+        ) {
             let handle = crate::runtime::spawn(watch::run_resource_watch(
                 access.clone(),
                 cluster_context.clone(),
                 start,
-                broadcaster.clone(),
+                pending.broadcaster(),
                 live_store.inner().clone(),
             ));
-            registry.set_resource_handle(&watch_key, &broadcaster, handle);
+            pending.attach(handle);
         }
     }
     send(
@@ -278,7 +277,7 @@ pub async fn start_resource_event_watch(
     validate_event_watch_target(&cluster_context, &kind, &name)?;
     let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?;
     let stream_id = registry.stream_id("events");
-    let (watch_key, broadcaster, should_start) = registry.subscribe_event(
+    if let Some(pending) = registry.subscribe_event(
         &stream_id,
         access.source_key(),
         &cluster_context,
@@ -286,17 +285,16 @@ pub async fn start_resource_event_watch(
         &name,
         namespace.as_deref(),
         channel.clone(),
-    );
-    if should_start {
+    ) {
         let handle = crate::runtime::spawn(watch::run_event_watch(
             access,
             cluster_context,
             kind,
             name,
             namespace,
-            broadcaster.clone(),
+            pending.broadcaster(),
         ));
-        registry.set_event_handle(&watch_key, &broadcaster, handle);
+        pending.attach(handle);
     }
     send(
         &channel,

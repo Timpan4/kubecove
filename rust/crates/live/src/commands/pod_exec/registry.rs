@@ -46,6 +46,29 @@ pub struct PodExecRegistry {
     state: Arc<Mutex<PodExecState>>,
 }
 
+#[must_use]
+pub(super) struct PendingExec<'a> {
+    registry: &'a PodExecRegistry,
+    summary: PodExecSessionSummary,
+}
+
+impl PendingExec<'_> {
+    pub(super) fn summary(&self) -> &PodExecSessionSummary {
+        &self.summary
+    }
+
+    pub(super) fn attach(self, handle: JoinHandle<()>) -> PodExecSessionSummary {
+        let mut state = self.registry.state.lock().expect("pod exec registry lock");
+        if let Some(session) = state.sessions.get_mut(&self.summary.id) {
+            session.handle = Some(handle);
+        } else {
+            drop(state);
+            handle.abort();
+        }
+        self.summary
+    }
+}
+
 impl PodExecRegistry {
     /// Stop all exec sessions when their host owner ends.
     pub fn stop_all(&self) {
@@ -61,7 +84,7 @@ impl PodExecRegistry {
         &self,
         summary: PodExecSessionSummary,
         commands: mpsc::Sender<ExecCommand>,
-    ) -> PodExecSessionSummary {
+    ) -> PendingExec<'_> {
         self.state
             .lock()
             .expect("pod exec registry lock")
@@ -75,22 +98,9 @@ impl PodExecRegistry {
                     handle: None,
                 },
             );
-        summary
-    }
-
-    pub(super) fn set_handle(&self, session_id: &str, handle: JoinHandle<()>) {
-        let mut handle = Some(handle);
-        if let Some(session) = self
-            .state
-            .lock()
-            .expect("pod exec registry lock")
-            .sessions
-            .get_mut(session_id)
-        {
-            session.handle = handle.take();
-        }
-        if let Some(handle) = handle {
-            handle.abort();
+        PendingExec {
+            registry: self,
+            summary,
         }
     }
 
@@ -290,19 +300,7 @@ impl PodExecRegistry {
     #[cfg(test)]
     pub(super) fn insert_summary_for_test(&self, summary: PodExecSessionSummary) {
         let (commands, _rx) = mpsc::channel(COMMAND_CAPACITY);
-        self.state
-            .lock()
-            .expect("pod exec registry lock")
-            .sessions
-            .insert(
-                summary.id.clone(),
-                PodExecSession {
-                    summary,
-                    commands,
-                    input_budget: Arc::new(Semaphore::new(PENDING_INPUT_BYTES)),
-                    handle: None,
-                },
-            );
+        let _pending = self.insert(summary, commands);
     }
 }
 

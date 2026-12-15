@@ -29,16 +29,6 @@ const HEALTH_SEQUENCE: [ResourceHealth; 5] = [
     ResourceHealth::Degraded,
 ];
 
-fn health_name(health: ResourceHealth) -> &'static str {
-    match health {
-        ResourceHealth::Healthy => "healthy",
-        ResourceHealth::Attention => "attention",
-        ResourceHealth::Degraded => "degraded",
-        ResourceHealth::Restarted => "restarted",
-        ResourceHealth::Unknown => "unknown",
-    }
-}
-
 fn node(app: usize, template: usize) -> TopologyNode {
     let (kind, api_version, _) = &TEMPLATES[template];
     let namespace = format!("namespace-{}", app % 120);
@@ -48,7 +38,7 @@ fn node(app: usize, template: usize) -> TopologyNode {
     let status = if healthy {
         "Running".to_owned()
     } else {
-        health_name(health).to_owned()
+        super::node::health_label(&health).to_owned()
     };
     let summary = ResourceSummary {
         kind: (*kind).to_owned(),

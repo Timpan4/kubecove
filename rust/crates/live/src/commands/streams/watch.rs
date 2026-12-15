@@ -17,6 +17,24 @@ use std::time::{Duration, Instant};
 
 pub(super) const WATCH_TIMEOUT_SECS: u32 = 30;
 
+async fn watch_client(
+    access: &ClusterAccess,
+    cluster_context: &str,
+    broadcaster: &StreamBroadcaster,
+) -> Option<Client> {
+    loop {
+        match access.stream_client(cluster_context).await {
+            Ok(client) => return Some(client),
+            Err(err) => {
+                if !broadcaster.error(err.message) {
+                    return None;
+                }
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+        }
+    }
+}
+
 fn report_forbidden_watch(
     broadcaster: &StreamBroadcaster,
     key: &WatchResourceKey,
@@ -180,15 +198,8 @@ pub(super) async fn run_resource_watch(
     let mut position: Option<String> = None;
 
     'watch: loop {
-        let client = match access.stream_client(&cluster_context).await {
-            Ok(client) => client,
-            Err(err) => {
-                if !broadcaster.error(err.message) {
-                    return;
-                }
-                tokio::time::sleep(Duration::from_secs(5)).await;
-                continue;
-            }
+        let Some(client) = watch_client(&access, &cluster_context, &broadcaster).await else {
+            return;
         };
         let api = scoped_dynamic_api(client, &key, namespaced, &api_resource);
         let params = WatchParams::default().timeout(WATCH_TIMEOUT_SECS);
@@ -221,11 +232,13 @@ pub(super) async fn run_resource_watch(
                         continue 'watch;
                     };
                     match event {
+                        Ok(WatchEvent::Error(status)) | Err(kube::Error::Api(status))
+                            if status.code == 403 =>
+                        {
+                            report_forbidden_watch(&broadcaster, &key, namespaced);
+                            return;
+                        }
                         Ok(event) => {
-                            if matches!(&event, WatchEvent::Error(status) if status.code == 403) {
-                                report_forbidden_watch(&broadcaster, &key, namespaced);
-                                return;
-                            }
                             if let Some(message) =
                                 reset_resource_version_for_error(resource_version, &event)
                             {
@@ -268,10 +281,6 @@ pub(super) async fn run_resource_watch(
                             }
                         }
                         Err(err) => {
-                            if matches!(&err, kube::Error::Api(status) if status.code == 403) {
-                                report_forbidden_watch(&broadcaster, &key, namespaced);
-                                return;
-                            }
                             reset_resource_version_for_api_error(resource_version, &err);
                             forget_position_after_reset(&broadcaster, resource_version);
                             if !broadcaster.error(err.to_string()) {
@@ -344,15 +353,8 @@ pub(super) async fn run_event_watch(
     let mut resource_version = "0".to_string();
 
     loop {
-        let client = match access.stream_client(&cluster_context).await {
-            Ok(client) => client,
-            Err(err) => {
-                if !broadcaster.error(err.message) {
-                    return;
-                }
-                tokio::time::sleep(Duration::from_secs(5)).await;
-                continue;
-            }
+        let Some(client) = watch_client(&access, &cluster_context, &broadcaster).await else {
+            return;
         };
         let api: Api<Event> = if let Some(namespace) = &namespace {
             Api::namespaced(client, namespace)
