@@ -350,3 +350,29 @@ export function nightlyRetry(open: ReleasePull[], version: string) {
 		!pull.body?.trimEnd().endsWith(`<!-- nightly-release:${sha} -->`)) return;
 	return { number: pull.number, sha };
 }
+
+// A previous run may have opened a replacement and stopped before closing its predecessor.
+export function retrySnapshot(open: ReleasePull[], version: string) {
+	const entries: string[] = [];
+	for (const pull of open) {
+		const retry = nightlyRetry([pull], version);
+		if (!retry) return undefined;
+		entries.push(`${retry.number}:${retry.sha}`);
+	}
+	return entries.sort().join(",");
+}
+
+export function retirementTargets(open: ReleasePull[], version: string, expected: string | undefined,
+	replacement?: { number: number; sha: string; branch: string }) {
+	if (replacement) {
+		const next = open.find(pull => pull.number === replacement.number);
+		if (!next || next.head.ref !== replacement.branch || nightlyRetry([next], version)?.sha !== replacement.sha) {
+			throw new Error("Replacement release is missing or changed.");
+		}
+	}
+	const previous = open.filter(pull => pull.number !== replacement?.number);
+	if (retrySnapshot(previous, version) !== (expected ?? "")) {
+		throw new Error("Open releases changed during preparation. Leaving them untouched.");
+	}
+	return replacement ? previous.map(pull => pull.number) : [];
+}

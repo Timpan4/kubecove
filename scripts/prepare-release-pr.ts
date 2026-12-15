@@ -7,7 +7,7 @@ import {
 	latestReleaseTagVersionFromRefs,
 	updateWorkspaceReleaseVersions,
 	shouldPrepareNightly,
-	nightlyRetry,
+	retrySnapshot,
 	readWorkspaceReleaseVersions,
 } from "./release-versions";
 import { openReleases } from "./open-releases";
@@ -31,7 +31,7 @@ let branchName = `release/${tagName}`;
 if (process.env.NIGHTLY_RELEASE === "true") {
 	const published = run("gh", ["api", "repos/{owner}/{repo}/releases/latest", "--jq", ".tag_name"]).stdout.trim();
 	const open = openReleases();
-	const retry = nightlyRetry(open, nextVersion);
+	const retry = retrySnapshot(open, nextVersion);
 	const head = run("git", ["rev-parse", "HEAD"]).stdout.trim();
 	const baseline = latestTag && run("git", ["rev-parse", latestTag + "^{commit}"]).stdout.trim();
 	if (!shouldPrepareNightly(readWorkspaceReleaseVersions().packageVersion, latestTagVersion, published, head !== baseline, open.length > 0 && !retry)) {
@@ -43,10 +43,7 @@ if (process.env.NIGHTLY_RELEASE === "true") {
 	const attempt = `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`;
 	if (!/^\d+-\d+$/.test(attempt)) fail("Scheduled preparation requires a GitHub run ID and attempt.");
 	branchName += `-nightly-${attempt}`;
-	if (retry) {
-		writeOutput("retry", String(retry.number));
-		writeOutput("retry_sha", retry.sha);
-	}
+	if (retry) writeOutput("retry", retry);
 	writeOutput("base", head);
 }
 const subjects = readReleaseSubjects(latestTag);

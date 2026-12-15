@@ -15,6 +15,8 @@ import {
 	computeNextReleaseVersion,
 	shouldPrepareNightly,
 	nightlyRetry,
+	retrySnapshot,
+	retirementTargets,
 	latestReleaseTagVersionFromRefs,
 	parseCargoPackageVersion,
 	readWorkspaceReleaseVersions,
@@ -383,4 +385,24 @@ describe("nightly release recovery", () => {
 		expect(nightlyRetry([candidate, candidate], "0.17.2")).toBeUndefined();
 		expect(nightlyRetry([candidate], "0.17.3")).toBeUndefined();
 	});
+});
+
+test("interrupted cleanup can retry both older nightlies without retiring the replacement", () => {
+	const attempt = (number: number) => ({
+		number, draft: false, state: "open", title: "🔧 release KubeCove v0.17.2",
+		head: { ref: `release/app-v0.17.2-nightly-${number}-1`, sha: "a".repeat(40), repo: { full_name: "a/b" } },
+		base: { ref: "main", repo: { full_name: "a/b" } }, labels: [{ name: "release" }],
+		body: `<!-- nightly-release:${"a".repeat(40)} -->`,
+	});
+	const old = [attempt(1), attempt(2)];
+	const expected = retrySnapshot(old, "0.17.2");
+	expect(expected).toBeTruthy();
+	expect(retrySnapshot([...old].reverse(), "0.17.2")).toBe(expected);
+	expect(retrySnapshot([...old, { ...attempt(3), draft: true }], "0.17.2")).toBeUndefined();
+	const next = attempt(3);
+	const replacement = { number: 3, sha: next.head.sha, branch: next.head.ref };
+	expect(retirementTargets([...old, next], "0.17.2", expected, replacement)).toEqual([1, 2]);
+	expect(() => retirementTargets(old, "0.17.2", expected, replacement)).toThrow();
+	expect(() => retirementTargets([...old, next], "0.17.2", expected, { ...replacement, sha: "changed" })).toThrow();
+	expect(() => retirementTargets([{ ...attempt(1), draft: true }, attempt(2), next], "0.17.2", expected, replacement)).toThrow();
 });

@@ -102,8 +102,7 @@ jobs:
           RELEASE_TITLE: ${{ steps.release.outputs.title }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           RELEASE_SHA: ${{ steps.commit.outputs.sha }}
-          RETRY_PR: ${{ steps.release.outputs.retry }}
-          RETRY_SHA: ${{ steps.release.outputs.retry_sha }}
+          RETRY_SNAPSHOT: ${{ steps.release.outputs.retry }}
         run: |
           set -euo pipefail
           gh label create release --description "Release automation marker" --color "0E8A16" 2>/dev/null || true
@@ -127,6 +126,9 @@ jobs:
             gh pr edit "$existing_pr" --title "$RELEASE_TITLE" --body "$body" --add-label release
           else
             url="$(gh pr create --base main --head "$BRANCH_NAME" --title "$RELEASE_TITLE" --body "$body" --label release)"
+            if [[ "$NIGHTLY_RELEASE" == true && -n "$RETRY_SNAPSHOT" ]]; then
+              REPLACEMENT_PR="${url##*/}" bun scripts/open-releases.ts
+            fi
             echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
           fi
 
