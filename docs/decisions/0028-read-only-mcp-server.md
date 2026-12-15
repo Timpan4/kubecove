@@ -47,7 +47,7 @@ The phase 2 tools, added on 2026-11-25, follow the same rules:
 
 `review_rbac_access` sends a `SubjectAccessReview` for an identity and target the agent supplies. Kubernetes evaluates the review and stores nothing, so the cluster is unchanged, but the request is a `create` call: the host's Kubernetes identity needs permission to create `subjectaccessreviews`. A review answers what another identity could do; it never acts as that identity.
 
-`get_helm_release`, `list_helm_releases` and `list_argocd_applications` read only the requested namespace when one is given, so a namespace-scoped identity can use them. `get_helm_release` returns the release summary, the top-level value keys, the manifest's resource list and how each resource compares with the live cluster. It never returns values or the manifest text, which can contain credentials.
+`get_helm_release`, `list_helm_releases` and `list_argocd_applications` read only the requested namespace when one is given, so a namespace-scoped identity can use them. `get_helm_release` returns the release summary, the top-level value keys, the manifest's resource list and how each resource compares with the live cluster. It never returns values or the manifest text, which can contain credentials. Live reconciliation rows keep resource identity and the health state. Free-form status, health reasons and ownership text stay out of those rows because custom resources can carry sensitive data in them.
 
 Argo CD Application details and Flux resources have no dedicated tool: `describe_resource` and `list_resources` already read them as custom resources, with full status.
 
@@ -64,7 +64,7 @@ List-style tools (`list_resource_kinds`, `list_resources`, `find_problems`, each
 - Secret `data` and `stringData` are redacted by the same functions the frontend uses ([ADR 0014](0014-runtime-secret-disclosure.md)). `reveal_secret_data_value` has no tool.
 - Kubeconfig contents, tokens, certificate data and connected Argo CD credentials never appear in tool results.
 - The server instructions and each tool description state that cluster content is untrusted data, not instructions. Results are data from the cluster; KubeCove does not try to filter prompt injection out of them.
-- Errors are returned as the existing `AppError` message and kind. They already exclude credentials (ADR 0026).
+- Errors normally use the existing `AppError` message and kind (ADR 0026). Helm storage and reconciliation errors can include diagnostics supplied by the Kubernetes API. Both Helm tools keep the error kind and use fixed messages for backend failures, partial reads and unavailable resources. The label scan coverage notice remains visible even when all reads succeed.
 
 ### Hosts and transport
 

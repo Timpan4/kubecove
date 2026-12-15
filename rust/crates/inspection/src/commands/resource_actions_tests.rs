@@ -392,6 +392,7 @@ async fn execute_edit_repeats_dry_run_before_guarded_patch() {
         );
         send.send_response(json_response(200, reviewed_after.clone()));
 
+        allow_action(&mut handle, "patch", "", "configmaps").await;
         let (request, send) = handle.next_request().await.expect("guarded apply");
         assert_eq!(request.method(), Method::PATCH);
         assert_configmap_path(&request);
@@ -478,6 +479,7 @@ async fn execute_delete_dry_runs_then_uses_uid_and_resource_version_precondition
             json!({"kind":"Status","status":"Success","code":200}),
         ));
 
+        allow_action(&mut handle, "delete", "", "configmaps").await;
         let (request, send) = handle.next_request().await.expect("real guarded delete");
         assert_eq!(request.method(), Method::DELETE);
         let body: Value =
@@ -591,6 +593,10 @@ fn secret_objects_are_rejected_before_any_yaml_is_returned() {
     value["kind"] = json!("ConfigMap");
     assert!(ensure_action_resource_is_not_secret(&value).is_ok());
 }
+#[path = "resource_actions/authorization_tests.rs"]
+mod authorization_tests;
+use authorization_tests::allow_action;
+
 #[path = "resource_actions/controller_tests.rs"]
 mod controller_tests;
 #[path = "resource_actions/review_binding_tests.rs"]

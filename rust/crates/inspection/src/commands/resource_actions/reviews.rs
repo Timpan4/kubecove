@@ -4,6 +4,8 @@ use crate::models::{AppError, AppErrorKind, ResourceActionConfirmation, Resource
 use kube::api::DynamicObject;
 use serde_json::Value;
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
+use tokio::time::Instant;
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -56,21 +58,31 @@ pub(super) fn validate_review_guard(
     Ok(())
 }
 
+const REVIEW_LIFETIME: Duration = Duration::from_mins(5);
+
 struct ReviewSlot {
     id: String,
+    deadline: Instant,
     review: Option<ReviewedResourceAction>,
 }
 
 /// The one pending, single-use resource-action review owned by a backend session.
 #[derive(Default)]
 pub struct ResourceActionReviewStore {
-    pending: Mutex<Option<ReviewSlot>>,
+    state: Mutex<ReviewState>,
+}
+
+#[derive(Default)]
+struct ReviewState {
+    closed: bool,
+    pending: Option<ReviewSlot>,
 }
 
 impl ResourceActionReviewStore {
     pub(super) fn begin(&self) -> Result<String, AppError> {
         let id = Uuid::new_v4().to_string();
-        *self.lock()? = Some(ReviewSlot {
+        self.active()?.pending = Some(ReviewSlot {
+            deadline: Instant::now() + REVIEW_LIFETIME,
             id: id.clone(),
             review: None,
         });
@@ -82,8 +94,9 @@ impl ResourceActionReviewStore {
         id: &str,
         review: ReviewedResourceAction,
     ) -> Result<(), AppError> {
-        let mut pending = self.lock()?;
-        let slot = pending
+        let mut state = self.active()?;
+        let slot = state
+            .pending
             .as_mut()
             .filter(|slot| slot.id == id)
             .ok_or_else(|| {
@@ -92,43 +105,104 @@ impl ResourceActionReviewStore {
                     AppErrorKind::ConfirmationRequired,
                 )
             })?;
+        if let Err(error) = check_deadline(slot.deadline) {
+            state.pending = None;
+            return Err(error);
+        }
         slot.review = Some(review);
         Ok(())
     }
 
     pub(super) fn discard(&self, id: &str) {
-        if let Ok(mut pending) = self.pending.lock()
-            && pending.as_ref().is_some_and(|slot| slot.id == id)
+        if let Ok(mut state) = self.state.lock()
+            && state.pending.as_ref().is_some_and(|slot| slot.id == id)
         {
-            *pending = None;
+            state.pending = None;
         }
     }
 
     pub(super) fn consume(
         &self,
         confirmation: &ResourceActionConfirmation,
-    ) -> Result<ReviewedResourceAction, AppError> {
-        let mut pending = self.lock()?;
-        let matches = pending
+    ) -> Result<(ReviewedResourceAction, Instant), AppError> {
+        let mut state = self.active()?;
+        let matches = state
+            .pending
             .as_ref()
             .is_some_and(|slot| slot.id == confirmation.review_id && slot.review.is_some());
         if !matches {
             return Err(unavailable_review());
         }
-        pending
-            .take()
-            .and_then(|slot| slot.review)
-            .ok_or_else(unavailable_review)
+        let slot = state.pending.take().ok_or_else(unavailable_review)?;
+        check_deadline(slot.deadline)?;
+        Ok((slot.review.ok_or_else(unavailable_review)?, slot.deadline))
     }
 
-    fn lock(&self) -> Result<MutexGuard<'_, Option<ReviewSlot>>, AppError> {
-        self.pending.lock().map_err(|_| {
+    /// End the session even if a preview or confirmation is still in flight.
+    pub fn close(&self) {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.closed = true;
+        state.pending = None;
+    }
+
+    pub(super) async fn authorize_write(
+        &self,
+        client: kube::Client,
+        request: &ResourceActionRequest,
+        deadline: Instant,
+    ) -> Result<(), AppError> {
+        let (_, verb, resource) = super::state::permissions_for_kind(&request.target.kind)
+            .into_iter()
+            .find(|(action, _, _)| *action == request.action)
+            .ok_or_else(|| AppError::new("unsupported resource action", AppErrorKind::Forbidden))?;
+        let result = super::state::access_review(client, &request.target, verb, resource).await;
+        match result {
+            Ok(true) => {
+                // Both expiry and session closure can happen during the API call.
+                let _active = self.active()?;
+                check_deadline(deadline)
+            }
+            Ok(false) => Err(AppError::new(
+                format!("Kubernetes denied {verb} {resource}"),
+                AppErrorKind::Forbidden,
+            )),
+            Err(_) => Err(AppError::new(
+                format!(
+                    "could not verify permission to {verb} {resource}, review the action again"
+                ),
+                AppErrorKind::Forbidden,
+            )),
+        }
+    }
+
+    fn active(&self) -> Result<MutexGuard<'_, ReviewState>, AppError> {
+        let state = self.state.lock().map_err(|_| {
             AppError::new(
                 "resource action review store is unavailable",
                 AppErrorKind::Internal,
             )
-        })
+        })?;
+        if state.closed {
+            return Err(AppError::new(
+                "resource action session has ended",
+                AppErrorKind::ConfirmationRequired,
+            ));
+        }
+        Ok(state)
     }
+}
+
+fn check_deadline(deadline: Instant) -> Result<(), AppError> {
+    if Instant::now() >= deadline {
+        return Err(AppError::new(
+            "resource action review expired, review the action again",
+            AppErrorKind::ConfirmationRequired,
+        ));
+    }
+    Ok(())
 }
 
 fn unavailable_review() -> AppError {
@@ -206,6 +280,41 @@ mod tests {
                 .consume(&ResourceActionConfirmation { review_id: id })
                 .is_ok()
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn slow_preview_does_not_extend_the_review_window() {
+        let store = ResourceActionReviewStore::default();
+        let id = store.begin().unwrap();
+        tokio::time::advance(std::time::Duration::from_mins(5)).await;
+        assert_eq!(
+            store.complete(&id, reviewed()).unwrap_err().kind,
+            AppErrorKind::ConfirmationRequired
+        );
+        assert!(
+            store
+                .consume(&ResourceActionConfirmation { review_id: id })
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn closing_drops_ready_reviews_and_rejects_late_previews() {
+        for ready in [true, false] {
+            let store = ResourceActionReviewStore::default();
+            let id = store.begin().unwrap();
+            if ready {
+                store.complete(&id, reviewed()).unwrap();
+            }
+            store.close();
+            assert!(store.complete(&id, reviewed()).is_err());
+            assert!(
+                store
+                    .consume(&ResourceActionConfirmation { review_id: id })
+                    .is_err()
+            );
+            assert!(store.begin().is_err());
+        }
     }
 
     #[test]

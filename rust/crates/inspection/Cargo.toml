@@ -25,6 +25,7 @@ tokio = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 kubecove-kube = { path = "../kube", features = ["test-support"] }
 serde_json = { workspace = true, features = ["preserve_order"] }
 http = { workspace = true }

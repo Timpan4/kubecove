@@ -32,29 +32,61 @@ pub(crate) fn forwarded_bearer_enabled() -> bool {
     ENABLED.load(Ordering::SeqCst)
 }
 
+/// Retries inside kube-client would bypass the session check on the next attempt.
+pub(crate) fn configure_forwarding(config: &mut kube::Config) {
+    config.auth_info = kube::config::AuthInfo::default();
+    config.default_retry = false;
+}
+
 #[derive(Default)]
-pub(crate) struct BearerSlot(RwLock<Option<(HeaderValue, u64)>>);
+pub(crate) struct BearerSlot(RwLock<BearerState>);
+
+#[derive(Default)]
+enum BearerState {
+    #[default]
+    Empty,
+    Active(HeaderValue, u64),
+    Closed,
+}
 
 impl BearerSlot {
     pub(crate) fn set(&self, token: Option<(&str, u64)>) {
-        let value = token.and_then(|(token, expires_unix)| {
+        let mut slot = self.0.write().expect("forwarded bearer lock");
+        if matches!(*slot, BearerState::Closed) {
+            return;
+        }
+        let next = token.and_then(|(token, expires_unix)| {
+            // HTTP Bearer credentials allow trailing padding only.
+            let unpadded = token.trim_end_matches('=');
+            if unpadded.is_empty()
+                || !unpadded
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-._~+/".contains(&b))
+            {
+                return None;
+            }
             let mut value = HeaderValue::from_str(&format!("Bearer {token}")).ok()?;
             value.set_sensitive(true);
-            Some((value, expires_unix))
+            Some(BearerState::Active(value, expires_unix))
         });
-        *self.0.write().expect("forwarded bearer lock") = value;
+        *slot = next.unwrap_or_default();
+    }
+
+    pub(crate) fn close(&self) {
+        *self.0.write().expect("forwarded bearer lock") = BearerState::Closed;
     }
 
     pub(crate) fn get(&self) -> Option<HeaderValue> {
         let mut slot = self.0.write().expect("forwarded bearer lock");
+        let BearerState::Active(value, expires) = &*slot else {
+            return None;
+        };
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-        if slot
-            .as_ref()
-            .is_some_and(|(_, expires)| !now.is_ok_and(|now| now.as_secs() < *expires))
-        {
-            *slot = None;
+        if now.is_ok_and(|now| now.as_secs() < *expires) {
+            return Some(value.clone());
         }
-        slot.as_ref().map(|(value, _)| value.clone())
+        *slot = BearerState::Empty;
+        None
     }
 }
 
@@ -66,7 +98,7 @@ pub(crate) fn forwarded_bearer_layer() -> Result<ForwardedBearerLayer, AppError>
 
 fn layer_for(enabled: bool) -> Result<ForwardedBearerLayer, AppError> {
     if !enabled {
-        return Ok(ForwardedBearerLayer(None));
+        return Ok(ForwardedBearerLayer::passthrough());
     }
     // Without a scope there is no user to act as. The kubeconfig's own
     // credentials are already stripped, so refuse instead of going anonymous.
@@ -76,70 +108,32 @@ fn layer_for(enabled: bool) -> Result<ForwardedBearerLayer, AppError> {
             AppErrorKind::Forbidden,
         )
     })?;
-    Ok(ForwardedBearerLayer(Some(scope.bearer_slot())))
+    Ok(ForwardedBearerLayer::session(scope.bearer_slot()))
 }
 
 #[derive(Clone)]
-pub(crate) struct ForwardedBearerLayer(Option<Arc<BearerSlot>>);
-
-impl<S> Layer<S> for ForwardedBearerLayer {
-    type Service = ForwardedBearerService<S>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        ForwardedBearerService {
-            inner,
-            slot: self.0.clone(),
-        }
-    }
-}
+pub(crate) struct ForwardedBearerLayer(Option<BearerBinding>);
 
 #[derive(Clone)]
-pub(crate) struct ForwardedBearerService<S> {
-    inner: S,
-    slot: Option<Arc<BearerSlot>>,
-}
-
-impl<S> Service<http::Request<Body>> for ForwardedBearerService<S>
-where
-    S: Service<http::Request<Body>>,
-{
-    type Response = S::Response;
-    type Error = S::Error;
-    type Future = S::Future;
-
-    fn poll_ready(
-        &mut self,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Result<(), Self::Error>> {
-        self.inner.poll_ready(cx)
-    }
-
-    fn call(&mut self, mut request: http::Request<Body>) -> Self::Future {
-        if let Some(slot) = &self.slot {
-            let headers = request.headers_mut();
-            headers.remove(AUTHORIZATION);
-            if let Some(value) = slot.get() {
-                headers.insert(AUTHORIZATION, value);
-            }
-        }
-        self.inner.call(request)
-    }
-}
-
-/// Forwarded-bearer middleware for reviewed operations: re-validates the
-/// session's bearer principal on every request dispatch and fails closed
-/// instead of sending unauthenticated or mismatched-principal traffic.
-#[derive(Clone)]
-pub(crate) struct BoundForwardedBearerLayer(Option<BoundBearerBinding>);
-
-#[derive(Clone)]
-struct BoundBearerBinding {
+struct BearerBinding {
     slot: Arc<BearerSlot>,
+    reviewed: Option<ReviewedPrincipal>,
+}
+
+#[derive(Clone)]
+struct ReviewedPrincipal {
     credential_namespace: Option<String>,
     expected_principal: [u8; 32],
 }
 
-impl BoundForwardedBearerLayer {
+impl ForwardedBearerLayer {
+    fn session(slot: Arc<BearerSlot>) -> Self {
+        Self(Some(BearerBinding {
+            slot,
+            reviewed: None,
+        }))
+    }
+
     pub(crate) fn passthrough() -> Self {
         Self(None)
     }
@@ -149,19 +143,21 @@ impl BoundForwardedBearerLayer {
         credential_namespace: Option<String>,
         expected_principal: [u8; 32],
     ) -> Self {
-        Self(Some(BoundBearerBinding {
+        Self(Some(BearerBinding {
             slot,
-            credential_namespace,
-            expected_principal,
+            reviewed: Some(ReviewedPrincipal {
+                credential_namespace,
+                expected_principal,
+            }),
         }))
     }
 }
 
-impl<S> Layer<S> for BoundForwardedBearerLayer {
-    type Service = BoundForwardedBearerService<S>;
+impl<S> Layer<S> for ForwardedBearerLayer {
+    type Service = ForwardedBearerService<S>;
 
     fn layer(&self, inner: S) -> Self::Service {
-        BoundForwardedBearerService {
+        ForwardedBearerService {
             inner,
             binding: self.0.clone(),
         }
@@ -169,12 +165,12 @@ impl<S> Layer<S> for BoundForwardedBearerLayer {
 }
 
 #[derive(Clone)]
-pub(crate) struct BoundForwardedBearerService<S> {
+pub(crate) struct ForwardedBearerService<S> {
     inner: S,
-    binding: Option<BoundBearerBinding>,
+    binding: Option<BearerBinding>,
 }
 
-impl<S, B> Service<http::Request<Body>> for BoundForwardedBearerService<S>
+impl<S, B> Service<http::Request<Body>> for ForwardedBearerService<S>
 where
     S: Service<http::Request<Body>, Response = http::Response<B>> + Send + 'static,
     S::Future: Send + 'static,
@@ -196,33 +192,27 @@ where
         if let Some(binding) = &self.binding {
             let Some(value) = binding.slot.get() else {
                 return Box::pin(async {
-                    Err(Box::new(io::Error::new(
+                    Err(io::Error::new(
                         io::ErrorKind::PermissionDenied,
-                        "forwarded Kubernetes credential is missing or expired; review the action again",
-                    )) as BoxError)
+                        "forwarded Kubernetes credential is missing or expired",
+                    )
+                    .into())
                 });
             };
-            let Ok(raw) = value.to_str() else {
+            if let Some(reviewed) = &binding.reviewed
+                && !value.to_str().is_ok_and(|raw| {
+                    forwarded_bearer_token_digest(reviewed.credential_namespace.as_deref(), raw)
+                        == reviewed.expected_principal
+                })
+            {
                 return Box::pin(async {
-                    Err(Box::new(io::Error::new(
-                        io::ErrorKind::PermissionDenied,
-                        "forwarded Kubernetes credential header is invalid",
-                    )) as BoxError)
-                });
-            };
-            let current =
-                forwarded_bearer_token_digest(binding.credential_namespace.as_deref(), raw);
-            if current != binding.expected_principal {
-                return Box::pin(async {
-                    Err(Box::new(io::Error::new(
+                    Err(io::Error::new(
                         io::ErrorKind::PermissionDenied,
                         "forwarded Kubernetes principal changed during reviewed operation; review the action again",
-                    )) as BoxError)
+                    ).into())
                 });
             }
-            let headers = request.headers_mut();
-            headers.remove(AUTHORIZATION);
-            headers.insert(AUTHORIZATION, value);
+            request.headers_mut().insert(AUTHORIZATION, value);
         }
         let future = self.inner.call(request);
         Box::pin(async move { future.await.map_err(Into::into) })
@@ -247,31 +237,81 @@ mod tests {
         let (seen, reply) = handle.next_request().await.unwrap();
         reply.send_response(Response::new(Body::empty()));
         call.await.unwrap().unwrap();
+        if let Some(value) = seen.headers().get(AUTHORIZATION)
+            && layer.0.is_some()
+        {
+            assert!(value.is_sensitive());
+        }
         seen.headers()
             .get(AUTHORIZATION)
             .map(|value| value.to_str().unwrap().to_owned())
     }
 
     #[tokio::test]
-    async fn a_slot_replaces_or_strips_the_authorization_header() {
+    async fn a_slot_replaces_the_authorization_header_only_in_forwarding_mode() {
         assert_eq!(
-            sent(&ForwardedBearerLayer(None), Some("Bearer sa"))
+            sent(&ForwardedBearerLayer::passthrough(), Some("Bearer sa"))
                 .await
                 .as_deref(),
             Some("Bearer sa")
         );
 
         let slot = Arc::new(BearerSlot::default());
-        let layer = ForwardedBearerLayer(Some(Arc::clone(&slot)));
+        let layer = ForwardedBearerLayer::session(Arc::clone(&slot));
         slot.set(Some(("user", u64::MAX)));
         assert_eq!(
             sent(&layer, Some("Bearer sa")).await.as_deref(),
             Some("Bearer user")
         );
         assert_eq!(sent(&layer, None).await.as_deref(), Some("Bearer user"));
+    }
 
-        slot.set(None);
-        assert_eq!(sent(&layer, Some("Bearer sa")).await, None);
+    #[tokio::test]
+    async fn ordinary_clients_block_unusable_credentials_before_transport_and_allow_renewal() {
+        let scope = SessionScope::new(None);
+        let layer = Arc::clone(&scope)
+            .run(async { layer_for(true) })
+            .await
+            .unwrap();
+        let mut service = layer.layer(tower::service_fn(|_: Request<Body>| async {
+            Ok::<_, tower::BoxError>(Response::new(Body::empty()))
+        }));
+        for invalid in [
+            None,
+            Some(("expired", 1)),
+            Some(("", u64::MAX)),
+            Some(("invalid secret", u64::MAX)),
+            Some(("secret\n", u64::MAX)),
+            Some(("secret,other", u64::MAX)),
+        ] {
+            scope.set_bearer(Some(("previous", u64::MAX)));
+            scope.set_bearer(invalid);
+            let request = Request::builder()
+                .uri("/api")
+                .header(AUTHORIZATION, "Bearer fallback")
+                .body(Body::empty())
+                .unwrap();
+            let error = service
+                .ready()
+                .await
+                .unwrap()
+                .call(request)
+                .await
+                .unwrap_err();
+            assert!(!error.to_string().contains("secret"));
+        }
+        scope.set_bearer(Some(("renewed", u64::MAX)));
+        assert_eq!(sent(&layer, None).await.as_deref(), Some("Bearer renewed"));
+    }
+
+    #[test]
+    fn forwarded_clients_strip_configured_credentials_and_inner_retries() {
+        let mut config = kube::Config::new("https://cluster.invalid".parse().unwrap());
+        config.default_retry = true;
+        config.auth_info.username = Some("operator".into());
+        configure_forwarding(&mut config);
+        assert!(config.auth_info.username.is_none());
+        assert!(!config.default_retry);
     }
 
     // Not through ENABLED: it is process-wide and never turns off, and the
@@ -320,11 +360,8 @@ mod tests {
         let slot = Arc::new(BearerSlot::default());
         slot.set(Some(("alice-token-1", u64::MAX)));
         let expected = forwarded_bearer_token_digest(Some("oidc:alice"), "Bearer alice-token-1");
-        let layer = BoundForwardedBearerLayer::bound(
-            Arc::clone(&slot),
-            Some("oidc:alice".into()),
-            expected,
-        );
+        let layer =
+            ForwardedBearerLayer::bound(Arc::clone(&slot), Some("oidc:alice".into()), expected);
 
         let (service, mut handle) = tower_test::mock::pair::<Request<Body>, Response<Body>>();
         let mut service = layer.layer(service);

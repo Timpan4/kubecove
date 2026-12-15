@@ -53,10 +53,15 @@ impl SessionScope {
     }
 
     /// Sets the bearer token Kubernetes requests carry while forwarding is
-    /// enabled, until the supplied Unix deadline. `None` sends requests without
-    /// credentials. Expiry is checked by each request, independent of renewal.
+    /// enabled, until the supplied Unix deadline. `None` suspends dispatch
+    /// until renewal. Expiry is checked independently on every request.
     pub fn set_bearer(&self, token: Option<(&str, u64)>) {
         self.bearer.set(token);
+    }
+
+    /// Permanently disable forwarding, including on clients held by background tasks.
+    pub fn close_bearer(&self) {
+        self.bearer.close();
     }
 
     /// The Authorization value requests carry now, for the server's tests.

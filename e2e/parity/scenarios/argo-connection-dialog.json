@@ -354,14 +354,14 @@
     },
     {
       "id": "argo-connection.redacts-connect-error",
-      "title": "A connect error that quotes a token shows it redacted",
+      "title": "Connect errors hide URL tokens and complete quoted credentials but keep the status",
       "steps": [
         { "action": "openPage", "page": "GitOps" },
         { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
         { "action": "configureArgoMock", "script": "credential-error" },
         { "action": "connectArgoProfile", "url": "https://argocd-server.argocd.svc", "tunnel": true },
         { "action": "confirmArgoTunnel", "failure": "token=[REDACTED]" },
-        { "action": "expectArgoText", "text": "token=[REDACTED]" },
+        { "action": "expectArgoText", "text": "token=[REDACTED] {\"authorization\":\"[REDACTED]\",\"password\":\"[REDACTED]\",\"status\":401}" },
         { "action": "configureArgoMock", "script": "base" }
       ]
     },

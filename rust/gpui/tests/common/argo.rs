@@ -93,10 +93,10 @@ impl Argo {
         if *self.script.lock().unwrap() == "target-mismatch" {
             return failed("Fixture tunnel target changed");
         }
-        // A connect error can quote the request URL with its token, which the dialog must redact.
+        // A connect error can include the request URL and serialized credentials.
         if *self.script.lock().unwrap() == "credential-error" {
             return failed(
-                "Fixture rejected https://argocd.example.test/api/v1/session?token=parity-leaked-secret",
+                "Fixture rejected https://argocd.example.test/api/v1/session?token=parity-leaked-secret {\"authorization\":\"Basic Zml4dHVyZTph\",\"password\":\"two words, more\",\"status\":401}",
             );
         }
         let request = serde_json::to_value(request).unwrap();

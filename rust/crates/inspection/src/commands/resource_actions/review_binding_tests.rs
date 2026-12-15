@@ -52,6 +52,9 @@ async fn restart_uses_exact_patch_ignores_key_order_and_cannot_be_replayed() {
         repeated["metadata"]["managedFields"] = json!([{"manager": "kubecove"}]);
         repeated["status"] = json!({"observedGeneration": 2});
         for expected_dry_run in [true, false] {
+            if !expected_dry_run {
+                allow_action(&mut handle, "patch", "apps", "deployments").await;
+            }
             let (request, send) = handle.next_request().await.expect("reviewed patch");
             assert_eq!(request.method(), Method::PATCH);
             assert_eq!(

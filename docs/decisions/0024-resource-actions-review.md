@@ -26,6 +26,8 @@ Global Settings > Advanced exposes `skipChangeReview`, default false, with an ex
 
 Permission denial leaves an action visible and locked with its required Kubernetes verb and resource. Failed or indeterminate permission checks do not claim access. The API server remains authoritative, including at execution. Successful actions refresh details, YAML, revisions, and resource lists. Changing target or kubeconfig source invalidates drafts and previews. Independent actions preserve pending drafts; returning from their execution refreshes the baseline before those drafts can be reviewed again.
 
+[ADR 0037](0037-session-revocation-and-action-authorization.md) limits reviews to five minutes from preview start. After the repeated dry run, execution requires a fresh, affirmative SelfSubjectAccessReview for the exact mutation and checks that the session and review are still active.
+
 ## Implementation contract
 
 The new command family is `get_resource_action_state`, `preview_resource_action`, and `execute_resource_action`. TypeScript wrappers are `getResourceActionState`, `previewResourceAction`, and `executeResourceAction`. `get_resource_action_state` takes a read-only `ResourceActionStateRequest` extending `ClusterOperationTarget` with optional `kubeconfigEnvVar`; it does not require an action, edits, or confirmation. Preview takes `ResourceActionRequest`. Execution takes `ResourceActionConfirmation` and backend-owned `ResourceActionReviewStore` state.

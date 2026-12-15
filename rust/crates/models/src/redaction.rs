@@ -4,8 +4,13 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 /// `SENSITIVE_DETAIL_PATTERNS` in `src/lib/error-redaction.ts`, applied in the same order.
-static SENSITIVE_DETAIL: LazyLock<[(Regex, &str); 6]> = LazyLock::new(|| {
+static SENSITIVE_DETAIL: LazyLock<[(Regex, &str); 7]> = LazyLock::new(|| {
     [
+        // Quoted values can contain delimiters, escaped quotes or end mid-value.
+        (
+            r#"(?i)((?:authorization|access[_-]?token|refresh[_-]?token|id[_-]?token|token|password|client[_-]?secret|(?:x[-_])?api[-_]?key)["']?\s*[:=]\s*)(?:"(?:[^"\\]|\\[\s\S])*\\?"?|'(?:[^'\\]|\\[\s\S])*\\?'?)"#,
+            r#"${1}"[REDACTED]""#,
+        ),
         (
             r"(?i)(\bauthorization\s*:\s*(?:basic|bearer)\s+)[^\s,;]+",
             "${1}[REDACTED]",

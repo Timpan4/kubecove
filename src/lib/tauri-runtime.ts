@@ -2,20 +2,6 @@ import { diagnosticLog, diagnosticResultSummary, isDiagnosticsEnabled } from "./
 import { recordInteractionCommand } from "./interaction-recorder";
 import { createChannel, type StreamChannel } from "./stream-channel";
 
-function errorMessage(cause: unknown): string {
-	if (cause instanceof Error) return cause.message;
-	if (String(cause) === cause) return cause;
-	if (hasMessage(cause)) {
-		const message = cause.message;
-		if (String(message) === message) return message;
-	}
-	return String(cause);
-}
-
-function hasMessage<Value>(value: Value): value is Value & { message?: string } {
-	return value !== null && Object(value) === value && "message" in Object(value);
-}
-
 // The diagnostics page's own commands. It polls and clears with them, so tracing
 // them would refill the latency report right after Clear. The GPUI client does
 // not measure them either.
@@ -53,10 +39,10 @@ export async function traceInvoke<T, Args extends object>(
 		return result;
 	} catch (error) {
 		const ms = performance.now() - started;
+		// Upstream errors can quote arbitrary credentials. Only the UI needs the detail.
 		diagnosticLog("tauri.invoke.error", {
 			cmd,
 			ms: Math.round(ms),
-			error: errorMessage(error),
 		});
 		if (isDiagnosticsEnabled()) recordInteractionCommand(cmd, started, ms, false);
 		throw error;
