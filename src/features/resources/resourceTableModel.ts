@@ -79,13 +79,6 @@ function valueForSort(
 	}
 }
 
-function compareValues(left: string | number, right: string | number): number {
-	if (isNumber(left) && isNumber(right)) {
-		return left - right;
-	}
-	return sortCollator.compare(String(left), String(right));
-}
-
 // Sort tie rule, in both directions: name, then workspace context rank, then input
 // order. Without the rank, a watch refetch of one context could reorder
 // same-named rows of two contexts by merge order. A context outside the
@@ -96,12 +89,17 @@ export function sortResourceTableRows(
 	contexts: readonly string[] = [],
 	metrics?: ResourceMetricIndex,
 ): ResourceSummary[] {
-	const ranks = new Map(contexts.map((context, index) => [context, index]));
+	const ranks = contexts.length ? new Map(contexts.map((context, index) => [context, index])) : undefined;
 	const decorated = [];
-	for (const row of rows)
-		decorated.push({ row, value: valueForSort(row, sort.id, metrics), rank: ranks.get(row.cluster) ?? contexts.length });
+	for (const row of rows) {
+		const value = valueForSort(row, sort.id, metrics);
+		// Classify each key once rather than on every comparison.
+		decorated.push({ row, value, numeric: isNumber(value) ? value : undefined, rank: ranks?.get(row.cluster) ?? contexts.length });
+	}
 	decorated.sort((left, right) => {
-		const compare = compareValues(left.value, right.value);
+		const compare = left.numeric !== undefined && right.numeric !== undefined
+			? left.numeric - right.numeric
+			: sortCollator.compare(String(left.value), String(right.value));
 		if (compare !== 0) return sort.desc ? -compare : compare;
 		return nameCollator.compare(left.row.name, right.row.name) || left.rank - right.rank;
 	});
