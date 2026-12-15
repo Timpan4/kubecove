@@ -23,7 +23,7 @@ use reads::{conservative_label_scan_kinds, discovered_resources, label_scan};
 const HELM_RELEASE_LABEL: &str = "helm.sh/release";
 // Match the Kubernetes inspection read limit in inspection/src/commands/mod.rs.
 const MAX_READ_CONCURRENCY: usize = 16;
-const CONSERVATIVE_SCAN_WARNING: &str = "Label-only reconciliation scans explicit Helm release labels for manifest kinds and common built-in namespaced kinds; it does not exhaustively scan every API group or CRD.";
+pub const CONSERVATIVE_SCAN_WARNING: &str = "Label-only reconciliation scans explicit Helm release labels for manifest kinds and common built-in namespaced kinds; it does not exhaustively scan every API group or CRD.";
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct ResourceKey {
     api_version: String,

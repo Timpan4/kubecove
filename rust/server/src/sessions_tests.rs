@@ -44,6 +44,10 @@ async fn a_close_waiting_on_a_request_holds_up_no_other_login() {
     let sessions = sessions(Duration::from_mins(5));
     let alice = sessions.authenticate_as(None, None).await.unwrap();
     let alice_owner = sessions.owner(&alice.resume_token).await.unwrap();
+    alice_owner
+        .backend
+        .scope
+        .set_bearer(Some(("alice", u64::MAX)));
     let in_flight = alice_owner.request_gate.read().await;
 
     let closing = {
@@ -51,8 +55,8 @@ async fn a_close_waiting_on_a_request_holds_up_no_other_login() {
         let resume = alice.resume_token.clone();
         tokio::spawn(async move { sessions.close(&resume, CloseReason::Client).await })
     };
-    tokio::task::yield_now().await;
-    assert!(alice_owner.ended.is_cancelled());
+    alice_owner.ended.cancelled().await;
+    assert_permanently_revoked(&alice_owner);
 
     let bob =
         tokio::time::timeout(Duration::from_secs(1), sessions.authenticate_as(None, None)).await;
@@ -72,6 +76,38 @@ async fn a_close_waiting_on_a_request_holds_up_no_other_login() {
 
     drop(in_flight);
     closing.await.unwrap().unwrap();
+}
+
+fn assert_permanently_revoked(owner: &Owner) {
+    assert!(owner.backend.scope.bearer().is_none());
+    owner
+        .backend
+        .scope
+        .set_bearer(Some(("late-refresh", u64::MAX)));
+    assert!(owner.backend.scope.bearer().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_one_session_preserves_a_sibling_for_the_same_subject_until_shutdown() {
+    let sessions = sessions(Duration::from_mins(5));
+    let first = sessions.authenticate_as(None, Some("alice")).await.unwrap();
+    let second = sessions.authenticate_as(None, Some("alice")).await.unwrap();
+    let first = sessions.owner(&first.resume_token).await.unwrap();
+    let second = sessions.owner(&second.resume_token).await.unwrap();
+    for owner in [&first, &second] {
+        owner.backend.scope.set_bearer(Some(("current", u64::MAX)));
+    }
+    sessions
+        .close(&first.resume_token, CloseReason::Client)
+        .await
+        .unwrap();
+    assert_permanently_revoked(&first);
+    assert_eq!(
+        second.backend.scope.bearer().as_deref(),
+        Some("Bearer current")
+    );
+    sessions.shutdown().await;
+    assert_permanently_revoked(&second);
 }
 
 #[tokio::test]
@@ -134,6 +170,7 @@ async fn reconnect_invalidates_the_old_disconnect_timer_and_expiry_revokes_acces
     let sessions = sessions(grace);
     let info = sessions.authenticate_as(None, None).await.unwrap();
     let owner = sessions.owner(&info.resume_token).await.unwrap();
+    owner.backend.scope.set_bearer(Some(("current", u64::MAX)));
     let first_socket = sessions.connect(&owner).await;
     sessions
         .disconnected(Arc::clone(&owner), first_socket)
@@ -143,6 +180,7 @@ async fn reconnect_invalidates_the_old_disconnect_timer_and_expiry_revokes_acces
     tokio::time::advance(grace).await;
     tokio::task::yield_now().await;
     assert!(!owner.ended.is_cancelled());
+    assert!(owner.backend.scope.bearer().is_some());
     assert!(sessions.owner(&info.resume_token).await.is_ok());
     assert_eq!(
         logs.named("session_expired"),
@@ -154,6 +192,7 @@ async fn reconnect_invalidates_the_old_disconnect_timer_and_expiry_revokes_acces
     tokio::task::yield_now().await;
     tokio::time::advance(grace).await;
     owner.ended.cancelled().await;
+    assert_permanently_revoked(&owner);
     assert!(sessions.owner(&info.resume_token).await.is_err());
     let expired = logs.named("session_expired");
     assert_eq!(expired.len(), 1);

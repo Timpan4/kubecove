@@ -1,7 +1,8 @@
 //! Pod log, Argo CD Application and Helm release tools.
 
 use super::{access_for, args};
-use crate::compact::{self, health_state, insert_some, page};
+use crate::compact::{health_state, insert_some, page};
+use kubecove_gitops::commands::helm::CONSERVATIVE_SCAN_WARNING;
 use kubecove_gitops::commands::{
     argocd_applications_from, helm_release_details_from, helm_release_from,
     helm_release_reconciliation_from, helm_releases_from,
@@ -91,21 +92,52 @@ fn application(app: &ArgoApplicationSummary) -> Value {
     Value::Object(row)
 }
 
+// Kubernetes error bodies can contain credentials. Keep their typed classification
+// and distinguish partial storage, limited scan coverage and failed live reads.
+fn helm_error(error: AppError) -> AppError {
+    AppError::new("Could not read Helm release information.", error.kind)
+}
+
+fn helm_warnings(body: &mut Map<String, Value>, storage: &[String], reconciliation: &[String]) {
+    let mut warnings = Vec::new();
+    if !storage.is_empty() {
+        warnings.push(
+            "Some Helm storage could not be read. Releases or newer revisions may be missing.",
+        );
+    }
+    if reconciliation
+        .iter()
+        .any(|message| message == CONSERVATIVE_SCAN_WARNING)
+    {
+        warnings.push(CONSERVATIVE_SCAN_WARNING);
+    }
+    if reconciliation
+        .iter()
+        .any(|message| message != CONSERVATIVE_SCAN_WARNING)
+    {
+        warnings
+            .push("Some live resources could not be checked. Reconciliation may be incomplete.");
+    }
+    if !warnings.is_empty() {
+        body.insert("warnings".into(), json!(warnings));
+    }
+}
+
 pub async fn list_helm_releases(arguments: args::GitOpsListArgs) -> Result<Value, AppError> {
     let (access, cluster) = access_for(arguments.context)?;
     let namespace = arguments
         .namespace
         .filter(|namespace| !namespace.is_empty());
-    let list = helm_releases_from(&access, &cluster, namespace.as_deref()).await?;
+    let list = helm_releases_from(&access, &cluster, namespace.as_deref())
+        .await
+        .map_err(helm_error)?;
     let mut releases = list.releases;
     releases
         .sort_by(|left, right| (&left.namespace, &left.name).cmp(&(&right.namespace, &right.name)));
     let mut body = page(releases, arguments.limit, arguments.offset)
         .into_json("releases", |summary| release(&summary));
     body.insert("context".into(), cluster.into());
-    if !list.warnings.is_empty() {
-        body.insert("warnings".into(), json!(list.warnings));
-    }
+    helm_warnings(&mut body, &list.warnings, &[]);
     Ok(Value::Object(body))
 }
 
@@ -129,8 +161,9 @@ pub async fn get_helm_release(arguments: args::HelmReleaseArgs) -> Result<Value,
     // storage reads use the requested namespace: a summary's namespace comes from the
     // decoded payload, which need not match where the storage object lives.
     let namespace = arguments.namespace.as_str();
-    let (summary, mut warnings) =
-        helm_release_from(&access, &cluster, namespace, &arguments.name).await?;
+    let (summary, warnings) = helm_release_from(&access, &cluster, namespace, &arguments.name)
+        .await
+        .map_err(helm_error)?;
     let (storage_kind, storage_name) = (&summary.storage_kind, &summary.storage_name);
     let details = helm_release_details_from(
         &access,
@@ -141,10 +174,12 @@ pub async fn get_helm_release(arguments: args::HelmReleaseArgs) -> Result<Value,
         None,
         None,
     )
-    .await?;
+    .await
+    .map_err(helm_error)?;
     let reconciliation =
         helm_release_reconciliation_from(&access, &cluster, namespace, storage_kind, storage_name)
-            .await?;
+            .await
+            .map_err(helm_error)?;
     let manifest = &details.manifest_summary;
     let totals = &reconciliation.totals;
     let mut body = Map::new();
@@ -181,10 +216,7 @@ pub async fn get_helm_release(arguments: args::HelmReleaseArgs) -> Result<Value,
         arguments.offset,
     );
     body.extend(resources.into_json("resources", drift));
-    warnings.extend(reconciliation.warnings);
-    if !warnings.is_empty() {
-        body.insert("warnings".into(), json!(warnings));
-    }
+    helm_warnings(&mut body, &warnings, &reconciliation.warnings);
     Ok(Value::Object(body))
 }
 
@@ -193,17 +225,70 @@ fn drift(resource: &HelmReconciliationResource) -> Value {
     insert_some(&mut row, "kind", resource.kind.clone());
     insert_some(&mut row, "name", resource.name.clone());
     insert_some(&mut row, "namespace", resource.namespace.clone());
-    let status = match resource.status {
-        HelmReconciliationStatus::Tracked => "tracked",
-        HelmReconciliationStatus::UnlabeledLive => "unlabeledLive",
-        HelmReconciliationStatus::Missing => "missing",
-        HelmReconciliationStatus::LabelOnly => "labelOnly",
-        HelmReconciliationStatus::Unavailable => "unavailable",
+    let message = match resource.status {
+        HelmReconciliationStatus::Tracked => "Live resource has the release label.",
+        HelmReconciliationStatus::UnlabeledLive => {
+            "Live resource lacks the expected release label."
+        }
+        HelmReconciliationStatus::Missing => "Manifest resource was not found.",
+        HelmReconciliationStatus::LabelOnly => "Labeled resource is absent from the manifest.",
+        HelmReconciliationStatus::Unavailable => "Could not check the manifest resource.",
     };
-    row.insert("status".into(), status.into());
-    row.insert("message".into(), resource.status_message.clone().into());
+    row.insert("status".into(), json!(resource.status));
+    row.insert("message".into(), message.into());
     if let Some(live) = &resource.live_resource {
-        row.insert("live".into(), compact::resource(live));
+        // Dynamic status and health reasons can be arbitrary resource text.
+        let mut identity = Map::new();
+        identity.insert("kind".into(), live.kind.clone().into());
+        identity.insert("name".into(), live.name.clone().into());
+        insert_some(&mut identity, "namespace", live.namespace.clone());
+        identity.insert(
+            "health".into(),
+            health_state(live.health_assessment.state).into(),
+        );
+        row.insert("live".into(), Value::Object(identity));
     }
     Value::Object(row)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kubecove_models::HealthAssessmentState;
+
+    // Unavailable GETs and partial lists can carry server diagnostics. A successful
+    // GET can carry arbitrary CRD status and health text. Keep the drift evidence.
+    #[test]
+    fn helm_drift_excludes_diagnostics_and_live_text() {
+        let mut resource = HelmReconciliationResource {
+            api_version: Some("example.test/v1".into()),
+            kind: Some("Widget".into()),
+            namespace: Some("shop".into()),
+            name: Some("cart".into()),
+            status: HelmReconciliationStatus::Unavailable,
+            status_message: "API error: private-diagnostic".into(),
+            in_manifest: true,
+            explicit_helm_label: false,
+            live_resource: None,
+        };
+        let row = drift(&resource);
+        assert_eq!(row["status"], "unavailable");
+        assert_eq!(row["name"], "cart");
+        assert!(!row.to_string().contains("private-"));
+
+        let mut live: kubecove_models::ResourceSummary = serde_json::from_value(json!({
+            "cluster": "fixture", "kind": "Widget", "name": "cart", "namespace": "shop",
+            "age": "1d", "status": "private-phase", "ownerRef": "private-owner"
+        }))
+        .unwrap();
+        live.health_assessment.state = HealthAssessmentState::Degraded;
+        live.health_assessment.reasons = vec!["private-condition".into()];
+        resource.status = HelmReconciliationStatus::UnlabeledLive;
+        resource.live_resource = Some(live);
+        let row = drift(&resource);
+        assert_eq!(row["status"], "unlabeledLive");
+        assert_eq!(row["live"]["name"], "cart");
+        assert_eq!(row["live"]["health"], "degraded");
+        assert!(!row.to_string().contains("private-"));
+    }
 }

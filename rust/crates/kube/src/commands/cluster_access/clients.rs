@@ -14,7 +14,8 @@ use crate::{
             client_cache,
             client_cancellation::RequestCancellationLayer,
             forwarded_bearer::{
-                BoundForwardedBearerLayer, forwarded_bearer_enabled, forwarded_bearer_layer,
+                ForwardedBearerLayer, configure_forwarding, forwarded_bearer_enabled,
+                forwarded_bearer_layer,
             },
             http_activity::{HTTP_ACTIVITY, HttpActivityLayer},
             read_stall::ReadStallLayer,
@@ -23,11 +24,7 @@ use crate::{
     },
     models::{AppError, AppErrorKind},
 };
-use kube::{
-    Client, Config,
-    client::ClientBuilder,
-    config::{AuthInfo, KubeConfigOptions},
-};
+use kube::{Client, Config, client::ClientBuilder, config::KubeConfigOptions};
 use std::{future::Future, sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
 
@@ -298,10 +295,7 @@ async fn bound_client_with_forwarded(
             .await
             .map_err(AppError::from)?;
         if forwarded {
-            config.auth_info = AuthInfo::default();
-            // Disable kube-client's inner retry layer so retries cannot replay a
-            // cleared or replaced bearer credential past BoundForwardedBearerLayer.
-            config.default_retry = false;
+            configure_forwarding(&mut config);
         }
         #[cfg(all(
             feature = "credential-plugin-path",
@@ -312,7 +306,7 @@ async fn bound_client_with_forwarded(
         }
 
         let bound_bearer = match (forwarded, current_scope, bound_principal) {
-            (true, Some(scope), Some(principal)) => BoundForwardedBearerLayer::bound(
+            (true, Some(scope), Some(principal)) => ForwardedBearerLayer::bound(
                 scope.bearer_slot(),
                 scope.credential_namespace().map(str::to_owned),
                 principal,
@@ -323,7 +317,7 @@ async fn bound_client_with_forwarded(
                     AppErrorKind::Forbidden,
                 ));
             }
-            (false, _, _) => BoundForwardedBearerLayer::passthrough(),
+            (false, _, _) => ForwardedBearerLayer::passthrough(),
         };
 
         let client = tokio::task::spawn_blocking(move || {
