@@ -3,6 +3,21 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.17.3 - 2026-12-15
+### Improved
+
+- Remove dead code, unused deps, and duplicate helpers (#876).
+- Show why a kubeconfig sign-in plugin failed (#861).
+- Retry failed nightly patches from current main (#925).
+
+### Fixed
+
+- Revoke session access, reauthorize actions and redact sensitive errors (#918).
+
+### Maintenance
+
+- 1 dependency update (#914).
+
 ## 0.17.2 - 2026-12-15
 ### Improved
 
