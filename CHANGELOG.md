@@ -3,6 +3,18 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.17.2 - 2026-12-15
+### Improved
+
+- See what changed before you install an update. The update menu now shows release highlights, and new patches are prepared overnight (#913).
+- Resource watches and live sessions now clean up more reliably when you switch views or disconnect (#920).
+
+### Maintenance
+
+- Update the server’s ECDSA dependency to 0.17.1 (#920).
+- Refresh the Nix lockfile and improve CI cleanup (#865, #924).
+- 10 dependency updates (#923, #922, #921, #917, #915, #916, #901, #908, #902, #898).
+
 ## 0.17.1 - 2026-12-12
 ### Added
 

@@ -13,6 +13,7 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 
 ## Engineering
 
+- [Credential plugin failure detail](decisions/0038-credential-plugin-failure-detail.md): what a failed kubeconfig sign-in plugin shows the desktop user, how its stderr line is redacted, and what never leaves Rust.
 - [Install GPUI from Tauri](decisions/0036-tauri-gpui-upgrade-bridge.md) covers side-by-side installation and workspace migration.
 - [Revoke session credentials and reauthorize reviewed actions](decisions/0037-session-revocation-and-action-authorization.md) defines session teardown, review expiry and final permission checks.
 - [GPUI E2E flavor and agent automation](decisions/0035-gpui-e2e-flavor-and-agent-automation.md): the native client's test build, its pinned kubeconfig, and the MCP endpoint agents use to read and operate its window.

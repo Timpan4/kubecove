@@ -5,6 +5,7 @@
 //! to the default kubeconfig.
 
 mod clients;
+mod credential_identity;
 mod fingerprint;
 #[cfg(feature = "test-support")]
 mod fixed;

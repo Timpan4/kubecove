@@ -1,3 +1,4 @@
+import { retireNightlies } from "../scripts/open-releases";
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +15,9 @@ import {
 	compareSemverVersions,
 	computeNextReleaseVersion,
 	shouldPrepareNightly,
+	nightlyRetry,
+	retrySnapshot,
+	retirementTargets,
 	latestReleaseTagVersionFromRefs,
 	parseCargoPackageVersion,
 	readWorkspaceReleaseVersions,
@@ -358,4 +362,70 @@ example = "9.9.9"
 		expect(replaced).toContain("## 0.4.2 - 2026-06-05");
 		expect(replaced).not.toContain("add release PR automation");
 	});
+});
+
+describe("nightly release recovery", () => {
+	const sha = "a".repeat(40);
+	const candidate = {
+		number: 919, draft: false, state: "open", title: "🔧 release KubeCove v0.17.2",
+		head: { ref: "release/app-v0.17.2-nightly-123-1", sha, repo: { full_name: "a/b" } },
+		base: { ref: "main", repo: { full_name: "a/b" } }, labels: [{ name: "release" }],
+		body: `Release notes\n<!-- nightly-release:${sha} -->`,
+	};
+	test("a failed attempt can be replaced even when main advanced", () => {
+		expect(nightlyRetry([candidate], "0.17.2")).toEqual({ number: 919, sha });
+		expect(nightlyRetry([], "0.17.2")).toBeUndefined();
+	});
+	test("leave manual, edited, ambiguous and unrelated releases alone", () => {
+		for (const change of [{ draft: true }, { state: "closed" }, { labels: [] }, { body: "" },
+			{ title: "manual" }, { head: { ...candidate.head, ref: "release/app-v0.17.2" } },
+			{ head: { ...candidate.head, sha: "b".repeat(40) } },
+			{ head: { ...candidate.head, repo: { full_name: "fork/b" } } }]) {
+			expect(nightlyRetry([{ ...candidate, ...change }], "0.17.2")).toBeUndefined();
+		}
+		expect(nightlyRetry([candidate, candidate], "0.17.2")).toBeUndefined();
+		expect(nightlyRetry([candidate], "0.17.3")).toBeUndefined();
+	});
+});
+
+test("interrupted cleanup can retry both older nightlies without retiring the replacement", () => {
+	const attempt = (number: number) => ({
+		number, draft: false, state: "open", title: "🔧 release KubeCove v0.17.2",
+		head: { ref: `release/app-v0.17.2-nightly-${number}-1`, sha: "a".repeat(40), repo: { full_name: "a/b" } },
+		base: { ref: "main", repo: { full_name: "a/b" } }, labels: [{ name: "release" }],
+		body: `<!-- nightly-release:${"a".repeat(40)} -->`,
+	});
+	const old = [attempt(1), attempt(2)];
+	const expected = retrySnapshot(old, "0.17.2");
+	expect(expected).toBeTruthy();
+	expect(retrySnapshot([...old].reverse(), "0.17.2")).toBe(expected);
+	expect(retrySnapshot([...old, { ...attempt(3), draft: true }], "0.17.2")).toBeUndefined();
+	const next = attempt(3);
+	const replacement = { number: 3, sha: next.head.sha, branch: next.head.ref };
+	expect(retirementTargets([...old, next], "0.17.2", expected, replacement)).toEqual([1, 2]);
+	expect(() => retirementTargets(old, "0.17.2", expected, replacement)).toThrow();
+	expect(() => retirementTargets([...old, next], "0.17.2", expected, { ...replacement, sha: "changed" })).toThrow();
+	expect(() => retirementTargets([{ ...attempt(1), draft: true }, attempt(2), next], "0.17.2", expected, replacement)).toThrow();
+
+	for (const edit of ["none", "predecessor", "replacement"]) {
+		let open = [attempt(1), attempt(2), attempt(3)];
+		const closed: number[] = [];
+		const cleanup = () => retireNightlies("0.17.2", expected, replacement, () => open, number => {
+			closed.push(number);
+			open = open.filter(pull => pull.number !== number);
+			if (edit !== "none") {
+				const changed = edit === "predecessor" ? 2 : 3;
+				for (const pull of open) {
+					if (pull.number === changed) pull.head.sha = "b".repeat(40);
+				}
+			}
+		});
+		if (edit === "none") {
+			cleanup();
+			expect(closed).toEqual([1, 2]);
+		} else {
+			expect(cleanup).toThrow();
+			expect(closed).toEqual([1]);
+		}
+	}
 });

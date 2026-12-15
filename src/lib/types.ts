@@ -1,3 +1,5 @@
+import type { CredentialFailure } from "./credential-failure";
+
 export interface ClusterContext {
 	name: string;
 	isCurrent: boolean;
@@ -553,6 +555,7 @@ export type StreamMessage =
 export interface AppError {
 	message: string;
 	kind: string;
+	credential?: CredentialFailure;
 }
 
 export const SUPPORTED_KINDS = [
