@@ -300,7 +300,7 @@ jobs:
       - name: Setup Mr Boxington
         id: setup-mbx
         if: ${{ (matrix.workspace) && steps.decide-pass.outputs.skip != 'true' }}
-        uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1
+        uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1
         with:
           version: "1.30.0"
           working-directory: ${{ matrix.workspace }}
@@ -318,7 +318,7 @@ jobs:
       - name: Install cargo-audit
         id: install-audit
         if: ${{ matrix.task == 'rust' }}
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-audit@0.22.2
 
@@ -336,8 +336,8 @@ jobs:
         id: audit-server
         if: ${{ matrix.task == 'rust' }}
         # Owner: @Timpan4. Production uses this chain only for public-signature verification.
-        # Remove after jsonwebtoken supports rsa >=0.10 and crypto-bigint >=0.7.6.
-        run: cargo-audit audit --file rust/server/Cargo.lock --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0387
+        # Remove after jsonwebtoken supports rsa >=0.10, crypto-bigint >=0.7.6, and ed25519-dalek >=3 (curve25519-dalek >=5.1).
+        run: cargo-audit audit --file rust/server/Cargo.lock --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2026-0620
 
       - name: Run fast end-to-end suite
         if: ${{ matrix.task == 'frontend-e2e' }}
@@ -508,7 +508,7 @@ jobs:
           persist-credentials: false
 
       - name: Install Nix
-        uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           extra_nix_config: |
             access-tokens = github.com=${{ github.token }}

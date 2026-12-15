@@ -144,16 +144,7 @@ impl Inspector {
             })
             .child(super::sidebar_tree::row_fill(selected))
             .when(selected, |row| {
-                row.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top_0()
-                        .bottom_0()
-                        .w(px(2.))
-                        .rounded_r(px(2.))
-                        .bg(Tokens::primary()),
-                )
+                row.child(super::sidebar_tree::selection_bar())
             })
             .child(
                 div()
@@ -259,10 +250,14 @@ impl Inspector {
         window: &mut gpui_kit::Window,
         cx: &mut Context<Self>,
     ) {
+        self.navigation_open = false;
         if !self.can_leave(cx) {
+            self.defer_navigation(
+                move |this, window, cx| this.activate_navigation(target, custom, window, cx),
+                cx,
+            );
             return;
         }
-        self.navigation_open = false;
         if custom {
             self.select_custom_resources(window, cx);
             return;

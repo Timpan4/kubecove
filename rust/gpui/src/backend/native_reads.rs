@@ -206,22 +206,32 @@ impl Backend for NativeBackend {
         })
     }
 
-    fn live_sessions(&self) -> Read<LiveSessions> {
+    fn live_sessions(&self, mode: SessionRead) -> Read<LiveSessions> {
         let (port_forwards, exec_sessions) =
             (self.port_forwards.clone(), self.exec_sessions.clone());
         self.read(async move {
             let access = ClusterAccess::resolve(None)?;
-            Ok(LiveSessions {
-                port_forwards: commands::list_port_forwards(State::new(&port_forwards)).await?,
-                exec_sessions: commands::list_pod_exec_sessions(State::new(&exec_sessions)).await?,
-                source_key: Some(access.source_key().to_owned()),
-                show_source_labels: access.source_label().is_some(),
-            })
+            mode.inventory(
+                Some(access.source_key().to_owned()),
+                access.source_label().is_some(),
+                commands::list_port_forwards(State::new(&port_forwards)).await,
+                commands::list_pod_exec_sessions(State::new(&exec_sessions)),
+            )
+            .await
         })
     }
 
     fn log_stream(&self, target: LogTarget) -> Read<LogStream> {
         detail_reads::log_stream(self, target)
+    }
+
+    fn stateful_set_revisions(&self, resource: ResourceSummary) -> Read<StatefulSetRevisions> {
+        self.read(commands::list_stateful_set_revisions(
+            resource.cluster,
+            resource.name,
+            resource.namespace.unwrap_or_default(),
+            None,
+        ))
     }
 
     fn deployment_revisions(&self, resource: ResourceSummary) -> Read<Vec<DeploymentRevision>> {
@@ -362,6 +372,9 @@ impl Backend for NativeBackend {
     }
     fn import_workspace(&self) -> Read<Option<String>> {
         self.read(workspace_files::import())
+    }
+    fn export_logs(&self, content: String) -> Read<bool> {
+        self.read(workspace_files::export_logs(content))
     }
     fn export_workspace(&self, name: String, content: String) -> Read<bool> {
         self.read(workspace_files::export(name, content))

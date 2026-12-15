@@ -12,6 +12,7 @@ mod delivery_ui;
 mod detail;
 mod details_tab;
 mod diagnostics;
+mod draft_navigation;
 mod events;
 mod events_tab;
 mod exec;
@@ -47,6 +48,7 @@ mod live_status;
 mod load_trace;
 mod loading;
 mod log_row;
+mod log_view;
 mod logs_state;
 mod logs_tab;
 mod map;
@@ -125,9 +127,7 @@ use gpui_kit::component::{
     input::{Input, InputEvent, InputState},
     select::{SearchableVec, SelectEvent, SelectState},
 };
-use gpui_kit::{
-    App, AppContext, Context, Entity, SharedString, Subscription, Task, Window, prelude::*,
-};
+use gpui_kit::{AppContext, Context, Entity, SharedString, Subscription, Task, Window, prelude::*};
 use kubecove_lib::models::{NamespaceSummary, ResourceSummary};
 use std::{rc::Rc, sync::Arc};
 
@@ -198,6 +198,7 @@ pub struct Inspector {
     row_changes: row_changes::RowChanges,
     table_page: usize,
     table_rows: windowed::Windowed,
+    table_scroll: table::TableScroll,
     /// One focus handle per table row's name control, kept while the row is on the page.
     table_focus: std::cell::RefCell<std::collections::HashMap<String, gpui_kit::FocusHandle>>,
     timeline: timeline::State,
@@ -289,18 +290,15 @@ impl Inspector {
                 let SelectEvent::Confirm(Some(context)) = event else {
                     return;
                 };
-                // As the web compares with the saved workspace's context, picking
-                // the primary context of a cluster group keeps the group.
-                if this.active_saved_context().as_deref() != Some(context.as_ref()) {
-                    if this.defer_exec_leave(exec::LeaveIntent::Context(context.to_string()), cx) {
-                        // Show the context the view still uses.
-                        let current = SharedString::from(this.scope.context.clone());
-                        this.context_picker.update(cx, |picker, cx| {
-                            picker.set_selected_value(&current, window, cx)
-                        });
-                        return;
-                    }
-                    this.retarget_workspace(context.to_string(), window, cx);
+                if let Some(current) = this.effective_context()
+                    && current != context.as_ref()
+                {
+                    this.show_context_in_picker(current, window, cx);
+                    this.request_workspace_leave(
+                        exec::LeaveIntent::Context(context.to_string()),
+                        window,
+                        cx,
+                    );
                 }
             }),
         ];
@@ -339,6 +337,7 @@ impl Inspector {
             row_changes: Default::default(),
             table_page: 0,
             table_rows: windowed::Windowed::unwrapped(),
+            table_scroll: table::TableScroll::default(),
             table_focus: Default::default(),
             timeline: Default::default(),
             observation: Default::default(),
@@ -415,7 +414,20 @@ impl Inspector {
         self.navigate_page(PageDestination::Page(page), cx);
     }
 
+    pub(super) fn return_to_page(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.navigate_page_with_helm_reset(PageDestination::Page(page), false, cx);
+    }
+
     fn navigate_page(&mut self, destination: PageDestination, cx: &mut Context<Self>) {
+        self.navigate_page_with_helm_reset(destination, true, cx);
+    }
+
+    fn navigate_page_with_helm_reset(
+        &mut self,
+        destination: PageDestination,
+        reset_helm_target: bool,
+        cx: &mut Context<Self>,
+    ) {
         let page = match &destination {
             PageDestination::Page(page) if *page == self.page => {
                 if *page == Page::Helm && self.helm_page.set_target(None) {
@@ -436,7 +448,12 @@ impl Inspector {
         self.close_detail(cx);
         self.map.read.cancel();
         self.set_page(page);
-        if page == Page::Helm {
+        if self.workspace_kind_picker() {
+            self.restore_picker_kinds();
+            self.filter(cx);
+        }
+        self.session_cleanup.notice = None;
+        if page == Page::Helm && reset_helm_target {
             self.helm_page.set_target(destination.helm_target());
         }
         if matches!(page, Page::Resources | Page::ClusterOverview) {
@@ -472,7 +489,7 @@ impl Inspector {
         self.palette.kind = None;
         self.live.selected = None;
         self.live.kind_locked = false;
-        self.kind_selection.chosen = None;
+        self.restore_picker_kinds();
         // The sidebar scope replaces any toolbar namespace selection.
         self.filters.namespaces.clear();
         if let Some(namespace) = &namespace {
@@ -492,22 +509,6 @@ impl Inspector {
             self.load_topology(cx);
         }
         cx.notify();
-    }
-
-    fn dirty(&self, cx: &App) -> bool {
-        matches!(&self.detail, Detail::Ready(detail) if detail.dirty(cx))
-    }
-
-    fn can_leave(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.dirty(cx) {
-            self.notice = Some(
-                "This local draft has unsaved changes. Discard the local draft before changing target or closing.".into(),
-            );
-            cx.notify();
-            false
-        } else {
-            true
-        }
     }
 
     fn close_detail(&mut self, cx: &mut Context<Self>) {

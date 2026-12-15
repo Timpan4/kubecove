@@ -504,4 +504,55 @@ describe("resource action session: drafts", () => {
 		await h.session.review("edit");
 		expect(h.calls("preview_resource_action")).toHaveLength(0);
 	});
+
+	test("discard invalidates an in-flight skip-review edit preview so it never auto-applies", async () => {
+		const h = harness({ skipReview: true, held: ["preview_resource_action"] });
+		await ready(h);
+		h.session.draft(setReplicas(3));
+		void h.session.review("edit");
+		await settle();
+
+		expect(h.session.discard()).toBe(true);
+		expect(h.session.current.edits).toEqual({});
+		expect(h.session.current.review).toBe(null);
+
+		h.last("preview_resource_action")?.resolve();
+		await settle();
+		expect(h.calls("execute_resource_action")).toHaveLength(0);
+	});
+
+	test("discard clears staged edits even while a baseline reload is in flight", async () => {
+		const h = harness({ held: ["get_resource_action_state"] });
+		h.session.retarget({ resource: deployment() });
+		h.last("get_resource_action_state")?.resolve();
+		await settle();
+		h.session.draft(setReplicas(3));
+		h.session.retry();
+
+		expect(h.session.current.loading).toBe(true);
+		expect(h.session.discard()).toBe(true);
+		expect(h.session.current.edits).toEqual({});
+	});
+
+	test("discard refuses while an edit execution is in flight and lets it finish", async () => {
+		const h = harness({ held: ["execute_resource_action"] });
+		await ready(h);
+		h.session.draft(setReplicas(3));
+		await h.session.review("edit");
+
+		const execution = h.session.execute();
+		await settle();
+
+		expect(h.session.current.review?.status).toBe("executing");
+		expect(h.session.discard()).toBe(false);
+		expect(h.session.current.edits).toEqual({ replicas: 3 });
+		expect(h.session.current.review?.status).toBe("executing");
+
+		h.last("execute_resource_action")?.resolve();
+		await execution;
+
+		expect(h.session.current.edits).toEqual({});
+		expect(h.session.current.review).toBe(null);
+		expect(h.session.current.result).toBe("Applied edit");
+	});
 });

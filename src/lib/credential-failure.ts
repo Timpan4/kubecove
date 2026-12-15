@@ -1,6 +1,18 @@
-import type { CredentialFailure, JsonObject } from "./types";
+import type { JsonObject } from "./types";
 
-// ADR 0037: Rust sends this only for the desktop user's own kubeconfig, with
+/** A failed local credential plugin (ADR 0038). Rust redacts `pluginMessage`. */
+export interface CredentialFailure {
+	context: string;
+	user?: string;
+	command: string;
+	kubeconfig: string[];
+	/** Absent when the kubeconfig files cannot be named exactly in a shell. */
+	reproduce?: string;
+	exitStatus?: number;
+	pluginMessage?: string;
+}
+
+// ADR 0038: Rust sends this only for the desktop user's own kubeconfig, with
 // the plugin line already redacted. Any other shape is ignored.
 
 function isRecord<Value>(value: Value): value is Value & JsonObject {

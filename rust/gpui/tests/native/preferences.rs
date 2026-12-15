@@ -17,7 +17,7 @@ fn restart_and_stale_writes() {
     document.preferences.show_exact_timestamps = true;
     document.preferences.log_layout = kubecove_gpui::preferences::LogLayout::Gutter;
     let mut values = serde_json::to_value(&document.preferences).unwrap();
-    assert_eq!(values.as_object().unwrap().len(), 25);
+    assert_eq!(values.as_object().unwrap().len(), 26);
     for value in values.as_object_mut().unwrap().values_mut() {
         if let Some(enabled) = value.as_bool() {
             *value = serde_json::json!(!enabled);
@@ -29,6 +29,7 @@ fn restart_and_stale_writes() {
     values["yamlDiffStyle"] = serde_json::json!("git");
     values["gitOpsViewMode"] = serde_json::json!("list");
     values["helmViewMode"] = serde_json::json!("list");
+    values["resourceGrouping"] = serde_json::json!("flat");
     values["resourceKindLanes"] =
         serde_json::json!({"first":["Secret"],"normal":["*"],"last":["Pod"]});
     values["argoProfiles"] = serde_json::json!([{"id":"argo","endpoint":{"kind":"externalHttps","url":"https://argo.example.test"},"clusterContext":"mock-dev","workspaceId":"1","kubeconfigSourceKey":"source","rememberCredential":true}]);

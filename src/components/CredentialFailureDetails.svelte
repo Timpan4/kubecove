@@ -2,7 +2,7 @@
 	import { Check, Copy } from "lucide-svelte";
 	import { Button } from "@/components/ui/svelte";
 	import { credentialDetails } from "@/lib/credential-failure";
-	import type { CredentialFailure } from "@/lib/types";
+	import type { CredentialFailure } from "@/lib/credential-failure";
 
 	// FriendlyError keys this component by the failure, so copy state never
 	// carries over to another one.

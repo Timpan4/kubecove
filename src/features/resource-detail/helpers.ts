@@ -348,7 +348,7 @@ function restartSignalTone(
 	return actionableRestarts > 5 ? "error" : "warning";
 }
 
-function isCompletedReadinessCondition(condition: ConditionRow): boolean {
+export function isCompletedReadinessCondition(condition: ConditionRow): boolean {
 	if (
 		condition.reason === "PodCompleted" &&
 		["Ready", "ContainersReady"].includes(condition.type)
@@ -358,7 +358,7 @@ function isCompletedReadinessCondition(condition: ConditionRow): boolean {
 	return condition.type === "PodReadyToStartContainers";
 }
 
-function isDisruptionTargetCondition(condition: ConditionRow): boolean {
+export function isDisruptionTargetCondition(condition: ConditionRow): boolean {
 	return condition.type === "DisruptionTarget" && condition.status === "True";
 }
 

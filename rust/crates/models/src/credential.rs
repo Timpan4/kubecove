@@ -1,4 +1,4 @@
-//! Local credential plugin failures (ADR 0037). Rust attaches them only for
+//! Local credential plugin failures (ADR 0038). Rust attaches them only for
 //! the desktop user's own kubeconfig; server sessions never build an identity.
 
 use serde::{Deserialize, Serialize};

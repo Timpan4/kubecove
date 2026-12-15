@@ -185,6 +185,11 @@ pub(super) fn gpu_floor(warmup: usize, frames: usize) -> Vec<u64> {
     }) else {
         return vec![];
     };
+    // Match Driver::open. Otherwise the empty calibration window can hit
+    // GPUI's inactive frame limit after the measured replay has finished.
+    cx.update_window(handle, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.settle();
     let mut samples = Vec::with_capacity(frames);
     for index in 0..warmup + frames {
         cx.update_window(handle, |_, window, _| window.refresh())

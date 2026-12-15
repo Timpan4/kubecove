@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 
 const repository = process.env.GH_REPO;
 const branch = process.env.BRANCH_NAME;
@@ -14,6 +14,9 @@ const additions = paths.map((path) => ({ path, contents: readFileSync(path).toSt
 const refs = JSON.parse(run("gh", ["api", `repos/${repository}/git/matching-refs/heads/${branch}`]));
 let parent = refs.find((ref) => ref.ref === `refs/heads/${branch}`)?.object.sha;
 const base = run("git", ["rev-parse", "HEAD"]).trim();
+if (parent && process.env.NIGHTLY_RELEASE === "true") {
+  throw new Error("Nightly releases require a new branch. Review the existing " + branch + " branch.");
+}
 if (parent) {
   const pages = JSON.parse(run("gh", ["api", "--paginate", "--slurp", `repos/${repository}/compare/${base}...${parent}?page=1`]));
   for (const page of pages) {
@@ -43,6 +46,7 @@ const commit = response.data?.createCommitOnBranch?.commit;
 if (commit?.signature?.isValid !== true) {
   throw new Error(`Release commit ${commit?.oid ?? "unknown"} on ${branch} lacks a verified signature. The branch may have advanced. Verify its signature or use a new signed branch before rerunning.`);
 }
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha=${commit.oid}\n`);
 console.log(`Created verified release commit ${commit.oid} on ${branch}.`);
 
 function run(command, args, input) {

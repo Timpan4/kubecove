@@ -179,12 +179,7 @@ async fn release_storage_object(
         HELM_STORAGE_SECRET => {
             let api: Api<Secret> = Api::namespaced(client, namespace);
             let mut secret = api.get(storage_name).await.map_err(AppError::from)?;
-            if !is_helm_owned(secret.metadata.labels.as_ref()) {
-                return Err(AppError::new(
-                    "storage object is not a Helm release",
-                    AppErrorKind::Validation,
-                ));
-            }
+            require_helm_owner(&secret.metadata)?;
             let record = secret_record(cluster_context, &secret)?;
             redact_secret(&mut secret);
             let metadata = serde_json::to_value(&secret.metadata).map_err(|e| {
@@ -196,12 +191,7 @@ async fn release_storage_object(
         HELM_STORAGE_CONFIGMAP => {
             let api: Api<ConfigMap> = Api::namespaced(client, namespace);
             let mut configmap = api.get(storage_name).await.map_err(AppError::from)?;
-            if !is_helm_owned(configmap.metadata.labels.as_ref()) {
-                return Err(AppError::new(
-                    "storage object is not a Helm release",
-                    AppErrorKind::Validation,
-                ));
-            }
+            require_helm_owner(&configmap.metadata)?;
             let record = configmap_record(cluster_context, &configmap)?;
             let metadata = serde_json::to_value(&configmap.metadata).map_err(|e| {
                 AppError::new(e.to_string(), AppErrorKind::Serialization).with_source(e)
@@ -460,6 +450,16 @@ fn safe_release_metadata(release: &DecodedHelmRelease) -> Option<serde_json::Val
 
 fn label_value(labels: Option<&BTreeMap<String, String>>, key: &str) -> Option<String> {
     labels.and_then(|labels| labels.get(key).cloned())
+}
+
+fn require_helm_owner(metadata: &ObjectMeta) -> Result<(), AppError> {
+    if !is_helm_owned(metadata.labels.as_ref()) {
+        return Err(AppError::new(
+            "storage object is not a Helm release",
+            AppErrorKind::Validation,
+        ));
+    }
+    Ok(())
 }
 
 fn is_helm_owned(labels: Option<&BTreeMap<String, String>>) -> bool {

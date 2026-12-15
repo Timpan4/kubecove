@@ -47,10 +47,11 @@ static WHOLE_VALUES: LazyLock<[(Regex, &str); 2]> = LazyLock::new(|| {
 const CREDENTIAL_KEY: &str = r"[\w-]*(?:token|passw(?:or)?d|passphrase|secret|credential|api[-_]?key|access[-_]?key|private[-_]?key)[\w-]*";
 
 /// A quoted value, closed or not. Escaped quotes, as in a quoted log field
-/// (`err="password=\"x\""`), close at the next escaped quote. Plain quotes
+/// (`err="password=\"x\""`), encode an inner escaped quote with three backslashes. Consume groups of
+/// four first so a trailing encoded backslash still permits a delimiter. Plain quotes
 /// allow escaped quotes inside. An unclosed value runs to the end of the line,
 /// which can end in a lone backslash.
-const QUOTED_VALUE: &str = r#"\\"(?:[^"\\]|\\[^"])*(?:\\?"|\\?$)|\\'(?:[^'\\]|\\[^'])*(?:\\?'|\\?$)|"(?:[^"\\]|\\.?)*(?:"|$)|'(?:[^'\\]|\\.?)*(?:'|$)"#;
+const QUOTED_VALUE: &str = r#"\\"(?:\\{4}|\\{3}"|[^"\\]|\\[^"])*(?:\\?"|\\?$)|\\'(?:\\{4}|\\{3}'|[^'\\]|\\[^'])*(?:\\?'|\\?$)|"(?:[^"\\]|\\.?)*(?:"|$)|'(?:[^'\\]|\\.?)*(?:'|$)"#;
 
 /// Credential plugins also print OAuth redirects and raw tokens, which the
 /// frontend patterns above do not cover.

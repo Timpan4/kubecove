@@ -228,27 +228,8 @@ fn lint_field(path: impl Into<String>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::base_request;
     use super::*;
-
-    fn base_request(yaml: &str) -> YamlApplyRequest {
-        YamlApplyRequest {
-            cluster_context: "kind-kind".to_string(),
-            kubeconfig_env_var: None,
-            kind: "Service".to_string(),
-            api_version: Some("v1".to_string()),
-            group: None,
-            version: None,
-            plural: None,
-            namespaced: Some(true),
-            name: "api".to_string(),
-            namespace: Some("default".to_string()),
-            yaml: yaml.to_string(),
-            yaml_encoding: crate::models::YamlEncoding::default(),
-            force_conflicts: false,
-            expected_uid: None,
-            expected_resource_version: None,
-        }
-    }
 
     #[test]
     fn lint_infers_builtin_api_version_when_request_metadata_is_missing() {

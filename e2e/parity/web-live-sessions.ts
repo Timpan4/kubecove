@@ -8,10 +8,19 @@ function forwardRows(page: Page, target: string) {
 }
 
 function forwardAtPort(page: Page, local: string) {
-	return page.getByText(`http://127.0.0.1:${local}`, { exact: true });
+	return page.getByText(`http://127.0.0.1:${local}`, { exact: true })
+		.or(page.getByText(`https://127.0.0.1:${local}`, { exact: true }));
 }
 
 export const liveSessionActions = {
+	async pickFormOption(page, step) {
+		await page.getByRole("combobox", { name: `Choose ${step.label}`, exact: true }).click();
+		await page.getByRole("option", { name: step.option, exact: true }).click();
+	},
+	async expectFormValue(page, step) {
+		const value = await page.getByRole("textbox", { name: step.label, exact: true }).inputValue();
+		if (value !== step.value) throw new Error(`${step.label} expected "${step.value}", got "${value}"`);
+	},
 	async configurePreset(page, step) {
 		for (const [label, value] of [["label", step.label], ["cluster context", step.context], ["namespace", step.namespace], ["Service name", step.service], ["Service port", step.remote], ["local port", step.local]]) await page.getByRole("textbox", { name: `Saved forward ${label}`, exact: true }).fill(value ?? "");
 	},
@@ -30,17 +39,58 @@ export const liveSessionActions = {
 	async confirmExecLeave(page, step) {
 		await page.getByRole("button", { name: step.choice === "stay" ? "Stay" : "Stop and leave", exact: true }).click();
 	},
-	async configureForward(page, step) {
-		const remote = page.locator('input[placeholder="8080"]');
-		if (await remote.count()) await remote.fill(step.remote);
-		else {
-			await page.getByRole("combobox").last().click();
-			await page.getByRole("option").filter({ hasText: step.remote }).first().click();
+	async requestLauncher(page) {
+		await page.getByRole("button", { name: "Open workspaces", exact: true }).click();
+	},
+	async confirmSessionLeave(page, step) {
+		const dialog = page.getByRole("dialog", { name: step.title, exact: true });
+		await dialog.getByRole("button", { name: step.choice === "stay" ? "Stay" : "Stop and leave", exact: true }).click();
+		await dialog.waitFor({ state: "hidden" });
+	},
+	async pickPodPort(page, step) {
+		const picker = page.getByRole("group", { name: "Container TCP ports" });
+		await picker.waitFor();
+		const options = await picker.getByRole("button").allTextContents();
+		if (JSON.stringify(options.map((text) => text.trim())) !== JSON.stringify(step.options)) {
+			throw new Error(`Unexpected container ports: ${options.join(", ")}`);
 		}
-		await page.locator('input[placeholder="auto"]').fill(step.local);
+		const choice = picker.getByRole("button", { name: step.label, exact: true });
+		await choice.click();
+		await choice.and(picker.getByRole("button", { pressed: true })).waitFor();
+		await page.getByRole("textbox", { name: "Local port", exact: true }).fill(step.local);
+	},
+	async expectForwardError(page, step) {
+		await page.getByRole("alert").getByText(step.message, { exact: true }).waitFor();
+	},
+	async expectForwardBrowser(page, step) {
+		const open = page.getByRole("button", { name: "Open in Browser", exact: true });
+		if (!step.url) {
+			await open.waitFor({ state: "hidden" });
+			return;
+		}
+		await page.getByText(step.url, { exact: true }).waitFor();
+		await page.getByText("This forward listens on the server.", { exact: true }).waitFor();
+		if (!(await open.isDisabled())) throw new Error("Cannot open a server listener on the browser host");
+	},
+	async configureForward(page, step) {
+		const form = page.getByRole("tabpanel", { name: "Forward" }).locator('[aria-busy="false"]').filter({ hasText: "Guarded port-forward" });
+		const remote = form.getByRole("textbox", { name: /^(Pod|Service) port$/ });
+		const picker = form.getByRole("combobox", { name: "Service port", exact: true });
+		await remote.or(picker).waitFor();
+		if (await remote.isVisible()) await remote.fill(step.remote);
+		else {
+			await picker.click();
+			const port = escapeRegExp(step.remote);
+			await page.getByRole("option", { name: new RegExp(`^(?:${port}|.*\\(${port}\\))$`) }).click();
+		}
+		await page.getByRole("textbox", { name: "Local port", exact: true }).fill(step.local);
 	},
 	async forwardControl(page, step) {
 		if (step.operation === "start") await page.getByRole("button", { name: "Start", exact: true }).click();
+		else if (step.operation === "tryStartWhileLoading") {
+			const start = page.getByRole("button", { name: "Start", exact: true });
+			if (!(await start.isDisabled())) throw new Error("Start enabled while Pod ports are loading");
+		}
 		else if (step.operation === "save") await page.getByRole("button", { name: "Save preset", exact: true }).click();
 		else if (step.operation === "restore") await page.getByRole("button", { name: "Start saved", exact: true }).first().click();
 		else {
@@ -61,6 +111,7 @@ export const liveSessionActions = {
 		else {
 			let row = rows.filter({ has: forwardAtPort(page, step.local) })
 				.filter({ has: page.getByText(step.status, { exact: true }).filter({ visible: true }) });
+			if (step.url) row = row.filter({ has: page.getByText(step.url, { exact: true }) });
 			if (step.resolved) row = row.filter({ has: page.getByText(step.resolved, { exact: false }).filter({ visible: true }) });
 			await page.locator("body")
 				.filter({ has: rows.nth(step.count - 1), hasNot: rows.nth(step.count) })
@@ -88,7 +139,11 @@ export const liveSessionActions = {
 			}
 			await start.click();
 		}
-		else if (step.operation === "select") await page.getByRole("button", { name: new RegExp(` · ${escapeRegExp(step.container ?? "")}, running$`) }).click();
+		else if (step.operation === "select") {
+			const tab = page.getByRole("group", { name: "Exec sessions", exact: true }).locator("button[aria-pressed]").nth(step.tab ?? 0);
+			const label = new RegExp(` · ${escapeRegExp(step.container ?? "")}, (?:running|stopped)$`);
+			await tab.and(page.getByRole("button", { name: label })).click();
+		}
 		else if (step.operation === "close") {
 			const close = page.getByRole("button", { name: /^Stop and close / });
 			if (step.container) await close.and(page.getByRole("button", { name: new RegExp(` · ${escapeRegExp(step.container)}$`) })).click();

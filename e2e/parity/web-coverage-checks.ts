@@ -9,6 +9,14 @@ function ownerlessStorageGroup(page: Page) {
 	return page.locator(".svelte-flow__node-standaloneKindGroup").filter({ has: page.getByTitle("Ownerless StorageClass", { exact: true }) });
 }
 
+// CodeMirror can render an edit after the keyboard action returns.
+async function waitForYamlLines(page: Page, want: string[], problem: string) {
+	await page.waitForFunction((expected) => {
+		const lines = document.querySelectorAll(".cm-content[contenteditable=true] .cm-line");
+		return lines.length === expected.length && expected.every((text, i) => lines[i]?.textContent === text);
+	}, want).catch(() => { throw new Error(problem); });
+}
+
 export async function checkCoverage(page: Page, check: string) {
 	if (check.startsWith("motion:")) return checkControlMotion(page, check);
 	switch (check) {
@@ -213,11 +221,6 @@ export async function checkCoverage(page: Page, check: string) {
 		case "yaml-undo": {
 			const editor = page.locator(".cm-content[contenteditable=true]");
 			const lines = () => editor.locator(".cm-line").allTextContents();
-			// The editor renders a key press after the press returns, so each read waits for its text.
-			const settled = (want: string[], problem: string) => page.waitForFunction((expected) => {
-				const text = Array.from(document.querySelectorAll(".cm-content[contenteditable=true] .cm-line"), (line) => line.textContent ?? "");
-				return JSON.stringify(text) === expected;
-			}, JSON.stringify(want)).catch(() => { throw new Error(problem); });
 			// The resource's YAML arrives after the editor opens; an empty document is not the original.
 			await editor.locator(".cm-line").filter({ hasText: /\S/ }).first().waitFor();
 			const original = await lines();
@@ -226,21 +229,22 @@ export async function checkCoverage(page: Page, check: string) {
 			await editor.locator(".cm-line").filter({ hasText: "undo: probe" }).first().waitFor().catch(() => { throw new Error("The probe edit did not change the YAML"); });
 			const edited = await lines();
 			await editor.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
-			await settled(original, "Undo did not restore the original YAML");
+			await waitForYamlLines(page, original, "Undo did not restore the original YAML");
 			await editor.press(process.platform === "darwin" ? "Meta+Shift+z" : "Control+y");
-			await settled(edited, "Redo did not restore the edited YAML");
+			await waitForYamlLines(page, edited, "Redo did not restore the edited YAML");
 			break;
 		}
 		case "yaml-editor": {
 			const editor = page.locator(".cm-content[contenteditable=true]");
 			await editor.fill("first: one\nsecond: two\n");
+			await waitForYamlLines(page, ["first: one", "second: two", ""], "The editor did not load the selection fixture");
 			await editor.press(process.platform === "darwin" ? "Meta+ArrowUp" : "Control+Home");
 			await editor.press(process.platform === "darwin" ? "Meta+Shift+ArrowRight" : "Shift+End");
 			await page.keyboard.insertText("first: replaced");
-			if (!isDeepStrictEqual(await editor.locator(".cm-line").allTextContents(), ["first: replaced", "second: two", ""])) throw new Error("Selection replacement changed another YAML line");
+			await waitForYamlLines(page, ["first: replaced", "second: two", ""], "Selection replacement changed another YAML line");
 			await editor.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
 			await page.keyboard.insertText("third: three");
-			if (!isDeepStrictEqual(await editor.locator(".cm-line").allTextContents(), ["first: replaced", "second: two", "third: three"])) throw new Error("End insertion changed earlier YAML lines");
+			await waitForYamlLines(page, ["first: replaced", "second: two", "third: three"], "End insertion changed earlier YAML lines");
 			await page.locator(".cm-lineNumbers").waitFor();
 			await page.locator(".cm-foldGutter").waitFor();
 			break;

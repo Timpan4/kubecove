@@ -53,7 +53,7 @@
 
 	const sourceReady = $derived(workspaceReadContext.sourceReady);
 	const kubeconfigSourceKey = $derived(workspaceReadContext.kubeconfigSourceKey);
-	const workspaceContextKey = $derived(workspaceScopeContexts(workspace.scope).join("|"));
+	const workspaceContexts = $derived(workspaceScopeContexts(workspace.scope));
 
 	const contextsQuery = createQuery(() => ({
 		queryKey: queryKeys.kubeContexts(kubeconfigSourceKey),
@@ -94,7 +94,7 @@
 		buildWorkspaceFetchKeys(workspace.scope, availableNamespaces),
 	);
 	const resourceQueryKey = $derived(
-		queryKeys.resources(workspaceContextKey, workspaceFetchKeys, kubeconfigSourceKey),
+		queryKeys.workspaceResources(workspaceContexts, workspaceFetchKeys, kubeconfigSourceKey),
 	);
 	const resourceQueryIdentity = $derived(JSON.stringify(resourceQueryKey));
 
@@ -228,7 +228,15 @@
 		</Alert>
 	{/if}
 
+	{#if view.multiContext}
+		{@render comparisons()}
+	{/if}
 	<OverviewLayout {view} />
+	{#if !view.multiContext}
+		{@render comparisons()}
+	{/if}
+</section>
+{#snippet comparisons()}
 	{#if compareSummaries.length > 0}
 		<Card>
 			<CardHeader>
@@ -248,7 +256,7 @@
 			</CardContent>
 		</Card>
 	{/if}
-</section>
+{/snippet}
 {#snippet LoadState()}
 	{#if healthLoading.active}
 		<div class="flex min-h-16 items-center justify-center gap-2 text-sm text-muted-foreground">

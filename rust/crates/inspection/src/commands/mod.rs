@@ -15,8 +15,8 @@ pub mod resources;
 pub const MAX_LIST_CONCURRENCY: usize = 16;
 
 pub(crate) use kubecove_kube::commands::{
-    BackendCancellationRegistry, ClusterAccess, ClusterLiveStore, FiniteRead, builtin_kinds,
-    diagnostic_field, helpers,
+    BackendCancellationRegistry, ClusterAccess, ClusterLiveStore, ConnectionFingerprint,
+    FiniteRead, builtin_kinds, diagnostic_field, helpers,
 };
 #[cfg(test)]
 pub(crate) use kubecove_kube::commands::{ClientIntent, FIXED_SOURCE_KEY, FixedClusterAccess};
@@ -38,7 +38,7 @@ pub use resources::{
     get_dynamic_resource_details, get_resource_details, get_resource_yaml, lint_kubernetes_yaml,
     list_deployment_revisions, list_dynamic_resource_snapshot, list_dynamic_resources,
     list_resource_scope, list_resource_snapshot, list_resource_topology, list_resources,
-    prepare_yaml_apply, resource_details_from, resource_scope_from, resource_topology_from,
-    resource_yaml_from, resources_summary_from, resources_summary_with_labels_from,
-    reveal_secret_data_value, watched_resource_summary,
+    list_stateful_set_revisions, prepare_yaml_apply, resource_details_from, resource_scope_from,
+    resource_topology_from, resource_yaml_from, resources_summary_from,
+    resources_summary_with_labels_from, reveal_secret_data_value, watched_resource_summary,
 };

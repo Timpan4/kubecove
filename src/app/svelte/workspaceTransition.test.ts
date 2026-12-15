@@ -107,6 +107,31 @@ describe("workspace transition coordinator", () => {
 		expect(applied).toEqual(["C"]);
 	});
 
+	test("a rejected review belongs only to its own destination", async () => {
+		const entered = deferred();
+		const release = deferred();
+		const applied: string[] = [];
+		const coordinator = createWorkspaceTransitionCoordinator<string>({
+			suspend: () => {},
+			cancel: async () => {},
+			apply: (next) => applied.push(next),
+			resume: () => {},
+		});
+		const first = coordinator.request("B", async () => {
+			entered.resolve();
+			await release.promise;
+			throw new Error("Session inventory changed");
+		});
+		await entered.promise;
+		const next = coordinator.request("C");
+		release.resolve();
+		const [rejected, accepted] = await Promise.allSettled([first, next]);
+		expect(rejected.status).toBe("rejected");
+		expect(accepted.status).toBe("fulfilled");
+		expect(applied).toEqual(["C"]);
+		expect(coordinator.isPending()).toBe(false);
+	});
+
 	test("drains a destination requested by a resume microtask", async () => {
 		const applied: string[] = [];
 		let coordinator!: WorkspaceTransitionCoordinator<string>;

@@ -1,33 +1,15 @@
 use super::state::clean_action_display_metadata;
 use super::*;
+use crate::commands::operations::tests::{json_response, mock_cluster};
 use crate::commands::{ClientIntent, FIXED_SOURCE_KEY, FixedClusterAccess};
 use crate::models::{
     AppErrorKind, ResourceActionConfirmation, ResourceActionEdits, ResourceActionRequest,
 };
 use crate::runtime::State;
-use http::{Method, Request, Response, header::CONTENT_TYPE};
-use kube::{Client, client::Body};
+use http::{Method, Request};
+use kube::client::Body;
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Duration};
-
-type MockHandle = tower_test::mock::Handle<Request<Body>, Response<Body>>;
-
-/// A session whose requests resolve to a mock cluster, and that cluster's handle.
-fn mock_cluster() -> (Arc<FixedClusterAccess>, MockHandle) {
-    let (service, handle) = tower_test::mock::pair::<Request<Body>, Response<Body>>();
-    (
-        FixedClusterAccess::new(Client::new(service, "default")),
-        handle,
-    )
-}
-
-fn json_response(status: u16, value: Value) -> Response<Body> {
-    Response::builder()
-        .status(status)
-        .header(CONTENT_TYPE, "application/json")
-        .body(Body::from(serde_json::to_vec(&value).unwrap()))
-        .unwrap()
-}
+use std::time::Duration;
 
 async fn await_mock<T>(future: impl std::future::Future<Output = T>) -> T {
     tokio::time::timeout(Duration::from_secs(5), future)
@@ -113,6 +95,9 @@ fn reviewed(
         .complete(
             &review_id,
             ReviewedResourceAction {
+                connection_fingerprint: FixedClusterAccess::default_connection_fingerprint(
+                    &request.target.cluster_context,
+                ),
                 request,
                 source_key: FIXED_SOURCE_KEY.into(),
                 uid: uid.into(),

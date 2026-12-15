@@ -150,6 +150,9 @@ fn plugin_line_redacts_tokens_redirects_and_headers() {
 
 #[test]
 fn escaped_quoted_values_end_at_their_closing_quote() {
+    let line =
+        plugin_error_line(br#"err="password=\"first\\\"hidden suffix\" failed" code=1"#).unwrap();
+    assert_eq!(line, r#"err="password="[REDACTED]" failed" code=1"#);
     let line = plugin_error_line(br#"err="password=\"go-quoted secret-word\"" code=1"#).unwrap();
     assert_eq!(line, r#"err="password="[REDACTED]"" code=1"#);
     let line =

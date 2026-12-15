@@ -52,6 +52,9 @@ impl Render for Inspector {
         });
         let drawer = self.navigation_drawer(workspace && compact, window, cx);
         self.drop_closed_namespace_kinds();
+        self.sync_draft_refusal(cx);
+        let is_draft_notice = self.draft_refused();
+        let can_discard = is_draft_notice && self.can_discard_open_drafts(cx);
         let probe = self.presentation_frame(started, cx.entity_id());
         let foreground_bar = self.foreground_bar(window, cx);
         let view = div()
@@ -105,7 +108,20 @@ impl Render for Inspector {
                     .bg(Tokens::background())
                     .child(self.header(cx, compact))
                     .when_some(
-                        self.persistence_error.clone().or(self.notice.clone()),
+                        if is_draft_notice {
+                            Some(
+                                if can_discard {
+                                    Self::UNSAVED_DRAFT_NOTICE
+                                } else {
+                                    Self::APPLYING_DRAFT_NOTICE
+                                }
+                                .to_owned(),
+                            )
+                        } else {
+                            self.persistence_error
+                                .clone()
+                                .or_else(|| self.notice.clone())
+                        },
                         |main, notice| {
                             main.child(
                                 div()
@@ -113,11 +129,56 @@ impl Render for Inspector {
                                     .test_support()
                                     .aria_label(notice.clone())
                                     .role(gpui_kit::Role::Alert)
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap(px(12.))
                                     .px(px(16.))
                                     .py(px(8.))
                                     .border_b_1()
                                     .border_color(Tokens::border())
-                                    .child(ui::xs(notice)),
+                                    .child(ui::xs(notice))
+                                    .when(is_draft_notice, |bar| {
+                                        bar.child(
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap(px(8.))
+                                                .child(
+                                                    super::controls::button(
+                                                        super::controls::Variant::Outline,
+                                                        24.,
+                                                        false,
+                                                    )
+                                                    .id("draft-notice-stay")
+                                                    .test_support()
+                                                    .child(ui::xs("Stay"))
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        let _ = this.take_draft_navigation();
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .when(can_discard, |actions| {
+                                                    actions.child(
+                                                        super::controls::button(
+                                                            super::controls::Variant::Destructive,
+                                                            24.,
+                                                            false,
+                                                        )
+                                                        .id("draft-notice-discard")
+                                                        .test_support()
+                                                        .child(ui::xs("Discard"))
+                                                        .on_click(cx.listener(
+                                                            |this, _, window, cx| {
+                                                                this.discard_open_drafts(
+                                                                    window, cx,
+                                                                );
+                                                            },
+                                                        )),
+                                                    )
+                                                }),
+                                        )
+                                    }),
                             )
                         },
                     )

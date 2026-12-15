@@ -1,5 +1,8 @@
 use crate::commands::builtin_kinds::{BuiltinKind, builtin_kind};
-use crate::commands::{ClusterAccess, operations::preview_patch_params};
+use crate::commands::{
+    ClusterAccess,
+    operations::{preview_patch_params, resource_identity},
+};
 use crate::models::{
     AppError, AppErrorKind, ClusterOperationResult, ClusterOperationTarget,
     ResourceActionConfirmation, ResourceActionKind, ResourceActionPreview, ResourceActionRequest,
@@ -30,7 +33,7 @@ pub async fn get_resource_action_state(
     let current = api.get(&request.target.name).await?;
     let value = action_value(&current)?;
     ensure_action_resource_is_not_secret(&value)?;
-    let (uid, resource_version) = action_identity(&current)?;
+    let (uid, resource_version) = resource_identity(&current)?;
 
     let mut permissions = Vec::new();
     for (action, verb, resource) in permissions_for_kind(&request.target.kind) {
@@ -117,13 +120,16 @@ pub async fn execute_resource_action(
         ));
     }
     let client = access
-        .confirmed_operation_client(&request.target.cluster_context)
+        .confirmed_operation_client_bound(
+            &request.target.cluster_context,
+            &reviewed.connection_fingerprint,
+        )
         .await?;
     let api = resource_api(client.clone(), &request.target)?;
     let current = api.get(&request.target.name).await?;
     let current_value = action_value(&current)?;
     ensure_action_resource_is_not_secret(&current_value)?;
-    let (uid, resource_version) = action_identity(&current)?;
+    let (uid, resource_version) = resource_identity(&current)?;
     validate_review_guard(
         &reviewed.uid,
         &reviewed.resource_version,
@@ -189,14 +195,14 @@ async fn prepare_resource_action_review(
 ) -> Result<(ResourceActionPreview, ReviewedResourceAction), AppError> {
     let access = ClusterAccess::resolve(request.kubeconfig_env_var.as_deref())?;
     let source_key = access.source_key().to_owned();
-    let client = access
-        .preview_client(&request.target.cluster_context)
+    let (client, connection_fingerprint) = access
+        .preview_client_bound(&request.target.cluster_context)
         .await?;
     let api = resource_api(client.clone(), &request.target)?;
     let current = api.get(&request.target.name).await?;
     let current_value = action_value(&current)?;
     ensure_action_resource_is_not_secret(&current_value)?;
-    let (uid, resource_version) = action_identity(&current)?;
+    let (uid, resource_version) = resource_identity(&current)?;
     let before_yaml = action_yaml(&current_value)?;
     let (effect, after_yaml, reviewed_after, revision_identity, patch) = preview_effect(
         &request,
@@ -227,6 +233,7 @@ async fn prepare_resource_action_review(
     let reviewed = ReviewedResourceAction {
         request,
         source_key,
+        connection_fingerprint,
         uid,
         resource_version,
         revision_identity,
@@ -363,7 +370,7 @@ fn validate_resource_action_request(request: &ResourceActionRequest) -> Result<(
         return Err(AppError::new(
             format!(
                 "{} is not supported for {}",
-                action_name(request.action),
+                request.action.as_str(),
                 target.kind
             ),
             AppErrorKind::UnsupportedOperation,
@@ -434,11 +441,10 @@ use patch::{
 mod state;
 pub use reviews::ResourceActionReviewStore;
 use state::{
-    access_review, action_identity, action_value, action_yaml,
-    ensure_action_resource_is_not_secret, owned_revision_by_number, owned_revisions,
-    permission_from_review, permissions_for_kind, revision_source_identity,
-    set_rollback_permission_text, set_rollback_unavailable, state_from_value,
-    validate_revision_review_guard,
+    access_review, action_value, action_yaml, ensure_action_resource_is_not_secret,
+    owned_revision_by_number, owned_revisions, permission_from_review, permissions_for_kind,
+    revision_source_identity, set_rollback_permission_text, set_rollback_unavailable,
+    state_from_value, validate_revision_review_guard,
 };
 
 fn resource_api(
@@ -493,16 +499,6 @@ fn target_label(target: &ClusterOperationTarget) -> String {
         target.name,
         target.cluster_context
     )
-}
-fn action_name(action: ResourceActionKind) -> &'static str {
-    match action {
-        ResourceActionKind::Edit => "edit",
-        ResourceActionKind::Restart => "restart",
-        ResourceActionKind::Pause => "pause",
-        ResourceActionKind::Resume => "resume",
-        ResourceActionKind::Rollback => "rollback",
-        ResourceActionKind::Delete => "delete",
-    }
 }
 fn action_verb(action: ResourceActionKind) -> &'static str {
     match action {

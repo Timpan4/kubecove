@@ -31,6 +31,7 @@ import type {
 	KubeconfigSourcesSummary,
 	CancellableRequest,
 	DeploymentRevision,
+	StatefulSetRevisions,
 	WatchResourceKey,
 } from "./types";
 import { type TauriClient, traceInvoke } from "./tauri-runtime";
@@ -276,6 +277,21 @@ export async function listDeploymentRevisions(
 	kubeconfigEnvVar?: string,
 ): Promise<DeploymentRevision[]> {
 	return client.invoke<DeploymentRevision[]>("list_deployment_revisions", {
+		clusterContext,
+		name,
+		namespace,
+		...kubeconfigArg(kubeconfigEnvVar),
+	});
+}
+
+export async function listStatefulSetRevisions(
+	client: TauriClient,
+	clusterContext: string,
+	name: string,
+	namespace: string,
+	kubeconfigEnvVar?: string,
+): Promise<StatefulSetRevisions> {
+	return client.invoke<StatefulSetRevisions>("list_stateful_set_revisions", {
 		clusterContext,
 		name,
 		namespace,

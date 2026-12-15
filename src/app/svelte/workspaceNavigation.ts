@@ -3,6 +3,7 @@ import {
 	FLUX_FAMILIES,
 	FLUX_PROVIDER_GROUP_ID,
 } from "@/features/gitops/gitops-nav";
+import type { KindPickerSelection } from "@/features/resources/resourceBrowserModel";
 import type { ArgoApplicationSummary } from "@/lib/gitops-types";
 import { kindLabel } from "@/lib/kind-identity";
 import {
@@ -213,6 +214,16 @@ export interface WorkspaceNavigationState {
 	resourceNamespaceOverride: string[] | null;
 	resourceBrowserPathState: PathStateResourceBrowserState | null;
 	initialIncidentFilter: PathStateIncidentFilter;
+	/** The route open immediately before entering Settings, restored by Back to app. */
+	returnFromSettings: {
+		selectedNode: TreeNodeId | null;
+		viewMode: WorkspaceViewMode;
+		resourceNamespaceOverride: string[] | null;
+		helmContext: string | null;
+		targetHelmRelease: PathStateTargetRef | null;
+		targetGitOpsApplication: PathStateTargetRef | null;
+		resourceGitOpsFocusApplication: ArgoApplicationSummary | null;
+	} | null;
 }
 
 export type WorkspaceNavigationIntent =
@@ -220,6 +231,7 @@ export type WorkspaceNavigationIntent =
 	| { type: "changeCluster" }
 	| { type: "openSettings" }
 	| { type: "closeSettings" }
+	| { type: "returnFromRbac"; target: WorkspaceNavigationState }
 	| {
 			type: "openResources";
 			namespaces?: string | string[];
@@ -267,6 +279,7 @@ export function createWorkspaceNavigation(
 		resourceNamespaceOverride: restored?.resourceNamespaceOverride ?? null,
 		resourceBrowserPathState: restored?.resources ?? null,
 		initialIncidentFilter: restored?.surfaces?.incidentFilter ?? "all",
+		returnFromSettings: null,
 	};
 	}
 export function workspacePathForWorkspace(
@@ -276,15 +289,22 @@ export function workspacePathForWorkspace(
 	return snapshot?.workspaceId === workspace.id ? snapshot : null;
 }
 
-/** The latest path of each workspace opened in this app session, so reopening restores its view. */
-const sessionWorkspacePaths = new Map<string, PathStateWorkspaceSnapshot>();
-
-export function rememberWorkspacePath(snapshot: PathStateWorkspaceSnapshot): void {
-	sessionWorkspacePaths.set(snapshot.workspaceId, snapshot);
+/** The picker is session-only and independent of the current route's serialized browser state. */
+interface WorkspaceSession {
+	context: string;
+	path: PathStateWorkspaceSnapshot;
+	kindSelection: KindPickerSelection | null;
 }
 
-export function rememberedWorkspacePath(workspaceId: string): PathStateWorkspaceSnapshot | null {
-	return sessionWorkspacePaths.get(workspaceId) ?? null;
+const sessionWorkspacePaths = new Map<string, WorkspaceSession>();
+
+export function rememberWorkspacePath(session: WorkspaceSession): void {
+	sessionWorkspacePaths.set(session.path.workspaceId, session);
+}
+
+export function rememberedWorkspacePath(workspace: SavedWorkspace): WorkspaceSession | null {
+	const session = sessionWorkspacePaths.get(workspace.id);
+	return session && session.context === workspace.scope.clusterContext ? session : null;
 }
 
 function clearHandoffs(state: WorkspaceNavigationState): WorkspaceNavigationState {
@@ -299,6 +319,7 @@ function clearHandoffs(state: WorkspaceNavigationState): WorkspaceNavigationStat
 		resourceInitialGitOpsFilter: "",
 		resourceInitialHealthFilter: "all",
 		resourceNamespaceOverride: null,
+		returnFromSettings: null,
 	};
 }
 
@@ -306,6 +327,7 @@ export function navigateWorkspace(
 	state: WorkspaceNavigationState,
 	intent: WorkspaceNavigationIntent,
 ): WorkspaceNavigationState {
+	if (intent.type === "returnFromRbac") return intent.target;
 	if (intent.type === "clearHelmTarget") return { ...state, targetHelmRelease: null };
 	if (intent.type === "clearGitOpsTarget") {
 		return { ...state, targetGitOpsApplication: null };
@@ -332,7 +354,26 @@ export function navigateWorkspace(
 		return { ...state, focusedResource: null, restoreTargetResource: null };
 	}
 	if (intent.type === "closeSettings") {
-		return { ...state, selectedNode: DEFAULT_WORKSPACE_NODE, viewMode: "overview" };
+		const target = state.returnFromSettings;
+		if (!target) {
+			return {
+				...state,
+				selectedNode: DEFAULT_WORKSPACE_NODE,
+				viewMode: "overview",
+				returnFromSettings: null,
+			};
+		}
+		return {
+			...state,
+			selectedNode: target.selectedNode,
+			viewMode: target.viewMode,
+			resourceNamespaceOverride: target.resourceNamespaceOverride,
+			helmContext: target.helmContext,
+			targetHelmRelease: target.targetHelmRelease,
+			targetGitOpsApplication: target.targetGitOpsApplication,
+			resourceGitOpsFocusApplication: target.resourceGitOpsFocusApplication,
+			returnFromSettings: null,
+		};
 	}
 
 	const cleared = clearHandoffs(state);
@@ -340,13 +381,26 @@ export function navigateWorkspace(
 	if (intent.type === "changeCluster") {
 		return {
 			...cleared,
+			resourceBrowserPathState: null,
 			resourceGitOpsFocusApplication: null,
 			selectedNode: null,
 			viewMode: "resources",
 		};
 	}
 	if (intent.type === "openSettings") {
-		return { ...cleared, selectedNode: null, viewMode: "settings" };
+		const returnFromSettings =
+			state.viewMode === "settings"
+				? state.returnFromSettings
+				: {
+						selectedNode: state.selectedNode,
+						viewMode: state.viewMode,
+						resourceNamespaceOverride: state.resourceNamespaceOverride,
+						helmContext: state.helmContext,
+						targetHelmRelease: state.targetHelmRelease,
+						targetGitOpsApplication: state.targetGitOpsApplication,
+						resourceGitOpsFocusApplication: state.resourceGitOpsFocusApplication,
+					};
+		return { ...cleared, selectedNode: null, viewMode: "settings", returnFromSettings };
 	}
 	if (intent.type === "openResources") {
 		const namespaces = intent.namespaces;
@@ -448,7 +502,8 @@ export function workspaceNavigationSnapshot(
 		restoreTargetResource,
 		targetHelmRelease: state.targetHelmRelease,
 		targetGitOpsApplication: state.targetGitOpsApplication,
-		resources: state.resourceBrowserPathState,
+		// Application focus is not serialized. Its picker must not become the general resource scope.
+		resources: state.resourceGitOpsFocusApplication ? null : state.resourceBrowserPathState,
 		detail: path.detail,
 		surfaces: path.surfaces,
 	};

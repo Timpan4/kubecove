@@ -322,6 +322,10 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         if !self.can_leave(cx) {
+            self.defer_navigation(
+                move |this, window, cx| this.open_helm_resources(namespace, name, window, cx),
+                cx,
+            );
             return;
         }
         self.search
@@ -606,15 +610,7 @@ impl Inspector {
         let last = row + 1 == page.row_count();
         let gap = if row == 0 { 16. } else { dui::CARD_GAP };
         let body = dui::continuation(page.mode, self.helm_row_body(row, cx), last, gap);
-        if page.layout.rail_beside {
-            div()
-                .flex()
-                .gap(px(16.))
-                .child(dui::rail_spacer().self_stretch())
-                .child(body)
-        } else {
-            div().child(body)
-        }
+        dui::with_rail(body, page.layout.rail_beside)
     }
 
     fn helm_row_body(&self, row: usize, cx: &mut Context<Self>) -> Div {

@@ -1,22 +1,7 @@
+use super::super::test_profile as profile;
 use super::*;
 use crate::commands::argo::scope::{acquire_connection_lease, scoped_connection};
-use crate::models::ArgoServerEndpoint;
 use uuid::Uuid;
-
-fn profile() -> ArgoConnectionProfile {
-    ArgoConnectionProfile {
-        id: "server".into(),
-        url: "https://argo.example/argo-cd".into(),
-        endpoint: ArgoServerEndpoint::ExternalHttps {
-            url: "https://argo.example/argo-cd".into(),
-        },
-        cluster_context: Some("cluster".into()),
-        workspace_id: Some("workspace".into()),
-        kubeconfig_source_key: Some("kubeconfigSource=test".into()),
-        transport: "connected".into(),
-        remember_credential: true,
-    }
-}
 
 fn connection(generation: &str) -> Arc<ConnectedArgo> {
     connection_with_tunnel(generation, None)
@@ -26,7 +11,7 @@ fn connection_with_tunnel(
     generation: &str,
     tunnel: Option<ArgoServiceTunnel>,
 ) -> Arc<ConnectedArgo> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    crate::install_tls_provider();
     Arc::new(ConnectedArgo {
         profile: profile(),
         token: "token".into(),

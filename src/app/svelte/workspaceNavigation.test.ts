@@ -175,6 +175,25 @@ describe("workspace navigation", () => {
 			targetHelmRelease: { name: "checkout", namespace: "payments", cluster: "kind-staging" },
 			helmContext: "kind-staging",
 		});
+		const settingsFromHelm = navigateWorkspace(helm, { type: "openSettings" });
+		const backToHelm = navigateWorkspace(settingsFromHelm, { type: "closeSettings" });
+		expect(backToHelm).toMatchObject({
+			viewMode: "helm",
+			selectedNode: { type: "section", section: "helm" },
+			helmContext: "kind-staging",
+			targetHelmRelease: { name: "checkout", namespace: "payments", cluster: "kind-staging" },
+		});
+		const allResources = navigateWorkspace(overview, {
+			type: "openResources",
+			namespaces: ["payments", "shop"],
+		});
+		const settingsFromResources = navigateWorkspace(allResources, { type: "openSettings" });
+		const backToResources = navigateWorkspace(settingsFromResources, { type: "closeSettings" });
+		expect(backToResources).toMatchObject({
+			viewMode: "resources",
+			selectedNode: null,
+			resourceNamespaceOverride: ["payments", "shop"],
+		});
 		expect(argo).toMatchObject({
 			viewMode: "argo",
 			targetHelmRelease: null,

@@ -1,4 +1,5 @@
 use super::state::{action_review_value, action_value};
+use crate::commands::ConnectionFingerprint;
 use crate::models::{AppError, AppErrorKind, ResourceActionConfirmation, ResourceActionRequest};
 use kube::api::DynamicObject;
 use serde_json::Value;
@@ -9,6 +10,7 @@ use uuid::Uuid;
 pub(super) struct ReviewedResourceAction {
     pub request: ResourceActionRequest,
     pub source_key: String,
+    pub connection_fingerprint: ConnectionFingerprint,
     pub uid: String,
     pub resource_version: String,
     pub revision_identity: Option<(String, String)>,
@@ -158,6 +160,7 @@ mod tests {
                 kubeconfig_env_var: None,
             },
             source_key: "default".into(),
+            connection_fingerprint: ConnectionFingerprint::from_test_seed("default"),
             uid: "uid-1".into(),
             resource_version: "7".into(),
             revision_identity: None,

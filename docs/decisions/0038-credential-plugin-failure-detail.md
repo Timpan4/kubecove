@@ -1,4 +1,4 @@
-# ADR 0037: Credential plugin failure detail
+# ADR 0038: Credential plugin failure detail
 
 ## Status
 

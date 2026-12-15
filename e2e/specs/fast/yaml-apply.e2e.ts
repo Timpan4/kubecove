@@ -15,7 +15,7 @@ describe("YAML apply review", () => {
 	it("does not enable Apply for a draft edited while its dry run was in flight", async () => {
 		await $("button=Open resources").click();
 		await $('input[aria-label="Search resources"]').setValue("payments-api");
-		await $('//tr[td[normalize-space()="Deployment"]]//button[@aria-label="Open resource payments-api"]').click();
+		await $('tr[data-resource-kind="Deployment"] button[aria-label="Open resource payments-api"]').click();
 		await $('[role="tab"]=YAML').click();
 		await $("button=Edit YAML").click();
 		const editor = await $('.cm-content[contenteditable="true"]');
@@ -43,7 +43,7 @@ describe("YAML apply review", () => {
 	it("keeps the reviewed draft locked while Apply runs and reports its result", async () => {
 		await $("button=Open resources").click();
 		await $('input[aria-label="Search resources"]').setValue("payments-api");
-		await $('//tr[td[normalize-space()="Deployment"]]//button[@aria-label="Open resource payments-api"]').click();
+		await $('tr[data-resource-kind="Deployment"] button[aria-label="Open resource payments-api"]').click();
 		await $('[role="tab"]=YAML').click();
 		await $("button=Edit YAML").click();
 		const editor = await $('.cm-content[contenteditable="true"]');

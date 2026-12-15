@@ -1,3 +1,5 @@
+import type { CredentialFailure } from "./credential-failure";
+
 export interface ClusterContext {
 	name: string;
 	isCurrent: boolean;
@@ -74,11 +76,40 @@ export interface DeploymentRevision {
 	podTemplateYaml: string;
 }
 
+export interface StatefulSetRevisions {
+	currentRevision: string | null;
+	updateRevision: string | null;
+	revisions: StatefulSetRevision[];
+	truncated: boolean;
+	forbidden: boolean;
+}
+
+export interface StatefulSetRevision {
+	name: string;
+	revision: string | null;
+	createdAt: string | null;
+	images: string | null;
+}
+
+export interface ResourceContainerPort {
+	container: string;
+	port: number;
+	name?: string | null;
+	protocol: string;
+}
+
+export interface ResourceDetailSection {
+	title: string;
+	rows: { label: string; value: string }[];
+}
+
 export interface ResourceDetailsFull {
 	summary: ResourceSummary;
 	yaml: string;
 	metadata: JsonObject;
 	status?: JsonObject;
+	detailSections?: ResourceDetailSection[];
+	containerPorts?: ResourceContainerPort[];
 }
 
 export type {
@@ -224,7 +255,14 @@ export interface ResourceWatchStart extends WatchResourceKey {
 	resourceVersion?: string;
 }
 
+export interface LogTimeRange {
+	/** Inclusive RFC 3339 start and exclusive end. */
+	start: string;
+	end: string;
+}
+
 export interface PodLogStreamRequest {
+	previous?: boolean;
 	batchLines?: boolean;
 	clusterContext: string;
 	kubeconfigEnvVar?: string;
@@ -233,6 +271,7 @@ export interface PodLogStreamRequest {
 	container?: string;
 	tailLines?: number;
 	sinceSeconds?: number;
+	timeRange?: LogTimeRange;
 }
 
 export interface AggregatedLogStreamRequest {
@@ -240,10 +279,11 @@ export interface AggregatedLogStreamRequest {
 	clusterContext: string;
 	kubeconfigEnvVar?: string;
 	namespace: string;
-	targetKind: "Deployment" | "Service";
+	targetKind: "Deployment" | "StatefulSet" | "Service";
 	targetName: string;
 	tailLines?: number;
 	sinceSeconds?: number;
+	timeRange?: LogTimeRange;
 }
 
 export interface LogLineSource {
@@ -251,7 +291,10 @@ export interface LogLineSource {
 	container?: string;
 }
 
+export type PortForwardScheme = "http" | "https";
+
 export interface PortForwardRequest {
+	browserScheme?: PortForwardScheme;
 	clusterContext: string;
 	kubeconfigEnvVar?: string;
 	namespace: string;
@@ -271,6 +314,7 @@ export type PortForwardSessionStatus =
 	| "stopped";
 
 export interface PortForwardSessionSummary {
+	browserScheme?: PortForwardScheme;
 	id: string;
 	clusterContext: string;
 	kubeconfigEnvVar?: string;
@@ -512,18 +556,6 @@ export interface AppError {
 	message: string;
 	kind: string;
 	credential?: CredentialFailure;
-}
-
-/** A failed local credential plugin (ADR 0037). Rust redacts `pluginMessage`. */
-export interface CredentialFailure {
-	context: string;
-	user?: string;
-	command: string;
-	kubeconfig: string[];
-	/** Absent when the kubeconfig files cannot be named exactly in a shell. */
-	reproduce?: string;
-	exitStatus?: number;
-	pluginMessage?: string;
 }
 
 export const SUPPORTED_KINDS = [

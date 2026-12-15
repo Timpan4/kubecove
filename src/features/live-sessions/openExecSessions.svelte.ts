@@ -1,10 +1,14 @@
 import { SvelteMap } from "svelte/reactivity";
+import { createContext } from "svelte";
+import type { ExecStart } from "./execReview";
 
 // Exec sessions live only while their Pod's Exec tab stays open. Open tabs register
 // their running sessions here so actions that would close the tab can ask first,
 // and the Live sessions view can bring a session's tab back into view.
 export interface OpenExecSession {
-	id: string;
+	/** Unique per start, including restarts in an existing tab. */
+	startKey: ExecStart;
+	id: string | null;
 	podName: string;
 	container: string;
 	command: readonly string[];
@@ -19,11 +23,24 @@ interface OpenExecTab {
 
 interface StopPrompt {
 	sessions: OpenExecSession[];
+	title: string;
+	workspaceChange: boolean;
 	resolve: (stop: boolean) => void;
 }
 
 const openTabs = new SvelteMap<symbol, OpenExecTab>();
 let stopPrompt = $state<StopPrompt | null>(null);
+let stopping: Promise<boolean> | null = null;
+export const [getSessionStopErrorReporter, setSessionStopErrorReporter] = createContext<(error: Error) => void>();
+
+export function execStopError(): Error {
+	return new Error("Could not stop all exec sessions. Check the open terminals and try again.");
+}
+
+// A second destination waits for the approved stops, then reads its own inventory.
+export function pendingExecStop() {
+	return stopping;
+}
 
 export function registerOpenExecSessions(tab: OpenExecTab): () => void {
 	const key = Symbol("exec-tab");
@@ -54,25 +71,61 @@ export function hasOpenExecSessions(): boolean {
  * prompt twice. Resolves false when a stop fails, keeping the user on the Pod
  * where that tab shows the error.
  */
-export function confirmStoppingExecSessions(): Promise<boolean> {
+export async function confirmStoppingExecSessions(
+	current: () => boolean = () => true,
+	onFailure?: (error: Error) => void,
+): Promise<boolean> {
+	function check(stopped: boolean) {
+		if (!stopped) onFailure?.(execStopError());
+		return stopped;
+	}
+	if (stopping && !check(await stopping)) return false;
+	if (!current()) return false;
 	const sessions = openExecSessions();
-	if (sessions.length === 0) return Promise.resolve(true);
+	if (sessions.length === 0) return true;
+	if (!(await askToStopSessions(sessions, 0, sessions.length, false))) return false;
+	if (!current()) return false;
+	return check(await stopOpenExecSessions(sessions));
+}
+
+export function askToStopSessions(
+	sessions: OpenExecSession[],
+	forwards: number,
+	execs: number,
+	workspaceChange: boolean,
+): Promise<boolean> {
+	const items: string[] = [];
+	if (forwards) items.push(`${forwards} port ${forwards === 1 ? "forward" : "forwards"}`);
+	if (execs) items.push(`${execs} exec ${execs === 1 ? "session" : "sessions"}`);
 	stopPrompt?.resolve(false);
 	return new Promise((resolve) => {
-		stopPrompt = {
-			sessions,
-			resolve: (stop) => {
-				if (!stop) {
-					resolve(false);
-					return;
-				}
-				void Promise.all([...openTabs.values()].map((tab) => tab.stopAll()))
-					.then((stopped) => stopped.every(Boolean))
-					.catch(() => false)
-					.then(resolve);
-			},
-		};
+		stopPrompt = { sessions, title: `Stop ${items.join(" and ")}?`, workspaceChange, resolve };
 	});
+}
+
+export function coversExecStarts(reviewed: OpenExecSession[], current: OpenExecSession[]): boolean {
+	const allowed = new Map(reviewed.map((session) => [session.startKey, session.id ?? session.startKey.id]));
+	return current.every(({ startKey, id }) => {
+		const previous = allowed.get(startKey);
+		return previous === null || previous === id;
+	});
+}
+
+// A rejected stop must not release navigation while a sibling is still stopping.
+export async function stopExecGroup<T>(items: T[], stop: (item: T) => Promise<boolean> | boolean): Promise<boolean> {
+	const results = await Promise.allSettled(items.map(async (item) => stop(item)));
+	return results.every((result) => result.status === "fulfilled" && result.value);
+}
+
+export async function stopOpenExecSessions(reviewed: OpenExecSession[]): Promise<boolean> {
+	if (stopping || !coversExecStarts(reviewed, openExecSessions())) return false;
+	try {
+		stopping = stopExecGroup([...openTabs.values()], (tab) => tab.stopAll());
+		// New starts block this destination, but do not turn completed stops into failures for other waiters.
+		return (await stopping) && !hasOpenExecSessions();
+	} finally {
+		stopping = null;
+	}
 }
 
 export const pendingStopPrompt = {

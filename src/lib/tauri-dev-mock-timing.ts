@@ -1,5 +1,5 @@
 import type { MockArgs } from "./tauri-dev-mock-contract";
-import type { CredentialFailure } from "./types";
+import type { CredentialFailure } from "./credential-failure";
 
 export type TimingControl = {
     operation: "hold" | "dirty" | "contend" | "release" | "fail" | "failOnce" | "expectRequests" | "expectPending" | "expectNoRetry" | "expectNoError";
@@ -8,7 +8,7 @@ export type TimingControl = {
     namespace?: string;
     kind?: string;
     count?: number;
-    /** Attaches the shared fixture credential plugin failure (ADR 0037). */
+    /** Attaches the shared fixture credential plugin failure (ADR 0038). */
     credentialPlugin?: boolean;
     /** `false` leaves out the copyable command, as when the files cannot be named. */
     credentialCommand?: boolean;

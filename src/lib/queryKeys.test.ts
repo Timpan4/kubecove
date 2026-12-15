@@ -39,7 +39,7 @@ const finiteKeys = [
 	queryKeys.resourceKinds("dev"),
 	queryKeys.presentCustomResourceKinds("dev", ["shop"]),
 	queryKeys.resources("dev", [{ kind: "Pod", namespace: "shop" }]),
-	queryKeys.deploymentRevisions(deployment),
+	queryKeys.workloadRevisions(deployment),
 	queryKeys.resourceTopology("dev", ["shop"], "ownership"),
 	queryKeys.resourceMetrics("dev", ["shop"]),
 	queryKeys.resourceDetails(deployment),
@@ -186,7 +186,7 @@ describe("query catalog matchers", () => {
 			queryKeys.resourceDetails({ ...deployment, namespace: "other" }, undefined, view),
 			queryKeys.resourceDetails(deployment, "OTHER", view),
 			queryKeys.resourceEvents(deployment),
-			queryKeys.deploymentRevisions(deployment),
+			queryKeys.workloadRevisions(deployment),
 		]);
 
 		expect(selected(queryClient, queryMatchers.yamlApply(deployment, undefined, view))).toEqual(applied);
@@ -199,7 +199,7 @@ describe("query catalog matchers", () => {
 			queryKeys.resourceDetails(deployment),
 			queryKeys.resourceDetails(deployment, undefined, { yamlViewMode: "applyClean" }),
 			queryKeys.resourceYaml(deployment, undefined, { redactSecrets: false }, 2),
-			queryKeys.deploymentRevisions(deployment),
+			queryKeys.workloadRevisions(deployment),
 			queryKeys.resources("dev", [{ kind: "Deployment", namespace: "shop" }]),
 			queryKeys.resourceTopology("dev", ["shop"], "networkFlow"),
 		]);
@@ -273,6 +273,34 @@ describe("query catalog matchers", () => {
 
 		expect(selected(queryClient, queryMatchers.exact(pods))).toEqual([selectedPods]);
 		expect(selected(queryClient, queryMatchers.prefix(pods))).toEqual([selectedPods, widerScope].sort());
+		queryClient.clear();
+	});
+
+	test("workspace overview resources stay separate from per-context resource lists, avoid delimiter collisions, and match palette and action lookups", () => {
+		const queryClient = new QueryClient();
+		const singleOverview = queryKeys.workspaceResources(["dev"], [{ kind: "Pod", namespace: "shop" }]);
+		const groupOverview = queryKeys.workspaceResources(["dev", "prod"], [{ kind: "Pod", namespace: "shop" }]);
+		const pipeContextOverview = queryKeys.workspaceResources(["dev|prod"], [{ kind: "Pod", namespace: "shop" }]);
+		const browserList = queryKeys.resources("dev", [{ kind: "Pod", namespace: "shop" }]);
+		const [singleHash] = hashes(queryClient, [singleOverview]);
+		const [groupHash] = hashes(queryClient, [groupOverview]);
+		const [pipeHash] = hashes(queryClient, [pipeContextOverview]);
+		const [browserHash] = hashes(queryClient, [browserList]);
+
+		expect(singleHash).not.toBe(browserHash);
+		expect(groupHash).not.toBe(pipeHash);
+		expect(selected(queryClient, queryMatchers.resourceLists("dev"))).toEqual(
+			[singleHash, groupHash, browserHash].sort(),
+		);
+		expect(selected(queryClient, queryMatchers.resourceAction(deployment))).toEqual(
+			[singleHash, groupHash, browserHash].sort(),
+		);
+		expect(selected(queryClient, queryMatchers.resourceAction({ ...deployment, cluster: "prod" }))).toEqual(
+			[groupHash],
+		);
+		expect(selected(queryClient, queryMatchers.resourceAction({ ...deployment, cluster: "dev|prod" }))).toEqual(
+			[pipeHash],
+		);
 		queryClient.clear();
 	});
 

@@ -88,7 +88,7 @@ impl fmt::Display for AppErrorKind {
 pub struct AppError {
     pub message: String,
     pub kind: AppErrorKind,
-    /// Set only for the desktop user's own credential plugin (ADR 0037).
+    /// Set only for the desktop user's own credential plugin (ADR 0038).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credential: Option<Box<CredentialFailure>>,
     // Sources stay in Rust, including when errors are cloned into read caches.

@@ -3,11 +3,9 @@ name: Cancel obsolete CI
 on:
   push:
     branches: [main]
-  pull_request_target:
-    types: [closed]
   delete:
   workflow_run:
-    workflows: [CI, Parity, CodSpeed, E2E, Native tsrs checks, Server packaging]
+    workflows: [CI, Parity, CodSpeed, E2E, Native tsrs checks, Server packaging, PR closed]
     # Unlike requested, in_progress also fires for reruns of old commits.
     # Completion also reconciles work whose selected jobs were not known at startup.
     types: [in_progress, completed]

@@ -1,8 +1,9 @@
 import type { StreamChannel } from "./stream-channel";
 import type { ArgoApplicationRef, ArgoOperationRequest, ArgoServerEndpoint } from "./gitops-types";
-import type { ArgoManagedResource, DiscoveredResourceKind, FluxResourceKind, PodLogStreamRequest, ResourceListRequest, StreamMessage, TopologyMode, YamlApplyRequest } from "./types";
+import type { AggregatedLogStreamRequest, ArgoManagedResource, DiscoveredResourceKind, FluxResourceKind, PodLogStreamRequest, ResourceListRequest, StreamMessage, TopologyMode, YamlApplyRequest } from "./types";
 
-type MockRequest = Partial<ArgoOperationRequest & YamlApplyRequest & Pick<PodLogStreamRequest, "batchLines">>;
+export type MockLogOptions = Partial<Pick<PodLogStreamRequest, "batchLines" | "previous" | "timeRange" | "container" | "tailLines" | "sinceSeconds">>;
+type MockRequest = Partial<ArgoOperationRequest & YamlApplyRequest & Pick<AggregatedLogStreamRequest, "targetKind" | "targetName">> & MockLogOptions;
 export interface MockArgs {
     cancelScope?: string;
     requestId?: string;
@@ -17,6 +18,7 @@ export interface MockArgs {
 	endpoint?: ArgoServerEndpoint;
 	envVar?: string;
 	id?: string;
+	streamId?: string;
 	kind?: string;
 	kubeconfigEnvVar?: string;
 	mode?: TopologyMode;

@@ -196,11 +196,7 @@ impl Inspector {
                                     true,
                                     cx,
                                     move |this, window, cx| {
-                                        if !this.can_leave(cx) {
-                                            return;
-                                        }
-                                        this.open_page(super::Page::Resources, cx);
-                                        this.open_resource(resource.clone(), window, cx);
+                                        this.open_overview_resource(resource.clone(), window, cx);
                                     },
                                 )
                                 .border_0()

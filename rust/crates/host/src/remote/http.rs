@@ -79,9 +79,7 @@ pub(super) async fn response_json<T: serde::de::DeserializeOwned>(
     response.json::<T>().await.map_err(network_error)
 }
 
-pub(super) fn install_tls_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-}
+pub(super) use kubecove_gitops::install_tls_provider;
 
 pub(super) fn network_error(error: impl std::error::Error + Send + Sync + 'static) -> AppError {
     AppError::new(

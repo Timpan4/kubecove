@@ -445,12 +445,7 @@ pub(in crate::inspector) fn actions_tab(
                             .test_support()
                             .child("Discard")
                             .on_click(cx.listener(|this, _, window, cx| {
-                                if let Some(actions) = this.actions_state() {
-                                    actions.replicas = None;
-                                    actions.edits = Default::default();
-                                }
-                                this.reset_action_editor(window, cx);
-                                this.refresh_action_labels(cx);
+                                this.discard_action_drafts(window, cx);
                             })),
                     )
                     .child({

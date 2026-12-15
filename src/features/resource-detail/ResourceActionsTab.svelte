@@ -31,7 +31,6 @@
 		addEnvironment,
 		addMetadata,
 		addQuantity,
-		clearDrafts,
 		containerDraft,
 		environmentRows,
 		hasPendingEdits,
@@ -55,6 +54,7 @@
 		setReplicas,
 	} from "./resourceActionDrafts";
 	import { createResourceActionSession } from "./resourceActionSession";
+	import { clearYamlDraftNotice, registerYamlDraft } from "./yamlDraftGuard.svelte";
 
 	type NewEntry = { name: string; value: string };
 	const QUANTITY_FIELDS: QuantityField[] = ["requests", "limits"];
@@ -63,14 +63,20 @@
 		client,
 		resource,
 		kubeconfigSourceKey,
+		actionFilterRequest,
 	}: {
 		client: TauriClient;
 		resource: ResourceSummary;
 		kubeconfigSourceKey?: string;
+		actionFilterRequest?: { filter: "restart" | "scale" };
 	} = $props();
 
 	const permissionsLoading = loadingDelay(() => current.loading);
 	let filter = $state("");
+	// A repeated command reselects its row even after the filter was edited.
+	$effect(() => {
+		if (actionFilterRequest) filter = actionFilterRequest.filter;
+	});
 	let expanded = $state<ResourceActionRowId | null>(null);
 	let selectedRevision = $state<number | null>(null);
 	let newEnvironment = $state<Record<string, NewEntry>>({});
@@ -119,6 +125,22 @@
 	$effect(() => {
 		if (review?.status === "checking") diffOpen = false;
 	});
+
+	function discardPendingActions() {
+		if (!session.discard()) return;
+		newEnvironment = {};
+		newQuantities = {};
+		newMetadata = { labels: { name: "", value: "" }, annotations: { name: "", value: "" } };
+		clearYamlDraftNotice();
+	}
+
+	$effect(() =>
+		registerYamlDraft(
+			() => pending,
+			discardPendingActions,
+			() => !(review?.action === "edit" && review.status === "executing"),
+		),
+	);
 
 	function revert(row: ResourceActionRowId) {
 		session.draft(revertRow(row));
@@ -285,7 +307,7 @@
 	{#if pending}
 		<div class="sticky bottom-0 mt-auto flex flex-wrap items-center justify-between gap-3 border-t bg-background px-3 py-2 shadow-sm">
 			<div class="text-xs text-muted-foreground">{pendingEditCount(edits)} pending changes</div>
-			<div class="flex items-center gap-2"><Button variant="ghost" size="sm" onclick={() => session.draft(clearDrafts)}>Discard</Button><Button size="sm" disabled={!actionAllowed(actionState, "edit") || current.loading} onclick={() => session.review("edit")}>Check changes</Button></div>
+			<div class="flex items-center gap-2"><Button variant="ghost" size="sm" onclick={discardPendingActions}>Discard</Button><Button size="sm" disabled={!actionAllowed(actionState, "edit") || current.loading} onclick={() => session.review("edit")}>Check changes</Button></div>
 		</div>
 	{/if}
 </div>
@@ -300,7 +322,7 @@
 			<div class="flex justify-end"><Button variant="ghost" size="sm" disabled={review.status === "executing"} aria-label="Close review" onclick={() => session.closeReview()}>{reviewBusy ? "Cancel check" : "Close review"}</Button></div>
 			{#if review.error}<p class="mt-3 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive" role="alert">Could not complete the check or confirm the action. {#if review.executionAttempted}Refresh this resource before retrying. {/if}{review.error}</p>{/if}
 			{#if reviewBusy}<div class="flex items-center gap-2 py-8 text-sm text-muted-foreground"><Spinner />{review.status === "executing" ? "Applying the reviewed action" : "Checking with the API server"}</div>{:else if review.preview}
-				{#if review.action === "delete"}<DeleteReviewSummary preview={review.preview} />{/if}
+				{#if review.action === "delete"}<DeleteReviewSummary preview={review.preview} {resource} />{/if}
 				<div class={review.action === "delete" ? "mt-3 rounded-md border bg-muted/15" : "mt-4 rounded-md border bg-muted/15"}>
 					{#if review.action === "delete"}
 						<button type="button" class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium" aria-expanded={diffOpen} onclick={() => (diffOpen = !diffOpen)}><ChevronRight class={diffOpen ? "size-3.5 rotate-90 text-muted-foreground" : "size-3.5 text-muted-foreground"} aria-hidden="true" />API server result</button>

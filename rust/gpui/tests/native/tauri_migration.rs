@@ -48,6 +48,7 @@ fn tauri_migration_fresh_import_and_idempotency() {
                     "yamlEncodingDefault": "kyaml",
                     "yamlDiffStyle": "git",
                     "logLayout": "oneLine",
+                    "resourceGrouping": "owner",
                     "resourceKindLanes": { "first": ["Secret"], "normal": ["*"], "last": ["Pod"] },
                     "argoProfiles": [
                         {
@@ -204,6 +205,10 @@ fn tauri_migration_fresh_import_and_idempotency() {
     assert!(loaded.preferences.show_usage_footer);
     assert!(!loaded.preferences.redact_secrets);
     assert_eq!(loaded.preferences.log_layout, LogLayout::OneLine);
+    assert_eq!(
+        loaded.preferences.resource_grouping,
+        kubecove_gpui::preferences::ResourceGrouping::Owner
+    );
     assert_eq!(loaded.preferences.resource_kind_lanes.first, vec!["Secret"]);
     assert_eq!(loaded.preferences.argo_profiles.len(), 2);
     assert_eq!(

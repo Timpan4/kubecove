@@ -13,7 +13,7 @@
         { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
         { "action": "openResources" },
         { "action": "search", "value": "payments-api" },
-        { "action": "expectResourceColumns", "columns": ["Name", "Status", "Context", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Owner", "Age"] },
+        { "action": "expectResourceColumns", "columns": ["Name", "Status", "Context", "Namespace", "Ready", "Restarts", "CPU", "Memory", "Age"] },
         { "action": "expectRowContexts", "kind": "Deployment", "namespace": "payments", "name": "payments-api", "contexts": ["mock-dev", "admin@solid-k8s"] },
         { "action": "expectResourceSummary", "text": "14 resources · 2 contexts · page 1 of 1" },
         { "action": "search", "value": "edge-relay" },
@@ -27,7 +27,7 @@
       "steps": [
         { "action": "openResources" },
         { "action": "search", "value": "payments-api" },
-        { "action": "expectResourceColumns", "columns": ["Name", "Status", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Owner", "Age"] },
+        { "action": "expectResourceColumns", "columns": ["Name", "Status", "Namespace", "Ready", "Restarts", "CPU", "Memory", "Age"] },
         { "action": "expectResourceSummary", "text": "7 resources · page 1 of 1" },
         { "action": "search", "value": "mock-dev" },
         { "action": "expectEmpty" }
@@ -144,7 +144,7 @@
         { "action": "openResources" },
         { "action": "search", "value": "payments-api" },
         { "action": "expectRowContexts", "kind": "Deployment", "namespace": "payments", "name": "payments-api", "contexts": ["mock-dev"] },
-        { "action": "expectResourceColumns", "columns": ["Name", "Status", "Context", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Owner", "Age"] },
+        { "action": "expectResourceColumns", "columns": ["Name", "Status", "Context", "Namespace", "Ready", "Restarts", "CPU", "Memory", "Age"] },
         { "action": "expectWorkspaceReadWarning", "context": "admin@solid-k8s" }
       ]
     },

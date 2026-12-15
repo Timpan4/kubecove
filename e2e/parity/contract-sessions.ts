@@ -2,6 +2,8 @@ import { LIVE_SCRIPTS } from "../../src/lib/tauri-dev-mock-live";
 import { type StepParsers, boolean, count, object, oneOf, optionalBoolean, plainString, string, strings, noPayload, withOptional } from "./contract-values";
 
 export const sessionsSteps = {
+	pickFormOption: (item) => ({ label: string(item.label), option: string(item.option) }),
+	expectFormValue: (item) => ({ label: string(item.label), value: plainString(item.value) }),
 	mockTiming: (item) => {
 		const control = object(item.control);
 		const timing: import("../../src/lib/tauri-dev-mock-timing").TimingControl = {
@@ -22,6 +24,7 @@ export const sessionsSteps = {
 		return withOptional({
 			target: string(item.target), status: string(item.status), controls: strings(item.controls, false),
 		}, {
+			url: item.url !== undefined ? string(item.url) : undefined,
 			local: item.local !== undefined ? string(item.local) : undefined,
 		});
 	},
@@ -71,10 +74,15 @@ export const sessionsSteps = {
 	},
 	replaySessions: (item) => ({ script: oneOf(["reconnecting", "failed", "foreign-output", "exec-output", "exec-exited", "exec-failed", "exec-stopped"], item.script, "a session script") }),
 	confirmExecLeave: (item) => ({ choice: oneOf(["stay", "stop"], item.choice, "a leave choice") }),
+	requestLauncher: noPayload,
+	confirmSessionLeave: (item) => ({ title: string(item.title), choice: oneOf(["stay", "stop"], item.choice, "a leave choice") }),
 	configureForward: (item) => ({ remote: string(item.remote), local: item.local === undefined ? "" : plainString(item.local) }),
+	pickPodPort: (item) => ({ options: strings(item.options, false), label: string(item.label), local: plainString(item.local) }),
+	expectForwardError: (item) => ({ message: string(item.message) }),
+	expectForwardBrowser: (item) => ({ url: plainString(item.url) }),
 	forwardControl: (item) => {
 		return withOptional({
-			operation: oneOf(["start", "save", "restore", "stop", "reconnect"], item.operation, "a forward control"),
+			operation: oneOf(["start", "tryStartWhileLoading", "save", "restore", "stop", "reconnect"], item.operation, "a forward control"),
 		}, {
 			target: item.target !== undefined ? string(item.target) : undefined,
 			local: item.local !== undefined ? string(item.local) : undefined,
@@ -85,6 +93,7 @@ export const sessionsSteps = {
 			target: string(item.target), local: string(item.local), status: string(item.status), count: count(item.count),
 		}, {
 			resolved: item.resolved !== undefined ? string(item.resolved) : undefined,
+			url: item.url !== undefined ? string(item.url) : undefined,
 		});
 	},
 	expectForwardNotice: (item) => ({ title: string(item.title), text: string(item.text) }),

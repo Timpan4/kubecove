@@ -153,7 +153,7 @@ impl Inspector {
         self.finish_detail_copy(CopyKey::Detail(id), Ok(()), cx);
     }
 
-    /// Copies a failed credential plugin's terminal command (ADR 0037).
+    /// Copies a failed credential plugin's terminal command (ADR 0038).
     pub(super) fn copy_command(&mut self, id: &'static str, text: String, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
         self.finish_detail_copy(CopyKey::Command(id, text.into()), Ok(()), cx);
@@ -450,6 +450,18 @@ impl Inspector {
 
     /// Hands the exact target to the RBAC verifier and records where to return.
     pub(super) fn inspect_permission(
+        &mut self,
+        cluster: String,
+        target: RbacAccessReviewTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.navigate_or_defer(window, cx, move |this, window, cx| {
+            this.inspect_reviewed_permission(cluster, target, window, cx);
+        });
+    }
+
+    fn inspect_reviewed_permission(
         &mut self,
         cluster: String,
         target: RbacAccessReviewTarget,

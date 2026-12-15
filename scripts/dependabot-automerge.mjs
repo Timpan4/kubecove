@@ -40,13 +40,13 @@ function checkState(node) {
   return passed.has(node.conclusion) ? "pass" : "fail";
 }
 
-export function mergeReadiness(checks, runs) {
+export function mergeReadiness(checks, runs, workflows = followedWorkflows) {
   if (checks.length === 0) return { action: "wait", reason: "no checks have reported yet" };
   const failed = checks.filter((check) => check.state === "fail").map((check) => check.name);
   if (failed.length) return { action: "block", reason: `failed: ${failed.join(", ")}` };
   const unsuccessful = runs.filter((run) => run.status === "completed" && run.conclusion !== "success");
   if (unsuccessful.length) return { action: "block", reason: `concluded: ${unsuccessful.map((run) => `${run.name} ${run.conclusion}`).join(", ")}` };
-  const missing = followedWorkflows.filter((name) => !runs.some((run) => run.name === name));
+  const missing = workflows.filter((name) => !runs.some((run) => run.name === name));
   if (missing.length) return { action: "wait", reason: `not started: ${missing.join(", ")}` };
   const running = runs.filter((run) => run.status !== "completed").map((run) => run.name);
   if (running.length) return { action: "wait", reason: `running: ${running.join(", ")}` };
@@ -55,7 +55,7 @@ export function mergeReadiness(checks, runs) {
   return { action: "arm", reason: "every advisory check passed; auto-merge waits for required checks" };
 }
 
-async function readRuns(github, repo, sha, branch) {
+export async function readRuns(github, repo, sha, branch, workflows = followedWorkflows) {
   const runs = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, { ...repo, head_sha: sha, event: "pull_request", branch });
   // A newer run of the same workflow on the head (a reopen, or one that replaced a cancelled run)
   // supersedes older ones; a rerun keeps its run id. Another pull request from the same commit
@@ -63,13 +63,13 @@ async function readRuns(github, repo, sha, branch) {
   const repository = `${repo.owner}/${repo.repo}`;
   const latest = new Map();
   for (const run of runs) {
-    if (!followedWorkflows.includes(run.name) || run.head_branch !== branch || run.head_repository?.full_name !== repository) continue;
+    if (!workflows.includes(run.name) || run.head_branch !== branch || run.head_repository?.full_name !== repository) continue;
     if (run.id > (latest.get(run.name)?.id ?? -1)) latest.set(run.name, run);
   }
   return [...latest.values()].map((run) => ({ name: run.name, status: run.status, conclusion: run.conclusion }));
 }
 
-async function readChecks(github, repo, pr) {
+export async function readChecks(github, repo, pr) {
   const checks = [];
   let cursor = null;
   for (;;) {

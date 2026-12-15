@@ -74,7 +74,8 @@ export async function mountResourceRollout() {
 	const target = document.createElement("div");
 	document.body.append(target);
 	const component = mount(ResourceRolloutHarness, { target, props: {
-		queryClient, client, title: "Rollout regression", initialNamespaces: ["layercove"],
+		queryClient, client, onBackToKinds: () => { throw new Error("Rollout fixture does not lock a kind"); },
+		title: "Rollout regression", initialNamespaces: ["layercove"],
 		initialKinds: ["Deployment", "ReplicaSet", "Pod", "ConfigMap"], customResourcesEnabled: false,
 		workspaceReadContext: { workspaceId: "rollout-regression", clusterContext: "rollout-regression", clusterContexts: ["rollout-regression"], namespaceScope: [], sourceReady: true, sourceError: null, showKubeconfigSourceLabels: false },
 	} });

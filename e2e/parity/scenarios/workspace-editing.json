@@ -163,7 +163,7 @@
     },
     {
       "id": "workspaces.header-context-retarget",
-      "title": "Picking a header context saves the open workspace as that one context, so Overview and the saved scope agree",
+      "title": "Picking a header context switches the open view without rewriting the saved workspace group or namespaces",
       "steps": [
         { "action": "openLauncher" },
         { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
@@ -179,8 +179,41 @@
         {
           "action": "expectSavedWorkspace",
           "name": "Parity mock workspace",
-          "summary": "admin@solid-k8s / All namespaces / Pod, Deployment +7"
-        }
+          "summary": "Parity mock workspace group (2) / payments / Pod, Deployment +7"
+        },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "mock-dev" }
+      ]
+    },
+    {
+      "id": "workspaces.delete-confirmation",
+      "title": "Deleting a workspace requires confirmation; cancelling keeps it and confirming removes it",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "deleteSavedWorkspace", "name": "Parity mock workspace", "confirm": false },
+        {
+          "action": "expectSavedWorkspace",
+          "name": "Parity mock workspace",
+          "summary": "mock-dev / All namespaces / Pod, Deployment +7"
+        },
+        { "action": "deleteSavedWorkspace", "name": "Parity mock workspace", "confirm": true },
+        { "action": "expectNoSavedWorkspace", "name": "Parity mock workspace" }
+      ]
+    },
+    {
+      "id": "workspaces.group-compare-after-single-overview",
+      "title": "Opening a cluster group Compare shortcut after a single-context Overview loads multi-context rows without crashing",
+      "steps": [
+        { "action": "expectOverviewHealth", "total": 56 },
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "expectOverviewHealth", "total": 113 },
+        { "action": "overviewShortcut", "label": "Compare" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "expectRowContexts", "kind": "Deployment", "name": "payments-api", "namespace": "payments", "contexts": ["mock-dev", "admin@solid-k8s"] }
       ]
     },
     {

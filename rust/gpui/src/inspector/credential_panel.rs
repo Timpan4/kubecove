@@ -1,6 +1,6 @@
 //! `CredentialFailureDetails.svelte`: the failed local credential plugin's
 //! redacted output, the copy button for its terminal command, and the
-//! sign-in details (ADR 0037). `feedback.rs` places it in the error panel.
+//! sign-in details (ADR 0038). `feedback.rs` places it in the error panel.
 
 use super::{Inspector, friendly_error, port_forward_rows::xs_button};
 use crate::targets::TestSupportExt;

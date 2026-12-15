@@ -7,13 +7,12 @@ use super::super::controls::{Variant, button, diff_pre};
 use super::super::detail::Detail;
 use super::delete_review::delete_summary;
 use super::state::{Execution, Review, ReviewStep};
-use crate::actions;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
 use gpui_kit::component::WindowExt;
 use gpui_kit::{App, Context, Div, Entity, FontWeight, Window, div, prelude::*, px};
-use kubecove_lib::models::ResourceActionKind;
+use kubecove_lib::models::{ResourceActionKind, ResourceSummary};
 
 /// `DialogDescription` for the review's current status.
 fn review_description(review: &Review) -> String {
@@ -24,7 +23,7 @@ fn review_description(review: &Review) -> String {
     }
 }
 
-fn review_body(review: &Review, entity: &Entity<Inspector>) -> Div {
+fn review_body(review: &Review, resource: &ResourceSummary, entity: &Entity<Inspector>) -> Div {
     let busy = review.busy();
     let close = {
         let entity = entity.clone();
@@ -95,7 +94,7 @@ fn review_body(review: &Review, entity: &Entity<Inspector>) -> Div {
     } else if let ReviewStep::Previewed(previewed) = &review.step {
         let delete = review.action == ResourceActionKind::Delete;
         if delete {
-            body = body.child(delete_summary(&previewed.preview));
+            body = body.child(delete_summary(&previewed.preview, resource));
         }
         let header = ui::medium(ui::xs("API server result"))
             .px(px(12.))
@@ -239,11 +238,7 @@ impl Inspector {
             let title = if review.action == ResourceActionKind::Delete {
                 format!("Review deletion of {}", review.name)
             } else {
-                format!(
-                    "Review {} for {}",
-                    actions::action_name(review.action),
-                    review.name
-                )
+                format!("Review {} for {}", review.action.as_str(), review.name)
             };
             let close = on_close.clone();
             let confirm = on_close.clone();
@@ -265,7 +260,7 @@ impl Inspector {
                 .on_close(move |_, window, cx| {
                     close.update(cx, |this, cx| this.close_review(window, cx));
                 })
-                .child(review_body(review, &entity))
+                .child(review_body(review, &detail.data.summary, &entity))
         });
     }
 }

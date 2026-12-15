@@ -199,6 +199,9 @@ mod text_fit {
     /// The Kind column fits "Deployment" without an ellipsis.
     fn deployment_kind_fits(fixture: &Path) {
         let (mut cx, handle) = open(fixture);
+        act(&mut cx, handle, |window, cx| {
+            window.click("grouping:Owner", cx)
+        });
         search(&mut cx, handle, "argocd-server");
         act(&mut cx, handle, |window, _| {
             let value = window
@@ -234,6 +237,11 @@ mod text_fit {
         let (mut cx, handle) = open(fixture);
         act(&mut cx, handle, |window, cx| {
             window.click("header-workspaces", cx)
+        });
+        act(&mut cx, handle, |window, cx| {
+            if window.try_find("exec-leave-confirm").is_some() {
+                window.click("exec-leave-confirm", cx);
+            }
         });
         act(&mut cx, handle, |window, cx| {
             click_label(window, "launcher-body", "Edit Parity mock workspace", cx)
@@ -360,7 +368,6 @@ mod text_fit {
             "settings-section:Appearance",
             "setting-option:Log layout:One line",
             "settings-back",
-            "open-resources",
         ] {
             act(&mut cx, handle, |window, cx| window.click(id, cx));
         }

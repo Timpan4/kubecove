@@ -19,9 +19,7 @@ pub fn equal_secret(left: &str, right: &str) -> bool {
 
 /// Selects rustls' ring provider before the first TLS client is built. Only the first
 /// installation in the process takes effect, so later calls are harmless.
-pub fn install_tls_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-}
+pub use kubecove_lib::install_tls_provider;
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {
     headers

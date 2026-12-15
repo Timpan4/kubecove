@@ -25,9 +25,18 @@ impl Inspector {
             .map(|saved| saved.context.clone())
     }
 
-    /// Starts the namespace and kind reads for the active workspace's primary context.
+    /// The currently viewed context: the ephemeral header override if set,
+    /// otherwise the active saved workspace's primary context.
+    pub(super) fn effective_context(&self) -> Option<String> {
+        self.launcher
+            .context_override
+            .clone()
+            .or_else(|| self.active_saved_context())
+    }
+
+    /// Starts the namespace and kind reads for the active workspace's viewed context.
     pub(super) fn load_restore_inventory(&mut self, cx: &mut Context<Self>) {
-        let Some(context) = self.active_saved_context() else {
+        let Some(context) = self.effective_context() else {
             self.restore_inventory = None;
             return;
         };

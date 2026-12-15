@@ -50,6 +50,7 @@ pub fn benchmark_port_forward_session_summary(
             namespace: "payments".to_string(),
             target_kind: target::PortForwardTargetKind::Service,
             target_name: "checkout".to_string(),
+            browser_scheme: None,
             remote_port: 80,
             local_port: None,
         },

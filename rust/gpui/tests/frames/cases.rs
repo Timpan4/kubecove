@@ -172,9 +172,9 @@ fn log_point(window: &Window, _: usize) -> Point<Pixels> {
     point(pause.origin.x - px(240.), pause.origin.y + px(220.))
 }
 
-/// A point in the ownership map, below its zoom controls.
+/// Aim inside the canvas even when the map and table share the available height.
 fn map_point(window: &Window, _: usize) -> Point<Pixels> {
-    window.find(id("map-zoom-in")).bounds().origin + point(px(120.), px(160.))
+    center(window, "map-viewport")
 }
 
 fn nowhere(_: &Window, _: usize) -> Point<Pixels> {

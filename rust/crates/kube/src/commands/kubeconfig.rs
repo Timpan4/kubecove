@@ -49,7 +49,7 @@ pub(crate) struct LoadedKubeconfig {
 }
 
 /// The files and user entry behind a context's config, for naming a failed
-/// sign-in (ADR 0037).
+/// sign-in (ADR 0038).
 pub(crate) struct KubeconfigOrigin {
     pub(crate) files: Vec<PathBuf>,
     pub(crate) user: Option<String>,
@@ -206,6 +206,10 @@ impl KubeconfigSource {
 
     pub(crate) fn read_kubeconfig(&self) -> Result<Kubeconfig, AppError> {
         Ok(self.read_configured_kubeconfig(Fallback::Allow)?.kubeconfig)
+    }
+
+    pub(crate) fn read_kubeconfig_for_operation(&self) -> Result<Kubeconfig, AppError> {
+        Ok(self.read_configured_kubeconfig(Fallback::Refuse)?.kubeconfig)
     }
 
     pub(crate) async fn config_for_context(

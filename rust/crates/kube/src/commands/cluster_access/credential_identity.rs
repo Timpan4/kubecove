@@ -1,4 +1,4 @@
-//! The local desktop's credential plugin identity (ADR 0037): enough for the
+//! The local desktop's credential plugin identity (ADR 0038): enough for the
 //! user to find and rerun the failing sign-in, without its arguments,
 //! environment or output.
 

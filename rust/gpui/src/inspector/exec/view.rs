@@ -30,15 +30,8 @@ impl Inspector {
         let Detail::Ready(detail) = &self.detail else {
             return div().into_any_element();
         };
-        let status = detail.data.status.as_ref();
-        let mut containers: Vec<String> = status
-            .into_iter()
-            .flat_map(|s| {
-                ["containerStatuses", "ephemeralContainerStatuses"]
-                    .into_iter()
-                    .flat_map(|key| s[key].as_array().into_iter().flatten())
-            })
-            .filter_map(|c| c["name"].as_str().map(str::to_owned))
+        let mut containers: Vec<String> = super::container_names(&detail.data)
+            .map(str::to_owned)
             .collect();
         if containers.is_empty() {
             containers.push(String::new());
@@ -166,13 +159,15 @@ impl Inspector {
                             cx.notify();
                         })),
                 )
-                .child(
-                    ui::ghost_icon("x", 24., 14.)
-                        .id(SharedString::from(format!("exec-close:{key}")))
-                        .test_support()
-                        .aria_label("Stop and close")
-                        .on_click(cx.listener(move |this, _, _, cx| this.close_exec(key, cx))),
-                )
+                .when(!self.exec.tab_stop_owned(tab), |row| {
+                    row.child(
+                        ui::ghost_icon("x", 24., 14.)
+                            .id(SharedString::from(format!("exec-close:{key}")))
+                            .test_support()
+                            .aria_label("Stop and close")
+                            .on_click(cx.listener(move |this, _, _, cx| this.close_exec(key, cx))),
+                    )
+                })
         });
         let active = self.exec.active();
         let entity = cx.entity();
@@ -237,30 +232,40 @@ impl Inspector {
                                     cx.notify();
                                 })),
                         )
-                        .child(if tab.session_id().is_some() {
-                            button(Variant::Ghost, 28., false)
-                                .child(ui::icon("square", 14., Tokens::destructive()))
-                                .id("exec-stop")
-                                .test_support()
-                                .aria_label("Stop session")
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    // Stopping keeps the terminal's selection copyable from the keyboard.
-                                    window.focus(&this.exec.focus, cx);
-                                    this.stop_exec_tab(key, cx)
-                                }))
-                        } else {
-                            ui::ghost_icon("play", 28., 14.)
-                                .id("exec-restart")
-                                .test_support()
-                                .aria_label(format!(
-                                    "Restart {} in {}",
-                                    command.join(" "),
-                                    container
-                                ))
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.close_exec(key, cx);
-                                    this.start_exec(container.clone(), command.clone(), window, cx);
-                                }))
+                        .when(!self.exec.tab_stop_owned(tab), |row| {
+                            row.child(if tab.session_id().is_some() {
+                                button(Variant::Ghost, 28., false)
+                                    .child(ui::icon("square", 14., Tokens::destructive()))
+                                    .id("exec-stop")
+                                    .test_support()
+                                    .aria_label("Stop session")
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        // Stopping keeps the terminal's selection copyable from the keyboard.
+                                        window.focus(&this.exec.focus, cx);
+                                        this.stop_exec_tab(key, cx)
+                                    }))
+                            } else {
+                                ui::ghost_icon("play", 28., 14.)
+                                    .id("exec-restart")
+                                    .test_support()
+                                    .aria_label(format!(
+                                        "Restart {} in {}",
+                                        command.join(" "),
+                                        container
+                                    ))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        if !this.exec.can_control_tab(key) {
+                                            return;
+                                        }
+                                        this.close_exec(key, cx);
+                                        this.start_exec(
+                                            container.clone(),
+                                            command.clone(),
+                                            window,
+                                            cx,
+                                        );
+                                    }))
+                            })
                         })
                     }),
             )

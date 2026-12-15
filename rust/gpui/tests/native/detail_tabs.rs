@@ -44,6 +44,7 @@ pub struct DetailControls {
     dry_run_gate: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     lint_diagnostics: Mutex<Vec<KubernetesYamlLintDiagnostic>>,
     applied: AtomicUsize,
+    apply_fail: AtomicBool,
     /// Holds the next apply-clean draft read until the test releases it.
     draft_gate: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     /// Holds the next resource details read until the test releases it.
@@ -220,7 +221,11 @@ impl DetailControls {
 
     pub fn apply_yaml(&self, request: YamlApplyRequest) -> Read<YamlApplyResult> {
         self.applied.fetch_add(1, Ordering::SeqCst);
+        let fail = self.apply_fail.load(Ordering::SeqCst);
         Box::pin(async move {
+            if fail {
+                return Err(AppError::new("apply denied", AppErrorKind::Forbidden));
+            }
             Ok(YamlApplyResult {
                 target: target(&request),
                 applied_yaml: request.yaml,
@@ -676,6 +681,31 @@ fn a_refused_sidebar_row_keeps_its_selection(cx: &mut TestAppContext) {
     step(cx, handle, |window, _| {
         assert_eq!(window.find("nav:RBAC").selected(), Some(false));
         assert!(window.find("discard-draft").visible());
+    });
+}
+
+/// An immediate failure can finish before any frame renders the applying state.
+/// Discard must not replay the sidebar click that preceded the apply.
+#[gpui_kit::test]
+fn failed_apply_forgets_refused_navigation(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend.detail.apply_fail.store(true, Ordering::SeqCst);
+    let handle = open_tab(cx, backend.clone(), "yaml");
+    step(cx, handle, |window, cx| window.click("edit-draft", cx));
+    step(cx, handle, |window, cx| edit_draft(window, cx, DRAFT));
+    step(cx, handle, |window, cx| window.click("yaml-dry-run", cx));
+    step(cx, handle, |window, cx| window.click("nav:RBAC", cx));
+    step(cx, handle, |window, cx| {
+        assert!(window.find("draft-notice-discard").visible());
+        window.click("yaml-apply", cx);
+    });
+    assert_eq!(backend.detail.applied.load(Ordering::SeqCst), 1);
+    step(cx, handle, |window, cx| {
+        window.click("draft-notice-discard", cx)
+    });
+    step(cx, handle, |window, _| {
+        assert_eq!(window.find("nav:RBAC").selected(), Some(false));
+        assert!(window.find("edit-draft").visible());
     });
 }
 

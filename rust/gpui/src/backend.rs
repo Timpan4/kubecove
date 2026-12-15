@@ -1,5 +1,5 @@
 use crate::gitops::GitOpsInventory;
-pub use crate::live_sessions::LiveSessions;
+pub use crate::live_sessions::{LiveSessions, SessionRead};
 use kubecove_lib::{
     commands::{
         self, ArgoConnectionStore, BackendCancellationRegistry, ClusterAccess, ClusterLiveStore,
@@ -13,8 +13,8 @@ use kubecove_lib::{
         RbacAccessReviewRequest, RbacAccessReviewResult, RbacInspectionSummary,
         ResourceActionConfirmation, ResourceActionPreview, ResourceActionRequest,
         ResourceActionState, ResourceActionStateRequest, ResourceDetailsFull, ResourceEventSummary,
-        ResourceSummary, ResourceTopology, WatchResourceKey, YamlApplyPreview, YamlApplyRequest,
-        YamlApplyResult, YamlViewMode,
+        ResourceSummary, ResourceTopology, StatefulSetRevisions, WatchResourceKey,
+        YamlApplyPreview, YamlApplyRequest, YamlApplyResult, YamlViewMode,
     },
     runtime::State,
 };
@@ -207,6 +207,9 @@ pub trait Backend: Send + Sync + 'static {
     fn import_workspace(&self) -> Read<Option<String>> {
         settings_integrations::unavailable("File dialog unavailable")
     }
+    fn export_logs(&self, _content: String) -> Read<bool> {
+        settings_integrations::unavailable("File dialog unavailable")
+    }
     fn export_workspace(&self, _name: String, _content: String) -> Read<bool> {
         settings_integrations::unavailable("File dialog unavailable")
     }
@@ -351,7 +354,7 @@ pub trait Backend: Send + Sync + 'static {
     /// `list_incident_cockpit` for the context's workspace kinds in every namespace.
     fn incidents(&self, context: String) -> Read<IncidentCockpitSummary>;
     /// The host's port forwards and exec sessions with the active kubeconfig source.
-    fn live_sessions(&self) -> Read<LiveSessions>;
+    fn live_sessions(&self, mode: SessionRead) -> Read<LiveSessions>;
     fn start_forward(
         &self,
         request: kubecove_lib::models::PortForwardRequest,
@@ -394,6 +397,7 @@ pub trait Backend: Send + Sync + 'static {
     fn log_stream(&self, target: LogTarget) -> Read<LogStream>;
     /// `list_deployment_revisions`: ReplicaSet pod templates a Deployment owns.
     fn deployment_revisions(&self, resource: ResourceSummary) -> Read<Vec<DeploymentRevision>>;
+    fn stateful_set_revisions(&self, resource: ResourceSummary) -> Read<StatefulSetRevisions>;
     /// `get_resource_action_state`: the action baseline and its permission checks.
     fn action_state(&self, request: ResourceActionStateRequest) -> Read<ResourceActionState>;
     /// `preview_resource_action`: an API-server dry run that changes nothing.
