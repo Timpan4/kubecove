@@ -109,6 +109,16 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                     .any(|row| row == format!("Command {}", string(step, "command"))),
                 "sign-in details name the command"
             );
+            if step["copyCommand"] == false {
+                assert!(
+                    details
+                        .description()
+                        .unwrap_or_default()
+                        .lines()
+                        .any(|row| row == "Kubeconfig /home/user/.kube/config"),
+                    "sign-in details name the kubeconfig when no command is available"
+                );
+            }
             assert_eq!(
                 window.try_find(format!("{panel}:copy-command")).is_some(),
                 step["copyCommand"] != false,

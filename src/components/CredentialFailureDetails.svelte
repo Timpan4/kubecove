@@ -64,7 +64,7 @@
 	</div>
 	{#if copyFailed}
 		<code
-			class="block select-all rounded bg-muted px-2 py-1.5 font-mono text-[0.6875rem] text-foreground [overflow-wrap:anywhere]"
+			class="block select-all whitespace-pre-wrap rounded bg-muted px-2 py-1.5 font-mono text-[0.6875rem] text-foreground [overflow-wrap:anywhere]"
 			aria-label="Terminal command"
 		>{command}</code>
 	{/if}
@@ -72,6 +72,6 @@
 <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[0.6875rem]" aria-label="Sign-in details">
 	{#each details as [label, value], index (index)}
 		<dt class="text-muted-foreground">{label}</dt>
-		<dd class="min-w-0 font-mono text-foreground/80 [overflow-wrap:anywhere]">{value}</dd>
+		<dd class="min-w-0 whitespace-pre-wrap font-mono text-foreground/80 [overflow-wrap:anywhere]">{value}</dd>
 	{/each}
 </dl>

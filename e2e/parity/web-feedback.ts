@@ -35,11 +35,26 @@ export const feedbackActions = {
 		await alert.getByText(step.title, { exact: true }).waitFor();
 		await alert.getByText(step.summary, { exact: true }).waitFor();
 		await alert.getByLabel("Plugin output", { exact: true }).getByText(step.pluginMessage, { exact: true }).waitFor();
-		await alert.getByLabel("Sign-in details", { exact: true }).getByText(step.command, { exact: true }).waitFor();
+		const details = alert.getByLabel("Sign-in details", { exact: true });
+		await details.getByText(step.command, { exact: true }).waitFor();
+		if (step.copyCommand === false) {
+			await details.getByText("Kubeconfig", { exact: true }).waitFor();
+			await details.locator("dt:text-is('Kubeconfig') + dd:text-is('/home/user/.kube/config')").waitFor();
+		}
 		const copyButtons = await alert.getByRole("button", { name: "Copy terminal command", exact: true }).count();
 		if (copyButtons !== (step.copyCommand === false ? 0 : 1)) throw new Error(`Found ${copyButtons} Copy terminal command buttons`);
 	},
 	async copyCredentialCommand(page, step) {
+		const panel = page.getByRole("alert").filter({ hasText: step.title });
+		await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+			configurable: true, value: { writeText: async () => { throw new Error("Clipboard unavailable"); } },
+		}));
+		await panel.getByRole("button", { name: "Copy terminal command", exact: true }).click();
+		const fallback = panel.getByLabel("Terminal command", { exact: true });
+		await fallback.waitFor();
+		if (await fallback.textContent() !== step.expected || await fallback.evaluate(el => getComputedStyle(el).whiteSpace) !== "pre-wrap") {
+			throw new Error("Manual copy must preserve the complete terminal command and whitespace");
+		}
 		await page.evaluate(clipboardRecorder);
 		// An earlier copy of the same command must not satisfy this one.
 		await page.evaluate(() => delete document.documentElement.dataset.copyValue);

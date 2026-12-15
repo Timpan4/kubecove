@@ -112,7 +112,10 @@ fn reproduce(cluster_context: &str, kubeconfig: &[PathBuf], windows: bool) -> Op
             let joined = std::env::join_paths(kubeconfig).ok()?;
             let joined = quote(joined.to_str()?, windows);
             Some(if windows {
-                format!("$env:KUBECONFIG={joined}; kubectl --context {context} auth whoami")
+                // Scope the saved value locally. Assigning $null restores an unset variable.
+                format!(
+                    "& {{ $previous = $env:KUBECONFIG; try {{ $env:KUBECONFIG={joined}; kubectl --context {context} auth whoami }} finally {{ $env:KUBECONFIG = $previous }} }}"
+                )
             } else {
                 format!("KUBECONFIG={joined} kubectl --context {context} auth whoami")
             })

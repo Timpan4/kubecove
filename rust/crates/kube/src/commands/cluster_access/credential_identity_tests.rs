@@ -86,16 +86,12 @@ fn reproduce_quotes_values_and_names_exactly_the_loaded_files() {
         None
     );
     assert_eq!(reproduce("dev", &[], false), None);
-    // PowerShell on Windows sets the list with its own syntax and separator.
-    #[cfg(windows)]
+    // Exercise PowerShell quoting and cleanup on every host, including an unset prior value.
     assert_eq!(
-        reproduce(
-            "dev",
-            &[PathBuf::from(r"C:\k\a"), PathBuf::from(r"C:\k\b")],
-            true
-        )
-        .as_deref(),
-        Some(r"$env:KUBECONFIG='C:\k\a;C:\k\b'; kubectl --context dev auth whoami")
+        reproduce("dev", &[other, default], true),
+        Some(format!(
+            "& {{ $previous = $env:KUBECONFIG; try {{ $env:KUBECONFIG='/srv/team’’s config{list}/home/u/.kube/config'; kubectl --context dev auth whoami }} finally {{ $env:KUBECONFIG = $previous }} }}"
+        ))
     );
 }
 
