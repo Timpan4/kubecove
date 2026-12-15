@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	buildChangelogSection,
+	releaseSubject,
 	classifyReleaseSubjects,
 	upsertChangelogSection,
 } from "../scripts/release-notes";
@@ -12,6 +13,7 @@ import {
 	assertVersionGreaterThanLatestTag,
 	compareSemverVersions,
 	computeNextReleaseVersion,
+	shouldPrepareNightly,
 	latestReleaseTagVersionFromRefs,
 	parseCargoPackageVersion,
 	readWorkspaceReleaseVersions,
@@ -279,6 +281,40 @@ example = "9.9.9"
 		} finally {
 			rmSync(root, { recursive: true });
 		}
+	});
+
+	test("nightly patches need new commits on a published baseline", () => {
+		expect(shouldPrepareNightly("0.17.1", "0.17.1", "app-v0.17.1", false, false)).toBe(false);
+		expect(shouldPrepareNightly("0.17.1", "0.17.1", "app-v0.17.1", true, false)).toBe(true);
+		expect(shouldPrepareNightly("0.17.1", "0.17.1", "app-v0.17.1", true, true)).toBe(false);
+		expect(() => shouldPrepareNightly("0.17.2", "0.17.2", "app-v0.17.1", true, false)).toThrow();
+		expect(() => shouldPrepareNightly("0.17.2", "0.17.1", "app-v0.17.1", true, false)).toThrow();
+	});
+
+	test("keeps plain PR titles, curated notes and grouped dependency updates", () => {
+		const notes = buildChangelogSection("0.17.2", "2026-12-13", [
+			"Add filters to the command palette (#910)",
+			"Restore the map and table split (#911)",
+			"chore(deps): bump bits-ui (#895)",
+			"chore(deps): bump the cargo group (#908)",
+			"docs: release instructions (#909)",
+		]);
+		expect(notes).toContain("### Added\n\n- Add filters to the command palette (#910).");
+		expect(notes).toContain("### Fixed\n\n- Restore the map and table split (#911).");
+		expect(notes).toContain("2 dependency updates (#895, #908)");
+		expect(notes).toContain("Release instructions (#909).");
+		expect(releaseSubject("Rework search (#91)", "Release-note: feat: Filter pods by owner")).toBe("feat: Filter pods by owner (#91)");
+	});
+
+	test("preserves ordinary words at the start of curated notes", () => {
+		const notes = classifyReleaseSubjects([
+			releaseSubject("Rewrite logging (#42)", "Release-note: Build logs now stream live"),
+			"Test results include the namespace",
+			"build(linux): refresh packaging",
+			"docs: update the guide",
+		]);
+		expect(notes.improved).toEqual(["Build logs now stream live (#42).", "Test results include the namespace."]);
+		expect(notes.release).toEqual(["Refresh packaging.", "Update the guide."]);
 	});
 
 	test("classifies release notes from existing commit prefixes", () => {

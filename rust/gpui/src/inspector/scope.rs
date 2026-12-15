@@ -161,7 +161,7 @@ impl Inspector {
                         // As the web's ClusterSelector shows the open workspace's
                         // context, the kubeconfig's current context only fills an
                         // empty choice and never moves an open workspace.
-                        let selected = this.active_saved_context().unwrap_or_else(|| {
+                        let selected = this.effective_context().unwrap_or_else(|| {
                             contexts
                                 .iter()
                                 .find(|context| context.is_current)
@@ -217,6 +217,8 @@ impl Inspector {
             &self.scope.context,
             self.scope.namespace.as_deref(),
         ));
+        self.reset_rbac_target_scope(window, cx);
+        self.reset_preset_scope();
         self.observation.reset_scope();
         self.sync_page_reads(cx);
         self.kind_selection.reads.clear();

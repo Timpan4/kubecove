@@ -86,6 +86,9 @@ export const sidebarLiveActions = {
 	async openKindPicker(page) {
 		await page.getByRole("button", { name: "Edit resource kinds", exact: true }).click();
 	},
+	async backToKinds(page) {
+		await page.getByRole("button", { name: "Back to kinds", exact: true }).click();
+	},
 	async closeKindPicker(page) {
 		await page.keyboard.press("Escape");
 	},

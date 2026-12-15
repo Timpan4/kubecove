@@ -40,7 +40,8 @@ const F = {
 	resourceKinds: finite("kube-resource-kinds"),
 	presentCustomResourceKinds: finite("kube-present-custom-resource-kinds"),
 	resources: finite("resources", "large"),
-	deploymentRevisions: finite("deployment-revisions"),
+	workspaceResources: finite("workspace-resources", "large"),
+	workloadRevisions: finite("workload-revisions"),
 	resourceTopology: finite("resource-topology", "large"),
 	resourceMetrics: finite("resource-metrics", "large"),
 	resourceDetails: finite("resource-details"),
@@ -149,8 +150,16 @@ export const queryKeys = {
 		scoped(F.presentCustomResourceKinds, source, context, sortedNamespaces(namespaces)),
 	resources: (context: string, fetchKeys: KindFetchKey[], source?: string) =>
 		scoped(F.resources, source, context, ...resourceScopeParts(fetchKeys)),
-	deploymentRevisions: (resource: ResourceSummary, source?: string) =>
-		resourceKey(F.deploymentRevisions, resource, source),
+	/** Multi-context or single-context WorkspaceOverview reads (`WorkspaceResourceResult`). */
+	workspaceResources: (contexts: readonly string[], fetchKeys: KindFetchKey[], source?: string) =>
+		[
+			F.workspaceResources.root,
+			kubeconfigSourceKey(source),
+			[...contexts],
+			...resourceScopeParts(fetchKeys),
+		] as const,
+	workloadRevisions: (resource: ResourceSummary, source?: string) =>
+		resourceKey(F.workloadRevisions, resource, source),
 	/** `customResourceKinds` refetches the map when the browsed custom kinds change. */
 	resourceTopology: (
 		context: string,
@@ -342,6 +351,15 @@ function dependsOnResource(
 	);
 }
 
+function matchesWorkspaceContext(query: Query, sourceKey: string, context: string): boolean {
+	return (
+		query.queryKey[0] === F.workspaceResources.root &&
+		query.queryKey[1] === sourceKey &&
+		Array.isArray(query.queryKey[2]) &&
+		query.queryKey[2].includes(context)
+	);
+}
+
 export const queryMatchers = {
 	/** Exactly the read with this catalog key; a scope with more parts is another read. */
 	exact: (queryKey: QueryKeyParts): QueryMatch => (query) => matchQuery({ queryKey, exact: true }, query),
@@ -354,7 +372,7 @@ export const queryMatchers = {
 			FAMILIES.get(query.queryKey[0])?.finite === true &&
 			query.isActive() &&
 			query.queryKey[1] === sourceKey &&
-			query.queryKey[2] === context;
+			(query.queryKey[2] === context || matchesWorkspaceContext(query, sourceKey, context));
 	},
 	/** ADR 0006: the applied resource's details and YAML in the view that applied it. */
 	yamlApply: (
@@ -368,21 +386,26 @@ export const queryMatchers = {
 	},
 	/** ADR 0024: every details and YAML view and the revisions of the resource, plus lists and topology in its context. */
 	resourceAction: (resource: ResourceSummary, source?: string): QueryMatch => {
+		const sourceKey = kubeconfigSourceKey(source);
 		const lists = [F.resources, F.resourceTopology].map((family) =>
 			scoped(family, source, resource.cluster),
 		);
 		return (query) =>
 			dependsOnResource(
 				query,
-				[F.resourceDetails, F.resourceYaml, F.deploymentRevisions],
+				[F.resourceDetails, F.resourceYaml, F.workloadRevisions],
 				resource,
 				source,
-			) || lists.some((prefix) => startsWith(query, prefix));
+			) ||
+			lists.some((prefix) => startsWith(query, prefix)) ||
+			matchesWorkspaceContext(query, sourceKey, resource.cluster);
 	},
 	/** Cached resource lists in one context, whichever view loaded them. */
 	resourceLists: (context: string, source?: string): QueryMatch => {
+		const sourceKey = kubeconfigSourceKey(source);
 		const prefix = scoped(F.resources, source, context);
-		return (query) => startsWith(query, prefix);
+		return (query) =>
+			startsWith(query, prefix) || matchesWorkspaceContext(query, sourceKey, context);
 	},
 	/** Every saved Argo CD connection status read. */
 	argoConnectionStatuses: (): QueryMatch => (query) =>

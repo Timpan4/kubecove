@@ -58,7 +58,6 @@ fn render_counters_count_only_while_diagnostics_is_on(cx: &mut TestAppContext) {
         handle,
         &[
             "settings-back",
-            "open-resources",
             "open-settings",
             "settings-section:Diagnostics",
         ],

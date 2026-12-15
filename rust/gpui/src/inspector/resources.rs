@@ -1,6 +1,5 @@
 //! Resource browser, mirroring `ResourceBrowser.svelte` and
-//! `ResourceBrowserTopBar.svelte`. GPUI has no container queries, so the
-//! `@3xl`/`@5xl` breakpoints use the section width derived from the window.
+//! `ResourceBrowserTopBar.svelte`.
 
 use super::detail::Detail;
 use super::resource_filters::HealthFilter;
@@ -14,12 +13,10 @@ use gpui_kit::{AnyElement, Context, Div, SharedString, Window, div, prelude::*, 
 const SIDEBAR: f32 = 260.;
 
 fn info_card(title: &str, detail: &str) -> Div {
-    ui::panel()
-        .flex_1()
-        .px(px(12.))
-        .py(px(8.))
-        .child(ui::semibold(ui::xs(title.to_owned())))
-        .child(ui::muted(ui::xs(detail.to_owned())))
+    div()
+        .min_w_0()
+        .child(ui::semibold(ui::text(title.to_owned(), 11., 16.)))
+        .child(ui::muted(ui::text(detail.to_owned(), 11., 16.)))
 }
 
 /// The web's `Empty` block that replaces the resource table (`ResourceBrowser.svelte`).
@@ -52,38 +49,6 @@ fn empty_state(title: &str, description: &str) -> AnyElement {
                 .child(ui::muted(ui::xs(description.to_owned()))),
         )
         .into_any_element()
-}
-
-/// A flex child that takes `share` of the leftover width beside its siblings.
-fn grow_panel(share: f32, panel: impl IntoElement) -> Div {
-    div()
-        .flex_basis(px(0.))
-        .flex_grow(share)
-        .min_w_0()
-        .child(panel)
-}
-
-/// Lays out `items` in `columns` equal columns, row by row.
-fn grid(items: Vec<AnyElement>, columns: usize, gap: f32) -> Div {
-    let mut rows = Vec::new();
-    let mut items = items.into_iter().peekable();
-    while items.peek().is_some() {
-        // `flex_grow` keeps the content height as basis, like CSS grid auto rows
-        // sharing extra height equally under `items-stretch`.
-        let mut row = div().flex().flex_grow(1.).gap(px(gap));
-        for _ in 0..columns {
-            row = row.child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .children(items.next()),
-            );
-        }
-        rows.push(row);
-    }
-    div().flex().flex_col().gap(px(gap)).children(rows)
 }
 
 /// The page column's width: the main panel, less the detail pane when open.
@@ -279,53 +244,92 @@ impl Inspector {
             .into_any_element()
     }
 
-    /// The map and table panels. Both open share the page as `0.42fr` and
-    /// `0.58fr`, or stack when the detail pane is open. A collapsed panel leaves
-    /// its strip beside the other panel.
-    fn panels(&mut self, stacked: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        match (self.map_is_open(), self.table_open) {
-            (true, true) if stacked => div()
-                .flex()
-                .flex_col()
-                .gap(px(12.))
-                .child(div().h(px(400.)).child(self.map_panel(window, cx)))
-                .child(div().h(px(560.)).child(self.table_panel(cx)))
-                .into_any_element(),
-            (map_open, table_open) => {
-                let map: AnyElement = if map_open {
-                    let share = if table_open { 0.42 } else { 1. };
-                    grow_panel(share, self.map_panel(window, cx)).into_any_element()
-                } else {
-                    self.panel_strip(Panel::Map, cx)
-                };
-                let table: AnyElement = if table_open {
-                    let share = if map_open { 0.58 } else { 1. };
-                    grow_panel(share, self.table_panel(cx)).into_any_element()
-                } else {
-                    self.panel_strip(Panel::Table, cx)
-                };
+    /// Only the inspector changes the split direction. Collapsed panels
+    /// retain a side strip regardless of the inspector.
+    fn panels(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let map_open = self.map_is_open();
+        let both = map_open && self.table_open;
+        let stacked = both && !matches!(self.detail, Detail::Closed);
+        let width = page_width(self, window) - 32.;
+        let table_width = if both && !stacked {
+            (width - 12.) * 0.58
+        } else if !map_open {
+            width - 60.
+        } else {
+            width
+        };
+        div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .min_h(px(if stacked { 610. } else { 400. }))
+            .gap(px(12.))
+            .when(stacked, |panels| panels.flex_col())
+            .child(if map_open {
                 div()
-                    .flex()
+                    .min_w_0()
                     .flex_1()
-                    .min_h(px(400.))
-                    .gap(px(12.))
-                    .child(map)
-                    .child(table)
+                    .when(both, |map| map.flex_grow(42.))
+                    .when(stacked, |map| map.min_h(px(190.)))
+                    .child(self.map_panel(window, cx))
                     .into_any_element()
-            }
-        }
+            } else {
+                self.panel_strip(Panel::Map, cx)
+            })
+            .child(if self.table_open {
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .when(both, |table| table.flex_grow(58.))
+                    .when(stacked, |table| table.min_h(px(408.)))
+                    .child(self.table_panel(table_width, cx))
+                    .into_any_element()
+            } else {
+                self.panel_strip(Panel::Table, cx)
+            })
+            .into_any_element()
     }
 }
 
 impl Inspector {
-    fn section_width(&self, window: &Window) -> f32 {
+    pub(super) fn section_width(&self, window: &Window) -> f32 {
         page_width(self, window) - 32. - 18.
     }
 
     fn top_bar(&self, width: f32, cx: &mut Context<Self>) -> impl IntoElement {
-        let wide = width >= 1024.;
+        let compact = width < 880.;
         let health = &self.filters.summary;
         let has_filters = self.filters_active(cx);
+        let extra_count = usize::from(self.filters.hide_historical_replicasets)
+            + usize::from(
+                self.gitops_page
+                    .workspace
+                    .as_ref()
+                    .is_some_and(|app| app.filtered()),
+            );
+        let filters = super::surface::small_button(
+            Some("sliders-horizontal"),
+            if extra_count == 0 {
+                "Filters".to_owned()
+            } else {
+                format!("Filters {extra_count}")
+            },
+        )
+        .id("panel-control:Filters")
+        .test_support()
+        .role(gpui_kit::Role::Button)
+        .aria_label("Filters")
+        .aria_expanded(self.filters.extras_open)
+        .track_focus(&self.filters.extras_focus)
+        .focus_visible(|style| style.border_color(Tokens::ring()))
+        .when(extra_count > 0, |button| {
+            button.aria_description(format!("Active filters: {extra_count}"))
+        })
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.filters.extras_open = !this.filters.extras_open;
+            cx.notify();
+        }));
         let selectors = div()
             .flex()
             .flex_wrap()
@@ -341,23 +345,24 @@ impl Inspector {
             .gap(px(8.))
             .children((!self.filters.owners.is_empty()).then(|| self.gitops_owner_select(cx)))
             .when(has_filters, |row| row.child(self.clear_filters_button(cx)));
-        let controls = if wide {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(selectors)
-                .child(div().flex_1().min_w(px(288.)).child(self.search_input()))
-                .child(owners)
-        } else {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .child(selectors)
-                .child(self.search_input())
-                .child(owners)
-        };
+        let controls = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .child(selectors)
+            .child(
+                div()
+                    .flex_grow(1.)
+                    .flex_basis(px(144.))
+                    .min_w_0()
+                    .child(self.search_input()),
+            )
+            .when(has_filters || !self.filters.owners.is_empty(), |row| {
+                row.child(owners)
+            })
+            .child(filters)
+            .child(self.live_control(cx));
         let stats = vec![
             self.health_stat(HealthFilter::All, "Total", health.total, None, cx),
             self.health_stat(
@@ -397,55 +402,47 @@ impl Inspector {
                 cx,
             ),
         ];
-        let extras = vec![
-            self.metrics_card().into_any_element(),
-            info_card(
+        let summary = div().flex().flex_wrap().gap(px(8.)).mt(px(10.)).children(
+            stats.into_iter().enumerate().map(|(index, stat)| {
+                div()
+                    .flex_grow(1.)
+                    .when(compact, |slot| slot.flex_basis(gpui_kit::relative(0.2)))
+                    .when(compact, |slot| {
+                        slot.min_w(px(if index < 4 { 124. } else { 138. }))
+                    })
+                    .child(stat)
+            }),
+        );
+        let extras = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(16.))
+            .gap_y(px(4.))
+            .mt(px(6.))
+            .pt(px(6.))
+            .border_t_1()
+            .border_color(Tokens::border())
+            .child(self.metrics_card())
+            .child(info_card(
                 "Custom Resources",
                 self.custom_status().unwrap_or("available"),
-            )
-            .into_any_element(),
-            div()
-                .flex()
-                .items_center()
-                .justify_end()
-                .child(self.live_control(cx))
-                .into_any_element(),
-        ];
-        let summary = grid(stats, if width >= 768. { 4 } else { 2 }, 8.);
-        let extras = grid(extras, if width >= 768. { 2 } else { 1 }, 8.);
-        let health_row = if wide {
-            div()
-                .flex()
-                .gap(px(8.))
-                .child(summary.flex_1().min_w_0())
-                .child(extras.flex_1().min_w_0())
-        } else {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .child(summary)
-                .child(extras)
-        };
+            ))
+            .child(self.historical_toggle(cx));
         div()
             .flex_none()
-            .p(px(8.))
+            .p(px(12.))
             .rounded(px(10.))
             .border_1()
             .border_color(Tokens::border())
             .bg(Tokens::card())
             .shadow_sm()
             .child(controls)
-            .child(
-                health_row
-                    .mt(px(8.))
-                    .pt(px(8.))
-                    .border_t_1()
-                    .border_color(Tokens::border()),
-            )
-            .children(self.application_resource_filters(cx))
-            // `w-fit`: the separator spans only the checkbox label.
-            .child(self.historical_toggle(cx))
+            .child(summary)
+            .when(self.filters.extras_open, |bar| {
+                bar.child(extras)
+                    .children(self.application_resource_filters(cx))
+            })
     }
 
     /// The web's empty states, checked before the load state. Without a cluster
@@ -475,7 +472,6 @@ impl Inspector {
         let width = self.section_width(window);
         let freshness = self.notice_freshness();
         self.reset_hidden_diagnostic(&freshness);
-        let stacked = !matches!(self.detail, Detail::Closed);
         self.rebuild_map();
         self.sync_map_motion(window, cx);
         self.sync_map_edge_motion(freshness.map == Some(LiveStatus::Live), window, cx);
@@ -541,11 +537,12 @@ impl Inspector {
                     ))
                     .into_any_element(),
                 _ => {
-                    let panels = self.panels(stacked, window, cx);
+                    let panels = self.panels(window, cx);
                     div()
                         .flex()
                         .flex_col()
-                        .when(!stacked, |body| body.flex_1().min_h_0())
+                        .flex_1()
+                        .min_h_0()
                         .gap(px(12.))
                         .when_some(reveal, |body, opacity| body.opacity(opacity))
                         .child(self.top_bar(width, cx))
@@ -575,10 +572,8 @@ impl Inspector {
             .test_support()
             .flex()
             .flex_col()
-            // Stacked beside the detail panel, the page keeps its content height
-            // so the scrolling page reaches the table, as the web pane does.
-            .when(!stacked, |page| page.h_full().min_h_0())
-            .when(stacked, |page| page.flex_none())
+            .h_full()
+            .min_h_0()
             .p(px(16.))
             .gap(px(12.))
             .children(self.application_workspace_header(cx))

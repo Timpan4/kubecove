@@ -1,6 +1,52 @@
 use super::*;
 use gpui_kit::{Bounds, ElementId, Pixels, Point, point};
 
+/// Shape the unbroken suffix with the same metrics as `image_diff`. The row box
+/// alone cannot tell whether its text overflows or ends below a clipped line.
+fn assert_digest_fits(window: &mut gpui_kit::Window, text: &str, row: Bounds<Pixels>) {
+    let run = gpui_kit::TextRun {
+        len: text.len(),
+        font: gpui_kit::font(kubecove_gpui::theme::MONO),
+        color: gpui_kit::black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let lines = window
+        .text_system()
+        .shape_text(
+            text.to_owned().into(),
+            px(12.),
+            &[run],
+            Some(row.size.width),
+            None,
+        )
+        .expect("shape the revision image line");
+    let [line] = lines.as_slice() else {
+        panic!("expected one logical image line")
+    };
+    assert_eq!(line.text.as_ref(), text);
+    let height = px(20.);
+    let tolerance = px(1. / window.scale_factor());
+    assert!(
+        !line.wrap_boundaries().is_empty(),
+        "image digest did not wrap"
+    );
+    for index in text
+        .char_indices()
+        .map(|(index, _)| index)
+        .chain([text.len()])
+    {
+        let end = line
+            .position_for_index(index, height)
+            .expect("image character");
+        assert!(
+            end.x <= row.size.width + tolerance && end.y + height <= row.size.height + tolerance,
+            "image at byte {index} exceeds its row: {end:?} in {row:?}"
+        );
+    }
+}
+
 fn tab_id(label: &str) -> String {
     if label == "Argo CD" {
         "show-argo".into()
@@ -221,12 +267,42 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             window.find("logs-empty").label(),
             Some(string(step, "title"))
         ),
+        "expectRevisionStatus" => {
+            assert_eq!(
+                window.find("revision-status").label(),
+                Some(string(step, "text"))
+            );
+            assert_eq!(
+                window.try_find("revision-forbidden").is_some(),
+                step["forbidden"].as_bool().unwrap()
+            );
+        }
         "selectRevision" => {
             let id = format!("revision:{}", string(step, "label"));
-            reveal(window, DETAIL_TOP, &id, cx);
-            window.click(id, cx);
+            reveal(window, "detail-body", "revision-list", cx);
+            let list = window.find("revision-list").bounds();
+            let row = window.find(id.clone()).bounds();
+            if step["belowFold"] == true {
+                assert!(
+                    row.top() >= list.bottom(),
+                    "revision starts inside the list"
+                );
+            }
+            if list.contains(&row.center()) {
+                reveal(window, "detail-body", &id, cx);
+                window.click(id, cx);
+            } else {
+                locate::click_in(window, "revision-list", id.into(), cx);
+            }
         }
         "expectRevisionDiff" => {
+            reveal(window, "detail-body", "revision-diff", cx);
+            let pane = window.find("revision-diff").bounds();
+            let body = window.find("detail-body").bounds();
+            assert!(
+                body.contains(&pane.center()),
+                "revision comparison is unreachable"
+            );
             assert_eq!(
                 window.find("revision-header").label(),
                 Some(
@@ -238,10 +314,13 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                     .as_str()
                 )
             );
-            contains_lines(
-                window.find("revision-diff").label(),
-                &strings(step, "contains"),
-            );
+            let expected = strings(step, "contains");
+            for line in expected.iter().filter(|s| s.contains("@sha256:")) {
+                let rendered = window.find_by_label(line).bounds();
+                assert!(rendered.left() >= pane.left() && rendered.right() <= pane.right());
+                assert_digest_fits(window, line, rendered);
+            }
+            contains_lines(window.find("revision-diff").label(), &expected);
         }
         "reviewAction" => {
             let id = match string(step, "label") {
@@ -295,6 +374,14 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         ),
         "expectYamlNotice" => assert!(window.find_by_label(string(step, "title")).visible()),
         "expectNoYamlNotice" => assert!(window.try_find_by_label(string(step, "title")).is_none()),
+        "draftNoticeAction" => window.click(
+            match string(step, "choice") {
+                "Stay" => "draft-notice-stay",
+                "Discard" => "draft-notice-discard",
+                other => panic!("unknown draft notice action {other}"),
+            },
+            cx,
+        ),
         "expectYamlReadOnly" => {
             assert!(window.try_find("edit-draft").is_some());
             assert!(window.try_find("yaml-dry-run").is_none());
@@ -363,8 +450,12 @@ fn find_resource(
     let mut found = None;
     scan_table(window, cx, |window| {
         let viewport = table_viewport(window);
+        let first = window
+            .try_find("table-headers")
+            .map_or(viewport.top(), |h| h.bounds().bottom());
         found = rendered_rows(window, target).into_iter().find(|id| {
             (!exact || id == target)
+                && window.find(id.clone()).bounds().center().y >= first
                 && viewport.contains(&window.find(id.clone()).bounds().center())
         });
         found.is_some()
@@ -431,19 +522,18 @@ fn prepare_table(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
     }
 }
 
-/// Walks the current pagination page from top to bottom. Compare the Name
-/// header's position within the table to detect when the inner scroller stops.
+/// Walks the current pagination page from top to bottom. Compare the scrolling
+/// content's position within the table to detect when the inner scroller stops.
 fn scan_table_from_top(
     window: &mut gpui_kit::Window,
     cx: &mut gpui_kit::App,
     mut visit: impl FnMut(&gpui_kit::Window) -> bool,
 ) -> bool {
     let offset = |window: &gpui_kit::Window| {
-        window.find("sort:Name").bounds().top() - window.find("resource-table").bounds().top()
+        window.find("table-content").bounds().top() - window.find("resource-table").bounds().top()
     };
     reveal(window, "page", "resource-table", cx);
     if offset(window) < px(0.) {
-        // The Name header starts inside the table's top padding.
         let table = window.find("resource-table").bounds();
         scroll_table(
             window,
@@ -456,11 +546,11 @@ fn scan_table_from_top(
             return true;
         }
         let before = offset(window);
-        scroll_table(
-            window,
-            cx,
-            point(px(0.), -table_viewport(window).size.height / 2.),
-        );
+        let pinned = window
+            .try_find("table-headers")
+            .map_or(px(0.), |h| h.bounds().size.height);
+        let step = (table_viewport(window).size.height - pinned).max(px(40.)) / 2.;
+        scroll_table(window, cx, point(px(0.), -step));
         if offset(window) >= before {
             return false;
         }

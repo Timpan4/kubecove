@@ -222,13 +222,17 @@ export interface TreeScope {
   rbacMode: boolean;
 }
 
+function emptyTreeScope(): TreeScope {
+  return { section: null, namespace: null, group: null, kinds: [], clusterScoped: false, argoMode: false, helmMode: false, incidentMode: false, portForwardMode: false, rbacMode: false };
+}
+
 /**
  * Given a selected tree node, compute the full scope needed to drive ResourceList.
  * Returns kinds based on selection depth: section → group → kind.
  */
 export function resolveTreeScope(nodeId: TreeNodeId | null): TreeScope {
   if (!nodeId) {
-    return { section: null, namespace: null, group: null, kinds: [], clusterScoped: false, argoMode: false, helmMode: false, incidentMode: false, portForwardMode: false, rbacMode: false };
+    return emptyTreeScope();
   }
 
   if (nodeId.type === "section") {
@@ -263,7 +267,7 @@ export function resolveTreeScope(nodeId: TreeNodeId | null): TreeScope {
     }
     // Section selected without namespace — no kinds yet
     if (!isSectionName(nodeId.section)) {
-      return { section: null, namespace: null, group: null, kinds: [], clusterScoped: false, argoMode: false, helmMode: false, incidentMode: false, portForwardMode: false, rbacMode: false };
+      return emptyTreeScope();
     }
     // An "All namespaces" category, such as Network, selects its kinds in every workspace namespace.
     const category = SECTIONS[nodeId.section].label;
@@ -314,7 +318,7 @@ export function resolveTreeScope(nodeId: TreeNodeId | null): TreeScope {
 
   if (nodeId.type === "group") {
     if (!isKindGroupName(nodeId.group) || !isSectionName(nodeId.section)) {
-      return { section: null, namespace: null, group: null, kinds: [], clusterScoped: false, argoMode: false, helmMode: false, incidentMode: false, portForwardMode: false, rbacMode: false };
+      return emptyTreeScope();
     }
     const groupName = nodeId.group;
     const groupKinds = KIND_GROUPS[groupName];
@@ -335,7 +339,7 @@ export function resolveTreeScope(nodeId: TreeNodeId | null): TreeScope {
 
   if (nodeId.type === "kind") {
     if (!isSectionName(nodeId.section)) {
-      return { section: null, namespace: null, group: null, kinds: [], clusterScoped: false, argoMode: false, helmMode: false, incidentMode: false, portForwardMode: false, rbacMode: false };
+      return emptyTreeScope();
     }
     return {
       section: nodeId.section,
@@ -359,5 +363,5 @@ export function resolveTreeScope(nodeId: TreeNodeId | null): TreeScope {
     };
   }
 
-  return { section: null, namespace: null, group: null, kinds: [], clusterScoped: false, argoMode: false, helmMode: false, incidentMode: false, portForwardMode: false, rbacMode: false };
+  return emptyTreeScope();
 }

@@ -7,7 +7,7 @@ use tokio::{
     net::TcpStream,
 };
 
-use super::lifecycle::{ForwardEvent, PortForwardRegistry};
+use super::lifecycle::{ConnectionPhase, ForwardEvent, PortForwardRegistry};
 use super::target::{
     PortForwardTarget, ValidatedPortForwardRequest, resolve_port_forward_target, validate_request,
 };
@@ -95,52 +95,64 @@ where
     })
 }
 
-async fn forward_connection(
-    client: Client,
-    target: PortForwardTarget,
-    local_stream: TcpStream,
-) -> Result<(), AppError> {
-    forward_pod_connection(
-        client,
-        target.request.namespace,
-        target.pod_name,
-        target.pod_port,
-        local_stream,
-    )
-    .await
-}
-
-/// Reports one connection's phase to its forward, including its end when the
-/// connection's future is dropped by completion, failure, panic, or abort.
+// The same guard lives through lookup and relay. Cancellation at either await
+// releases exactly one count before the listener sees the task finish.
 struct ConnectionReport {
     registry: PortForwardRegistry,
     session_id: String,
-    resolved: bool,
-}
-
-impl ConnectionReport {
-    fn resolving(registry: PortForwardRegistry, session_id: String) -> Self {
-        registry.report(&session_id, ForwardEvent::Resolving);
-        Self {
-            registry,
-            session_id,
-            resolved: false,
-        }
-    }
-
-    fn resolved(&mut self, target: &PortForwardTarget) {
-        self.registry.mark_resolved_target(&self.session_id, target);
-        self.registry
-            .report(&self.session_id, ForwardEvent::Resolved);
-        self.resolved = true;
-    }
+    phase: ConnectionPhase,
 }
 
 impl Drop for ConnectionReport {
     fn drop(&mut self) {
-        let resolved = self.resolved;
         self.registry
-            .report(&self.session_id, ForwardEvent::Ended { resolved });
+            .report(&self.session_id, ForwardEvent::Ended(self.phase));
+    }
+}
+
+pub(super) struct ResolvingConnection(ConnectionReport);
+
+impl ResolvingConnection {
+    pub(super) fn new(registry: PortForwardRegistry, session_id: String) -> Self {
+        registry.report(&session_id, ForwardEvent::Resolving);
+        Self(ConnectionReport {
+            registry,
+            session_id,
+            phase: ConnectionPhase::Resolving,
+        })
+    }
+
+    pub(super) fn resolved(self, target: PortForwardTarget) -> RelayingConnection {
+        let mut report = self.0;
+        report
+            .registry
+            .mark_resolved_target(&report.session_id, &target);
+        report
+            .registry
+            .report(&report.session_id, ForwardEvent::Resolved);
+        report.phase = ConnectionPhase::Relaying;
+        RelayingConnection {
+            _report: report,
+            target,
+        }
+    }
+}
+
+pub(super) struct RelayingConnection {
+    _report: ConnectionReport,
+    target: PortForwardTarget,
+}
+
+impl RelayingConnection {
+    async fn forward(self, client: Client, local_stream: TcpStream) -> Result<(), AppError> {
+        forward_pod_connection(
+            client,
+            self.target.request.namespace,
+            self.target.pod_name,
+            self.target.pod_port,
+            local_stream,
+        )
+        .await
     }
 }
 
@@ -152,10 +164,12 @@ async fn resolve_and_forward_connection(
     session_id: String,
     registry: PortForwardRegistry,
 ) -> Result<(), AppError> {
-    let mut report = ConnectionReport::resolving(registry, session_id);
+    let connection = ResolvingConnection::new(registry, session_id);
     let target = resolve_port_forward_target(&access, request).await?;
-    report.resolved(&target);
-    forward_connection(client, target, local_stream).await
+    connection
+        .resolved(target)
+        .forward(client, local_stream)
+        .await
 }
 
 pub(super) async fn start_pod_port_forward_in_registry(

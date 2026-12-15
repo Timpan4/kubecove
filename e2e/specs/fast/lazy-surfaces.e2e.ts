@@ -26,7 +26,7 @@ describe("deferred application screens", () => {
 		await $("button=Open resources").click();
 		await $('input[aria-label="Search resources"]').setValue("payments-api");
 		await browser.execute(() => performance.clearResourceTimings());
-		await $('//tr[td[normalize-space()="Deployment"]]//button[@aria-label="Open resource payments-api"]').click();
+		await $('tr[data-resource-kind="Deployment"] button[aria-label="Open resource payments-api"]').click();
 		await $('[role="tab"]=YAML').waitForDisplayed();
 		await $('[role="tab"]=YAML').click();
 		await expect($("body")).toHaveText(expect.stringContaining("apiVersion:"));

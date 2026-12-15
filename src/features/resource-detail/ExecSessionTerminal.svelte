@@ -22,6 +22,7 @@
 		PodExecSessionStatus,
 		ResourceSummary,
 	} from "@/lib/types";
+	import type { ExecStart } from "@/features/live-sessions/execReview";
 	import { createExecInput } from "./execInput";
 	import { createExecTerminal, type ExecTerminalHandle } from "./execTerminal";
 
@@ -37,6 +38,7 @@
 		container,
 		command,
 		visible,
+		startKey,
 		sessionId = $bindable(null),
 		status = $bindable("starting"),
 	}: {
@@ -46,6 +48,7 @@
 		container: string;
 		command: readonly string[];
 		visible: boolean;
+		startKey: ExecStart;
 		/** Set only while the backend session is live. */
 		sessionId?: string | null;
 		status?: PodExecSessionStatus | "stopped";
@@ -205,14 +208,18 @@
 			error = built.message;
 			return;
 		}
-		const nextChannel = createPodExecChannel(handleMessage, client);
+		const identity = startKey;
+		const nextChannel = createPodExecChannel((event) => {
+			if (event.type === "started") identity.assign(event.sessionId);
+			handleMessage(event);
+		}, client);
 		channel = nextChannel;
 		status = "starting";
 		terminal?.writeln(
 			`${DIM}Starting ${podExecCommandLabel(command)} on ${podExecTarget(resource, container)}${RESET}\r\n`,
 		);
 		try {
-			const summary = await startPodExec({ client, request: built.request, channel: nextChannel, invalidateQueries });
+			const summary = await startPodExec({ client, request: built.request, channel: nextChannel, identity, invalidateQueries });
 			if (channel !== nextChannel) {
 				// The tab stopped, closed, or unmounted, or the session already ended,
 				// while start was in flight. Stop it so no session runs without a tab.

@@ -1,5 +1,16 @@
 use super::*;
 
+// Complete the high-level launcher action for the seeded sessions. A raw
+// requestLauncher leaves the decision to the scenario.
+pub(super) fn finish_launcher(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
+    if (step["action"] == "openLauncher"
+        || (step["action"] == "overviewOperation" && step["destination"] == "Workspaces"))
+        && window.try_find("exec-leave-confirm").is_some()
+    {
+        window.click("exec-leave-confirm", cx);
+    }
+}
+
 pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) -> bool {
     match string(step, "action") {
         "openLauncher" => window.click("header-workspaces", cx),
@@ -245,6 +256,58 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             assert!(window.find("palette-dialog").visible());
         }
         "searchPalette" => replace_text(window, cx, "palette-query", string(step, "value")),
+        "filterPalette" => {
+            let id = format!("palette-filter:{}", string(step, "filter"));
+            window.click(id.clone(), cx);
+            window.render_frame(cx);
+            assert_eq!(window.find(id).selected(), Some(true));
+        }
+        "togglePalettePreview" => {
+            assert!(window.find("palette-preview-shortcut").visible());
+            window.click("palette-preview-toggle", cx);
+        }
+        "expectPalettePreview" => {
+            let title = step["title"].as_str().unwrap();
+            if title.is_empty() {
+                assert!(window.try_find("palette-preview-title").is_none());
+            } else {
+                let heading = window.find("palette-preview-title");
+                assert!(heading.visible());
+                assert_eq!(heading.label(), Some(title));
+            }
+        }
+        "openPalettePreview" => window.click("palette-preview-open", cx),
+        "expectPaletteActions" => {
+            let prompt = Some("Search views, namespaces, resources, and actions");
+            assert_eq!(
+                window.find("open-palette").label(),
+                Some("Search resources & actions")
+            );
+            assert_eq!(window.find("palette-query").label(), prompt);
+            let heading = window.find("palette-heading:Actions");
+            assert_eq!(heading.label(), Some("Actions"));
+            let list = window.find("palette-list").bounds();
+            let settings = window.find("palette-entry:action:settings").bounds();
+            assert!(heading.bounds().top() >= list.top());
+            assert!(heading.bounds().bottom() <= settings.top());
+            assert!(settings.bottom() <= list.bottom());
+            assert!(settings.bottom() <= window.find("palette-heading:Go to").bounds().top());
+        }
+        "expectPaletteActionRow" => {
+            let row = string(step, "row");
+            assert_eq!(window.find("show-actions").selected(), Some(true));
+            let rows: Vec<_> = window
+                .elements()
+                .iter()
+                .filter_map(|element| match element.path().last()? {
+                    gpui_kit::ElementId::Name(id) => {
+                        id.strip_prefix("action-row-").map(str::to_owned)
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(rows, [row]);
+        }
         "expectPaletteResource" => assert!(palette_resource(window, step).is_some()),
         "expectNoPaletteResource" => assert!(palette_resource(window, step).is_none()),
         "choosePaletteResource" => {

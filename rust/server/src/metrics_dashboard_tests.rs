@@ -6,7 +6,7 @@ use crate::observe::{
     SessionId, SignInFailure,
 };
 use axum::http::Method;
-use kubecove_lib::models::{AppError, AppErrorKind, NamespaceSummary};
+use kubecove_lib::models::AppErrorKind;
 use std::collections::BTreeMap;
 
 const DASHBOARD: &str = concat!(
@@ -242,18 +242,7 @@ async fn scrape_with_every_family() -> String {
     let sessions = Arc::new(Sessions::new(Duration::from_mins(5), AuthMode::Token));
     let info = sessions.authenticate_as(None, None).await.unwrap();
     let owner = sessions.owner(&info.resume_token).await.unwrap();
-    owner
-        .backend
-        .live_store
-        .namespaces("source".into(), "context".into(), || async {
-            Ok::<_, AppError>(vec![NamespaceSummary {
-                name: "namespace".into(),
-                age: "1m".into(),
-                created_at: None,
-            }])
-        })
-        .await
-        .unwrap();
+    super::tests::read_namespaces(&owner.backend.live_store).await;
     global().render(&sessions).await
 }
 

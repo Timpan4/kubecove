@@ -253,6 +253,12 @@ pub(super) struct ForwardConnections {
     relaying: u32,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum ConnectionPhase {
+    Resolving,
+    Relaying,
+}
+
 /// What a forward's listener or one of its connections reports.
 pub(super) enum ForwardEvent {
     /// A connection was accepted and is resolving its target Pod.
@@ -260,9 +266,7 @@ pub(super) enum ForwardEvent {
     Resolved,
     /// A connection's task ended. It reports this before the relay sees the
     /// task finish and reports `Closed` or `Failed`.
-    Ended {
-        resolved: bool,
-    },
+    Ended(ConnectionPhase),
     /// `idle` is true when the relay has no other connection task open.
     Closed {
         idle: bool,
@@ -301,10 +305,10 @@ pub(super) fn apply_forward_event(
             connections.relaying += 1;
             summary.last_error = None;
         }
-        ForwardEvent::Ended { resolved: true } => {
+        ForwardEvent::Ended(ConnectionPhase::Relaying) => {
             connections.relaying = connections.relaying.saturating_sub(1);
         }
-        ForwardEvent::Ended { resolved: false } => {
+        ForwardEvent::Ended(ConnectionPhase::Resolving) => {
             connections.resolving = connections.resolving.saturating_sub(1);
         }
         ForwardEvent::Closed { idle } => {
@@ -368,7 +372,13 @@ pub(super) fn session_summary(
         resolved_pod_port: target.pod_port,
         local_port,
         local_address: LOCAL_ADDRESS.to_string(),
-        local_url: format!("http://{LOCAL_ADDRESS}:{local_port}"),
+        browser_scheme: request.browser_scheme,
+        local_url: format!(
+            "{}://{LOCAL_ADDRESS}:{local_port}",
+            request
+                .browser_scheme
+                .map_or("http", |scheme| scheme.as_str())
+        ),
         status: PortForwardSessionStatus::Listening,
         started_at: Utc::now().to_rfc3339(),
         last_error: None,

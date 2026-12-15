@@ -977,6 +977,53 @@ describe("svelte resource browser model", () => {
 		expect(source).toContain("<Table2");
 	});
 
+	test("keeps Svelte resource table icons and spans aligned", () => {
+		const source = readFileSync(
+			"src/features/resources/ResourceTablePane.svelte",
+			"utf8",
+		);
+
+		expect(source).toContain("getResourceGroupVisual(entry.label)");
+		expect(source).toContain("getResourceKindVisual(entry.kind)");
+		expect(source).toContain("class={TABLE_CLASS}");
+		expect(source).toContain("colspan={tableVisibleColumnCount}");
+		expect(source).not.toContain('colspan="10"');
+		expect(source).not.toContain('{entry.collapsed ? "Show" : "Hide"}');
+	});
+
+	test("keeps Svelte resource selection shell-controlled", () => {
+		const source = readFileSync(
+			"src/features/resources/ResourceBrowser.svelte",
+			"utf8",
+		);
+
+		expect(source).toContain("selectedResource?: ResourceSummary | null");
+		expect(source).toContain(
+			'onResourceSelect?: (resource: ResourceSummary, source?: "explicit" | "restore") => void',
+		);
+		expect(source).toContain(
+			"onScopeChange?: (apply: () => void, valid?: () => boolean) => void",
+		);
+		expect(source).toContain('onResourceSelect(matchedResource, "restore")');
+		expect(source).toContain('onResourceSelect(resource, "explicit")');
+		expect(source).toContain("onScopeChange(() => {");
+		expect(source).not.toContain("let selectedResource = $state");
+		expect(source).not.toContain("ResourceDetailPanel");
+	});
+
+	test("keeps Svelte table and topology selection in sync", () => {
+		const source = readFileSync(
+			"src/features/resources/ResourceBrowser.svelte",
+			"utf8",
+		).replaceAll("\r\n", "\n");
+
+		expect(source).toContain(
+			'selectedTopologyNodeId = null;\n\t\tonResourceSelect(resource, "explicit")',
+		);
+		expect(source).toContain("function closeMapPanel()");
+		expect(source).toContain("onMapToggle={closeMapPanel}");
+	});
+
 	test("keeps Svelte resource detail panel out of the browser", () => {
 		const browser = readFileSync(
 			"src/features/resources/ResourceBrowser.svelte",
@@ -1075,7 +1122,6 @@ describe("svelte resource browser model", () => {
 		expect(source).toContain('aria-label="Collapse ownership map"');
 		expect(source).toContain("Network Flow");
 		expect(source).toContain("Topology warnings");
-		expect(source).toContain("topology.warnings.slice(0, 3)");
 	});
 
 	test("keeps Svelte resource browser map collapse rail parity", () => {

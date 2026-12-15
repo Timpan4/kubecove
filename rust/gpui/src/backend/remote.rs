@@ -290,6 +290,11 @@ impl Backend for DesktopBackend {
         json!({"request":request})
     );
     route!(
+        stateful_set_revisions(resource: ResourceSummary) -> StatefulSetRevisions,
+        "list_stateful_set_revisions",
+        json!({"clusterContext":resource.cluster,"name":resource.name,"namespace":resource.namespace})
+    );
+    route!(
         deployment_revisions(resource: ResourceSummary) -> Vec<DeploymentRevision>,
         "list_deployment_revisions",
         json!({"clusterContext":resource.cluster,"name":resource.name,"namespace":resource.namespace})
@@ -561,20 +566,21 @@ impl Backend for DesktopBackend {
             }
         }
     }
-    fn live_sessions(&self) -> Read<LiveSessions> {
+    fn live_sessions(&self, mode: SessionRead) -> Read<LiveSessions> {
         if !self.selected() {
-            return self.local.live_sessions();
+            return self.local.live_sessions(mode);
         }
         let remote = self.remote.clone();
         self.local.read(async move {
             let sources: KubeconfigSourcesSummary =
                 invoke(remote.clone(), "get_kubeconfig_sources", json!({})).await?;
-            Ok(LiveSessions {
-                port_forwards: invoke(remote.clone(), "list_port_forwards", json!({})).await?,
-                exec_sessions: invoke(remote, "list_pod_exec_sessions", json!({})).await?,
-                source_key: Some(sources.source_key),
-                show_source_labels: sources.show_source_labels,
-            })
+            mode.inventory(
+                Some(sources.source_key),
+                sources.show_source_labels,
+                invoke(remote.clone(), "list_port_forwards", json!({})).await,
+                invoke(remote, "list_pod_exec_sessions", json!({})),
+            )
+            .await
         })
     }
     fn gitops(&self, context: String) -> Read<GitOpsInventory> {
@@ -702,6 +708,9 @@ impl Backend for DesktopBackend {
     }
     fn import_workspace(&self) -> Read<Option<String>> {
         self.local.import_workspace()
+    }
+    fn export_logs(&self, content: String) -> Read<bool> {
+        self.local.export_logs(content)
     }
     fn export_workspace(&self, name: String, content: String) -> Read<bool> {
         self.local.export_workspace(name, content)

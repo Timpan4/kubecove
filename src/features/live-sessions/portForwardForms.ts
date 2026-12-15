@@ -27,20 +27,25 @@ export interface SavedPortForwardFormValues {
 	label: string;
 }
 
+export interface SavedForwardFieldError {
+	field: keyof SavedPortForwardFormValues;
+	message: string;
+}
+
 export type SavedPortForwardFormState =
 	| { mode: "closed" }
-	| { mode: "create"; values: SavedPortForwardFormValues; error: string | null }
-	| { mode: "edit"; id: string; values: SavedPortForwardFormValues; error: string | null };
+	| { mode: "create"; values: SavedPortForwardFormValues; error: SavedForwardFieldError | null }
+	| { mode: "edit"; id: string; values: SavedPortForwardFormValues; error: SavedForwardFieldError | null };
 
 type ParsedPort = number | string;
 
-function parsePort(value: string, label: string): ParsedPort {
+function parsePort(value: string, label: string, minimum = 1): ParsedPort {
 	const trimmed = value.trim();
 	if (!trimmed) return `${label} is required`;
 	if (!/^\d+$/.test(trimmed)) return `${label} must be a number`;
 	const port = Number(trimmed);
-	if (!Number.isInteger(port) || port < 1 || port > 65535) {
-		return `${label} must be between 1 and 65535`;
+	if (!Number.isInteger(port) || port < minimum || port > 65535) {
+		return `${label} must be between ${minimum} and 65535`;
 	}
 	return port;
 }
@@ -128,25 +133,24 @@ export function parsePortForwardForm(
 	const localPortText = values.localPort.trim();
 	if (!localPortText) return { remotePort };
 
-	const localPort = parsePort(localPortText, "Local port");
+	const localPort = parsePort(localPortText, "Local port", 1024);
 	if (isPortError(localPort)) return localPort;
-	if (localPort < 1024) return "Local port must be 1024 or higher";
 	return { remotePort, localPort };
 }
 
 export function parseSavedPortForwardForm(
 	values: SavedPortForwardFormValues,
-): SavePortForwardInput | string {
+): SavePortForwardInput | SavedForwardFieldError {
 	const clusterContext = values.clusterContext.trim();
 	const namespace = values.namespace.trim();
 	const serviceName = values.serviceName.trim();
 	const label = values.label.trim();
-	if (!clusterContext) return "Cluster context is required";
-	if (!namespace) return "Namespace is required";
-	if (!serviceName) return "Service name is required";
+	if (!clusterContext) return { field: "clusterContext", message: "Cluster context is required" };
+	if (!namespace) return { field: "namespace", message: "Namespace is required" };
+	if (!serviceName) return { field: "serviceName", message: "Service name is required" };
 
 	const servicePort = parsePort(values.servicePort, "Service port");
-	if (isPortError(servicePort)) return servicePort;
+	if (isPortError(servicePort)) return { field: "servicePort", message: servicePort };
 	const localPortText = values.localPort.trim();
 	if (!localPortText) {
 		return {
@@ -159,9 +163,8 @@ export function parseSavedPortForwardForm(
 		};
 	}
 
-	const localPort = parsePort(localPortText, "Local port");
-	if (isPortError(localPort)) return localPort;
-	if (localPort < 1024) return "Local port must be 1024 or higher";
+	const localPort = parsePort(localPortText, "Local port", 1024);
+	if (isPortError(localPort)) return { field: "localPort", message: localPort };
 	return {
 		clusterContext,
 		namespace,

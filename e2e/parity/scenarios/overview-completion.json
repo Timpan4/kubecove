@@ -28,7 +28,7 @@
         { "action": "toggleWorkspaceNamespace", "namespace": "todo" },
         { "action": "createWorkspace" },
         { "action": "expectOverviewScope", "labels": ["mock-dev", "2 namespaces", "Pod, Deployment, ReplicaSet, Job, CronJob, Service, Ingress, ConfigMap, Secret"] },
-        { "action": "expectCompareTotal", "title": "Compare namespaces", "side": "payments", "total": 9 },
+        { "action": "expectCompareTotal", "title": "Compare namespaces", "side": "payments", "total": 9, "beforeHealth": false },
         { "action": "expectCompareTotal", "title": "Compare namespaces", "side": "todo", "total": 7 },
         { "action": "expectOverviewHealth", "total": 16 }
       ]
@@ -82,7 +82,7 @@
         { "action": "toggleWorkspaceNamespace", "namespace": "payments" },
         { "action": "createWorkspace" },
         { "action": "expectOverviewScope", "labels": ["Compare scope group (2)", "1 namespaces", "Pod, Deployment, ReplicaSet, Job, CronJob, Service, Ingress, ConfigMap, Secret"] },
-        { "action": "expectCompareTotal", "title": "Compare contexts", "side": "mock-dev", "total": 9 },
+        { "action": "expectCompareTotal", "title": "Compare contexts", "side": "mock-dev", "total": 9, "beforeHealth": true },
         { "action": "expectCompareTotal", "title": "Compare contexts", "side": "admin@solid-k8s", "total": 9 },
         { "action": "expectOverviewHealth", "total": 18 },
         { "action": "openResources" },

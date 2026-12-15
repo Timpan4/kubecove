@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-	import { onMount, tick } from "svelte";
+	import { onMount, tick, untrack } from "svelte";
 	import CopyToast from "@/components/CopyToast.svelte";
 	import { markStartup } from "@/lib/startup-marks";
 	import { useQueryClient } from "@tanstack/svelte-query";
@@ -15,7 +15,9 @@
 	import DeferredSurface from "@/components/DeferredSurface.svelte";
 	import WorkspaceLauncher from "@/features/workspaces/WorkspaceLauncher.svelte";
 	import { invalidatePodExecQueries } from "@/features/live-sessions/podExecLifecycle";
-	import { confirmStoppingExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
+	import { setSessionStopErrorReporter } from "@/features/live-sessions/openExecSessions.svelte";
+	import { confirmWorkspaceSessionStop, verifyWorkspaceSessionsStopped } from "@/features/live-sessions/workspaceSessionGuard";
+	import { canLeaveYamlDraft, clearYamlDraftNotice, hasBlockingDraft, yamlDraftCloseRevision } from "@/features/resource-detail/yamlDraftGuard.svelte";
 	import StopExecSessionsDialog from "@/features/live-sessions/StopExecSessionsDialog.svelte";
 	import { invalidatePortForwardQueries } from "@/features/live-sessions/portForwardLifecycle";
 	import ForegroundLoadingBar from "./ForegroundLoadingBar.svelte";
@@ -36,7 +38,11 @@
 		type PathStateWorkspaceSnapshot,
 	} from "@/lib/path-state";
 	import { getSettingsSnapshot, settingsStore } from "@/lib/settings-store";
-	import { workspaceScopeContexts, type CreateWorkspaceInput } from "@/lib/workspace-model";
+	import {
+		reconcileSavedPortForwardsForScope,
+		workspaceScopeContexts,
+		type CreateWorkspaceInput,
+	} from "@/lib/workspace-model";
 	import { isFiniteReadQuery } from "@/lib/finite-read-lifecycle";
 	import {
 		cancelWorkspaceWork,
@@ -52,15 +58,35 @@
 		| { type: "open"; workspaceId: string }
 		| { type: "create"; input: CreateWorkspaceInput }
 		| { type: "launcher" }
-		| { type: "context"; workspaceId: string; input: CreateWorkspaceInput };
+		| { type: "context"; clusterContext: string };
+	let activeContextOverride = $state<string | null>(null);
+	const activeWorkspace = $derived.by(() => {
+		const saved = $selectedWorkspace;
+		if (!saved || !activeContextOverride || activeContextOverride === saved.scope.clusterContext) {
+			return saved;
+		}
+		const scope = {
+			...saved.scope,
+			clusterContext: activeContextOverride,
+			clusterGroup: undefined,
+			namespaces: [],
+		};
+		return {
+			...saved,
+			scope,
+			portForwards: reconcileSavedPortForwardsForScope(
+				saved.portForwards ?? [],
+				scope,
+			),
+		};
+	});
 	let workspaceTransitionPending = $state(false);
 	let liveSessionCleanupMessage = $state<string | null>(null);
 	let initialWorkspacePathState = $state<PathStateWorkspaceSnapshot | null>(null);
 	let launcherView = $state<"workspaces" | "settings">("workspaces");
 	let pathStateReady = $state(false);
 	let lastDiagnosticsEnabled: boolean | null = null;
-	let liveSessionScopeInitialized = false;
-	let lastLiveSessionCleanupKey = "";
+	let cleanupSettings: string | undefined;
 
 	const workspaceTransition = createWorkspaceTransitionCoordinator<WorkspaceDestination>({
 		suspend: async () => {
@@ -78,17 +104,25 @@
 		apply: (destination) => {
 			switch (destination.type) {
 				case "open":
+					activeContextOverride = null;
 					workspaceStore.openWorkspace(destination.workspaceId);
 					break;
 				case "create":
+					activeContextOverride = null;
 					workspaceStore.createWorkspace(destination.input);
 					break;
 				case "launcher":
+					activeContextOverride = null;
 					workspaceStore.clearSelectedWorkspace();
 					break;
-				case "context":
-					workspaceStore.updateWorkspace(destination.workspaceId, destination.input);
+				case "context": {
+					const saved = $selectedWorkspace;
+					activeContextOverride =
+						!saved || destination.clusterContext === saved.scope.clusterContext
+							? null
+							: destination.clusterContext;
 					break;
+				}
 			}
 		},
 		resume: () => {
@@ -101,27 +135,86 @@
 		},
 	});
 
-	// Every transition tears down the open Pod detail, which stops its exec sessions.
-	function requestWorkspaceTransition(destination: WorkspaceDestination) {
-		void confirmStoppingExecSessions().then((stop) => {
-			if (stop) void workspaceTransition.request(destination);
-		});
+	let navigationRevision = 0;
+	setSessionStopErrorReporter((error) => {
+		liveSessionCleanupMessage = `Cannot leave this view. ${error.message}`;
+	});
+
+	function navigationCheck() {
+		const revision = navigationRevision;
+		const closeRevision = yamlDraftCloseRevision();
+		return () => revision === navigationRevision && closeRevision === yamlDraftCloseRevision();
 	}
 
+	// A detail navigation also supersedes any workspace inventory still in flight.
+	function beginNavigation() {
+		clearYamlDraftNotice();
+		navigationRevision++;
+		return navigationCheck();
+	}
+	function reportStopped({ stoppedPortForwards: forwards, stoppedPodExecSessions: execs }: { stoppedPortForwards: number; stoppedPodExecSessions: number }) {
+		if (forwards + execs > 0) {
+			liveSessionCleanupMessage = `Stopped ${forwards} port ${forwards === 1 ? "forward" : "forwards"} and ${execs} exec ${execs === 1 ? "session" : "sessions"} outside this workspace.`;
+		}
+	}
+	function requestWorkspaceTransition(destination: Extract<WorkspaceDestination, { type: "launcher" | "context" }>) {
+		const saved = $selectedWorkspace;
+		if (!saved || workspaceTransition.isPending() || hasBlockingDraft()) return;
+		const active = navigationCheck();
+		const current = () => active() &&
+			canLeaveYamlDraft(() => {
+				if (active()) requestWorkspaceTransition(destination);
+			});
+		let allowedClusterContexts: string[] = [];
+		if (destination.type === "context") {
+			allowedClusterContexts = destination.clusterContext === saved.scope.clusterContext
+				? workspaceScopeContexts(saved.scope)
+				: [destination.clusterContext];
+		}
+		const scope = $settingsStore.keepLiveSessionsOnWorkspaceSwitch
+			? null
+			: { allowedClusterContexts, kubeconfigSourceKey: $settingsStore.kubeconfigSourceKey };
+		let stopped = "";
+		void confirmWorkspaceSessionStop(liveSessionClient, scope, current, (counts) => {
+			if (!active()) return;
+			reportStopped(counts);
+			stopped = liveSessionCleanupMessage ?? "";
+		})
+			.then(async (result) => {
+				if (!result || !current()) return;
+				await workspaceTransition.request(destination, async () => {
+					if (!current()) return false;
+					await verifyWorkspaceSessionsStopped(liveSessionClient, scope);
+					return current();
+				});
+			})
+			.catch((error) => {
+				if (active()) {
+					const reason = error instanceof Error ? error.message : String(error);
+					liveSessionCleanupMessage = [stopped, `Cannot switch workspace. ${reason}`].filter(Boolean).join(" ");
+				}
+			})
+			.finally(() => {
+				void invalidatePortForwardQueries((options) => queryClient.invalidateQueries(options));
+				void invalidatePodExecQueries((options) => queryClient.invalidateQueries(options));
+			});
+	}
+
+	// Only the launcher offers open/create. Its previous scope was already reviewed.
 	function openWorkspace(workspaceId: string) {
-		requestWorkspaceTransition({ type: "open", workspaceId });
+		void workspaceTransition.request({ type: "open", workspaceId });
 	}
 
 	function createWorkspace(input: CreateWorkspaceInput) {
-		requestWorkspaceTransition({ type: "create", input });
+		void workspaceTransition.request({ type: "create", input });
 	}
 
 	function closeWorkspace() {
 		requestWorkspaceTransition({ type: "launcher" });
 	}
 
-	function changeWorkspaceContext(workspaceId: string, input: CreateWorkspaceInput) {
-		requestWorkspaceTransition({ type: "context", workspaceId, input });
+	function changeWorkspaceContext(clusterContext: string) {
+		requestWorkspaceTransition({ type: "context", clusterContext });
 	}
 
 	function openLauncherSettings() {
@@ -199,27 +292,20 @@
 	});
 
 	$effect(() => {
-		const workspace = $selectedWorkspace;
-		const allowedClusterContexts = workspace
-			? workspaceScopeContexts(workspace.scope)
-			: [];
+		const allowedClusterContexts = untrack(() =>
+			activeWorkspace ? workspaceScopeContexts(activeWorkspace.scope) : [],
+		);
 		const keepLiveSessions =
 			$settingsStore.keepLiveSessionsOnWorkspaceSwitch;
 		const kubeconfigSourceKey = $settingsStore.kubeconfigSourceKey;
-		const cleanupKey = JSON.stringify({
-			workspaceId: workspace?.id ?? null,
-			allowedClusterContexts,
-			keepLiveSessions,
-			kubeconfigSourceKey,
-		});
-		if (lastLiveSessionCleanupKey === cleanupKey) return;
-		lastLiveSessionCleanupKey = cleanupKey;
-
-		if (!liveSessionScopeInitialized) {
-			liveSessionScopeInitialized = true;
-			return;
-		}
-		if (keepLiveSessions) return;
+		// Reviewed navigation already stopped exact session IDs. Only a source
+		// or retention preference change requires independent scope cleanup.
+		const cleanupKey = JSON.stringify([keepLiveSessions, kubeconfigSourceKey]);
+		const previous = cleanupSettings;
+		if (previous === cleanupKey) return;
+		cleanupSettings = cleanupKey;
+		beginNavigation();
+		if (previous === undefined || keepLiveSessions) return;
 
 		let cancelled = false;
 		void stopLiveSessionsOutsideScope(liveSessionClient, {
@@ -236,11 +322,7 @@
 						queryClient.invalidateQueries(options),
 					),
 				]);
-				const stopped =
-					result.stoppedPortForwards + result.stoppedPodExecSessions;
-				if (stopped > 0) {
-					liveSessionCleanupMessage = `Stopped ${result.stoppedPortForwards} port ${result.stoppedPortForwards === 1 ? "forward" : "forwards"} and ${result.stoppedPodExecSessions} exec ${result.stoppedPodExecSessions === 1 ? "session" : "sessions"} outside this workspace.`;
-				}
+				reportStopped(result);
 			})
 			.catch((error) => {
 				if (cancelled) return;
@@ -267,18 +349,20 @@
 	<div class="flex h-full w-full items-center justify-center bg-background text-sm text-muted-foreground">
 		Switching workspace…
 	</div>
-{:else if $selectedWorkspace}
+{:else if activeWorkspace}
 	<ForegroundLoadingBar />
 	<DeferredSurface load={loadWorkspaceShell} label="workspace" onRetry={retryWorkspaceLoad}>
 		{#snippet children(WorkspaceShell)}
 			<WorkspaceShell
-				workspace={$selectedWorkspace}
-				initialPathState={initialWorkspacePathState?.workspaceId === $selectedWorkspace.id
+				workspace={activeWorkspace}
+				isEphemeralContextOverride={activeContextOverride !== null}
+				initialPathState={activeContextOverride === null && initialWorkspacePathState?.workspaceId === activeWorkspace.id
 				? initialWorkspacePathState
 				: null}
 				onPathStateConsumed={() => (initialWorkspacePathState = null)}
 				{liveSessionCleanupMessage}
 				onDismissLiveSessionCleanup={() => (liveSessionCleanupMessage = null)}
+				{beginNavigation}
 				onOpenLauncher={closeWorkspace}
 				onChangeClusterContext={changeWorkspaceContext}
 			/>

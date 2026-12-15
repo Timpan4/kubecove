@@ -30,12 +30,13 @@ const exactTimestamp = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}( UTC)?$/;
 
 export const sessionHealthActions = {
 	async openLiveSessionPopover(page) {
-		if (await page.getByRole("button", { name: /^Open live sessions \(\d+ active\)$/ }).getAttribute("aria-expanded") !== "true") {
-			await page.getByRole("button", { name: /^Open live sessions \(\d+ active\)$/ }).click();
+		if (await page.getByRole("button", { name: /^Open live sessions \(\d+ active(?:, partial)?\)$/ }).getAttribute("aria-expanded") !== "true") {
+			await page.getByRole("button", { name: /^Open live sessions \(\d+ active(?:, partial)?\)$/ }).click();
 		}
 	},
 	async expectLiveSessionRow(page, step) {
 		const row = sessionRow(page, step.target, step.local);
+		if (step.url) await row.getByText(step.url, { exact: true }).waitFor();
 		await row.getByText(step.status, { exact: true }).waitFor();
 		for (const control of step.controls) await sessionControl(page, step.target, control, step.local).waitFor();
 	},

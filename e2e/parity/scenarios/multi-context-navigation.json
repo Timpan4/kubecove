@@ -26,7 +26,7 @@
     },
     {
       "id": "multi-context-navigation.helm-release-draft-refused",
-      "title": "A YAML refusal leaves an in-flight primary Helm navigation pointed at the primary context",
+      "title": "Stay cancels pending Helm destinations and a new Helm request uses the primary context",
       "steps": [
         { "action": "openLauncher" },
         { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
@@ -48,10 +48,14 @@
         { "action": "showTab", "tab": "Details" },
         { "action": "clickDetailControl", "label": "Open Helm release" },
         { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
+        { "action": "draftNoticeAction", "choice": "Stay" },
+        { "action": "coverageScript", "script": "base" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[session stopped]" },
         { "action": "expectDetailContext", "context": "admin@solid-k8s" },
         { "action": "showYaml" },
         { "action": "cancelYamlEdit" },
-        { "action": "coverageScript", "script": "base" },
+        { "action": "openPage", "page": "Helm" },
         { "action": "expectHelmContext", "context": "mock-dev" },
         { "action": "expectHelmCount", "count": 3 },
         { "action": "expectNoPageText", "text": "platform / Secret:sh.helm.release.v1.metrics-gateway.v7" }

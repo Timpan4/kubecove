@@ -162,6 +162,10 @@ async function main() {
 		resolve(workspace, values.tsconfig),
 		"--output",
 		"machine-verbose",
+		// The compiler bridge consumes the source list before the built-in CSS pass.
+		// cssDiagnostics below checks styles with the same language service.
+		"--diagnostic-sources",
+		"js,svelte",
 		"--svelte-warnings",
 		"bridge",
 	]);

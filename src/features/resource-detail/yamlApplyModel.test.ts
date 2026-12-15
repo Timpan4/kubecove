@@ -1,5 +1,6 @@
 import {
 	buildYamlApplyRequest,
+	isYamlDraftBlocking,
 	reviewedYamlApplyRequest,
 	resolveYamlForceConflicts,
 	sameYamlApplyRequest,
@@ -75,5 +76,34 @@ describe("reviewedYamlApplyRequest", () => {
 
 		expect(execution.expectedUid).toBe("uid-1");
 		expect(execution.expectedResourceVersion).toBe("7");
+	});
+});
+
+describe("isYamlDraftBlocking", () => {
+	test("blocks navigation while an unchanged draft is applying", () => {
+		expect(
+			isYamlDraftBlocking({
+				applying: true,
+				editing: true,
+				draft: "kind: ConfigMap\n",
+				base: "kind: ConfigMap\n",
+			}),
+		).toBe(true);
+		expect(
+			isYamlDraftBlocking({
+				applying: false,
+				editing: true,
+				draft: "kind: ConfigMap\n",
+				base: "kind: ConfigMap\n",
+			}),
+		).toBe(false);
+		expect(
+			isYamlDraftBlocking({
+				applying: false,
+				editing: true,
+				draft: "kind: ConfigMap\ndata: {}\n",
+				base: "kind: ConfigMap\n",
+			}),
+		).toBe(true);
 	});
 });

@@ -47,7 +47,10 @@ async fn normal_watch_expiry_renews_without_recovery_and_preserves_version() {
     let key: ResourceWatchStart =
         serde_json::from_value(json!({ "resourceKind": { "kind": "Pod" } })).unwrap();
     let registry = StreamRegistry::default();
-    let (_, broadcaster, _) = registry.subscribe_resource("test", "source", "dev", &key, channel);
+    let broadcaster = registry
+        .subscribe_resource("test", "source", "dev", &key, channel)
+        .expect("first subscriber starts the watch")
+        .broadcaster();
     let cluster = FixedClusterAccess::new(client);
     run_resource_watch(
         cluster.access(),
@@ -203,15 +206,18 @@ async fn recover_event_watch_after_error(
         if delivered { Err(()) } else { Ok(()) }
     });
     let registry = StreamRegistry::default();
-    let (_, broadcaster, _) = registry.subscribe_event(
-        "test",
-        "source",
-        "dev",
-        "Pod",
-        "app",
-        Some("default"),
-        channel,
-    );
+    let broadcaster = registry
+        .subscribe_event(
+            "test",
+            "source",
+            "dev",
+            "Pod",
+            "app",
+            Some("default"),
+            channel,
+        )
+        .expect("first subscriber starts the watch")
+        .broadcaster();
     let watch = run_event_watch(
         FixedClusterAccess::new(Client::new(service, "default")).access(),
         "dev".into(),
@@ -285,8 +291,10 @@ async fn forbidden_watch_stops_and_replays_permission_status_to_new_subscribers(
         )
         .unwrap();
         let registry = StreamRegistry::default();
-        let (_, broadcaster, _) =
-            registry.subscribe_resource("test", "source", "dev", &key, channel);
+        let broadcaster = registry
+            .subscribe_resource("test", "source", "dev", &key, channel)
+            .expect("first subscriber starts the watch")
+            .broadcaster();
         run_resource_watch(
             FixedClusterAccess::new(client.clone()).access(),
             "dev".into(),
@@ -314,8 +322,8 @@ async fn forbidden_watch_stops_and_replays_permission_status_to_new_subscribers(
             observed_replay.lock().unwrap().push(message);
             Ok(())
         });
-        let (_, _, started) = registry.subscribe_resource("late", "source", "dev", &key, channel);
-        assert!(!started);
+        let pending = registry.subscribe_resource("late", "source", "dev", &key, channel);
+        assert!(pending.is_none());
         assert_eq!(replay.lock().unwrap()[0]["status"], "forbidden");
         registry.stop("late");
         registry.stop("test");

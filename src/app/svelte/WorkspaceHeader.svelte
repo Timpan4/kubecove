@@ -6,13 +6,14 @@
 	import { browserMockSurfaces } from "./browserMockSurfaces";
 	import ActiveLiveSessionsButton from "./ActiveLiveSessionsButton.svelte";
 	import { isAppUpdatesEnabled } from "@/lib/release-channel";
+	import type { LiveSessionScope } from "@/features/live-sessions/liveSessionReadModel";
 
 	const updatesEnabled = isAppUpdatesEnabled();
 	const IS_MAC = /Mac/i.test(globalThis.navigator?.userAgent ?? "");
 	const SEARCH_SHORTCUT_HINT = IS_MAC ? "⌘K" : "Ctrl K";
 
 	let {
-		clusterContext,
+		sessionScope,
 		locationLabel,
 		focusApplicationName,
 		onOpenNavigation,
@@ -22,7 +23,7 @@
 		onOpenSettings,
 		onOpenSearch,
 	}: {
-		clusterContext: string;
+		sessionScope: LiveSessionScope;
 		locationLabel: string;
 		focusApplicationName?: string;
 		onOpenNavigation: () => void;
@@ -61,7 +62,7 @@
 		class="hidden min-w-0 flex-1 items-center gap-2 [-webkit-app-region:no-drag] md:flex"
 		aria-label="Workspace location"
 	>
-		<ClusterSelector value={clusterContext} {onClusterChange} />
+		<ClusterSelector value={sessionScope.workspace.scope.clusterContext} {onClusterChange} />
 		<ChevronRight class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 		{@render location()}
 	</nav>
@@ -79,7 +80,7 @@
 				{/snippet}
 			</DeferredSurface>
 		{/if}
-		<ActiveLiveSessionsButton onOpenManager={onOpenPortForwards} />
+		<ActiveLiveSessionsButton {sessionScope} onOpenManager={onOpenPortForwards} />
 		{#if browserMockSurfaces && updatesEnabled}
 			<DeferredSurface load={browserMockSurfaces.updateButton} label="update status">
 				{#snippet children(UpdateStatusButton)}
@@ -98,11 +99,12 @@
 			variant="outline"
 			size="sm"
 			class="hidden gap-2 whitespace-nowrap bg-surface-1 px-3 text-xs font-normal text-muted-foreground shadow-xs [-webkit-app-region:no-drag] hover:bg-surface-2 hover:text-foreground hover:shadow-sm lg:inline-flex"
-			aria-label="Search views, namespaces, and resources"
+			aria-label="Search resources & actions"
+			aria-description="Also searches views and namespaces"
 			onclick={onOpenSearch}
 		>
 			<Search class="size-3.5" aria-hidden="true" />
-			<span>Search resources...</span>
+			<span>Search resources & actions</span>
 			<kbd class="rounded border bg-muted px-1 py-px font-mono text-xs text-muted-foreground">
 				{SEARCH_SHORTCUT_HINT}
 			</kbd>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	let advancedMetadataOpen = $state(false);
+	let rawStatusKey = $state<string | null>(null);
 	import { ExternalLink } from "lucide-svelte";
 	import ResourceTimeline from "./ResourceTimeline.svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
@@ -25,6 +26,7 @@
 	import type { IncidentSignal, IncidentSignalValuePart } from "./helpers";
 	import { metadataBadgeStyle, incidentToneClass, toneBadgeVariant, compactToneBadgeClass, restartsTone, containerTone, containerReadyLabel, containerStateLabel } from "./detailPresentation";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
+	import type { ResourceDetailSection } from "@/lib/types";
 
 	let {
 		detailsQuery,
@@ -34,7 +36,7 @@
 		conditionRows,
 		containerRows,
 		metadataRows,
-		statusRows,
+		statusDetails,
 		curatedMetadata,
 		visibleMetadataLabels,
 		visibleMetadataAnnotations,
@@ -48,6 +50,7 @@
 	} = $props();
 	const detailsLoading = loadingDelay(() => detailsQuery.isPending);
 	const signalsLoading = loadingDelay(() => eventsQuery.isPending);
+	const detailSections: ResourceDetailSection[] = $derived(detailsQuery.data?.detailSections ?? []);
 
 	function signalValueParts(signal: IncidentSignal): IncidentSignalValuePart[] {
 		return signal.valueParts ?? [{ kind: "text", text: signal.value }];
@@ -62,7 +65,7 @@
 					<span>Loading details</span>
 				</div>
 			{/if}
-		{:else if detailsQuery.isError}
+		{:else if detailsQuery.isError && !detailsQuery.data}
 			<FriendlyError
 				error={detailsQuery.error}
 				context={{
@@ -74,6 +77,9 @@
 			/>
 		{:else}
 				<div class="flex flex-col gap-3">
+					{#if detailsQuery.isError}
+						<p class="text-muted-foreground text-xs">Could not refresh details. Showing the last successful read.</p>
+					{/if}
 					<div class="flex flex-wrap gap-2">
 						<Badge variant="outline">{detailResource.kind}</Badge>
 						<Badge variant="outline">{detailResource.namespace ?? "cluster"}</Badge>
@@ -240,6 +246,19 @@
 						</div>
 					</section>
 				{/if}
+				{#each detailSections as section (section.title)}
+					<section class="rounded-md border bg-background/70 p-3 text-xs">
+						<h3 class="mb-2 font-semibold text-muted-foreground">{section.title}</h3>
+						<dl>
+							{#each section.rows as row}
+								<div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-2 border-b py-1.5 last:border-b-0">
+									<dt class="break-all text-muted-foreground">{row.label}</dt>
+									<dd class="break-words font-semibold">{row.value}</dd>
+								</div>
+							{/each}
+						</dl>
+					</section>
+				{/each}
 				<section class="@container rounded-md border bg-background/30 p-3">
 					<div class="mb-2 text-xs font-semibold uppercase text-muted-foreground">Metadata</div>
 					<div class="grid gap-3 @md:grid-cols-2">
@@ -498,7 +517,7 @@
 					</div>
 					{/if}
 				</details>
-				{#if statusRows.length > 0}
+				{#if statusDetails.rows.length > 0}
 					<section class="flex flex-col gap-2">
 						<div class="text-xs font-semibold uppercase text-muted-foreground">Status details</div>
 						<div class="overflow-hidden rounded-md border bg-background/80">
@@ -510,7 +529,7 @@
 									</TableRow>
 								</TableHeader>
 								<TableBody>
-									{#each statusRows as row (row.key)}
+									{#each statusDetails.rows as row (row.key)}
 										<TableRow>
 											<TableCell>{row.key}</TableCell>
 											<TableCell>
@@ -522,6 +541,20 @@
 							</Table>
 						</div>
 					</section>
+				{/if}
+				{#if statusDetails.raw}
+					<details
+						class="rounded-md border bg-background/30"
+						open={rawStatusKey === resourceKey}
+						ontoggle={(event) => { rawStatusKey = event.currentTarget.open ? resourceKey : null; }}
+					>
+						<summary class="cursor-pointer px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
+							Raw Pod status
+						</summary>
+						{#if rawStatusKey === resourceKey}
+							<pre class="whitespace-pre-wrap break-all border-t bg-background/80 p-3 font-mono text-xs">{JSON.stringify(statusDetails.raw, null, 2)}</pre>
+						{/if}
+					</details>
 				{/if}
 			</div>
 		{/if}

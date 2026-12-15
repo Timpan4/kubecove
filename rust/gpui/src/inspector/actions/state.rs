@@ -122,6 +122,18 @@ pub(in crate::inspector) struct ActionsState {
 }
 
 impl ActionsState {
+    pub(in crate::inspector) fn filter_to(
+        &mut self,
+        query: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Inspector>,
+    ) {
+        // Programmatic input changes do not emit InputEvent::Change.
+        self.query = query.to_owned();
+        self.filter
+            .update(cx, |input, cx| input.set_value(query, window, cx));
+    }
+
     pub(super) fn resource(&self) -> &ResourceSummary {
         &self.resource
     }
@@ -130,13 +142,19 @@ impl ActionsState {
         self.load.loading()
     }
 
-    pub(super) fn pending(&self) -> usize {
+    pub(in crate::inspector) fn pending(&self) -> usize {
         usize::from(self.replicas.is_some())
             + self
                 .rows
                 .iter()
                 .map(|r| super::drafts::count(&self.edits, r.id))
                 .sum::<usize>()
+    }
+
+    pub(in crate::inspector) fn is_executing_edit(&self) -> bool {
+        self.review
+            .as_ref()
+            .is_some_and(|review| review.action == ResourceActionKind::Edit && review.executing())
     }
 }
 
@@ -151,15 +169,42 @@ fn parse_replicas(value: &str) -> Option<i32> {
 }
 
 impl Inspector {
-    pub(super) fn actions_state(&mut self) -> Option<&mut ActionsState> {
+    pub(in crate::inspector) fn actions_state(&mut self) -> Option<&mut ActionsState> {
         match &mut self.detail {
             Detail::Ready(detail) => detail.actions.as_mut(),
             _ => None,
         }
     }
 
+    pub(in crate::inspector) fn discard_action_drafts(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(actions) = self.actions_state() {
+            if actions.is_executing_edit() {
+                return;
+            }
+            if matches!(
+                actions.review,
+                Some(Review {
+                    action: ResourceActionKind::Edit,
+                    ..
+                })
+            ) {
+                actions.review = None;
+            }
+            actions.replicas = None;
+            actions.edits = Default::default();
+        }
+        self.reset_action_editor(window, cx);
+        self.refresh_action_labels(cx);
+        let _ = self.take_draft_navigation();
+        cx.notify();
+    }
+
     /// Cache draft labels on changes so rendering only clones shared strings.
-    pub(super) fn refresh_action_labels(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::inspector) fn refresh_action_labels(&mut self, cx: &mut Context<Self>) {
         if let Some(a) = self.actions_state() {
             a.pending_labels = a
                 .rows
@@ -495,6 +540,7 @@ impl Inspector {
             id,
             _call: call.into(),
         });
+        self.invalidate_draft_navigation();
         cx.notify();
         window.refresh();
     }

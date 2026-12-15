@@ -49,6 +49,7 @@ impl Inspector {
                             xs_button("play", "Start", false)
                                 .id(SharedString::from(format!("start-preset:{index}")))
                                 .test_support()
+                                .aria_label("Start")
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.start_saved_forward(index, window, cx)
                                 })),
@@ -57,6 +58,7 @@ impl Inspector {
                             xs_button("pencil", "Edit", false)
                                 .id(SharedString::from(format!("edit-preset:{index}")))
                                 .test_support()
+                                .aria_label("Edit")
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.open_preset_form(Some(index), window, cx)
                                 })),
@@ -65,6 +67,7 @@ impl Inspector {
                             xs_button("x", "Delete", true)
                                 .id(SharedString::from(format!("remove-preset:{index}")))
                                 .test_support()
+                                .aria_label("Delete")
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     let preset_key = this.preset_key();
                                     let Some(presets) = this

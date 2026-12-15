@@ -40,6 +40,7 @@ import { mapKubernetesYamlDiagnostics } from "./yamlLintDiagnostics";
 	import {
 		buildYamlApplyRequest as createYamlApplyRequest,
 		isYamlApplyDisabled,
+		isYamlDraftBlocking,
 		reviewedYamlApplyRequest,
 		resolveYamlForceConflicts,
 		sameYamlApplyRequest,
@@ -245,7 +246,19 @@ import { mapKubernetesYamlDiagnostics } from "./yamlLintDiagnostics";
 		yamlLintError = "";
 	}
 
-	$effect(() => registerYamlDraft(() => yamlEditing && yamlDraft !== yamlDraftBase));
+	$effect(() =>
+		registerYamlDraft(
+			() =>
+				isYamlDraftBlocking({
+					applying: phase.kind === "applying",
+					editing: yamlEditing,
+					draft: yamlDraft,
+					base: yamlDraftBase,
+				}),
+			resetYamlApply,
+			() => phase.kind !== "applying",
+		),
+	);
 
 	function resetYamlApply() {
 		phase = { kind: "viewing" };

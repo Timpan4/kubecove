@@ -337,6 +337,7 @@
         {
           "action": "showYaml"
         },
+        { "action": "expectYaml", "contains": ["kind: Deployment", "name: payments-api", "namespace: payments"] },
         {
           "action": "closeDetail"
         },

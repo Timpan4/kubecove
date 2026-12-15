@@ -226,10 +226,6 @@
 				},
 				{
 					"action": "paletteKey",
-					"key": "ArrowDown"
-				},
-				{
-					"action": "paletteKey",
 					"key": "ArrowUp"
 				},
 				{

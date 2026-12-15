@@ -7,6 +7,7 @@
 	import DeferredSurface from "@/components/DeferredSurface.svelte";
 	import { Badge, Button } from "@/components/ui/svelte";
 	import type { ArgoApplicationSummary } from "@/lib/gitops-types";
+	import type { PaletteDetailTarget } from "@/features/command-palette/actions";
 	import type { PathStateResourceDetailState } from "@/lib/path-state";
 	import { resourceKey } from "@/lib/resource-identity";
 	import type { TauriClient } from "@/lib/tauri";
@@ -24,6 +25,7 @@
 		onClose,
 		onOpenHelmRelease,
 		onPathStateChange,
+		onPaletteTarget,
 	}: {
 		client: TauriClient;
 		resource: ResourceSummary;
@@ -35,6 +37,7 @@
 		onClose: () => void;
 		onOpenHelmRelease: (releaseName: string, namespace: string | null, cluster: string) => void;
 		onPathStateChange: (state: PathStateResourceDetailState) => void;
+		onPaletteTarget: (target: PaletteDetailTarget | null) => void;
 	} = $props();
 </script>
 
@@ -44,12 +47,7 @@
 			<h2 class="truncate text-sm font-semibold">{resource.name}</h2>
 			<div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 				<span class="truncate">{resource.kind} / {resource.namespace ?? "cluster"}</span>
-				<!-- The target context is visible with several contexts and announced with one. -->
-				{#if workspaceReadContext.clusterContexts.length > 1}
-					<Badge variant="outline" class="max-w-40 shrink-0 truncate" title={resource.cluster}><span class="sr-only">{"Context: "}</span>{resource.cluster}</Badge>
-				{:else}
-					<span class="sr-only">Context: {resource.cluster}</span>
-				{/if}
+				<div class="min-w-0 max-w-[40%]"><Badge variant="outline" class="max-w-full" title={resource.cluster}><span class="sr-only">{"Context: "}</span><span class="min-w-0 truncate">{resource.cluster}</span></Badge></div>
 			</div>
 		</div>
 		<div class="flex shrink-0 items-center gap-1">
@@ -75,7 +73,7 @@
 			</Button>
 		</div>
 	</header>
-	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+	<div class="min-h-0 flex-1 overflow-auto p-4">
 		{#key resourceKey(resource)}
 			<DeferredSurface load={loadResourceDetail} label="resource details">
 				{#snippet children(ResourceDetailPanel)}
@@ -87,6 +85,7 @@
 						{onOpenHelmRelease}
 						{initialPathState}
 						{onPathStateChange}
+						{onPaletteTarget}
 					/>
 				{/snippet}
 			</DeferredSurface>

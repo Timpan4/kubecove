@@ -156,11 +156,58 @@ pub struct DeploymentRevision {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatefulSetRevisions {
+    pub current_revision: Option<String>,
+    pub update_revision: Option<String>,
+    pub revisions: Vec<StatefulSetRevision>,
+    pub truncated: bool,
+    pub forbidden: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatefulSetRevision {
+    pub name: String,
+    /// Kubernetes uses int64, which can exceed JavaScript's safe integer range.
+    pub revision: Option<String>,
+    pub created_at: Option<String>,
+    pub images: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResourceDetailRow {
+    pub label: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResourceDetailSection {
+    pub title: String,
+    pub rows: Vec<ResourceDetailRow>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResourceContainerPort {
+    pub container: String,
+    pub port: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub protocol: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ResourceDetailsFull {
     pub summary: ResourceSummary,
     pub yaml: String,
     pub metadata: serde_json::Value,
     pub status: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub detail_sections: Vec<ResourceDetailSection>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub container_ports: Vec<ResourceContainerPort>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

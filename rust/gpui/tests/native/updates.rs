@@ -112,7 +112,7 @@ fn install_from(
     target: InstallTarget,
 ) -> (Result<Relaunch, AppError>, DownloadProgress) {
     // reqwest is built without a TLS provider; `main` installs this one in the app.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    kubecove_lib::install_tls_provider();
     let (sender, receiver) = tokio::sync::watch::channel(DownloadProgress::default());
     let update = AvailableUpdate {
         version: VERSION.into(),

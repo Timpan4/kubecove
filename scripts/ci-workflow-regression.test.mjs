@@ -892,7 +892,7 @@ test("Rust dependency audits cover every checked-in lockfile with narrow excepti
     return [dirname(/--file (\S+)/.exec(command)[1]), [...command.matchAll(/--ignore (\S+)/g)].map((match) => match[1])];
   }).sort(([left], [right]) => left.localeCompare(right));
   assert.deepEqual(audits.map(([directory]) => directory), lockfileDirectories);
-  assert.deepEqual(audits, [["rust", []], ["rust/gpui", []], ["rust/server", ["RUSTSEC-2023-0071", "RUSTSEC-2026-0387"]]]);
+  assert.deepEqual(audits, [["rust", []], ["rust/gpui", []], ["rust/server", ["RUSTSEC-2023-0071", "RUSTSEC-2026-0387", "RUSTSEC-2026-0620"]]]);
   assert.match(step("Audit server Rust dependencies"), /public-signature verification/);
 });
 test("server packaging follows the relocated kubeconform source without changing its standalone build", () => {

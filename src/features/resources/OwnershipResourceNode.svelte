@@ -94,12 +94,12 @@
 	/>
 	<div
 		class={cnfast(
-			"resource-topology-node relative flex h-full min-h-[90px] w-full flex-col overflow-hidden rounded-md border px-3.5 py-2.5 pl-4 text-left text-xs shadow-[0_2px_0_var(--topology-node-edge-shadow)] inset-shadow-[0_1px_0_var(--topology-node-edge-highlight)] transition-opacity",
+			"resource-topology-node relative flex h-full min-h-[90px] w-full flex-col overflow-hidden rounded-[8px] border px-3.5 py-2.5 pl-4 text-left text-xs transition-opacity",
 			"svelte-ownership-resource-node bg-card text-card-foreground",
 			lifecycle?.progress && node?.health !== "degraded" ? "resource-topology-stoplight-info" : stoplightClass(railTone),
 			visual.surfaceClassName,
-			nodeData.connected && "resource-topology-node-connected ring-1 ring-primary/30",
-			isSelected && "resource-topology-node-selected ring-2 ring-primary",
+			nodeData.connected && "resource-topology-node-connected",
+			isSelected && "resource-topology-node-selected",
 			nodeData.dimmed && "opacity-35",
 		)}
 	>
@@ -115,7 +115,7 @@
 			</span>
 			{#if node && kindLabel}
 				<span
-					class="resource-topology-kind-label max-w-[5.75rem] shrink-0 truncate text-[0.625rem] font-semibold uppercase leading-none tracking-[0.06em]"
+					class="resource-topology-kind-label max-w-[5.75rem] shrink-0 truncate text-[0.625rem] font-semibold uppercase leading-none"
 					title={node.kind}
 				>
 					{kindLabel}

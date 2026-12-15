@@ -81,6 +81,8 @@ export const topologyActions = {
 		await row.getByLabel(`Memory usage ${step.memory}`, { exact: true }).waitFor();
 	},
 	async expectMetricsCard(page, step) {
+		const filters = page.getByRole("button", { name: "Filters", exact: true });
+		if (await filters.getAttribute("aria-expanded") === "false") await filters.click();
 		const want = JSON.stringify({ message: step.message, contexts: step.contexts });
 		// Metrics load after the rows settle, so wait for the card to show the expected state.
 		await page.waitForFunction(metricsCard, want).catch(async () => {

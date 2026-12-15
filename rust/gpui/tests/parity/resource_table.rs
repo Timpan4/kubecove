@@ -39,18 +39,16 @@ fn resolved_row(window: &mut gpui_kit::Window, step: &Value, cx: &mut gpui_kit::
         .unwrap_or_else(|| panic!("resource table did not render {target}"))
 }
 
-/// The table's visible resource names in visual order, limited to `expected`.
-fn visible_names(window: &mut gpui_kit::Window, expected: &[String]) -> Vec<String> {
-    window
-        .within("resource-table")
-        .elements()
-        .iter()
-        .filter_map(|element| {
-            element
-                .label()?
-                .strip_prefix("Open resource ")
-                .map(str::to_owned)
-        })
+/// Read the full virtualized page in display order. Row IDs are
+/// resource:kind:namespace:name:context, including a context for duplicate names.
+fn ordered_names(
+    window: &mut gpui_kit::Window,
+    cx: &mut gpui_kit::App,
+    expected: &[String],
+) -> Vec<String> {
+    detail::table_rows(window, "resource", cx)
+        .into_iter()
+        .map(|id| id.split(':').nth(3).expect("resource name").to_owned())
         .filter(|name| expected.contains(name))
         .collect()
 }
@@ -124,6 +122,26 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             };
             window.within(id).press(key, cx);
         }
+        "setResourceGrouping" => {
+            window.click(format!("grouping:{}", string(step, "mode")), cx);
+        }
+        "expectResourceGrouping" => {
+            let mode = string(step, "mode");
+            assert_eq!(
+                window.find(format!("grouping:{mode}")).description(),
+                Some("pressed")
+            );
+            if mode != "Owner + kind" {
+                let headers = detail::table_rows(window, "group-row", cx);
+                assert!(
+                    headers.iter().all(|id| !id.contains("::type:")),
+                    "{headers:?}"
+                );
+                if mode == "Flat" {
+                    assert!(headers.is_empty(), "{headers:?}");
+                }
+            }
+        }
         "sortResourceTable" => {
             let id = format!("sort:{}", string(step, "column"));
             reveal_cell(window, &id, cx);
@@ -131,18 +149,10 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         }
         "expectResourceOrder" => {
             let expected = strings(step, "names");
-            assert_eq!(visible_names(window, &expected), expected);
+            assert_eq!(ordered_names(window, cx, &expected), expected);
         }
-        "toggleResourceGroup" => {
-            let target = locate::id(
-                &window
-                    .within("resource-table")
-                    .find_by_label(string(step, "label")),
-            );
-            activate(window, "resource-table", target, step, cx);
-        }
-        "expectResourceGroup" => {
-            // The table mounts only the group headers near its viewport.
+        action @ ("toggleResourceGroup" | "expectResourceGroup") => {
+            // Scanning for a missing row can leave the virtualized heading offscreen.
             detail::scan_table(window, cx, |window| {
                 use gpui_kit::test::TestQueryExt;
                 window
@@ -153,6 +163,10 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             let group = window
                 .within("resource-table")
                 .find_by_label(string(step, "label"));
+            if action == "toggleResourceGroup" {
+                activate(window, "resource-table", locate::id(&group), step, cx);
+                return true;
+            }
             let expected = if step["expanded"] == true {
                 "expanded"
             } else {
@@ -229,6 +243,10 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 string(step, "name")
             );
             let state = string(step, "state");
+            assert!(
+                detail::scan_table(window, cx, |window| window.try_find(id.clone()).is_some()),
+                "missing {id}"
+            );
             assert_eq!(window.find(id.clone()).description(), Some(state));
             // An active arc asks for the next frame; a paused one leaves the window idle.
             window.render_frame(cx);

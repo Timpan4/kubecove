@@ -27,7 +27,7 @@ impl SecureStore for MemorySessionStore {
 }
 
 fn connection(generation: &str) -> Arc<ConnectedArgo> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    crate::install_tls_provider();
     Arc::new(ConnectedArgo {
         profile: ArgoConnectionProfile {
             id: "server".into(),
@@ -163,7 +163,7 @@ async fn rejected_lease_tombstones_the_reviewed_session() {
         .await
         .unwrap();
 
-    let error = run_connected_operation(&store, &id, &reviewed, old, &cluster().access())
+    let error = run_connected_operation(&store, reviewed, old, &cluster().access())
         .await
         .unwrap_err();
     assert_eq!(error.message, "Argo CD connection was replaced");

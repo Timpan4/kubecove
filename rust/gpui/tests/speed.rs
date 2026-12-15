@@ -66,7 +66,7 @@ fn main() {
         println!("speed: skipped; run `bun scripts/perf-gpui-speed.ts`");
         return;
     };
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    kubecove_lib::install_tls_provider();
     let contexts: Vec<String> = std::env::var("KUBECOVE_SPEED_CONTEXTS")
         .expect("contexts")
         .split(',')
@@ -293,6 +293,8 @@ fn backend_reads(context: &str) -> (Arc<dyn Backend>, Vec<Value>) {
             container: Some("app".into()),
             tail_lines: Some(500),
             since_seconds: None,
+            previous: false,
+            time_range: None,
         });
         push(
             timed(

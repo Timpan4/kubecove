@@ -144,6 +144,7 @@ impl InlineText {
 /// The row's time of day in the saved timezone. Its hover text is the exact
 /// timestamp in the same timezone, as `LogEntry.svelte`'s `<time>` title is.
 fn time_column(line: &ParsedLogLine, position: usize, timezone: TimestampTimezone) -> Div {
+    let clock = time_label(line.timestamp.as_deref(), timezone);
     let exact = line
         .timestamp
         .as_deref()
@@ -159,7 +160,11 @@ fn time_column(line: &ParsedLogLine, position: usize, timezone: TimestampTimezon
         .child(timestamp_text::with_tooltip(
             format!("log-time:{position}"),
             exact,
-            div().child(time_label(line.timestamp.as_deref(), timezone)),
+            div()
+                .id(("log-clock", position))
+                .test_support()
+                .aria_label(clock.clone())
+                .child(clock),
         ))
 }
 

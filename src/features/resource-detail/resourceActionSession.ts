@@ -80,6 +80,8 @@ export interface ResourceActionSession {
 	retry(): void;
 	/** Applies a draft change against the loaded baseline; false when refused. */
 	draft(change: DraftChange): boolean;
+	/** Clears staged drafts and any non-executing edit review; false while an edit is executing. */
+	discard(): boolean;
 	review(action: ResourceActionId, revision?: number): Promise<void>;
 	execute(): Promise<void>;
 	closeReview(): void;
@@ -210,6 +212,16 @@ export function createResourceActionSession(options: ResourceActionSessionOption
 			const edits = change(state.edits, state.actionState);
 			if (edits === state.edits) return false;
 			publish({ edits });
+			return true;
+		},
+		discard() {
+			if (run?.request.action === "edit" && run.view.status === "executing") return false;
+			if (run?.request.action === "edit") {
+				run = null;
+				publish({ edits: {}, review: null, inlineStatus: null });
+				return true;
+			}
+			publish({ edits: {} });
 			return true;
 		},
 		async review(action, revision) {

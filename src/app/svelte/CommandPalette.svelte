@@ -1,15 +1,10 @@
 <script lang="ts">
 	import { createQuery, skipToken, useQueryClient } from "@tanstack/svelte-query";
 	import { onMount } from "svelte";
-	import { Box, Folder, PanelsTopLeft } from "lucide-svelte";
+	import PaletteDialog from "@/features/command-palette/PaletteDialog.svelte";
 	import {
-		CommandDialog,
-		CommandEmpty,
-		CommandGroup,
-		CommandInput,
-		CommandItem,
-		CommandList,
-	} from "@/components/ui/svelte";
+		commandResult, namespaceResult, navigationResult, resourceResult, type PaletteFilter, type Category, type Result,
+	} from "@/features/command-palette/presentation";
 	import {
 		buildArgoSearchResources,
 		buildPaletteResourceSearchIndex,
@@ -21,7 +16,12 @@
 		filterNavigationEntries,
 		type PaletteNavigationEntry,
 	} from "@/features/command-palette/entries";
-	import { resourceKey } from "@/lib/resource-identity";
+	import {
+		contextCommands,
+		detailCommands,
+		type PaletteCommand,
+		type PaletteDetailTarget,
+	} from "@/features/command-palette/actions";
 	import { shouldToggleCommandPaletteShortcut } from "@/features/command-palette/shortcut";
 	import {
 		filterResourceSearchIndex,
@@ -34,6 +34,7 @@
 		listArgoApplicationSets,
 		listArgoApplications,
 		listArgoAppProjects,
+		listKubeContexts,
 		listNamespaces,
 	} from "@/lib/tauri";
 	import { queryKeys, queryMatchers } from "@/lib/queryKeys";
@@ -61,30 +62,44 @@
 	workspace,
 	workspaceReadContext,
 	presentCustomResourceKinds,
+	detailTarget,
+	inSettings,
+	onClusterChange,
 	onNodeSelect,
 	onResourceSelect,
 	onOpenLauncher,
-	onOpenSettings,
+	onToggleSettings,
 }: {
 	open: boolean;
 	workspace: SavedWorkspace;
 	workspaceReadContext: WorkspaceReadContext;
 	presentCustomResourceKinds: DiscoveredResourceKind[];
+	detailTarget: PaletteDetailTarget | null;
+	inSettings: boolean;
+	onClusterChange: (context: string) => void;
 	onNodeSelect: (id: TreeNodeId) => void;
 	onResourceSelect: (resource: ResourceSummary, id: TreeNodeId) => void;
 	onOpenLauncher: () => void;
-	onOpenSettings: () => void;
+	onToggleSettings: () => void;
 } = $props();
 
 	const client = createTauriClient();
 	const queryClient = useQueryClient();
 	let query = $state("");
+	let filter = $state<PaletteFilter>("All");
 	const showUnavailableGitOpsProviders = $derived(
 		$settingsStore.showUnavailableGitOpsProviders,
 	);
 
 	const sourceReady = $derived(workspaceReadContext.sourceReady);
 	const kubeconfigSourceKey = $derived(workspaceReadContext.kubeconfigSourceKey);
+	// Observe the header's context list, including its selected kubeconfig source.
+	const contextSource = $derived($settingsStore.kubeconfigSourceKey);
+	const contextsQuery = createQuery(() => ({
+		queryKey: queryKeys.kubeContexts(contextSource),
+		queryFn: () => listKubeContexts(client, contextSource),
+		enabled: false,
+	}));
 	const namespacesQuery = createQuery(() => ({
 		queryKey: queryKeys.namespaces(workspace.scope.clusterContext, kubeconfigSourceKey),
 		queryFn: () => listNamespaces(client, workspace.scope.clusterContext, kubeconfigSourceKey),
@@ -164,21 +179,55 @@
 			fluxDetectionQuery.data?.detected === true ||
 			showUnavailableGitOpsProviders,
 	);
-	const navigationEntries = $derived(buildNavigationEntries(gitOpsNavigationVisible));
+	const navigationEntries = $derived(buildNavigationEntries(gitOpsNavigationVisible, inSettings));
+	const commands = $derived.by(() => {
+		if (!open) return [];
+		const actions = detailCommands(detailTarget, workspaceReadContext);
+		if (workspaceReadContext.clusterContexts.length > 1) {
+			actions.push({
+				id: "action:compare-contexts",
+				label: "Compare contexts",
+				run: () => onNodeSelect({ type: "section", section: "workspaceOverview" }),
+			});
+		}
+		return actions;
+	});
+	const visibleCommands = $derived.by(() => {
+		const term = query.trim().toLowerCase();
+		const visible = commands.filter(({ label }) => label.toLowerCase().includes(term));
+		if (open && sourceReady && contextsQuery.isSuccess) {
+			visible.push(...contextCommands(contextsQuery.data, workspace.scope.clusterContext, query, onClusterChange));
+		}
+		return visible;
+	});
 	const hasQuery = $derived(query.trim().length > 0);
-	const visibleNavigation = $derived(filterNavigationEntries(navigationEntries, query));
+	const matches = $derived(filterNavigationEntries(navigationEntries, query));
+	const headerActions = $derived(matches.filter((entry) => entry.action));
+	const visibleNavigation = $derived(matches.filter((entry) => !entry.action));
 	const namespaceIndex = $derived(buildNamespaceSearchIndex(namespacesQuery.data ?? []));
 	const visibleNamespaces = $derived(
-		hasQuery
+		filter === "Namespaces" || (filter === "All" && hasQuery)
 			? filterNamespaces(namespaceIndex, query)
 			: [],
 	);
 	const resourceSearchIndex = $derived.by(() => {
 		if (!open) return [];
 		const warmedRows = resourcesQuery.data?.resources ?? [];
-		const cached = queryClient.getQueriesData<Pick<ResourceScopeResult, "resources">>({
-			predicate: queryMatchers.resourceLists(workspace.scope.clusterContext, kubeconfigSourceKey),
-		});
+		const cached: [readonly unknown[], Pick<ResourceScopeResult, "resources"> | undefined][] =
+			queryClient
+				.getQueriesData<Pick<ResourceScopeResult, "resources">>({
+					predicate: queryMatchers.resourceLists(workspace.scope.clusterContext, kubeconfigSourceKey),
+				})
+				.map(([key, data]) => [
+					key,
+					data
+						? {
+								resources: data.resources.filter(
+									(row) => row.cluster === workspace.scope.clusterContext,
+								),
+							}
+						: undefined,
+				]);
 		return buildPaletteResourceSearchIndex(
 			warmedRows,
 			argoSearchResources,
@@ -186,20 +235,41 @@
 		);
 	});
 	const visibleResources = $derived(
-		hasQuery
+		filter === "Resources" || (filter === "All" && hasQuery)
 			? filterResourceSearchIndex(resourceSearchIndex, query, "", RESOURCE_RESULT_CAP)
 			: [],
 	);
-	const hasResults = $derived(
-		visibleNavigation.length > 0 || visibleNamespaces.length > 0 || visibleResources.length > 0,
-	);
+	const groups = $derived.by(() => {
+		const groups: { category: Category; items: Result[] }[] = [];
+		if (!open) return groups;
+		const context = workspace.scope.clusterContext;
+		if (visibleResources.length) {
+			groups.push({ category: "Resources", items: visibleResources.map((row) => resourceResult(row, () => selectResource(row))) });
+		}
+		if (visibleNamespaces.length) {
+			groups.push({ category: "Namespaces", items: visibleNamespaces.map((ns) => namespaceResult(ns, context, () => selectNamespace(ns))) });
+		}
+		const destination = (entry: PaletteNavigationEntry) => navigationResult(entry, context, () => selectNavigation(entry));
+		if (filter === "Actions" || filter === "All") {
+			const items = visibleCommands.map((command) =>
+				commandResult(command, context, workspaceReadContext.clusterContexts, () => selectCommand(command)));
+			for (const entry of headerActions.toReversed()) items.push(destination(entry));
+			if (items.length) groups.push({ category: "Actions", items });
+		}
+		if ((filter === "Views" || filter === "All") && visibleNavigation.length) {
+			groups.push({ category: "Views", items: visibleNavigation.map(destination) });
+		}
+		return groups;
+	});
 
 	onMount(() => {
 		const handler = (event: KeyboardEvent) => {
 			if (!shouldToggleCommandPaletteShortcut(event)) return;
+			if (!open && event.target instanceof Element && event.target.closest('[role="dialog"], [role="alertdialog"]')) return;
 			event.preventDefault();
 			event.stopPropagation();
-			open = !open;
+			if (open) close();
+			else open = true;
 		};
 		window.addEventListener("keydown", handler, { capture: true });
 		return () => {
@@ -210,13 +280,20 @@
 	function close() {
 		open = false;
 		query = "";
+		filter = "All";
 	}
 
 	function selectNavigation(entry: PaletteNavigationEntry) {
 		close();
-		if (entry.action === "settings") onOpenSettings();
+		if (entry.action === "settings") onToggleSettings();
 		else if (entry.action === "launcher") onOpenLauncher();
 		else if (entry.nodeId) onNodeSelect(entry.nodeId);
+	}
+
+	function selectCommand(command: PaletteCommand) {
+		if (!open || !visibleCommands.includes(command)) return;
+		close();
+		command.run();
 	}
 
 	function selectNamespace(namespace: string) {
@@ -231,61 +308,12 @@
 
 </script>
 
-<CommandDialog
-	{open}
-	onOpenChange={(next: boolean) => {
-		open = next;
-		if (!next) query = "";
-	}}
-	title="Search"
-	description="Search views, namespaces, and resources"
-	shouldFilter={false}
->
-	<CommandInput
-		value={query}
-		oninput={(event: Event) => {
-			query = event.currentTarget instanceof HTMLInputElement ? event.currentTarget.value : "";
-		}}
-		placeholder="Search views, namespaces, and resources..."
+{#if open}
+	<PaletteDialog
+		{groups}
+		bind:query
+		bind:filter
+		context={workspace.scope.clusterContext}
+		{close}
 	/>
-	<CommandList>
-		{#if !hasResults}
-			<CommandEmpty>No results found.</CommandEmpty>
-		{/if}
-		{#if visibleResources.length > 0}
-			<CommandGroup heading="Resources">
-				{#each visibleResources as resource}
-					<CommandItem value={`resource:${resourceKey(resource)}`} onSelect={() => selectResource(resource)}>
-						<Box class="shrink-0 text-muted-foreground" />
-						<span class="truncate">{resource.name}</span>
-						<span class="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-							<span>{resource.cluster}</span>
-							{#if resource.namespace}<span>{resource.namespace}</span>{/if}
-							<span>{resource.kind}</span>
-						</span>
-					</CommandItem>
-				{/each}
-			</CommandGroup>
-		{/if}
-		{#if visibleNamespaces.length > 0}
-			<CommandGroup heading="Namespaces">
-				{#each visibleNamespaces as namespace}
-					<CommandItem value={`namespace:${namespace}`} onSelect={() => selectNamespace(namespace)}>
-						<Folder class="shrink-0 text-muted-foreground" />
-						<span class="truncate">{namespace}</span>
-					</CommandItem>
-				{/each}
-			</CommandGroup>
-		{/if}
-		{#if visibleNavigation.length > 0}
-			<CommandGroup heading="Go to">
-				{#each visibleNavigation as entry}
-					<CommandItem value={entry.id} onSelect={() => selectNavigation(entry)}>
-						<PanelsTopLeft class="shrink-0 text-muted-foreground" />
-						<span class="truncate">{entry.label}</span>
-					</CommandItem>
-				{/each}
-			</CommandGroup>
-		{/if}
-	</CommandList>
-</CommandDialog>
+{/if}

@@ -327,7 +327,13 @@ test("validation concurrency replaces older work and isolates reusable release p
   assert.match(packaging, /cancel-in-progress:.*!inputs\.release-tag/);
   assert.ok(packaging.includes("${{ !inputs.release-tag && github.sha || '' }}"));
   const cleanup = readFileSync(new URL("../.github/workflows/ci-cancel-obsolete.yml", import.meta.url), "utf8");
-  assert.match(cleanup, /pull_request_target:\n {4}types: \[closed\]/);
+  assert.doesNotMatch(cleanup, /^  pull_request(?:_target)?:/m);
+  const signal = readFileSync(new URL("../.github/workflows/ci-pr-closed.yml", import.meta.url), "utf8");
+  assert.match(signal, /^  pull_request:\n {4}types: \[closed\]/m);
+  assert.match(signal, /^permissions: \{\}$/m);
+  assert.doesNotMatch(signal, /uses:|write|secrets\./);
+  const name = signal.match(/^name: (.+)$/m)[1];
+  assert.ok(cleanup.match(/workflows: \[(.+)\]/)[1].split(", ").includes(name));
   assert.match(cleanup, / {2}delete:/);
   assert.match(cleanup, /types: \[in_progress, completed\]/);
   assert.match(cleanup, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/);
