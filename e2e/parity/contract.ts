@@ -39,7 +39,7 @@ function isAction(value: JsonValue | undefined): value is Action {
 	return isString(value) && Object.hasOwn(parsers, value);
 }
 
-export function parseStep<Value>(value: Value): Step {
+function parseStep<Value>(value: Value): Step {
 	const item = object(value);
 	const { action } = item;
 	if (!isAction(action)) throw new Error(`Unknown action: ${String(action)}`);
@@ -75,7 +75,7 @@ export function parseContract<Value>(value: Value): Contract {
 	}) };
 }
 
-export const SCENARIO_DIR = "e2e/parity/scenarios";
+const SCENARIO_DIR = "e2e/parity/scenarios";
 
 /** Reads every `*.json` scenario file in name order, as the GPUI driver does. IDs must be unique across files. */
 export async function loadContract(directory = SCENARIO_DIR): Promise<Contract> {

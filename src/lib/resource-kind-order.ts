@@ -1,4 +1,4 @@
-import type { JsonObject } from "./types";
+import { isRecord, isString } from "./type-guards";
 
 export const OTHER_RESOURCE_KINDS = "*";
 
@@ -49,12 +49,4 @@ export function normalizeResourceKindLanes<Value>(value: Value): ResourceKindLan
 	if (seen.size === 0) return defaultResourceKindLanes();
 	if (!seen.has(OTHER_RESOURCE_KINDS)) lanes.normal.push(OTHER_RESOURCE_KINDS);
 	return lanes;
-}
-
-function isRecord<Value>(value: Value): value is Value & JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
-}
-
-function isString<Value>(value: Value): value is Value & string {
-	return String(value) === value;
 }

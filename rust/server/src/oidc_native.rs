@@ -16,12 +16,10 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Redirect, Response},
 };
-use kubecove_lib::models::AppErrorKind;
+use kubecove_lib::models::{AppErrorKind, OIDC_CALLBACK_PATH};
 use openidconnect::{PkceCodeChallenge, PkceCodeVerifier, url::Url};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-
-const CALLBACK_PATH: &str = "/kubecove/callback";
 
 /// The desktop's loopback redirect, PKCE challenge and state. It travels in
 /// the signed transaction cookie from the start request to the callback.
@@ -102,7 +100,7 @@ fn is_loopback_redirect(uri: &str) -> bool {
     else {
         return false;
     };
-    let Some(port) = rest.strip_suffix(CALLBACK_PATH) else {
+    let Some(port) = rest.strip_suffix(OIDC_CALLBACK_PATH) else {
         return false;
     };
     port.parse::<u16>()

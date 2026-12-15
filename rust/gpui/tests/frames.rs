@@ -18,7 +18,7 @@ mod platform;
 
 use cases::{Case, all_cases};
 use common::Fixture;
-use context::FrameContext;
+use context::{FrameContext, nanos};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, AppContext, Bounds, WindowBounds, WindowOptions, px, size};
 use kubecove_gpui::Inspector;
@@ -28,7 +28,7 @@ use std::{
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
     sync::Arc,
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 /// The window the visual and parity drivers use.
@@ -152,10 +152,6 @@ impl Driver {
             hasher.finish()
         })
     }
-}
-
-fn nanos(duration: Duration) -> u64 {
-    u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX)
 }
 
 fn env_number(key: &str) -> usize {

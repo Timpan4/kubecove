@@ -7,6 +7,7 @@ import {
 } from "@/lib/gitops-ownership-evidence";
 import { kindLabel } from "@/lib/kind-identity";
 import { classifyResourceHealth } from "@/lib/resource-health";
+import { isNumber } from "@/lib/type-guards";
 import type {
 	ArgoApplicationSummary,
 	ResourceKindSelection,
@@ -160,10 +161,6 @@ export function sortedRows(
 function resourceSortValue(resource: ResourceSummary, id: string): string | number | undefined {
 	const value = Object.entries(resource).find(([key]) => key === id)?.[1];
 	return isNumber(value) ? value : value === undefined || value === null ? undefined : String(value);
-}
-
-function isNumber<Value>(value: Value): value is Value & number {
-	return Number(value) === value;
 }
 
 export function filterResources(

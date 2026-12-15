@@ -16,6 +16,7 @@
 //!   still after the window returns;
 //! - a frame that rests is reported as moving, because an earlier frame at the
 //!   same clock time armed the timer.
+use super::interaction::advance_duration;
 use super::*;
 use std::time::Duration;
 
@@ -24,11 +25,6 @@ use std::time::Duration;
 const HALF_FADE: f32 = 0.775_561_3;
 /// f32 easing against a reference rounded to seven digits.
 const TOLERANCE: f32 = 1e-4;
-
-fn advance(cx: &mut TestAppContext, by: Duration) {
-    cx.background_executor.advance_clock(by);
-    cx.run_until_parked();
-}
 
 /// How the last frame arranged the next: a fade asks for the next frame, and
 /// the slide arms the repeating clock's timer.
@@ -116,12 +112,12 @@ fn the_foreground_bar_fades_and_slides_until_its_fade_out_ends(cx: &mut TestAppC
     assert_eq!(bar(cx, handle).0, None, "the show delay");
 
     // The show delay in `loading.rs`.
-    advance(cx, Duration::from_millis(300));
+    advance_duration(cx, Duration::from_millis(300));
     let (drawn, moving) = bar(cx, handle);
     assert_eq!(drawn, Some((0., -1.1)), "the fade and the slide start");
     assert!(moving);
 
-    advance(cx, Duration::from_millis(75));
+    advance_duration(cx, Duration::from_millis(75));
     let (drawn, moving) = bar(cx, handle);
     let (opacity, offset) = drawn.expect("the strip shows while its read is pending");
     assert!(close(opacity, HALF_FADE), "half the fade-in drew {opacity}");
@@ -129,7 +125,7 @@ fn the_foreground_bar_fades_and_slides_until_its_fade_out_ends(cx: &mut TestAppC
     assert!(moving);
 
     // 55 % of the 1150 ms period after the slide started.
-    advance(cx, Duration::from_micros(632_500 - 75_000));
+    advance_duration(cx, Duration::from_micros(632_500 - 75_000));
     let (drawn, next) = bar_next(cx, handle);
     let (opacity, offset) = drawn.expect("the strip shows while its read is pending");
     assert_eq!(opacity, 1.);
@@ -151,7 +147,7 @@ fn the_foreground_bar_fades_and_slides_until_its_fade_out_ends(cx: &mut TestAppC
     assert_eq!(drawn.map(|(opacity, _)| opacity), Some(1.));
     assert!(moving);
 
-    advance(cx, Duration::from_millis(75));
+    advance_duration(cx, Duration::from_millis(75));
     let (drawn, moving) = bar(cx, handle);
     let (opacity, later) = drawn.expect("the strip shows until its fade-out ends");
     assert!(
@@ -161,7 +157,7 @@ fn the_foreground_bar_fades_and_slides_until_its_fade_out_ends(cx: &mut TestAppC
     assert!(later != offset, "the bar slides during the fade-out");
     assert!(moving);
 
-    advance(cx, Duration::from_millis(75));
+    advance_duration(cx, Duration::from_millis(75));
     assert_eq!(bar_next(cx, handle), (None, REST));
 }
 
@@ -172,9 +168,9 @@ fn the_bar_rests_in_an_inactive_window_and_slides_when_it_returns(cx: &mut TestA
     let handle = open(cx, backend.clone());
     let _send = pending_read(cx, &backend, handle);
     // The show delay, then the fade-in.
-    advance(cx, Duration::from_millis(300));
+    advance_duration(cx, Duration::from_millis(300));
     assert_eq!(bar(cx, handle).0, Some((0., 0.)));
-    advance(cx, Duration::from_millis(150));
+    advance_duration(cx, Duration::from_millis(150));
     assert_eq!(
         bar_next(cx, handle),
         (Some((1., 0.)), REST),

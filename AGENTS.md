@@ -1,10 +1,10 @@
 # Agent Guide
 
-This repository is for KubeCove, a local desktop Kubernetes workspace built with Tauri v2, Svelte, TypeScript, Bun, Rust, and `kube-rs`.
+KubeCove is a Kubernetes workspace with a native GPUI desktop client and a Svelte web UI served by `kubecove-server`. The desktop client and server share a Rust backend built on `kube-rs`. The web UI uses TypeScript and Bun for development.
 
 ## Current Frontend
 
-KubeCove uses Svelte as its frontend runtime.
+The web UI uses Svelte. The native desktop UI lives in `rust/gpui/`.
 
 ### Bits UI changes require explicit permission
 
@@ -12,7 +12,7 @@ KubeCove uses Svelte as its frontend runtime.
 - A general request to fix or improve a screen or tooltip does not authorize changing shared Bits UI components. Explain the proposed shared change and obtain permission first.
 - Use the existing public component API for feature-level changes. Do not bypass this rule with global CSS, dependency patches, replacement components, or indirect overrides.
 
-- Default frontend work should fit the Svelte app and preserve typed Tauri command boundaries.
+- Web frontend work should fit the Svelte app and preserve the typed server command boundary.
 - Prefer shared typed helpers/models where they reduce drift, but avoid new abstractions unless they are needed for parity with product behavior or testability.
 
 Before making implementation changes, skim the [docs index](docs/README.md). The minimum reading set is:
@@ -36,7 +36,7 @@ Before making implementation changes, skim the [docs index](docs/README.md). The
 
 ## Preferred Architecture
 
-Rust-side Tauri commands own Kubernetes access. Current command families include:
+Shared Rust commands own Kubernetes access. GPUI calls them directly for local access. The Svelte web UI and remotely connected GPUI client use `kubecove-server` over HTTP and WebSocket. Current command families include:
 
 - `list_kube_contexts`
 - `list_namespaces`
@@ -55,7 +55,7 @@ Rust-side Tauri commands own Kubernetes access. Current command families include
 - explicit connected Argo CD discovery, connection, inspection, comparison, preflight, and operation commands
 - Argo CD, Helm, RBAC, and usage commands
 
-The frontend apps should call only typed Tauri command wrappers. Kubernetes credentials and kubeconfig parsing belong in Rust modules under `rust/src`.
+The web UI uses the typed command wrappers in `src/lib/tauri.ts`. GPUI uses its typed `Backend` interface. Kubernetes credentials and kubeconfig parsing belong in the Rust backend.
 
 ## File Organization
 
@@ -111,7 +111,7 @@ The native client lives in `rust/gpui`. These rules come from parallel agent wor
 
 - Treat CodSpeed as the primary performance signal for deterministic hot-path logic, especially Rust backend code.
 - Prefer CodSpeed-covered Rust benchmarks for backend logic that is local and repeatable, such as resource summarization, topology shaping, YAML/diff/serialization helpers, discovery or resource grouping, cache-key normalization, and command payload transformation.
-- Do not benchmark live Kubernetes API calls directly in CodSpeed. Use Settings -> Diagnostics latency reports for real Tauri command, cluster, network, and webview paths.
+- Do not benchmark live Kubernetes API calls directly in CodSpeed. Use Settings -> Diagnostics latency reports for live backend commands and the cluster, network, and client paths they traverse.
 - Frontend pure hot paths continue to use `bun run bench` and the existing CodSpeed Vitest benchmark suites.
 - For perf-sensitive changes, measure the relevant path before and after, optimize one measured bottleneck at a time, and re-measure the same benchmark or diagnostic path.
 - Do not copy iteration syntax blindly. In measured or repeated hot paths, inspect collection size, call frequency, allocation, and early-exit behavior; prefer one `for...of` pass over allocation-heavy spread or chained `map`/`filter`/`flatMap` when behavior stays exact. Keep `some`/`find`/`every` where their short-circuit semantics improve clarity, and never use `for...in` for arrays.
@@ -128,17 +128,17 @@ The native client lives in `rust/gpui`. These rules come from parallel agent wor
 KubeCove ships cross-platform: macOS (Apple silicon), Windows x64, and Linux x64 (see `.github/workflows/release.yml`). The 0.15.x Tauri series was the last universal macOS release. All changes must work on all three platforms, not just the one you are developing on.
 
 - Never hardcode path separators, path-list separators, or home directories. Use `std::env::split_paths` for path lists (`:` vs `;`) and the existing helpers (e.g. `default_kubeconfig_path` handles `HOME` and `USERPROFILE`).
-- Platform-specific code is gated with `#[cfg(target_os = "...")]` at the call site, but its helpers stay compiled on every platform so shared tests cover them — mark those helpers `#[allow(dead_code)]` with the standard comment (see `rust/src/commands/usage_webview.rs`).
+- Gate platform-specific code with `#[cfg(target_os = "...")]` at the call site. Keep its helpers compiled on every platform so shared tests cover them. Mark helpers unused on some platforms with `#[allow(dead_code)]` and explain the annotation.
 - Dead-code and lint results differ per OS: code that is "unused" on your machine may be the production path on another platform. Never delete platform-gated code because local clippy flags it; gate or annotate it instead.
 - Frontend code must not assume platform-specific keyboard shortcuts (Cmd vs Ctrl), window chrome, or file-system casing behavior.
-- The webview engine differs per platform: WKWebView/WebKit on macOS, WebView2/Chromium on Windows, WebKitGTK on Linux. Rendering-sensitive CSS (infinite animations, `filter`, compositing-heavy effects, especially inside transformed/scaled containers) must be verified on WebKit, not just on Windows — WebKit intermittently rasterizes animated-filter layers blank (see the topology glow fix).
+- The Svelte UI runs in the user's browser. Verify rendering-sensitive CSS on WebKit as well as Chromium, especially animations and compositing-heavy effects inside transformed or scaled containers. WebKit can intermittently render animated filter layers blank (see the topology glow fix).
 - Prefer Tailwind utilities over bespoke CSS in `App.css`; reserve `App.css` for what utilities cannot express. This does not exempt engine bugs: Tailwind animations compile to the same CSS, so any infinite animation is a cross-platform risk. Keep them out of flow node subtrees, and prefer finite transitions or one-shot animations for state-change feedback.
 - CI runs per-platform builds on release; local `cargo clippy`/`cargo test` only validates your current OS. Call out anything platform-sensitive in the PR so it gets attention on the other platforms.
 
-## Tauri Command Contracts
+## Backend Command Contracts
 
-- All frontend Kubernetes data must go through typed wrappers in `src/lib/tauri.ts`.
-- Every new Tauri command needs a Rust serde model, a TypeScript type, and a typed frontend wrapper.
+- The Svelte web UI must use the typed wrappers in `src/lib/tauri.ts` for all Kubernetes data.
+- Declare new server commands in `command_contract!` and provide Rust serde models, TypeScript types, and typed frontend wrappers.
 - Command errors must serialize into user-visible application errors.
 - Do not add broad command payloads that leak kubeconfig, tokens, certificate data, or arbitrary filesystem contents.
 - Live-session commands must follow [ADR 0003](docs/decisions/0003-guarded-live-sessions.md). Other cluster-changing commands must include explicit target scope and follow [ADR 0004](docs/decisions/0004-guarded-cluster-operations.md).
@@ -150,7 +150,7 @@ Write an ADR before changing:
 - the frontend/backend security boundary
 - the JavaScript runtime or package manager
 - the Kubernetes access path
-- Tauri plugin permissions or capabilities
+- host permissions or command authorization rules
 - guarded operation support for Kubernetes objects
 - Argo CD API, CLI, sync, rollback, or diff integration beyond ADR 0013
 - long-lived local persistence of cluster-derived data

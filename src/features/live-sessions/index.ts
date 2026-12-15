@@ -12,7 +12,6 @@ export {
 	startSavedPortForwards,
 	stopPortForward,
 	type InvalidatePortForwardQueries,
-	type PortForwardQuerySettings,
 } from "./portForwardLifecycle";
 export {
 	isPortForwardForResource,
@@ -41,11 +40,9 @@ export {
 	startPodExec,
 	stopPodExec,
 	type InvalidatePodExecQueries,
-	type PodExecQuerySettings,
 } from "./podExecLifecycle";
 export {
 	buildLiveSessionReadModel,
 	type LiveSessionReadItem,
-	type LiveSessionReadModel,
 } from "./liveSessionReadModel";
 export { default as LiveSessionsSurface } from "./LiveSessionsSurface.svelte";

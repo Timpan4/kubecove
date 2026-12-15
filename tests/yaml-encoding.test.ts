@@ -31,6 +31,16 @@ describe("YAML encoding", () => {
 		expect(formatted).not.toContain('"apiVersion":');
 	});
 
+	test("formats KYAML mappings with a toString key and preserves NaN", () => {
+		const formatted = formatYamlDocument(
+			"data: { toString: null, reading: .nan }",
+			"kyaml",
+		);
+
+		expect(formatted).toContain("toString: null");
+		expect(formatted).toContain("reading: NaN");
+	});
+
 	test("formats flow KYAML input back to block YAML when YAML is active", () => {
 		const formatted = formatYamlDocument(
 			'{ apiVersion: "v1", kind: "Pod", metadata: { name: "redis", namespace: "argocd" } }',

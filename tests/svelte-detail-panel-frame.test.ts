@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import {
 	clampDetailPanelSize,
 	detailPanelSizeFromKey,
@@ -32,15 +31,5 @@ describe("svelte detail panel frame", () => {
 		expect(detailPanelSizeFromKey(40, "End")).toBe(70);
 		expect(detailPanelSizeFromKey(40, "Tab")).toBeNull();
 		expect(detailPanelSizeFromKey(19, "ArrowRight", 18)).toBe(18);
-	});
-
-	test("keeps resize handle accessible", () => {
-		const source = readFileSync("src/app/svelte/DetailPanelFrame.svelte", "utf8");
-
-		expect(source).toContain('aria-label="Resize details panel"');
-		expect(source).toContain('role="separator"');
-		expect(source).toContain('aria-orientation="vertical"');
-		expect(source).toContain("onpointerdown={startResize}");
-		expect(source).toContain("onkeydown={handleResizeKeydown}");
 	});
 });

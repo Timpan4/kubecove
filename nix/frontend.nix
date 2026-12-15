@@ -45,7 +45,6 @@ bun2nix.mkDerivation {
 
   dontRunLifecycleScripts = true;
 
-  VITE_KUBECOVE_RELEASE_CHANNEL = "dev";
   KUBECOVE_PUBLIC_RUNTIME = runtime;
 
   # The npm binary needs Nix's linker before the build's TypeScript check runs.

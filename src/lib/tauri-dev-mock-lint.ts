@@ -1,4 +1,5 @@
 import { parseDocument } from "yaml";
+import { isRecord } from "./type-guards";
 import type { JsonObject, JsonValue, KubernetesYamlLintDiagnostic, KubernetesYamlLintResult, YamlApplyRequest } from "./types";
 
 /**
@@ -34,8 +35,4 @@ function kindDiagnostics(request: Partial<YamlApplyRequest>, manifest: JsonObjec
 
 function kubernetesError(message: string, fieldPath: string): KubernetesYamlLintDiagnostic {
 	return { severity: "error", source: "Kubernetes", message, fieldPath };
-}
-
-function isRecord<Value>(value: Value): value is Value & JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
 }

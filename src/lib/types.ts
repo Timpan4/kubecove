@@ -5,7 +5,7 @@ export interface ClusterContext {
 	isCurrent: boolean;
 }
 
-export type JsonPrimitive = boolean | number | string | null;
+type JsonPrimitive = boolean | number | string | null;
 export type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
 export interface JsonObject {
 	[key: string]: JsonValue | undefined;
@@ -136,7 +136,7 @@ export type {
 	ResourceEnvEdit,
 } from "./operations-types";
 
-export type ResourceHealth =
+type ResourceHealth =
 	| "healthy"
 	| "attention"
 	| "degraded"
@@ -197,9 +197,9 @@ export type IncidentSeverity =
 	| "restarted"
 	| "warning";
 
-export type IncidentSignalState = "active" | "resolved" | "historical";
+type IncidentSignalState = "active" | "resolved" | "historical";
 
-export interface IncidentSignalSummary {
+interface IncidentSignalSummary {
 	kind: string;
 	label: string;
 	message: string;
@@ -335,7 +335,7 @@ export interface PortForwardSessionSummary {
 	lastError?: string;
 }
 
-export interface PodExecConfirmation {
+interface PodExecConfirmation {
 	acknowledged: boolean;
 	target: string;
 	command: string;
@@ -399,11 +399,11 @@ export interface LiveSessionCleanupResult {
 	stoppedPodExecSessions: number;
 }
 
-export interface KubeconfigPathEntry {
+interface KubeconfigPathEntry {
 	path: string;
 }
 
-export interface KubeconfigSourceWarning {
+interface KubeconfigSourceWarning {
 	source: string;
 	path?: string;
 	message: string;
@@ -452,7 +452,7 @@ export type PodExecSessionMessage =
 	  }
 	| { type: "stopped"; sessionId: string };
 
-export interface WatchResourceTarget {
+interface WatchResourceTarget {
 	cluster: string;
 	kind: string;
 	namespace?: string | null;
@@ -485,7 +485,7 @@ export interface AppUsageMetrics {
 	breakdown: AppUsageMetricsBreakdown[];
 }
 
-export type ResourceMetricsAvailabilityStatus =
+type ResourceMetricsAvailabilityStatus =
 	| "available"
 	| "unavailable"
 	| "forbidden"
@@ -520,7 +520,7 @@ export interface ResourceMetricsSummary {
 export type StreamStatus = "connected" | "reconnecting" | "forbidden";
 
 // Older remote servers send one log line per message.
-export interface LegacyLogLineMessage {
+interface LegacyLogLineMessage {
 	type: "logLine";
 	streamId: string;
 	line: string;
@@ -582,7 +582,7 @@ export const CLUSTER_SCOPED_KINDS = [
 ] as const;
 
 export type SupportedKind = (typeof SUPPORTED_KINDS)[number];
-export type ClusterScopedKind = (typeof CLUSTER_SCOPED_KINDS)[number];
+type ClusterScopedKind = (typeof CLUSTER_SCOPED_KINDS)[number];
 export type AnyKind = SupportedKind | ClusterScopedKind;
 export type ResourceKindSelection = AnyKind | DiscoveredResourceKind;
 

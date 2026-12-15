@@ -1,3 +1,4 @@
+import { isBoolean, isNumber, isRecord, isString } from "@/lib/type-guards";
 import type {
 	WorkspaceCompareEntry,
 	WorkspaceScope,
@@ -217,20 +218,4 @@ function portValue(value: JsonValue | undefined, label: string): number {
 
 function optionalPort(value: JsonValue | undefined): number | undefined {
 	return value === undefined ? undefined : portValue(value, "portForward.localPort");
-}
-
-function isRecord<Value>(value: Value): value is Value & JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
-}
-
-function isString<Value>(value: Value): value is Value & string {
-	return String(value) === value;
-}
-
-function isBoolean<Value>(value: Value): value is Value & boolean {
-	return Boolean(value) === value;
-}
-
-function isNumber<Value>(value: Value): value is Value & number {
-	return Number(value) === value;
 }

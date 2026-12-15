@@ -1,4 +1,5 @@
 import { parse } from "yaml";
+import { isRecord } from "@/lib/type-guards";
 import type { JsonObject, JsonValue } from "@/lib/types";
 
 /** The Application `spec`, or null when the YAML is missing or unreadable. */
@@ -24,8 +25,4 @@ export function argoSyncPolicyLabel(spec: JsonObject | null): string {
 	if (automated.prune === true) parts.push("prune");
 	if (automated.selfHeal === true) parts.push("self-heal");
 	return parts.join(" · ");
-}
-
-function isRecord(value: JsonValue | undefined): value is JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
 }

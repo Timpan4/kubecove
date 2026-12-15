@@ -1,7 +1,7 @@
 import { IPC_PREFIX, MAX_PROFILE_IPC_ENTRIES, STARTUP_MILESTONES, STARTUP_PREFIX } from "../../src/lib/startup-marks";
 import type { AppUsageMetrics } from "../../src/lib/types";
 
-export interface ProfileEntry {
+interface ProfileEntry {
 	name: string;
 	startTime: number;
 	duration: number;

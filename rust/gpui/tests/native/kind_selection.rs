@@ -1,13 +1,5 @@
+use super::interaction::click;
 use super::*;
-
-fn click(cx: &mut TestAppContext, handle: gpui_kit::AnyWindowHandle, id: &'static str) {
-    cx.update_window(handle, |_, window, cx| {
-        window.render_frame(cx);
-        window.click(id, cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-}
 
 /// A newly checked kind's watch starts at the version of its own rows, so it
 /// waits for their read. A watch opened earlier could deliver a change that the

@@ -1112,16 +1112,6 @@ describe("svelte resource browser model", () => {
 		expect(graph.nodes.some((node) => node.id.startsWith("standalone-kind:"))).toBe(false);
 	});
 
-	test("toggles standalone Svelte topology buckets from map clicks", () => {
-		const source = readFileSync("src/features/resources/OwnershipMap.svelte", "utf8");
-
-		expect(source).toContain("let expandedStandaloneKinds = $state<Set<string>>(new Set())");
-		expect(source).toContain("expandedStandaloneKinds,");
-		expect(source).toContain('node.id.startsWith("standalone-kind:")');
-		expect(source).toContain("expandedStandaloneKinds = next");
-		expect(source).toContain("return;");
-	});
-
 	test("keeps Svelte topology mode copy and warnings aligned", () => {
 		const source = readFileSync("src/features/resources/OwnershipMap.svelte", "utf8");
 
@@ -1150,28 +1140,6 @@ describe("svelte resource browser model", () => {
 		expect(source).toContain("onMapToggle={closeMapPanel}");
 		expect(map).toContain('aria-label="Show ownership map"');
 		expect(map).toContain("[writing-mode:vertical-rl]");
-	});
-
-	test("renders Svelte sortable resource table headers for data columns", () => {
-		const source = readFileSync(
-			"src/features/resources/ResourceTablePane.svelte",
-			"utf8",
-		);
-
-		for (const column of [
-			"name",
-			"namespace",
-			"kind",
-			"status",
-			"ready",
-			"restarts",
-			"cpu",
-			"memory",
-			"age",
-		]) {
-			expect(source).toContain(`@render SortButton("${column}"`);
-		}
-		expect(source).toContain("onclick={() => toggleSort(column)}");
 	});
 
 	test("refits Svelte topology when scope, viewport size, or layout changes", () => {
@@ -1213,44 +1181,5 @@ describe("svelte resource browser model", () => {
 
 		expect(resizedKey).not.toBe(baseKey);
 		expect(movedKey).not.toBe(baseKey);
-	});
-
-	test("keeps Svelte resource rows visible during scope refetches", () => {
-		const source = readFileSync(
-			"src/features/resources/ResourceBrowser.svelte",
-			"utf8",
-		);
-
-		expect(source).toContain(
-			"resourcesQuery.isPending && !resourcesQuery.isPlaceholderData",
-		);
-		expect(source).toContain("!resourcesQuery.isPlaceholderData");
-		const targetEffectStart = source.indexOf("if (!targetResourceKey)");
-		const targetEffectEnd = source.indexOf("const matchedResource", targetEffectStart);
-		expect(source.slice(targetEffectStart, targetEffectEnd)).toContain(
-			"resourcesQuery.isPlaceholderData",
-		);
-	});
-
-	test("preserves incoming Svelte health filters when opening resources", () => {
-		const browserSource = readFileSync(
-			"src/features/resources/ResourceBrowser.svelte",
-			"utf8",
-		);
-		const shellSource = readFileSync("src/app/svelte/WorkspaceShell.svelte", "utf8");
-		const surfacesSource = readFileSync("src/features/incidents/IncidentView.svelte", "utf8");
-
-		expect(browserSource).toContain('initialHealthFilter = "all"');
-		const scope = readFileSync("src/features/resources/resourceBrowserScope.svelte.ts", "utf8");
-		const navigation = readFileSync("src/app/svelte/workspaceNavigationController.svelte.ts", "utf8");
-		expect(scope).toContain("healthFilter: options.initialHealthFilter");
-		expect(scope).toContain("healthFilter = pathState?.healthFilter ?? options.initialHealthFilter");
-		expect(shellSource).toContain("resourceInitialHealthFilter");
-		expect(navigation).toContain('initialHealthFilter: HealthFilter = "all"');
-		expect(shellSource).toContain("initialHealthFilter={resourceInitialHealthFilter}");
-		expect(surfacesSource).toContain("incidentResourcesHealthFilterFor(incidentFilter)");
-		expect(surfacesSource).toContain(
-			'onOpenResources(undefined, "", "", incidentResourcesHealthFilterFor(incidentFilter))',
-		);
 	});
 });

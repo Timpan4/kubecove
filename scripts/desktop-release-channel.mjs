@@ -2,7 +2,7 @@ import { pathToFileURL } from "node:url";
 
 // The version the consolidated build was dry-run from before main moved to 0.16.0.
 const DRY_RUN_LEGACY_VERSION = "0.15.1";
-// The last Tauri and side-by-side GPUI release. Its feeds are carried forward (ADR 0036).
+// The final release for the legacy Tauri and side-by-side GPUI feeds (ADR 0036).
 const PITSTOP_VERSION = "0.15.2";
 const MIN_CONSOLIDATED_VERSION = "0.16.0";
 const CONSOLIDATED = {

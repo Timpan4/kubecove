@@ -7,6 +7,7 @@ import {
 	summarizeDurations,
 } from "./diagnostics";
 import type { BackendCacheDiagnosticSnapshot } from "./diagnostics-types";
+import { isString } from "./type-guards";
 import type { BackendDiagnosticEvent } from "./types";
 
 export interface LatencyReport {
@@ -82,10 +83,6 @@ function redactData(
 		redacted[key] = value;
 	}
 	return redacted;
-}
-
-function isString<Value>(value: Value): value is Value & string {
-	return String(value) === value;
 }
 
 function redactFrontendEvents(

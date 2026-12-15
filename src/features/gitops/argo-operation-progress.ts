@@ -1,7 +1,7 @@
+import { isRecord } from "@/lib/type-guards";
 import type {
 	ArgoApplicationInspector,
 	ArgoOperationAction,
-	JsonObject,
 	JsonValue,
 } from "@/lib/types";
 import { messageFromError } from "@/lib/error-redaction";
@@ -24,10 +24,6 @@ export function argoText(
 ): string | null {
 	const result = argoValue(value, ...path);
 	return String(result) === result ? result : null;
-}
-
-function isRecord(value: JsonValue | undefined): value is JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
 }
 
 export function argoOperationProgress(inspector: ArgoApplicationInspector) {

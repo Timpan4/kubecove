@@ -56,11 +56,10 @@ export function verifyUpdaterSignature({ publicKey, signature, data, version, na
   if (!verify(null, Buffer.concat([signed, Buffer.from(trusted, "utf8")]), key, Buffer.from(globalBlob, "base64"))) {
     fail(label, "the trusted comment signature does not match");
   }
-  // The GPUI client, like tauri-plugin-updater's `requireSignedVersion`, rejects a signature
-  // that does not name the manifest version.
+  // The GPUI updater requires the signature's trusted comment to name the manifest version.
   const fields = trusted.split("\t");
   if (!fields.includes(`version:${version}`)) fail(label, `the trusted comment does not carry version:${version}`);
-  // Both desktop products use the same key. The signed file name binds the product and platform.
+  // The updater key was shared with the legacy Tauri build. The signed file name binds the product and platform.
   if (!fields.includes(`file:${name}`)) fail(label, `the trusted comment does not carry file:${name}`);
 }
 

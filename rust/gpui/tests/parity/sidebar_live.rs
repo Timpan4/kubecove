@@ -1,3 +1,4 @@
+use super::scroll::scene;
 use super::*;
 use gpui_kit::InputEvent;
 use gpui_kit::px;
@@ -103,15 +104,6 @@ fn scroll_sidebar(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, bottom:
             break;
         }
     }
-}
-
-/// Every rendered element and its bounds. A scroll changes at least one.
-fn scene(window: &gpui_kit::Window) -> Vec<(String, gpui_kit::Bounds<gpui_kit::Pixels>)> {
-    window
-        .elements()
-        .iter()
-        .map(|element| (format!("{:?}", element.path()), element.bounds()))
-        .collect()
 }
 
 pub(super) fn apply(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) -> bool {

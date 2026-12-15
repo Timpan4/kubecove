@@ -1,5 +1,5 @@
-//! The `Backend` implementation for the desktop client: each read runs on the
-//! native runtime through the same `kubecove_lib` commands the Tauri app uses.
+//! The GPUI desktop client's `Backend` implementation runs local reads on the
+//! native runtime using the `kubecove_lib` commands shared with `kubecove-server`.
 
 use super::*;
 

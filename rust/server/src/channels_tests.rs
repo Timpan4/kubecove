@@ -165,50 +165,6 @@ fn ready_channels_wrap_by_id_and_keep_the_exact_text_envelope() {
 }
 
 #[test]
-#[ignore = "manual timing comparison in release mode"]
-fn measure_sparse_channels_with_batched_logs() {
-    use kubecove_lib::models::StreamMessage;
-    use std::{
-        hint::black_box,
-        time::{Duration, Instant},
-    };
-
-    let hub = Arc::new(ChannelHub::default());
-    let idle_count = u64::try_from(RETAINED_MESSAGES).unwrap();
-    for id in 0..idle_count {
-        drop(hub.channel::<StreamMessage>(id));
-    }
-    let active = [idle_count, idle_count + 1].map(|id| hub.channel::<StreamMessage>(id));
-    let batch = StreamMessage::LogLines {
-        stream_id: "logs".into(),
-        lines: vec!["pod initialized\tcontainer started".into(); RETAINED_MESSAGES],
-        source: None,
-    };
-    // Untimed: a representative batch must arrive as a channel frame, not a gap.
-    active[0].send(batch.clone()).unwrap();
-    assert_eq!(pop(&hub)["type"], "channel");
-    assert!(hub.pop().is_none());
-    // Each round prefills one batch per active channel outside the timed part,
-    // so the timed part measures only draining the queued frames.
-    let mut drain = Duration::ZERO;
-    for _ in 0..RETAINED_MESSAGES {
-        for channel in &active {
-            channel.send(batch.clone()).unwrap();
-        }
-        let started = Instant::now();
-        for _ in &active {
-            black_box(hub.pop().unwrap());
-        }
-        drain += started.elapsed();
-        assert!(hub.pop().is_none());
-    }
-    eprintln!(
-        "drained {} log batches with {idle_count} idle channels in {drain:?}",
-        RETAINED_MESSAGES * active.len(),
-    );
-}
-
-#[test]
 fn retention_reports_a_gap_and_revocation_rejects_late_output() {
     let hub = Arc::new(ChannelHub::default());
     let channel = hub.channel::<usize>(1);

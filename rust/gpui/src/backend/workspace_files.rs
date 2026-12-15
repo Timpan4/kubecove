@@ -1,8 +1,8 @@
-//! Same native file operations and import size contract as the Tauri host.
+//! Desktop workspace import and export use native file dialogs.
 use kubecove_lib::models::{AppError, AppErrorKind};
 use std::{fs, io::Read};
 
-// `crates/host/src/workspace_files.rs` defines the web host's import contract.
+// Keep this limit in sync with the Svelte workspace import in `WorkspaceFileTransfer.svelte`.
 const WORKSPACE_IMPORT_MAX_BYTES: u64 = 2 * 1024 * 1024;
 
 pub(super) async fn import() -> Result<Option<String>, AppError> {

@@ -1,17 +1,12 @@
+use super::interaction::advance_ms;
 use super::*;
-use std::{collections::VecDeque, sync::atomic::AtomicUsize, time::Duration};
+use std::{collections::VecDeque, sync::atomic::AtomicUsize};
 
 #[derive(Default)]
 pub(super) struct RetryControls {
     pub calls: AtomicUsize,
     pub errors: Mutex<VecDeque<AppErrorKind>>,
     pub gate: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
-}
-
-fn tick(cx: &mut TestAppContext, millis: u64) {
-    cx.background_executor
-        .advance_clock(Duration::from_millis(millis));
-    cx.run_until_parked();
 }
 
 #[gpui_kit::test]
@@ -27,7 +22,7 @@ fn cancelled_topology_uses_two_delays_then_exposes_failure(cx: &mut TestAppConte
     refresh(cx, handle);
     cx.run_until_parked();
     let initial = backend.retry.calls.load(Ordering::SeqCst);
-    tick(cx, 999);
+    advance_ms(cx, 999);
     assert_eq!(backend.retry.calls.load(Ordering::SeqCst), initial);
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
@@ -35,11 +30,11 @@ fn cancelled_topology_uses_two_delays_then_exposes_failure(cx: &mut TestAppConte
         assert!(window.try_find("map-counts").is_some());
     })
     .unwrap();
-    tick(cx, 1);
+    advance_ms(cx, 1);
     assert_eq!(backend.retry.calls.load(Ordering::SeqCst), initial + 1);
-    tick(cx, 1999);
+    advance_ms(cx, 1999);
     assert_eq!(backend.retry.calls.load(Ordering::SeqCst), initial + 1);
-    tick(cx, 1);
+    advance_ms(cx, 1);
     assert_eq!(backend.retry.calls.load(Ordering::SeqCst), initial + 2);
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
@@ -77,7 +72,7 @@ fn navigation_drops_the_topology_retry_timer(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     let after_navigation = backend.retry.calls.load(Ordering::SeqCst);
-    tick(cx, 1000);
+    advance_ms(cx, 1000);
     assert_eq!(backend.retry.calls.load(Ordering::SeqCst), after_navigation);
     assert!(after_navigation >= calls);
 }
@@ -117,7 +112,7 @@ fn other_topology_errors_wait_for_manual_refresh(cx: &mut TestAppContext) {
     refresh(cx, handle);
     cx.run_until_parked();
     let calls = backend.retry.calls.load(Ordering::SeqCst);
-    tick(cx, 3000);
+    advance_ms(cx, 3000);
     assert_eq!(backend.retry.calls.load(Ordering::SeqCst), calls);
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
@@ -156,6 +151,6 @@ fn leaving_the_incident_guide_drops_its_topology_retry(cx: &mut TestAppContext) 
     })
     .unwrap();
     cx.run_until_parked();
-    tick(cx, 1000);
+    advance_ms(cx, 1000);
     assert_eq!(backend.retry.calls.load(Ordering::SeqCst), calls);
 }

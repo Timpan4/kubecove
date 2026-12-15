@@ -57,7 +57,7 @@ export function inspectDriverResults<Report>(contract: Contract, driver: Driver,
 }
 
 /** Requires exactly one passing result for every selected scenario from this driver. */
-export function validateDriverReport<Report>(contract: Contract, driver: Driver, report: Report): void {
+function validateDriverReport<Report>(contract: Contract, driver: Driver, report: Report): void {
 	const { results, problems } = inspectDriverResults(contract, driver, report);
 	if (problems.length) throw new Error(problems.join("; "));
 	const failed = results.find(({ status }) => status === "failed");

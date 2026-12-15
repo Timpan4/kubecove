@@ -1,11 +1,5 @@
+use super::interaction::advance_ms;
 use super::*;
-use std::time::Duration;
-
-fn tick(cx: &mut TestAppContext, millis: u64) {
-    cx.background_executor
-        .advance_clock(Duration::from_millis(millis));
-    cx.run_until_parked();
-}
 
 #[gpui_kit::test]
 fn default_scope_retry_waits_then_stops_without_intermediate_error(cx: &mut TestAppContext) {
@@ -20,29 +14,29 @@ fn default_scope_retry_waits_then_stops_without_intermediate_error(cx: &mut Test
     refresh(cx, handle);
     cx.run_until_parked();
     let first = backend.default_retry.calls.load(Ordering::SeqCst);
-    tick(cx, 999);
+    advance_ms(cx, 999);
     assert_eq!(backend.default_retry.calls.load(Ordering::SeqCst), first);
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(window.find("live-label").label(), Some("Refreshing…"));
     })
     .unwrap();
-    tick(cx, 1);
+    advance_ms(cx, 1);
     assert_eq!(
         backend.default_retry.calls.load(Ordering::SeqCst),
         first + 1
     );
-    tick(cx, 1999);
+    advance_ms(cx, 1999);
     assert_eq!(
         backend.default_retry.calls.load(Ordering::SeqCst),
         first + 1
     );
-    tick(cx, 1);
+    advance_ms(cx, 1);
     assert_eq!(
         backend.default_retry.calls.load(Ordering::SeqCst),
         first + 2
     );
-    tick(cx, 2000);
+    advance_ms(cx, 2000);
     assert_eq!(
         backend.default_retry.calls.load(Ordering::SeqCst),
         first + 2
@@ -76,7 +70,7 @@ fn replacing_scope_owner_drops_timer_and_read(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     let replacement = backend.default_retry.calls.load(Ordering::SeqCst);
-    tick(cx, 1000);
+    advance_ms(cx, 1000);
     assert_eq!(
         backend.default_retry.calls.load(Ordering::SeqCst),
         replacement
@@ -96,7 +90,7 @@ fn leaving_each_page_drops_default_retry_timer(cx: &mut TestAppContext) {
     for page in ["Helm", "RBAC", "Incidents", "GitOps"] {
         let backend = Arc::new(Controlled::default());
         let handle = open(cx, backend.clone());
-        tick(cx, 30_000);
+        advance_ms(cx, 30_000);
         backend.pages.fail.store(true, Ordering::SeqCst);
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -111,7 +105,7 @@ fn leaving_each_page_drops_default_retry_timer(cx: &mut TestAppContext) {
         })
         .unwrap();
         cx.run_until_parked();
-        tick(cx, 1000);
+        advance_ms(cx, 1000);
         assert_eq!(
             backend.pages.reads.load(Ordering::SeqCst),
             calls,

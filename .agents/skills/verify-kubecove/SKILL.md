@@ -5,7 +5,7 @@ description: Drive KubeCove and capture evidence in the running app. Covers the 
 
 # Verify KubeCove
 
-The headless server serves the Svelte browser client. In Vite dev mode, typed browser mocks (`src/lib/tauri-dev-mocks.ts`) stand in for server commands. Mock mode uses fixture data and never reads a kubeconfig or reaches a cluster. GPUI is the native desktop client.
+KubeCove ships a native GPUI desktop client and a Svelte web UI served by `kubecove-server`. In Vite dev mode, typed browser mocks (`src/lib/tauri-dev-mocks.ts`) stand in for server commands. Mock mode uses fixture data and never reads a kubeconfig or reaches a cluster.
 
 Run every command from the repository root. `bun install` must have run in this checkout.
 

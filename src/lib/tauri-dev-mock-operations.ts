@@ -1,7 +1,7 @@
 import { stringify } from "yaml";
+import { isRecord } from "./type-guards";
 import type {
 	ClusterOperationResult,
-	JsonObject,
 	JsonValue,
 	ResourceActionConfirmation,
 	ResourceActionPreview,
@@ -47,10 +47,6 @@ function resourceActionConfirmation(args?: MockArgs): ResourceActionConfirmation
 		throw new Error("Resource action confirmation must be exactly { reviewId: string }.");
 	}
 	return { reviewId: confirmation.reviewId };
-}
-
-function isRecord<Value>(value: Value): value is Value & JsonObject {
-	return value !== null && !Array.isArray(value) && Object(value) === value;
 }
 
 function isString<Value>(value: Value): value is Value & string {
