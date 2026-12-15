@@ -111,25 +111,25 @@ async fn lease_connection(
 
 fn reject_reviewed_operation(
     store: &super::session::SessionStore,
-    id: &str,
-    reviewed: &SessionSnapshot,
+    reviewed: SessionSnapshot,
     error: AppError,
 ) -> AppError {
-    let _ = consume(store, id, reviewed);
+    let _ = consume(store, reviewed);
     error
 }
 
 async fn run_connected_operation(
     store: &super::ArgoConnectionStore,
-    id: &str,
-    reviewed: &SessionSnapshot,
+    reviewed: SessionSnapshot,
     connection: Arc<ConnectedArgo>,
     access: &ClusterAccess,
 ) -> Result<ArgoOperationResult, AppError> {
-    let lease = lease_connection(store, &reviewed.session, connection, access.source_key())
-        .await
-        .map_err(|error| reject_reviewed_operation(&store.sessions, id, reviewed, error))?;
-    let request = consume(&store.sessions, id, reviewed)?.request;
+    let lease =
+        match lease_connection(store, &reviewed.session, connection, access.source_key()).await {
+            Ok(lease) => lease,
+            Err(error) => return Err(reject_reviewed_operation(&store.sessions, reviewed, error)),
+        };
+    let request = consume(&store.sessions, reviewed)?.request;
     let path = match request.action.as_str() {
         "refresh" => application_path(&request.application, &[], Some("normal")),
         "hardRefresh" => application_path(&request.application, &[], Some("hard")),
@@ -168,30 +168,24 @@ async fn run_argo_operation_for_store(
     }
     let reviewed = peek(&store.sessions, &confirmation.session_id, None)?;
     valid(&reviewed.session.request)?;
-    let (access, binding) = async {
+    let validation = async {
         let access =
             ClusterAccess::resolve(reviewed.session.request.kubeconfig_env_var.as_deref())?;
         let binding = revalidate_session(store, &reviewed.session, &access).await?;
         Ok((access, binding))
     }
-    .await
-    .map_err(|error| {
-        reject_reviewed_operation(&store.sessions, &confirmation.session_id, &reviewed, error)
-    })?;
+    .await;
+    let (access, binding) = match validation {
+        Ok(binding) => binding,
+        Err(error) => return Err(reject_reviewed_operation(&store.sessions, reviewed, error)),
+    };
     match binding {
         ExecutionBinding::Kubernetes { resource, uid } => {
-            let request = consume(&store.sessions, &confirmation.session_id, &reviewed)?.request;
+            let request = consume(&store.sessions, reviewed)?.request;
             kubernetes_operation(&access, request, resource, &uid).await
         }
         ExecutionBinding::Connected(connection) => {
-            run_connected_operation(
-                store,
-                &confirmation.session_id,
-                &reviewed,
-                connection,
-                &access,
-            )
-            .await
+            run_connected_operation(store, reviewed, connection, &access).await
         }
     }
 }

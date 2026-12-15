@@ -428,3 +428,15 @@ pub(super) fn continuation(mode: ViewMode, body: Div, last: bool, gap: f32) -> D
             .child(body),
     }
 }
+
+pub(super) fn with_rail(body: Div, beside: bool) -> Div {
+    if beside {
+        div()
+            .flex()
+            .gap(px(16.))
+            .child(rail_spacer().self_stretch())
+            .child(body)
+    } else {
+        div().child(body)
+    }
+}

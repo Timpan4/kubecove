@@ -63,16 +63,16 @@ semver = "=1.0.28"
 plist = "1.10"
 # Update installation (ADR 0034), at the versions the desktop app's updater plugin locks:
 # the signature check, and the macOS `.app.tar.gz` unpacking.
-minisign-verify = "=0.3.0"
+minisign-verify = "=0.3.2"
 tar = { version = "=0.4.46", default-features = false }
 flate2 = "=1.1.11"
-tokio = { version = "=1.54.1", features = ["rt-multi-thread", "sync", "time"] }
+tokio = { version = "=1.54.2", features = ["rt-multi-thread", "sync", "time"] }
 # Shares one in-flight resource scope read between the Overview and the browser.
 futures-util = "=0.3.34"
 similar = "=3.2.1"
 # GPUI Kit has no VT terminal; parse remote output without starting a local PTY.
 vt100 = "=0.18.1"
-chrono = "=0.4.45"
+chrono = "=0.4.46"
 serde_json = { version = "=1.0.157", features = ["float_roundtrip", "preserve_order"] }
 ryu-js = "=1.0.4"
 base64 = { version = "=0.23.1", default-features = false, features = ["std"] }
@@ -88,7 +88,7 @@ serde_yaml = { package = "yaml_serde", version = "=0.10.7" }
 tree-sitter = "=0.26.13"
 # Already in the lockfile through `regex`. The resource search scans all rows'
 # text in one buffer with its SIMD substring finder.
-memchr = "=2.8.3"
+memchr = "=2.8.4"
 # Already in the lockfile through GPUI Kit's `tree-sitter-yaml` feature. Its
 # error recovery lets the editor report every YAML parser error, as the web's
 # `yaml` package does, where serde_yaml stops at the first.

@@ -1,3 +1,4 @@
+import { createWatchAttempt, type ActiveWatch } from "@/lib/watch-attempt";
 import type { QueryClient } from "@tanstack/svelte-query";
 import type { ResourceSummary, StreamMessage } from "@/lib/types";
 import { createLiveReadRefresh } from "@/lib/live-view-refresh";
@@ -8,11 +9,8 @@ import type { ResourceDetailReadSpec } from "./resourceDetailReadSpec";
 import { diagnosticLog } from "@/lib/diagnostics";
 import { messageFromError } from "@/lib/error-redaction";
 import {
-	closeStreamChannel,
-	createStreamChannel,
 	startResourceEventWatch,
 	startResourceWatch,
-	stopStream,
 	type TauriClient,
 } from "@/lib/tauri";
 
@@ -40,14 +38,11 @@ export function resourceDetailWatches(
 		if (!watch) return;
 		const client = getClient();
 		const { resource, watchKey, detailsQueryKey, argoReads, source } = watch;
-		let cancelled = false;
-		let streamId: string | null = null;
 		let needsCatchUp = false;
 		const details = queryMatchers.exact(detailsQueryKey);
 		const reads: QueryMatch = argoReads ? (query) => details(query) || argoReads(query) : details;
 		const refresh = createLiveReadRefresh(queryClient, reads, onResourceRefresh);
-		const channel = createStreamChannel((event: StreamMessage) => {
-			if (cancelled) return;
+		const attempt = createWatchAttempt(client, (event) => {
 			if (event.type === "error") {
 				realtimeWatchError = messageFromError(event.message);
 				needsCatchUp = true;
@@ -73,30 +68,14 @@ export function resourceDetailWatches(
 				return;
 			}
 			refresh.notify();
-		}, client);
-		void startResourceWatch(
-			client,
-			resource.cluster,
-			[watchKey],
-			channel,
-			source,
-		)
-			.then((id) => {
-				if (cancelled) {
-					void stopStream(client, id).catch(() => {});
-					return;
-				}
-				streamId = id;
-			})
-			.catch((cause: unknown) => {
-				if (cancelled) return;
-				realtimeWatchError = messageFromError(cause);
-			});
+		});
+		attempt.start(
+			(channel) => startResourceWatch(client, resource.cluster, [watchKey], channel, source),
+			(cause) => { realtimeWatchError = messageFromError(cause); },
+		);
 		return () => {
-			cancelled = true;
 			refresh.dispose();
-			if (streamId) void stopStream(client, streamId).catch(() => {});
-			closeStreamChannel(channel);
+			attempt.watch.close();
 		};
 	});
 
@@ -105,9 +84,14 @@ export function resourceDetailWatches(
 		if (!watch) return;
 		const client = getClient();
 		const { source, key: scope, read: { eventsQueryKey, eventWatch: target } } = watch;
-		let cancelled = false;
-		let retireAttempt: (() => void) | undefined;
-		let retryTimer: ReturnType<typeof setTimeout> | undefined;
+		type Subscription =
+			| { kind: "active"; watch: ActiveWatch }
+			| { kind: "retry"; timer: ReturnType<typeof setTimeout> }
+			| { kind: "failed" };
+		let subscription: Subscription;
+		function retry() {
+			subscription = { kind: "retry", timer: setTimeout(connect, RESOURCE_RECOVERY_INTERVAL) };
+		}
 		const refresh = createLiveReadRefresh(queryClient, queryMatchers.prefix(eventsQueryKey));
 		diagnosticLog("detail.events.watch", { key: scope });
 		eventsWatchPhase = "opening";
@@ -128,46 +112,31 @@ export function resourceDetailWatches(
 				return;
 			}
 			if (event.type === "stopped") {
-				retireAttempt?.();
+				if (subscription.kind === "active") subscription.watch.close();
 				eventsWatchPhase = "recovering";
-				retryTimer = setTimeout(connect, RESOURCE_RECOVERY_INTERVAL);
+				retry();
 				return;
 			}
 			if (event.type === "resourceEventsChanged") refresh.notify();
 		}
 		function connect() {
-			retryTimer = undefined;
-			let closed = false;
-			let streamId: string | null = null;
-			const channel = createStreamChannel((event: StreamMessage) => {
-				if (!closed) receive(event);
-			}, client);
-			const close = () => {
-				if (closed) return;
-				closed = true;
-				closeStreamChannel(channel);
-				if (streamId) void stopStream(client, streamId).catch(() => {});
-			};
-			retireAttempt = close;
-			void startResourceEventWatch(client, target.cluster, target.kind, target.name, target.namespace, channel, source)
-				.then((id) => {
-					if (closed) void stopStream(client, id).catch(() => {});
-					else streamId = id;
-				})
-				.catch((cause: unknown) => {
-					if (cancelled || closed) return;
-					close();
+			const attempt = createWatchAttempt(client, receive);
+			subscription = { kind: "active", watch: attempt.watch };
+			attempt.start(
+				(channel) => startResourceEventWatch(client, target.cluster, target.kind, target.name, target.namespace, channel, source),
+				(cause) => {
 					realtimeEventsWatchError = messageFromError(cause);
 					eventsWatchPhase = "recovering";
-					if (isTransientQueryError(cause)) retryTimer = setTimeout(connect, RESOURCE_RECOVERY_INTERVAL);
-				});
+					if (isTransientQueryError(cause)) retry();
+					else subscription = { kind: "failed" };
+				},
+			);
 		}
 		connect();
 		return () => {
-			cancelled = true;
-			if (retryTimer !== undefined) clearTimeout(retryTimer);
+			if (subscription.kind === "retry") clearTimeout(subscription.timer);
 			refresh.dispose();
-			retireAttempt?.();
+			if (subscription.kind === "active") subscription.watch.close();
 		};
 	});
 

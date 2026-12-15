@@ -23,3 +23,18 @@ mod workspace_leave;
 
 pub(super) use leave::LeaveIntent;
 pub(super) use state::ExecState;
+
+fn container_names(
+    detail: &kubecove_lib::models::ResourceDetailsFull,
+) -> impl Iterator<Item = &str> {
+    detail
+        .status
+        .as_ref()
+        .into_iter()
+        .flat_map(|status| {
+            ["containerStatuses", "ephemeralContainerStatuses"]
+                .into_iter()
+                .flat_map(|key| status[key].as_array().into_iter().flatten())
+        })
+        .filter_map(|container| container["name"].as_str())
+}

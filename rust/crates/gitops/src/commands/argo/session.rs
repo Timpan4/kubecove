@@ -74,6 +74,27 @@ fn now() -> u64 {
         .as_secs()
 }
 
+fn already_used() -> AppError {
+    AppError::new(
+        "operation session expired or already used",
+        AppErrorKind::ArgoOperationUnavailable,
+    )
+}
+
+fn changed_since_review() -> AppError {
+    AppError::new(
+        "operation session changed since review",
+        AppErrorKind::ArgoOperationUnavailable,
+    )
+}
+
+fn expired() -> AppError {
+    AppError::new(
+        "operation session expired",
+        AppErrorKind::ArgoOperationUnavailable,
+    )
+}
+
 fn state_error() -> AppError {
     AppError::new(
         "Argo CD operation state unavailable",
@@ -130,8 +151,9 @@ pub(crate) fn issue(
     Ok((id, session))
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(crate) struct SessionSnapshot {
+    id: String,
     pub(crate) session: OperationSession,
     fingerprint: String,
 }
@@ -149,19 +171,13 @@ fn load(store: &SessionStore, id: &str) -> Result<(OperationSession, String), Ap
     if let Some(value) = value {
         return Ok(value);
     }
-    let serialized = store.secure.read(id)?.ok_or_else(|| {
-        AppError::new(
-            "operation session expired or already used",
-            AppErrorKind::ArgoOperationUnavailable,
-        )
-    })?;
-    let session = serde_json::from_str(&serialized).map_err(|error| {
-        AppError::new(
-            "operation session expired or already used",
-            AppErrorKind::ArgoOperationUnavailable,
-        )
-        .with_source(error)
-    })?;
+    load_stored(store, id)
+}
+
+fn load_stored(store: &SessionStore, id: &str) -> Result<(OperationSession, String), AppError> {
+    let serialized = store.secure.read(id)?.ok_or_else(already_used)?;
+    let session =
+        serde_json::from_str(&serialized).map_err(|error| already_used().with_source(error))?;
     Ok((session, serialized))
 }
 
@@ -176,21 +192,16 @@ pub(crate) fn peek(
         .map_err(|_| state_error())?
         .contains(id)
     {
-        return Err(AppError::new(
-            "operation session expired or already used",
-            AppErrorKind::ArgoOperationUnavailable,
-        ));
+        return Err(already_used());
     }
     let (session, fingerprint) = load(store, id)?;
     if session.expires_at <= now_override.unwrap_or_else(now) {
         store.records.lock().map_err(|_| state_error())?.remove(id);
         store.secure.delete(id)?;
-        return Err(AppError::new(
-            "operation session expired",
-            AppErrorKind::ArgoOperationUnavailable,
-        ));
+        return Err(expired());
     }
     Ok(SessionSnapshot {
+        id: id.into(),
         session,
         fingerprint,
     })
@@ -198,16 +209,13 @@ pub(crate) fn peek(
 
 pub(crate) fn consume(
     store: &SessionStore,
-    id: &str,
-    expected: &SessionSnapshot,
+    expected: SessionSnapshot,
 ) -> Result<OperationSession, AppError> {
+    let id = expected.id.as_str();
     let mut records = store.records.lock().map_err(|_| state_error())?;
     let mut consumed = store.consumed.lock().map_err(|_| state_error())?;
     if consumed.contains(id) {
-        return Err(AppError::new(
-            "operation session expired or already used",
-            AppErrorKind::ArgoOperationUnavailable,
-        ));
+        return Err(already_used());
     }
     let (record, fingerprint) = if let Some(record) = records.get(id).cloned() {
         let fingerprint =
@@ -217,42 +225,20 @@ pub(crate) fn consume(
             .read(id)?
             .is_some_and(|value| value != fingerprint)
         {
-            return Err(AppError::new(
-                "operation session changed since review",
-                AppErrorKind::ArgoOperationUnavailable,
-            ));
+            return Err(changed_since_review());
         }
         (record, fingerprint)
     } else {
-        let serialized = store.secure.read(id)?.ok_or_else(|| {
-            AppError::new(
-                "operation session expired or already used",
-                AppErrorKind::ArgoOperationUnavailable,
-            )
-        })?;
-        let record = serde_json::from_str(&serialized).map_err(|error| {
-            AppError::new(
-                "operation session expired or already used",
-                AppErrorKind::ArgoOperationUnavailable,
-            )
-            .with_source(error)
-        })?;
-        (record, serialized)
+        load_stored(store, id)?
     };
     if fingerprint != expected.fingerprint {
-        return Err(AppError::new(
-            "operation session changed since review",
-            AppErrorKind::ArgoOperationUnavailable,
-        ));
+        return Err(changed_since_review());
     }
     let consumed_at = now();
     if record.expires_at <= consumed_at {
         records.remove(id);
         store.secure.delete(id)?;
-        return Err(AppError::new(
-            "operation session expired",
-            AppErrorKind::ArgoOperationUnavailable,
-        ));
+        return Err(expired());
     }
     records.remove(id);
     consumed.insert(id.to_owned());
@@ -348,12 +334,13 @@ mod tests {
         let store = SessionStore::with_secure(memory.clone());
         let (id, _) = issue(&store, session().request.clone(), None, None).unwrap();
         let reviewed = peek(&store, &id, Some(10)).unwrap();
-        assert!(consume(&store, &id, &reviewed).is_ok());
-        assert!(consume(&store, &id, &reviewed).is_err());
+        let competing = peek(&store, &id, Some(10)).unwrap();
+        assert!(consume(&store, reviewed).is_ok());
+        assert!(consume(&store, competing).is_err());
         let (id, _) = issue(&store, session().request, None, None).unwrap();
         let reviewed = peek(&store, &id, Some(10)).unwrap();
         *memory.fail_write.lock().unwrap() = true;
-        assert!(consume(&store, &id, &reviewed).is_err());
+        assert!(consume(&store, reviewed).is_err());
         assert!(peek(&store, &id, Some(10)).is_err());
         assert!(memory.values.lock().unwrap().contains_key(&id));
     }
@@ -366,23 +353,16 @@ mod tests {
         let mut expired = store.records.lock().unwrap().get(&id).unwrap().clone();
         expired.expires_at = now();
         let fingerprint = serde_json::to_string(&expired).unwrap();
-        store
-            .records
-            .lock()
-            .unwrap()
-            .insert(id.clone(), expired.clone());
+        store.records.lock().unwrap().insert(id.clone(), expired);
         memory
             .values
             .lock()
             .unwrap()
-            .insert(id.clone(), fingerprint.clone());
-        let reviewed = SessionSnapshot {
-            session: expired,
-            fingerprint,
-        };
+            .insert(id.clone(), fingerprint);
+        let reviewed = peek(&store, &id, Some(10)).unwrap();
 
         assert_eq!(
-            consume(&store, &id, &reviewed).unwrap_err().message,
+            consume(&store, reviewed).unwrap_err().message,
             "operation session expired"
         );
     }
@@ -401,7 +381,7 @@ mod tests {
             .unwrap()
             .expires_at += 1;
         assert_eq!(
-            consume(&store, &id, &reviewed).unwrap_err().kind,
+            consume(&store, reviewed).unwrap_err().kind,
             AppErrorKind::ArgoOperationUnavailable
         );
     }
@@ -411,24 +391,21 @@ mod tests {
         let memory = Arc::new(Memory::default());
         let store = Arc::new(SessionStore::with_secure(memory.clone()));
         let (id, _) = issue(&store, session().request, None, None).unwrap();
-        let reviewed = peek(&store, &id, Some(10)).unwrap();
+        let left_reviewed = peek(&store, &id, Some(10)).unwrap();
+        let right_reviewed = peek(&store, &id, Some(10)).unwrap();
         let start = Arc::new(std::sync::Barrier::new(3));
         let (left, right) = std::thread::scope(|scope| {
             let left_store = store.clone();
-            let left_id = id.clone();
-            let left_reviewed = reviewed.clone();
             let left_start = start.clone();
             let left = scope.spawn(move || {
                 left_start.wait();
-                consume(&left_store, &left_id, &left_reviewed).is_ok()
+                consume(&left_store, left_reviewed).is_ok()
             });
             let right_store = store.clone();
-            let right_id = id.clone();
-            let right_reviewed = reviewed.clone();
             let right_start = start.clone();
             let right = scope.spawn(move || {
                 right_start.wait();
-                consume(&right_store, &right_id, &right_reviewed).is_ok()
+                consume(&right_store, right_reviewed).is_ok()
             });
             start.wait();
             (left.join().unwrap(), right.join().unwrap())

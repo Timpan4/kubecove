@@ -382,32 +382,52 @@ test("startup rejection retries and a late start is stopped after disposal", asy
 
 // Failure mode: a stream that ends before its start command resolves is
 // recorded as running, so recovery never starts a replacement.
-test("a watch that stops before its start resolves is restarted by recovery", async () => {
+test.each(["before", "after"])("a stopped watch restarts when its start resolves %s the retry", async (order) => {
 	jest.useFakeTimers();
-	const channels: Array<ReturnType<typeof createMockChannel<StreamMessage>>> = [];
+	// Deliver already queued callbacks even after close. Neither the old channel
+	// nor its late start result may replace the retry or clear its status.
+	const receivers: Array<(message: StreamMessage) => void> = [];
+	const stopped: string[] = [];
+	const lateStop = Promise.withResolvers<void>();
+	const states: ResourceWatchState[] = [];
 	const starts: Array<(id: string) => void> = [];
 	const { stop } = observeResourceScope({
 		client: createMockTauriClient({
 			start_resource_watch: () => new Promise<string>((done) => starts.push(done)),
-			stop_stream: () => true,
+			stop_stream: ({ streamId }: { streamId: string }) => {
+				stopped.push(streamId);
+				lateStop.resolve();
+				return true;
+			},
 		}),
 		clusterContext: "dev",
 		keys: [{ resourceKind: { kind: "Pod" } }],
-		onState: () => {},
+		onState: (state) => states.push(state),
 		onChange: () => {},
 		reload: async () => {},
-		openChannel: (handler) => { const channel = createMockChannel(handler); channels.push(channel); return channel; },
+		openChannel: (handler) => { receivers.push(handler); return createMockChannel(handler); },
 	});
 	try {
 		await Promise.resolve();
-		channels[0]?.onmessage({ type: "stopped", streamId: "first" });
-		starts[0]?.("first");
-		await Promise.resolve();
-		await Promise.resolve();
+		receivers[0]({ type: "stopped", streamId: "first" });
+		if (order === "before") {
+			starts[0]("first");
+			await lateStop.promise;
+		}
 		jest.advanceTimersByTime(RESOURCE_RECOVERY_INTERVAL);
 		await Promise.resolve();
 		expect(starts).toHaveLength(2);
+		receivers[1]({ type: "status", streamId: "second", status: "connected", message: "ready" });
+		receivers[0]({ type: "error", streamId: "first", message: "stale" });
+		if (order === "after") starts[0]("first");
+		starts[1]("second");
+		await lateStop.promise;
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(states.at(-1)).toMatchObject({ status: "connected", error: null });
+		expect(stopped).toEqual(["first"]);
 	} finally { stop(); }
+	expect(stopped).toEqual(["first", "second"]);
 });
 
 function reconcileHarness() {

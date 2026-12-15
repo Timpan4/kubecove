@@ -27,6 +27,17 @@ pub(super) fn row_fill(selected: bool) -> control_motion::HoverFill {
     control_motion::hover_fill(rest, Tokens::card())
 }
 
+pub(super) fn selection_bar() -> gpui_kit::Div {
+    div()
+        .absolute()
+        .left_0()
+        .top_0()
+        .bottom_0()
+        .w(px(2.))
+        .rounded_r(px(2.))
+        .bg(Tokens::primary())
+}
+
 pub(super) const GROUPS: &[(&str, &[&str])] = &[
     (
         "Workloads",
@@ -416,18 +427,7 @@ impl Inspector {
             .cursor_pointer()
             .text_color(Tokens::foreground().opacity(if selected { 1. } else { 0.8 }))
             .child(row_fill(selected))
-            .when(selected, |row| {
-                row.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top_0()
-                        .bottom_0()
-                        .w(px(2.))
-                        .rounded_r(px(2.))
-                        .bg(Tokens::primary()),
-                )
-            })
+            .when(selected, |row| row.child(selection_bar()))
             .child(
                 div()
                     .id(SharedString::from(format!("tree-toggle:{chevron}")))

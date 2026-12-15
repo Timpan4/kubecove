@@ -26,17 +26,8 @@ impl Inspector {
         let Detail::Ready(detail) = &self.detail else {
             return;
         };
-        let mut names: Vec<SharedString> = detail
-            .data
-            .status
-            .as_ref()
-            .into_iter()
-            .flat_map(|s| {
-                ["containerStatuses", "ephemeralContainerStatuses"]
-                    .into_iter()
-                    .flat_map(|key| s[key].as_array().into_iter().flatten())
-            })
-            .filter_map(|c| c["name"].as_str().map(Into::into))
+        let mut names: Vec<SharedString> = super::container_names(&detail.data)
+            .map(Into::into)
             .collect();
         if names.is_empty() {
             names.push("".into());

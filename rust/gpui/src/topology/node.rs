@@ -48,7 +48,7 @@ pub struct Card {
 }
 
 /// The serialized `ResourceHealth` value the web compares against.
-fn health_label(health: &ResourceHealth) -> &'static str {
+pub(super) fn health_label(health: &ResourceHealth) -> &'static str {
     match health {
         ResourceHealth::Healthy => "healthy",
         ResourceHealth::Attention => "attention",
