@@ -328,7 +328,7 @@ export function shouldPrepareNightly(
 	return hasChanges && !openRelease;
 }
 
-type ReleasePull = {
+export type ReleasePull = {
 	number: number;
 	state: string;
 	draft: boolean;
@@ -362,8 +362,10 @@ export function retrySnapshot(open: ReleasePull[], version: string) {
 	return entries.sort().join(",");
 }
 
+export type Replacement = { number: number; sha: string; branch: string };
+
 export function retirementTargets(open: ReleasePull[], version: string, expected: string | undefined,
-	replacement?: { number: number; sha: string; branch: string }) {
+	replacement?: Replacement) {
 	if (replacement) {
 		const next = open.find(pull => pull.number === replacement.number);
 		if (!next || next.head.ref !== replacement.branch || nightlyRetry([next], version)?.sha !== replacement.sha) {

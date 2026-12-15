@@ -1,3 +1,4 @@
+import { retireNightlies } from "../scripts/open-releases";
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -405,4 +406,26 @@ test("interrupted cleanup can retry both older nightlies without retiring the re
 	expect(() => retirementTargets(old, "0.17.2", expected, replacement)).toThrow();
 	expect(() => retirementTargets([...old, next], "0.17.2", expected, { ...replacement, sha: "changed" })).toThrow();
 	expect(() => retirementTargets([{ ...attempt(1), draft: true }, attempt(2), next], "0.17.2", expected, replacement)).toThrow();
+
+	for (const edit of ["none", "predecessor", "replacement"]) {
+		let open = [attempt(1), attempt(2), attempt(3)];
+		const closed: number[] = [];
+		const cleanup = () => retireNightlies("0.17.2", expected, replacement, () => open, number => {
+			closed.push(number);
+			open = open.filter(pull => pull.number !== number);
+			if (edit !== "none") {
+				const changed = edit === "predecessor" ? 2 : 3;
+				for (const pull of open) {
+					if (pull.number === changed) pull.head.sha = "b".repeat(40);
+				}
+			}
+		});
+		if (edit === "none") {
+			cleanup();
+			expect(closed).toEqual([1, 2]);
+		} else {
+			expect(cleanup).toThrow();
+			expect(closed).toEqual([1]);
+		}
+	}
 });
