@@ -327,3 +327,26 @@ export function shouldPrepareNightly(
 	}
 	return hasChanges && !openRelease;
 }
+
+type ReleasePull = {
+	number: number;
+	state: string;
+	draft: boolean;
+	title: string;
+	body: string | null;
+	head: { ref: string; sha: string; repo: { full_name: string } };
+	base: { ref: string; repo: { full_name: string } };
+	labels: { name: string }[];
+};
+
+export function nightlyRetry(open: ReleasePull[], version: string) {
+	const [pull] = open;
+	if (open.length !== 1 || !pull || pull.state !== "open" || pull.draft ||
+		pull.base.ref !== "main" || pull.head.repo.full_name !== pull.base.repo.full_name ||
+		pull.title !== `🔧 release KubeCove v${version}` || !pull.labels.some(label => label.name === "release")) return;
+	const prefix = `release/app-v${version}-nightly-`;
+	const { ref, sha } = pull.head;
+	if (!ref.startsWith(prefix) || !/^\d+-\d+$/.test(ref.slice(prefix.length)) ||
+		!pull.body?.trimEnd().endsWith(`<!-- nightly-release:${sha} -->`)) return;
+	return { number: pull.number, sha };
+}

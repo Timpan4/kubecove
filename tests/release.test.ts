@@ -14,6 +14,7 @@ import {
 	compareSemverVersions,
 	computeNextReleaseVersion,
 	shouldPrepareNightly,
+	nightlyRetry,
 	latestReleaseTagVersionFromRefs,
 	parseCargoPackageVersion,
 	readWorkspaceReleaseVersions,
@@ -357,5 +358,29 @@ example = "9.9.9"
 		const replaced = upsertChangelogSection(inserted, "0.4.2", buildChangelogSection("0.4.2", "2026-06-05", []));
 		expect(replaced).toContain("## 0.4.2 - 2026-06-05");
 		expect(replaced).not.toContain("add release PR automation");
+	});
+});
+
+describe("nightly release recovery", () => {
+	const sha = "a".repeat(40);
+	const candidate = {
+		number: 919, draft: false, state: "open", title: "🔧 release KubeCove v0.17.2",
+		head: { ref: "release/app-v0.17.2-nightly-123-1", sha, repo: { full_name: "a/b" } },
+		base: { ref: "main", repo: { full_name: "a/b" } }, labels: [{ name: "release" }],
+		body: `Release notes\n<!-- nightly-release:${sha} -->`,
+	};
+	test("a failed attempt can be replaced even when main advanced", () => {
+		expect(nightlyRetry([candidate], "0.17.2")).toEqual({ number: 919, sha });
+		expect(nightlyRetry([], "0.17.2")).toBeUndefined();
+	});
+	test("leave manual, edited, ambiguous and unrelated releases alone", () => {
+		for (const change of [{ draft: true }, { state: "closed" }, { labels: [] }, { body: "" },
+			{ title: "manual" }, { head: { ...candidate.head, ref: "release/app-v0.17.2" } },
+			{ head: { ...candidate.head, sha: "b".repeat(40) } },
+			{ head: { ...candidate.head, repo: { full_name: "fork/b" } } }]) {
+			expect(nightlyRetry([{ ...candidate, ...change }], "0.17.2")).toBeUndefined();
+		}
+		expect(nightlyRetry([candidate, candidate], "0.17.2")).toBeUndefined();
+		expect(nightlyRetry([candidate], "0.17.3")).toBeUndefined();
 	});
 });
