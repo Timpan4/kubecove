@@ -3,8 +3,13 @@ import {
 	type ParsedLogLine,
 } from "./log-helpers";
 import type { ResourceEventSummary, ResourceSummary } from "../../lib/types";
-import type { ConditionRow, ContainerStatusRow } from "./helpers";
-import { isCleanCompletedContainer } from "./helpers";
+import {
+	type ConditionRow,
+	type ContainerStatusRow,
+	isCleanCompletedContainer,
+	isCompletedReadinessCondition,
+	isDisruptionTargetCondition,
+} from "./helpers";
 
 export type IncidentTimelineSource =
 	| "condition"
@@ -34,20 +39,6 @@ interface IncidentTimelineInput {
 
 function isSucceededResource(resource: ResourceSummary): boolean {
 	return resource.status?.toLowerCase() === "succeeded";
-}
-
-function isCompletedReadinessCondition(condition: ConditionRow): boolean {
-	if (
-		condition.reason === "PodCompleted" &&
-		["Ready", "ContainersReady"].includes(condition.type)
-	) {
-		return true;
-	}
-	return condition.type === "PodReadyToStartContainers";
-}
-
-function isDisruptionTargetCondition(condition: ConditionRow): boolean {
-	return condition.type === "DisruptionTarget" && condition.status === "True";
 }
 
 function eventTimestamp(event: ResourceEventSummary): string | undefined {

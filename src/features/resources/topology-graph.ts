@@ -80,14 +80,26 @@ export function buildTopologyGraph(topology: ResourceTopology): TopologyGraph {
 	};
 }
 
+function visitDescendants(graph: TopologyGraph, nodeId: string, selection: TopologySelection) {
+	const { nodeIds, edgeIds } = selection;
+	for (const edge of graph.outgoingEdges.get(nodeId) ?? []) {
+		if (edgeIds.has(edge.id)) continue;
+		edgeIds.add(edge.id);
+		if (!nodeIds.has(edge.target)) {
+			nodeIds.add(edge.target);
+			visitDescendants(graph, edge.target, selection);
+		}
+	}
+}
+
 export function selectedTopologyPath(
 	graph: TopologyGraph,
 	selectedNodeId: string | null,
 ): TopologySelection {
-	const nodeIds = new Set<string>();
-	const edgeIds = new Set<string>();
+	const selection = { nodeIds: new Set<string>(), edgeIds: new Set<string>() };
+	const { nodeIds, edgeIds } = selection;
 	if (!selectedNodeId || !graph.nodeIds.has(selectedNodeId)) {
-		return { nodeIds, edgeIds };
+		return selection;
 	}
 
 	nodeIds.add(selectedNodeId);
@@ -101,30 +113,20 @@ export function selectedTopologyPath(
 			}
 		}
 	};
-	const visitDescendants = (nodeId: string) => {
-		for (const edge of graph.outgoingEdges.get(nodeId) ?? []) {
-			if (edgeIds.has(edge.id)) continue;
-			edgeIds.add(edge.id);
-			if (!nodeIds.has(edge.target)) {
-				nodeIds.add(edge.target);
-				visitDescendants(edge.target);
-			}
-		}
-	};
 
 	visitAncestors(selectedNodeId);
-	visitDescendants(selectedNodeId);
-	return { nodeIds, edgeIds };
+	visitDescendants(graph, selectedNodeId, selection);
+	return selection;
 }
 
 export function selectedTopologyRootSubtree(
 	graph: TopologyGraph,
 	selectedNodeId: string | null,
 ): TopologySelection {
-	const nodeIds = new Set<string>();
-	const edgeIds = new Set<string>();
+	const selection = { nodeIds: new Set<string>(), edgeIds: new Set<string>() };
+	const { nodeIds } = selection;
 	if (!selectedNodeId || !graph.nodeIds.has(selectedNodeId)) {
-		return { nodeIds, edgeIds };
+		return selection;
 	}
 
 	const rootIds = new Set<string>();
@@ -138,21 +140,11 @@ export function selectedTopologyRootSubtree(
 		}
 		for (const edge of incomingEdges) visitAncestors(edge.source, visited);
 	};
-	const visitDescendants = (nodeId: string) => {
-		for (const edge of graph.outgoingEdges.get(nodeId) ?? []) {
-			if (edgeIds.has(edge.id)) continue;
-			edgeIds.add(edge.id);
-			if (!nodeIds.has(edge.target)) {
-				nodeIds.add(edge.target);
-				visitDescendants(edge.target);
-			}
-		}
-	};
 
 	visitAncestors(selectedNodeId);
 	for (const rootId of rootIds) {
 		nodeIds.add(rootId);
-		visitDescendants(rootId);
+		visitDescendants(graph, rootId, selection);
 	}
-	return { nodeIds, edgeIds };
+	return selection;
 }

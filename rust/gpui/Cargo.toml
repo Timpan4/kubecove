@@ -66,7 +66,7 @@ plist = "1.10"
 minisign-verify = "=0.3.2"
 tar = { version = "=0.4.46", default-features = false }
 flate2 = "=1.1.11"
-tokio = { version = "=1.54.1", features = ["rt-multi-thread", "sync", "time"] }
+tokio = { version = "=1.54.2", features = ["rt-multi-thread", "sync", "time"] }
 # Shares one in-flight resource scope read between the Overview and the browser.
 futures-util = "=0.3.34"
 similar = "=3.2.1"

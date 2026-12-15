@@ -221,18 +221,6 @@ pub fn action_for_row(row: &ActionRow, state: Option<&ResourceActionState>) -> R
     }
 }
 
-/// The wire name, as `review.action` prints in the web dialog title.
-pub fn action_name(action: ResourceActionKind) -> &'static str {
-    match action {
-        ResourceActionKind::Edit => "edit",
-        ResourceActionKind::Restart => "restart",
-        ResourceActionKind::Pause => "pause",
-        ResourceActionKind::Resume => "resume",
-        ResourceActionKind::Rollback => "rollback",
-        ResourceActionKind::Delete => "delete",
-    }
-}
-
 fn entries<'a>(map: impl IntoIterator<Item = (&'a String, &'a String)>, sep: &str) -> String {
     map.into_iter()
         .map(|(key, value)| format!("{key}{sep}{value}"))

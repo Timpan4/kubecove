@@ -7,7 +7,6 @@ use super::super::controls::{Variant, button, diff_pre};
 use super::super::detail::Detail;
 use super::delete_review::delete_summary;
 use super::state::{Execution, Review, ReviewStep};
-use crate::actions;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
@@ -239,11 +238,7 @@ impl Inspector {
             let title = if review.action == ResourceActionKind::Delete {
                 format!("Review deletion of {}", review.name)
             } else {
-                format!(
-                    "Review {} for {}",
-                    actions::action_name(review.action),
-                    review.name
-                )
+                format!("Review {} for {}", review.action.as_str(), review.name)
             };
             let close = on_close.clone();
             let confirm = on_close.clone();

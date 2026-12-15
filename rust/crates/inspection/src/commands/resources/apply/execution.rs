@@ -39,24 +39,6 @@ pub(super) fn apply_api(
     }
 }
 
-pub(super) fn apply_identity(object: &DynamicObject) -> Result<(String, String), AppError> {
-    let uid = object
-        .metadata
-        .uid
-        .clone()
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| AppError::new("resource UID is missing", AppErrorKind::InvalidResource))?;
-    let resource_version = object
-        .metadata
-        .resource_version
-        .clone()
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| {
-            AppError::new("resourceVersion is missing", AppErrorKind::InvalidResource)
-        })?;
-    Ok((uid, resource_version))
-}
-
 pub(super) fn reviewed_apply_identity(
     request: &YamlApplyRequest,
 ) -> Result<(&str, &str), AppError> {

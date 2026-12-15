@@ -72,17 +72,8 @@ pub(super) async fn inventory(
         .await
         {
             Ok(list) => {
-                result.resources.extend(list.items);
                 let key = typed_watch_key(kind, namespace);
-                if let Some(version) = list.resource_version {
-                    result
-                        .versions
-                        .insert(crate::backend::live_data::watch_signature(&key), version);
-                }
-                result.listed.push(crate::backend::Listed {
-                    context: scope.context.clone(),
-                    key,
-                });
+                append_list(&mut result, &scope.context, key, list);
             }
             Err(error) if error.kind == AppErrorKind::Forbidden => {
                 result.warnings.push(format!("{kind}: {}", error.message))
@@ -100,17 +91,8 @@ pub(super) async fn inventory(
         .await
         {
             Ok(list) => {
-                result.resources.extend(list.items);
                 let key = discovered_watch_key(&kind, namespace);
-                if let Some(version) = list.resource_version {
-                    result
-                        .versions
-                        .insert(crate::backend::live_data::watch_signature(&key), version);
-                }
-                result.listed.push(crate::backend::Listed {
-                    context: scope.context.clone(),
-                    key,
-                });
+                append_list(&mut result, &scope.context, key, list);
             }
             Err(error) => result
                 .warnings
@@ -118,6 +100,24 @@ pub(super) async fn inventory(
         }
     }
     Ok(result)
+}
+
+fn append_list(
+    result: &mut ScopeResult,
+    context: &str,
+    key: kubecove_lib::models::WatchResourceKey,
+    list: VersionedList<ResourceSummary>,
+) {
+    result.resources.extend(list.items);
+    if let Some(version) = list.resource_version {
+        result
+            .versions
+            .insert(crate::backend::live_data::watch_signature(&key), version);
+    }
+    result.listed.push(crate::backend::Listed {
+        context: context.to_owned(),
+        key,
+    });
 }
 
 /// Lists one request with `list_resource_scope`, the command whose result carries the

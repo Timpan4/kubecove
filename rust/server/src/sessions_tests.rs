@@ -61,6 +61,14 @@ async fn a_close_waiting_on_a_request_holds_up_no_other_login() {
         "login waited for another session's cleanup"
     );
     assert!(!closing.is_finished());
+    // Retirement must already be visible even though cleanup is waiting.
+    assert!(sessions.owner(&alice.resume_token).await.is_err());
+    assert!(
+        sessions
+            .close(&alice.resume_token, CloseReason::Client)
+            .await
+            .is_err()
+    );
 
     drop(in_flight);
     closing.await.unwrap().unwrap();

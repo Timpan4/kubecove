@@ -1,4 +1,6 @@
 use super::*;
+use crate::commands::operations::tests::MockHandle;
+use std::sync::Arc;
 
 #[tokio::test]
 async fn restart_uses_exact_patch_ignores_key_order_and_cannot_be_replayed() {

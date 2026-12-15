@@ -259,6 +259,41 @@ pub struct StreamRegistry {
     state: Mutex<RegistryState>,
 }
 
+enum WatchKind {
+    Resource,
+    Events,
+}
+
+/// Only the first subscriber owns the right to attach a task. A stop or
+/// replacement can still win the race while the task is being spawned.
+#[must_use]
+pub(super) struct PendingWatch<'a> {
+    registry: &'a StreamRegistry,
+    kind: WatchKind,
+    key: String,
+    broadcaster: StreamBroadcaster,
+}
+
+impl PendingWatch<'_> {
+    pub(super) fn broadcaster(&self) -> StreamBroadcaster {
+        self.broadcaster.clone()
+    }
+
+    pub(super) fn attach(self, handle: JoinHandle<()>) {
+        let rejected = {
+            let mut state = self.registry.state.lock().expect("stream registry lock");
+            let watches = match self.kind {
+                WatchKind::Resource => &mut state.resource_watches,
+                WatchKind::Events => &mut state.event_watches,
+            };
+            attach_watch_handle(watches, &self.key, &self.broadcaster, handle)
+        };
+        if let Some(handle) = rejected {
+            handle.abort();
+        }
+    }
+}
+
 impl StreamRegistry {
     /// Stop every subscription when its host session ends.
     pub fn stop_all(&self) {
@@ -287,7 +322,7 @@ impl StreamRegistry {
         cluster_context: &str,
         start: &ResourceWatchStart,
         channel: Channel<StreamMessage>,
-    ) -> (String, StreamBroadcaster, bool) {
+    ) -> Option<PendingWatch<'_>> {
         let key = &start.key;
         let watch_key = resource_watch_key(source_key, cluster_context, key);
         let mut state = self.state.lock().expect("stream registry lock");
@@ -333,22 +368,12 @@ impl StreamRegistry {
             "[kubecove:backend] watch_subscribe kind=resource stream={} key={} reused={}",
             stream_id, watch_key, !started
         );
-        (watch_key, broadcaster, started)
-    }
-
-    pub(super) fn set_resource_handle(
-        &self,
-        key: &str,
-        broadcaster: &StreamBroadcaster,
-        handle: JoinHandle<()>,
-    ) {
-        let rejected = {
-            let mut state = self.state.lock().expect("stream registry lock");
-            attach_watch_handle(&mut state.resource_watches, key, broadcaster, handle)
-        };
-        if let Some(handle) = rejected {
-            handle.abort();
-        }
+        started.then_some(PendingWatch {
+            registry: self,
+            kind: WatchKind::Resource,
+            key: watch_key,
+            broadcaster,
+        })
     }
 
     pub(super) fn subscribe_event(
@@ -360,7 +385,7 @@ impl StreamRegistry {
         name: &str,
         namespace: Option<&str>,
         channel: Channel<StreamMessage>,
-    ) -> (String, StreamBroadcaster, bool) {
+    ) -> Option<PendingWatch<'_>> {
         let watch_key = event_watch_key(source_key, cluster_context, kind, name, namespace);
         let mut state = self.state.lock().expect("stream registry lock");
         remove_watch_when(
@@ -390,22 +415,12 @@ impl StreamRegistry {
             "[kubecove:backend] watch_subscribe kind=events stream={} key={} reused={}",
             stream_id, watch_key, !started
         );
-        (watch_key, broadcaster, started)
-    }
-
-    pub(super) fn set_event_handle(
-        &self,
-        key: &str,
-        broadcaster: &StreamBroadcaster,
-        handle: JoinHandle<()>,
-    ) {
-        let rejected = {
-            let mut state = self.state.lock().expect("stream registry lock");
-            attach_watch_handle(&mut state.event_watches, key, broadcaster, handle)
-        };
-        if let Some(handle) = rejected {
-            handle.abort();
-        }
+        started.then_some(PendingWatch {
+            registry: self,
+            kind: WatchKind::Events,
+            key: watch_key,
+            broadcaster,
+        })
     }
 
     pub(super) fn insert_handles(&self, stream_id: String, handles: Vec<JoinHandle<()>>) {
@@ -576,11 +591,17 @@ mod tests {
             let old = StreamBroadcaster::new();
             let current = StreamBroadcaster::new();
             let set_handle = |broadcaster: &StreamBroadcaster, handle| {
-                if resource {
-                    registry.set_resource_handle("key", broadcaster, handle);
-                } else {
-                    registry.set_event_handle("key", broadcaster, handle);
+                PendingWatch {
+                    registry: &registry,
+                    kind: if resource {
+                        WatchKind::Resource
+                    } else {
+                        WatchKind::Events
+                    },
+                    key: "key".into(),
+                    broadcaster: broadcaster.clone(),
                 }
+                .attach(handle);
             };
             let (handle, stopped) = pending_task();
             set_handle(&old, handle);

@@ -361,7 +361,8 @@ pub(super) async fn start_pod_exec_session_in_registry(
     let session_id = registry.session_id();
     let summary = session_summary(session_id.clone(), &request);
     let (commands, command_rx) = mpsc::channel(COMMAND_CAPACITY);
-    let summary = registry.insert(summary, commands);
+    let pending = registry.insert(summary, commands);
+    let summary = pending.summary();
     send(
         &channel,
         PodExecSessionMessage::Started {
@@ -378,8 +379,7 @@ pub(super) async fn start_pod_exec_session_in_registry(
         channel.clone(),
         registry_for_task,
     ));
-    registry.set_handle(&session_id, handle);
-    Ok(summary)
+    Ok(pending.attach(handle))
 }
 
 #[cfg(test)]
