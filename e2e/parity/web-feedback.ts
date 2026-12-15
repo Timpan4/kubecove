@@ -30,6 +30,40 @@ export const feedbackActions = {
 		if (step.next !== undefined) await alert.getByText(step.next, { exact: true }).waitFor();
 		if (step.summary !== undefined) await alert.getByText(step.summary, { exact: true }).waitFor();
 	},
+	async expectCredentialFailure(page, step) {
+		const alert = page.getByRole("alert").filter({ hasText: step.title });
+		await alert.getByText(step.title, { exact: true }).waitFor();
+		await alert.getByText(step.summary, { exact: true }).waitFor();
+		await alert.getByLabel("Plugin output", { exact: true }).getByText(step.pluginMessage, { exact: true }).waitFor();
+		const details = alert.getByLabel("Sign-in details", { exact: true });
+		await details.getByText(step.command, { exact: true }).waitFor();
+		if (step.copyCommand === false) {
+			await details.getByText("Kubeconfig", { exact: true }).waitFor();
+			await details.locator("dt:text-is('Kubeconfig') + dd:text-is('/home/user/.kube/config')").waitFor();
+		}
+		const copyButtons = await alert.getByRole("button", { name: "Copy terminal command", exact: true }).count();
+		if (copyButtons !== (step.copyCommand === false ? 0 : 1)) throw new Error(`Found ${copyButtons} Copy terminal command buttons`);
+	},
+	async copyCredentialCommand(page, step) {
+		const panel = page.getByRole("alert").filter({ hasText: step.title });
+		await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+			configurable: true, value: { writeText: async () => { throw new Error("Clipboard unavailable"); } },
+		}));
+		await panel.getByRole("button", { name: "Copy terminal command", exact: true }).click();
+		const fallback = panel.getByLabel("Terminal command", { exact: true });
+		await fallback.waitFor();
+		if (await fallback.textContent() !== step.expected || await fallback.evaluate(el => getComputedStyle(el).whiteSpace) !== "pre-wrap") {
+			throw new Error("Manual copy must preserve the complete terminal command and whitespace");
+		}
+		await page.evaluate(clipboardRecorder);
+		// An earlier copy of the same command must not satisfy this one.
+		await page.evaluate(() => delete document.documentElement.dataset.copyValue);
+		const alert = page.getByRole("alert").filter({ hasText: step.title });
+		await alert.getByRole("button", { name: "Copy terminal command", exact: true }).click();
+		await alert.getByRole("button", { name: "Copied", exact: true }).waitFor();
+		const copied = await page.evaluate(() => document.documentElement.dataset.copyValue);
+		if (copied !== step.expected) throw new Error(`Copied ${JSON.stringify(copied)}, expected ${JSON.stringify(step.expected)}`);
+	},
 	async inspectRequiredPermission(page) {
 		await page.getByRole("alert").getByRole("button", { name: "Inspect required permission", exact: true }).click();
 	},
