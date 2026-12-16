@@ -69,7 +69,7 @@ flate2 = "=1.1.11"
 tokio = { version = "=1.54.2", features = ["rt-multi-thread", "sync", "time"] }
 # Shares one in-flight resource scope read between the Overview and the browser.
 futures-util = "=0.3.34"
-similar = "=3.2.1"
+similar = "=3.3.0"
 # GPUI Kit has no VT terminal; parse remote output without starting a local PTY.
 vt100 = "=0.18.1"
 chrono = "=0.4.46"
