@@ -3,6 +3,19 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.17.5 - 2026-12-18
+### Improved
+
+- The desktop app needs about half the CPU time per frame, and picks up GPUI's macOS frame-timing fixes (#954).
+
+### Fixed
+
+- Reject official gpui_ crates in the server GUI-free check (#956).
+
+### Maintenance
+
+- 3 dependency updates (#948, #955, #947).
+
 ## 0.17.4 - 2026-12-18
 ### Fixed
 
