@@ -9,7 +9,7 @@ strip = "symbols"
 name = "kubecove-gpui"
 # The in-app updater compares this with the release manifest, so
 # `scripts/release-versions.ts` keeps it equal to the app version.
-version = "0.17.5"
+version = "0.17.6"
 edition = "2024"
 rust-version = "1.100"
 license = "AGPL-3.0-or-later"
