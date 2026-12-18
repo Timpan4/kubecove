@@ -64,7 +64,7 @@ plist = "1.10"
 # Update installation (ADR 0034), at the versions the desktop app's updater plugin locks:
 # the signature check, and the macOS `.app.tar.gz` unpacking.
 minisign-verify = "=0.3.2"
-tar = { version = "=0.4.46", default-features = false }
+tar = { version = "=0.4.47", default-features = false }
 flate2 = "=1.1.11"
 tokio = { version = "=1.54.2", features = ["rt-multi-thread", "sync", "time"] }
 # Shares one in-flight resource scope read between the Overview and the browser.
@@ -96,7 +96,7 @@ tree-sitter-yaml = "=0.7.2"
 # The E2E flavor's automation endpoint (ADR 0035), at the versions already locked through
 # the backend's MCP host and GPUI.
 kubecove-mcp = { path = "../crates/mcp", features = ["loopback"], optional = true }
-rmcp = { version = "=3.13.0", default-features = false, features = ["server", "transport-streamable-http-server"], optional = true }
+rmcp = { version = "=3.14.0", default-features = false, features = ["server", "transport-streamable-http-server"], optional = true }
 schemars = { version = "=1.2.3", optional = true }
 image = { version = "=0.25.10", default-features = false, features = ["png"], optional = true }
 tokio-util = { version = "=0.7.20", optional = true }
