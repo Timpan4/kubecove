@@ -452,7 +452,7 @@ test("GPUI bundles build on all three platforms and only the signing job holds t
   const bundle = job("bundle", gpuiRelease);
   assert.deepEqual(bundle.strategy.matrix.include.map(({ platform, "bundle-target": target, format }) => `${platform}/${target}/${format}`), [
     "ubuntu-latest/x86_64-unknown-linux-gnu/appimage",
-    "macos-latest/aarch64-apple-darwin/app,dmg",
+    "macos-15/aarch64-apple-darwin/app,dmg",
     "windows-latest/x86_64-pc-windows-msvc/nsis",
   ]);
   const built = step(bundle, "Build GPUI client").run;
