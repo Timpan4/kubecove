@@ -282,7 +282,7 @@ fn describe(reference: &str, element: &ElementSnapshot) -> Value {
 }
 
 /// `ElementSnapshot::focused` panics for an element that advertises focus without an
-/// observed binding. GPUI Kit 0.9.0 exposes that case only in the Debug form.
+/// observed binding. GPUI Kit 1.0.0 exposes that case only in the Debug form.
 fn focus(element: &ElementSnapshot) -> Option<bool> {
     if format!("{element:?}").contains("focused: <binding missed>") {
         None

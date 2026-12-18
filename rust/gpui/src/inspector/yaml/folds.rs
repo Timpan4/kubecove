@@ -16,7 +16,7 @@ use gpui_kit::{Context, HighlightStyle, SharedString, Task, Window};
 use std::{cell::RefCell, cmp::Reverse, ops::Range, rc::Rc, time::Duration};
 use tree_sitter::{Node, Point, Tree};
 
-// The parse budget of GPUI Kit 0.9.0's tree-sitter input adapter
+// The parse budget of GPUI Kit 1.0.0's tree-sitter input adapter
 // (`gpui-component/src/highlighter/input_adapter.rs`), so a large document
 // still parses off the UI thread.
 const SYNC_PARSE_TIMEOUT: Duration = Duration::from_millis(2);

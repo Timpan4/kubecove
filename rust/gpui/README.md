@@ -95,6 +95,6 @@ point. Send newlines and tabs with `press_key`. `screenshot`
 returns a PNG on macOS and Windows; GPUI's Linux windows cannot capture their pixels.
 Native file dialogs are not reachable through the endpoint.
 
-The workspace pins GPUI Kit 0.13.0 with components, assets and the YAML grammar.
+The workspace pins GPUI Kit 1.0.0 on the official GPUI 0.3.0 with components, assets and the YAML grammar.
 Test support is enabled only for development builds. The backend dependency
 uses the existing GUI-free configuration.

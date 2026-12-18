@@ -37,13 +37,13 @@ Percentiles use nearest rank within each run. Reported case p50, p95 and p99 are
 
 ## Test-mode redraw evidence
 
-The locked backend is `gpui-pre 0.3.11`, selected by `gpui-kit 0.9.0`. Inspect that crate's source under Cargo's registry directory:
+The locked backend is the official `gpui 0.3.0`, selected by `gpui-kit 1.0.0`. Inspect that crate's source under Cargo's registry directory:
 
 1. `src/app/headless_app_context.rs:92` sets the inherited headless test context to `GpuiMode::test()`.
-2. `src/app.rs:2182`, `flush_effects`, draws dirty windows immediately only inside the `GpuiMode::Test` branch. Production schedules the platform frame source instead.
-3. `src/app.rs:242`, `Application::with_platform`, calls `App::new_app`. The constructor sets `GpuiMode::Production` at line 1027. This harness never changes it.
-4. `src/window.rs:2007` runs the production frame callback, including next-frame callbacks, dirty-state checks, drawing, presenting and arena cleanup. The wrapper delivers that registered callback through `simulate_scheduled_frame`. It never substitutes `render_frame` during a measured input.
-5. `src/window.rs:6268` can draw before dispatching a key even in Production. The timestamp journal retains this draw and carries subsequent state work into the next frame. Only the immediate test-mode effect-flush draws disappear.
+2. `src/app.rs:2437`, in `flush_effects`, draws dirty windows immediately only inside the `GpuiMode::Test` branch. Production schedules the platform frame source instead.
+3. `src/app.rs:247`, `Application::with_platform`, calls `App::new_app`. The constructor sets `GpuiMode::Production` at line 1116. This harness never changes it.
+4. `src/window.rs:2192` registers the production frame callback. It runs next-frame callbacks, dirty-state checks, drawing, presenting and arena cleanup. The wrapper delivers that registered callback through `simulate_scheduled_frame`. It never substitutes `render_frame` during a measured input.
+5. `src/window.rs:7032` can draw before dispatching a key even in Production. The timestamp journal retains this draw and carries subsequent state work into the next frame. Only the immediate test-mode effect-flush draws disappear.
 6. `src/window.rs:1390` gives high-rate input a one-second presentation sustain period. Waiting for all frame demand to stop creates an artificial unpaced busy loop. This harness records the renderless completion callback separately and settles content after all ready work and content draws finish. It does not label production keepalive as test-only.
 7. `src/platform.rs:1471` defines `PlatformHeadlessRenderer::render_scene` as the CPU encode/submit path without completion wait or readback. `src/platform/test/window.rs:558` invokes it. `Window::present` at `src/window.rs:3836` wraps this call, so callback CPU includes it. Its `render_to_image` path includes readback. Physical display present and isolated GPU execution remain unavailable.
 8. `src/profiler/journal.rs:703` records a content submit as `IntervalBoundary::Presented` and a renderless submit as `ForegroundEvent::Present`. The harness reads both. The submit interval includes the headless encoder and queue submission, not physical display presentation.
