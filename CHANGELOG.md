@@ -3,6 +3,11 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.17.6 - 2026-12-18
+### Fixed
+
+- Nix builds of the desktop app work again (#958).
+
 ## 0.17.5 - 2026-12-18
 ### Improved
 
