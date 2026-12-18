@@ -373,19 +373,20 @@ impl Driver {
     fn open_window(&mut self, context: &str) -> AnyWindowHandle {
         let backend = self.backend.clone();
         let context = context.to_owned();
-        let (handle, _) = self
-            .cx
-            .update(|cx| {
-                gpui_kit::open_window(window_options(), cx, |window, cx| {
-                    cx.new(|cx| {
-                        Inspector::new(backend.clone(), window, cx).with_saved_workspace(
-                            "Speed workspace",
-                            context,
-                            cx,
-                        )
-                    })
+        let opening = self.cx.update(|cx| {
+            gpui_kit::open_window(window_options(), cx, move |window, cx| {
+                cx.new(|cx| {
+                    Inspector::new(backend, window, cx).with_saved_workspace(
+                        "Speed workspace",
+                        context,
+                        cx,
+                    )
                 })
             })
+        });
+        self.cx.settle();
+        let (handle, _) = futures::FutureExt::now_or_never(opening)
+            .expect("window opened")
             .unwrap();
         handle
     }

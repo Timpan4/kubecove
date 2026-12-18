@@ -16,14 +16,6 @@ impl Clipped {
     }
 }
 
-impl gpui_kit::IntoElement for Clipped {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Clipped {
     type RequestLayoutState = ();
     type PrepaintState = bool;

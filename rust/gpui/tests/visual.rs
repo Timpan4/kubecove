@@ -178,33 +178,34 @@ mod visual {
                 // window update, which the clock cannot move inside.
                 kubecove_gpui::control_motion::Moving::set_instant_layout(true, cx);
             });
-            let backend = backend.clone();
-            let (handle, _) = cx
-                .update(|cx| {
-                    gpui_kit::open_window(
-                        WindowOptions {
-                            window_bounds: Some(WindowBounds::Windowed(Bounds {
-                                origin: Default::default(),
-                                size: size(px(1440.), px(900.)),
-                            })),
-                            focus: false,
-                            show: false,
-                            ..Default::default()
-                        },
-                        cx,
-                        |window, cx| {
-                            cx.new(|cx| {
-                                Inspector::new(backend.clone(), window, cx).with_saved_workspace(
-                                    "Parity mock workspace",
-                                    "mock-dev",
-                                    cx,
-                                )
-                            })
-                        },
-                    )
-                })
-                .unwrap();
+            let window_backend = backend.clone();
+            let opening = cx.update(|cx| {
+                gpui_kit::open_window(
+                    WindowOptions {
+                        window_bounds: Some(WindowBounds::Windowed(Bounds {
+                            origin: Default::default(),
+                            size: size(px(1440.), px(900.)),
+                        })),
+                        focus: false,
+                        show: false,
+                        ..Default::default()
+                    },
+                    cx,
+                    move |window, cx| {
+                        cx.new(|cx| {
+                            Inspector::new(window_backend, window, cx).with_saved_workspace(
+                                "Parity mock workspace",
+                                "mock-dev",
+                                cx,
+                            )
+                        })
+                    },
+                )
+            });
             cx.run_until_parked();
+            let (handle, _) = futures::FutureExt::now_or_never(opening)
+                .expect("window opened")
+                .unwrap();
             match view.as_str() {
                 "argo-connected" | "argo-review" | "argo-desired" => {
                     act(&mut cx, handle, |w, cx| w.click("nav:GitOps", cx));

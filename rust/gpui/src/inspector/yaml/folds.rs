@@ -298,7 +298,7 @@ fn last_row(node: Node, text: &Rope) -> usize {
 /// neither a comment nor a parser-inserted missing token. `None` when the node
 /// has its own text after its children, as a block scalar has after its `|`.
 fn content_child<'tree>(node: Node<'tree>, text: &Rope) -> Option<Node<'tree>> {
-    let last = node.child(u32::try_from(node.child_count().checked_sub(1)?).ok()?)?;
+    let last = node.child(node.child_count().checked_sub(1)?)?;
     let mut child = last;
     while child.is_extra() || child.is_missing() {
         child = child.prev_sibling()?;

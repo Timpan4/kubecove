@@ -70,7 +70,7 @@ fn open_resources(
     count: usize,
 ) -> AnyWindowHandle {
     cx.update(gpui_kit::init);
-    let (handle, _) = cx.update(|cx| {
+    let opening = cx.update(|cx| {
         gpui_kit::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds {
@@ -82,9 +82,9 @@ fn open_resources(
                 ..Default::default()
             },
             cx,
-            |window, cx| {
+            move |window, cx| {
                 cx.new(|cx| {
-                    Inspector::new(backend.clone(), window, cx).with_saved_workspace(
+                    Inspector::new(backend, window, cx).with_saved_workspace(
                         "Parity mock workspace",
                         frames_fixture::context_name(0),
                         cx,
@@ -92,9 +92,11 @@ fn open_resources(
                 })
             },
         )
-        .unwrap()
     });
     cx.run_until_parked();
+    let (handle, _) = futures::FutureExt::now_or_never(opening)
+        .expect("window opened")
+        .unwrap();
     if count > 1 {
         act(cx, handle, |window, cx| {
             window.click("header-workspaces", cx)

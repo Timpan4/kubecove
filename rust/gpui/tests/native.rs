@@ -582,7 +582,7 @@ const MAP_NODE: &str = "mock-dev:apps/v1:Deployment:payments:payments-api";
 
 fn open(cx: &mut TestAppContext, backend: Arc<Controlled>) -> gpui_kit::AnyWindowHandle {
     cx.update(gpui_kit::init);
-    let (window, _) = cx.update(|cx| {
+    let opening = cx.update(|cx| {
         gpui_kit::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds {
@@ -595,7 +595,7 @@ fn open(cx: &mut TestAppContext, backend: Arc<Controlled>) -> gpui_kit::AnyWindo
                 ..Default::default()
             },
             cx,
-            |window, cx| {
+            move |window, cx| {
                 cx.new(|cx| {
                     Inspector::new(backend, window, cx).with_saved_workspace(
                         "Parity mock workspace",
@@ -605,9 +605,11 @@ fn open(cx: &mut TestAppContext, backend: Arc<Controlled>) -> gpui_kit::AnyWindo
                 })
             },
         )
-        .unwrap()
     });
     cx.run_until_parked();
+    let (window, _) = futures::FutureExt::now_or_never(opening)
+        .expect("window opened")
+        .unwrap();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.click("open-resources", cx);

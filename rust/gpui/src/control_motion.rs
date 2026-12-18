@@ -215,14 +215,6 @@ pub struct Eased {
     build: Option<Box<dyn FnOnce(f32) -> AnyElement>>,
 }
 
-impl IntoElement for Eased {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Eased {
     type RequestLayoutState = AnyElement;
     type PrepaintState = ();
@@ -321,14 +313,6 @@ impl HoverFill {
     /// `hover:shadow-sm`.
     pub fn shadow_sm(mut self) -> Self {
         self.shadow = true;
-        self
-    }
-}
-
-impl IntoElement for HoverFill {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
         self
     }
 }

@@ -239,14 +239,6 @@ pub(super) struct Shifted {
     inert: bool,
 }
 
-impl IntoElement for Shifted {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Shifted {
     type RequestLayoutState = ();
     type PrepaintState = ();

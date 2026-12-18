@@ -75,18 +75,21 @@ impl Driver {
             .off_thread_reads
             .set((Arc::downgrade(&backend), executor))
             .unwrap_or_else(|_| panic!("a new fixture has no executor"));
-        let (handle, _inspector) = cx
-            .update(|cx| {
-                gpui_kit::open_window(window_options(), cx, |window, cx| {
-                    cx.new(|cx| {
-                        Inspector::new(backend.clone(), window, cx).with_saved_workspace(
-                            "Parity mock workspace",
-                            "mock-dev",
-                            cx,
-                        )
-                    })
+        let window_backend = backend.clone();
+        let opening = cx.update(|cx| {
+            gpui_kit::open_window(window_options(), cx, move |window, cx| {
+                cx.new(|cx| {
+                    Inspector::new(window_backend, window, cx).with_saved_workspace(
+                        "Parity mock workspace",
+                        "mock-dev",
+                        cx,
+                    )
                 })
             })
+        });
+        cx.settle();
+        let (handle, _inspector) = futures::FutureExt::now_or_never(opening)
+            .expect("window opened")
             .unwrap();
         cx.update_window(handle, |_, window, _| window.activate_window())
             .unwrap();

@@ -15,7 +15,7 @@
 //! many controls names them all by its own `test_support()` line.
 use gpui_kit::{
     App, Bounds, Element, ElementId, FocusHandle, GlobalElementId, Hitbox, InspectorElementId,
-    InteractiveElement, IntoElement, LayoutId, Pixels, Window,
+    InteractiveElement, LayoutId, Pixels, Window,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -116,13 +116,6 @@ pub struct Targeted<E> {
     inner: E,
     focus: Option<FocusHandle>,
     source: &'static Location<'static>,
-}
-
-impl<E: Element<PrepaintState = Option<Hitbox>> + InteractiveElement> IntoElement for Targeted<E> {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl<E: Element<PrepaintState = Option<Hitbox>> + InteractiveElement> Element for Targeted<E> {

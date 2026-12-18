@@ -90,7 +90,8 @@ pub(super) fn run_scenario(
     if let Some(step) = initial_coverage {
         backend.configure_coverage(string(step, "script"));
     }
-    let (opened, _) = cx.update(|cx| {
+    let window_backend = backend.clone();
+    let opening = cx.update(|cx| {
         gpui_kit::open_window(
             WindowOptions {
                 // The web driver's viewport.
@@ -103,9 +104,9 @@ pub(super) fn run_scenario(
                 ..Default::default()
             },
             cx,
-            |window, cx| {
+            move |window, cx| {
                 cx.new(|cx| {
-                    let inspector = Inspector::new(backend.clone(), window, cx);
+                    let inspector = Inspector::new(window_backend, window, cx);
                     if seeded {
                         inspector.with_saved_workspace("Parity mock workspace", "mock-dev", cx)
                     } else {
@@ -114,12 +115,14 @@ pub(super) fn run_scenario(
                 })
             },
         )
-        .unwrap()
     });
+    cx.run_until_parked();
+    let (opened, _) = futures::FutureExt::now_or_never(opening)
+        .expect("window opened")
+        .unwrap();
     // Recorded so a failing scenario can close its window before the next one opens.
     *window = Some(opened);
     let mut handle = opened;
-    cx.run_until_parked();
     // After `controlClock` the scenario owns the clock, as the web driver's paused page clock does.
     let mut scenario_clock = false;
     // After `holdOverlayMotion` overlay runs move only with `advanceOverlayMotion`. A paused web
@@ -303,7 +306,8 @@ pub(super) fn run_scenario(
         {
             cx.update_window(handle, |_, window, _| window.remove_window())
                 .unwrap();
-            let (reopened, _) = cx.update(|cx| {
+            let window_backend = backend.clone();
+            let opening = cx.update(|cx| {
                 gpui_kit::open_window(
                     WindowOptions {
                         // The web driver's viewport.
@@ -316,9 +320,9 @@ pub(super) fn run_scenario(
                         ..Default::default()
                     },
                     cx,
-                    |window, cx| {
+                    move |window, cx| {
                         cx.new(|cx| {
-                            Inspector::new(backend.clone(), window, cx).with_saved_workspace(
+                            Inspector::new(window_backend, window, cx).with_saved_workspace(
                                 "Parity mock workspace",
                                 "mock-dev",
                                 cx,
@@ -326,12 +330,14 @@ pub(super) fn run_scenario(
                         })
                     },
                 )
-                .unwrap()
             });
+            cx.run_until_parked();
+            let (reopened, _) = futures::FutureExt::now_or_never(opening)
+                .expect("window opened")
+                .unwrap();
 
             handle = reopened;
             *window = Some(reopened);
-            cx.run_until_parked();
         }
         if step["action"] == "reopenStoredSettings" {
             backend.reopen_settings_storage();
