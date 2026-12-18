@@ -179,9 +179,9 @@ const handlers = {
 	},
 	list_kube_contexts: () => shellRead("contexts", kubeContextsMock(mockContexts, kubeconfigSource)),
 	list_namespaces: () => shellRead("namespaces", namespaces),
-	list_resource_kinds: () => shellRead("kinds", customResourceKinds()),
+	list_resource_kinds: (args) => shellRead("kinds", args.clusterContext === "docker-desktop" ? [] : customResourceKinds()),
 	list_present_custom_resource_kinds: (args) =>
-		presentCustomResourceKinds(args?.namespaces),
+		args.clusterContext === "docker-desktop" ? [] : presentCustomResourceKinds(args?.namespaces),
 	list_resources: (args) => filterResources(args?.kind, args?.namespace ?? undefined, args?.clusterContext),
 	list_stateful_set_revisions: (args): StatefulSetRevisions => {
 		const forbidden = args.clusterContext !== "mock-dev";
@@ -208,6 +208,9 @@ const handlers = {
 	list_dynamic_resources: (args) => filterResources(args?.resourceKind?.kind, args?.namespace ?? undefined, args?.clusterContext),
 	list_resource_scope: (args) => {
         shellRead("resources", []);
+        if (args.clusterContext === "docker-desktop" && args.requests?.some((request) => request.resourceKind)) {
+            throw { kind: "notFound", message: "404 page not found" };
+        }
         if (failedWorkspaceContext && args.clusterContext === failedWorkspaceContext) throw new Error("Context unavailable");
         const held = heldWorkspaceContext && heldWorkspaceContext.context === args.clusterContext ? heldWorkspaceContext.released : undefined;
         const read = () => {

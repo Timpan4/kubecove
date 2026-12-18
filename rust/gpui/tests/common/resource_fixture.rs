@@ -275,8 +275,9 @@ impl Fixture {
             .iter()
             .filter(|kind| {
                 kind.namespaced
-                    && self.resources.iter().any(|row| {
-                        row.kind == kind.kind
+                    && self.context_resources.iter().any(|row| {
+                        row.cluster == scope.context
+                            && row.kind == kind.kind
                             && row.api_version.as_ref() == Some(&kind.api_version)
                             // A cluster-wide scope has no namespace and reads every namespace.
                             && scope

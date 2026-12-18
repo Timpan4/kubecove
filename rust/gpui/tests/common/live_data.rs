@@ -173,6 +173,11 @@ impl Fixture {
         key: kubecove_lib::models::WatchResourceKey,
         mut recycled: Vec<ResourceSummary>,
     ) -> Read<kubecove_gpui::backend::KindRows> {
+        if scope.context == "docker-desktop" && key.resource_kind.plural.is_some() {
+            return Box::pin(async {
+                Err(AppError::new("404 page not found", AppErrorKind::NotFound))
+            });
+        }
         let _span = kubecove_gpui::frame_profile::scope("fixture", "kind_read");
         let resource_version = Some(self.list_version());
         if self.live_failed() {
@@ -543,6 +548,13 @@ impl Fixture {
             WatchTarget::Resource { scope, .. } => scope.context.clone(),
             WatchTarget::Events(resource) => resource.cluster.clone(),
         };
+        if context == "docker-desktop"
+            && matches!(&target, WatchTarget::Resource { key, .. } if key.resource_kind.plural.is_some())
+        {
+            return Box::pin(async {
+                Err(AppError::new("404 page not found", AppErrorKind::NotFound))
+            });
+        }
         let opening = self.timing.read("start_resource_watch", &context, "", ());
         let live = self.live.state.clone();
         // A failed context is unreachable, so its watch keeps reconnecting.

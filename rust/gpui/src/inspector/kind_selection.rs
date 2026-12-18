@@ -250,11 +250,12 @@ impl Inspector {
             return;
         };
         let scope = self.scope.clone();
-        let contexts = self.watch_contexts().to_vec();
-        let ids = contexts
+        let (contexts, ids): (Vec<_>, _) = self
+            .watch_contexts()
             .iter()
-            .map(|context| crate::backend::watch_id(context, &key))
-            .collect();
+            .map(|context| (context.clone(), crate::backend::watch_id(context, &key)))
+            .filter(|(_, id)| self.supports_watch(&key, id))
+            .unzip();
         let backend = self.backend.clone();
         let read_key = key.clone();
         let namespace = scope.namespace.clone();
@@ -293,7 +294,7 @@ impl Inspector {
                 {
                     return;
                 }
-                let several = results.len() > 1;
+                let several = this.watch_contexts().len() > 1;
                 for (context, result) in results {
                     let id = crate::backend::watch_id(&context, &key);
                     let Some(read) = this.kind_selection.reads.get(&selected) else {

@@ -48,6 +48,9 @@ export function lastWatchStart(kind: string): { resourceVersion?: string } | nul
 export function registerMockWatch(args: Omit<Watch, "id" | "opening" | "channel"> & { channel?: Pick<StreamChannel<StreamMessage>, "onmessage"> }): string {
     if (!args.channel) throw new Error("Mock watch requires a channel");
     if (args.name && eventWatchStart === "refused") throw new Error("Scripted Events watch start refused");
+    if (args.context === "docker-desktop" && args.keys?.some((key) => key.resourceKind.plural)) {
+        throw { kind: "notFound", message: "404 page not found" };
+    }
     const channel = args.channel;
     const id = `mock-live-${++serial}`;
     const opening = Boolean(args.name) && eventWatchStart === "opening";

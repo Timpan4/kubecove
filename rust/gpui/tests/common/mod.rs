@@ -400,7 +400,7 @@ impl Backend for Fixture {
         context: String,
     ) -> Read<Vec<kubecove_lib::models::DiscoveredResourceKind>> {
         let missing = *self.shell_read_phase.lock().unwrap() == "kind-missing";
-        let kinds = if missing {
+        let kinds = if missing || context == "docker-desktop" {
             Vec::new()
         } else {
             self.kinds.clone()

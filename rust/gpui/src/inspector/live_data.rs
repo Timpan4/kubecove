@@ -5,7 +5,7 @@ use super::{
     request::InFlight,
     watch_status::{self, Link, LiveStatus, WatchLink, WatchSummary},
 };
-use crate::backend::{LogStream, Scope};
+use crate::backend::{LogStream, Scope, discovered_key, watch_id};
 use futures_util::future::join_all;
 use gpui_kit::{Context, Task, Window};
 use kubecove_lib::models::{
@@ -51,6 +51,8 @@ pub(super) struct LiveData {
     kinds_revision: u64,
     /// Every discovered kind in the cluster, for the kind picker as the web's `resourceKindsQuery` provides.
     pub catalog: Vec<DiscoveredResourceKind>,
+    /// A merged picker entry only applies to contexts that advertised its API.
+    custom_watch_ids: HashSet<String>,
     /// Only this prefix was discovered in the primary context used for access reviews.
     pub primary_catalog_len: usize,
     pub custom_open: bool,
@@ -263,12 +265,20 @@ pub(super) async fn receive_or_tick(
 }
 
 impl Inspector {
+    pub(super) fn supports_watch(&self, key: &WatchResourceKey, id: &str) -> bool {
+        key.resource_kind.plural.is_none()
+            || self.observation.contexts().len() <= 1
+            || self.live.custom_watch_ids.contains(id)
+    }
+
     /// Custom kinds present in the selected namespace, or cluster-wide with no
     /// namespace, as the web's `listPresentCustomResourceKinds` returns them,
     /// for each of `contexts`, once each by API identity.
     pub(super) fn discover_kinds(&mut self, contexts: Vec<String>, cx: &mut Context<Self>) {
         self.live.set_kinds(Vec::new());
         self.live.catalog.clear();
+        self.live.custom_watch_ids.clear();
+        self.live.kind_scope = None;
         self.live.primary_catalog_len = 0;
         self.row_index.invalidate_filters();
         self.live.discovery_warnings.clear();
@@ -292,6 +302,14 @@ impl Inspector {
             let _ = this.update(cx, |this, cx| {
                 if this.observation.contexts() != catalog_contexts.as_slice() {
                     return;
+                }
+                if catalog_contexts.len() > 1 {
+                    for (context, result) in catalog_contexts.iter().zip(&results) {
+                        for kind in result.iter().flatten() {
+                            let key = discovered_key(kind, this.scope.namespace.clone());
+                            this.live.custom_watch_ids.insert(watch_id(context, &key));
+                        }
+                    }
                 }
                 let (kinds, warnings, primary_len) = union_kinds(&catalog_contexts, results);
                 this.live.catalog = kinds;
@@ -407,7 +425,8 @@ impl Inspector {
         let pairs: Vec<_> = contexts
             .iter()
             .flat_map(|context| keys.iter().map(move |key| (context, key)))
-            .map(|(context, key)| (context, key, crate::backend::watch_id(context, key)))
+            .map(|(context, key)| (context, key, watch_id(context, key)))
+            .filter(|(_, key, id)| self.supports_watch(key, id))
             .collect();
         // A changed kind selection keeps the watches of the kinds it still
         // holds, as `update` in resource-watch.ts keeps unchanged keys' streams.
