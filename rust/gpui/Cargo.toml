@@ -11,7 +11,7 @@ name = "kubecove-gpui"
 # `scripts/release-versions.ts` keeps it equal to the app version.
 version = "0.17.5"
 edition = "2024"
-rust-version = "1.99"
+rust-version = "1.100"
 license = "AGPL-3.0-or-later"
 publish = false
 

@@ -42,7 +42,10 @@ else
     frontend = pkgs.callPackage ./nix/frontend.nix {
       inherit bun2nix;
     };
-    kubecove = pkgs.callPackage ./nix/kubecove.nix { };
+    # gpui 0.3 needs Rust 1.100 (stable core::mem::DropGuard); nixpkgs' default rustc is older.
+    kubecove = pkgs.callPackage ./nix/kubecove.nix {
+      rustPlatform = pkgs.rustPackages_1_100.rustPlatform;
+    };
     web-frontend = pkgs.callPackage ./nix/frontend.nix {
       inherit bun2nix;
       runtime = "web";
