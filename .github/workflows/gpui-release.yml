@@ -35,9 +35,10 @@ jobs:
             bundle-target: x86_64-unknown-linux-gnu
             format: appimage
           # Apple silicon only; the GPUI client ships no Intel macOS build.
+          # Pin macos-15 (arm64) while macos-latest (macos-26) suffers runner queue hangs.
           - label: macOS arm64
             key: macos-arm64
-            platform: macos-latest
+            platform: macos-15
             rust-targets: "aarch64-apple-darwin"
             bundle-target: aarch64-apple-darwin
             # The app bundle feeds the updater archive; the DMG is the first-install download.
