@@ -73,9 +73,9 @@
     url = "https://registry.npmjs.org/@codemirror/commands/-/commands-6.11.2.tgz";
     hash = "sha512-NbH6Q9lmcXvf9s5/mMJIwL2Hjl2NEdsN/dDlezGnaFOQgNZ59dT7ndKUf21/PIjJacD/Ti2Ifi4TsBkO6WHvsg==";
   };
-  "@codemirror/lang-yaml@6.1.3" = fetchurl {
-    url = "https://registry.npmjs.org/@codemirror/lang-yaml/-/lang-yaml-6.1.3.tgz";
-    hash = "sha512-AZ8DJBuXGVHybpBQhmZtgew5//4hv3tdkXnr3vDmOUMJRuB6vn/uuwtmTOTlqEaQFg3hQSVeA90NmvIQyUV6FQ==";
+  "@codemirror/lang-yaml@6.1.4" = fetchurl {
+    url = "https://registry.npmjs.org/@codemirror/lang-yaml/-/lang-yaml-6.1.4.tgz";
+    hash = "sha512-JbApYqMivIa6ZwP8kCqqAU70QVehZqypbf8wpsdFh1GpPjEdJD54plnduHpd4SgsTdrWoTo2xJdCS1BpE6yBxw==";
   };
   "@codemirror/language@6.13.1" = fetchurl {
     url = "https://registry.npmjs.org/@codemirror/language/-/language-6.13.1.tgz";
@@ -241,9 +241,9 @@
     url = "https://registry.npmjs.org/@fontsource-variable/geist/-/geist-5.3.1.tgz";
     hash = "sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w==";
   };
-  "@fontsource-variable/inter@5.3.1" = fetchurl {
-    url = "https://registry.npmjs.org/@fontsource-variable/inter/-/inter-5.3.1.tgz";
-    hash = "sha512-McJ04rv2/XRd98ijTMKdCTKTDn3DLEiKQ3ZwZ2/DZ+SZPLDVyBkmECYEOV322SwIljiiUzis+IZ6NxZ7+bUPQQ==";
+  "@fontsource-variable/inter@5.3.2" = fetchurl {
+    url = "https://registry.npmjs.org/@fontsource-variable/inter/-/inter-5.3.2.tgz";
+    hash = "sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A==";
   };
   "@inquirer/ansi@2.0.10" = fetchurl {
     url = "https://registry.npmjs.org/@inquirer/ansi/-/ansi-2.0.10.tgz";
@@ -373,9 +373,9 @@
     url = "https://registry.npmjs.org/@lezer/lr/-/lr-1.4.12.tgz";
     hash = "sha512-On9HU4oMMiHPMkQDgoTnGahjgG5n/MkN38CgG77sMraKLL+3JBbeQNi1FcCXV9QRqwF9/BUXP3caHyJC1fBOTQ==";
   };
-  "@lezer/yaml@1.0.4" = fetchurl {
-    url = "https://registry.npmjs.org/@lezer/yaml/-/yaml-1.0.4.tgz";
-    hash = "sha512-2lrrHqxalACEbxIbsjhqGpSW8kWpUKuY6RHgnSAFZa6qK62wvnPxA8hGOwOoDbwHcOFs5M4o27mjGu+P7TvBmw==";
+  "@lezer/yaml@1.1.0" = fetchurl {
+    url = "https://registry.npmjs.org/@lezer/yaml/-/yaml-1.1.0.tgz";
+    hash = "sha512-BQYEPmT/2aOJM5mJ0dwDmGp33CyQb9XBAEh389zSnsvO/4WgPx1HGNqz5ZwP8hYkZaDNf757XyHIjAf2gUu49w==";
   };
   "@marijn/find-cluster-break@1.0.4" = fetchurl {
     url = "https://registry.npmjs.org/@marijn/find-cluster-break/-/find-cluster-break-1.0.4.tgz";
@@ -641,13 +641,13 @@
     url = "https://registry.npmjs.org/@tanstack/svelte-query/-/svelte-query-6.4.10.tgz";
     hash = "sha512-XzbU1TD1MNK6uee2/QmxbI+TFQAJhICqhSMzUnB5gXVwCmneuaa1LO8EQTzEF5HYNjAdpdkOlzFaw9giTtDB6Q==";
   };
-  "@tanstack/svelte-virtual@3.13.60" = fetchurl {
-    url = "https://registry.npmjs.org/@tanstack/svelte-virtual/-/svelte-virtual-3.13.60.tgz";
-    hash = "sha512-KQe79Oz+PjN2NokmCk3d4C9euHz6GJQY7tyT6bMX7/0rEOC/UBFKJq5gy9PFHchXent+VBdbf/Eei45ZxXx/Bg==";
+  "@tanstack/svelte-virtual@3.14.0" = fetchurl {
+    url = "https://registry.npmjs.org/@tanstack/svelte-virtual/-/svelte-virtual-3.14.0.tgz";
+    hash = "sha512-zb3LCdXRnMhujzk+BctbH28TmqET2Eay24zZaevlN6/9gB21Q8QTw6sSpyELypJQ7PfinR9W4Q185QVLhhxMJg==";
   };
-  "@tanstack/virtual-core@3.20.0" = fetchurl {
-    url = "https://registry.npmjs.org/@tanstack/virtual-core/-/virtual-core-3.20.0.tgz";
-    hash = "sha512-rCoZM0eKlBOwhpZu9Ai/RRyGV4E8z4IrPRYB4wikodOAm70Ty322FEILocX/ZFC8x4AwUBbD7nC4DSDO0gZ93A==";
+  "@tanstack/virtual-core@3.21.0" = fetchurl {
+    url = "https://registry.npmjs.org/@tanstack/virtual-core/-/virtual-core-3.21.0.tgz";
+    hash = "sha512-O0MrvjOIoDo3tyRhYiMlIb0h1eOlHvpf6olbS61ZsXUOJXNrujJ+1/1psQa53nDPubfohlpvZ3disn4KyR7Wjg==";
   };
   "@tsrs/darwin-arm64@0.20.1-ts7.1.0-beta" = fetchurl {
     url = "https://registry.npmjs.org/@tsrs/darwin-arm64/-/darwin-arm64-0.20.1-ts7.1.0-beta.tgz";
