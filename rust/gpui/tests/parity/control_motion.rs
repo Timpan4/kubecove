@@ -63,11 +63,14 @@ pub(super) fn check(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, check
             rest.size.height = gpui_kit::px(2.);
         }
         let rest = format!("{:?}", rest.scale(window.scale_factor()));
-        let indicators: Vec<_> = quads(window, cx, target)
+        let mut indicators: Vec<_> = quads(window, cx, target)
             .into_iter()
             .filter(|quad| quad.background == color.into())
             .map(|quad| format!("{:?}", quad.bounds))
             .collect();
+        // GPUI splits a rounded quad into an interior plus four corner strips
+        // that share the same outer bounds.
+        indicators.dedup();
         assert_eq!(
             indicators,
             [rest],

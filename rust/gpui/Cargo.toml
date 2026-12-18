@@ -9,7 +9,7 @@ strip = "symbols"
 name = "kubecove-gpui"
 # The in-app updater compares this with the release manifest, so
 # `scripts/release-versions.ts` keeps it equal to the app version.
-version = "0.17.3"
+version = "0.17.4"
 edition = "2024"
 rust-version = "1.99"
 license = "AGPL-3.0-or-later"
@@ -52,7 +52,7 @@ e2e = [
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kubecove_coverage)"] }
 
 [dependencies]
-gpui-kit = { version = "=0.9.0", default-features = false, features = ["assets", "tree-sitter-yaml"] }
+gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "assets", "tree-sitter-yaml", "x11"] }
 kubecove = { path = "..", default-features = false, features = ["mcp-host", "credential-plugin-path", "desktop-release"] }
 kubecove-host = { path = "../crates/host", features = ["remote-client"] }
 rfd = "=0.18.0"
@@ -64,7 +64,7 @@ plist = "1.10"
 # Update installation (ADR 0034), at the versions the desktop app's updater plugin locks:
 # the signature check, and the macOS `.app.tar.gz` unpacking.
 minisign-verify = "=0.3.2"
-tar = { version = "=0.4.46", default-features = false }
+tar = { version = "=0.4.47", default-features = false }
 flate2 = "=1.1.11"
 tokio = { version = "=1.54.2", features = ["rt-multi-thread", "sync", "time"] }
 # Shares one in-flight resource scope read between the Overview and the browser.
@@ -85,7 +85,7 @@ serde = { version = "=1.0.230", features = ["derive"] }
 serde_yaml = { package = "yaml_serde", version = "=0.10.7" }
 # GPUI Kit's tree-sitter feature already uses this version. The YAML editor
 # walks the syntax tree that GPUI Kit's `SyntaxHighlighter` returns.
-tree-sitter = "=0.26.13"
+tree-sitter = "=0.27.2"
 # Already in the lockfile through `regex`. The resource search scans all rows'
 # text in one buffer with its SIMD substring finder.
 memchr = "=2.8.4"
@@ -96,16 +96,16 @@ tree-sitter-yaml = "=0.7.2"
 # The E2E flavor's automation endpoint (ADR 0035), at the versions already locked through
 # the backend's MCP host and GPUI.
 kubecove-mcp = { path = "../crates/mcp", features = ["loopback"], optional = true }
-rmcp = { version = "=3.13.0", default-features = false, features = ["server", "transport-streamable-http-server"], optional = true }
+rmcp = { version = "=3.14.0", default-features = false, features = ["server", "transport-streamable-http-server"], optional = true }
 schemars = { version = "=1.2.3", optional = true }
 image = { version = "=0.25.10", default-features = false, features = ["png"], optional = true }
 tokio-util = { version = "=0.7.20", optional = true }
 
 [dev-dependencies]
 tokio-tungstenite = "=0.30.0"
-gpui-kit = { version = "=0.9.0", default-features = false, features = ["test-support"] }
+gpui-kit = { version = "=1.0.0", default-features = false, features = ["test-support"] }
 # Enable the locked engine's public headless benchmark platform and frame profiler.
-gpui-frame-engine = { package = "gpui-pre", version = "=0.3.11", default-features = false, features = ["bench-support"] }
+gpui-frame-engine = { package = "gpui", version = "=0.3.0", default-features = false, features = ["bench-support"] }
 futures = { version = "=0.3.34", default-features = false, features = ["std"] }
 
 # The frames harness reads the UI thread's CPU clock; already in the lockfile.

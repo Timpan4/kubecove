@@ -37,7 +37,7 @@ libc = "=0.2.191"
 uuid = { version = "=1.29.3", features = ["v4"] }
 proptest = "=1.12.0"
 tower-test = "=0.4.0"
-rmcp = { version = "=3.13.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
+rmcp = { version = "=3.14.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
 schemars = "=1.2.3"
 subtle = "=2.6.1"
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio"] }
@@ -70,7 +70,7 @@ unused_async = "allow"
 
 [package]
 name = "kubecove"
-version = "0.17.3"
+version = "0.17.4"
 description = "A context-first desktop workspace for Kubernetes operations"
 license = "AGPL-3.0-or-later"
 authors = ["timpan"]

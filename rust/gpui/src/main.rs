@@ -66,16 +66,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     cx.new(|cx| Inspector::new(backend, window, cx))
                 },
             );
-            match opened {
+            cx.spawn(async move |cx| match opened.await {
                 #[cfg(feature = "e2e")]
-                Ok((window, _)) => automation.attach(window, cx),
+                Ok((window, _)) => cx.update(|cx| automation.attach(window, cx)),
                 #[cfg(not(feature = "e2e"))]
                 Ok(_) => {}
                 Err(error) => {
                     eprintln!("Could not open KubeCove: {error}");
-                    cx.quit();
+                    cx.update(|cx| cx.quit());
                 }
-            }
+            })
+            .detach();
         });
     Ok(())
 }

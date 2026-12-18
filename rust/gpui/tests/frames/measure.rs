@@ -180,9 +180,11 @@ pub(super) fn measure(
 
 pub(super) fn gpu_floor(warmup: usize, frames: usize) -> Vec<u64> {
     let mut cx = FrameContext::new(true);
-    let Ok((handle, _)) = cx.update(|cx| {
+    let opening = cx.update(|cx| {
         gpui_kit::open_window(window_options(), cx, |_, cx| cx.new(|_| gpui_kit::Empty))
-    }) else {
+    });
+    cx.settle();
+    let Ok((handle, _)) = futures::FutureExt::now_or_never(opening).expect("window opened") else {
         return vec![];
     };
     // Match Driver::open. Otherwise the empty calibration window can hit
