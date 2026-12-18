@@ -3,6 +3,15 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.17.4 - 2026-12-18
+### Fixed
+
+- Pin macos-15 arm64 runner to avoid macos-latest queue hangs.
+
+### Maintenance
+
+- 2 dependency updates (#950, #931).
+
 ## 0.17.3 - 2026-12-15
 ### Improved
 
