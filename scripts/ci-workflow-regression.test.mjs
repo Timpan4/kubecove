@@ -688,7 +688,7 @@ test("the server dependency check rejects GPUI and GUI stacks and passes the cur
   const gpuiLock = packages("rust/gpui/Cargo.lock");
   const gpui = gpuiLock.filter((name) => name.includes("gpui"));
   const windowing = ["wgpu", "wgpu-hal", "wayland-client", "x11", "x11rb", "xkbcommon"];
-  assert.ok(server.includes("kubecove-server") && gpui.includes("kubecove-gpui") && gpui.includes("gpui-kit") && gpui.includes("gpui-pre"));
+  assert.ok(server.includes("kubecove-server") && gpui.includes("kubecove-gpui") && gpui.includes("gpui-kit") && gpui.includes("gpui"));
   for (const name of windowing) assert.ok(gpuiLock.includes(name), `the GPUI lockfile no longer has ${name}`);
   const root = mkdtempSync(join(tmpdir(), "kubecove-ci-dependency-tree-"));
   const run = (names) => {
