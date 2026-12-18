@@ -2088,7 +2088,7 @@ dependencies = [
 
 [[package]]
 name = "kubecove"
-version = "0.17.4"
+version = "0.17.5"
 dependencies = [
  "chrono",
  "k8s-openapi",
@@ -2241,7 +2241,7 @@ dependencies = [
 
 [[package]]
 name = "kubecove-server"
-version = "0.17.4"
+version = "0.17.5"
 dependencies = [
  "axum",
  "axum-server",
