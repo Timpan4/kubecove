@@ -94,14 +94,6 @@ struct Spinning {
     color: Hsla,
 }
 
-impl IntoElement for Spinning {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Spinning {
     type RequestLayoutState = AnyElement;
     type PrepaintState = ();

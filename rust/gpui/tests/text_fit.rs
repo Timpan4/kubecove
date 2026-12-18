@@ -55,32 +55,33 @@ mod text_fit {
             gpui_kit::init(cx);
             kubecove_gpui::init(cx).expect("fonts load");
         });
-        let (handle, _) = cx
-            .update(|cx| {
-                gpui_kit::open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds {
-                            origin: Default::default(),
-                            size: size(px(1440.), px(900.)),
-                        })),
-                        focus: false,
-                        show: false,
-                        ..Default::default()
-                    },
-                    cx,
-                    |window, cx| {
-                        cx.new(|cx| {
-                            Inspector::new(backend, window, cx).with_saved_workspace(
-                                "Parity mock workspace",
-                                "mock-dev",
-                                cx,
-                            )
-                        })
-                    },
-                )
-            })
-            .unwrap();
+        let opening = cx.update(|cx| {
+            gpui_kit::open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds {
+                        origin: Default::default(),
+                        size: size(px(1440.), px(900.)),
+                    })),
+                    focus: false,
+                    show: false,
+                    ..Default::default()
+                },
+                cx,
+                move |window, cx| {
+                    cx.new(|cx| {
+                        Inspector::new(backend, window, cx).with_saved_workspace(
+                            "Parity mock workspace",
+                            "mock-dev",
+                            cx,
+                        )
+                    })
+                },
+            )
+        });
         cx.run_until_parked();
+        let (handle, _) = futures::FutureExt::now_or_never(opening)
+            .expect("window opened")
+            .unwrap();
         act(&mut cx, handle, |window, cx| {
             window.click("open-resources", cx)
         });

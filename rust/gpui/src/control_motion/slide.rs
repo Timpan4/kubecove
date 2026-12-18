@@ -65,14 +65,6 @@ struct SlideTarget {
     slide: Slide,
 }
 
-impl IntoElement for SlideTarget {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for SlideTarget {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -160,14 +152,6 @@ impl SlideIndicator {
     /// A line `below` the option and `height` high, as wide as the option.
     pub fn line(mut self, below: Pixels, height: Pixels) -> Self {
         self.line = Some((below, height));
-        self
-    }
-}
-
-impl IntoElement for SlideIndicator {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
         self
     }
 }
