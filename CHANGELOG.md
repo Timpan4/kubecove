@@ -6,7 +6,7 @@ should mirror the matching version section.
 ## 0.17.6 - 2026-12-18
 ### Fixed
 
-- Build the GPUI client with Rust 1.100 (#958).
+- Nix builds of the desktop app work again (#958).
 
 ## 0.17.5 - 2026-12-18
 ### Improved
