@@ -1,7 +1,7 @@
 import { createQueries, createQuery, useQueryClient } from "@tanstack/svelte-query";
 import type { ArgoApplicationTarget } from "@/lib/argo-application-inspection";
 import { diagnosticLog } from "@/lib/diagnostics";
-import type { KindFetchKey } from "@/lib/kind-identity";
+import { isCustomResourceKind, type KindFetchKey, kindKey } from "@/lib/kind-identity";
 import { liveViewRefresh } from "@/lib/live-view-refresh.svelte";
 import { cancelledQueryRetry } from "@/lib/query-retry";
 import { readRefreshPending } from "@/lib/resource-refresh";
@@ -49,26 +49,45 @@ export function resourceBrowserReads(client: TauriClient, input: () => ResourceB
 	);
 	let chosenMapContext = $state<string | null>(null);
 	const mapContext = $derived(chosenMapContext !== null && contexts.includes(chosenMapContext) ? chosenMapContext : primary);
-	const specsFor = (clusterContext: string) => buildResourceBrowserReadSpecs({
+	const specsFor = (clusterContext: string, fetchKeys = current.fetchKeys) => buildResourceBrowserReadSpecs({
 		client,
 		clusterContext,
 		kubeconfigSourceKey,
-		fetchKeys: current.fetchKeys,
+		fetchKeys,
 		namespaces: current.namespaces,
 		topologyMode: current.topologyMode,
 		mapPanelOpen: current.mapPanelOpen,
 		sourceReady,
 		customResourcesEnabled: current.customResourcesEnabled,
 	});
-	const specs = $derived(contexts.map((clusterContext) => ({ clusterContext, specs: specsFor(clusterContext) })));
-	const mapSpecs = $derived(specsFor(mapContext));
+	const baseSpecs = $derived(contexts.map((clusterContext) => ({ clusterContext, specs: specsFor(clusterContext) })));
+	const kindQueries = createQueries(() => ({
+		queries: baseSpecs.map(({ clusterContext, specs: spec }) => ({
+			queryKey: spec.resourceKindsQueryKey,
+			queryFn: () => listResourceKinds(client, clusterContext, kubeconfigSourceKey),
+			enabled: spec.resourceKindsEnabled,
+			staleTime: 30_000,
+			retry: cancelledQueryRetry,
+		})),
+	}));
+	// The picker merges custom kinds, but each context only lists and watches its own APIs.
+	const catalogs = $derived(kindQueries.map((query) => new Set(query.data?.map(kindKey))));
+	const specs = $derived(baseSpecs.map((entry, index) => {
+		const fetchKeys = contexts.length === 1 ? current.fetchKeys : current.fetchKeys.filter(({ kind }) =>
+			!isCustomResourceKind(kind) || catalogs[index]?.has(kindKey(kind)));
+		if (fetchKeys.length === current.fetchKeys.length) return { ...entry, fetchKeys };
+		return { clusterContext: entry.clusterContext, specs: specsFor(entry.clusterContext, fetchKeys), fetchKeys };
+	}));
+	const mapSpecs = $derived(specs.find((entry) => entry.clusterContext === mapContext)?.specs ?? specsFor(mapContext));
 
 	// Each context keeps its own last settled rows, shown while its next read loads.
 	// New query keys get new observers, so TanStack's previous data would be empty.
 	const settledRows = new Map<string, ResourceScopeResult>();
 	const scopeQueries = createQueries(() => ({
-		queries: specs.map(({ clusterContext, specs: spec }) => ({
+		queries: specs.map(({ clusterContext, specs: spec, fetchKeys }) => ({
 			...spec.resources,
+			// A disabled query must not retain the previous selection's rows.
+			initialData: !fetchKeys.length && current.fetchKeys.length ? { resources: [], completedRequests: [], resourceVersions: [], failures: [] } : undefined,
 			placeholderData: (previous: ResourceScopeResult | undefined) => previous ?? settledRows.get(clusterContext),
 		})),
 	}));
@@ -97,15 +116,6 @@ export function resourceBrowserReads(client: TauriClient, input: () => ResourceB
 			enabled: spec.namespacesEnabled,
 			staleTime: 30_000,
 			retry: false,
-		})),
-	}));
-	const kindQueries = createQueries(() => ({
-		queries: specs.map(({ clusterContext, specs: spec }) => ({
-			queryKey: spec.resourceKindsQueryKey,
-			queryFn: () => listResourceKinds(client, clusterContext, kubeconfigSourceKey),
-			enabled: spec.resourceKindsEnabled,
-			staleTime: 30_000,
-			retry: cancelledQueryRetry,
 		})),
 	}));
 	const namespaces = $derived(unionBy(namespaceQueries.map((query) => query.data ?? []), (namespace: NamespaceSummary) => namespace.name));
@@ -170,12 +180,12 @@ export function resourceBrowserReads(client: TauriClient, input: () => ResourceB
 		return metricsCard(reads);
 	});
 
-	const live = liveViewRefresh(client, () => specs.flatMap(({ clusterContext, specs: spec }) => {
+	const live = liveViewRefresh(client, () => specs.flatMap(({ clusterContext, specs: spec, fetchKeys }) => {
 		const view = resourceBrowserLiveView(
 			{ workspaceId: current.readContext.workspaceId, clusterContext, kubeconfigSourceKey, sourceReady },
 			spec,
 			{
-				fetchKeys: current.fetchKeys,
+				fetchKeys,
 				namespaces: current.namespaces,
 				mapPanelOpen: current.mapPanelOpen && clusterContext === mapContext,
 				focusedApplication: clusterContext === primary ? current.focusedApplication : null,

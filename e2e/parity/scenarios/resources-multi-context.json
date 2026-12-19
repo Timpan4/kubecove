@@ -3,6 +3,32 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "resources.multi-context-custom-apis",
+      "title": "A cluster without the selected custom API keeps its built-ins live alongside another cluster's custom rows",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "docker-desktop" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openResources" },
+        { "action": "panelControl", "control": "Collapse ownership map" },
+        { "action": "openKindPicker" },
+        { "action": "toggleKind", "kind": "Kustomization", "checked": false },
+        { "action": "toggleKind", "kind": "Kustomization", "checked": true },
+        { "action": "closeKindPicker" },
+        { "action": "search", "value": "registry" },
+        { "action": "expectRowContexts", "kind": "Deployment", "namespace": "default", "name": "registry", "contexts": ["docker-desktop"] },
+        { "action": "expectLiveState", "label": "Live" },
+        { "action": "expectWatchStart", "kind": "Kustomization", "resourceVersion": "1" },
+        { "action": "clearResourceFilters" },
+        { "action": "openCustomKind", "kind": "Kustomization", "surface": "sidebar" },
+        { "action": "expectRowContexts", "kind": "Kustomization", "namespace": "flux-system", "name": "platform", "contexts": ["mock-dev"] },
+        { "action": "expectNoResource", "kind": "Deployment", "namespace": "default", "name": "registry" },
+        { "action": "expectLiveState", "label": "Live" }
+      ]
+    },
+    {
       "id": "resources.multi-context-rows",
       "title": "Resources merges every workspace context with a Context column, rows in context order and a context count",
       "steps": [
