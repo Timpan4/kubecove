@@ -13,3 +13,22 @@ pub struct ResourceEventSummary {
     pub source: String,
     pub namespace: Option<String>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceEvent {
+    pub event: ResourceEventSummary,
+    pub cluster: String,
+    pub api_version: Option<String>,
+    pub kind: Option<String>,
+    pub namespace: Option<String>,
+    pub name: Option<String>,
+    pub uid: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceEvents {
+    pub items: Vec<WorkspaceEvent>,
+    pub partial: bool,
+}

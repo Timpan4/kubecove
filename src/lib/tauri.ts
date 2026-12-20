@@ -1,3 +1,4 @@
+import type { WorkspaceEvents } from "./workspace-events";
 import { USE_BROWSER_DEV_MOCKS } from "./build-env";
 import { cancellableArg, kubeconfigArg } from "./tauri-args";
 import { createBrowserTauriClient } from "./browser-runtime";
@@ -453,6 +454,23 @@ export async function executeResourceAction(
 	confirmation: ResourceActionConfirmation,
 ): Promise<ClusterOperationResult> {
 	return client.invoke<ClusterOperationResult>("execute_resource_action", { confirmation });
+}
+
+export async function listWorkspaceEvents(
+	client: TauriClient,
+	clusterContext: string,
+	namespace?: string,
+	kubeconfigEnvVar?: string,
+	cancellable?: CancellableRequest,
+	uid?: string,
+): Promise<WorkspaceEvents> {
+	return client.invoke<WorkspaceEvents>("list_workspace_events", {
+		clusterContext,
+		namespace,
+		uid,
+		...kubeconfigArg(kubeconfigEnvVar),
+		...cancellableArg(cancellable),
+	});
 }
 
 export async function listResourceEvents(
