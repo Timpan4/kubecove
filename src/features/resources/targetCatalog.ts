@@ -10,6 +10,7 @@ const builtin = {
 	DaemonSet: ["apps", "daemonsets"],
 	Service: ["", "services"],
 	Ingress: ["networking.k8s.io", "ingresses"],
+	NetworkPolicy: ["networking.k8s.io", "networkpolicies"],
 	ConfigMap: ["", "configmaps"],
 	Secret: ["", "secrets"],
 	PersistentVolumeClaim: ["", "persistentvolumeclaims"],

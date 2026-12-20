@@ -1,0 +1,25 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "network-policy.inspect",
+      "title": "Inspect the payments deny-all NetworkPolicy from the namespace Network group",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "collapseSidebar" },
+        { "action": "sidebarToggle", "path": ["payments"] },
+        { "action": "sidebarToggle", "path": ["payments", "Network"] },
+        { "action": "sidebarSelect", "path": ["payments", "Network", "NetworkPolicy"] },
+        { "action": "expectSidebarRow", "path": ["payments", "Network", "NetworkPolicy"], "visible": true, "selected": true },
+        { "action": "expectResource", "kind": "NetworkPolicy", "namespace": "payments", "name": "deny-all" },
+        { "action": "openResource", "kind": "NetworkPolicy", "namespace": "payments", "name": "deny-all" },
+        { "action": "expectDetail", "kind": "NetworkPolicy", "namespace": "payments", "name": "deny-all" },
+        { "action": "expectDetailTab", "tab": "Details" },
+        { "action": "showYaml" },
+        { "action": "expectYaml", "contains": ["apiVersion: networking.k8s.io/v1", "kind: NetworkPolicy", "name: deny-all", "namespace: payments", "podSelector:", "policyTypes:"] },
+        { "action": "expectYamlNotice", "title": "YAML apply unavailable" }
+      ]
+    }
+  ]
+}

@@ -84,9 +84,12 @@ impl KindSelection {
 
 impl Inspector {
     /// The normal scope read omits optional built-ins such as StatefulSet.
-    /// A restored checkbox needs the same initial list as a newly checked one.
-    pub(super) fn read_restored_kinds(&mut self, cx: &mut Context<Self>) {
-        if !self.workspace_kind_picker() || self.kind_selection.picker.is_none() {
+    /// A tree selection and a restored checkbox both need an initial list before watching.
+    pub(super) fn read_optional_kinds(&mut self, cx: &mut Context<Self>) {
+        let from_tree = self.page == super::Page::Resources
+            && self.sidebar_tree.selected.is_some()
+            && self.kind_selection.chosen.is_some();
+        if !from_tree && !(self.workspace_kind_picker() && self.kind_selection.picker.is_some()) {
             return;
         }
         for &kind in self.picker_builtin_kinds() {
@@ -169,6 +172,11 @@ impl Inspector {
             });
             match custom {
                 Some(kind) => chosen.contains(&identity(kind)),
+                None if row_kind == "NetworkPolicy"
+                    && api_version.is_some_and(|api| api != "networking.k8s.io/v1") =>
+                {
+                    false
+                }
                 None => chosen.contains(row_kind),
             }
         })
@@ -208,6 +216,7 @@ impl Inspector {
             "DaemonSet",
             "Service",
             "Ingress",
+            "NetworkPolicy",
             "ConfigMap",
             "Secret",
             "PersistentVolumeClaim",

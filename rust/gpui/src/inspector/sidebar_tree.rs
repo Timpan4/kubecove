@@ -51,7 +51,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "CronJob",
         ],
     ),
-    ("Network", &["Service", "Ingress"]),
+    ("Network", &["Service", "Ingress", "NetworkPolicy"]),
     ("Config", &["ConfigMap", "Secret"]),
     (
         "Storage",

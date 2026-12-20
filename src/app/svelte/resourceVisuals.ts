@@ -130,6 +130,7 @@ const KIND_VISUALS = {
 	CronJob: resourceVisual(Clock3, "cluster"),
 	Service: resourceVisual(Network, "network"),
 	Ingress: resourceVisual(Globe2, "network"),
+	NetworkPolicy: resourceVisual(Shield, "network"),
 	ConfigMap: resourceVisual(FileCog, "config"),
 	Secret: resourceVisual(KeyRound, "secret"),
 	PersistentVolumeClaim: resourceVisual(HardDrive, "storage"),

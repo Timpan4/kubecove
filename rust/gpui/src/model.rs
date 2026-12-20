@@ -340,6 +340,7 @@ pub fn kind_visual(kind: &str) -> (&'static str, Hsla) {
         "CronJob" => ("clock-3", Tokens::cluster()),
         "Service" => ("network", Tokens::network()),
         "Ingress" => ("earth", Tokens::network()),
+        "NetworkPolicy" => ("shield", Tokens::network()),
         "ConfigMap" => ("file-cog", Tokens::config()),
         "Secret" => ("key-round", Tokens::secret()),
         "PersistentVolumeClaim" => ("hard-drive", Tokens::storage()),

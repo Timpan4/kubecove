@@ -64,7 +64,7 @@ export function sameKinds(left: ResourceKindSelection[], right: ResourceKindSele
 /**
  * Whether a resource is of one of the kinds. A Custom Resources kind needs the
  * resource's apiVersion; as with Resource identity, a resource without one,
- * or a built-in kind, which names none, matches on the kind name.
+ * or a legacy built-in without a version check, matches on the kind name.
  */
 export function kindMatcher(
 	kinds: ResourceKindSelection[],
@@ -81,7 +81,7 @@ export function kindMatcher(
 		customVersions.add(`${kind.apiVersion}/${kind.kind}`);
 	}
 	return ({ kind, apiVersion }) =>
-		builtinNames.has(kind) ||
+		(builtinNames.has(kind) && (!apiVersion || kind !== "NetworkPolicy" || apiVersion === "networking.k8s.io/v1")) ||
 		(apiVersion ? customVersions.has(`${apiVersion}/${kind}`) : customNames.has(kind));
 }
 

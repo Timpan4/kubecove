@@ -566,6 +566,7 @@ export const SUPPORTED_KINDS = [
 	"DaemonSet",
 	"Service",
 	"Ingress",
+	"NetworkPolicy",
 	"ConfigMap",
 	"Secret",
 	"PersistentVolumeClaim",

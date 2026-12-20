@@ -38,7 +38,7 @@ export interface TreeNode {
 
 export const KIND_GROUPS = {
   Workloads: ["Pod", "Deployment", "ReplicaSet", "StatefulSet", "DaemonSet", "Job", "CronJob"] as const,
-  Network: ["Service", "Ingress"] as const,
+  Network: ["Service", "Ingress", "NetworkPolicy"] as const,
   Config: ["ConfigMap", "Secret"] as const,
   Storage: ["PersistentVolumeClaim", "PersistentVolume", "StorageClass"] as const,
 } as const;
@@ -76,7 +76,7 @@ export const SECTIONS = {
     label: "Workloads",
     children: [...KIND_GROUPS.Workloads] as const,
   },
-  /** Network: Service, Ingress */
+  /** Network: Service, Ingress, NetworkPolicy */
   network: {
     id: "network",
     label: "Network",
