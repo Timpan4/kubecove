@@ -72,6 +72,10 @@ export const overviewSteps = {
 	resetKindOrder: noPayload,
 	configureShellRead: (item) => ({ phase: oneOf(["ready", "contexts-failed", "contexts-empty", "namespaces-failed", "namespaces-credential-failed", "namespaces-empty", "resources-failed", "primary-context-missing", "kind-missing", "payments-api-removed", "payments-deployments-forbidden", "payments-ingress-version-changed", "sources-failed", "overview-owner-chain", "overview-many"], item.phase, "a shell read phase") }),
 	openNamespaceList: noPayload,
+	openNamespacePods: (item) => ({
+		name: string(item.name),
+		key: item.key === undefined ? undefined : oneOf(["Enter", "Space"] as const, item.key, "an activation key"),
+	}),
 	openNavigationDrawer: noPayload,
 	expectNamespaceRow: (item) => ({ name: string(item.name), age: string(item.age) }),
 	resizeViewport: (item) => withOptional({ width: count(item.width), height: count(item.height) }, { preserveEventScroll: optionalBoolean(item.preserveEventScroll) }),

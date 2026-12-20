@@ -140,7 +140,10 @@ pub(super) fn run_scenario(
                 Some("Fixture discovery unavailable" | "Fixture provider detection unavailable")
             ))
             || (step["action"] == "expectPageText"
-                && step["text"] == "Scripted page refresh failure")
+                && matches!(
+                    step["text"].as_str(),
+                    Some("Scripted page refresh failure" | "Failed to load resources")
+                ))
             || (step["action"] == "expectLiveState" && step["label"] == "Refresh failed")
             || (step["action"] == "coverageText"
                 && matches!(
