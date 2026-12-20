@@ -32,7 +32,7 @@ const fn entry(
     }
 }
 
-pub const BUILTIN_KINDS: [BuiltinKind; 18] = [
+pub const BUILTIN_KINDS: [BuiltinKind; 19] = [
     entry("Pod", "", "pods", true, true, true),
     entry("Service", "", "services", true, true, true),
     entry("ConfigMap", "", "configmaps", true, true, true),
@@ -66,6 +66,14 @@ pub const BUILTIN_KINDS: [BuiltinKind; 18] = [
         true,
         true,
         true,
+    ),
+    entry(
+        "NetworkPolicy",
+        "networking.k8s.io",
+        "networkpolicies",
+        true,
+        true,
+        false,
     ),
     entry(
         "EndpointSlice",
@@ -160,12 +168,15 @@ mod tests {
         assert_matches::<apps::StatefulSet>();
         assert_matches::<apps::DaemonSet>();
         assert_matches::<networking::Ingress>();
+        assert_matches::<networking::NetworkPolicy>();
+        let policy = builtin_kind("NetworkPolicy").unwrap();
+        assert!(policy.table && !policy.apply);
         assert_matches::<discovery::EndpointSlice>();
         assert_matches::<batch::Job>();
         assert_matches::<batch::CronJob>();
         assert_matches::<k8s_openapi::api::storage::v1::StorageClass>();
         assert_matches::<apiextensions::CustomResourceDefinition>();
         // One assertion per entry above; a new entry needs its API definition here.
-        assert_eq!(BUILTIN_KINDS.len(), 18);
+        assert_eq!(BUILTIN_KINDS.len(), 19);
     }
 }
