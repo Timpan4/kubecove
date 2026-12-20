@@ -173,6 +173,17 @@ impl Fixture {
         key: kubecove_lib::models::WatchResourceKey,
         mut recycled: Vec<ResourceSummary>,
     ) -> Read<kubecove_gpui::backend::KindRows> {
+        if key.resource_kind.kind == "NetworkPolicy"
+            && key.namespace.as_deref() == Some("payments")
+            && *self.shell_read_phase.lock().unwrap() == "payments-networkpolicies-forbidden"
+        {
+            return Box::pin(async {
+                Err(AppError::new(
+                    "networkpolicies.networking.k8s.io is forbidden",
+                    AppErrorKind::Forbidden,
+                ))
+            });
+        }
         if scope.context == "docker-desktop" && key.resource_kind.plural.is_some() {
             return Box::pin(async {
                 Err(AppError::new("404 page not found", AppErrorKind::NotFound))

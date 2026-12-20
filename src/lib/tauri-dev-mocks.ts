@@ -220,7 +220,7 @@ const handlers = {
                 completedRequests: completed,
                 // Read with the rows it describes, so a held read keeps its version.
                 resourceVersions: completed.map((request) => ({ request, resourceVersion: mockListVersion() })),
-                failures: forbidden.map((request) => ({ clusterContext: args?.clusterContext ?? "mock-dev", request, error: { kind: "forbidden", message: "deployments.apps is forbidden" } })),
+                failures: forbidden.map((request) => ({ clusterContext: args?.clusterContext ?? "mock-dev", request, error: { kind: "forbidden", message: request.kind === "NetworkPolicy" ? "networkpolicies.networking.k8s.io is forbidden" : "deployments.apps is forbidden" } })),
             };
         };
         return held ? held.then(read) : read();

@@ -160,6 +160,7 @@ pub(super) fn run_scenario(
             || step["action"] == "expectOverviewRetry"
             || step["action"] == "expectOverviewHealth"
             || step["action"] == "expectWorkspaceReadWarning"
+            || step["action"] == "expectResourceReadWarning"
         {
             for millis in [1000, 2000] {
                 cx.background_executor
