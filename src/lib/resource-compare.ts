@@ -1,3 +1,4 @@
+import { isAppError } from "./tauri";
 import { resourceKey } from "./resource-identity";
 import type { ResourceSummary } from "./types";
 
@@ -55,7 +56,7 @@ export function checkSideIdentity(row: ResourceSummary, side: ResourceCompareSid
 		side.name !== row.name ||
 		(row.apiVersion !== undefined && side.apiVersion !== row.apiVersion) ||
 		side.namespace !== row.namespace ||
-		!side.apiVersion || !side.uid || !Number.isFinite(Date.parse(side.readAt)) || typeof side.document !== "string" || !side.document.trim()
+		!side.apiVersion || !side.uid || !Number.isFinite(Date.parse(side.readAt)) || !side.document?.trim()
 	) {
 		return { ok: false, reason: "failed" };
 	}
@@ -63,19 +64,11 @@ export function checkSideIdentity(row: ResourceSummary, side: ResourceCompareSid
 	return { ok: true };
 }
 
-export function classifySideError(error: unknown): SideFailure | "cancelled" {
-	if (isAbortError(error)) return "cancelled";
-	const kind = isRecord(error) ? error.kind : undefined;
-	if (kind === "cancelled") return "cancelled";
-	if (kind === "forbidden") return "denied";
-	if (kind === "notFound") return "missing";
+export function classifySideError({ reason }: PromiseRejectedResult): SideFailure | "cancelled" {
+	if (reason instanceof Error && reason.name === "AbortError") return "cancelled";
+	if (!isAppError(reason)) return "failed";
+	if (reason.kind === "cancelled") return "cancelled";
+	if (reason.kind === "forbidden") return "denied";
+	if (reason.kind === "notFound") return "missing";
 	return "failed";
-}
-
-function isAbortError(error: unknown): boolean {
-	return isRecord(error) && error.name === "AbortError";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
 }

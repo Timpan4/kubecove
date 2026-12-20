@@ -52,12 +52,12 @@
 	const selectedRow = $derived(selectedKey ? rows.find((row) => resourceKey(row) === selectedKey) ?? null : null);
 	const selectItems = $derived(visible.map((row) => ({ value: resourceKey(row), label: compareOptionLabel(row) })));
 
-	const failureText: Record<SideFailure, string> = {
+	const failureText = {
 		denied: "Permission denied. This copy cannot be read.",
 		missing: "Not found. This copy no longer exists.",
 		stale: "Stale. The object was replaced after the list loaded. Refresh the list.",
 		failed: "Could not read this copy.",
-	};
+	} satisfies Record<SideFailure, string>;
 
 	function cancel() {
 		controller?.abort();
@@ -71,7 +71,7 @@
 
 	function judge(row: ResourceSummary, result: PromiseSettledResult<ResourceCompareSide>): SideState {
 		if (result.status === "rejected") {
-			const failure = classifySideError(result.reason);
+			const failure = classifySideError(result);
 			return { ok: false, row, failure: failure === "cancelled" ? "failed" : failure };
 		}
 		const identity = checkSideIdentity(row, result.value);
@@ -100,7 +100,7 @@
 		]);
 		if (current.signal.aborted) return;
 		controller = null;
-		if ([leftResult, rightResult].some(result => result.status === "rejected" && classifySideError(result.reason) === "cancelled")) {
+		if ([leftResult, rightResult].some(result => result.status === "rejected" && classifySideError(result) === "cancelled")) {
 			phase = { kind: "idle" };
 			return;
 		}
