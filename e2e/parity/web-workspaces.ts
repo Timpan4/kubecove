@@ -32,6 +32,10 @@ export const workspaceActions = {
 		const text = `Waiting for context${step.contexts.length > 1 ? "s" : ""} ${names}. Showing resources from the contexts that answered.`;
 		await notice.filter({ hasText: text }).waitFor();
 	},
+	async expectResourceReadWarning(page, step) {
+		const message = `${step.kind} in ${step.context}, ${step.namespace}: ${step.message}`;
+		await page.getByRole("alert").getByText(message, { exact: true }).waitFor({ state: step.visible ? "visible" : "hidden" });
+	},
 	async expectWorkspaceReadWarning(page, step) {
 		await page.getByRole("alert").filter({ hasText: step.context }).filter({ hasText: "Context unavailable" }).waitFor();
 	},
