@@ -16,6 +16,7 @@ pub struct BuiltinKind {
 const fn entry(
     kind: &'static str,
     group: &'static str,
+    version: &'static str,
     plural: &'static str,
     namespaced: bool,
     table: bool,
@@ -24,7 +25,7 @@ const fn entry(
     BuiltinKind {
         kind,
         group,
-        version: "v1",
+        version,
         plural,
         namespaced,
         table,
@@ -32,36 +33,47 @@ const fn entry(
     }
 }
 
-pub const BUILTIN_KINDS: [BuiltinKind; 19] = [
-    entry("Pod", "", "pods", true, true, true),
-    entry("Service", "", "services", true, true, true),
-    entry("ConfigMap", "", "configmaps", true, true, true),
-    entry("Secret", "", "secrets", true, true, true),
+pub const BUILTIN_KINDS: [BuiltinKind; 20] = [
+    entry("Pod", "", "v1", "pods", true, true, true),
+    entry("Service", "", "v1", "services", true, true, true),
+    entry("ConfigMap", "", "v1", "configmaps", true, true, true),
+    entry("Secret", "", "v1", "secrets", true, true, true),
     entry(
         "PersistentVolumeClaim",
         "",
+        "v1",
         "persistentvolumeclaims",
         true,
         true,
         true,
     ),
-    entry("Namespace", "", "namespaces", false, false, false),
-    entry("Node", "", "nodes", false, true, true),
+    entry("Namespace", "", "v1", "namespaces", false, false, false),
+    entry("Node", "", "v1", "nodes", false, true, true),
     entry(
         "PersistentVolume",
         "",
+        "v1",
         "persistentvolumes",
         false,
         true,
         true,
     ),
-    entry("Deployment", "apps", "deployments", true, true, true),
-    entry("ReplicaSet", "apps", "replicasets", true, true, false),
-    entry("StatefulSet", "apps", "statefulsets", true, true, true),
-    entry("DaemonSet", "apps", "daemonsets", true, true, true),
+    entry("Deployment", "apps", "v1", "deployments", true, true, true),
+    entry("ReplicaSet", "apps", "v1", "replicasets", true, true, false),
+    entry(
+        "StatefulSet",
+        "apps",
+        "v1",
+        "statefulsets",
+        true,
+        true,
+        true,
+    ),
+    entry("DaemonSet", "apps", "v1", "daemonsets", true, true, true),
     entry(
         "Ingress",
         "networking.k8s.io",
+        "v1",
         "ingresses",
         true,
         true,
@@ -70,6 +82,7 @@ pub const BUILTIN_KINDS: [BuiltinKind; 19] = [
     entry(
         "NetworkPolicy",
         "networking.k8s.io",
+        "v1",
         "networkpolicies",
         true,
         true,
@@ -78,16 +91,27 @@ pub const BUILTIN_KINDS: [BuiltinKind; 19] = [
     entry(
         "EndpointSlice",
         "discovery.k8s.io",
+        "v1",
         "endpointslices",
         true,
         false,
         false,
     ),
-    entry("Job", "batch", "jobs", true, true, true),
-    entry("CronJob", "batch", "cronjobs", true, true, true),
+    entry("Job", "batch", "v1", "jobs", true, true, true),
+    entry(
+        "HorizontalPodAutoscaler",
+        "autoscaling",
+        "v2",
+        "horizontalpodautoscalers",
+        true,
+        true,
+        false,
+    ),
+    entry("CronJob", "batch", "v1", "cronjobs", true, true, true),
     entry(
         "StorageClass",
         "storage.k8s.io",
+        "v1",
         "storageclasses",
         false,
         true,
@@ -96,6 +120,7 @@ pub const BUILTIN_KINDS: [BuiltinKind; 19] = [
     entry(
         "CustomResourceDefinition",
         "apiextensions.k8s.io",
+        "v1",
         "customresourcedefinitions",
         false,
         true,
@@ -174,9 +199,10 @@ mod tests {
         assert_matches::<discovery::EndpointSlice>();
         assert_matches::<batch::Job>();
         assert_matches::<batch::CronJob>();
+        assert_matches::<k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler>();
         assert_matches::<k8s_openapi::api::storage::v1::StorageClass>();
         assert_matches::<apiextensions::CustomResourceDefinition>();
         // One assertion per entry above; a new entry needs its API definition here.
-        assert_eq!(BUILTIN_KINDS.len(), 19);
+        assert_eq!(BUILTIN_KINDS.len(), 20);
     }
 }
