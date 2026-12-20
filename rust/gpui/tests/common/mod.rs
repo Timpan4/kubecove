@@ -79,6 +79,8 @@ pub struct Fixture {
     #[serde(rename = "contexts")]
     cluster_contexts: Vec<ClusterContext>,
     namespaces: Vec<NamespaceSummary>,
+    #[serde(rename = "workspaceEvents")]
+    workspace_events: kubecove_lib::models::WorkspaceEvents,
     resources: Vec<ResourceSummary>,
     #[serde(rename = "contextResources")]
     context_resources: Vec<ResourceSummary>,
@@ -415,6 +417,23 @@ impl Backend for Fixture {
     }
     fn resources(&self, scope: Scope, _: bool) -> Read<ScopeResult> {
         self.resource_fixture(scope)
+    }
+    fn event_target(
+        &self,
+        context: String,
+        kind: String,
+        name: String,
+        namespace: Option<String>,
+    ) -> Read<ResourceDetailsFull> {
+        self.event_target_fixture(context, kind, name, namespace)
+    }
+
+    fn workspace_events(
+        &self,
+        context: String,
+        namespace: Option<String>,
+    ) -> Read<kubecove_lib::models::WorkspaceEvents> {
+        self.workspace_events_fixture(context, namespace)
     }
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
         self.details_fixture(resource)

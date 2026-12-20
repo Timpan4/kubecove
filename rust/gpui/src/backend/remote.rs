@@ -81,7 +81,7 @@ fn scope_args(scope: Scope) -> Value {
 }
 
 macro_rules! route {
-    ($name:ident($($arg:ident: $ty:ty),*) -> $result:ty, $command:literal, $args:expr) => {
+    ($name:ident($($arg:ident: $ty:ty),* $(,)?) -> $result:ty, $command:literal, $args:expr) => {
         fn $name(&self, $($arg: $ty),*) -> Read<$result> {
             if self.selected() { self.call($command, $args) } else { self.local.$name($($arg),*) }
         }
@@ -298,6 +298,21 @@ impl Backend for DesktopBackend {
         deployment_revisions(resource: ResourceSummary) -> Vec<DeploymentRevision>,
         "list_deployment_revisions",
         json!({"clusterContext":resource.cluster,"name":resource.name,"namespace":resource.namespace})
+    );
+    route!(
+        event_target(
+            context: String,
+            kind: String,
+            name: String,
+            namespace: Option<String>,
+        ) -> ResourceDetailsFull,
+        "get_resource_details",
+        json!({"clusterContext":context,"kind":kind,"name":name,"namespace":namespace})
+    );
+    route!(
+        workspace_events(context: String, namespace: Option<String>) -> WorkspaceEvents,
+        "list_workspace_events",
+        json!({"clusterContext":context,"namespace":namespace})
     );
     route!(
         events(resource: ResourceSummary, uid: Option<String>) -> Vec<ResourceEventSummary>,

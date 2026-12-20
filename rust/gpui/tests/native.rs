@@ -354,6 +354,33 @@ impl Backend for Controlled {
             })
         })
     }
+    fn event_target(
+        &self,
+        context: String,
+        kind: String,
+        name: String,
+        namespace: Option<String>,
+    ) -> Read<ResourceDetailsFull> {
+        Box::pin(async move {
+            Err(AppError::new(
+                format!("Missing {kind}/{name} in {context} {namespace:?}"),
+                AppErrorKind::NotFound,
+            ))
+        })
+    }
+
+    fn workspace_events(
+        &self,
+        _context: String,
+        _namespace: Option<String>,
+    ) -> Read<kubecove_lib::models::WorkspaceEvents> {
+        Box::pin(async {
+            Ok(kubecove_lib::models::WorkspaceEvents {
+                items: Vec::new(),
+                partial: false,
+            })
+        })
+    }
     fn details(&self, summary: ResourceSummary) -> Read<ResourceDetailsFull> {
         let yaml = if summary.kind == "Secret" {
             adapters::SECRET_YAML
