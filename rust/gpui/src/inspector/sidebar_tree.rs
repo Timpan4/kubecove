@@ -49,6 +49,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "DaemonSet",
             "Job",
             "CronJob",
+            "HorizontalPodAutoscaler",
         ],
     ),
     ("Network", &["Service", "Ingress", "NetworkPolicy"]),

@@ -71,7 +71,12 @@ impl Fixture {
             .iter()
             .filter(|row| row.cluster == scope.context)
             // Optional built-ins are fetched separately when selected in the native client.
-            .filter(|row| row.kind != "NetworkPolicy")
+            .filter(|row| {
+                !matches!(
+                    row.kind.as_str(),
+                    "NetworkPolicy" | "HorizontalPodAutoscaler"
+                )
+            })
             .filter(|row| !CLUSTER_KINDS.contains(&row.kind.as_str()) && !forbidden(&row.kind))
             .filter(|row| {
                 scope.namespace.is_none() || row.namespace.as_deref() == scope.namespace.as_deref()

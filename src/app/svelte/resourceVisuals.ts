@@ -127,6 +127,7 @@ const KIND_VISUALS = {
 	StatefulSet: resourceVisual(Database, "storage"),
 	DaemonSet: resourceVisual(Server, "workload"),
 	Job: resourceVisual(BriefcaseBusiness, "cluster"),
+	HorizontalPodAutoscaler: resourceVisual(Layers, "workload"),
 	CronJob: resourceVisual(Clock3, "cluster"),
 	Service: resourceVisual(Network, "network"),
 	Ingress: resourceVisual(Globe2, "network"),

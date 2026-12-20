@@ -22,6 +22,7 @@ export function defaultResourceKindLanes(): ResourceKindLanes {
 			"ConfigMap",
 			"Secret",
 			"PersistentVolumeClaim",
+			"HorizontalPodAutoscaler",
 			OTHER_RESOURCE_KINDS,
 		],
 		last: ["ReplicaSet", "Node", "PersistentVolume", "StorageClass"],

@@ -252,13 +252,19 @@ export const resources: ResourceSummary[] = [
 		gitOpsOwner: { provider: "flux", kind: "HelmRelease", name: "metrics-gateway", namespace: "flux-system", confidence: "inventory" },
 	}),
 	res("Deployment", "catalog", "tenant-catalog", "healthy", "2/2", "Ready", 0, "tenant-catalog"),
-	res("HorizontalPodAutoscaler", "catalog", "tenant-catalog", "healthy", "2/2", "Active", 0, "tenant-catalog", { apiVersion: "autoscaling/v2" }),
+	res("HorizontalPodAutoscaler", "catalog", "tenant-catalog", "unknown", undefined, undefined, 0, "tenant-catalog", { apiVersion: "autoscaling/v2", healthAssessment: mockHealthAssessment("notEvaluated", "No health assessment") }),
 	res("StatefulSet", "ledger", "tenant-ledger", "healthy", "1/1", "Ready", 0, "tenant-ledger", { apiVersion: "apps/v1" }),
 	res("PersistentVolumeClaim", "data-ledger-0", "tenant-ledger", "healthy", "Bound", "Bound", 0, "tenant-ledger"),
 	res("Deployment", "operations", "operations", "healthy", "1/1", "Ready", 0, "operations"),
 	res("Pod", "operations-crashloop-7f468cd8b8-lab01", "operations", "degraded", "0/1", "CrashLoopBackOff", 7, "operations"),
 	res("Pod", evictedWorkerName, "operations", "degraded", "0/1", "Evicted", 3, "operations", { metrics: undefined }),
 	paymentsNetworkPolicy,
+	{
+		kind: "HorizontalPodAutoscaler", apiVersion: "autoscaling/v2", group: "autoscaling",
+		version: "v2", plural: "horizontalpodautoscalers", namespaced: true, cluster: "mock-dev",
+		namespace: "payments", name: "autoscale-api", uid: "mock-payments-hpa", age: "4d",
+		health: "unknown", healthAssessment: mockHealthAssessment("notEvaluated", "No health assessment"),
+	},
 	res("Node", "dev-control-plane", null, "healthy", "Ready", "Ready"),
 ];
 

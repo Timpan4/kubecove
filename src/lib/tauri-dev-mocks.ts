@@ -355,6 +355,18 @@ function builtInYamlFor(args: MockArgs): string {
 
 function yamlFor(args: MockArgs): string {
 	const row = resourceFromArgs(args);
+	if (row.kind === "HorizontalPodAutoscaler" && row.apiVersion === "autoscaling/v2") {
+		const catalog = row.namespace === "tenant-catalog" && row.name === "catalog";
+		return stringify({
+			apiVersion: row.apiVersion, kind: row.kind, metadata: { name: row.name, namespace: row.namespace, uid: row.uid },
+			spec: {
+				scaleTargetRef: { apiVersion: "apps/v1", kind: "Deployment", name: catalog ? "catalog" : "payments-api" },
+				minReplicas: 2, maxReplicas: catalog ? 3 : 8,
+				metrics: [{ type: "Resource", resource: { name: "cpu", target: { type: "Utilization", averageUtilization: catalog ? 80 : 75 } } }],
+			},
+			status: { currentReplicas: 2, desiredReplicas: catalog ? 2 : 4 },
+		});
+	}
 	if (row.kind === "NetworkPolicy") return stringify({
 		apiVersion: row.apiVersion, kind: row.kind, metadata: { name: row.name, namespace: row.namespace, uid: row.uid },
 		spec: { podSelector: {}, policyTypes: ["Ingress", "Egress"] },

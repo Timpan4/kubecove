@@ -61,6 +61,7 @@ const SECTIONS: &[(&str, &str, &[&str])] = &[
             "DaemonSet",
             "Job",
             "CronJob",
+            "HorizontalPodAutoscaler",
         ],
     ),
     (
