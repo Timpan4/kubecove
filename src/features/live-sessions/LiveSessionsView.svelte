@@ -36,6 +36,7 @@
 	import type { SavedPortForward, SavedWorkspace } from "@/lib/workspace-model";
 	import StatGrid from "@/components/StatGrid.svelte";
 	import SurfaceFrame from "@/components/SurfaceFrame.svelte";
+	import { resetMessages } from "./savedPortForwardReset";
 	import SavedPortForwardForm from "./SavedPortForwardForm.svelte";
 	import RetainedSessions from "./RetainedSessions.svelte";
 	import type { LiveSessionReadItem } from "./liveSessionReadModel";
@@ -284,6 +285,7 @@
 						{kubeconfigSourceKey}
 						form={savedPortForwardForm.values}
 						error={savedPortForwardForm.error}
+						portResetMessage={savedPortForwardForm.portResetField && resetMessages[savedPortForwardForm.portResetField]}
 						editing={savedPortForwardForm.mode === "edit"}
 						onValue={setSavedPortForwardFormValue}
 						onCancel={resetSavedPortForwardForm}
