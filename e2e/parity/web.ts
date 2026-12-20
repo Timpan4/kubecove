@@ -10,6 +10,7 @@ import { startCodeCoverage } from "./web-coverage-map";
 import { seedsWorkspace, seedWorkspace, storeReloadHolds, shellActions } from "./web-shell";
 import { adapterActions } from "./web-adapters";
 import { argoActions } from "./web-argo";
+import { compareActions } from "./web-compare";
 import { coverageActions } from "./web-coverage";
 import { deleteReviewActions } from "./web-delete-review";
 import { deliveryActions } from "./web-delivery";
@@ -48,6 +49,7 @@ import { yamlPermissionActions } from "./web-yaml-permissions";
 const handlers: WebActions = mergeActionMaps(
 	adapterActions,
 	argoActions,
+	compareActions,
 	coverageActions,
 	deleteReviewActions,
 	deliveryActions,

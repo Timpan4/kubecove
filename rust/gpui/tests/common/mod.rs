@@ -416,6 +416,12 @@ impl Backend for Fixture {
     fn resources(&self, scope: Scope, _: bool) -> Read<ScopeResult> {
         self.resource_fixture(scope)
     }
+    fn compare_side(
+        &self,
+        resource: ResourceSummary,
+    ) -> Read<kubecove_lib::models::ResourceCompareSide> {
+        self.compare_side_fixture(resource)
+    }
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
         self.details_fixture(resource)
     }

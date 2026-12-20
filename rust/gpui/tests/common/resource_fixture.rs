@@ -291,6 +291,51 @@ impl Fixture {
         Box::pin(async move { Ok(kinds) })
     }
 
+    pub(super) fn compare_side_fixture(
+        &self,
+        resource: ResourceSummary,
+    ) -> Read<kubecove_lib::models::ResourceCompareSide> {
+        let command = "get_resource_compare_side";
+        let mut found = self
+            .detail_tabs
+            .compare_sides
+            .iter()
+            .find(|side| {
+                side.cluster == resource.cluster
+                    && side.kind == resource.kind
+                    && side.namespace == resource.namespace
+                    && side.name == resource.name
+            })
+            .cloned();
+        if *self.shell_read_phase.lock().unwrap() == "comparison-replaced"
+            && resource.name == "payments-api-7d9c9b7f8d-k2r9p"
+            && let Some(side) = &mut found
+        {
+            side.uid = "replacement".into();
+        }
+        let read = self.timing.read(
+            command,
+            &resource.cluster,
+            resource.namespace.as_deref().unwrap_or_default(),
+            found,
+        );
+        self.coverage_read(
+            command,
+            Box::pin(async move {
+                let side = read.await?;
+                if resource.kind == "Secret" {
+                    return Err(AppError::new(
+                        "Secrets cannot be compared",
+                        AppErrorKind::Forbidden,
+                    ));
+                }
+                side.ok_or_else(|| {
+                    AppError::new("No fixture comparison side", AppErrorKind::NotFound)
+                })
+            }),
+        )
+    }
+
     pub(super) fn details_fixture(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
         let _profile = kubecove_gpui::frame_profile::scope("fixture", "details");
         let found = self

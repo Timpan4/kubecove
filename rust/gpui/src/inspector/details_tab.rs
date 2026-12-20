@@ -214,6 +214,7 @@ pub(super) fn details_tab(
                     row.child(button)
                 }),
         )
+        .children(super::compare::panel(detail, cx))
         .child(incident_summary(detail, loading))
         .child(timeline.section);
     if !timeline.near_end {

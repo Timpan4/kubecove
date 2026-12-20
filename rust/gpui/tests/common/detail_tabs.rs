@@ -21,6 +21,8 @@ struct PendingReview {
 
 #[derive(Deserialize)]
 pub struct DetailTabs {
+    #[serde(rename = "compareSides")]
+    pub(super) compare_sides: Vec<kubecove_lib::models::ResourceCompareSide>,
     #[serde(skip)]
     log_sender: std::sync::Mutex<
         Option<(

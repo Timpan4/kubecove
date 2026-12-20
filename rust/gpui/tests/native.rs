@@ -354,6 +354,27 @@ impl Backend for Controlled {
             })
         })
     }
+    fn compare_side(
+        &self,
+        row: ResourceSummary,
+    ) -> Read<kubecove_lib::models::ResourceCompareSide> {
+        Box::pin(async move {
+            let uid = row
+                .uid
+                .ok_or_else(|| AppError::new("No fixture UID", AppErrorKind::NotFound))?;
+            Ok(kubecove_lib::models::ResourceCompareSide {
+                cluster: row.cluster,
+                api_version: row.api_version.unwrap_or_default(),
+                kind: row.kind,
+                namespace: row.namespace,
+                name: row.name,
+                uid,
+                read_at: "2026-06-29T10:00:00Z".into(),
+                document: YAML.into(),
+            })
+        })
+    }
+
     fn details(&self, summary: ResourceSummary) -> Read<ResourceDetailsFull> {
         let yaml = if summary.kind == "Secret" {
             adapters::SECRET_YAML

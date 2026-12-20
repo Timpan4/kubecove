@@ -120,6 +120,8 @@ pub(super) fn available(tab: DetailTab, resource: &ResourceSummary) -> bool {
 pub(super) struct ResourceDetail {
     /// Dropped with this detail so a replacement can never resume its navigation.
     pub(super) draft_refusal: Option<super::draft_navigation::DraftRefusal>,
+    pub(super) compare: Option<super::compare::Comparison>,
+    pub(super) listed_uid: Option<String>,
     pub data: ResourceDetailsFull,
     pub timeline_viewport: gpui_kit::Size<gpui_kit::Pixels>,
     pub timeline_source: Arc<[u8]>,
@@ -191,6 +193,8 @@ impl ResourceDetail {
         );
         Self {
             draft_refusal: None,
+            compare: None,
+            listed_uid: None,
             metadata: Default::default(),
             lenses: Vec::new(),
             lint: yaml::Lint::new(syntax),
@@ -236,6 +240,7 @@ impl Inspector {
                 detail.secrets = Default::default();
                 let previous = std::mem::replace(&mut detail.tab, tab);
                 if previous != tab {
+                    detail.compare = None;
                     detail.scroll.set_offset(Default::default());
                 }
                 if previous == DetailTab::Forward && previous != tab {
@@ -331,6 +336,7 @@ impl Inspector {
         self.detail = match result {
             Ok(data) => {
                 let mut detail = ResourceDetail::new(data, window, cx);
+                detail.listed_uid = resource.uid;
                 detail.opened_health = resource.health_assessment;
                 detail.events.default_open = self.persisted.preferences.expand_timeline_by_default;
                 Detail::Ready(Box::new(detail))

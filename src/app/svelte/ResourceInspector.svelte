@@ -17,6 +17,7 @@
 	let {
 		client,
 		resource,
+		compareRows,
 		pinned,
 		argoApplicationSummary,
 		workspaceReadContext,
@@ -29,6 +30,7 @@
 	}: {
 		client: TauriClient;
 		resource: ResourceSummary;
+		compareRows: ResourceSummary[];
 		pinned: boolean;
 		argoApplicationSummary: ArgoApplicationSummary | null;
 		workspaceReadContext: WorkspaceReadContext;
@@ -78,6 +80,7 @@
 			<DeferredSurface load={loadResourceDetail} label="resource details">
 				{#snippet children(ResourceDetailPanel)}
 					<ResourceDetailPanel
+						{compareRows}
 						{client}
 						{resource}
 						{argoApplicationSummary}

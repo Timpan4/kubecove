@@ -73,6 +73,7 @@ mod tests {
         });
         let fixture: DetailTabs = serde_json::from_value(json!({
             "logs": { "pod": [], "aggregate": [] },
+            "compareSides": [],
             "yamlReads": [],
             "revisions": [],
             "actions": {

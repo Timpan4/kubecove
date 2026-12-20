@@ -3,6 +3,7 @@ mod argo;
 mod clipped;
 mod cluster;
 mod context_filter;
+mod compare;
 mod controls;
 mod copyable;
 mod credential_panel;

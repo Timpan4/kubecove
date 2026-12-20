@@ -51,6 +51,7 @@
 
 	let {
 		client: providedClient,
+		onCompareRows,
 		workspaceReadContext,
 		initialNamespaces,
 		initialKinds,
@@ -98,6 +99,7 @@
 		initialHealthFilter?: HealthFilter;
 		gitOpsFocusApplication?: ArgoApplicationSummary | null;
 		targetResource?: ResourceSummary | null;
+		onCompareRows: (rows: ResourceSummary[]) => void;
 		selectedResource?: ResourceSummary | null;
 		title: string;
 		initialPathState?: PathStateResourceBrowserState | null;
@@ -170,6 +172,11 @@
 	const scopedRows = $derived(
 		filterResourcesByKinds(resourcesQuery.data?.resources ?? [], scope.selectedKinds),
 	);
+	$effect(() => {
+		onCompareRows(resourcesQuery.isPlaceholderData ? [] : scopedRows);
+		return () => onCompareRows([]);
+	});
+
 	const focusedArgoResources = $derived(focusedArgo.current.data?.resources ?? []);
 	const focusedArgoFilterSummary = $derived(
 		gitOpsFocusApplication && focusedArgo.current.data

@@ -140,6 +140,11 @@ export async function exportDetailTabs(client: TauriClient, resources: ResourceS
 		() => { throw new Error("The browser mock unexpectedly applied YAML"); },
 		errorMessage,
 	);
+	const compareSides = [];
+	for (const row of resources) {
+		if (row.dynamic || row.kind === "Secret" || row.kind === "Application") continue;
+		compareSides.push(await client.invoke("get_resource_compare_side", target(row)));
+	}
 	const yamlReads = [];
 	for (const row of resources) {
 		for (const mode of ["kubectl", "applyClean"] as const) for (const encoding of ["yaml", "kyaml"] as const) {
@@ -155,5 +160,5 @@ export async function exportDetailTabs(client: TauriClient, resources: ResourceS
 		const request = buildYamlApplyRequest({ resource: focus, yaml, yamlEncoding: "yaml", forceConflicts: false });
 		yamlLint.push({ request, result: await client.invoke<KubernetesYamlLintResult>("lint_kubernetes_yaml", { request }) });
 	}
-	return { logs, revisions, revisionCases, statefulSets, actions: { states, pausedState, previews, executions }, yamlApply, yamlLint, yamlReads };
+	return { logs, revisions, revisionCases, statefulSets, actions: { states, pausedState, previews, executions }, yamlApply, yamlLint, yamlReads, compareSides };
 }

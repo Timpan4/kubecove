@@ -1,0 +1,81 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "resources.compare-normalized",
+      "title": "Compare payments replicas across contexts, clear a denied refresh and recover without changing focus",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "expectRowContexts", "kind": "Deployment", "namespace": "payments", "name": "payments-api", "contexts": ["mock-dev", "admin@solid-k8s"] },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api", "context": "mock-dev" },
+        { "action": "expectDetail", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "expectDetailContext", "context": "mock-dev" },
+        { "action": "openComparison" },
+        { "action": "chooseComparison", "context": "admin@solid-k8s", "namespace": "payments", "name": "payments-api" },
+        { "action": "runComparison" },
+        { "action": "expectComparisonChanged", "focused": "mock-dev", "compared": "admin@solid-k8s", "kind": "Deployment", "namespace": "payments", "name": "payments-api", "before": 2, "after": 3 },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_resource_compare_side", "context": "admin@solid-k8s" } },
+        { "action": "refreshComparison" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_resource_compare_side", "context": "admin@solid-k8s" } },
+        { "action": "mockTiming", "control": { "operation": "failOnce", "command": "get_resource_compare_side", "kind": "forbidden", "context": "admin@solid-k8s" } },
+        { "action": "expectComparisonUnavailable", "reason": "denied", "context": "admin@solid-k8s" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_resource_compare_side", "context": "admin@solid-k8s" } },
+        { "action": "refreshComparison" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_resource_compare_side", "context": "admin@solid-k8s" } },
+        { "action": "mockTiming", "control": { "operation": "failOnce", "command": "get_resource_compare_side", "kind": "notFound", "context": "admin@solid-k8s" } },
+        { "action": "expectComparisonUnavailable", "reason": "missing", "context": "admin@solid-k8s" },
+        { "action": "refreshComparison" },
+        { "action": "expectComparisonChanged", "focused": "mock-dev", "compared": "admin@solid-k8s", "kind": "Deployment", "namespace": "payments", "name": "payments-api", "before": 2, "after": 3 },
+        { "action": "closeComparison" },
+        { "action": "expectDetail", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "expectDetailContext", "context": "mock-dev" }
+      ]
+    },
+    {
+      "id": "resources.compare-two-pods",
+      "title": "Compare two different Pods in one namespace without moving the selected row",
+      "steps": [
+        {"action": "openResources"},
+        {"action": "openResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments"},
+        {"action": "expectDetail", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments"},
+        {"action": "openComparison"},
+        {"action": "chooseComparison", "context": "mock-dev", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-x4m8v"},
+        {"action": "runComparison"},
+        {"action": "expectComparisonCopies", "left": "payments-api-7d9c9b7f8d-k2r9p", "right": "payments-api-7d9c9b7f8d-x4m8v"},
+        {"action": "closeComparison"},
+        {"action": "expectDetail", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments"}
+      ]
+    },
+    {
+      "id": "resources.compare-replaced",
+      "title": "A replacement Pod cannot be compared against the original UID",
+      "steps": [
+        {"action": "configureShellRead", "phase": "comparison-replaced"},
+        {"action": "openResources"},
+        {"action": "openResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments"},
+        {"action": "expectDetail", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments"},
+        {"action": "openComparison"},
+        {"action": "chooseComparison", "context": "mock-dev", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-x4m8v"},
+        {"action": "runComparison"},
+        {"action": "expectComparisonUnavailable", "context": "mock-dev", "reason": "stale"}
+      ]
+    },
+    {
+      "id": "resources.compare-secret-excluded",
+      "title": "Secrets have no comparison entry point",
+      "steps": [
+        {"action": "openResources"},
+        {"action": "openResource", "kind": "Secret", "name": "payments-api-secrets", "namespace": "payments"},
+        {"action": "expectDetail", "kind": "Secret", "name": "payments-api-secrets", "namespace": "payments"},
+        {"action": "expectComparisonHidden"}
+      ]
+    }
+  ]
+}

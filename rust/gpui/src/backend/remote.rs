@@ -441,6 +441,11 @@ impl Backend for DesktopBackend {
             Ok(result)
         })
     }
+    route!(
+        compare_side(resource: ResourceSummary) -> ResourceCompareSide,
+        "get_resource_compare_side",
+        resource_args(&resource)
+    );
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
         if !self.selected() {
             return self.local.details(resource);

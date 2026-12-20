@@ -1,3 +1,4 @@
+import type { ResourceCompareSide } from "./resource-compare";
 import { USE_BROWSER_DEV_MOCKS } from "./build-env";
 import { cancellableArg, kubeconfigArg } from "./tauri-args";
 import { createBrowserTauriClient } from "./browser-runtime";
@@ -379,6 +380,25 @@ export async function getResourceDetails(
 	cancellable?: CancellableRequest,
 ): Promise<ResourceDetailsFull> {
 	return client.invoke<ResourceDetailsFull>("get_resource_details", {
+		clusterContext,
+		kind,
+		name,
+		namespace,
+		...kubeconfigArg(kubeconfigEnvVar),
+		...cancellableArg(cancellable),
+	});
+}
+
+export async function getResourceCompareSide(
+	client: TauriClient,
+	clusterContext: string,
+	kind: string,
+	name: string,
+	namespace?: string,
+	kubeconfigEnvVar?: string,
+	cancellable?: CancellableRequest,
+): Promise<ResourceCompareSide> {
+	return client.invoke<ResourceCompareSide>("get_resource_compare_side", {
 		clusterContext,
 		kind,
 		name,
