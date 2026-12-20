@@ -189,7 +189,6 @@ pub(crate) fn ready_status(data: &Value) -> Option<String> {
     condition
         .get("status")
         .and_then(Value::as_str)
-        .or_else(|| condition.get("reason").and_then(Value::as_str))
         .map(str::to_string)
 }
 
@@ -266,7 +265,10 @@ fn flux_summary(
             .and_then(|spec| spec.get("interval"))
             .and_then(Value::as_str)
             .map(str::to_string),
-        last_applied_revision: revision(&object.data),
+        last_applied_revision: last_applied_revision(&object.data),
+        last_attempted_revision: last_attempted_revision(&object.data),
+        artifact_revision: artifact_revision(&object.data),
+        ready_reason: ready_reason(&object.data),
         message: ready_message(&object.data),
         inventory: inventory(&object.data),
         inventory_partial: inventory_partial(&object.data),
@@ -312,16 +314,39 @@ fn source_field(data: &Value, field: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-fn revision(data: &Value) -> Option<String> {
-    data.get("status")
-        .and_then(|status| status.get("lastAppliedRevision"))
-        .or_else(|| {
-            data.get("status")
-                .and_then(|status| status.get("artifact"))
-                .and_then(|artifact| artifact.get("revision"))
-        })
+// Each revision fact has exactly one source field. Do not fall back between them:
+// `artifact.revision` is the source's current artifact, not an applied revision.
+fn non_empty_string(value: Option<&Value>) -> Option<String> {
+    value
         .and_then(Value::as_str)
+        .filter(|text| !text.trim().is_empty())
         .map(str::to_string)
+}
+
+fn last_applied_revision(data: &Value) -> Option<String> {
+    non_empty_string(
+        data.get("status")
+            .and_then(|status| status.get("lastAppliedRevision")),
+    )
+}
+
+fn last_attempted_revision(data: &Value) -> Option<String> {
+    non_empty_string(
+        data.get("status")
+            .and_then(|status| status.get("lastAttemptedRevision")),
+    )
+}
+
+fn artifact_revision(data: &Value) -> Option<String> {
+    non_empty_string(
+        data.get("status")
+            .and_then(|status| status.get("artifact"))
+            .and_then(|artifact| artifact.get("revision")),
+    )
+}
+
+fn ready_reason(data: &Value) -> Option<String> {
+    non_empty_string(ready_condition(data)?.get("reason"))
 }
 
 fn ready_message(data: &Value) -> Option<String> {
@@ -330,6 +355,10 @@ fn ready_message(data: &Value) -> Option<String> {
         .and_then(Value::as_str)
         .map(str::to_string)
 }
+
+#[cfg(test)]
+#[path = "revision_tests.rs"]
+mod revision_tests;
 
 #[cfg(test)]
 mod tests {

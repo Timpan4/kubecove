@@ -61,15 +61,11 @@ mod flux_list_projection {
         assert_eq!(bounded_inventory.source_name.as_deref(), Some("payments"));
         assert_eq!(bounded_inventory.inventory.len(), 2_045);
         assert!(bounded_inventory.inventory_partial);
-        let reason_and_artifact_fallback = &expected.summaries[1];
+        let source = &expected.summaries[1];
+        assert_eq!(source.ready_reason.as_deref(), Some("SourceArtifactReady"));
+        assert!(source.last_applied_revision.is_none());
         assert_eq!(
-            reason_and_artifact_fallback.ready_status.as_deref(),
-            Some("SourceArtifactReady")
-        );
-        assert_eq!(
-            reason_and_artifact_fallback
-                .last_applied_revision
-                .as_deref(),
+            source.artifact_revision.as_deref(),
             Some("artifact-revision-001")
         );
 

@@ -2,7 +2,7 @@ import type { ArgoConnectionProfile, ArgoServerEndpoint } from "./gitops-types";
 import { PAGE_SIZE } from "@/features/resources/constants";
 import type { MockArgs, MockHandler } from "./tauri-dev-mock-contract";
 import { kinds, mockHealthAssessment, now, resources, source } from "./tauri-dev-mock-data";
-import { argoApps, argoManagedResourceRefs, fluxHelmKind, fluxKind, fluxResources } from "./tauri-dev-mock-gitops-data";
+import { argoApps, argoManagedResourceRefs, fluxGitKind, fluxHelmKind, fluxKind, fluxResources } from "./tauri-dev-mock-gitops-data";
 import { mockListVersion } from "./tauri-dev-mock-live";
 import type { ArgoApplicationDetails, ArgoApplicationSetDetails, ArgoApplicationSetSummary, ArgoAppProjectDetails, ArgoAppProjectSummary, ArgoManagedResource, DiscoveredResourceKind, FluxDetectionSummary, FluxResourceDetails, ResourceSummary, VersionedList } from "./types";
 
@@ -165,7 +165,7 @@ return {
 	get_argocd_appproject_details: (args) => projectDetails(args, genericYaml),
 	detect_flux: () => {
         if (argoInventoryMode === "unavailable") throw new Error("Fixture provider detection unavailable");
-        return { detected: argoInventoryMode !== "absent", kinds: argoInventoryMode === "absent" ? [] : [fluxKind, fluxHelmKind], missingKinds: [] } satisfies FluxDetectionSummary;
+        return { detected: argoInventoryMode !== "absent", kinds: argoInventoryMode === "absent" ? [] : [fluxKind, fluxHelmKind, fluxGitKind], missingKinds: [] } satisfies FluxDetectionSummary;
     },
 	list_flux_resources: (args) => listed(fluxResources.filter((row) => row.resourceKind.kind === args?.resourceKind?.kind)),
 	get_flux_resource_details: (args) => fluxDetails(args, genericYaml),
