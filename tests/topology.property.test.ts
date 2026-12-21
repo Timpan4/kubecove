@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import type {
 	ResourceSummary,
 	ResourceTopology,
@@ -86,8 +86,8 @@ function buildGeneratedTopology(podCounts: number[]): ResourceTopology {
 }
 
 describe("topology properties", () => {
-	test("generated topologies keep stable nodes and valid edges", () => {
-		fc.assert(
+	test("generated topologies keep stable nodes and valid edges", async () => {
+		await fc.assert(
 			fc.property(
 				fc.array(fc.integer({ min: 0, max: 3 }), { minLength: 0, maxLength: 4 }),
 				(podCounts) => {
