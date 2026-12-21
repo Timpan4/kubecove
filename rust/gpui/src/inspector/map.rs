@@ -4,6 +4,7 @@
 //! is multiplied by the zoom when the node is built.
 
 mod cards;
+mod consumers;
 mod flow;
 mod focus;
 mod links;
@@ -51,6 +52,8 @@ pub(super) struct MapState {
     pub(super) read: reads::ReadState,
     node_ids: Vec<SharedString>,
     pub(super) expanded: HashSet<String>,
+    consumer_list: Option<SelectionIdentity>,
+    consumer_focus: FocusHandle,
     warnings_open: bool,
     warnings_focus: FocusHandle,
     pub network: bool,
@@ -88,7 +91,8 @@ pub(super) struct MapState {
     /// The immutable view whose node focus handles are synchronized.
     focus_view: Weak<topology::View>,
     /// The zoom in, zoom out and fit controls, in Tab order.
-    zoom_focus: Option<[FocusHandle; 3]>,
+    zoom_focus: Option<[FocusHandle; 4]>,
+    grid: bool,
     /// Ownership, Network Flow and the full map preference.
     mode_focus: Option<[FocusHandle; 3]>,
     /// The "skip graph" link, a tab stop before the graph nodes.
@@ -151,6 +155,8 @@ impl MapState {
             read: Default::default(),
             node_ids: Vec::new(),
             expanded: HashSet::new(),
+            consumer_list: None,
+            consumer_focus: cx.focus_handle().tab_stop(true),
             warnings_open: false,
             warnings_focus: cx.focus_handle().tab_stop(true),
             network: false,
@@ -176,6 +182,7 @@ impl MapState {
             last_focus: None,
             focus_view: Weak::new(),
             zoom_focus: None,
+            grid: true,
             mode_focus: None,
             skip_link: None,
             skip_target: None,
@@ -346,7 +353,7 @@ impl Inspector {
         let subtitle = match &view {
             Some(view) if view.focused => format!(
                 "{} focused / {} nodes / {edges} edges",
-                view.nodes.len(),
+                view.nodes.len() - view.header_count,
                 view.topology_nodes
             ),
             _ => format!(
@@ -611,6 +618,9 @@ impl Inspector {
                         None => div().into_any_element(),
                     },
                 ];
+                if !view.consumers.is_empty() {
+                    body.push(self.map_consumers(view, cx));
+                }
                 if !warnings.is_empty() {
                     body.push(
                         div()

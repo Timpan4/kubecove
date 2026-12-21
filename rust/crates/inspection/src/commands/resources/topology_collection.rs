@@ -1,3 +1,4 @@
+use super::topology_references as references;
 use super::{
     builtin_summary::{BuiltinSummary, builtin_summary, metadata_summary},
     revisions::DEPLOYMENT_REVISION_ANNOTATION,
@@ -244,7 +245,7 @@ pub(super) async fn collect_topology_inputs(
     client: Client,
     cluster_context: &str,
     namespaces: &[String],
-    custom_resource_kinds: Vec<DiscoveredResourceKind>,
+    custom_resource_kinds: impl Future<Output = Result<Vec<DiscoveredResourceKind>, AppError>>,
     custom_resource_kinds_are_present: bool,
 ) -> Result<TopologyInputCollection, AppError> {
     let (mut workload_inputs, mut support_inputs, mut custom_inputs, index) = futures_util::try_join!(
@@ -305,6 +306,7 @@ async fn collect_workload_topology_inputs(
         (statefulsets, mut statefulset_warnings),
         (cronjobs, mut cronjob_warnings),
         (jobs, mut job_warnings),
+        (services, mut service_warnings),
         (pods, mut pod_warnings),
     ) = futures_util::try_join!(
         list_namespaced_with_warnings::<Deployment>(client.clone(), namespaces),
@@ -313,6 +315,7 @@ async fn collect_workload_topology_inputs(
         list_namespaced_with_warnings::<StatefulSet>(client.clone(), namespaces),
         list_namespaced_with_warnings::<CronJob>(client.clone(), namespaces),
         list_namespaced_with_warnings::<Job>(client.clone(), namespaces),
+        list_namespaced_with_warnings::<Service>(client.clone(), namespaces),
         list_namespaced_with_warnings::<Pod>(client, namespaces),
     )?;
 
@@ -325,25 +328,65 @@ async fn collect_workload_topology_inputs(
     warnings.append(&mut cronjob_warnings);
     warnings.append(&mut job_warnings);
     warnings.append(&mut pod_warnings);
+    warnings.append(&mut service_warnings);
 
     let now = Utc::now();
     for deploy in &deployments {
         let mut input = builtin_input(cluster_context, deploy, now);
+        if let Some(spec) = deploy.spec.template.spec.as_ref() {
+            references::spec(&mut input, spec);
+        }
         attach_deployment_revision(&mut input, &deploy.metadata);
         inputs.push(input);
     }
-    inputs.extend(builtin_inputs(cluster_context, &daemonsets, now));
+    for row in &daemonsets {
+        let mut input = builtin_input(cluster_context, row, now);
+        if let Some(spec) = row.spec.template.spec.as_ref() {
+            references::spec(&mut input, spec);
+        }
+        inputs.push(input);
+    }
     for rs in &replicasets {
         let mut input = builtin_input(cluster_context, rs, now);
+        if let Some(spec) = rs.spec.template.as_ref().and_then(|s| s.spec.as_ref()) {
+            references::spec(&mut input, spec);
+        }
         attach_deployment_revision(&mut input, &rs.metadata);
         inputs.push(input);
     }
-    inputs.extend(builtin_inputs(cluster_context, &statefulsets, now));
-    inputs.extend(builtin_inputs(cluster_context, &cronjobs, now));
-    inputs.extend(builtin_inputs(cluster_context, &jobs, now));
+    for row in &statefulsets {
+        let mut input = builtin_input(cluster_context, row, now);
+        if let Some(spec) = row.spec.template.spec.as_ref() {
+            references::spec(&mut input, spec);
+        }
+        inputs.push(input);
+    }
+    for row in &cronjobs {
+        let mut input = builtin_input(cluster_context, row, now);
+        if let Some(spec) = row
+            .spec
+            .job_template
+            .spec
+            .as_ref()
+            .and_then(|s| s.template.spec.as_ref())
+        {
+            references::spec(&mut input, spec);
+        }
+        inputs.push(input);
+    }
+    for row in &jobs {
+        let mut input = builtin_input(cluster_context, row, now);
+        if let Some(spec) = row.spec.as_ref().and_then(|s| s.template.spec.as_ref()) {
+            references::spec(&mut input, spec);
+        }
+        inputs.push(input);
+    }
+    let start = inputs.len();
     for pod in pods {
         inputs.push(pod_input(cluster_context, pod, now));
     }
+    references::services(&mut inputs[start..], &services);
+    inputs.extend(builtin_inputs(cluster_context, &services, now));
 
     Ok(TopologyInputCollection {
         resources: inputs,
@@ -358,14 +401,12 @@ async fn collect_support_topology_inputs(
 ) -> Result<TopologyInputCollection, AppError> {
     let (
         (pvcs, mut pvc_warnings),
-        (services, mut service_warnings),
         (ingresses, mut ingress_warnings),
         (configmaps, mut configmap_warnings),
         (secrets, mut secret_warnings),
         (storageclasses, mut storageclass_warnings),
     ) = futures_util::try_join!(
         list_namespaced_with_warnings::<PersistentVolumeClaim>(client.clone(), namespaces),
-        list_namespaced_with_warnings::<Service>(client.clone(), namespaces),
         list_namespaced_with_warnings::<Ingress>(client.clone(), namespaces),
         list_namespaced_metadata_with_warnings::<ConfigMap>(client.clone(), namespaces),
         list_namespaced_metadata_with_warnings::<Secret>(client.clone(), namespaces),
@@ -375,7 +416,6 @@ async fn collect_support_topology_inputs(
     let mut inputs = Vec::new();
     let mut warnings = Vec::new();
     warnings.append(&mut pvc_warnings);
-    warnings.append(&mut service_warnings);
     warnings.append(&mut ingress_warnings);
     warnings.append(&mut configmap_warnings);
     warnings.append(&mut secret_warnings);
@@ -383,7 +423,6 @@ async fn collect_support_topology_inputs(
 
     let now = Utc::now();
     inputs.extend(builtin_inputs(cluster_context, &pvcs, now));
-    inputs.extend(builtin_inputs(cluster_context, &services, now));
     inputs.extend(builtin_inputs(cluster_context, &ingresses, now));
     inputs.extend(metadata_inputs(cluster_context, &configmaps, now));
     inputs.extend(metadata_inputs(cluster_context, &secrets, now));
@@ -399,19 +438,26 @@ async fn collect_custom_topology_inputs(
     client: Client,
     cluster_context: &str,
     namespaces: &[String],
-    custom_resource_kinds: Vec<DiscoveredResourceKind>,
+    custom_resource_kinds: impl Future<Output = Result<Vec<DiscoveredResourceKind>, AppError>>,
     custom_resource_kinds_are_present: bool,
 ) -> Result<TopologyInputCollection, AppError> {
     let dynamic_client = client.clone();
     let definition_client = client;
     let dynamic = async {
         let mut warnings = Vec::new();
+        let kinds = match custom_resource_kinds.await {
+            Ok(kinds) => kinds,
+            Err(error) => {
+                warnings.push(format!("Custom resources unavailable: {}", error.message));
+                return Ok((Vec::new(), warnings));
+            }
+        };
         let rows = list_dynamic_topology_inputs(
             dynamic_client,
             cluster_context,
             namespaces,
             &mut warnings,
-            custom_resource_kinds,
+            kinds,
             custom_resource_kinds_are_present,
         )
         .await?;
@@ -439,7 +485,15 @@ async fn collect_custom_topology_inputs(
 }
 
 pub fn pod_input(cluster_context: &str, pod: Pod, now: DateTime<Utc>) -> TopologyInputResource {
-    let mut input = builtin_input(cluster_context, &pod, now);
+    let mut input = pod_with_ports(cluster_context, &pod, now);
+    if let Some(spec) = &pod.spec {
+        references::spec(&mut input, spec);
+    }
+    input
+}
+
+fn pod_with_ports(cluster_context: &str, pod: &Pod, now: DateTime<Utc>) -> TopologyInputResource {
+    let mut input = builtin_input(cluster_context, pod, now);
     if let Some(spec) = &pod.spec {
         input.port_hints = spec
             .containers
@@ -506,7 +560,7 @@ pub(crate) fn network_topology_inputs_from_objects_at(
     let mut endpoint_slice_flows = Vec::new();
 
     for pod in pods {
-        resources.push(pod_input(cluster_context, pod, now));
+        resources.push(pod_with_ports(cluster_context, &pod, now));
     }
     for service in services {
         let mut input = builtin_input(cluster_context, &service, now);

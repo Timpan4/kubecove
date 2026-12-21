@@ -36,6 +36,34 @@ pub(super) fn resource_card(
 ) -> Clipped {
     let s = |value: f32| px(value * z);
     let (icon, tone) = kind_visual(&resource.kind);
+    if node.height == crate::topology::SUPPORT_HEIGHT {
+        let compact = div()
+            .flex()
+            .size_full()
+            .items_center()
+            .gap(s(8.))
+            .px(s(12.))
+            .rounded(s(8.))
+            .border(s(1.))
+            .border_color(Tokens::border())
+            .bg(Tokens::surface2())
+            .overflow_hidden()
+            .child(ui::icon(icon, 16. * z, tone))
+            .child(
+                scaled_text(resource.kind.clone(), 14., z)
+                    .flex_none()
+                    .text_color(tone),
+            )
+            .child(
+                scaled_text(resource.name.clone(), 14., z)
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(Tokens::foreground()),
+            )
+            .when(node.dimmed, |card| card.opacity(0.35));
+        return Clipped::new(compact.into_any_element(), Default::default());
+    }
     let mut card = node::card(resource);
     if network && card.lifecycle.is_none() && !resource.port_hints.is_empty() {
         card.status = resource
@@ -51,6 +79,28 @@ pub(super) fn resource_card(
     {
         card.meta.push_str(&format!(" · {hint}"));
     }
+    let usage = node.usage.as_ref().map(|label| {
+        let color = Palette::violet300();
+        div()
+            .id(SharedString::from(format!("map-usage:{label}")))
+            .test_support()
+            .ml_auto()
+            .flex()
+            .items_center()
+            .h(s(20.))
+            .max_w(s(172.))
+            .px(s(7.))
+            .rounded(s(5.))
+            .border(s(1.))
+            .border_color(color.opacity(0.55))
+            .bg(Palette::violet500(0.23))
+            .child(
+                scaled_text(label.to_string(), 12., z)
+                    .truncate()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(mix(color, Tokens::foreground(), 0.55)),
+            )
+    });
     let rail = match card.rail {
         Rail::Info => Palette::sky300(),
         Rail::Tone(tone) => tone_color(tone),
@@ -217,7 +267,8 @@ pub(super) fn resource_card(
                                 .text_color(Tokens::foreground().opacity(0.85)),
                         )
                 })
-                .children(restart),
+                .children(restart)
+                .children(usage),
         )
         .when(node.dimmed, |card| card.opacity(0.35));
     // Keep the focusable node and its glow mounted as the map fits the
@@ -273,7 +324,7 @@ pub(super) fn group_card(kind: &str, count: usize, expanded: bool, dimmed: bool,
                         ))
                         .child(ui::icon(icon, 14. * z, tone))
                         .child(
-                            scaled_text(format!("Ownerless {kind}"), 12., z)
+                            scaled_text(format!("Unlinked {kind}"), 12., z)
                                 .min_w_0()
                                 .truncate()
                                 .font_weight(FontWeight::SEMIBOLD)
@@ -300,7 +351,12 @@ pub(super) fn group_card(kind: &str, count: usize, expanded: bool, dimmed: bool,
 
 /// The selection ring (`ring-2`/`ring-1`), keyboard focus ring, and glow (`::after` box shadow).
 /// Painted as an absolute overlay so focus and selection never shrink the card.
-pub(super) fn selection_ring(node: &FlowNode, keyboard_focused: bool, z: f32) -> Option<Div> {
+pub(super) fn selection_ring(
+    node: &FlowNode,
+    keyboard_focused: bool,
+    z: f32,
+    reference: bool,
+) -> Option<Div> {
     let (width, ring, glow) = if node.selected && keyboard_focused {
         // Selected and focused: a wider ring and stronger glow than selection alone.
         (3., Tokens::primary(), Some((0.65, 14.)))
@@ -308,6 +364,8 @@ pub(super) fn selection_ring(node: &FlowNode, keyboard_focused: bool, z: f32) ->
         (2., Tokens::primary(), Some((0.42, 10.)))
     } else if keyboard_focused {
         (2., Tokens::primary().opacity(0.65), None)
+    } else if node.connected && reference {
+        (2., Palette::violet300().opacity(0.8), None)
     } else if node.connected {
         (1., Tokens::primary().opacity(0.3), Some((0.3, 7.)))
     } else {
@@ -334,4 +392,34 @@ pub(super) fn selection_ring(node: &FlowNode, keyboard_focused: bool, z: f32) ->
         }]),
         None => ring,
     })
+}
+
+pub(super) fn section_card(key: &str, count: usize, expanded: bool, z: f32) -> Div {
+    let label = key.trim_start_matches("section:");
+    div()
+        .flex()
+        .size_full()
+        .items_center()
+        .gap(px(12. * z))
+        .child(ui::icon(
+            if expanded {
+                "chevron-down"
+            } else {
+                "chevron-right"
+            },
+            20. * z,
+            Tokens::foreground(),
+        ))
+        .child(
+            scaled_text(label.to_owned(), 19., z)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(Tokens::foreground()),
+        )
+        .child(scaled_text(count.to_string(), 17., z).text_color(Tokens::muted_foreground()))
+        .child(
+            div()
+                .flex_1()
+                .h(px(1.))
+                .bg(Tokens::muted_foreground().opacity(0.35)),
+        )
 }

@@ -49,6 +49,7 @@ enum ControlAction {
     ZoomIn,
     ZoomOut,
     Fit,
+    Grid,
 }
 
 /// A zoom control: a focusable button labeled as xyflow labels its controls.
@@ -107,6 +108,10 @@ impl Inspector {
         match action {
             ControlAction::ZoomIn => self.zoom_map(ZOOM_STEP, cx),
             ControlAction::ZoomOut => self.zoom_map(1. / ZOOM_STEP, cx),
+            ControlAction::Grid => {
+                self.map.grid = !self.map.grid;
+                cx.notify();
+            }
             ControlAction::Fit => {
                 // xyflow's `fitView` without a duration jumps to the fit.
                 self.map.adjusted = self
@@ -271,12 +276,19 @@ impl Inspector {
         let visible = edges.visible(view, viewport, size.get(), shown);
         let paint = visible.clone();
         let motion = self.map.edge_clock.motion();
+        let grid = self.map.grid;
+        let branches = view.clone();
         let edge_layer = canvas(
             move |bounds, window, _| {
                 measure_canvas(&origin, &size, bounds, window, entity);
             },
             move |bounds, (), window, _| {
                 if let Some(viewport) = viewport {
+                    if grid {
+                        super::paint::grid(bounds, viewport, window);
+                    }
+                    super::paint::dividers(bounds, viewport, &branches, window);
+                    super::paint::references(bounds, viewport, &branches, motion, window);
                     edges.paint(bounds.origin, &paint.edges, viewport, motion, window);
                 }
             },
@@ -306,8 +318,16 @@ impl Inspector {
                             kind,
                             members,
                             expanded,
-                        } => group_card(kind, members.len(), *expanded, node.dimmed, z)
-                            .into_any_element(),
+                            section_count,
+                        } => {
+                            if let Some(count) = section_count {
+                                super::cards::section_card(kind, *count, *expanded, z)
+                                    .into_any_element()
+                            } else {
+                                group_card(kind, members.len(), *expanded, node.dimmed, z)
+                                    .into_any_element()
+                            }
+                        }
                     };
                     let id = node_id(&node.item, &self.map);
                     let focus = self.map.node_focus(&node.item);
@@ -324,7 +344,12 @@ impl Inspector {
                         .h(px(node.height * z))
                         .cursor_pointer()
                         .when_some(focus, |item, focus| item.track_focus(focus))
-                        .children(selection_ring(node, keyboard_focused, z))
+                        .children(selection_ring(
+                            node,
+                            keyboard_focused,
+                            z,
+                            view.reference_stops.len() > 1,
+                        ))
                         .child(content)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             // The release of a pan lands on the node that moved under the pointer.
@@ -388,8 +413,20 @@ impl Inspector {
                         cx,
                         ControlAction::Fit,
                         ("map-fit", "Fit View", "scan"),
-                        true,
+                        false,
                         focus_at(2),
+                        false,
+                    ))
+                    .child(zoom_control(
+                        cx,
+                        ControlAction::Grid,
+                        (
+                            "map-grid",
+                            if grid { "Hide grid" } else { "Show grid" },
+                            "map-grid",
+                        ),
+                        true,
+                        focus_at(3),
                         false,
                     )),
             )
@@ -490,7 +527,7 @@ impl Inspector {
                 if !self.map.expanded.remove(kind) {
                     self.map.expanded.insert(kind.clone());
                 }
-                self.rebuild_map();
+                self.rebuild_map_at_current_viewport();
                 cx.notify();
             }
         }

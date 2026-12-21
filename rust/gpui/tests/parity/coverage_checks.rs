@@ -181,7 +181,87 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                     .is_none()
             );
         }
+        check @ ("map-collapse" | "map-expand") => {
+            map_gestures::settle(window, cx);
+            let section = "map-group:section:Deployment";
+            let origin = window.find(section).bounds().origin;
+            window.click(section, cx);
+            map_gestures::settle(window, cx);
+            assert_eq!(window.find(section).bounds().origin, origin);
+            assert_eq!(
+                window
+                    .try_find("map-node:mock-dev:apps/v1:Deployment:payments:payments-api")
+                    .is_none(),
+                check == "map-collapse"
+            );
+            window.find("map-node:mock-dev:v1:ConfigMap:payments:payments-api-config");
+        }
+        check @ ("map-reference-flow" | "map-reference-still") => {
+            window.render_frame(cx);
+            window.find("map-usage:Used by 2");
+            let inspector = gpui_kit::base::Root::read(window, cx)
+                .view()
+                .clone()
+                .downcast::<kubecove_gpui::Inspector>()
+                .unwrap();
+            assert_eq!(
+                inspector.read(cx).map_edge_clock().is_some(),
+                check == "map-reference-flow"
+            );
+        }
+        "map-reference-links" => {
+            window.click("map-fit", cx);
+            map_gestures::settle(window, cx);
+            window.find("map-node:mock-dev:v1:Secret:payments:payments-api-secrets");
+            let id = "map-node:mock-dev:v1:ConfigMap:payments:payments-api-config";
+            // The minimum zoom can leave the shared section below the viewport.
+            // Clipped cards skip their contents until scrolled into view.
+            let viewport = window.find("map-viewport").bounds();
+            let from = viewport.center();
+            for _ in 0..4 {
+                let delta = from.y - window.find(id).bounds().center().y;
+                let step = viewport.size.height * 0.4;
+                if delta.abs() < step {
+                    break;
+                }
+                window.drag(
+                    from,
+                    gpui_kit::point(from.x, from.y + delta.clamp(-step, step)),
+                    cx,
+                );
+                window.render_frame(cx);
+            }
+            window.within(id).find("map-usage:Used by 2");
+        }
+        "map-shared-config" => {
+            map_gestures::settle(window, cx);
+            reveal(window, "page", "map-viewport", cx);
+            window.find("map-node:mock-dev:v1:ConfigMap:payments:payments-api-config");
+            window.find("map-node:mock-dev:apps/v1:Deployment:payments:payments-api");
+            window.find("map-node:mock-dev:apps/v1:Deployment:payments:checkout-worker");
+            window.find("map-usage:Used by 2");
+            let has_consumer = |window: &gpui_kit::Window| {
+                window.elements().iter().any(|e| {
+                    e.visible()
+                        && e.label()
+                            .is_some_and(|s| s.contains("checkout-worker · Mounted files"))
+                })
+            };
+            assert!(!has_consumer(window));
+            window.click("map-consumers", cx);
+            window.render_frame(cx);
+            assert!(has_consumer(window));
+            window.click("map-consumers", cx);
+            window.render_frame(cx);
+            assert!(!has_consumer(window));
+            assert!(
+                window
+                    .try_find("map-node:mock-dev:apps/v1:Deployment:platform:metrics-gateway")
+                    .is_none()
+            );
+        }
         "map-focused" => {
+            window.find("map-node:mock-dev:v1:Secret:payments:payments-api-secrets");
             reveal(window, "page", "map-viewport", cx);
             assert!(
                 window

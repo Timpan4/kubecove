@@ -19,6 +19,7 @@ use std::sync::Arc;
 #[derive(Debug, Clone)]
 pub struct TopologyInputResource {
     pub uid: String,
+    pub references: Vec<crate::models::TopologyReference>,
     pub owner: Option<OwnerReferenceSummary>,
     pub labels: BTreeMap<String, String>,
     pub port_hints: Vec<String>,
@@ -78,14 +79,30 @@ fn selectable_kind(kind: &str) -> bool {
     kind != "EndpointSlice"
 }
 
-/// Topology adds the object uid, controller owner and labels to the shared summary.
+// Some operators omit the controller flag. Keep the controller when present
+// and only choose a non-controller if it is the sole declared owner.
+pub(super) fn topology_owner(metadata: &ObjectMeta) -> Option<OwnerReferenceSummary> {
+    extract_owner_ref_summary(metadata).or_else(|| {
+        let [owner] = metadata.owner_references.as_deref()? else {
+            return None;
+        };
+        Some(OwnerReferenceSummary {
+            api_version: owner.api_version.clone(),
+            kind: owner.kind.clone(),
+            name: owner.name.clone(),
+            uid: owner.uid.clone(),
+        })
+    })
+}
+
 pub(crate) fn input_with_summary(
     metadata: &ObjectMeta,
     summary: ResourceSummary,
 ) -> TopologyInputResource {
     TopologyInputResource {
+        references: Vec::new(),
         uid: metadata.uid.clone().unwrap_or_default(),
-        owner: extract_owner_ref_summary(metadata),
+        owner: topology_owner(metadata),
         labels: metadata.labels.clone().unwrap_or_default(),
         port_hints: Vec::new(),
         summary,
@@ -104,6 +121,7 @@ pub(super) fn input_node_id(input: &TopologyInputResource) -> String {
 
 pub(super) fn node_from_input(input: &TopologyInputResource) -> TopologyNode {
     TopologyNode {
+        references: Vec::new(),
         id: input_node_id(input),
         kind: input.summary.kind.clone(),
         name: input.summary.name.clone(),
@@ -229,6 +247,7 @@ fn node_from_owned_input(id: String, input: TopologyInputResource) -> TopologyNo
     } = input;
     TopologyNode {
         id,
+        references: input.references,
         kind: summary.kind.clone(),
         name: summary.name.clone(),
         namespace: summary.namespace.clone(),
@@ -350,19 +369,14 @@ pub async fn resource_topology_from(
                 Some(kinds) => kinds,
                 None => crd_resource_kinds(client.clone()).await?,
             };
-            let collection = Box::pin(collect_topology_inputs(
+            ownership_from(
                 client,
                 &cluster_context,
                 &namespaces,
-                custom_resource_kinds,
+                async { Ok(custom_resource_kinds) },
                 custom_resource_kinds_are_present,
-            ))
-            .await?;
-            let mut topology = build_resource_topology(collection.resources);
-            topology.warnings.extend(collection.warnings);
-            topology.warnings.sort();
-            topology.warnings.dedup();
-            Ok(topology)
+            )
+            .await
         }
         TopologyMode::NetworkFlow => {
             let inputs =
@@ -370,6 +384,28 @@ pub async fn resource_topology_from(
             Ok(build_network_flow_topology(inputs))
         }
     }
+}
+
+async fn ownership_from(
+    client: kube::Client,
+    cluster_context: &str,
+    namespaces: &[String],
+    custom_resource_kinds: impl Future<Output = Result<Vec<DiscoveredResourceKind>, AppError>>,
+    custom_resource_kinds_are_present: bool,
+) -> Result<ResourceTopology, AppError> {
+    let collection = Box::pin(collect_topology_inputs(
+        client,
+        cluster_context,
+        namespaces,
+        custom_resource_kinds,
+        custom_resource_kinds_are_present,
+    ))
+    .await?;
+    let mut topology = build_resource_topology(collection.resources);
+    topology.warnings.extend(collection.warnings);
+    topology.warnings.sort();
+    topology.warnings.dedup();
+    Ok(topology)
 }
 
 pub async fn list_resource_topology(
@@ -393,44 +429,45 @@ pub async fn list_resource_topology(
             async {
                 let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?;
                 let source_key = access.source_key().to_string();
-                let cached_custom_resource_kinds = match &mode {
-                    TopologyMode::Ownership => live_store
-                        .cached_present_custom_resource_kinds(
-                            &source_key,
-                            &cluster_context,
-                            &namespaces,
-                        )
-                        .map(|kinds| (kinds, true)),
-                    TopologyMode::NetworkFlow => None,
-                };
-                let topology_cache_mode = match (&mode, cached_custom_resource_kinds.is_some()) {
-                    (TopologyMode::Ownership, false) => "ownership:native",
-                    _ => mode.as_str(),
-                };
+                for namespace in &namespaces {
+                    crate::commands::helpers::validate_namespace(Some(namespace))?;
+                }
+                let store = live_store.inner().clone();
                 live_store
                     .topology(
                         source_key,
                         cluster_context.clone(),
                         namespaces.clone(),
-                        topology_cache_mode.to_string(),
-                        {
-                            let cluster_context = cluster_context.clone();
-                            let namespaces = namespaces.clone();
-                            let mode = mode.as_str().to_string();
-                            let cached_custom_resource_kinds = cached_custom_resource_kinds.clone();
-                            move || {
-                                let cached_custom_resource_kinds =
-                                    cached_custom_resource_kinds.clone();
-                                async move {
-                                    let (custom_resource_kinds, custom_resource_kinds_are_present) =
-                                        cached_custom_resource_kinds.unwrap_or_default();
-                                    Box::pin(resource_topology_from(
-                                        &access,
-                                        cluster_context,
-                                        namespaces,
-                                        Some(mode),
-                                        Some(Arc::unwrap_or_clone(custom_resource_kinds)),
-                                        custom_resource_kinds_are_present,
+                        mode.as_str().to_owned(),
+                        move || async move {
+                            let client = access.read_client(&cluster_context).await?;
+                            match mode {
+                                TopologyMode::NetworkFlow => Ok(build_network_flow_topology(
+                                    collect_network_topology_inputs(
+                                        client,
+                                        &cluster_context,
+                                        &namespaces,
+                                    )
+                                    .await?,
+                                )),
+                                TopologyMode::Ownership => {
+                                    // Join the table's in-flight presence scan while native workloads load.
+                                    let kinds = async {
+                                        crate::commands::discovery::present_for_scope(
+                                            access,
+                                            &store,
+                                            cluster_context.clone(),
+                                            namespaces.clone(),
+                                        )
+                                        .await
+                                        .map(Arc::unwrap_or_clone)
+                                    };
+                                    Box::pin(ownership_from(
+                                        client,
+                                        &cluster_context,
+                                        &namespaces,
+                                        kinds,
+                                        true,
                                     ))
                                     .await
                                 }

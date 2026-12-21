@@ -81,6 +81,7 @@ fn node(app: usize, template: usize) -> TopologyNode {
         } else {
             Vec::new()
         },
+        references: Vec::new(),
         selectable: true,
         deployment_revision: None,
         summary,

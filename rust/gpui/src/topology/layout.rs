@@ -13,6 +13,8 @@ use std::{borrow::Cow, ops::Deref};
 /// `SVELTE_TOPOLOGY_LAYOUT` in `topology-implementation.ts`.
 pub const NODE_WIDTH: f32 = 408.;
 pub const NODE_HEIGHT: f32 = 98.;
+pub const SUPPORT_WIDTH: f32 = 340.;
+pub const SUPPORT_HEIGHT: f32 = 50.;
 const COLUMN_GAP: f32 = 112.;
 const ROW_GAP: f32 = 30.;
 pub const STANDALONE_NODE_WIDTH: f32 = 320.;
@@ -379,7 +381,23 @@ pub fn compare(graph: &Graph, depth: &[i32], order: &[usize], a: usize, b: usize
 }
 
 /// `buildTopologyPositions`: each node's top-left corner.
+#[cfg(test)]
 pub fn positions(graph: &Graph, depth: &[i32], order: &[usize]) -> Vec<Option<(f32, f32)>> {
+    positions_with_references(
+        graph,
+        depth,
+        order,
+        &super::References::default(),
+        &mut super::sections::Rows::default(),
+    )
+}
+pub(super) fn positions_with_references(
+    graph: &Graph,
+    depth: &[i32],
+    order: &[usize],
+    refs: &super::References,
+    rows: &mut super::sections::Rows,
+) -> Vec<Option<(f32, f32)>> {
     let count = graph.nodes.len();
     let cmp = |a: &usize, b: &usize| compare(graph, depth, order, *a, *b);
     let mut primary_children: Vec<Vec<usize>> = vec![Vec::new(); count];
@@ -501,17 +519,66 @@ pub fn positions(graph: &Graph, depth: &[i32], order: &[usize]) -> Vec<Option<(f
         pending: Vec::new(),
     };
     let mut cursor = CANVAS_PADDING;
-    for root in ordered_roots {
-        let before = cursor;
-        cursor = placer.place(root, cursor);
-        let gap = if primary_children[root].is_empty() {
-            STANDALONE_ROOT_GAP
+    let place_row = |items: &[usize], shared: bool, placer: &mut Placer<'_>, cursor: &mut f32| {
+        let (columns, width, step) = if shared {
+            (3, NODE_WIDTH, STEP)
         } else {
-            ROOT_GROUP_GAP
+            (4, SUPPORT_WIDTH, SUPPORT_HEIGHT + ROW_GAP)
         };
-        if cursor > before {
-            cursor += gap;
+        let mut at = 0usize;
+        for &node in items {
+            if !shared && refs.consumers[&node].len() > 1 {
+                continue;
+            }
+            placer.positions[node] = Some((
+                CANVAS_PADDING + (at % columns) as f32 * (width + 18.),
+                *cursor + (at / columns) as f32 * step,
+            ));
+            placer.visited[node] = true;
+            at += 1;
         }
+        *cursor += at.div_ceil(columns) as f32 * step;
+    };
+    let roots = ordered_roots.into_iter().filter(|&root| {
+        !graph.children[root].is_empty()
+            || !graph.parents[root].is_empty()
+            || refs.by_root.contains_key(&root)
+            || (graph.nodes[root].summary.dynamic == Some(true)
+                && !refs.consumers.contains_key(&root))
+    });
+    let kind = |i: usize| graph.nodes[i].kind.as_str();
+    for (name, roots) in super::sections::by_kind(roots, kind) {
+        rows.sections.push(super::sections::Section {
+            label: name.to_owned(),
+            top: cursor,
+            count: roots.len(),
+        });
+        for root in roots {
+            if !primary_children[root].is_empty() || refs.by_root.contains_key(&root) {
+                rows.branches.push(cursor);
+            }
+            let before = cursor;
+            cursor = placer.place(root, cursor);
+            if let Some(items) = refs.by_root.get(&root) {
+                place_row(items, false, &mut placer, &mut cursor);
+            }
+            let gap = if primary_children[root].is_empty() && !refs.by_root.contains_key(&root) {
+                STANDALONE_ROOT_GAP
+            } else {
+                ROOT_GROUP_GAP
+            };
+            if cursor > before {
+                cursor += gap;
+            }
+        }
+    }
+    for (name, items) in super::sections::by_kind(refs.shared.iter().copied(), kind) {
+        rows.sections.push(super::sections::Section {
+            label: format!("Shared {name}s"),
+            top: cursor,
+            count: items.len(),
+        });
+        place_row(&items, true, &mut placer, &mut cursor);
     }
     for node in sorted {
         if !placer.visited[node] {
@@ -546,10 +613,16 @@ pub fn standalone_groups(
     cmp: impl Fn(usize, usize) -> Ordering,
     expanded_kinds: &HashSet<String>,
     selected: Option<&str>,
+    refs: &super::References,
 ) -> Standalone {
     let count = graph.nodes.len();
     let mut members: Vec<usize> = (0..count)
-        .filter(|&node| graph.parents[node].is_empty() && graph.children[node].is_empty())
+        .filter(|&node| {
+            graph.parents[node].is_empty()
+                && graph.children[node].is_empty()
+                && !refs.placed(node)
+                && graph.nodes[node].summary.dynamic != Some(true)
+        })
         .collect();
     members.sort_by(|&a, &b| cmp(a, b));
     let mut is_standalone = vec![false; count];
