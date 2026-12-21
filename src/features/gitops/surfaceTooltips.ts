@@ -79,8 +79,12 @@ export function gitOpsSelectionRevisionLabel(selection: GitOpsSelection): string
 	}
 	if (selection.type === "argoAppSet") return selection.item.sourceRevision;
 	if (selection.type === "flux") {
-		const fields = gitOpsSelectionRevisionTooltipRows(selection)[0]?.fields;
-		return fields?.map(({ label, value }) => `${label} ${value}`).join(" · ") ?? null;
+		// Every table row builds this label, so it skips the tooltip row objects.
+		const { artifactRevision, lastAppliedRevision, lastAttemptedRevision } = selection.item;
+		let label = artifactRevision ? `Artifact ${artifactRevision}` : "";
+		if (lastAppliedRevision) label += `${label && " · "}Applied ${lastAppliedRevision}`;
+		if (lastAttemptedRevision) label += `${label && " · "}Attempted ${lastAttemptedRevision}`;
+		return label || null;
 	}
 	return null;
 }
