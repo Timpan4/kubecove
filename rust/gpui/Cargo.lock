@@ -4445,7 +4445,7 @@ dependencies = [
 
 [[package]]
 name = "kubecove"
-version = "0.17.6"
+version = "0.17.8"
 dependencies = [
  "chrono",
  "k8s-openapi",
@@ -4496,7 +4496,7 @@ dependencies = [
 
 [[package]]
 name = "kubecove-gpui"
-version = "0.17.6"
+version = "0.17.8"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -6972,9 +6972,9 @@ dependencies = [
 
 [[package]]
 name = "rmcp"
-version = "3.14.0"
+version = "3.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a06d302d2b11ffd3eba944bad952c2acf98cc0b94bbe4f892fec3400bacd109b"
+checksum = "e0bd0df65c02a8f9ea22a93879a9dffb1636f1ec5fb248b932067c1f2d7e7e50"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -6993,7 +6993,6 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "sha2",
  "sse-stream",
  "thiserror 2.0.21",
  "tokio",
@@ -7585,7 +7584,7 @@ version = "3.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32824fab5e16e6c4d86dc1ba84489390419a39f97699852b66480bb87d297ed8"
 dependencies = [
- "dirs 5.0.1",
+ "dirs 6.0.0",
 ]
 
 [[package]]
@@ -8524,13 +8523,12 @@ dependencies = [
 
 [[package]]
 name = "tree-sitter"
-version = "0.27.2"
+version = "0.27.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "37b2bed8f39a73439f3b0b7ed8f452be5d2911b5e9da69d352ef113bb7448fb8"
+checksum = "8221f172d73e6d0f86fda99359d832340b3d96fa9e7a16893dd3dba485621efc"
 dependencies = [
  "cc",
  "regex",
- "serde_json",
  "streaming-iterator",
  "tree-sitter-language",
 ]

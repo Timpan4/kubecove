@@ -320,3 +320,37 @@ describe("topology stoplight tones", () => {
 		expect(topologyRailTone("Running", "true", "degraded")).toBe("error");
 	});
 });
+
+describe("supporting resources", () => {
+	test("shared configuration keeps both owners independent and appears once", () => {
+		const config = node("ConfigMap", "shared");
+		const secret = node("Secret", "private");
+		const api = node("Cluster", "postgres");
+		const pod = node("Pod", "postgres-1");
+		const worker = node("Deployment", "worker");
+		const workerPod = node("Pod", "worker-1");
+		pod.references = [{ target: config.id, usage: "environment" }, { target: secret.id, usage: "files" }];
+		worker.references = [{ target: config.id, usage: "files" }];
+		const topology: ResourceTopology = {
+			nodes: [config, secret, api, pod, worker, workerPod],
+			edges: [
+				{ id: "pg", source: api.id, target: pod.id, relation: "owns" },
+				{ id: "work", source: worker.id, target: workerPod.id, relation: "owns" },
+			],
+			warnings: [],
+		};
+		const focused = view(topology, pod.id, false);
+		expect(focused.nodes.map(n => n.id).sort()).toEqual([api.id, pod.id, config.id, secret.id].sort());
+		expect(focused.edges.map(e => e.id)).toEqual(["pg"]);
+		const shared = view(topology, config.id, false);
+		expect(shared.nodes.map(n => n.id).sort()).toEqual([api.id, pod.id, worker.id, workerPod.id, config.id].sort());
+		expect(shared.edges.length).toBe(2);
+		const full = view(topology);
+		const y = (id: string) => full.nodes.find(n => n.id === id)?.position.y ?? Number.NaN;
+		expect(y(config.id) > Math.max(y(api.id), y(worker.id))).toBe(true);
+		expect(y(secret.id) > y(pod.id)).toBe(true);
+		// Collapsed kinds should not push the shared card hundreds of rows offscreen.
+		topology.nodes.push(...Array.from({ length: 60 }, (_, i) => node("Secret", `unused-${i}`)));
+		expect(view(topology).nodes.find(n => n.id === config.id)?.position.y).toBe(y(config.id));
+	});
+});

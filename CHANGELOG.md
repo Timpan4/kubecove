@@ -3,6 +3,21 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.17.8 - 2026-12-21
+### Improved
+
+- Show custom owners and shared resources on the ownership map (#972).
+- Clear stale namespaces when switching workspace contexts (#971).
+
+### Maintenance
+
+- 3 dependency updates (#977, #973, #976).
+
+## 0.17.7 - 2026-12-20
+### Fixed
+
+- Scope custom resource requests to each context (#960).
+
 ## 0.17.6 - 2026-12-18
 ### Fixed
 

@@ -236,6 +236,27 @@ impl Inspector {
         (fits.automatic, current)
     }
 
+    /// A group toggle changes the bounds below its header. Carry the displayed
+    /// transform across the rebuild, including an explicit Fit or a mid-pan frame.
+    pub(super) fn rebuild_map_at_current_viewport(&mut self) {
+        let current = self
+            .map
+            .cache
+            .as_ref()
+            .and_then(|view| self.map_viewports(view).1);
+        self.rebuild_map();
+        let fit = self
+            .map
+            .cache
+            .as_ref()
+            .and_then(|view| self.map_viewports(view).0);
+        if let (Some(viewport), Some(fit)) = (current, fit) {
+            self.map.motion.stop();
+            self.map.motion.fit = Some(fit);
+            self.map.adjusted = Some((fit, Adjustment::Manual(viewport)));
+        }
+    }
+
     /// Starts, retargets or ends the viewport transition for this frame, and asks
     /// for the next frame while one runs. Runs after `rebuild_map`, before the map
     /// renders.

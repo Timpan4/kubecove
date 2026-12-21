@@ -134,6 +134,9 @@ export function filterTopologyByTableRows(
 			const node = nodesById.get(id);
 			if (node && !selected(node.summary)) nodeIds.add(id);
 		};
+		for (const id of matched) {
+			for (const reference of nodesById.get(id)?.references ?? []) link(reference.target);
+		}
 		for (const edge of topology.edges) {
 			if (matched.has(edge.source)) link(edge.target);
 			if (matched.has(edge.target)) link(edge.source);

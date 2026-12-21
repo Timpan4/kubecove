@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe } from "vitest";
+import type { FlowTopologyNode } from "@/features/resources/topology-types";
 import { buildFlowTopologyLayoutState } from "@/features/resources/topology-view";
 import { benchmark } from "./benchmark";
 import {
@@ -10,10 +11,13 @@ import {
 const topology = buildBranchingTopology(250);
 const standaloneTopology = addStandaloneTopologyResources(topology);
 const collapsedKinds = new Set<string>();
-const expandedKinds = new Set(["ConfigMap", "Node", "Widget"]);
+const expandedKinds = new Set(["ConfigMap", "Node"]);
 const expandedStandaloneNode = standaloneTopology.nodes.find(
-	(node) => node.kind === "Widget",
+	(node) => node.kind === "ConfigMap",
 );
+const widget = standaloneTopology.nodes.find((node) => node.kind === "Widget");
+assert(widget?.summary.dynamic);
+assert(expandedStandaloneNode);
 const firstTopologyNode = topology.nodes[0];
 if (!firstTopologyNode) throw new Error("Missing topology root fixture node");
 const firstPod = topology.nodes.find((node) => node.kind === "Pod");
@@ -41,13 +45,13 @@ const expandedLayout = buildFlowTopologyLayoutState(
 	standaloneTopology,
 	"ownership",
 	expandedKinds,
-	expandedStandaloneNode?.id ?? null,
+	expandedStandaloneNode.id,
 );
 const selectedStandaloneLayout = buildFlowTopologyLayoutState(
 	standaloneTopology,
 	"ownership",
 	collapsedKinds,
-	expandedStandaloneNode?.id ?? null,
+	expandedStandaloneNode.id,
 );
 const networkLayout = buildFlowTopologyLayoutState(
 	standaloneTopology,
@@ -67,12 +71,13 @@ const repeatedMalformedLayout = buildFlowTopologyLayoutState(
 	collapsedKinds,
 	null,
 );
-const collapsedGroupSummary = buildFlowTopologyLayoutState(
+const collapsedLayout = buildFlowTopologyLayoutState(
 	standaloneTopology,
 	"ownership",
 	collapsedKinds,
 	null,
-).layout.nodes
+);
+const collapsedGroupSummary = collapsedLayout.layout.nodes
 	.filter((node) => node.type === "standaloneKindGroup")
 	.map((node) => ({
 		id: node.id,
@@ -94,7 +99,7 @@ const repeatedExpandedLayout = buildFlowTopologyLayoutState(
 	standaloneTopology,
 	"ownership",
 	expandedKinds,
-	expandedStandaloneNode?.id ?? null,
+	expandedStandaloneNode.id,
 );
 const repeatedExpandedGroupSummary = repeatedExpandedLayout.layout.nodes
 	.filter((node) => node.type === "standaloneKindGroup")
@@ -137,20 +142,19 @@ assert.equal(
 	100,
 );
 assert.equal(collapsedGroupSummary.find((group) => group.kind === "Node")?.count, 1);
-assert.equal(collapsedGroupSummary.find((group) => group.kind === "Widget")?.count, 1);
-assert(
-	expandedGroupSummary
-		.filter((group) => ["ConfigMap", "Node", "Widget"].includes(group.kind ?? ""))
-		.every((group) => group.expanded),
-);
-assert(
-	expandedLayout.layout.nodes.some(
-		(node) => node.type === "standaloneKindGroup",
-	),
-);
+for (const { layout } of [collapsedLayout, expandedLayout, selectedStandaloneLayout]) {
+	const cards: FlowTopologyNode[] = layout.nodes.filter((node) => node.id === widget.id);
+	assert.equal(cards.length, 1);
+	assert.equal(cards[0]?.type, "ownershipResource");
+	assert.equal(cards[0]?.parentId, undefined);
+	assert(!layout.nodes.some((node) => node.type === "standaloneKindGroup" && node.data.kind === "Widget"));
+}
+for (const kind of expandedKinds) {
+	assert.equal(expandedGroupSummary.find((group) => group.kind === kind)?.expanded, true);
+}
 assert.equal(
 	selectedStandaloneLayout.layout.nodes.find(
-		(node) => node.type === "standaloneKindGroup" && node.data.kind === "Widget",
+		(node) => node.type === "standaloneKindGroup" && node.data.kind === "ConfigMap",
 	)?.data.expanded,
 	true,
 );
@@ -217,13 +221,13 @@ describe("F07 branching layout with folded F08 standalone and network branches",
 			standaloneTopology,
 			"ownership",
 			expandedKinds,
-			expandedStandaloneNode?.id ?? null,
+			expandedStandaloneNode.id,
 		);
 		buildFlowTopologyLayoutState(
 			standaloneTopology,
 			"ownership",
 			collapsedKinds,
-			expandedStandaloneNode?.id ?? null,
+			expandedStandaloneNode.id,
 		);
 	});
 

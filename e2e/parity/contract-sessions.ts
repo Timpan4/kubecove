@@ -64,6 +64,7 @@ export const sessionsSteps = {
 			col: item.col !== undefined && item.col !== null ? count(item.col) : undefined,
 		});
 	},
+	expectSavedStart: (item) => ({ enabled: boolean(item.enabled), hint: item.hint === undefined ? undefined : string(item.hint) }),
 	configurePreset: (item) => ({ label: string(item.label), context: string(item.context), namespace: string(item.namespace), service: string(item.service), remote: string(item.remote), local: string(item.local) }),
 	presetControl: (item) => {
 		return withOptional({
