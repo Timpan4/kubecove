@@ -13,7 +13,12 @@ use crate::backend::LiveSessions;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
+use gpui_kit::base::A11yDisabledExt;
 use gpui_kit::{AnyElement, Context, Task, div, prelude::*, px};
+
+/// Shown beside a disabled "Start saved". Keep it equal to the web hint in
+/// `LiveSessionsView.svelte`.
+const SAVED_START_HINT: &str = "Save a Service forward to enable Start saved.";
 
 pub(super) struct SessionsState {
     pub(super) form: Option<super::saved_forward_form::PresetForm>,
@@ -272,6 +277,12 @@ impl Inspector {
                 let (forwards, exec) = sessions.for_contexts(&contexts);
                 let counts = (forwards.len(), exec.len());
                 let can_manage_presets = self.sessions.forward_inventory().is_some();
+                // Same preset list that `start_workspace_forwards` reads.
+                let has_saved_presets = self
+                    .persisted
+                    .saved_forward_presets
+                    .get(&self.preset_key())
+                    .is_some_and(|presets| !presets.is_empty());
                 let forward_rows = self.forward_rows(sessions, cx);
                 let exec_rows = self.exec_rows(sessions, cx);
                 div()
@@ -323,10 +334,32 @@ impl Inspector {
                                     )
                                     .child(ui::muted(ui::xs("Auto-start saved"))),
                             )
-                            .child(surface::small_button(
-                                Some("play"),
-                                "Start saved",
-                            ).id("restore-forwards").test_support().aria_label("Start saved").on_click(cx.listener(|this, _, window, cx| this.restore_forwards(window, cx)))),
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .justify_end()
+                                    .gap(px(8.))
+                                    .when(!has_saved_presets, |row| row.child(
+                                        div()
+                                            .id("saved-start-hint")
+                                            .test_support()
+                                            .aria_label(SAVED_START_HINT)
+                                            .child(ui::muted(ui::xs(SAVED_START_HINT))),
+                                    ))
+                                    .child({
+                                        let start_saved = surface::small_button(
+                                            Some("play"),
+                                            "Start saved",
+                                        ).id("restore-forwards").test_support().role(gpui_kit::Role::Button).aria_label("Start saved");
+                                        if has_saved_presets {
+                                            start_saved.on_click(cx.listener(|this, _, window, cx| this.restore_forwards(window, cx)))
+                                        } else {
+                                            surface::disabled(start_saved).aria_description(SAVED_START_HINT)
+                                        }.a11y_disabled(!has_saved_presets)
+                                    }),
+                            ),
                     ))
                     .when_some(sessions.forward_error.as_ref(), |body, (kind, message)| {
                         body.child(self.page_read_failure(

@@ -84,6 +84,19 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
             window.find_by_label(string(step, "label")).value(),
             Some(string(step, "value"))
         ),
+        "expectSavedStart" => {
+            let enabled = step["enabled"].as_bool().unwrap();
+            let button = window.find("restore-forwards");
+            // AccessKit sets the disabled flag only on disabled controls.
+            assert_eq!(button.disabled(), (!enabled).then_some(true));
+            assert_eq!(button.description(), step["hint"].as_str());
+            assert_eq!(
+                window
+                    .try_find("saved-start-hint")
+                    .and_then(|hint| hint.label().map(str::to_owned)),
+                step["hint"].as_str().map(str::to_owned)
+            );
+        }
         "configurePreset" => {
             for (id, key) in PRESET_FIELDS {
                 assert_eq!(window.find(id).value(), Some(string(step, key)), "{id}");
