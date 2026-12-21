@@ -4,6 +4,7 @@ mod builtin_kind_read_tests;
 mod builtin_summary;
 #[cfg(feature = "bench-support")]
 pub use builtin_summary::{BuiltinSummary, KindStatus, builtin_summary, metadata_summary};
+mod compare;
 mod details;
 mod dynamic;
 mod ingress_status;
@@ -40,6 +41,7 @@ pub use apply::linting::lint_kubernetes_yaml_request;
 #[cfg(feature = "bench-support")]
 pub use apply::validation::validate_yaml_apply;
 pub use apply::{apply_yaml, prepare_yaml_apply};
+pub use compare::get_resource_compare_side;
 pub use details::{
     PreparedResourceDetails, get_resource_details, resource_details_document_from,
     resource_details_from,

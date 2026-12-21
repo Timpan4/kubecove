@@ -2,6 +2,7 @@ mod actions;
 mod argo;
 mod clipped;
 mod cluster;
+mod compare;
 mod context_filter;
 mod controls;
 mod copyable;

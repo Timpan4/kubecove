@@ -121,6 +121,7 @@
 	const { returnFromRbacVerifier, applyWorkspaceNavigation, openLauncher, changeClusterContext, openSettings, closeSettings, openResources, openHelmReleaseFromResource, clearTargetHelmRelease, clearTargetGitOpsApplication, openArgo, openIncidents, openPortForwards, selectNode, selectResource, inspectResource, focusResource, togglePinnedResource, openEntryPoint } = controller;
 	const selectedNode = $derived(controller.navigation.selectedNode);
 	const viewMode = $derived(controller.navigation.viewMode);
+	let compareRows = $state.raw<import("@/lib/types").ResourceSummary[]>([]);
 	const focusedResource = $derived(controller.navigation.focusedResource);
 	const restoreTargetResource = $derived(controller.navigation.restoreTargetResource);
 	const targetHelmRelease = $derived(controller.navigation.targetHelmRelease);
@@ -327,6 +328,7 @@
 				{#snippet detailPanel()}
 					{#if focusedResource}
 						<ResourceInspector
+							{compareRows}
 							{client}
 							resource={focusedResource}
 							pinned={focusedResourcePinned}
@@ -381,6 +383,7 @@
 				{:else if resourceBrowserScope.canQuery}
 					<section class="flex h-full min-h-0 w-full flex-col gap-3 p-3 xl:p-4">
 						<ResourceBrowser
+							onCompareRows={(rows) => (compareRows = rows)}
 							{workspaceReadContext}
 							initialNamespaces={resourceBrowserNamespaces}
 							initialKinds={resourceBrowserInitialKinds}

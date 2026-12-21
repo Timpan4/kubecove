@@ -113,6 +113,23 @@ impl Backend for NativeBackend {
         Some(live_data::custom_resources(self, scope, false))
     }
 
+    fn compare_side(&self, resource: ResourceSummary) -> Read<ResourceCompareSide> {
+        let cancellations = self.cancellations.clone();
+        self.read(async move {
+            supported(&resource.kind)?;
+            commands::get_resource_compare_side(
+                resource.cluster,
+                resource.kind,
+                resource.name,
+                resource.namespace,
+                None,
+                None,
+                None,
+                State::new(&cancellations),
+            )
+            .await
+        })
+    }
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
         let cancellations = self.cancellations.clone();
         if let Some(kind) =

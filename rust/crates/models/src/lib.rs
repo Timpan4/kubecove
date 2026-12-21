@@ -19,6 +19,7 @@ mod rbac;
 mod redaction;
 mod resource;
 mod resource_actions;
+mod resource_compare;
 mod sessions;
 mod streams;
 mod tunnel;
@@ -96,6 +97,7 @@ pub use resource_actions::{
     ResourceActionPreview, ResourceActionRequest, ResourceActionRevision, ResourceActionState,
     ResourceActionStateRequest, ResourceContainerEdit, ResourceEnvEdit,
 };
+pub use resource_compare::ResourceCompareSide;
 pub use sessions::{
     LiveSessionCleanupRequest, LiveSessionCleanupResult, PodExecConfirmation,
     PodExecSessionMessage, PodExecSessionRequest, PodExecSessionStatus, PodExecSessionSummary,

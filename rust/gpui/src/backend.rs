@@ -12,9 +12,9 @@ use kubecove_lib::{
         IncidentCockpitSummary, KubernetesYamlLintResult, NamespaceSummary,
         RbacAccessReviewRequest, RbacAccessReviewResult, RbacInspectionSummary,
         ResourceActionConfirmation, ResourceActionPreview, ResourceActionRequest,
-        ResourceActionState, ResourceActionStateRequest, ResourceDetailsFull, ResourceEventSummary,
-        ResourceSummary, ResourceTopology, StatefulSetRevisions, WatchResourceKey,
-        YamlApplyPreview, YamlApplyRequest, YamlApplyResult, YamlViewMode,
+        ResourceActionState, ResourceActionStateRequest, ResourceCompareSide, ResourceDetailsFull,
+        ResourceEventSummary, ResourceSummary, ResourceTopology, StatefulSetRevisions,
+        WatchResourceKey, YamlApplyPreview, YamlApplyRequest, YamlApplyResult, YamlViewMode,
     },
     runtime::State,
 };
@@ -312,6 +312,7 @@ pub trait Backend: Send + Sync + 'static {
             refresh,
         )
     }
+    fn compare_side(&self, resource: ResourceSummary) -> Read<ResourceCompareSide>;
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull>;
     /// The ownership graph for the scope's namespaces (all when unscoped). It is
     /// shared with the backend's topology cache rather than copied.

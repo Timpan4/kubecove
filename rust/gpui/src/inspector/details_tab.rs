@@ -215,6 +215,7 @@ pub(super) fn details_tab(
                     row.child(button)
                 }),
         )
+        .children(super::compare::panel(detail, cx))
         .when_some(image_pull::image_pull_section(detail), |column, section| {
             column.child(section)
         })

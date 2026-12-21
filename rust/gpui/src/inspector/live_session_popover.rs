@@ -459,6 +459,7 @@ impl Inspector {
             && detail.data.summary.name == pod
             && detail.data.summary.namespace.as_deref() == Some(namespace)
         {
+            detail.compare = None;
             detail.tab = DetailTab::Exec;
         }
         cx.notify();

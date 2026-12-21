@@ -11,6 +11,8 @@ mod argo_fields;
 #[path = "parity/code_coverage.rs"]
 mod code_coverage;
 mod common;
+#[path = "parity/compare.rs"]
+mod compare;
 #[path = "parity/control_motion.rs"]
 mod control_motion;
 #[path = "parity/coverage.rs"]
@@ -217,6 +219,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
     if !(shell::act(window, cx, step)
         || overview::act(window, cx, step)
         || coverage_checks::act(window, cx, step)
+        || compare::act(window, cx, step)
         || workspace_events::act(window, cx, step)
         || coverage::act(window, cx, step)
         || log_toolbar::act(window, cx, step)

@@ -31,6 +31,7 @@
 	import { imagePullEvidence } from "./pod-image-pull-evidence";
 
 	let {
+		children,
 		detailsQuery,
 		eventsQuery,
 		detailResource,
@@ -61,6 +62,7 @@
 </script>
 
 <TabsContent value="details" class="min-h-0">
+		{@render children()}
 		{#if detailsLoading.active}
 			{#if detailsLoading.shown}
 				<div class="flex min-h-32 items-center justify-center gap-2 text-muted-foreground">

@@ -26,6 +26,7 @@ import { pageReadResult } from "./tauri-dev-mock-pages";
 import { rbacInspectionMock, rbacReviewMock } from "./tauri-dev-mock-rbac";
 import { cleanupMockSessions, listMockExecs, listMockForwards, mockExecInput, resizeMockExec, startMockExec, startMockForward, stopMockExec, stopMockForward } from "./tauri-dev-mock-session-controls";
 import { shellKubeconfigSourcesRead, shellRead, shellScopeRequests, shellWithoutRemoved } from "./tauri-dev-mock-shell";
+import { mockCompareSide, withMockIdentity } from "./tauri-dev-mock-compare";
 import { mockTiming } from "./tauri-dev-mock-timing";
 import { networkTopology, ownershipTopology } from "./tauri-dev-mock-topology";
 import { workspaceEventsFor } from "./tauri-dev-mock-workspace-events";
@@ -226,6 +227,9 @@ const handlers = {
         };
         return held ? held.then(read) : read();
     },
+	get_resource_compare_side: (args) => mockCompareSide(args, mockContexts.some((context) => context.name === args.clusterContext)
+		? shellWithoutRemoved(filterResources(args.kind, args.namespace ?? undefined, args.clusterContext))
+		: []),
 	get_resource_yaml: (args) => builtInYamlFor(args),
 	get_resource_details: (args) => withDetailStatusFixture(detailsFor(args)),
 	get_dynamic_resource_details: (args) => withDetailStatusFixture(detailsFor(args)),
@@ -319,12 +323,7 @@ function resourceFromArgs(args: MockArgs): ResourceSummary {
 }
 
 function detailsFor(args: MockArgs): ResourceDetailsFull {
-	const row = resourceFromArgs(args);
-	// Match the action preview's identity without changing inventory ownership.
-	const summary = row.namespace === "payments" &&
-		((row.kind === "Deployment" && row.name === "payments-api") ||
-		 (row.kind === "Pod" && row.name === "payments-api-7d9c9b7f8d-k2r9p"))
-		? { ...row, uid: "mock-uid-1" } : row;
+	const summary = withMockIdentity(resourceFromArgs(args));
 	const yaml = yamlFor(args);
 	return {
 		summary,

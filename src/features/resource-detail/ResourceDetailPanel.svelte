@@ -56,6 +56,8 @@
 		resourceDetailsQuery,
 		resourceEventsQuery,
 	} from "./resourceDetailReadSpec";
+	import ResourceCompare from "./ResourceCompare.svelte";
+	import { isBuiltinKind } from "@/lib/kind-identity";
 	import DetailsTab from "./DetailsTab.svelte";
 	import DeploymentRevisionsTab from "./DeploymentRevisionsTab.svelte";
 	import EventsTab from "./EventsTab.svelte";
@@ -91,6 +93,7 @@
 	let {
 		client,
 		resource,
+		compareRows,
 		workspaceReadContext,
 		argoApplicationSummary = null,
 		onOpenHelmRelease,
@@ -100,6 +103,7 @@
 	}: {
 		client: TauriClient;
 		resource: ResourceSummary;
+		compareRows: ResourceSummary[];
 		workspaceReadContext: WorkspaceReadContext;
 		argoApplicationSummary?: ArgoApplicationSummary | null;
 		onOpenHelmRelease?: (releaseName: string, namespace: string | null, cluster: string) => void;
@@ -473,7 +477,13 @@
 		bind:metadataLabelsExpanded
 		bind:metadataAnnotationsExpanded
 		{formatFullTimestamp}
-	/>{/if}
+	>
+		{#if activeTab === "details" && !resource.dynamic && isBuiltinKind(resource.kind) && resource.kind !== "Secret" && workspaceReadContext.sourceReady}
+			{#key JSON.stringify([workspaceReadContext.workspaceId, resourceKey, resource.uid, detailResource.uid, kubeconfigSourceKey])}
+				<ResourceCompare {client} resource={resource.uid ? resource : detailResource} candidates={compareRows} {kubeconfigSourceKey} />
+			{/key}
+		{/if}
+	</DetailsTab>{/if}
 
 	{#if visitedTabs.has("yaml")}
 		<TabsContent value="yaml" class="flex min-h-0 flex-col">
