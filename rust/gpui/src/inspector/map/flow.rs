@@ -196,9 +196,11 @@ impl Inspector {
         });
         let (flowing, pulsing) = view.as_ref().map_or((false, false), |view| {
             (
-                view.edges
-                    .iter()
-                    .any(|edge| edge.state == EdgeState::Active),
+                view.reference_stops.len() > 1
+                    || view
+                        .edges
+                        .iter()
+                        .any(|edge| edge.state == EdgeState::Active),
                 live && view.edges.iter().any(pulses),
             )
         });

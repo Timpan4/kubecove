@@ -5,7 +5,7 @@ import {
 	buildFlowTopologyViewFromLayoutState,
 } from "@/features/resources/topology-view";
 import { benchmark } from "./benchmark";
-import { buildOwnershipTopology } from "./topology-benchmark-fixtures";
+import { buildOwnershipTopology, buildSharedConfigTopology } from "./topology-benchmark-fixtures";
 
 const topology = buildOwnershipTopology(2_000);
 const selectedIds = topology.nodes
@@ -45,4 +45,22 @@ describe("F07 large ownership layout (2k apps / 4k nodes)", () => {
 			});
 		}
 	});
+});
+
+describe("Shared configuration across 2k ownership trees", () => {
+	const shared = buildSharedConfigTopology(2_000);
+	const prepare = () => buildFlowTopologyLayoutState(shared, "ownership", expandedStandaloneKinds, null);
+	const state = prepare();
+	const config = shared.nodes.find((resource) => resource.kind === "ConfigMap");
+	assert.ok(config);
+	const focus = () => buildFlowTopologyViewFromLayoutState(state, {
+		mode: "ownership",
+		selectedNodeId: config.id,
+		showFullTopologyOnSelection: false,
+		expandedStandaloneKinds,
+		viewportSize,
+	});
+	assert.equal(focus().graph.nodes.length, 41);
+	benchmark("Index shared references and place one card per ConfigMap", prepare);
+	benchmark("Focus the 20 branches consuming one ConfigMap", focus);
 });

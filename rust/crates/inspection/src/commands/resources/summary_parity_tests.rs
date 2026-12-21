@@ -301,7 +301,7 @@ async fn list_details_and_topology_share_one_summary_per_builtin_kind() {
             client.clone(),
             CONTEXT,
             &namespaces,
-            Vec::new(),
+            async { Ok(Vec::new()) },
             true,
         ));
         let inputs = collection

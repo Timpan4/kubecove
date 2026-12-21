@@ -3,6 +3,45 @@
 	"context": "mock-dev",
 	"scenarios": [
 		{
+			"id": "coverage-map.kind-sections",
+			"title": "Collapsing and reopening Deployment trees preserves pan, zoom and shared configuration",
+			"steps": [
+				{ "action": "openResources" },
+				{ "action": "selectNamespace", "namespace": "payments" },
+				{ "action": "coverageCheck", "check": "map-viewport-settled" },
+				{ "action": "clickMapControl", "control": "Zoom Out" },
+				{ "action": "panMap", "dx": 28, "dy": 16 },
+				{ "action": "coverageCheck", "check": "map-viewport-settled" },
+				{ "action": "coverageCheck", "check": "map-collapse" },
+				{ "action": "coverageCheck", "check": "map-viewport-held" },
+				{ "action": "coverageCheck", "check": "map-expand" },
+				{ "action": "coverageCheck", "check": "map-viewport-held" }
+			]
+		},
+		{
+			"id": "coverage-map.shared-config",
+			"title": "Selecting a shared ConfigMap connects its two workload trees without showing other branches",
+			"steps": [
+				{ "action": "openResources" },
+				{ "action": "openResource", "kind": "ConfigMap", "name": "payments-api-config", "namespace": "payments" },
+				{ "action": "coverageCheck", "check": "map-shared-config" },
+				{ "action": "setWindowActive", "active": true },
+				{ "action": "setReducedMotion", "reduce": false },
+				{ "action": "coverageCheck", "check": "map-reference-flow" },
+				{ "action": "setReducedMotion", "reduce": true },
+				{ "action": "coverageCheck", "check": "map-reference-still" }
+			]
+		},
+		{
+			"id": "coverage-map.referenced-secret",
+			"title": "Selecting a referenced Secret keeps the workload branch visible",
+			"steps": [
+				{ "action": "openResources" },
+				{ "action": "openResource", "kind": "Secret", "name": "payments-api-secrets", "namespace": "payments" },
+				{ "action": "coverageCheck", "check": "map-focused" }
+			]
+		},
+		{
 			"id": "coverage-map.ownerless-groups",
 			"title": "Expanding an ownerless kind reveals its resources and collapsing restores the grouped map",
 			"steps": [

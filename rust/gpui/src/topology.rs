@@ -3,6 +3,10 @@
 //! `resourceBrowserModel.ts`. Rendering lives in `inspector/map.rs`.
 
 mod layout;
+mod references;
+mod sections;
+pub(crate) use layout::{CANVAS_PADDING, SUPPORT_HEIGHT};
+use references::References;
 mod source;
 pub use source::Source;
 pub mod node;
@@ -10,7 +14,7 @@ pub mod node;
 pub mod synthetic;
 
 use kubecove_lib::models::{ResourceSummary, ResourceTopology, TopologyNode};
-use layout::{CANVAS_PADDING, Graph, NODE_HEIGHT, NODE_WIDTH, STANDALONE_NODE_WIDTH};
+use layout::{Graph, NODE_HEIGHT, NODE_WIDTH, STANDALONE_NODE_WIDTH};
 #[cfg(test)]
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -29,6 +33,7 @@ pub enum FlowItem {
     Group {
         kind: String,
         members: Vec<usize>,
+        section_count: Option<usize>,
         expanded: bool,
     },
 }
@@ -36,6 +41,8 @@ pub enum FlowItem {
 /// A placed map node. Coordinates are absolute flow units.
 pub struct FlowNode {
     pub item: FlowItem,
+    pub shared: bool,
+    pub usage: Option<std::sync::Arc<str>>,
     pub x: f32,
     pub y: f32,
     pub width: f32,
@@ -65,10 +72,15 @@ pub struct FlowEdge {
 }
 
 pub struct View {
+    pub header_count: usize,
     pub nodes: Vec<FlowNode>,
     pub edges: Vec<FlowEdge>,
     /// Topology nodes after the table filter, before focusing on a selection.
     pub topology_nodes: usize,
+    pub consumers: Vec<(usize, std::sync::Arc<str>)>,
+    pub reference_stops: Vec<usize>,
+    pub dividers: Vec<f32>,
+    pub divider_width: f32,
     /// The graph shows only the selected resource's root subtree.
     pub focused: bool,
 }
@@ -189,7 +201,7 @@ fn selected_path(graph: &Graph, selected: usize) -> (Vec<bool>, Vec<bool>) {
 }
 
 /// `selectedTopologyRootSubtree`: everything under the selection's roots.
-fn root_subtree(graph: &Graph, selected: usize) -> (Vec<bool>, Vec<bool>) {
+fn root_subtree(graph: &Graph, selected: usize, refs: &References) -> (Vec<bool>, Vec<bool>) {
     let mut seen = vec![false; graph.nodes.len()];
     let mut roots = Vec::new();
     let mut pending = vec![selected];
@@ -206,8 +218,22 @@ fn root_subtree(graph: &Graph, selected: usize) -> (Vec<bool>, Vec<bool>) {
     }
     let mut nodes = vec![false; graph.nodes.len()];
     let mut edges = vec![false; graph.edges.len()];
+    let users = refs.consumers.get(&selected);
+    if graph.incoming[selected].is_empty()
+        && graph.outgoing[selected].is_empty()
+        && let Some(users) = users
+    {
+        roots.extend(users.iter().map(|(root, _)| *root));
+    }
     for &root in &roots {
         nodes[root] = true;
+        if users.is_none_or(|u| u.len() == 1)
+            && let Some(targets) = refs.by_root.get(&root)
+        {
+            for &target in targets {
+                nodes[target] = true;
+            }
+        }
     }
     visit_descendants(graph, roots, &mut nodes, &mut edges);
     (nodes, edges)
@@ -222,6 +248,8 @@ pub struct Prepared {
     order: Vec<usize>,
     positions: Vec<Option<(f32, f32)>>,
     graph: layout::GraphData,
+    references: References,
+    rows: sections::Rows,
 }
 
 /// `links` marks the topology nodes whose kind is outside a narrowed kind
@@ -255,7 +283,10 @@ pub fn prepare(
     let (depth, order) = source.depth_and_order(&graph, links.is_none() && !hide_historical);
     drop(layout_span);
     let positions_span = crate::frame_profile::scope("topology", "positions");
-    let positions = layout::positions(&graph, &depth, &order);
+    let references = References::build(&graph);
+    let mut rows = sections::Rows::default();
+    let positions =
+        layout::positions_with_references(&graph, &depth, &order, &references, &mut rows);
     drop(positions_span);
     Prepared {
         source_nodes,
@@ -263,6 +294,8 @@ pub fn prepare(
         depth,
         order,
         positions,
+        references,
+        rows,
         graph: graph.into_data(),
     }
 }
@@ -312,16 +345,26 @@ pub fn view(
             member_positions: std::collections::HashMap::new(),
         }
     } else {
-        layout::standalone_groups(&graph, positions, cmp, expanded_kinds, expansion)
+        layout::standalone_groups(
+            &graph,
+            positions,
+            cmp,
+            expanded_kinds,
+            expansion,
+            &prepared.references,
+        )
     };
 
     let mut flow: Vec<FlowNode> = standalone
         .groups
         .iter()
         .map(|group| FlowNode {
+            shared: false,
+            usage: None,
             item: FlowItem::Group {
                 kind: group.kind.clone(),
                 members: group.members.clone(),
+                section_count: None,
                 expanded: group.expanded,
             },
             x: group.x,
@@ -337,6 +380,7 @@ pub fn view(
     let mut sorted: Vec<usize> = (0..graph.nodes.len()).collect();
     sorted.sort_by(|&a, &b| cmp(a, b));
     let mut flow_index = vec![None; graph.nodes.len()];
+    let mut anchors = Vec::new();
     for node in sorted {
         let member = standalone.member_positions.get(&node);
         if standalone.is_standalone[node] && member.is_none() {
@@ -346,18 +390,45 @@ pub fn view(
             .copied()
             .or(positions[node])
             .unwrap_or((CANVAS_PADDING, CANVAS_PADDING));
+        if !network
+            && member.is_none()
+            && prepared
+                .rows
+                .branches
+                .binary_search_by(|v| v.total_cmp(&y))
+                .is_ok()
+        {
+            anchors.push(node);
+        }
+        let compact = graph.children[node].is_empty()
+            && graph.parents[node].is_empty()
+            && prepared
+                .references
+                .consumers
+                .get(&node)
+                .is_some_and(|users| users.len() == 1);
         flow_index[node] = Some(flow.len());
         graph_nodes.push(Some(node));
         flow.push(FlowNode {
+            shared: graph.children[node].is_empty()
+                && graph.parents[node].is_empty()
+                && prepared.references.labels.contains_key(&node),
+            usage: prepared.references.labels.get(&node).cloned(),
             item: FlowItem::Resource(prepared.graph.source_nodes[node]),
             x,
             y,
-            width: if member.is_some() {
+            width: if compact {
+                layout::SUPPORT_WIDTH
+            } else if member.is_some() {
                 STANDALONE_NODE_WIDTH
             } else {
                 NODE_WIDTH
             },
-            height: NODE_HEIGHT,
+            height: if compact {
+                layout::SUPPORT_HEIGHT
+            } else {
+                NODE_HEIGHT
+            },
             selected: false,
             connected: false,
             dimmed: false,
@@ -385,11 +456,21 @@ pub fn view(
         .collect();
 
     let selected = selected.and_then(|id| graph.index.get(id).copied());
+    let mut consumers = Vec::new();
     let mut focused = false;
     if let Some(selected) = selected {
+        if let Some(users) = prepared.references.consumers.get(&selected) {
+            for (root, usage) in users {
+                let label: std::sync::Arc<str> = usage.as_str().into();
+                consumers.push((prepared.graph.source_nodes[*root], label.clone()));
+                if let Some(i) = flow_index[*root] {
+                    flow[i].usage = Some(label);
+                }
+            }
+        }
         // Full map and rootless cycles retain the original graph and indices.
         if !full {
-            let (subtree, subtree_edges) = root_subtree(&graph, selected);
+            let (subtree, subtree_edges) = root_subtree(&graph, selected, &prepared.references);
             if subtree.contains(&true) {
                 let mut remap = vec![None; flow.len()];
                 let mut next = 0;
@@ -419,10 +500,12 @@ pub fn view(
                     subtree_edges[*at]
                 });
             }
+            prepared.references.compact(&mut flow);
             focused = flow.len() < topology_nodes;
         }
 
-        let (path, path_edges) = selected_path(&graph, selected);
+        let (mut path, path_edges) = selected_path(&graph, selected);
+        prepared.references.extend_path(selected, &mut path);
         for (node, graph_node) in flow.iter_mut().zip(&graph_nodes) {
             match (&node.item, graph_node) {
                 (FlowItem::Group { members, .. }, _) => {
@@ -444,12 +527,56 @@ pub fn view(
             };
         }
     }
-    View {
+    // The path of a selected support item contains exactly its workload roots
+    // and itself. Preserve true ownership edges for resources that have owners.
+    let mut reference_stops = Vec::new();
+    if let Some(id) = selected
+        && graph.parents[id].is_empty()
+        && graph.children[id].is_empty()
+        && prepared.references.consumers.contains_key(&id)
+    {
+        reference_stops.extend(
+            flow.iter()
+                .enumerate()
+                .filter_map(|(i, n)| (n.connected || n.selected).then_some(i)),
+        );
+        reference_stops.sort_unstable_by(|&a, &b| flow[a].y.total_cmp(&flow[b].y));
+    }
+    let mut dividers = Vec::new();
+    let mut divider_width = 0f32;
+    if anchors.len() > 1 {
+        anchors.sort_unstable();
+        for (node, index) in flow.iter().zip(graph_nodes) {
+            if let Some(index) = index
+                && !standalone.is_standalone[index]
+            {
+                divider_width = divider_width.max(node.x + node.width - CANVAS_PADDING + 20.);
+                if anchors.binary_search(&index).is_ok() {
+                    dividers.push(node.y - 23.)
+                }
+            }
+        }
+        dividers.sort_unstable_by(f32::total_cmp);
+        dividers.dedup();
+        if !dividers.is_empty() {
+            dividers.remove(0);
+        }
+    }
+    let mut view = View {
+        header_count: 0,
+        consumers,
+        reference_stops,
+        dividers,
+        divider_width,
         nodes: flow,
         edges: flow_edges.into_iter().map(|(_, edge)| edge).collect(),
         topology_nodes,
         focused,
+    };
+    if !network {
+        view.sections(&prepared.rows, expanded_kinds, selected.is_some() && !full);
     }
+    view
 }
 
 /// Match the web's initial fit. Keep a selected resource centered vertically
@@ -469,11 +596,13 @@ fn fit_nodes(nodes: &[FlowNode], width: f32, height: f32, all: bool) -> Option<V
     }
     let selected = nodes.iter().find(|node| node.selected);
     let has_path = !all && (selected.is_some() || nodes.iter().any(|node| node.connected));
+    let mut fit_references = false;
     let mut bounds: Option<(f32, f32, f32, f32)> = None;
     for node in nodes {
         if has_path && !node.selected && !node.connected {
             continue;
         }
+        fit_references |= node.usage.is_some();
         bounds = Some(match bounds {
             None => (node.x, node.y, node.x + node.width, node.y + node.height),
             Some((left, top, right, bottom)) => (
@@ -487,11 +616,13 @@ fn fit_nodes(nodes: &[FlowNode], width: f32, height: f32, all: bool) -> Option<V
     let (left, top, right, bottom) = bounds?;
     let width_zoom = width * (1. - FIT_PADDING * 2.) / (right - left).max(1.);
     let height_zoom = height * (1. - FIT_PADDING * 2.) / (bottom - top).max(1.);
-    let zoom = Viewport::clamp_zoom(if !all && (selected.is_some() || height_zoom < MIN_ZOOM) {
-        width_zoom
-    } else {
-        width_zoom.min(height_zoom)
-    })
+    let zoom = Viewport::clamp_zoom(
+        if !all && ((selected.is_some() && !fit_references) || height_zoom < MIN_ZOOM) {
+            width_zoom
+        } else {
+            width_zoom.min(height_zoom)
+        },
+    )
     .min(1.);
     let center_y = selected
         .filter(|_| !all && zoom > height_zoom)

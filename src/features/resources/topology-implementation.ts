@@ -1,3 +1,4 @@
+import { compactFocus, usageForConsumer, usageLabel } from "./topology-references";
 import {
 	type CoordinateExtent,
 	MarkerType,
@@ -15,6 +16,8 @@ import {
 	selectedTopologyRootSubtree,
 } from "./topology-graph";
 import {
+	SUPPORT_HEIGHT,
+	SUPPORT_WIDTH,
 	buildTopologyPositions,
 	CANVAS_PADDING,
 	compareNodesByLayoutOrder,
@@ -184,12 +187,13 @@ function fitFlowTopologyViewport(
 	bounds: FlowTopologyBounds,
 	viewportSize: OwnershipMapViewportSize,
 	selectedY?: number,
+	fitReferences = false,
 ): TopologyViewport {
 	const widthZoom = (viewportSize.width * (1 - FIT_PADDING * 2)) / Math.max(1, bounds.width);
 	const heightZoom = (viewportSize.height * (1 - FIT_PADDING * 2)) / Math.max(1, bounds.height);
 	// A tall graph cannot fit even at minimum zoom. Keep its columns readable
 	// and allow vertical panning. A selection anchors the view on that resource.
-	const fitWidth = selectedY !== undefined || heightZoom < SVELTE_MIN_ZOOM;
+	const fitWidth = (selectedY !== undefined && !fitReferences) || heightZoom < SVELTE_MIN_ZOOM;
 	const zoom = Math.min(1, clampMapZoom(fitWidth ? widthZoom : Math.min(widthZoom, heightZoom)));
 	const centerX = bounds.left + bounds.width / 2;
 	const centerY = selectedY !== undefined && zoom > heightZoom ? selectedY : bounds.top + bounds.height / 2;
@@ -235,7 +239,9 @@ export function layoutFlowTopologyGraph(
 	const orderById = topologyLayoutOrder(graph, depthById, sortKeys);
 	const compareNodes = compareNodesByLayoutOrder(orderById, depthById, sortKeys.compare);
 	const sortedNodes = [...graph.nodes].sort(compareNodes);
-	const positions = buildTopologyPositions(graph, sortedNodes, depthById, compareNodes, SVELTE_TOPOLOGY_LAYOUT);
+	const branchStarts = mode === "ownership" ? new Set<number>() : undefined;
+	const sections: NonNullable<FlowTopology["sections"]> = [];
+	const positions = buildTopologyPositions(graph, sortedNodes, depthById, compareNodes, SVELTE_TOPOLOGY_LAYOUT, branchStarts, sections);
 	const standaloneGroups =
 		mode === "networkFlow"
 			? {
@@ -291,8 +297,9 @@ export function layoutFlowTopologyGraph(
 		return standaloneGroups.groupIdByNodeId.has(node.id);
 	}).map<FlowTopologyNode>((node) => {
 		const standalone = standaloneGroups.groupIdByNodeId.has(node.id);
-		const width = standalone ? SVELTE_STANDALONE_NODE_WIDTH : SVELTE_TOPOLOGY_LAYOUT.nodeWidth;
-		const height = SVELTE_TOPOLOGY_LAYOUT.nodeHeight;
+		const compact = graph.references?.placed.has(node.id) && graph.references.consumers.get(node.id)?.size === 1;
+		const width = compact ? SUPPORT_WIDTH : standalone ? SVELTE_STANDALONE_NODE_WIDTH : SVELTE_TOPOLOGY_LAYOUT.nodeWidth;
+		const height = compact ? SUPPORT_HEIGHT : SVELTE_TOPOLOGY_LAYOUT.nodeHeight;
 		return {
 			id: node.id,
 			type: "ownershipResource",
@@ -304,6 +311,10 @@ export function layoutFlowTopologyGraph(
 				node,
 				resource: node.selectable ? node.summary : null,
 				label: node.name,
+				compact,
+				shared: graph.references?.placed.has(node.id) && (graph.references.consumers.get(node.id)?.size ?? 0) > 1,
+				branchStart: branchStarts?.has(positions.get(node.id)?.y ?? -1),
+				usage: graph.references ? usageLabel(graph, node.id) : undefined,
 				selected: false,
 				connected: false,
 				dimmed: false,
@@ -317,7 +328,7 @@ export function layoutFlowTopologyGraph(
 			extent: standalone ? "parent" : undefined,
 			sourcePosition: Position.Right,
 			targetPosition: Position.Left,
-			handles: standalone ? STANDALONE_NODE_HANDLES : RESOURCE_NODE_HANDLES,
+			handles: compact ? [] : standalone ? STANDALONE_NODE_HANDLES : RESOURCE_NODE_HANDLES,
 			width,
 			height,
 			// The style fixes the node's box to this size. Svelte Flow keeps a
@@ -351,7 +362,7 @@ export function layoutFlowTopologyGraph(
 			].join("; "),
 		};
 	});
-	return { nodes: [...groupNodes, ...nodes], edges };
+	return { nodes: [...groupNodes, ...nodes], edges, sections };
 }
 
 export function buildFlowTopologySelectionIndex(topology: ResourceTopology): FlowTopologySelectionIndex {
@@ -368,6 +379,8 @@ export function applyFlowTopologySelectionWithIndex(
 	const selectedPath = selectedTopologyPath(index.graph, selectedNodeId);
 	if (selectedPath.nodeIds.size === 0) return graphTopology;
 
+	const refs = index.graph.references;
+	const showReferences = refs?.placed.has(selectedNodeId) && refs.consumers.has(selectedNodeId);
 	const nodes = graphTopology.nodes.map<FlowTopologyNode>((node) => {
 		if (node.type === "standaloneKindGroup") {
 			const nodeIds = node.data.nodeIds ?? [];
@@ -381,10 +394,12 @@ export function applyFlowTopologySelectionWithIndex(
 		const selected = selectedNodeId === node.id;
 		const connected = selectedPath.nodeIds.has(node.id) && !selected;
 		const dimmed = !selectedPath.nodeIds.has(node.id);
-		const state = `${selected ? "s" : ""}${connected ? "c" : ""}${dimmed ? "d" : ""}`;
+		const referenceStop = showReferences && (selected || connected);
+		const usage = connected ? usageForConsumer(refs, selectedNodeId, node.id) ?? node.data.usage : node.data.usage;
+		const state = `${usage ?? ""}${referenceStop ? "r" : ""}${selected ? "s" : ""}${connected ? "c" : ""}${dimmed ? "d" : ""}`;
 		return selectionVariant(nodeVariants, node, state, () => ({
 			...node,
-			data: { ...node.data, selected, connected, dimmed },
+			data: { ...node.data, selected, connected, dimmed, referenceStop, usage },
 			selected,
 		}));
 	});
@@ -468,7 +483,7 @@ export function filterFlowTopologyToSelectedRoot(
 			visibleNodeIds.has(edge.target),
 	);
 
-	return { nodes, edges };
+	return { nodes: index.graph.references ? compactFocus(nodes, index.graph.references, selectedNodeId) : nodes, edges };
 }
 
 export function getTopologyTranslateExtent(
@@ -549,6 +564,7 @@ export function prepareFlowTopologyFit(
 		: selected?.position.y;
 	return {
 		bounds,
+		fitReferences: focused && selectedPathNodes.some(node => node.data.usage),
 		selectedY: selected && selectedTop !== undefined ? selectedTop + nodeDimension(selected, "height") / 2 : undefined,
 		key: topologyViewportFitKey(nodes, nodesToFit, edges, selectedNodeId, focused),
 		focused,
@@ -563,7 +579,7 @@ export function flowTopologyFitForViewport(
 	if (!fit || viewportSize.width <= 0 || viewportSize.height <= 0) return null;
 	return {
 		key: `${viewportKey}::${fit.key}`,
-		viewport: fitFlowTopologyViewport(fit.bounds, viewportSize, fit.selectedY),
+		viewport: fitFlowTopologyViewport(fit.bounds, viewportSize, fit.selectedY, fit.fitReferences),
 		focused: fit.focused,
 	};
 }
