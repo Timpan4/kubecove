@@ -432,6 +432,14 @@ mod visual {
                 "port-forwards" => act(&mut cx, handle, |window, cx| {
                     window.click("nav:Port Forwards", cx)
                 }),
+                "namespace-list" => {
+                    act(&mut cx, handle, |window, cx| {
+                        window.click("open-resources", cx)
+                    });
+                    act(&mut cx, handle, |window, cx| {
+                        window.click("view-all-namespaces", cx)
+                    });
+                }
                 "resources" | "metrics" => act(&mut cx, handle, |window, cx| {
                     window.click("open-resources", cx)
                 }),

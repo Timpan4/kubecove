@@ -76,7 +76,7 @@
       "title": "Overview Incidents operation opens investigation",
       "steps": [
         { "action": "overviewOperation", "destination": "Incidents" },
-        { "action": "expectIncidentGuide", "title": "Status: CrashLoopBackOff" }
+        { "action": "expectIncidentGuide", "title": "app waiting: CrashLoopBackOff" }
       ]
     },
     {
@@ -92,7 +92,7 @@
       "title": "Incident action handoff opens the exact target in Actions without running it",
       "steps": [
         { "action": "openPage", "page": "Incidents" },
-        { "action": "expectIncidentGuide", "title": "Status: CrashLoopBackOff" },
+        { "action": "expectIncidentGuide", "title": "app waiting: CrashLoopBackOff" },
         { "action": "reviewIncidentAction", "index": 0 },
         { "action": "expectDetail", "kind": "Pod", "namespace": "operations", "name": "operations-crashloop-7f468cd8b8-lab01" },
         { "action": "expectDetailTab", "tab": "Actions" },

@@ -8,6 +8,9 @@ const OWNER = "metrics-gateway-9f6d4f7c9";
 // A multi-container Pod with long container names, for the Logs toolbar's container picker.
 const DEX_POD = "argocd-dex-server-6d7f9c5b8-q4w2n";
 const DEX_CONTAINERS = ["dex-server", "oidc-bridge-proxy-sidecar", "tls-certificate-rotator-sidecar"];
+// The ephemeral debugger does not count toward the crash-looping Pod's 0/1 readiness.
+const PULL_FAILURE_POD = "operations-crashloop-7f468cd8b8-lab01";
+const PULL_FAILURE_IMAGE = "registry.example.test/debug:2026.06.18-3";
 const SAMPLED_AT = "2026-06-18T09:12:00Z";
 const EARLIER_AT = "2026-06-18T09:05:00Z";
 
@@ -65,6 +68,24 @@ export function detailStatusFor(summary: ResourceSummary): JsonObject {
 			...base,
 			initContainerStatuses: [{ name: "copy-dex-plugins", ready: true, restartCount: 0, state: { terminated: { reason: "Completed", exitCode: 0, startedAt: EARLIER_AT, finishedAt: EARLIER_AT } } }],
 			containerStatuses: DEX_CONTAINERS.map((name) => ({ name, ready: true, restartCount: 0, state: { running: { startedAt: SAMPLED_AT } } })),
+		};
+	}
+	if (summary.kind === "Pod" && summary.namespace === "operations" && summary.name === PULL_FAILURE_POD) {
+		return {
+			...base,
+			phase: "Running",
+			containerStatuses: [
+				{ name: "app", ready: false, restartCount: summary.restarts, state: { waiting: { reason: "CrashLoopBackOff" } } },
+			],
+			ephemeralContainerStatuses: [
+				{
+					name: "debug",
+					image: PULL_FAILURE_IMAGE,
+					ready: false,
+					restartCount: 0,
+					state: { waiting: { reason: "ImagePullBackOff", message: `Back-off pulling image "${PULL_FAILURE_IMAGE}"` } },
+				},
+			],
 		};
 	}
 	if (!isDetailsPod(summary)) return base;

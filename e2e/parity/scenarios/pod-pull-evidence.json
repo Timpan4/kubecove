@@ -1,0 +1,36 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "pod-pull-evidence.absent-when-running",
+      "title": "A running Pod with no image pull failure shows no image pull evidence",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "argocd-dex-server-6d7f9c5b8-q4w2n" },
+        { "action": "openResource", "kind": "Pod", "name": "argocd-dex-server-6d7f9c5b8-q4w2n", "namespace": "argocd" },
+        { "action": "expectDetail", "kind": "Pod", "name": "argocd-dex-server-6d7f9c5b8-q4w2n", "namespace": "argocd" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectNoPageText", "text": "Image pull evidence" },
+        { "action": "expectNoPageText", "text": "Kubelet message" }
+      ]
+    },
+    {
+      "id": "pod-pull-evidence.failing-pull",
+      "title": "Only the ephemeral debugger shows image pull evidence alongside a crash-looping app",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "openResource", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectPageText", "text": "Image pull evidence" },
+        { "action": "expectPageText", "text": "Ephemeral container · debug" },
+        { "action": "expectPageText", "text": "waiting - ImagePullBackOff" },
+        { "action": "expectPageText", "text": "registry.example.test/debug:2026.06.18-3" },
+        { "action": "expectPageText", "text": "Back-off pulling image \"registry.example.test/debug:2026.06.18-3\"" },
+        { "action": "expectPageText", "text": "None reported" }
+      ]
+    }
+  ]
+}

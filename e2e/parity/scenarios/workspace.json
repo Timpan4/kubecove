@@ -29,7 +29,7 @@
       "title": "The incident guide follows the signal filter",
       "steps": [
         { "action": "openPage", "page": "Incidents" },
-        { "action": "expectIncidentGuide", "title": "Status: CrashLoopBackOff" },
+        { "action": "expectIncidentGuide", "title": "app waiting: CrashLoopBackOff" },
         { "action": "filterIncidents", "filter": "Needs attention" },
         { "action": "expectIncidentGuide", "title": "OutOfSync: shop needs attention in mock data." }
       ]
