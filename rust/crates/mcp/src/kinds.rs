@@ -10,7 +10,7 @@ use kubecove_kube::commands::{
 use kubecove_models::{AppError, AppErrorKind, DiscoveredResourceKind, ResourceListRequest};
 
 /// Kubernetes' own short names for the built-in table kinds.
-const BUILTIN_SHORT_NAMES: [(&str, &str); 14] = [
+const BUILTIN_SHORT_NAMES: [(&str, &str); 15] = [
     ("po", "Pod"),
     ("svc", "Service"),
     ("cm", "ConfigMap"),
@@ -23,6 +23,7 @@ const BUILTIN_SHORT_NAMES: [(&str, &str); 14] = [
     ("ds", "DaemonSet"),
     ("ing", "Ingress"),
     ("cj", "CronJob"),
+    ("hpa", "HorizontalPodAutoscaler"),
     ("sc", "StorageClass"),
     ("crd", "CustomResourceDefinition"),
 ];
