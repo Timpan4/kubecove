@@ -36,6 +36,7 @@
 	import type { SavedPortForward, SavedWorkspace } from "@/lib/workspace-model";
 	import StatGrid from "@/components/StatGrid.svelte";
 	import SurfaceFrame from "@/components/SurfaceFrame.svelte";
+	import { resetMessages } from "./savedPortForwardReset";
 	import SavedPortForwardForm from "./SavedPortForwardForm.svelte";
 	import RetainedSessions from "./RetainedSessions.svelte";
 	import type { LiveSessionReadItem } from "./liveSessionReadModel";
@@ -111,6 +112,8 @@
 	const autoStartSavedPortForwards = $derived(savedForwards.autoStart);
 	const setAutoStartSavedPortForwards = $derived(savedForwards.setAutoStart);
 	const startingSavedPortForwards = $derived(savedForwards.startingAll);
+	const hasSavedForwards = $derived(Boolean(workspace.portForwards?.length));
+	const savedStartHintId = $props.id();
 	const startAllSavedPortForwards = $derived(savedForwards.startAll);
 	const savedPortForwardForm = $derived(savedForwards.form);
 	const kubeconfigSourceKey = $derived(savedForwards.kubeconfigSourceKey);
@@ -138,20 +141,27 @@
 					Auto-start saved
 				</FieldLabel>
 			</Field>
-			<Button
-				type="button"
-				variant="outline"
-				size="sm"
-				disabled={startingSavedPortForwards || (workspace.portForwards ?? []).length === 0}
-				onclick={startAllSavedPortForwards}
-			>
-				{#if startingSavedPortForwards}
-					<Spinner data-icon="inline-start" />
-				{:else}
-					<Play data-icon="inline-start" />
+			<div class="flex flex-wrap items-center justify-end gap-2">
+				{#if !hasSavedForwards}
+					<span id={savedStartHintId} class="text-xs text-muted-foreground">Save a Service forward to enable Start saved.</span>
 				{/if}
-				Start saved
-			</Button>
+				<Button
+					data-start-saved
+					type="button"
+					variant="outline"
+					size="sm"
+					aria-describedby={hasSavedForwards ? undefined : savedStartHintId}
+					disabled={startingSavedPortForwards || !hasSavedForwards}
+					onclick={startAllSavedPortForwards}
+				>
+					{#if startingSavedPortForwards}
+						<Spinner data-icon="inline-start" />
+					{:else}
+						<Play data-icon="inline-start" />
+					{/if}
+					Start saved
+				</Button>
+			</div>
 		</div>
 	{/if}
 		<h2 class="text-sm font-semibold">Current workspace{#if portForwards.available && podExec.available} ({visiblePortForwardSessions.length + visibleExecSessions.length}){/if}</h2>
@@ -284,6 +294,7 @@
 						{kubeconfigSourceKey}
 						form={savedPortForwardForm.values}
 						error={savedPortForwardForm.error}
+						portResetMessage={savedPortForwardForm.portResetField && resetMessages[savedPortForwardForm.portResetField]}
 						editing={savedPortForwardForm.mode === "edit"}
 						onValue={setSavedPortForwardFormValue}
 						onCancel={resetSavedPortForwardForm}

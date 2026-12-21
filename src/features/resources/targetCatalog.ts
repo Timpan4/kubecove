@@ -10,6 +10,7 @@ const builtin = {
 	DaemonSet: ["apps", "daemonsets"],
 	Service: ["", "services"],
 	Ingress: ["networking.k8s.io", "ingresses"],
+	NetworkPolicy: ["networking.k8s.io", "networkpolicies"],
 	ConfigMap: ["", "configmaps"],
 	Secret: ["", "secrets"],
 	PersistentVolumeClaim: ["", "persistentvolumeclaims"],
@@ -25,12 +26,14 @@ export function resourceKey(group: string, plural: string): string {
 	return group ? `${plural}.${group}` : plural;
 }
 
+type TargetKind = Pick<ResourceSummary, "kind" | "group" | "apiVersion">;
+
 function apiGroup(apiVersion: string) {
 	const slash = apiVersion.indexOf("/");
 	return slash < 0 ? "" : apiVersion.slice(0, slash);
 }
 
-export function resourceGroup(row: ResourceSummary): string {
+export function resourceGroup(row: TargetKind): string {
 	return row.group ?? apiGroup(row.apiVersion ?? "");
 }
 
@@ -38,7 +41,7 @@ function isBuiltinKind(kind: string): kind is AnyKind {
 	return Object.hasOwn(builtin, kind);
 }
 
-export function builtinTarget(row: ResourceSummary) {
+export function builtinTarget(row: TargetKind) {
 	if (!isBuiltinKind(row.kind)) return;
 	const [group, plural] = builtin[row.kind];
 	if (row.apiVersion !== (group ? `${group}/v1` : "v1") || resourceGroup(row).trim() !== group) return;

@@ -140,7 +140,10 @@ pub(super) fn run_scenario(
                 Some("Fixture discovery unavailable" | "Fixture provider detection unavailable")
             ))
             || (step["action"] == "expectPageText"
-                && step["text"] == "Scripted page refresh failure")
+                && matches!(
+                    step["text"].as_str(),
+                    Some("Scripted page refresh failure" | "Failed to load resources")
+                ))
             || (step["action"] == "expectLiveState" && step["label"] == "Refresh failed")
             || (step["action"] == "coverageText"
                 && matches!(
@@ -160,6 +163,7 @@ pub(super) fn run_scenario(
             || step["action"] == "expectOverviewRetry"
             || step["action"] == "expectOverviewHealth"
             || step["action"] == "expectWorkspaceReadWarning"
+            || step["action"] == "expectResourceReadWarning"
         {
             for millis in [1000, 2000] {
                 cx.background_executor

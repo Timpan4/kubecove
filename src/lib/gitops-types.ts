@@ -322,6 +322,9 @@ export interface FluxResourceSummary {
 	sourceNamespace?: string;
 	interval?: string;
 	lastAppliedRevision?: string;
+	lastAttemptedRevision?: string;
+	artifactRevision?: string;
+	readyReason?: string;
 	message?: string;
 	inventory: FluxInventoryResource[];
 	inventoryPartial?: boolean;

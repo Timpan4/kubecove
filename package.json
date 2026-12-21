@@ -1,7 +1,7 @@
 {
   "name": "kubecove",
   "private": true,
-  "version": "0.17.6",
+  "version": "0.17.8",
   "packageManager": "bun@1.4.4",
   "license": "AGPL-3.0-or-later",
   "type": "module",
@@ -59,9 +59,9 @@
     "@fontsource-variable/geist": "5.3.1",
     "@fontsource-variable/inter": "5.3.2",
     "@lezer/highlight": "1.2.5",
-    "@tanstack/query-core": "5.108.7",
-    "@tanstack/svelte-query": "6.4.10",
-    "@tanstack/svelte-virtual": "3.14.0",
+    "@tanstack/query-core": "5.108.8",
+    "@tanstack/svelte-query": "6.4.11",
+    "@tanstack/svelte-virtual": "3.14.3",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "class-variance-authority": "0.7.1",
@@ -88,7 +88,7 @@
     "@xyflow/svelte": "2.1.0",
     "@xyflow/system": "1.0.2",
     "bits-ui": "2.24.1",
-    "fast-check": "4.11.0",
+    "fast-check": "5.0.1",
     "lucide-svelte": "1.0.1",
     "oxlint": "1.98.0",
     "playwright-core": "1.66.0",
@@ -116,6 +116,7 @@
     "js-yaml": "4.3.2",
     "minimatch": "11.0.10",
     "nanoid": "3.3.18",
+    "parse5": "8.1.1",
     "postcss": "8.5.25",
     "serialize-javascript": "7.1.4"
   }

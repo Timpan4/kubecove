@@ -250,6 +250,12 @@ impl Inspector {
         let map_open = self.map_is_open();
         let both = map_open && self.table_open;
         let stacked = both && !matches!(self.detail, Detail::Closed);
+        let usage = stacked
+            && self
+                .map
+                .cache
+                .as_ref()
+                .is_some_and(|view| !view.consumers.is_empty());
         let width = page_width(self, window) - 32.;
         let table_width = if both && !stacked {
             (width - 12.) * 0.58
@@ -270,7 +276,9 @@ impl Inspector {
                     .min_w_0()
                     .flex_1()
                     .when(both, |map| map.flex_grow(42.))
-                    .when(stacked, |map| map.min_h(px(190.)))
+                    .when(stacked, |map| {
+                        map.min_h(px(if usage { 250. } else { 190. }))
+                    })
                     .child(self.map_panel(window, cx))
                     .into_any_element()
             } else {
@@ -282,7 +290,9 @@ impl Inspector {
                     .min_h_0()
                     .min_w_0()
                     .when(both, |table| table.flex_grow(58.))
-                    .when(stacked, |table| table.min_h(px(408.)))
+                    .when(stacked, |table| {
+                        table.min_h(px(if usage { 348. } else { 408. }))
+                    })
                     .child(self.table_panel(table_width, cx))
                     .into_any_element()
             } else {

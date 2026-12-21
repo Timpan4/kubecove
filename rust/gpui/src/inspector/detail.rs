@@ -333,6 +333,17 @@ impl Inspector {
             }
         };
         let LoadingDetail { resource, tab, .. } = loading;
+        self.show_loaded_detail(resource, tab, result, window, cx);
+    }
+
+    pub(super) fn show_loaded_detail(
+        &mut self,
+        resource: ResourceSummary,
+        tab: Option<DetailTab>,
+        result: Result<ResourceDetailsFull, AppError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.detail = match result {
             Ok(data) => {
                 let mut detail = ResourceDetail::new(data, window, cx);

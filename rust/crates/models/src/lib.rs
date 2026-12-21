@@ -46,7 +46,7 @@ pub use diagnostics::{
 pub use discovery::DiscoveredResourceKind;
 pub use error::{AppError, AppErrorKind};
 pub use error::{WorkspaceRequestCancelled, is_auth_error, kube_error_kind};
-pub use events::ResourceEventSummary;
+pub use events::{ResourceEventSummary, WorkspaceEvent, WorkspaceEvents};
 pub use flux::{
     FluxDetectionSummary, FluxInventoryResource, FluxResourceDetails, FluxResourceKind,
     FluxResourceSummary,
@@ -87,9 +87,9 @@ pub use resource::{
     ResourceContainerPort, ResourceDetailRow, ResourceDetailSection, ResourceDetailsFull,
     ResourceHealth, ResourceListRequest, ResourceListVersion, ResourceScopeFailure,
     ResourceScopeResult, ResourceSummary, ResourceTopology, StatefulSetRevision,
-    StatefulSetRevisions, TopologyEdge, TopologyNode, TopologyRelation, VersionedList,
-    YamlApplyPreview, YamlApplyRequest, YamlApplyResult, YamlApplyTarget, YamlEncoding,
-    YamlViewMode,
+    StatefulSetRevisions, TopologyEdge, TopologyNode, TopologyReference, TopologyRelation,
+    TopologyUsage, VersionedList, YamlApplyPreview, YamlApplyRequest, YamlApplyResult,
+    YamlApplyTarget, YamlEncoding, YamlViewMode,
 };
 pub use resource_actions::{
     ResourceActionConfirmation, ResourceActionContainer, ResourceActionController,

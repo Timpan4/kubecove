@@ -310,7 +310,7 @@
 				},
 				{
 					"action": "expectIncidentGuide",
-					"title": "Status: CrashLoopBackOff"
+					"title": "app waiting: CrashLoopBackOff"
 				},
 				{
 					"action": "coverageCopy",

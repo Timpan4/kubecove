@@ -93,6 +93,8 @@ mod topology_spike;
 mod workspace;
 #[path = "parity/workspace_editing.rs"]
 mod workspace_editing;
+#[path = "parity/workspace_events.rs"]
+mod workspace_events;
 #[path = "parity/yaml_diagnostics.rs"]
 mod yaml_diagnostics;
 #[path = "parity/yaml_folds.rs"]
@@ -218,6 +220,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || overview::act(window, cx, step)
         || coverage_checks::act(window, cx, step)
         || compare::act(window, cx, step)
+        || workspace_events::act(window, cx, step)
         || coverage::act(window, cx, step)
         || log_toolbar::act(window, cx, step)
         || argo::act(window, cx, step)

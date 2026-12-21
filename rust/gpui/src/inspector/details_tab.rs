@@ -3,6 +3,7 @@
 //! `details_tab` and the `MetadataDisclosure` state it keeps on the detail.
 
 mod containers;
+mod image_pull;
 mod metadata;
 mod status;
 
@@ -215,6 +216,9 @@ pub(super) fn details_tab(
                 }),
         )
         .children(super::compare::panel(detail, cx))
+        .when_some(image_pull::image_pull_section(detail), |column, section| {
+            column.child(section)
+        })
         .child(incident_summary(detail, loading))
         .child(timeline.section);
     if !timeline.near_end {

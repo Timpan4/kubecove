@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, HashSet};
 
 fn resource(kind: &str, name: &str, namespace: &str, uid: &str) -> TopologyInputResource {
     TopologyInputResource {
+        references: Vec::new(),
         uid: uid.to_string(),
         owner: None,
         labels: BTreeMap::new(),

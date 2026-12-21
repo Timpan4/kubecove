@@ -1,4 +1,5 @@
 import type { CredentialFailure } from "./credential-failure";
+import type { LogLineSource } from "./log-types";
 
 export interface ClusterContext {
 	name: string;
@@ -153,7 +154,13 @@ export type TopologyRelation =
 	| "selects"
 	| "targets";
 
+export interface TopologyReference {
+	target: string;
+	usage: "environment" | "files" | "service" | "storage" | "imagePull";
+}
+
 export interface TopologyNode {
+	references?: TopologyReference[];
 	id: string;
 	kind: string;
 	name: string;
@@ -253,42 +260,6 @@ export interface WatchResourceKey {
 /** A watch key and the list version of the rows the view shows for it. Without a version the watch replays every object first. */
 export interface ResourceWatchStart extends WatchResourceKey {
 	resourceVersion?: string;
-}
-
-export interface LogTimeRange {
-	/** Inclusive RFC 3339 start and exclusive end. */
-	start: string;
-	end: string;
-}
-
-export interface PodLogStreamRequest {
-	previous?: boolean;
-	batchLines?: boolean;
-	clusterContext: string;
-	kubeconfigEnvVar?: string;
-	namespace: string;
-	podName: string;
-	container?: string;
-	tailLines?: number;
-	sinceSeconds?: number;
-	timeRange?: LogTimeRange;
-}
-
-export interface AggregatedLogStreamRequest {
-	batchLines?: boolean;
-	clusterContext: string;
-	kubeconfigEnvVar?: string;
-	namespace: string;
-	targetKind: "Deployment" | "StatefulSet" | "Service";
-	targetName: string;
-	tailLines?: number;
-	sinceSeconds?: number;
-	timeRange?: LogTimeRange;
-}
-
-export interface LogLineSource {
-	podName: string;
-	container?: string;
 }
 
 export type PortForwardScheme = "http" | "https";
@@ -566,6 +537,7 @@ export const SUPPORTED_KINDS = [
 	"DaemonSet",
 	"Service",
 	"Ingress",
+	"NetworkPolicy",
 	"ConfigMap",
 	"Secret",
 	"PersistentVolumeClaim",
@@ -589,6 +561,6 @@ export type ResourceKindSelection = AnyKind | DiscoveredResourceKind;
 export type * from "./gitops-types";
 export type * from "./health-types";
 export type * from "./helm-types";
-
+export type * from "./log-types";
 export type * from "./rbac-types";
 export type * from "./yaml-types";

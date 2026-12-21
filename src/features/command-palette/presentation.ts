@@ -29,7 +29,7 @@ const icons = new Map<string, typeof Box>([
 	["Workspace Overview", Table2], ["Cluster Overview", Network], ["Network", Network],
 	["Workloads", Boxes], ["Deployment", Rocket], ["ReplicaSet", Layers], ["DaemonSet", Layers],
 	["StatefulSet", Layers], ["Job", Clock], ["CronJob", Clock], ["Service", Waypoints],
-	["Ingress", Waypoints], ["Port Forwards", Waypoints], ["Node", Server],
+	["Ingress", Waypoints], ["NetworkPolicy", Waypoints], ["Port Forwards", Waypoints], ["Node", Server],
 	["StorageClass", HardDrive], ["Storage", HardDrive], ["PersistentVolume", Database],
 	["PersistentVolumeClaim", Database], ["Secret", LockKeyhole], ["Config", FileCog],
 	["ConfigMap", FileCog], ["GitOps", GitBranch], ["Incidents", Activity], ["RBAC", Shield],

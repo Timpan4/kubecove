@@ -80,6 +80,16 @@
 </script>
 
 <div class="relative h-full w-full overflow-visible" data-selected={isSelected ? "true" : undefined}>
+	{#if nodeData.compact && node}
+		<div class={cnfast("resource-topology-node flex h-full w-full items-center gap-2 rounded-lg border bg-surface-2 px-3 text-sm",
+			nodeData.connected && (nodeData.referenceStop ? "outline-2 outline-violet-300/80" : "resource-topology-node-connected"),
+			isSelected && "resource-topology-node-selected",
+			nodeData.dimmed && "opacity-35")} title={nodeData.usage}>
+			<Icon class={cnfast("size-4 shrink-0", visual.className)} aria-hidden="true" />
+			<span class={cnfast("font-medium", visual.className)}>{node.kind}</span>
+			<span class="truncate font-semibold" title={`${node.kind}/${node.name}`}>{displayName}</span>
+		</div>
+	{:else}
 	<Handle
 		type="target"
 		position={targetPosition}
@@ -98,7 +108,7 @@
 			"svelte-ownership-resource-node bg-card text-card-foreground",
 			lifecycle?.progress && node?.health !== "degraded" ? "resource-topology-stoplight-info" : stoplightClass(railTone),
 			visual.surfaceClassName,
-			nodeData.connected && "resource-topology-node-connected",
+			nodeData.connected && (nodeData.referenceStop ? "outline-2 outline-violet-300/80" : "resource-topology-node-connected"),
 			isSelected && "resource-topology-node-selected",
 			nodeData.dimmed && "opacity-35",
 		)}
@@ -164,6 +174,12 @@
 					<span class="truncate">{restartText}</span>
 				</Badge>
 			{/if}
+			{#if nodeData.usage}
+				<span title={nodeData.usage} class="ml-auto inline-flex h-5 min-w-0 max-w-44 items-center rounded-[5px] border border-violet-300/55 bg-violet-500/25 px-1.5 text-xs font-semibold text-violet-900 dark:text-violet-100">
+					<span class="truncate">{nodeData.usage}</span>
+				</span>
+			{/if}
 		</div>
 	</div>
+	{/if}
 </div>

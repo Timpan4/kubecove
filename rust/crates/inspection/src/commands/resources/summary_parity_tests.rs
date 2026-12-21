@@ -71,6 +71,9 @@ fn cases() -> Vec<Case> {
         "Job without counts": job(json!({})) => Some("Pending"), Some("0/3"), None, NeedsAttention, Ownership;
         "active CronJob": cron_job(json!({"active": [{"name": "run-1"}, {"name": "run-2"}]})) => Some("2 active"), None, None, Unknown, Ownership;
         "idle CronJob": cron_job(json!({})) => None, None, None, NotEvaluated, Ownership;
+        "NetworkPolicy": namespaced("NetworkPolicy", "networking.k8s.io/v1", json!({
+            "spec": {"podSelector": {}, "policyTypes": ["Ingress", "Egress"]}
+        })) => None, None, None, NotEvaluated, Absent;
         "addressed Ingress": ingress(json!({"ingress": [{"ip": "10.0.0.1"}]})) => Some("Ready"), Some("true"), None, Healthy, Network;
         "unaddressed Ingress": ingress(json!({})) => Some("Pending"), Some("false"), None, NeedsAttention, Network;
         "Service": namespaced("Service", "v1", json!({"spec": {"type": "ClusterIP", "selector": {"app": "workload"}}})) => None, None, None, NotEvaluated, Network;
@@ -301,7 +304,7 @@ async fn list_details_and_topology_share_one_summary_per_builtin_kind() {
             client.clone(),
             CONTEXT,
             &namespaces,
-            Vec::new(),
+            async { Ok(Vec::new()) },
             true,
         ));
         let inputs = collection

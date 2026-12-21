@@ -346,6 +346,19 @@ pub trait Backend: Send + Sync + 'static {
     fn gitops(&self, context: String) -> Read<GitOpsInventory>;
     /// The Cluster Overview's [`CLUSTER_KINDS`]; `namespaces` stays empty.
     fn cluster_resources(&self, context: String, refresh: bool) -> Read<ScopeResult>;
+    fn event_target(
+        &self,
+        context: String,
+        kind: String,
+        name: String,
+        namespace: Option<String>,
+    ) -> Read<ResourceDetailsFull>;
+
+    fn workspace_events(
+        &self,
+        context: String,
+        namespace: Option<String>,
+    ) -> Read<kubecove_lib::models::WorkspaceEvents>;
     /// Events for one resource, matched by UID when the details supplied one.
     fn events(
         &self,

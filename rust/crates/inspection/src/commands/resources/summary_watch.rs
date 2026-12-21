@@ -10,7 +10,7 @@ use k8s_openapi::api::{
     apps::v1::{DaemonSet, StatefulSet},
     batch::v1::CronJob,
     core::v1::{ConfigMap, Node, PersistentVolume, PersistentVolumeClaim, Secret, Service},
-    networking::v1::Ingress,
+    networking::v1::{Ingress, NetworkPolicy},
     storage::v1::StorageClass,
 };
 use k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
@@ -83,6 +83,16 @@ pub fn watched_resource_summary(
         "StatefulSet" => typed::<StatefulSet>(cluster_context, object, now),
         "DaemonSet" => typed::<DaemonSet>(cluster_context, object, now),
         "Ingress" => typed::<Ingress>(cluster_context, object, now),
+        "NetworkPolicy" => {
+            let types = object.types.as_ref()?;
+            if types.api_version != <NetworkPolicy as k8s_openapi::Resource>::API_VERSION
+                || types.kind != kind
+                || object.metadata.namespace.is_none()
+            {
+                return None;
+            }
+            typed::<NetworkPolicy>(cluster_context, object, now)
+        }
         "CronJob" => typed::<CronJob>(cluster_context, object, now),
         "Node" => typed::<Node>(cluster_context, object, now),
         "StorageClass" => typed::<StorageClass>(cluster_context, object, now),

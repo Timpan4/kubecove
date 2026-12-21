@@ -24,7 +24,7 @@ fn icon(name: &str) -> &'static str {
         "Deployment" => "rocket",
         "StatefulSet" | "ReplicaSet" | "DaemonSet" => "layers",
         "Job" | "CronJob" => "clock",
-        "Service" | "Ingress" | "Port Forwards" => "waypoints",
+        "Service" | "Ingress" | "NetworkPolicy" | "Port Forwards" => "waypoints",
         "Node" => "server",
         "StorageClass" | "Storage" => "hard-drive",
         "PersistentVolume" | "PersistentVolumeClaim" => "database",

@@ -21,7 +21,10 @@ export async function startMemoryFixture(size: MemoryFixture, directory: string,
 	const deadline = AbortSignal.timeout(readinessTimeoutMs);
 	const startup = signal ? AbortSignal.any([signal, deadline]) : deadline;
 	startup.throwIfAborted();
-	const certificate = Bun.spawn(["openssl", "req", "-x509", "-newkey", "rsa", "-nodes", "-keyout", key, "-out", cert, "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1", "-addext", "basicConstraints=critical,CA:FALSE"], { stdout: "ignore", stderr: "pipe", signal: startup, killSignal: "SIGKILL" });
+	const certificate = Bun.spawn([
+		"openssl", "req", "-x509", "-config", join(import.meta.dir, "fixture-cert.cnf"),
+		"-newkey", "rsa:2048", "-sha256", "-nodes", "-keyout", key, "-out", cert,
+	], { stdout: "ignore", stderr: "pipe", signal: startup, killSignal: "SIGKILL" });
 	const [code, error] = await Promise.all([certificate.exited, new Response(certificate.stderr).text()]);
 	startup.throwIfAborted();
 	if (code !== 0) {

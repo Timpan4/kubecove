@@ -25,6 +25,11 @@
 				},
 				{
 					"action": "coverageText",
+					"text": "app waiting: CrashLoopBackOff",
+					"visible": false
+				},
+				{
+					"action": "coverageText",
 					"text": "Status: CrashLoopBackOff",
 					"visible": false
 				}
@@ -61,7 +66,7 @@
 				},
 				{
 					"action": "expectIncidentGuide",
-					"title": "Status: CrashLoopBackOff"
+					"title": "app waiting: CrashLoopBackOff"
 				}
 			]
 		},

@@ -84,16 +84,23 @@ impl KindSelection {
 
 impl Inspector {
     /// The normal scope read omits optional built-ins such as StatefulSet.
-    /// A restored checkbox needs the same initial list as a newly checked one.
-    pub(super) fn read_restored_kinds(&mut self, cx: &mut Context<Self>) {
-        if !self.workspace_kind_picker() || self.kind_selection.picker.is_none() {
+    /// A tree selection and a restored checkbox both need an initial list before watching.
+    pub(super) fn read_optional_kinds(&mut self, refresh: bool, cx: &mut Context<Self>) {
+        let from_tree = self.page == super::Page::Resources
+            && self.sidebar_tree.selected.is_some()
+            && self.kind_selection.chosen.is_some();
+        if !from_tree && !(self.workspace_kind_picker() && self.kind_selection.picker.is_some()) {
             return;
         }
         for &kind in self.picker_builtin_kinds() {
             if !crate::backend::INSPECTION_KINDS.contains(&kind)
                 && !crate::backend::CLUSTER_KINDS.contains(&kind)
                 && self.kind_selected(kind)
-                && !self.kind_selection.reads.contains_key(kind)
+                && self
+                    .kind_selection
+                    .reads
+                    .get(kind)
+                    .is_none_or(|read| refresh && !read.loading)
             {
                 self.read_selected_kind(kind.to_owned(), cx);
             }
@@ -169,6 +176,11 @@ impl Inspector {
             });
             match custom {
                 Some(kind) => chosen.contains(&identity(kind)),
+                None if row_kind == "NetworkPolicy"
+                    && api_version.is_some_and(|api| api != "networking.k8s.io/v1") =>
+                {
+                    false
+                }
                 None => chosen.contains(row_kind),
             }
         })
@@ -208,6 +220,7 @@ impl Inspector {
             "DaemonSet",
             "Service",
             "Ingress",
+            "NetworkPolicy",
             "ConfigMap",
             "Secret",
             "PersistentVolumeClaim",
@@ -294,7 +307,6 @@ impl Inspector {
                 {
                     return;
                 }
-                let several = this.watch_contexts().len() > 1;
                 for (context, result) in results {
                     let id = crate::backend::watch_id(&context, &key);
                     let Some(read) = this.kind_selection.reads.get(&selected) else {
@@ -326,10 +338,11 @@ impl Inspector {
                             this.observation.record_kind_error(
                                 &context,
                                 &key,
-                                super::resource_observation::context_message(
-                                    several,
-                                    &context,
-                                    &error.message,
+                                format!(
+                                    "{} in {context}, {}: {}",
+                                    key.resource_kind.kind,
+                                    key.namespace.as_deref().unwrap_or("all namespaces"),
+                                    error.message
                                 ),
                                 started,
                             );

@@ -8,10 +8,12 @@ use k8s_openapi::api::apps::v1::{
     DaemonSet, Deployment, DeploymentStatus, ReplicaSet, StatefulSet,
 };
 use k8s_openapi::api::batch::v1::{CronJob, Job};
-use k8s_openapi::api::networking::v1::Ingress;
+use k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
 use kube::{Client, api::ListParams};
 use kubecove_kube::commands::live_store::ListedResources;
 use serde_json::Value;
+
+impl BuiltinSummary for NetworkPolicy {}
 
 fn replica_health(ready: i32, desired: i32) -> ResourceHealth {
     kubernetes_health(None, Readiness::Counts { ready, desired })
@@ -227,6 +229,16 @@ pub(super) async fn workload_resource_summaries(
         "DaemonSet" => {
             list_namespaced_summaries::<DaemonSet>(client, cluster_context, namespace, params, now)
                 .await?
+        }
+        "NetworkPolicy" => {
+            list_namespaced_summaries::<NetworkPolicy>(
+                client,
+                cluster_context,
+                namespace,
+                params,
+                now,
+            )
+            .await?
         }
         "Ingress" => {
             list_namespaced_summaries::<Ingress>(client, cluster_context, namespace, params, now)

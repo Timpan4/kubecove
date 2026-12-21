@@ -27,6 +27,16 @@ pub fn validate_yaml_apply(request: YamlApplyRequest) -> Result<ValidatedApply, 
         ));
     }
 
+    // An explicit plural must not turn a read-only built-in into an editable dynamic target.
+    if expected_api_version == "networking.k8s.io/v1"
+        && (request.kind == "NetworkPolicy" || request.plural.as_deref() == Some("networkpolicies"))
+    {
+        return Err(AppError::new(
+            "NetworkPolicy is read-only",
+            AppErrorKind::Validation,
+        ));
+    }
+
     let manifest = parse_single_document(&request.yaml)?;
     let api_version = string_field(&manifest, "apiVersion")?;
     let kind = string_field(&manifest, "kind")?;
@@ -290,6 +300,21 @@ mod tests {
         request.api_version = Some(" ".into());
         request.version = Some("v1".into());
         assert!(validate_yaml_apply(request).is_err());
+    }
+
+    #[test]
+    fn network_policy_remains_read_only_with_or_without_explicit_plural() {
+        for plural in [None, Some("networkpolicies".to_owned())] {
+            let mut request = base_request(
+                "apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: api\n  namespace: default\nspec:\n  podSelector: {}\n",
+            );
+            request.api_version = Some("networking.k8s.io/v1".into());
+            request.kind = "NetworkPolicy".into();
+            request.plural = plural;
+            let error = validate_yaml_apply(request).unwrap_err();
+            assert_eq!(error.kind, AppErrorKind::Validation);
+            assert!(error.message.contains("NetworkPolicy"));
+        }
     }
 
     #[test]

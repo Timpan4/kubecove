@@ -1,12 +1,12 @@
 import overviewPatches from "./tauri-dev-mock-overview.json";
 import { PAGE_SIZE } from "@/features/resources/constants";
 import type { ResourceSummary } from "./types";
-export type ShellReadPhase = "ready" | "contexts-failed" | "contexts-empty" | "namespaces-failed" | "namespaces-credential-failed" | "namespaces-empty" | "resources-failed" | "primary-context-missing" | "kind-missing" | "payments-api-removed" | "comparison-replaced" | "payments-deployments-forbidden" | "payments-ingress-version-changed" | "sources-failed" | "overview-owner-chain" | "overview-many";
+export type ShellReadPhase = "ready" | "contexts-failed" | "contexts-empty" | "namespaces-failed" | "namespaces-credential-failed" | "namespaces-empty" | "resources-failed" | "primary-context-missing" | "kind-missing" | "payments-api-removed" | "comparison-replaced" | "payments-deployments-forbidden" | "payments-networkpolicies-forbidden" | "payments-ingress-version-changed" | "sources-failed" | "overview-owner-chain" | "overview-many";
 function initialPhase(): ShellReadPhase {
     const value = globalThis.sessionStorage?.getItem("parity-shell-read");
     switch (value) {
         case "contexts-failed": case "contexts-empty": case "namespaces-empty": case "namespaces-failed": case "namespaces-credential-failed": case "resources-failed":
-        case "primary-context-missing": case "kind-missing": case "payments-api-removed": case "comparison-replaced": case "payments-deployments-forbidden": case "payments-ingress-version-changed": case "sources-failed": case "overview-owner-chain": case "overview-many": return value;
+        case "primary-context-missing": case "kind-missing": case "payments-api-removed": case "comparison-replaced": case "payments-deployments-forbidden": case "payments-networkpolicies-forbidden": case "payments-ingress-version-changed": case "sources-failed": case "overview-owner-chain": case "overview-many": return value;
         default: return "ready";
     }
 }
@@ -40,9 +40,11 @@ interface ScopeRequestSplit<Request> {
     forbidden: Request[];
 }
 
-/** Splits scope requests into lists that complete and the Deployment lists the phase refuses. */
-export function shellScopeRequests<Request extends { kind?: string }>(requests: Request[]): ScopeRequestSplit<Request> {
-    const refused = (request: Request) => phase === "payments-deployments-forbidden" && request.kind === "Deployment";
+/** Splits scope requests into lists that complete and the lists the phase refuses. */
+export function shellScopeRequests<Request extends { kind?: string; namespace?: string }>(requests: Request[]): ScopeRequestSplit<Request> {
+    const refused = (request: Request) =>
+        (phase === "payments-deployments-forbidden" && request.kind === "Deployment") ||
+        (phase === "payments-networkpolicies-forbidden" && request.kind === "NetworkPolicy" && request.namespace === "payments");
     return { completed: requests.filter((request) => !refused(request)), forbidden: requests.filter(refused) };
 }
 

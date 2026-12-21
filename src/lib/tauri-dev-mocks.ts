@@ -29,6 +29,7 @@ import { shellKubeconfigSourcesRead, shellRead, shellScopeRequests, shellWithout
 import { mockCompareSide, withMockIdentity } from "./tauri-dev-mock-compare";
 import { mockTiming } from "./tauri-dev-mock-timing";
 import { networkTopology, ownershipTopology } from "./tauri-dev-mock-topology";
+import { workspaceEventsFor } from "./tauri-dev-mock-workspace-events";
 import { createMockChannel, type TauriClient } from "./tauri-runtime";
 import type {
 	AppUsageMetrics,
@@ -221,7 +222,7 @@ const handlers = {
                 completedRequests: completed,
                 // Read with the rows it describes, so a held read keeps its version.
                 resourceVersions: completed.map((request) => ({ request, resourceVersion: mockListVersion() })),
-                failures: forbidden.map((request) => ({ clusterContext: args?.clusterContext ?? "mock-dev", request, error: { kind: "forbidden", message: "deployments.apps is forbidden" } })),
+                failures: forbidden.map((request) => ({ clusterContext: args?.clusterContext ?? "mock-dev", request, error: { kind: "forbidden", message: request.kind === "NetworkPolicy" ? "networkpolicies.networking.k8s.io is forbidden" : "deployments.apps is forbidden" } })),
             };
         };
         return held ? held.then(read) : read();
@@ -235,6 +236,7 @@ const handlers = {
 	prepare_yaml_apply: (args) => coverageYamlPreview(args?.request?.forceConflicts, applyPreview(args)),
 	apply_yaml: unavailable("YAML apply is unavailable in browser mock mode."),
 	lint_kubernetes_yaml: (args) => lintMockYaml(args.request),
+	list_workspace_events: workspaceEventsFor,
 	list_resource_events: (args) => eventsFor(args),
 	list_resource_topology: (args) => coverageTopology(topologyFor(args)),
 	refresh_resource_cache: () => ({ clearedEntries: 1 }),
@@ -354,6 +356,10 @@ function builtInYamlFor(args: MockArgs): string {
 
 function yamlFor(args: MockArgs): string {
 	const row = resourceFromArgs(args);
+	if (row.kind === "NetworkPolicy") return stringify({
+		apiVersion: row.apiVersion, kind: row.kind, metadata: { name: row.name, namespace: row.namespace, uid: row.uid },
+		spec: { podSelector: {}, policyTypes: ["Ingress", "Egress"] },
+	});
     if (row.kind === "Secret") return stringify({ apiVersion: "v1", kind: "Secret", metadata: { name: row.name, namespace: row.namespace }, data: { token: "REDACTED" } });
     if (row.namespace === "payments" && row.kind === "Pod" && row.name.startsWith("payments-api-")) return stringify({ apiVersion: "v1", kind: "Pod", metadata: { name: row.name, namespace: row.namespace, labels: { app: "payments-api" } }, spec: paymentsPodSpec });
     if (row.namespace === "payments" && row.kind === "ConfigMap" && row.name === "payments-api-config") return stringify({ apiVersion: "v1", kind: "ConfigMap", metadata: { name: row.name, namespace: row.namespace }, ...paymentsConfig });

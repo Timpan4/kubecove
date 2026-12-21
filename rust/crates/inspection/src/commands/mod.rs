@@ -22,7 +22,7 @@ pub(crate) use kubecove_kube::commands::{
 pub(crate) use kubecove_kube::commands::{ClientIntent, FIXED_SOURCE_KEY, FixedClusterAccess};
 
 pub use discovery::{list_present_custom_resource_kinds, list_resource_kinds, resource_kinds_from};
-pub use events::{list_resource_events, resource_events_from};
+pub use events::{list_resource_events, list_workspace_events, resource_events_from};
 pub use incidents::{incident_cockpit_from, list_incident_cockpit};
 pub use metrics::{list_resource_metrics, resource_metrics_from};
 pub use namespaces::{list_namespaces, namespaces_summary_from};

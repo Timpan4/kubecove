@@ -21,6 +21,7 @@ pub struct Source {
     pub(super) canonical: Vec<usize>,
     matches: Vec<Vec<usize>>,
     parents: Vec<Vec<usize>>,
+    references: Vec<(usize, usize)>,
     pub(super) endpoints: Vec<Option<(usize, usize)>>,
     /// Per canonical node: a historical ReplicaSet, which the toggle hides.
     historical: Vec<bool>,
@@ -119,7 +120,16 @@ impl Source {
             })
             .collect();
         let historical = historical_replicasets(topology, &parents, &endpoints);
+        let mut references = Vec::new();
+        for (i, node) in topology.nodes.iter().enumerate() {
+            for usage in &node.references {
+                if let Some(&target) = index.get(&usage.target) {
+                    references.push((canonical[i], target));
+                }
+            }
+        }
         let mut source = Self {
+            references,
             rows: rows.source().identity(),
             historical,
             ranks: layout::node_ranks(&topology.nodes),
@@ -221,6 +231,10 @@ impl Source {
             }
         }
         if let Some(links) = links {
+            // Keep the workload's direct references without turning them into ownership edges.
+            for &(source, target) in &self.references {
+                kept[target] |= matched[source] && links[target] && !hidden(target);
+            }
             for &(source, target) in self.endpoints.iter().flatten() {
                 if hidden(source) || hidden(target) {
                     continue;

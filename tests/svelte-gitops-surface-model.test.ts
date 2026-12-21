@@ -226,7 +226,7 @@ describe("svelte GitOps surface model", () => {
 				"flux-system",
 				"True",
 				"repo",
-				"main@sha1:abc",
+				"Applied main@sha1:abc",
 				"Applied",
 			],
 		]);
@@ -449,7 +449,7 @@ describe("svelte GitOps surface model", () => {
 					"flux-system",
 					"True",
 					"repo",
-					"main@sha1:abc",
+					"Applied main@sha1:abc",
 					"Applied",
 				],
 			],

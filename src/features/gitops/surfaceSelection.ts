@@ -1,3 +1,4 @@
+import { gitOpsSelectionRevisionLabel } from "./surfaceTooltips";
 import type {
 	GitOpsSelection,
 } from "@/lib/gitops-resource";
@@ -84,7 +85,7 @@ export function gitOpsSelectionCells(selection: GitOpsSelection): string[] {
 	}
 	if (selection.type === "flux") {
 		const { item } = selection;
-		return [`${item.resourceKind.kind}/${item.name}`, item.namespace ?? "-", item.readyStatus ?? "-", item.sourceName ?? "-", item.lastAppliedRevision ?? "-", item.message ?? "-"];
+		return [`${item.resourceKind.kind}/${item.name}`, item.namespace ?? "-", item.readyStatus ?? "-", item.sourceName ?? "-", gitOpsSelectionRevisionLabel(selection) ?? "-", item.message ?? "-"];
 	}
 	const { item } = selection;
 	return [item.name, item.namespace ?? "-", item.syncStatus ?? "-", item.healthStatus ?? "-", item.destinationNamespace ?? item.destinationServer ?? "-", item.sourceRepo ?? "-"];

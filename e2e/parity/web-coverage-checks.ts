@@ -6,7 +6,7 @@ import { checkMapGesture, checkMapViewport, waitForFitToSettle } from "./web-map
 
 /** The ownerless StorageClass kind group on the Cluster Overview map. */
 function ownerlessStorageGroup(page: Page) {
-	return page.locator(".svelte-flow__node-standaloneKindGroup").filter({ has: page.getByTitle("Ownerless StorageClass", { exact: true }) });
+	return page.locator(".svelte-flow__node-standaloneKindGroup").filter({ has: page.getByTitle("Unlinked StorageClass", { exact: true }) });
 }
 
 // CodeMirror can render an edit after the keyboard action returns.
@@ -117,7 +117,51 @@ export async function checkCoverage(page: Page, check: string) {
 		case "map-group-collapsed":
 			await page.getByTitle("StorageClass/local-path", { exact: true }).waitFor({ state: "detached" });
 			break;
+		case "map-collapse":
+		case "map-expand": {
+			const collapsed = check === "map-collapse";
+			const section = page.getByRole("button", { name: /Deployment section/ });
+			const before = await section.boundingBox();
+			await section.click();
+			await page.getByTitle("Deployment/payments-api", { exact: true }).waitFor({ state: collapsed ? "detached" : "visible" });
+			await page.getByTitle("ConfigMap/payments-api-config", { exact: true }).waitFor();
+			await waitForFitToSettle(page);
+			const after = await section.boundingBox();
+			if (!before || !after || Math.hypot(after.x - before.x, after.y - before.y) > 1) {
+				throw new Error(`Section moved from ${JSON.stringify(before)} to ${JSON.stringify(after)}`);
+			}
+			break;
+		}
+		case "map-reference-flow":
+		case "map-reference-still":
+			await page.waitForFunction((moving) => {
+				const path = document.querySelector("[data-map-references] path");
+				return path && path.getAnimations().some(animation => animation.playState === "running") === moving;
+			}, check === "map-reference-flow");
+			break;
+		case "map-reference-links":
+			await page.getByTitle("Secret/payments-api-secrets", { exact: true }).waitFor();
+			await page.locator(".svelte-flow__node").filter({ has: page.getByTitle("ConfigMap/payments-api-config", { exact: true }) }).getByText("Used by 2", { exact: true }).waitFor();
+			break;
+		case "map-shared-config":
+			await page.locator("[data-map-references] path[stroke-dasharray]").waitFor();
+			await page.getByTitle("Deployment/checkout-worker", { exact: true }).waitFor();
+			await page.getByTitle("Deployment/payments-api", { exact: true }).waitFor();
+			await page.getByTitle("Deployment/metrics-gateway", { exact: true }).waitFor({ state: "detached" });
+			await page.locator(".svelte-flow__node").filter({ hasText: "Mounted files" }).waitFor();
+			await page.locator(".svelte-flow__node").getByText("Used by 2", { exact: true }).waitFor();
+			{
+				const trigger = page.getByRole("button", { name: "Used by 2 workloads" });
+				const consumer = page.getByRole("button", { name: /checkout-worker.*Mounted files/ });
+				await consumer.waitFor({ state: "detached" });
+				await trigger.click();
+				await consumer.waitFor();
+				await trigger.click();
+				await consumer.waitFor({ state: "detached" });
+			}
+			break;
 		case "map-focused":
+			await page.getByTitle("Secret/payments-api-secrets", { exact: true }).waitFor();
 			await page.locator(".svelte-flow").scrollIntoViewIfNeeded();
 			await page.getByText(/^\d+ focused\s*\/\s*\d+ nodes\s*\/\s*\d+ edges$/).waitFor();
 			await page.getByTitle("Deployment/payments-api", { exact: true }).waitFor();

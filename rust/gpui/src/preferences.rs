@@ -181,6 +181,7 @@ impl Default for KindLanes {
                 "Job",
                 "Service",
                 "Ingress",
+                "NetworkPolicy",
                 "ConfigMap",
                 "Secret",
                 "PersistentVolumeClaim",

@@ -94,12 +94,12 @@ fn kinds_restored_by_reset_reorder_with_arrow_keys(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert_eq!(
             window.find("kind-order-item:ConfigMap").description(),
-            Some("Normal:4")
+            Some("Normal:5")
         );
         window.press("down", cx);
         assert_eq!(
             window.find("kind-order-item:ConfigMap").description(),
-            Some("Normal:5")
+            Some("Normal:6")
         );
     })
     .unwrap();

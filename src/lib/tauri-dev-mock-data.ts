@@ -139,6 +139,23 @@ export const kinds: DiscoveredResourceKind[] = [
     { ...kind("testing.example.io", "v1", "Widget", "widgets", true), shortNames: ["wgt"] },
 ];
 
+const paymentsNetworkPolicy: ResourceSummary = {
+	kind: "NetworkPolicy",
+	apiVersion: "networking.k8s.io/v1",
+	group: "networking.k8s.io",
+	version: "v1",
+	plural: "networkpolicies",
+	namespaced: true,
+	cluster: "mock-dev",
+	namespace: "payments",
+	name: "deny-all",
+	uid: "mock-payments-deny-all",
+	age: "18d",
+	createdAt: "2026-06-11T08:00:00Z",
+	health: "unknown",
+	healthAssessment: mockHealthAssessment("notEvaluated", "No status"),
+};
+
 export const resources: ResourceSummary[] = [
 	res("Deployment", "argocd-server", "argocd", "healthy", "1/1", "Synced", 0, "argocd"),
 	res("Pod", "argocd-server-8c9869674-xj9p", "argocd", "healthy", "1/1", "Running", 0, "argocd"),
@@ -241,6 +258,7 @@ export const resources: ResourceSummary[] = [
 	res("Deployment", "operations", "operations", "healthy", "1/1", "Ready", 0, "operations"),
 	res("Pod", "operations-crashloop-7f468cd8b8-lab01", "operations", "degraded", "0/1", "CrashLoopBackOff", 7, "operations"),
 	res("Pod", evictedWorkerName, "operations", "degraded", "0/1", "Evicted", 3, "operations", { metrics: undefined }),
+	paymentsNetworkPolicy,
 	res("Node", "dev-control-plane", null, "healthy", "Ready", "Ready"),
 ];
 
@@ -287,8 +305,6 @@ export const ownershipDependencyHints: Array<{
 	{ ownerKind: "Deployment", ownerName: "opensearch-dashboards", ownerNamespace: "opensearch", resourceKind: "Service", resourceName: "opensearch-dashboards", resourceNamespace: "opensearch" },
 	{ ownerKind: "Deployment", ownerName: "opensearch-dashboards", ownerNamespace: "opensearch", resourceKind: "Ingress", resourceName: "opensearch-dashboards", resourceNamespace: "opensearch" },
 	{ ownerKind: "Deployment", ownerName: "traefik", ownerNamespace: "traefik", resourceKind: "Service", resourceName: "traefik", resourceNamespace: "traefik" },
-	{ ownerKind: "Deployment", ownerName: "payments-api", ownerNamespace: "payments", resourceKind: "ConfigMap", resourceName: "payments-api-config", resourceNamespace: "payments" },
-	{ ownerKind: "Deployment", ownerName: "payments-api", ownerNamespace: "payments", resourceKind: "Secret", resourceName: "payments-api-secrets", resourceNamespace: "payments" },
 	{ ownerKind: "Deployment", ownerName: "payments-api", ownerNamespace: "payments", resourceKind: "Service", resourceName: "payments-api", resourceNamespace: "payments" },
 	{ ownerKind: "Deployment", ownerName: "payments-api", ownerNamespace: "payments", resourceKind: "Ingress", resourceName: "payments-api", resourceNamespace: "payments" },
 	{ ownerKind: "Deployment", ownerName: "todo-web", ownerNamespace: "todo", resourceKind: "ConfigMap", resourceName: "todo-web-content", resourceNamespace: "todo" },
