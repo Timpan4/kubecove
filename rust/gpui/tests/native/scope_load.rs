@@ -8,6 +8,11 @@ use std::time::Duration;
 fn a_refresh_that_fails_during_a_first_load_fails_the_load(cx: &mut TestAppContext) {
     let backend = Arc::new(Controlled::default());
     let handle = open(cx, backend.clone());
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.find("namespace:payments").visible());
+    })
+    .unwrap();
     // The first read for the other context stays pending.
     let (send, receive) = tokio::sync::oneshot::channel();
     *backend.pending.lock().unwrap() = Some(receive);
@@ -21,6 +26,7 @@ fn a_refresh_that_fails_during_a_first_load_fails_the_load(cx: &mut TestAppConte
     backend.fail.store(true, Ordering::SeqCst);
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
+        assert!(window.try_find("namespace:payments").is_none());
         window.click("nav:GitOps", cx);
     })
     .unwrap();
@@ -48,6 +54,7 @@ fn a_refresh_that_fails_during_a_first_load_fails_the_load(cx: &mut TestAppConte
             Some("Failed to load resources")
         );
         assert!(window.try_find("resources-loading").is_none());
+        assert!(window.try_find("namespace:payments").is_none());
     })
     .unwrap();
 }

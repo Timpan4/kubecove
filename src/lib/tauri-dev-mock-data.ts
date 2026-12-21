@@ -311,8 +311,6 @@ export const ownershipDependencyHints: Array<{
 	{ ownerKind: "Deployment", ownerName: "opensearch-dashboards", ownerNamespace: "opensearch", resourceKind: "Service", resourceName: "opensearch-dashboards", resourceNamespace: "opensearch" },
 	{ ownerKind: "Deployment", ownerName: "opensearch-dashboards", ownerNamespace: "opensearch", resourceKind: "Ingress", resourceName: "opensearch-dashboards", resourceNamespace: "opensearch" },
 	{ ownerKind: "Deployment", ownerName: "traefik", ownerNamespace: "traefik", resourceKind: "Service", resourceName: "traefik", resourceNamespace: "traefik" },
-	{ ownerKind: "Deployment", ownerName: "payments-api", ownerNamespace: "payments", resourceKind: "ConfigMap", resourceName: "payments-api-config", resourceNamespace: "payments" },
-	{ ownerKind: "Deployment", ownerName: "payments-api", ownerNamespace: "payments", resourceKind: "Secret", resourceName: "payments-api-secrets", resourceNamespace: "payments" },
 	{ ownerKind: "Deployment", ownerName: "payments-api", ownerNamespace: "payments", resourceKind: "Service", resourceName: "payments-api", resourceNamespace: "payments" },
 	{ ownerKind: "Deployment", ownerName: "payments-api", ownerNamespace: "payments", resourceKind: "Ingress", resourceName: "payments-api", resourceNamespace: "payments" },
 	{ ownerKind: "Deployment", ownerName: "todo-web", ownerNamespace: "todo", resourceKind: "ConfigMap", resourceName: "todo-web-content", resourceNamespace: "todo" },

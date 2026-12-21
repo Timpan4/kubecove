@@ -27,12 +27,14 @@ export function resourceKey(group: string, plural: string): string {
 	return group ? `${plural}.${group}` : plural;
 }
 
+type TargetKind = Pick<ResourceSummary, "kind" | "group" | "apiVersion">;
+
 function apiGroup(apiVersion: string) {
 	const slash = apiVersion.indexOf("/");
 	return slash < 0 ? "" : apiVersion.slice(0, slash);
 }
 
-export function resourceGroup(row: ResourceSummary): string {
+export function resourceGroup(row: TargetKind): string {
 	return row.group ?? apiGroup(row.apiVersion ?? "");
 }
 
@@ -45,7 +47,7 @@ function builtinDescriptor(kind: AnyKind) {
 	return { group, plural, apiVersion: group ? `${group}/${version}` : version };
 }
 
-export function builtinTarget(row: ResourceSummary) {
+export function builtinTarget(row: TargetKind) {
 	if (!isBuiltinKind(row.kind)) return;
 	const { group, plural, apiVersion } = builtinDescriptor(row.kind);
 	if (row.apiVersion !== apiVersion || resourceGroup(row).trim() !== group) return;

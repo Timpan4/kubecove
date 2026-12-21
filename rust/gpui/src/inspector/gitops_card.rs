@@ -244,13 +244,26 @@ pub(super) fn card(
                     } else {
                         value.clone()
                     };
-                    gitops_tooltip::reveal(
+                    let revealed = gitops_tooltip::reveal(
                         field,
                         format!("gitops-fact:{}:{label}", selection.key()),
                         text,
                         label.to_lowercase(),
                         cx,
-                    )
+                    );
+                    if matches!(*label, "Applied" | "Attempted") {
+                        revealed
+                            .test_support()
+                            .aria_label(format!("{label}: {value}. Activate to copy."))
+                            .into_any_element()
+                    } else if matches!(selection, Selection::Flux(_)) && *label == "Revision" {
+                        revealed
+                            .test_support()
+                            .aria_label(value.clone())
+                            .into_any_element()
+                    } else {
+                        revealed.into_any_element()
+                    }
                 }))
                 .when(pair.len() == 1, |row| {
                     row.child(div().flex_1().flex_basis(px(0.)))
@@ -317,8 +330,20 @@ pub(super) fn card(
                                 .gap(px(2.))
                                 .child(name(selection, 14., 20., cx))
                                 .child(
-                                    ui::muted(ui::text(selection.subtitle().to_owned(), 12., 19.5))
-                                        .truncate(),
+                                    ui::muted(ui::text(
+                                        if selection.paired_revisions() {
+                                            format!(
+                                                "{} · {}",
+                                                selection.subtitle(),
+                                                selection.namespace().unwrap_or("-")
+                                            )
+                                        } else {
+                                            selection.subtitle().to_owned()
+                                        },
+                                        12.,
+                                        19.5,
+                                    ))
+                                    .truncate(),
                                 ),
                         )
                         .when_some(source, |row, mode| {

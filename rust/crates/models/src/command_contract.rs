@@ -78,6 +78,14 @@ macro_rules! command_contract {
                 requestId: Option<String>,
                 cancelScope: Option<String>,
             ) with State<BackendCancellationRegistry>;
+            both async fn list_workspace_events(
+                clusterContext: String,
+                namespace: Option<String>,
+                uid: Option<String>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
             both async fn list_resource_events(
                 clusterContext: String,
                 kind: String,

@@ -1,8 +1,10 @@
+import { referenceIndex, type References } from "./topology-references";
 import type { ResourceTopology, TopologyNode } from "@/lib/types";
 
 export type TopologyRelationEdge = ResourceTopology["edges"][number];
 
 export interface TopologyGraph {
+	references?: References;
 	nodes: TopologyNode[];
 	nodeIds: Set<string>;
 	nodesById: Map<string, TopologyNode>;
@@ -68,6 +70,7 @@ export function buildTopologyGraph(topology: ResourceTopology): TopologyGraph {
 	}
 
 	return {
+		references: referenceIndex(nodes, parents, children, nodeIds),
 		nodes,
 		nodeIds,
 		nodesById,
@@ -116,6 +119,13 @@ export function selectedTopologyPath(
 
 	visitAncestors(selectedNodeId);
 	visitDescendants(graph, selectedNodeId, selection);
+	const refs = graph.references;
+	if (refs) {
+		for (const id of nodeIds) {
+			for (const support of refs.byRoot.get(id) ?? []) nodeIds.add(support);
+		}
+		for (const root of refs.consumers.get(selectedNodeId)?.keys() ?? []) nodeIds.add(root);
+	}
 	return selection;
 }
 
@@ -142,8 +152,16 @@ export function selectedTopologyRootSubtree(
 	};
 
 	visitAncestors(selectedNodeId);
+	const refs = graph.references;
+	const users = refs?.consumers.get(selectedNodeId);
+	if (refs?.placed.has(selectedNodeId) && users) {
+		for (const root of users.keys()) rootIds.add(root);
+	}
 	for (const rootId of rootIds) {
 		nodeIds.add(rootId);
+		if (!users || users.size === 1) {
+			for (const support of refs?.byRoot.get(rootId) ?? []) nodeIds.add(support);
+		}
 		visitDescendants(graph, rootId, selection);
 	}
 	return selection;

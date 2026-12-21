@@ -110,6 +110,11 @@ async function show(page: Page, view: View) {
 			await page.getByRole("treeitem").filter({ hasText: /^\s*Cluster Overview\s*$/ }).click();
 			await page.getByRole("button", { name: /^Open resource / }).first().waitFor();
 			return;
+		case "namespace-list":
+			await page.getByRole("button", { name: "Resources", exact: true }).first().click();
+			await page.getByRole("button", { name: "View all", exact: true }).click();
+			await page.getByRole("table", { name: "Namespaces", exact: true }).getByRole("button", { name: "payments", exact: true }).waitFor();
+			return;
 		case "network-flow":
         case "metrics":
         case "resources":

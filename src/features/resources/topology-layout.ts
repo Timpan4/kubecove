@@ -1,9 +1,12 @@
+import { groupRoots, type Section } from "./topology-sections";
 import type { SmoothStepPathOptions } from "@xyflow/system";
 import type { TopologyNode } from "@/lib/types";
 import { pushMapValue, type TopologyGraph } from "./topology-graph";
 
 export const NODE_WIDTH = 190;
 export const NODE_HEIGHT = 78;
+export const SUPPORT_WIDTH = 340;
+export const SUPPORT_HEIGHT = 50;
 const COLUMN_GAP = 104;
 const ROW_GAP = 14;
 export const CANVAS_PADDING = 96;
@@ -226,6 +229,8 @@ export function buildTopologyPositions(
 	depthById: Map<string, number>,
 	compareNodes: (a: TopologyNode, b: TopologyNode) => number,
 	layout: TopologyLayoutMetrics = DEFAULT_TOPOLOGY_LAYOUT,
+	branchStarts?: Set<number>,
+	sections?: Section[],
 ): Map<string, { x: number; y: number }> {
 	const nodeYStep = layout.nodeHeight + layout.rowGap;
 	const primaryChildren = buildPrimaryChildren(graph, compareNodes);
@@ -283,14 +288,47 @@ export function buildTopologyPositions(
 	}
 
 	let cursorY = CANVAS_PADDING;
-	for (const root of orderedRoots) {
-		const beforeRootY = cursorY;
-		cursorY = layoutNode(root.id, cursorY, new Set());
-		const hasChildren = (primaryChildren.get(root.id) ?? []).length > 0;
-		const groupGap = hasChildren ? ROOT_GROUP_GAP : STANDALONE_GROUP_GAP;
-		if (cursorY > beforeRootY) cursorY += groupGap;
+	const refs = graph.references;
+	function placeSupport(ids: readonly string[], shared: boolean) {
+		const step = shared ? nodeYStep : SUPPORT_HEIGHT + layout.rowGap;
+		const width = shared ? layout.nodeWidth : SUPPORT_WIDTH;
+		const columns = shared ? 3 : 4;
+		let i = 0;
+		for (const id of ids) {
+			if (!shared && (refs?.consumers.get(id)?.size ?? 0) > 1) continue;
+			positions.set(id, { x: CANVAS_PADDING + (i % columns) * (width + 18), y: cursorY + Math.floor(i / columns) * step });
+			visited.add(id);
+			i++;
+		}
+		cursorY += Math.ceil(i / columns) * step;
+	}
+	const visible = orderedRoots.filter(root => graph.children.has(root.id) || graph.parents.has(root.id)
+		|| refs?.byRoot.has(root.id) || (root.summary.dynamic && !refs?.consumers.has(root.id)));
+	for (const [label, roots] of groupRoots(visible)) {
+		sections?.push({ label, top: cursorY, count: roots.length });
+		for (const root of roots) {
+			const beforeRootY = cursorY;
+			cursorY = layoutNode(root.id, cursorY, new Set());
+			const support = refs?.byRoot.get(root.id);
+			if (support) placeSupport(support, false);
+			const hasChildren = (primaryChildren.get(root.id) ?? []).length > 0;
+			if (hasChildren || support) branchStarts?.add(beforeRootY);
+			const groupGap = hasChildren || support ? ROOT_GROUP_GAP : STANDALONE_GROUP_GAP;
+			if (cursorY > beforeRootY) cursorY += groupGap;
+		}
 	}
 
+	if (refs?.shared.length) {
+		const shared: TopologyNode[] = [];
+		for (const id of refs.shared) {
+			const node = graph.nodesById.get(id);
+			if (node) shared.push(node);
+		}
+		for (const [kind, items] of groupRoots(shared)) {
+			sections?.push({ label: `Shared ${kind}s`, top: cursorY, count: items.length });
+			placeSupport(items.map(n => n.id), true);
+		}
+	}
 	for (const node of sortedNodes) {
 		if (visited.has(node.id)) continue;
 		cursorY = layoutNode(node.id, cursorY, new Set()) + ROOT_GROUP_GAP;

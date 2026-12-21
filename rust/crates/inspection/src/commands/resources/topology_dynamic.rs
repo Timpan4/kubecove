@@ -7,7 +7,7 @@ use super::{
     },
 };
 use crate::commands::MAX_LIST_CONCURRENCY;
-use crate::commands::helpers::{extract_owner_ref_summary, list_params};
+use crate::commands::helpers::list_params;
 use crate::models::AppErrorKind;
 use crate::models::{AppError, DiscoveredResourceKind};
 use chrono::{DateTime, Utc};
@@ -92,8 +92,9 @@ pub fn dynamic_topology_input_at(
     now: DateTime<Utc>,
 ) -> TopologyInputResource {
     TopologyInputResource {
+        references: Vec::new(),
         uid: object.metadata.uid.clone().unwrap_or_default(),
-        owner: extract_owner_ref_summary(&object.metadata),
+        owner: super::topology::topology_owner(&object.metadata),
         labels: object.metadata.labels.clone().unwrap_or_default(),
         port_hints: Vec::new(),
         summary: super::dynamic::dynamic_resource_summary_at(

@@ -194,3 +194,22 @@ export function buildReplicaSetTopology(apps: number): ResourceTopology {
 	}
 	return { nodes, edges, warnings: [] };
 }
+
+// Each namespace shares one ConfigMap across independent workload roots.
+// Both the template and its Pod reference the same object.
+export function buildSharedConfigTopology(apps: number): ResourceTopology {
+	const topology = buildOwnershipTopology(apps);
+	const configs = new Map<string, TopologyNode>();
+	for (const resource of topology.nodes) {
+		const namespace = resource.namespace;
+		if (!namespace) continue;
+		let config = configs.get(namespace);
+		if (!config) {
+			config = node("ConfigMap", "defaults", namespace);
+			configs.set(namespace, config);
+		}
+		resource.references = [{ target: config.id, usage: "environment" }];
+	}
+	for (const config of configs.values()) topology.nodes.push(config);
+	return topology;
+}

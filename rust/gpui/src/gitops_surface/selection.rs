@@ -190,7 +190,19 @@ impl<'a> Selection<'a> {
                 }
             }
             Selection::AppSet(item) => item.source_revision.clone(),
-            Selection::Flux(item) => item.last_applied_revision.clone(),
+            Selection::Flux(item) => {
+                let mut fields = Vec::new();
+                for (label, revision) in [
+                    ("Artifact", &item.artifact_revision),
+                    ("Applied", &item.last_applied_revision),
+                    ("Attempted", &item.last_attempted_revision),
+                ] {
+                    if let Some(value) = present(revision.as_deref()) {
+                        fields.push(format!("{label} {value}"));
+                    }
+                }
+                (!fields.is_empty()).then(|| fields.join(" · "))
+            }
             Selection::Project(_) => None,
         }
     }
@@ -201,7 +213,7 @@ impl<'a> Selection<'a> {
         let pairs: [(&'static str, Option<&'a str>); 3] = match self {
             Selection::Flux(item) => [
                 ("Ready", item.ready_status.as_deref()),
-                ("", None),
+                ("Reason", item.ready_reason.as_deref()),
                 ("", None),
             ],
             Selection::Project(item) => {
@@ -247,24 +259,40 @@ impl<'a> Selection<'a> {
         value.unwrap_or("-")
     }
 
+    pub fn paired_revisions(self) -> bool {
+        matches!(self, Self::Flux(item) if present(item.artifact_revision.as_deref()).is_none()
+            && present(item.last_applied_revision.as_deref()).is_some()
+            && present(item.last_attempted_revision.as_deref()).is_some())
+    }
+
     /// `gitOpsCardFacts` after `compactFacts` drops empty values, as `(label, value)`.
     pub fn facts(self) -> Vec<(&'static str, String)> {
         let ns = || Some(self.namespace().unwrap_or("-").to_owned());
         let age = Some(self.age().to_owned());
         let facts: [(&'static str, Option<String>); 4] = match self {
-            Selection::Flux(item) => [
-                ("Revision", self.revision_label()),
-                ("Namespace", ns()),
-                (
-                    "Inventory",
-                    Some(format!(
-                        "{}{}",
-                        item.inventory.len(),
-                        if item.inventory_partial { "+" } else { "" }
-                    )),
-                ),
-                ("Age", age),
-            ],
+            Selection::Flux(item) => {
+                let (first, second) = if self.paired_revisions() {
+                    (
+                        ("Applied", item.last_applied_revision.clone()),
+                        ("Attempted", item.last_attempted_revision.clone()),
+                    )
+                } else {
+                    (("Revision", self.revision_label()), ("Namespace", ns()))
+                };
+                [
+                    first,
+                    second,
+                    (
+                        "Inventory",
+                        Some(format!(
+                            "{}{}",
+                            item.inventory.len(),
+                            if item.inventory_partial { "+" } else { "" }
+                        )),
+                    ),
+                    ("Age", age),
+                ]
+            }
             Selection::Project(item) => [
                 ("Namespace", ns()),
                 (

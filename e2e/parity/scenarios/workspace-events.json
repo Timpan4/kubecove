@@ -1,0 +1,242 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "namespace-list.workspace-events-replaced",
+      "title": "Filter by reason and refuse a replacement with the same Pod name",
+      "steps": [
+        {"action":"openResources"},
+        {"action":"openNamespaceList"},
+        {"action":"coverageClick","label":"Events in payments"},
+        {"action":"coverageFill","label":"Filter by reason","value":"pulled"},
+        {"action":"expectWorkspaceEvents","scope":"Events in payments","state":"ready","rows":[["Normal","Pulled","Pulled image","Pod/payments-api-7d9c9b7f8d-k2r9p","payments"]]},
+        {"action":"coverageClick","label":"Inspect Pod/payments-api-7d9c9b7f8d-k2r9p for Pulled"},
+        {"action":"expectPageText","text":"The original object is unavailable or has been replaced."},
+        {"action":"coverageFill","label":"Filter by reason","value":"BackOff"},
+        {"action":"expectWorkspaceEvents","scope":"Events in payments","state":"ready","rows":[["Warning","BackOff","Back-off pulling image","Pod/payments-api-7d9c9b7f8d-k2r9p","payments","mock-dev"]]}
+      ]
+    },
+    {
+      "id": "namespace-list.workspace-events-target",
+      "title": "Open a live Pod from its warning and refuse a missing Event target",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openNamespaceList" },
+        { "action": "coverageClick", "label": "Cluster Events" },
+        { "action": "coverageClick", "label": "Inspect Pod/collector-0 for Started" },
+        { "action": "expectPageText", "text": "The original object is unavailable or has been replaced." },
+        { "action": "coverageClick", "label": "Inspect Pod/payments-api-7d9c9b7f8d-k2r9p for BackOff" },
+        { "action": "expectDetail", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "expectDetailContext", "context": "mock-dev" },
+        { "action": "closeDetail" },
+        { "action": "coverageClick", "label": "Back to namespaces" },
+        { "action": "expectNamespaceRow", "name": "payments", "age": "18d" }
+      ]
+    },
+    {
+      "id": "namespace-list.workspace-events",
+      "title": "Filter payments events, return to namespaces and recover a denied cluster refresh",
+      "steps": [
+        {
+          "action": "openResources"
+        },
+        {
+          "action": "openNamespaceList"
+        },
+        {
+          "action": "coverageClick",
+          "label": "Events in payments"
+        },
+        {
+          "action": "expectWorkspaceEvents",
+          "scope": "Events in payments",
+          "state": "ready",
+          "rows": [
+            [
+              "Warning",
+              "BackOff",
+              "Back-off pulling image",
+              "Pod/payments-api-7d9c9b7f8d-k2r9p",
+              "payments",
+              "mock-dev"
+            ],
+            [
+              "Normal",
+              "Pulled",
+              "Pulled image",
+              "Pod/payments-api-7d9c9b7f8d-k2r9p",
+              "payments"
+            ]
+          ]
+        },
+        {
+          "action": "coverageClick",
+          "label": "Warning"
+        },
+        {
+          "action": "expectWorkspaceEvents",
+          "scope": "Events in payments",
+          "state": "ready",
+          "rows": [
+            [
+              "Warning",
+              "BackOff",
+              "Back-off pulling image",
+              "Pod/payments-api-7d9c9b7f8d-k2r9p",
+              "payments",
+              "mock-dev"
+            ]
+          ]
+        },
+        {
+          "action": "coverageFill",
+          "label": "Search events",
+          "value": "Pulled image"
+        },
+        {
+          "action": "expectWorkspaceEvents",
+          "scope": "Events in payments",
+          "state": "filtered",
+          "rows": []
+        },
+        {
+          "action": "coverageFill",
+          "label": "Search events",
+          "value": "pulling image"
+        },
+        {
+          "action": "expectWorkspaceEvents",
+          "scope": "Events in payments",
+          "state": "ready",
+          "rows": [
+            [
+              "Warning",
+              "BackOff",
+              "Back-off pulling image",
+              "Pod/payments-api-7d9c9b7f8d-k2r9p",
+              "payments",
+              "mock-dev"
+            ]
+          ]
+        },
+        {
+          "action": "coverageClick",
+          "label": "Back to namespaces"
+        },
+        {
+          "action": "expectNamespaceRow",
+          "name": "payments",
+          "age": "18d"
+        },
+        {
+          "action": "coverageClick",
+          "label": "Cluster Events"
+        },
+        {
+          "action": "expectWorkspaceEvents",
+          "scope": "Cluster Events",
+          "state": "ready",
+          "rows": [
+            [
+              "Warning",
+              "BackOff",
+              "Back-off pulling image",
+              "Pod/payments-api-7d9c9b7f8d-k2r9p",
+              "payments",
+              "mock-dev"
+            ],
+            [
+              "Normal",
+              "Pulled",
+              "Pulled image",
+              "Pod/payments-api-7d9c9b7f8d-k2r9p",
+              "payments"
+            ],
+            [
+              "Normal",
+              "Started",
+              "Started container",
+              "observability"
+            ]
+          ]
+        },
+        {
+          "action": "mockTiming",
+          "control": {
+            "command": "list_workspace_events",
+            "context": "mock-dev",
+            "operation": "hold"
+          }
+        },
+        {
+          "action": "coverageClick",
+          "label": "Refresh events"
+        },
+        {
+          "action": "mockTiming",
+          "control": {
+            "command": "list_workspace_events",
+            "context": "mock-dev",
+            "operation": "expectPending"
+          }
+        },
+        {
+          "action": "mockTiming",
+          "control": {
+            "command": "list_workspace_events",
+            "context": "mock-dev",
+            "operation": "failOnce",
+            "kind": "forbidden"
+          }
+        },
+        {
+          "action": "expectWorkspaceEvents",
+          "scope": "Cluster Events",
+          "state": "denied",
+          "rows": []
+        },
+        {
+          "action": "mockTiming",
+          "control": {
+            "command": "list_workspace_events",
+            "context": "mock-dev",
+            "operation": "expectNoRetry"
+          }
+        },
+        {
+          "action": "coverageClick",
+          "label": "Refresh events"
+        },
+        {
+          "action": "expectWorkspaceEvents",
+          "scope": "Cluster Events",
+          "state": "ready",
+          "rows": [
+            [
+              "Warning",
+              "BackOff",
+              "Back-off pulling image",
+              "Pod/payments-api-7d9c9b7f8d-k2r9p",
+              "payments",
+              "mock-dev"
+            ],
+            [
+              "Normal",
+              "Pulled",
+              "Pulled image",
+              "Pod/payments-api-7d9c9b7f8d-k2r9p",
+              "payments"
+            ],
+            [
+              "Normal",
+              "Started",
+              "Started container",
+              "observability"
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

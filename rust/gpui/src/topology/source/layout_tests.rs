@@ -191,6 +191,25 @@ fn leading_zero_names_share_a_rank() {
     assert_eq!(ranks, [0, 0, 1]);
 }
 
+// Section headers are controls. A collapsed group represents its members.
+fn represented_resources(view: &crate::topology::View) -> Vec<usize> {
+    use crate::topology::FlowItem;
+    let mut ids = Vec::new();
+    for node in &view.nodes {
+        match &node.item {
+            FlowItem::Resource(id) => ids.push(*id),
+            FlowItem::Group {
+                expanded: false,
+                members,
+                ..
+            } => ids.extend_from_slice(members),
+            FlowItem::Group { .. } => {}
+        }
+    }
+    ids.sort_unstable();
+    ids
+}
+
 // Full map used to drop the anchor as well as disabling subtree filtering.
 #[test]
 fn full_map_keeps_the_selected_end_of_a_tall_graph_in_view() {
@@ -218,7 +237,10 @@ fn full_map_keeps_the_selected_end_of_a_tall_graph_in_view() {
         true,
     );
     assert!(!view.focused);
-    assert_eq!(view.nodes.len(), topology.nodes.len());
+    assert_eq!(
+        represented_resources(&view),
+        (0..topology.nodes.len()).collect::<Vec<_>>()
+    );
     let selected = view.nodes.iter().find(|node| node.selected).unwrap();
     let fit = crate::topology::fit(&view.nodes, 640., 160.).unwrap();
     let center = fit.y + (selected.y + selected.height / 2.) * fit.zoom;
@@ -252,12 +274,12 @@ fn selecting_inside_a_rootless_cycle_keeps_the_graph() {
         )
     };
     let whole = select(None);
-    assert_eq!(whole.nodes.len(), 3);
+    assert_eq!(represented_resources(&whole), [0, 1, 2]);
     for selected in [0, 2] {
         let view = select(Some(selected));
         assert_eq!(
-            view.nodes.len(),
-            whole.nodes.len(),
+            represented_resources(&view),
+            represented_resources(&whole),
             "selection {selected} kept every node"
         );
         assert_eq!(

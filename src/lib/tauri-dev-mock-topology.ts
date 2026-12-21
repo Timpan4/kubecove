@@ -23,6 +23,18 @@ export function ownershipTopology(cluster: string, namespaces: ReadonlySet<strin
 		...podRows.map((row) => topologyNode(row, cluster)),
 		...standaloneRows.map((row) => topologyNode(row, cluster)),
 	];
+	// The payments API and worker consume one ConfigMap in different ways.
+	const config = nodes.find(n => n.kind === "ConfigMap" && n.namespace === "payments" && n.name === "payments-api-config");
+	const secret = nodes.find(n => n.kind === "Secret" && n.namespace === "payments" && n.name === "payments-api-secrets");
+	for (const node of nodes) {
+		if (node.namespace !== "payments" || node.kind !== "Deployment") continue;
+		if (node.name === "payments-api") {
+			node.references = [];
+			if (config) node.references.push({ target: config.id, usage: "environment" });
+			if (secret) node.references.push({ target: secret.id, usage: "environment" });
+		}
+		if (node.name === "checkout-worker" && config) node.references = [{ target: config.id, usage: "files" }];
+	}
 	const edges = [
 		...deploymentRows.map((row) => topologyEdge(topologyId(row, cluster), replicaSetId(row, cluster), "owns")),
 		...historicalRows.map((row) => topologyEdge(topologyId(row, cluster), historicalReplicaSetId(row, cluster), "owns")),

@@ -90,6 +90,7 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 "Desired replicas" => ("action-replicas-input", "actions-scroll"),
                 "Saved forward cluster context" => ("preset-context", "page"),
                 "Saved forward namespace" => ("preset-namespace", "page"),
+                "Saved forward Service port" => ("preset-remote", "page"),
                 "Saved forward Service name" => ("preset-service", "page"),
                 "Saved forward local port" => ("preset-local", "page"),
                 "Search RBAC objects" => ("rbac-search", RBAC_TOP),

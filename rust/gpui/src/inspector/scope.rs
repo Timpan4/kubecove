@@ -238,6 +238,7 @@ impl Inspector {
             .observation
             .prepare_scope(&contexts, self.scope.namespace.clone());
         if !kept {
+            self.namespaces.clear();
             self.warnings.clear();
         }
         self.filter(cx);

@@ -33,8 +33,8 @@
 		<div class="flex min-w-0 items-center gap-2">
 			<ToggleIcon class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
 			<Icon class={cnfast("size-3.5 shrink-0", visual.className)} aria-hidden="true" />
-			<span class="min-w-0 truncate font-semibold text-foreground" title={`Ownerless ${nodeData.kind}`}>
-				Ownerless {nodeData.kind}
+			<span class="min-w-0 truncate font-semibold text-foreground" title={`Unlinked ${nodeData.kind}`}>
+				Unlinked {nodeData.kind}
 			</span>
 		</div>
 		<Badge variant="outline" class="h-5 rounded-full px-2 text-[0.625rem]">

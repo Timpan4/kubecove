@@ -332,7 +332,26 @@ pub enum TopologyRelation {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TopologyReference {
+    pub target: String,
+    pub usage: TopologyUsage,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TopologyUsage {
+    Environment,
+    Files,
+    Service,
+    Storage,
+    ImagePull,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TopologyNode {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<TopologyReference>,
     pub id: String,
     pub kind: String,
     pub name: String,

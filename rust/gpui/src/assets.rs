@@ -62,6 +62,7 @@ const ICONS: &[(&str, &[u8])] = embedded![
     "link-2",
     "loader-circle",
     "lock-keyhole",
+    "map-grid",
     "minus",
     "network",
     "package",

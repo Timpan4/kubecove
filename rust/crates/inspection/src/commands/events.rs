@@ -1,3 +1,6 @@
+mod workspace;
+pub use workspace::list_workspace_events;
+
 use crate::commands::{
     BackendCancellationRegistry, ClusterAccess, FiniteRead, diagnostic_field,
     helpers::{k8s_timestamp_to_datetime, list_params, resource_age},

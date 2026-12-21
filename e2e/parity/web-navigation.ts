@@ -6,6 +6,14 @@ export const navigationActions = {
 	async openNamespaceList(page) {
 		await page.getByRole("button", { name: "View all", exact: true }).click();
 	},
+	async openNamespacePods(page, step) {
+		const target = page
+			.getByRole("table", { name: "Namespaces", exact: true })
+			.getByRole("button", { name: step.name, exact: true });
+		if (!step.key) return target.click();
+		await tabTo(page, target);
+		await page.keyboard.press(step.key);
+	},
 	async expectNamespaceRow(page, step) {
 		const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: step.name, exact: true }) });
 		await row.getByRole("cell", { name: step.age, exact: true }).first().waitFor();

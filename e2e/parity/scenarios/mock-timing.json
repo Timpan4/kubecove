@@ -3,6 +3,20 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "mock-timing.switch-namespaces",
+      "title": "The sidebar drops the previous context's namespaces while the new context loads",
+      "steps": [
+        { "action": "expectSidebarRow", "path": ["payments"], "visible": true, "selected": false },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "credential", "context": "docker-desktop" } },
+        { "action": "chooseClusterContext", "context": "docker-desktop" },
+        { "action": "confirmSessionLeave", "title": "Stop 2 port forwards and 1 exec session?", "choice": "stop" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "credential", "context": "docker-desktop" } },
+        { "action": "expectSidebarRow", "path": ["payments"], "visible": false, "selected": false },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "credential", "context": "docker-desktop" } },
+        { "action": "expectSidebarRow", "path": ["default"], "visible": true, "selected": false }
+      ]
+    },
+    {
       "id": "mock-timing.cancelled-topology",
       "title": "A cancelled topology read recovers without a manual refresh",
       "steps": [

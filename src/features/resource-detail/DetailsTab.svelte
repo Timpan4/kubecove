@@ -27,6 +27,8 @@
 	import { metadataBadgeStyle, incidentToneClass, toneBadgeVariant, compactToneBadgeClass, restartsTone, containerTone, containerReadyLabel, containerStateLabel } from "./detailPresentation";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import type { ResourceDetailSection } from "@/lib/types";
+	import PodImagePullEvidence from "./PodImagePullEvidence.svelte";
+	import { imagePullEvidence } from "./pod-image-pull-evidence";
 
 	let {
 		detailsQuery,
@@ -51,6 +53,7 @@
 	const detailsLoading = loadingDelay(() => detailsQuery.isPending);
 	const signalsLoading = loadingDelay(() => eventsQuery.isPending);
 	const detailSections: ResourceDetailSection[] = $derived(detailsQuery.data?.detailSections ?? []);
+	const imagePullRows = $derived(detailResource.dynamic || detailResource.apiVersion !== "v1" ? [] : imagePullEvidence(detailsQuery.data?.status, detailResource.kind));
 
 	function signalValueParts(signal: IncidentSignal): IncidentSignalValuePart[] {
 		return signal.valueParts ?? [{ kind: "text", text: signal.value }];
@@ -116,6 +119,7 @@
 						</Button>
 					{/if}
 				</div>
+				<PodImagePullEvidence evidence={imagePullRows} />
 				<section class="rounded-md border border-primary/30 bg-primary/5 p-3">
 					<div class="flex flex-wrap items-start justify-between gap-2">
 						<div class="min-w-0">

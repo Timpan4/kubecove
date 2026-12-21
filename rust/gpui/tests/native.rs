@@ -73,6 +73,8 @@ mod tauri_migration_lifecycle;
 mod updates;
 #[path = "native/watch_burst.rs"]
 mod watch_burst;
+#[path = "native/workspace_events.rs"]
+mod workspace_events;
 #[path = "native/workspaces.rs"]
 mod workspaces;
 
@@ -353,6 +355,23 @@ impl Backend for Controlled {
                 listed: vec![],
             })
         })
+    }
+    fn event_target(
+        &self,
+        _context: String,
+        _kind: String,
+        name: String,
+        _namespace: Option<String>,
+    ) -> Read<ResourceDetailsFull> {
+        self.details(workspace_events::target(&name))
+    }
+
+    fn workspace_events(
+        &self,
+        _context: String,
+        _namespace: Option<String>,
+    ) -> Read<kubecove_lib::models::WorkspaceEvents> {
+        workspace_events::read()
     }
     fn details(&self, summary: ResourceSummary) -> Read<ResourceDetailsFull> {
         let yaml = if summary.kind == "Secret" {

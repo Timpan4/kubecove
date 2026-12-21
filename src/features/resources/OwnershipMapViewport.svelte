@@ -19,6 +19,7 @@
 		viewportWidth,
 		viewportHeight,
 		viewportKey,
+		groupRevision,
 	}: {
 		nodes: FlowTopologyNode[];
 		edges: FlowTopologyEdge[];
@@ -26,10 +27,12 @@
 		viewportWidth: number;
 		viewportHeight: number;
 		viewportKey: string;
+		groupRevision: number;
 	} = $props();
 
 	const flow = useSvelteFlow<FlowTopologyNode, FlowTopologyEdge>();
 	let lastFitKey = "";
+	let lastGroupRevision: number | undefined;
 	const fit = $derived(prepareFlowTopologyFit(nodes, edges, selectedNodeId));
 	const fitPlan = $derived(
 		flowTopologyFitForViewport(fit, viewportKey, {
@@ -44,6 +47,11 @@
 
 	$effect(() => {
 		const plan = fitPlan;
+		// Treat the new bounds as already fitted on a toggle. A later watch
+		// refresh with the same geometry must not undo the user's pan or zoom.
+		const toggled = lastGroupRevision !== undefined && lastGroupRevision !== groupRevision;
+		lastGroupRevision = groupRevision;
+		if (toggled && plan) lastFitKey = plan.key;
 		if (
 			!plan ||
 			plan.key === lastFitKey ||

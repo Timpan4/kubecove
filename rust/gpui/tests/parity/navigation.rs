@@ -17,6 +17,15 @@ fn native_key(key: &str) -> &'static str {
 pub(super) fn apply(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) -> bool {
     match string(step, "action") {
         "openNamespaceList" => window.click("view-all-namespaces", cx),
+        "openNamespacePods" => {
+            let id = format!("namespace-pods:{}", string(step, "name"));
+            if let Some(key) = step["key"].as_str() {
+                super::resource_table::tab_to(window, id, cx);
+                window.press(native_key(key), cx);
+            } else {
+                window.click(id, cx);
+            }
+        }
         "expectNamespaceRow" => {
             let row = window.find(format!("namespace-row:{}", string(step, "name")));
             assert_eq!(row.description(), Some(string(step, "age")), "{step}");
