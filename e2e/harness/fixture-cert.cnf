@@ -1,0 +1,13 @@
+# OpenSSL 1.1.1 appends -addext to the host's v3_ca defaults, producing
+# conflicting basicConstraints. Define the entire fixture certificate here.
+[req]
+prompt = no
+distinguished_name = subject
+x509_extensions = server
+
+[subject]
+CN = localhost
+
+[server]
+subjectAltName = IP:127.0.0.1
+basicConstraints = critical,CA:FALSE
