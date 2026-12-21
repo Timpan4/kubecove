@@ -38,7 +38,6 @@
 		: []);
 
 	const errorId = $props.id();
-
 	function validationAttributes(field: keyof SavedPortForwardFormValues) {
 		const invalid = error?.field === field;
 		const hint = field === "servicePort" || field === "localPort" ? `${errorId}-${field}` : undefined;
