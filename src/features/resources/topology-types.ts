@@ -26,11 +26,16 @@ export interface FlowTopologyNodeData extends Record<string, unknown> {
 	expanded?: boolean;
 	dimmed?: boolean;
 	showPortHints?: boolean;
+	usage?: string;
+	compact?: boolean;
+	branchStart?: boolean;
+	referenceStop?: boolean;
+	shared?: boolean;
 }
 
 export type FlowTopologyNode = NodeBase<
 	FlowTopologyNodeData,
-	"ownershipResource" | "standaloneKindGroup"
+	"ownershipResource" | "standaloneKindGroup" | "ownershipSection"
 > & {
 	style?: string;
 	focusable?: boolean;
@@ -54,6 +59,7 @@ export const ACTIVE_EDGE_CLASS = "ownership-map-edge-active";
 export const INACTIVE_EDGE_CLASS = "ownership-map-edge-inactive";
 
 export interface FlowTopology {
+	sections?: import("./topology-sections").Section[];
 	nodes: FlowTopologyNode[];
 	edges: FlowTopologyEdge[];
 }

@@ -153,7 +153,13 @@ export type TopologyRelation =
 	| "selects"
 	| "targets";
 
+export interface TopologyReference {
+	target: string;
+	usage: "environment" | "files" | "service" | "storage" | "imagePull";
+}
+
 export interface TopologyNode {
+	references?: TopologyReference[];
 	id: string;
 	kind: string;
 	name: string;

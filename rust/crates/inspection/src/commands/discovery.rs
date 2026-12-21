@@ -238,36 +238,7 @@ pub async fn list_present_custom_resource_kinds(
         .run(
             async move {
                 let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?;
-                let source_key = access.source_key().to_string();
-                let store = live_store.inner().clone();
-                live_store
-                    .present_custom_resource_kinds(
-                        source_key.clone(),
-                        cluster_context.clone(),
-                        namespaces.clone(),
-                        move || {
-                            let source_key = source_key.clone();
-                            let store = store.clone();
-                            async move {
-                                let client = access.read_client(&cluster_context).await?;
-                                let catalog_client = client.clone();
-                                let catalog = store
-                                    .resource_kinds(
-                                        source_key,
-                                        cluster_context.clone(),
-                                        move || crd_resource_kinds(catalog_client),
-                                    )
-                                    .await?;
-                                present_custom_resource_kinds_for_catalog(
-                                    client,
-                                    Arc::unwrap_or_clone(catalog),
-                                    namespaces,
-                                )
-                                .await
-                            }
-                        },
-                    )
-                    .await
+                present_for_scope(access, live_store.inner(), cluster_context, namespaces).await
             },
             |rows| vec![diagnostic_field("rows", rows.len())],
         )
@@ -276,3 +247,39 @@ pub async fn list_present_custom_resource_kinds(
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) async fn present_for_scope(
+    access: ClusterAccess,
+    live_store: &ClusterLiveStore,
+    cluster_context: String,
+    namespaces: Vec<String>,
+) -> Result<Arc<Vec<DiscoveredResourceKind>>, AppError> {
+    let source_key = access.source_key().to_string();
+    let store = live_store.clone();
+    live_store
+        .present_custom_resource_kinds(
+            source_key.clone(),
+            cluster_context.clone(),
+            namespaces.clone(),
+            move || {
+                let source_key = source_key.clone();
+                let store = store.clone();
+                async move {
+                    let client = access.read_client(&cluster_context).await?;
+                    let catalog_client = client.clone();
+                    let catalog = store
+                        .resource_kinds(source_key, cluster_context.clone(), move || {
+                            crd_resource_kinds(catalog_client)
+                        })
+                        .await?;
+                    present_custom_resource_kinds_for_catalog(
+                        client,
+                        Arc::unwrap_or_clone(catalog),
+                        namespaces,
+                    )
+                    .await
+                }
+            },
+        )
+        .await
+}

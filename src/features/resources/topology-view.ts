@@ -43,7 +43,7 @@ export function selectedStandaloneExpansionIdForGraph(
 	selectedNodeId: string | null,
 ): string | null {
 	if (!selectedNodeId || !graph.nodeIds.has(selectedNodeId)) return null;
-	return graph.edgeEndpointIds.has(selectedNodeId) ? null : selectedNodeId;
+	return graph.references?.placed.has(selectedNodeId) || graph.nodesById.get(selectedNodeId)?.summary.dynamic || graph.edgeEndpointIds.has(selectedNodeId) ? null : selectedNodeId;
 }
 
 export function buildFlowTopologyView(

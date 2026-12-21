@@ -2,7 +2,7 @@
 	import { setContext } from "svelte";
 	import { prefersReducedMotion } from "svelte/motion";
 	import { RESOURCE_ACTIVITY_CURRENT } from "./resource-activity-animation";
-	import { Controls, SvelteFlow, type NodeTypes } from "@xyflow/svelte";
+	import { ControlButton, Controls, SvelteFlow, type NodeTypes } from "@xyflow/svelte";
 	import type { NodeEventWithPointer } from "@xyflow/svelte";
 	import "@xyflow/svelte/dist/style.css";
 	import { GitBranch, Network, PanelLeftClose } from "lucide-svelte";
@@ -27,6 +27,10 @@
 	import { buildFlowTopologyLayoutStateFromGraph, selectFlowTopology, selectedStandaloneExpansionIdForGraph } from "./topology-view";
 	import { TOPOLOGY_METRICS, type ResourceMetricIndex } from "@/lib/resource-metrics";
 	import MapContextSelect from "./MapContextSelect.svelte";
+	import MapGrid from "./MapGrid.svelte";
+	import OwnershipSection from "./OwnershipSection.svelte";
+	import MapConsumers from "./MapConsumers.svelte";
+	import { sectionView } from "./topology-sections";
 	import OwnershipMapEdgeLayer from "./OwnershipMapEdgeLayer.svelte";
 	import OwnershipMapPulseLayer from "./OwnershipMapPulseLayer.svelte";
 	import OwnershipMapViewport from "./OwnershipMapViewport.svelte";
@@ -35,6 +39,7 @@
 
 	const nodeTypes: NodeTypes = {
 		ownershipResource: OwnershipResourceNode,
+		ownershipSection: OwnershipSection,
 		standaloneKindGroup: StandaloneKindGroupNode,
 	};
 	// Keep small graphs mounted so Tab can reach offscreen nodes and pan them into view.
@@ -99,8 +104,12 @@
 		errorBranch = next;
 	});
 	let expandedStandaloneKinds = $state<Set<string>>(new Set());
+	// Collapsing a section only moves the visible rows. Reuse the indexed layout.
+	let groupRevision = $state(0);
+	let collapsedSections = $state<Set<string>>(new Set());
 	const hasViewportSize = $derived(viewportWidth > 0 && viewportHeight > 0);
 	const topologyGraph = $derived(topology ? buildTopologyGraph(topology) : null);
+	let grid = $state(true);
 	const selectedStandaloneExpansionId = $derived(
 				topologyGraph ? selectedStandaloneExpansionIdForGraph(topologyGraph, selectedNodeId) : null,
 	);
@@ -114,9 +123,12 @@
 				)
 			: null,
 	);
-	const graph = $derived(topologyLayoutState
+	const selection = $derived(topologyLayoutState
 		? selectFlowTopology(topologyLayoutState, { selectedNodeId, showFullTopologyOnSelection })
 		: null);
+	const graph = $derived(selection && topologyLayoutState && mode === "ownership"
+		? sectionView(selection, topologyLayoutState.layout.sections ?? [], collapsedSections, !!selectedNodeId && !showFullTopologyOnSelection)
+		: selection);
 	const bounds = $derived(graph ? getFlowTopologyBounds(graph.nodes) : null);
 	const translateExtent = $derived(topologyTranslateExtentFromBounds(
 		bounds, { width: viewportWidth, height: viewportHeight },
@@ -148,7 +160,7 @@
 				!showFullTopologyOnSelection &&
 				graph &&
 				topology &&
-				graph.nodes.length < topology.nodes.length,
+				(selection?.nodes.length ?? 0) < topology.nodes.length,
 		),
 	);
 	const fitViewportKey = $derived(`${fitViewKey}:${viewportWidth}x${viewportHeight}`);
@@ -166,14 +178,17 @@
 	const handleNodeClick: NodeEventWithPointer<MouseEvent | TouchEvent, FlowTopologyNode> = ({
 		node,
 	}) => {
-		if (node.id.startsWith("standalone-kind:") && node.data.kind) {
-			const next = new Set(expandedStandaloneKinds);
+		if ((node.type === "ownershipSection" || node.id.startsWith("standalone-kind:")) && node.data.kind) {
+			const section = node.type === "ownershipSection";
+			const next = new Set(section ? collapsedSections : expandedStandaloneKinds);
 			if (next.has(node.data.kind)) {
 				next.delete(node.data.kind);
 			} else {
 				next.add(node.data.kind);
 			}
-			expandedStandaloneKinds = next;
+			if (section) collapsedSections = next;
+			else expandedStandaloneKinds = next;
+			groupRevision++;
 			return;
 		}
 		onNodeSelect(node.id, node.data.resource);
@@ -208,7 +223,7 @@
 				<div class="truncate text-xs font-semibold" bind:this={mapHeading} tabindex="-1">{title}</div>
 				<div class="text-[0.6875rem] text-muted-foreground">
 					{#if focusedGraph}
-						{graph?.nodes.length ?? 0} focused / {topology?.nodes.length ?? 0} nodes
+						{selection?.nodes.length ?? 0} focused / {topology?.nodes.length ?? 0} nodes
 						<span class="sr-only @min-[600px]:not-sr-only">/ {graph?.edges.length ?? 0} edges</span>
 					{:else}
 						{topology?.nodes.length ?? 0} nodes / {graph?.edges.length ?? 0} edges
@@ -317,6 +332,7 @@
 					proOptions={{ hideAttribution: true }}
 					onnodeclick={handleNodeClick}
 				>
+					<MapGrid {grid} nodes={graph.nodes} {viewportHeight} />
 					{#if edgeLayer}
 						<OwnershipMapEdgeLayer edges={edgeLayer.layered} />
 					{/if}
@@ -330,13 +346,27 @@
 						{viewportWidth}
 						{viewportHeight}
 						viewportKey={fitViewportKey}
+						{groupRevision}
 					/>
-					<Controls title="Drag to pan. Scroll or use the controls to zoom." position="top-left" orientation="horizontal" showLock={false} />
+					<Controls title="Drag to pan. Scroll or use the controls to zoom." position="top-left" orientation="horizontal" showLock={false}>
+						<ControlButton title="Show grid" aria-label="Show grid" aria-pressed={grid} onclick={() => grid = !grid}>
+							<svg viewBox="0 0 24 24" aria-hidden="true" class={grid ? "" : "opacity-50"}>
+								{#each [4, 12, 20] as x (x)}
+									{#each [4, 12, 20] as y (y)}<circle cx={x} cy={y} r="2" />{/each}
+								{/each}
+							</svg>
+						</ControlButton>
+					</Controls>
 				</SvelteFlow>
 			{/if}
 			<div class="absolute inset-x-0 bottom-0" bind:this={afterGraphElement} tabindex="-1"></div>
 			{#if error}{@render mapRefreshError()}{/if}
 		</div>
+		{#if selectedNodeId && topologyGraph?.references?.consumers.has(selectedNodeId)}
+			{#key selectedNodeId}
+				<MapConsumers graph={topologyGraph} target={selectedNodeId} {onNodeSelect} />
+			{/key}
+		{/if}
 		{#if topology.warnings.length > 0}
 			<details class="shrink-0 border-t px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">
 				<summary class="cursor-pointer font-semibold text-foreground">Topology warnings ({topology.warnings.length})</summary>

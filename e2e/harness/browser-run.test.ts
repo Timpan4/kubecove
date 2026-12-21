@@ -2,6 +2,24 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { createBrowserBuild } from "./browser-run";
+import { startMemoryFixture } from "./memory-fixture";
+
+test("the desktop smoke fixture serves namespaces over TLS with its own authority", async () => {
+	await mkdir("e2e/artifacts", { recursive: true });
+	const directory = await mkdtemp(resolve("e2e/artifacts/fixture-tls-"));
+	let fixture: Awaited<ReturnType<typeof startMemoryFixture>> | undefined;
+	try {
+		fixture = await startMemoryFixture("normal", directory);
+		const response = await fetch(`${fixture.url}/api/v1/namespaces`, {
+			tls: { ca: Buffer.from(fixture.authority, "base64") },
+		});
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({ items: [{ metadata: { name: "profile" } }] });
+	} finally {
+		await fixture?.stop();
+		await rm(directory, { recursive: true, force: true });
+	}
+});
 
 test("concurrent browser builds embed their own Vite output and launch their own binary", async () => {
 	await mkdir("e2e/artifacts", { recursive: true });

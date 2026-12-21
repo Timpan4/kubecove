@@ -79,6 +79,7 @@ export function buildStandaloneGroups(
 	const standaloneNodes = graph.nodes
 		.filter(
 			(node) =>
+				!graph.references?.placed.has(node.id) && !node.summary.dynamic &&
 				(graph.parents.get(node.id) ?? []).length === 0 &&
 				(graph.children.get(node.id) ?? []).length === 0,
 		)

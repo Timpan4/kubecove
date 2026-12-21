@@ -148,6 +148,7 @@ pub fn build_bench_topology(inputs: &[BenchTopologyInput]) -> ResourceTopology {
     let resources = inputs
         .iter()
         .map(|input| topology::TopologyInputResource {
+            references: Vec::new(),
             uid: input.uid.clone(),
             owner: input.owner.as_ref().map(|owner| OwnerReferenceSummary {
                 api_version: owner.api_version.to_string(),
@@ -228,6 +229,7 @@ pub fn custom_overlay_bench_inputs(apps: usize) -> BenchTopologyResources {
         let replica_set_uid = format!("replicaset-{index}");
 
         resources.push(topology::TopologyInputResource {
+            references: Vec::new(),
             uid: cluster_uid.clone(),
             owner: None,
             labels: BTreeMap::new(),
@@ -243,6 +245,7 @@ pub fn custom_overlay_bench_inputs(apps: usize) -> BenchTopologyResources {
             ),
         });
         resources.push(topology::TopologyInputResource {
+            references: Vec::new(),
             uid: deployment_uid.clone(),
             owner: Some(OwnerReferenceSummary {
                 api_version: "postgresql.cnpg.io/v1".to_string(),
@@ -263,6 +266,7 @@ pub fn custom_overlay_bench_inputs(apps: usize) -> BenchTopologyResources {
             ),
         });
         resources.push(topology::TopologyInputResource {
+            references: Vec::new(),
             uid: replica_set_uid.clone(),
             owner: Some(OwnerReferenceSummary {
                 api_version: "apps/v1".to_string(),
@@ -283,6 +287,7 @@ pub fn custom_overlay_bench_inputs(apps: usize) -> BenchTopologyResources {
             ),
         });
         resources.push(topology::TopologyInputResource {
+            references: Vec::new(),
             uid: format!("pod-{index}"),
             owner: Some(OwnerReferenceSummary {
                 api_version: "apps/v1".to_string(),
@@ -303,6 +308,7 @@ pub fn custom_overlay_bench_inputs(apps: usize) -> BenchTopologyResources {
             ),
         });
         resources.push(topology::TopologyInputResource {
+            references: Vec::new(),
             uid: format!("service-{index}"),
             owner: None,
             labels: BTreeMap::new(),
@@ -330,6 +336,7 @@ pub fn statefulset_claim_bench_inputs(sets: usize, replicas: usize) -> BenchTopo
         let name = format!("ledger-{set}");
         let set_uid = format!("statefulset-{set}");
         resources.push(topology::TopologyInputResource {
+            references: Vec::new(),
             uid: set_uid.clone(),
             owner: None,
             labels: BTreeMap::new(),
@@ -347,6 +354,7 @@ pub fn statefulset_claim_bench_inputs(sets: usize, replicas: usize) -> BenchTopo
         for replica in 0..replicas {
             let pod = format!("{name}-{replica}");
             resources.push(topology::TopologyInputResource {
+                references: Vec::new(),
                 uid: format!("pod-{set}-{replica}"),
                 owner: Some(OwnerReferenceSummary {
                     api_version: "apps/v1".to_string(),
@@ -359,6 +367,7 @@ pub fn statefulset_claim_bench_inputs(sets: usize, replicas: usize) -> BenchTopo
                 summary: resource_summary("Pod", "v1", "pods", true, false, &pod, &namespace),
             });
             resources.push(topology::TopologyInputResource {
+                references: Vec::new(),
                 uid: format!("claim-{set}-{replica}"),
                 owner: None,
                 labels: BTreeMap::new(),
