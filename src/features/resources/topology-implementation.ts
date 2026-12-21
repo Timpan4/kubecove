@@ -391,12 +391,17 @@ export function applyFlowTopologySelectionWithIndex(
 			}));
 		}
 
-		const selected = selectedNodeId === node.id;
-		const connected = selectedPath.nodeIds.has(node.id) && !selected;
 		const dimmed = !selectedPath.nodeIds.has(node.id);
-		const referenceStop = showReferences && (selected || connected);
-		const usage = connected ? usageForConsumer(refs, selectedNodeId, node.id) ?? node.data.usage : node.data.usage;
-		const state = `${usage ?? ""}${referenceStop ? "r" : ""}${selected ? "s" : ""}${connected ? "c" : ""}${dimmed ? "d" : ""}`;
+		// Unrelated cards keep their layout label across every selection.
+		if (dimmed) {
+			const cached = nodeVariants.get(node)?.get("d");
+			if (cached) return cached;
+		}
+		const selected = selectedNodeId === node.id;
+		const connected = !dimmed && !selected;
+		const referenceStop = showReferences && !dimmed;
+		const usage = connected && refs ? usageForConsumer(refs, selectedNodeId, node.id) ?? node.data.usage : node.data.usage;
+		const state = dimmed ? "d" : `${selected ? "s" : "c"}${referenceStop ? "r" : ""}${usage ?? ""}`;
 		return selectionVariant(nodeVariants, node, state, () => ({
 			...node,
 			data: { ...node.data, selected, connected, dimmed, referenceStop, usage },
