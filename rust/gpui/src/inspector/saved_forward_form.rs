@@ -1,7 +1,7 @@
 //! `SavedPortForwardForm.svelte`: explicit Service scope and ports, never a Pod preset.
 use super::{
     Inspector,
-    controls::{Variant, button, metadata},
+    controls::{Variant, button},
 };
 use crate::targets::TestSupportExt;
 use crate::{theme::Tokens, ui};
@@ -11,6 +11,9 @@ use gpui_kit::{
     prelude::*, px,
 };
 use kubecove_lib::models::PortForwardRequest;
+
+mod target;
+use target::Target;
 
 pub(super) struct PresetForm {
     /// The preset list the form saves into, fixed when the form opens.
@@ -26,6 +29,8 @@ pub(super) struct PresetForm {
     remote: Entity<InputState>,
     local: Entity<InputState>,
     error: Option<(Field, String)>,
+    /// The field whose edit cleared a previously entered Service port.
+    port_reset: Option<Target>,
     subscriptions: Vec<Subscription>,
 }
 
@@ -55,6 +60,20 @@ impl PresetForm {
                 .role(gpui_kit::Role::Alert)
                 .aria_label(message.clone())
                 .text_color(Tokens::destructive())
+                .into_any_element(),
+        )
+    }
+
+    /// The inline explanation under the Service port field. Same text and role as the Svelte form.
+    fn reset_hint(&self) -> Option<AnyElement> {
+        let message = self.port_reset?.reset_message();
+        Some(
+            ui::xs(message)
+                .id("preset-port-reset")
+                .test_support()
+                .role(gpui_kit::Role::Status)
+                .aria_label(message)
+                .text_color(Tokens::muted_foreground())
                 .into_any_element(),
         )
     }
@@ -103,116 +122,6 @@ fn labeled(label: &'static str, input: impl IntoElement) -> gpui_kit::Div {
         .child(input)
 }
 
-#[derive(Clone, Copy)]
-enum Target {
-    Context,
-    Namespace,
-    Service,
-}
-
-impl Target {
-    const ALL: [Self; 3] = [Self::Context, Self::Namespace, Self::Service];
-
-    fn input(self, form: &PresetForm) -> &Entity<InputState> {
-        match self {
-            Self::Context => &form.context,
-            Self::Namespace => &form.namespace,
-            Self::Service => &form.service,
-        }
-    }
-
-    fn options(self, view: &Inspector, cx: &App) -> Vec<String> {
-        let Some(form) = &view.sessions.form else {
-            return vec![];
-        };
-        let context = form.context.read(cx).value();
-        let context = context.trim();
-        match self {
-            Self::Context => view.workspace_contexts(),
-            Self::Namespace => view.target_namespaces(context).into_iter().collect(),
-            Self::Service => {
-                let namespace = form.namespace.read(cx).value();
-                let mut names: Vec<_> = view
-                    .target_rows(context)
-                    .filter(|row| {
-                        row.kind == "Service"
-                            && metadata::group(row).is_empty()
-                            && row.namespace.as_deref() == Some(namespace.trim())
-                    })
-                    .map(|row| row.name.clone())
-                    .collect();
-                names.sort_unstable();
-                names.dedup();
-                names
-            }
-        }
-    }
-
-    fn owner(self) -> Field {
-        match self {
-            Self::Context => Field::Context,
-            Self::Namespace => Field::Namespace,
-            Self::Service => Field::Service,
-        }
-    }
-
-    fn changed(self, form: &mut PresetForm, window: &mut Window, cx: &mut Context<Inspector>) {
-        let value = self.input(form).read(cx).value();
-        let previous = &mut form.previous[self as usize];
-        if previous.trim() == value.trim() {
-            return;
-        }
-        *previous = value;
-        form.clear_error(self.owner());
-        // set_value does not emit Change, so clear the dependent snapshots here too.
-        for &field in &Self::ALL[self as usize + 1..] {
-            form.clear_error(field.owner());
-            form.previous[field as usize] = SharedString::default();
-            field
-                .input(form)
-                .update(cx, |input, cx| input.set_value("", window, cx));
-        }
-        form.clear_error(Field::Remote);
-        form.remote
-            .update(cx, |input, cx| input.set_value("", window, cx));
-    }
-
-    fn field(self, form: &PresetForm, cx: &mut Context<Inspector>) -> gpui_kit::Div {
-        let (id, label, title) = match self {
-            Self::Context => (
-                "preset-context",
-                "Saved forward cluster context",
-                "Cluster context",
-            ),
-            Self::Namespace => ("preset-namespace", "Saved forward namespace", "Namespace"),
-            Self::Service => (
-                "preset-service",
-                "Saved forward Service name",
-                "Service name",
-            ),
-        };
-        let input = metadata::field(
-            self.input(form),
-            id,
-            label,
-            move |view, cx| self.options(view, cx),
-            move |view, value, window, cx| {
-                let Some(form) = &mut view.sessions.form else {
-                    return;
-                };
-                let input = self.input(form);
-                if input.read(cx).value().as_str() != value {
-                    input.update(cx, |input, cx| {
-                        input.set_value(value.to_owned(), window, cx)
-                    });
-                    self.changed(form, window, cx);
-                }
-            },
-            cx,
-        );
-        labeled(title, input).children(form.error_for(self.owner()))
-    }
-}
 impl Inspector {
     pub(super) fn reset_preset_scope(&mut self) {
         if self
@@ -291,6 +200,7 @@ impl Inspector {
                     .placeholder("Local port (auto)")
             }),
             error: None,
+            port_reset: None,
             subscriptions: Vec::new(),
         };
         for field in Target::ALL {
@@ -311,14 +221,23 @@ impl Inspector {
         for (input, owner) in [(&form.remote, Field::Remote), (&form.local, Field::Local)] {
             form.subscriptions
                 .push(cx.subscribe(input, move |view, _, event, cx| {
-                    if matches!(event, InputEvent::Change)
-                        && let Some(form) = &mut view.sessions.form
-                        && form
-                            .error
-                            .as_ref()
-                            .is_some_and(|(field, _)| *field == owner)
+                    if !matches!(event, InputEvent::Change) {
+                        return;
+                    }
+                    let Some(form) = &mut view.sessions.form else {
+                        return;
+                    };
+                    // Typing in the Service port ends the explanation for the port it cleared.
+                    let mut changed = owner == Field::Remote && form.port_reset.take().is_some();
+                    if form
+                        .error
+                        .as_ref()
+                        .is_some_and(|(field, _)| *field == owner)
                     {
                         form.error = None;
+                        changed = true;
+                    }
+                    if changed {
                         cx.notify();
                     }
                 }));
@@ -361,7 +280,8 @@ impl Inspector {
                                     .id("preset-remote")
                                     .aria_label("Saved forward Service port"),
                             )
-                            .children(form.error_for(Field::Remote)),
+                            .children(form.error_for(Field::Remote))
+                            .children(form.reset_hint()),
                         )
                         .child(
                             labeled(

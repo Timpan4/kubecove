@@ -32,10 +32,13 @@ export interface SavedForwardFieldError {
 	message: string;
 }
 
+/** Target fields whose edits clear the Service port. */
+export type SavedForwardTargetField = "clusterContext" | "namespace" | "serviceName";
+
 export type SavedPortForwardFormState =
 	| { mode: "closed" }
-	| { mode: "create"; values: SavedPortForwardFormValues; error: SavedForwardFieldError | null }
-	| { mode: "edit"; id: string; values: SavedPortForwardFormValues; error: SavedForwardFieldError | null };
+	| { mode: "create"; values: SavedPortForwardFormValues; portResetField?: SavedForwardTargetField; error: SavedForwardFieldError | null }
+	| { mode: "edit"; id: string; values: SavedPortForwardFormValues; portResetField?: SavedForwardTargetField; error: SavedForwardFieldError | null };
 
 type ParsedPort = number | string;
 

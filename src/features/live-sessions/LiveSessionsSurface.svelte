@@ -159,14 +159,22 @@
 		if (savedForwardForm.mode === "closed" || savedForwardForm.values[key] === value) return;
 		const changes: Partial<SavedPortForwardFormValues> = { [key]: value };
 		const changed = savedForwardForm.values[key].trim() !== value.trim();
+		// Any typing in the Service port ends the explanation, as in the GPUI form.
+		let portResetField = key === "servicePort" ? undefined : savedForwardForm.portResetField;
 		if (changed) {
 			if (key === "clusterContext") changes.namespace = "";
 			if (key === "clusterContext" || key === "namespace") changes.serviceName = "";
-			if (key === "clusterContext" || key === "namespace" || key === "serviceName") changes.servicePort = "";
+			if (key === "clusterContext" || key === "namespace" || key === "serviceName") {
+				changes.servicePort = "";
+				if (portResetField !== key) {
+					portResetField = savedForwardForm.values.servicePort.trim() ? key : undefined;
+				}
+			}
 		}
 		const error = savedForwardForm.error;
 		savedForwardForm = {
 			...savedForwardForm,
+			portResetField,
 			values: { ...savedForwardForm.values, ...changes },
 			error: changed && error && Object.hasOwn(changes, error.field) ? null : error,
 		};

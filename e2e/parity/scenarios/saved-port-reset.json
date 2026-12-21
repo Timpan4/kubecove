@@ -1,0 +1,59 @@
+{
+	"fixture": "browser-mocks",
+	"context": "mock-dev",
+	"scenarios": [
+		{
+			"id": "forward-active.port-reset-explanation",
+			"title": "A target change that clears a Service port says why, keeps the other values, and clears the explanation once the target is reselected or the port is typed",
+			"steps": [
+				{ "action": "openResources" },
+				{ "action": "openResource", "kind": "Service", "namespace": "payments", "name": "payments-api" },
+				{ "action": "closeDetail" },
+				{ "action": "openPage", "page": "Port Forwards" },
+				{ "action": "presetControl", "operation": "add" },
+				{ "action": "configurePreset", "label": "Port reset", "context": "mock-dev", "namespace": "payments", "service": "payments-api", "remote": "80", "local": "18082" },
+				{ "action": "coverageFill", "label": "Saved forward namespace", "value": "payments " },
+				{ "action": "expectNoPageText", "text": "Service port cleared because the namespace changed. Enter it again for the Service you choose." },
+				{ "action": "expectFormValue", "label": "Saved forward Service port", "value": "80" },
+				{ "action": "pickFormOption", "label": "Saved forward namespace", "option": "monitoring" },
+				{ "action": "expectPageText", "text": "Service port cleared because the namespace changed. Enter it again for the Service you choose." },
+				{ "action": "expectFormValue", "label": "Saved forward Service name", "value": "" },
+				{ "action": "expectFormValue", "label": "Saved forward Service port", "value": "" },
+				{ "action": "expectFormValue", "label": "Saved forward local port", "value": "18082" },
+				{ "action": "expectFormValue", "label": "Saved forward label", "value": "Port reset" },
+				{ "action": "coverageFill", "label": "Saved forward namespace", "value": "monitor" },
+				{ "action": "coverageFill", "label": "Saved forward namespace", "value": "monitoring" },
+				{ "action": "expectPageText", "text": "Service port cleared because the namespace changed. Enter it again for the Service you choose." },
+				{ "action": "pickFormOption", "label": "Saved forward Service name", "option": "grafana" },
+				{ "action": "expectNoPageText", "text": "Service port cleared because the namespace changed. Enter it again for the Service you choose." },
+				{ "action": "expectFormValue", "label": "Saved forward Service name", "value": "grafana" },
+				{ "action": "coverageFill", "label": "Saved forward Service port", "value": "443" },
+				{ "action": "expectNoPageText", "text": "Service port cleared because the namespace changed. Enter it again for the Service you choose." },
+				{ "action": "expectFormValue", "label": "Saved forward Service port", "value": "443" },
+				{ "action": "pickFormOption", "label": "Saved forward namespace", "option": "payments" },
+				{ "action": "expectPageText", "text": "Service port cleared because the namespace changed. Enter it again for the Service you choose." },
+				{ "action": "expectFormValue", "label": "Saved forward Service name", "value": "" },
+				{ "action": "expectFormValue", "label": "Saved forward Service port", "value": "" },
+				{ "action": "expectFormValue", "label": "Saved forward local port", "value": "18082" }
+			]
+		},
+		{
+			"id": "forward-active.port-reset-silent-without-port",
+			"title": "A target change does not explain a cleared Service port when no port was set",
+			"steps": [
+				{ "action": "openResources" },
+				{ "action": "openResource", "kind": "Service", "namespace": "payments", "name": "payments-api" },
+				{ "action": "closeDetail" },
+				{ "action": "openPage", "page": "Port Forwards" },
+				{ "action": "presetControl", "operation": "add" },
+				{ "action": "configurePreset", "label": "Port empty", "context": "mock-dev", "namespace": "payments", "service": "payments-api", "remote": "80", "local": "18082" },
+				{ "action": "coverageFill", "label": "Saved forward Service port", "value": "" },
+				{ "action": "expectFormValue", "label": "Saved forward Service port", "value": "" },
+				{ "action": "pickFormOption", "label": "Saved forward namespace", "option": "monitoring" },
+				{ "action": "expectNoPageText", "text": "Service port cleared because the namespace changed. Enter it again for the Service you choose." },
+				{ "action": "expectFormValue", "label": "Saved forward Service name", "value": "" },
+				{ "action": "expectFormValue", "label": "Saved forward Service port", "value": "" }
+			]
+		}
+	]
+}

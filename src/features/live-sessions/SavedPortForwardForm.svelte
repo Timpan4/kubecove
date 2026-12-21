@@ -11,6 +11,7 @@
 		kubeconfigSourceKey,
 		form,
 		error,
+		portResetMessage,
 		editing,
 		onValue,
 		onCancel,
@@ -20,6 +21,7 @@
 		kubeconfigSourceKey?: string;
 		form: SavedPortForwardFormValues;
 		error: SavedForwardFieldError | null;
+		portResetMessage?: string;
 		editing: boolean;
 		onValue: (key: keyof SavedPortForwardFormValues, value: string) => void;
 		onCancel: () => void;
@@ -39,7 +41,8 @@
 	function validationAttributes(field: keyof SavedPortForwardFormValues) {
 		const invalid = error?.field === field;
 		const hint = field === "servicePort" || field === "localPort" ? `${errorId}-${field}` : undefined;
-		const description = [hint, invalid ? errorId : undefined].filter(Boolean).join(" ");
+		const reset = field === "servicePort" && portResetMessage ? `${errorId}-portReset` : undefined;
+		const description = [hint, reset, invalid ? errorId : undefined].filter(Boolean).join(" ");
 		return { "aria-invalid": invalid, "aria-describedby": description || undefined };
 	}
 
@@ -113,6 +116,9 @@
 				oninput={(event: Event) => onValue("servicePort", inputValue(event))}
 			/>
 			{@render fieldError("servicePort")}
+			{#if portResetMessage}
+				<div id={errorId + "-portReset"} role="status" class="text-xs text-muted-foreground">{portResetMessage}</div>
+			{/if}
 		</div>
 		<div class="min-w-0 space-y-1">
 			<div id={errorId + "-localPort"} class="text-xs font-medium">Local port (1024–65535 or blank)</div>
