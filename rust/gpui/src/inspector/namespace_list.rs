@@ -3,6 +3,8 @@
 //! loading states. A namespace's name opens that namespace's Pods through the
 //! same guarded tree selection as its `Pod` row in the sidebar.
 
+mod events;
+
 use super::{Inspector, Page, friendly_error::Operation, request::Fetch};
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
@@ -20,6 +22,7 @@ use std::collections::HashMap;
 #[derive(Default)]
 pub(super) struct NamespaceListState {
     pub(super) fetch: Fetch<Vec<NamespaceSummary>, AppError>,
+    events: Option<events::EventView>,
     focus: RefCell<HashMap<String, FocusHandle>>,
 }
 
@@ -48,6 +51,7 @@ impl Inspector {
     /// Reads the namespaces each time the page loads and when the context changes.
     /// A new read drops the previous task, which cancels it.
     pub(super) fn load_namespace_list(&mut self, cx: &mut Context<Self>) {
+        self.namespace_list.events = None;
         self.namespace_list.focus.get_mut().clear();
         let context = self.scope.context.clone();
         if context.is_empty() {
@@ -88,6 +92,11 @@ impl Inspector {
     }
 
     pub(super) fn namespace_list_page(&self, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(view) = &self.namespace_list.events
+            && view.context == self.scope.context
+        {
+            return self.workspace_events_page(view, cx);
+        }
         let pending = !self.scope.context.is_empty()
             && matches!(
                 self.namespace_list.fetch,
@@ -129,7 +138,7 @@ impl Inspector {
             .when_some(self.loading.reveal("namespace-list"), |page, opacity| {
                 page.opacity(opacity)
             })
-            .when_some(count, |page, count| {
+            .when(!self.scope.context.is_empty(), |page| {
                 page.child(
                     div()
                         .flex()
@@ -137,7 +146,11 @@ impl Inspector {
                         .justify_between()
                         .gap(px(12.))
                         .child(ui::semibold(ui::sm("Namespaces")))
-                        .child(ui::outline_badge(count.to_string())),
+                        .when_some(count, |row, count| {
+                            row.child(ui::outline_badge(count.to_string()))
+                        })
+                        .child(div().flex_1())
+                        .child(self.events_launcher(None, cx)),
                 )
             })
             .child(body)
@@ -167,7 +180,8 @@ impl Inspector {
                             .font_weight(FontWeight::MEDIUM),
                     )
                     .child(ui::muted(ui::xs("Age")).w(px(96.)))
-                    .child(ui::muted(ui::xs("Created")).w(px(224.))),
+                    .child(ui::muted(ui::xs("Created")).w(px(180.)))
+                    .child(div().w(px(72.))),
             );
         for namespace in namespaces {
             let created = self.timestamp_label(&namespace.age, namespace.created_at.as_deref());
@@ -235,7 +249,12 @@ impl Inspector {
                     )
                     .child(name)
                     .child(ui::xs(namespace.age.clone()).w(px(96.)).truncate())
-                    .child(ui::xs(created).w(px(224.)).truncate()),
+                    .child(ui::xs(created).w(px(180.)).truncate())
+                    .child(
+                        div()
+                            .w(px(72.))
+                            .child(self.events_launcher(Some(namespace.name.clone()), cx)),
+                    ),
             );
         }
         table

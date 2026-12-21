@@ -176,6 +176,50 @@ impl Backend for NativeBackend {
         ))
     }
 
+    fn event_target(
+        &self,
+        context: String,
+        kind: String,
+        name: String,
+        namespace: Option<String>,
+    ) -> Read<ResourceDetailsFull> {
+        let cancellations = self.cancellations.clone();
+        self.read(async move {
+            supported(&kind)?;
+            commands::get_resource_details(
+                context,
+                kind,
+                name,
+                namespace,
+                None,
+                None,
+                None,
+                State::new(&cancellations),
+            )
+            .await
+        })
+    }
+
+    fn workspace_events(
+        &self,
+        context: String,
+        namespace: Option<String>,
+    ) -> Read<kubecove_lib::models::WorkspaceEvents> {
+        let cancellations = self.cancellations.clone();
+        self.read(async move {
+            commands::list_workspace_events(
+                context,
+                namespace,
+                None,
+                None,
+                None,
+                None,
+                State::new(&cancellations),
+            )
+            .await
+        })
+    }
+
     fn events(
         &self,
         resource: ResourceSummary,

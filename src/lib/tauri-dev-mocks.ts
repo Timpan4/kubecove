@@ -28,6 +28,7 @@ import { cleanupMockSessions, listMockExecs, listMockForwards, mockExecInput, re
 import { shellKubeconfigSourcesRead, shellRead, shellScopeRequests, shellWithoutRemoved } from "./tauri-dev-mock-shell";
 import { mockTiming } from "./tauri-dev-mock-timing";
 import { networkTopology, ownershipTopology } from "./tauri-dev-mock-topology";
+import { workspaceEventsFor } from "./tauri-dev-mock-workspace-events";
 import { createMockChannel, type TauriClient } from "./tauri-runtime";
 import type {
 	AppUsageMetrics,
@@ -231,6 +232,7 @@ const handlers = {
 	prepare_yaml_apply: (args) => coverageYamlPreview(args?.request?.forceConflicts, applyPreview(args)),
 	apply_yaml: unavailable("YAML apply is unavailable in browser mock mode."),
 	lint_kubernetes_yaml: (args) => lintMockYaml(args.request),
+	list_workspace_events: workspaceEventsFor,
 	list_resource_events: (args) => eventsFor(args),
 	list_resource_topology: (args) => coverageTopology(topologyFor(args)),
 	refresh_resource_cache: () => ({ clearedEntries: 1 }),

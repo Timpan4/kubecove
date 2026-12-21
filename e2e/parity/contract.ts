@@ -12,6 +12,7 @@ import { overviewSteps } from "./contract-overview";
 import { resourcesSteps } from "./contract-resources";
 import { sessionsSteps } from "./contract-sessions";
 import { settingsSteps } from "./contract-settings";
+import { workspaceEventsSteps } from "./contract-workspace-events";
 import { yamlSteps } from "./contract-yaml";
 import { isString, object, string } from "./contract-values";
 
@@ -25,6 +26,7 @@ const parsers = mergeActionMaps(
 	resourcesSteps,
 	sessionsSteps,
 	settingsSteps,
+	workspaceEventsSteps,
 	yamlSteps,
 );
 

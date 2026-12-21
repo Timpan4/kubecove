@@ -4,6 +4,50 @@ use kubecove_lib::models::{StreamMessage, VersionedList, WatchResourceTarget};
 use serde::de::DeserializeOwned;
 
 impl Fixture {
+    pub(super) fn event_target_fixture(
+        &self,
+        context: String,
+        kind: String,
+        name: String,
+        namespace: Option<String>,
+    ) -> Read<ResourceDetailsFull> {
+        let detail = self
+            .details
+            .iter()
+            .find(|detail| {
+                let row = &detail.summary;
+                row.cluster == context
+                    && row.kind == kind
+                    && row.name == name
+                    && row.namespace == namespace
+            })
+            .cloned();
+        Box::pin(async move {
+            detail.ok_or_else(|| AppError::new("Involved object missing", AppErrorKind::NotFound))
+        })
+    }
+
+    pub(super) fn workspace_events_fixture(
+        &self,
+        context: String,
+        namespace: Option<String>,
+    ) -> Read<kubecove_lib::models::WorkspaceEvents> {
+        let mut events = self.workspace_events.clone();
+        events.items.retain(|item| {
+            item.cluster == context && (namespace.is_none() || item.namespace == namespace)
+        });
+        let command = "list_workspace_events";
+        self.coverage_read(
+            command,
+            self.timing.read(
+                command,
+                &context,
+                namespace.as_deref().unwrap_or_default(),
+                events,
+            ),
+        )
+    }
+
     // Shared fixture module; only the parity test crate drives replay.
     #[allow(dead_code)]
     pub fn replay_page_reads(&self, phase: &str) {
