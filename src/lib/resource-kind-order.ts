@@ -18,6 +18,7 @@ export function defaultResourceKindLanes(): ResourceKindLanes {
 			"Job",
 			"Service",
 			"Ingress",
+			"NetworkPolicy",
 			"ConfigMap",
 			"Secret",
 			"PersistentVolumeClaim",

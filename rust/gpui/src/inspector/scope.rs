@@ -341,6 +341,9 @@ impl Inspector {
                     match this.observation.install_refresh(result, scope_started) {
                         Ok(applied) => {
                             this.supersede_kind_errors(&applied.listed, scope_started);
+                            // The normal refresh lists only workspace defaults, so retry
+                            // selected optional kinds even after an earlier permission failure.
+                            this.read_optional_kinds(true, cx);
                             this.namespaces = if applied.kept.is_empty() {
                                 applied.namespaces
                             } else {

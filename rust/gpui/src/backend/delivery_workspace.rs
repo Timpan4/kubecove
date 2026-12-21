@@ -18,6 +18,7 @@ pub const APPLICATION_KINDS: &[&str] = &[
     "DaemonSet",
     "Service",
     "Ingress",
+    "NetworkPolicy",
     "ConfigMap",
     "Secret",
     "PersistentVolumeClaim",

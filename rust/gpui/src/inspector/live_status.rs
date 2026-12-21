@@ -489,12 +489,13 @@ impl Inspector {
                     }))
             })
             .when(error.is_some() && expanded, |notice| {
-                notice.child(
+                notice.child(div().px(px(12.)).pb(px(12.)).children(error.map(|message| {
                     div()
-                        .px(px(12.))
-                        .pb(px(12.))
-                        .children(error.map(|message| ui::xs(message.to_owned()))),
-                )
+                        .id("live-read-detail")
+                        .test_support()
+                        .aria_label(message.to_owned())
+                        .child(ui::xs(message.to_owned()))
+                })))
             })
             .into_any_element()
     }

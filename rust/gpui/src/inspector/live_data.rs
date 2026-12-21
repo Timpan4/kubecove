@@ -437,7 +437,7 @@ impl Inspector {
                 .retain(|id, _| wanted.contains(id.as_str()));
             self.kind_selection.retain_watches(&wanted);
             self.observation.retain_watches(&wanted);
-            self.read_restored_kinds(cx);
+            self.read_optional_kinds(false, cx);
         }
         for (context, key, watch) in pairs {
             if self

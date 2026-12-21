@@ -108,3 +108,47 @@ async fn every_table_kind_is_served_by_summary_details_and_yaml_reads() {
         }
     }
 }
+
+#[tokio::test]
+async fn network_policy_lists_all_namespaces_but_get_requires_one() {
+    let result = with_missing_objects(|access| async move {
+        resources_summary_from(&access, "dev".into(), "NetworkPolicy".into(), None).await
+    })
+    .await;
+    assert!(matches!(result, Err(error) if error.kind == AppErrorKind::NotFound));
+    let get = with_missing_objects(|access| async move {
+        resource_details_from(
+            &access,
+            "dev".into(),
+            "NetworkPolicy".into(),
+            "deny-all".into(),
+            None,
+        )
+        .await
+    })
+    .await;
+    assert!(matches!(get, Err(error) if error.kind == AppErrorKind::Validation));
+}
+
+#[test]
+fn network_policy_watch_preserves_scope_without_assessing_connectivity() {
+    use super::summary_watch::watched_resource_summary;
+    use crate::models::HealthAssessmentState;
+    let policy = |api_version: &str| {
+        let object = serde_json::from_value(serde_json::json!({
+            "apiVersion": api_version, "kind": "NetworkPolicy",
+            "metadata": {"namespace": "payments", "name": "isolate"},
+            "spec": {"podSelector": {}, "policyTypes": ["Ingress"], "ingress": []}
+        }))
+        .unwrap();
+        watched_resource_summary("NetworkPolicy", "dev", &object)
+    };
+    assert!(policy("example.org/v1").is_none());
+    let row = policy("networking.k8s.io/v1").unwrap();
+    assert_eq!(row.namespace.as_deref(), Some("payments"));
+    assert_eq!(
+        row.health_assessment.state,
+        HealthAssessmentState::NotEvaluated
+    );
+    assert!(row.status.is_none() && row.ready.is_none());
+}

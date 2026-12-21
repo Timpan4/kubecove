@@ -51,7 +51,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "CronJob",
         ],
     ),
-    ("Network", &["Service", "Ingress"]),
+    ("Network", &["Service", "Ingress", "NetworkPolicy"]),
     ("Config", &["ConfigMap", "Secret"]),
     (
         "Storage",
@@ -181,7 +181,21 @@ impl Inspector {
             is_namespace,
         } = row;
         if is_namespace {
+            let all_namespaced = namespace.is_some() && self.kind_selection.picker.is_none();
             self.select_namespace(namespace, window, cx);
+            // A namespace tree row, unlike opening the workspace, includes every
+            // namespaced built-in. Keep an explicit picker selection intact.
+            if all_namespaced {
+                self.sidebar_tree.selected = Some(target);
+                self.kind_selection.chosen = Some(
+                    self.picker_builtin_kinds()
+                        .iter()
+                        .filter(|kind| !crate::backend::CLUSTER_KINDS.contains(kind))
+                        .map(|kind| (*kind).to_owned())
+                        .collect(),
+                );
+                self.filter(cx);
+            }
             return;
         }
         if let Some(ns) = namespace.as_ref()

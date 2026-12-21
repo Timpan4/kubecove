@@ -63,7 +63,11 @@ const SECTIONS: &[(&str, &str, &[&str])] = &[
             "CronJob",
         ],
     ),
-    ("network", "Network", &["Service", "Ingress"]),
+    (
+        "network",
+        "Network",
+        &["Service", "Ingress", "NetworkPolicy"],
+    ),
     ("config", "Config", &["ConfigMap", "Secret"]),
     (
         "storage",

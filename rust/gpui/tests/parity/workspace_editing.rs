@@ -23,6 +23,31 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 assert!(notice.visible(), "loading contexts notice is hidden");
             }
         }
+        "expectResourceReadWarning" => {
+            let expected = format!(
+                "{} in {}, {}: {}",
+                string(step, "kind"),
+                string(step, "context"),
+                string(step, "namespace"),
+                string(step, "message")
+            );
+            if step["visible"] == true {
+                window.click("live-notice", cx);
+                window.render_frame(cx);
+                assert!(
+                    window.find_by_label(&expected).visible(),
+                    "hidden scoped warning"
+                );
+            } else {
+                assert!(window.try_find_by_label(&expected).is_none());
+                assert!(window.try_find("live-notice").is_none_or(|notice| {
+                    !notice
+                        .label()
+                        .unwrap_or_default()
+                        .contains("Refresh failed")
+                }));
+            }
+        }
         // The Overview labels its warning "<context>: <message>"; the Resources
         // page names the context in quotes, as `Context "<context>": <message>`.
         "expectWorkspaceReadWarning" => {

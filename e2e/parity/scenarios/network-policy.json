@@ -1,0 +1,44 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "network-policy.denied",
+      "title": "The payments Network group keeps Services visible when NetworkPolicy reads are denied and recovers on refresh",
+      "steps": [
+        { "action": "configureShellRead", "phase": "payments-networkpolicies-forbidden" },
+        { "action": "openResources" },
+        { "action": "collapseSidebar" },
+        { "action": "sidebarToggle", "path": ["payments"] },
+        { "action": "sidebarSelect", "path": ["payments", "Network"] },
+        { "action": "expectResourceReadWarning", "kind": "NetworkPolicy", "context": "mock-dev", "namespace": "payments", "message": "networkpolicies.networking.k8s.io is forbidden", "visible": true },
+        { "action": "expectResource", "kind": "Service", "namespace": "payments", "name": "payments-api" },
+        { "action": "expectNoResource", "kind": "NetworkPolicy", "namespace": "payments", "name": "deny-all" },
+        { "action": "configureShellRead", "phase": "ready" },
+        { "action": "refresh" },
+        { "action": "expectResource", "kind": "NetworkPolicy", "namespace": "payments", "name": "deny-all" },
+        { "action": "expectResource", "kind": "Service", "namespace": "payments", "name": "payments-api" },
+        { "action": "expectResourceReadWarning", "kind": "NetworkPolicy", "context": "mock-dev", "namespace": "payments", "message": "networkpolicies.networking.k8s.io is forbidden", "visible": false }
+      ]
+    },
+    {
+      "id": "network-policy.inspect",
+      "title": "Inspect the payments deny-all NetworkPolicy from the namespace Network group",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "collapseSidebar" },
+        { "action": "sidebarToggle", "path": ["payments"] },
+        { "action": "sidebarToggle", "path": ["payments", "Network"] },
+        { "action": "sidebarSelect", "path": ["payments", "Network", "NetworkPolicy"] },
+        { "action": "expectSidebarRow", "path": ["payments", "Network", "NetworkPolicy"], "visible": true, "selected": true },
+        { "action": "expectResource", "kind": "NetworkPolicy", "namespace": "payments", "name": "deny-all" },
+        { "action": "openResource", "kind": "NetworkPolicy", "namespace": "payments", "name": "deny-all" },
+        { "action": "expectDetail", "kind": "NetworkPolicy", "namespace": "payments", "name": "deny-all" },
+        { "action": "expectDetailTab", "tab": "Details" },
+        { "action": "showYaml" },
+        { "action": "expectYaml", "contains": ["apiVersion: networking.k8s.io/v1", "kind: NetworkPolicy", "name: deny-all", "namespace: payments", "podSelector:", "policyTypes:"] },
+        { "action": "expectYamlNotice", "title": "YAML apply unavailable" }
+      ]
+    }
+  ]
+}

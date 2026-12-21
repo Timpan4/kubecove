@@ -14,7 +14,7 @@ use k8s_openapi::api::batch::v1::{CronJob, Job};
 use k8s_openapi::api::core::v1::{
     ConfigMap, Node, PersistentVolume, PersistentVolumeClaim, Pod, Secret, Service,
 };
-use k8s_openapi::api::networking::v1::Ingress;
+use k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
 use k8s_openapi::api::storage::v1::StorageClass;
 use k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
 use kube::Api;
@@ -69,6 +69,9 @@ pub async fn resource_yaml_from(
         }
         "DaemonSet" => resource_json_value(&fetch_resource::<DaemonSet>(client, ns, name).await?),
         "Ingress" => resource_json_value(&fetch_resource::<Ingress>(client, ns, name).await?),
+        "NetworkPolicy" => {
+            resource_json_value(&fetch_resource::<NetworkPolicy>(client, ns, name).await?)
+        }
         "Secret" => redacted_secret_value(fetch_resource::<Secret>(client, ns, name).await?),
         "PersistentVolumeClaim" => {
             resource_json_value(&fetch_resource::<PersistentVolumeClaim>(client, ns, name).await?)

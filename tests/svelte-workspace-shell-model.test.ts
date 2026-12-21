@@ -497,7 +497,7 @@ describe("svelte workspace shell model", () => {
 				selectedNode: { type: "section", section: "network" },
 				viewMode: "resources",
 			}),
-		).toEqual({ canQuery: true, namespaces: ["default"], kinds: ["Service", "Ingress"], categoryKinds: true });
+		).toEqual({ canQuery: true, namespaces: ["default"], kinds: ["Service", "Ingress", "NetworkPolicy"], categoryKinds: true });
 	});
 
 	test("Svelte Argo shortcuts preserve target application selection", () => {

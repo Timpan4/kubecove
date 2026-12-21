@@ -17,7 +17,7 @@ use k8s_openapi::api::batch::v1::{CronJob, Job};
 use k8s_openapi::api::core::v1::{
     ConfigMap, Node, PersistentVolume, PersistentVolumeClaim, Pod, Secret, Service,
 };
-use k8s_openapi::api::networking::v1::Ingress;
+use k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
 use k8s_openapi::api::storage::v1::StorageClass;
 use k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
 
@@ -144,6 +144,9 @@ async fn read_builtin_details(
         "StatefulSet" => namespaced_details::<StatefulSet>(client, cluster, name, namespace).await,
         "DaemonSet" => namespaced_details::<DaemonSet>(client, cluster, name, namespace).await,
         "Ingress" => namespaced_details::<Ingress>(client, cluster, name, namespace).await,
+        "NetworkPolicy" => {
+            namespaced_details::<NetworkPolicy>(client, cluster, name, namespace).await
+        }
         "Job" => namespaced_details::<Job>(client, cluster, name, namespace).await,
         "CronJob" => namespaced_details::<CronJob>(client, cluster, name, namespace).await,
         "Node" => cluster_details::<Node>(client, cluster, name).await,

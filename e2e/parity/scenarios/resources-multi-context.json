@@ -105,7 +105,7 @@
         { "action": "selectNamespace", "namespace": "payments" },
         { "action": "search", "value": "solid-k8s" },
         { "action": "expectRowContexts", "kind": "Deployment", "namespace": "payments", "name": "payments-api", "contexts": ["admin@solid-k8s"] },
-        { "action": "expectResourceSummary", "text": "9 resources · 2 contexts · page 1 of 1" }
+        { "action": "expectResourceSummary", "text": "10 resources · 2 contexts · page 1 of 1" }
       ]
     },
     {

@@ -150,12 +150,12 @@
         { "action": "dragKind", "kind": "Pod", "target": "Deployment" },
         { "action": "expectResourceKindPosition", "kind": "Pod", "lane": "Show first", "index": 1 },
         { "action": "dragKind", "kind": "Pod", "target": "lane:normal" },
-        { "action": "expectResourceKindPosition", "kind": "Pod", "lane": "Normal", "index": 8 },
+        { "action": "expectResourceKindPosition", "kind": "Pod", "lane": "Normal", "index": 9 },
         { "action": "closeSettings" },
         { "action": "restartClient" },
         { "action": "openSettings" },
         { "action": "showSettingsSection", "section": "Appearance" },
-        { "action": "expectResourceKindPosition", "kind": "Pod", "lane": "Normal", "index": 8 }
+        { "action": "expectResourceKindPosition", "kind": "Pod", "lane": "Normal", "index": 9 }
       ]
     },
     {

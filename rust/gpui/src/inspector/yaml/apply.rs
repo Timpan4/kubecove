@@ -217,6 +217,11 @@ fn show_view_shape(detail: &mut ResourceDetail, window: &mut Window, cx: &mut Co
 }
 
 pub(super) fn disabled_reason(resource: &ResourceSummary) -> Option<&'static str> {
+    if resource.kind == "NetworkPolicy"
+        && resource.api_version.as_deref() == Some("networking.k8s.io/v1")
+    {
+        return Some("NetworkPolicy is read-only.");
+    }
     (resource.kind == "Secret" && resource.api_version.as_deref().unwrap_or("v1") == "v1")
         .then_some("Secret YAML apply is disabled to avoid exposing sensitive data.")
 }
