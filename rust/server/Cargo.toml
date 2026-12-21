@@ -14,7 +14,7 @@ opt-level = 3
 
 [package]
 name = "kubecove-server"
-version = "0.17.7"
+version = "0.17.8"
 edition = "2024"
 rust-version = "1.99"
 license = "AGPL-3.0-or-later"
@@ -52,11 +52,11 @@ sysinfo = { version = "=0.40.5", default-features = false, features = ["system"]
 axum = { version = "=0.8.9", default-features = false, features = ["form"] }
 tower = { version = "=0.5.3", features = ["util"] }
 tokio = { version = "=1.54.2", features = ["test-util"] }
-brotli = "=9.1.5"
+brotli = "=9.1.6"
 flate2 = "=1.1.11"
 
 [build-dependencies]
-brotli = { version = "=9.1.5", optional = true }
+brotli = { version = "=9.1.6", optional = true }
 flate2 = { version = "=1.1.11", optional = true }
 
 [lints.clippy]
