@@ -4,6 +4,7 @@
 	import TimestampText from "@/components/TimestampText.svelte";
 	import {
 		Badge,
+		Button,
 		Empty,
 		EmptyDescription,
 		EmptyHeader,
@@ -22,7 +23,14 @@
 	import type { NamespaceSummary } from "@/lib/types";
 	import type { WorkspaceReadContext } from "@/lib/workspaceReadContext";
 
-	let { workspaceReadContext }: { workspaceReadContext: WorkspaceReadContext } = $props();
+	let {
+		workspaceReadContext,
+		onOpenNamespacePods,
+	}: {
+		workspaceReadContext: WorkspaceReadContext;
+		/** Filters the workspace's Pod table to one namespace. */
+		onOpenNamespacePods: (namespace: string) => void;
+	} = $props();
 
 	const client = createTauriClient();
 	const clusterContext = $derived(workspaceReadContext.clusterContext);
@@ -89,7 +97,17 @@
 			<TableBody>
 				{#each namespaces as namespace (namespace.name)}
 					<TableRow>
-						<TableCell class="font-medium">{namespace.name}</TableCell>
+						<TableCell class="font-medium">
+							<Button
+								variant="link"
+								size="sm"
+								class="h-auto p-0 font-medium"
+								title={`Show Pods in ${namespace.name}`}
+								onclick={() => onOpenNamespacePods(namespace.name)}
+							>
+								{namespace.name}
+							</Button>
+						</TableCell>
 						<TableCell>{namespace.age}</TableCell>
 						<TableCell><TimestampText value={namespace.createdAt} relative={namespace.age} /></TableCell>
 					</TableRow>

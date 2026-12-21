@@ -1,0 +1,66 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "namespace-list.handoff-pods",
+      "title": "A namespace name opens that namespace's Pods and no other namespace's",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openNamespaceList" },
+        { "action": "expectNamespaceRow", "name": "payments", "age": "18d" },
+        { "action": "openNamespacePods", "name": "payments" },
+        { "action": "expectNamespaceTrigger", "label": "payments" },
+        { "action": "expectResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-x4m8v" },
+        { "action": "expectNoResource", "kind": "Pod", "namespace": "todo", "name": "todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "expectNoResource", "kind": "Pod", "namespace": "argocd", "name": "argocd-server-8c9869674-xj9p" }
+      ]
+    },
+    {
+      "id": "namespace-list.handoff-keyboard",
+      "title": "Tab reaches namespace names and both activation keys open the chosen scope",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openNamespaceList" },
+        { "action": "openNamespacePods", "name": "payments", "key": "Enter" },
+        { "action": "expectNamespaceTrigger", "label": "payments" },
+        { "action": "openNamespaceList" },
+        { "action": "openNamespacePods", "name": "todo", "key": "Space" },
+        { "action": "expectNamespaceTrigger", "label": "todo" },
+        { "action": "expectResource", "kind": "Pod", "namespace": "todo", "name": "todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "expectNoResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-x4m8v" }
+      ]
+    },
+    {
+      "id": "namespace-list.handoff-workspace-contexts",
+      "title": "Multi-context workspaces retain both contexts when narrowing the table to one namespace",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openResources" },
+        { "action": "openNamespaceList" },
+        { "action": "openNamespacePods", "name": "payments" },
+        { "action": "expectNamespaceTrigger", "label": "payments" },
+        { "action": "expectRowContexts", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-x4m8v", "contexts": ["mock-dev", "admin@solid-k8s"] },
+        { "action": "expectNoResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" }
+      ]
+    },
+    {
+      "id": "namespace-list.handoff-read-failure",
+      "title": "A failed Pod read after the handoff keeps the namespace scope and shows the error",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "configureShellRead", "phase": "resources-failed" },
+        { "action": "openNamespaceList" },
+        { "action": "expectNamespaceRow", "name": "payments", "age": "18d" },
+        { "action": "openNamespacePods", "name": "payments" },
+        { "action": "expectPageText", "text": "Failed to load resources" },
+        { "action": "expectNamespaceTrigger", "label": "payments" },
+        { "action": "configureShellRead", "phase": "ready" }
+      ]
+    }
+  ]
+}

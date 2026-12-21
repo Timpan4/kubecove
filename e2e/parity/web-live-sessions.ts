@@ -21,6 +21,18 @@ export const liveSessionActions = {
 		const value = await page.getByRole("textbox", { name: step.label, exact: true }).inputValue();
 		if (value !== step.value) throw new Error(`${step.label} expected "${step.value}", got "${value}"`);
 	},
+	async expectSavedStart(page, step) {
+		const button = page.getByRole("button", { name: "Start saved", exact: true }).and(page.locator("[data-start-saved]"));
+		await button.waitFor();
+		if ((await button.isEnabled()) !== step.enabled) throw new Error("Unexpected Start saved availability");
+		const description = await button.getAttribute("aria-describedby");
+		if (step.hint && (!description || (await page.locator(`[id="${description}"]`).innerText()) !== step.hint)) {
+			throw new Error("Start saved is missing its explanation");
+		}
+		if (!step.hint && description) throw new Error("Stale Start saved description");
+		if (step.hint) await page.getByText(step.hint, { exact: true }).waitFor();
+		else if (await page.getByText("Save a Service forward to enable Start saved.", { exact: true }).count()) throw new Error("Stale Start saved hint");
+	},
 	async configurePreset(page, step) {
 		for (const [label, value] of [["label", step.label], ["cluster context", step.context], ["namespace", step.namespace], ["Service name", step.service], ["Service port", step.remote], ["local port", step.local]]) await page.getByRole("textbox", { name: `Saved forward ${label}`, exact: true }).fill(value ?? "");
 	},
