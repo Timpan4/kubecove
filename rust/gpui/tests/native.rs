@@ -73,6 +73,8 @@ mod tauri_migration_lifecycle;
 mod updates;
 #[path = "native/watch_burst.rs"]
 mod watch_burst;
+#[path = "native/workspace_events.rs"]
+mod workspace_events;
 #[path = "native/workspaces.rs"]
 mod workspaces;
 
@@ -356,17 +358,12 @@ impl Backend for Controlled {
     }
     fn event_target(
         &self,
-        context: String,
-        kind: String,
+        _context: String,
+        _kind: String,
         name: String,
-        namespace: Option<String>,
+        _namespace: Option<String>,
     ) -> Read<ResourceDetailsFull> {
-        Box::pin(async move {
-            Err(AppError::new(
-                format!("Missing {kind}/{name} in {context} {namespace:?}"),
-                AppErrorKind::NotFound,
-            ))
-        })
+        self.details(workspace_events::target(&name))
     }
 
     fn workspace_events(
@@ -374,12 +371,7 @@ impl Backend for Controlled {
         _context: String,
         _namespace: Option<String>,
     ) -> Read<kubecove_lib::models::WorkspaceEvents> {
-        Box::pin(async {
-            Ok(kubecove_lib::models::WorkspaceEvents {
-                items: Vec::new(),
-                partial: false,
-            })
-        })
+        workspace_events::read()
     }
     fn details(&self, summary: ResourceSummary) -> Read<ResourceDetailsFull> {
         let yaml = if summary.kind == "Secret" {

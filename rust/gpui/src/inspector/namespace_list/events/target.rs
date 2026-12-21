@@ -136,9 +136,13 @@ impl Inspector {
                 view.target = Fetch::Idle;
                 match result {
                     Ok(data) if matches(&item, &data.summary) => {
-                        this.close_detail(cx);
-                        this.visit_resource(&data.summary, cx);
-                        this.show_loaded_detail(data.summary.clone(), None, Ok(data), window, cx);
+                        // The open detail may have gained a draft or exec session during the read.
+                        this.navigate_or_defer(window, cx, move |this, window, cx| {
+                            let resource = data.summary.clone();
+                            this.close_detail(cx);
+                            this.visit_resource(&resource, cx);
+                            this.show_loaded_detail(resource, None, Ok(data), window, cx);
+                        });
                     }
                     Ok(_) => view.target = Fetch::Failed(MISSING),
                     Err(error) => {
