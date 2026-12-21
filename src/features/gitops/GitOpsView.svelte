@@ -83,6 +83,7 @@
 		label: string;
 		value: string;
 		revisionRows?: GitOpsRevisionTooltipRow[];
+		copyRevision?: boolean;
 		tooltipFields?: GitOpsTooltipField[];
 		tooltipTitle?: string;
 	};
@@ -195,12 +196,22 @@
 		return "text-foreground";
 	}
 
+	function pairedRevisions(selection: GitOpsSelection) {
+		return selection.type === "flux" && !selection.item.artifactRevision &&
+			Boolean(selection.item.lastAppliedRevision && selection.item.lastAttemptedRevision);
+	}
+
 	function gitOpsCardFacts(selection: GitOpsSelection): GitOpsCardFact[] {
 		if (selection.type === "flux") {
 			const { item } = selection;
+			const revisions = pairedRevisions(selection)
+				? [
+					{ label: "Applied", value: item.lastAppliedRevision, copyRevision: true },
+					{ label: "Attempted", value: item.lastAttemptedRevision, copyRevision: true },
+				]
+				: [revisionFact(selection), { label: "Namespace", value: item.namespace ?? "-" }];
 			return compactFacts([
-				revisionFact(selection),
-				{ label: "Namespace", value: item.namespace ?? "-" },
+				...revisions,
 				{
 						label: "Inventory",
 						value: `${item.inventory.length}${item.inventoryPartial ? "+" : ""}`,
@@ -265,7 +276,7 @@
 	}
 
 	function hasFactTooltip(fact: GitOpsCardFact): boolean {
-		return Boolean(fact.revisionRows?.length || fact.tooltipFields?.length);
+		return Boolean(fact.copyRevision || fact.revisionRows?.length || fact.tooltipFields?.length);
 	}
 </script>
 
@@ -462,7 +473,9 @@
 													actionLabel={gitOpsCardActionLabel(item)}
 													active={gitOpsSelectionKey(item) === selectedGitOpsItemKey}
 												/>
-												<div class="truncate text-xs/relaxed text-muted-foreground">{gitOpsCardSubtitle(item)}</div>
+												<div class="truncate text-xs/relaxed text-muted-foreground">
+													{gitOpsCardSubtitle(item)}{#if pairedRevisions(item)} · {item.item.namespace ?? "-"}{/if}
+												</div>
 											</div>
 											{#if SourceIcon}
 												<LazyTooltip
@@ -509,7 +522,9 @@
 														side="top" align="start" sideOffset={8} contentClass={gitOpsTooltipClass}>
 														{#snippet content()}
 															<div class={gitOpsTooltipHeaderClass}>{fact.tooltipTitle ?? fact.label}</div>
-															{#if fact.revisionRows && fact.revisionRows.length > 0}
+															{#if fact.copyRevision}
+																<div class="break-all">{fact.value}</div>
+															{:else if fact.revisionRows && fact.revisionRows.length > 0}
 																{#each fact.revisionRows as row}
 																	<div class={gitOpsTooltipRowClass}>
 																		<div class="mb-1 font-medium text-foreground">{row.name}</div>

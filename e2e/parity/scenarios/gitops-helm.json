@@ -130,7 +130,7 @@
         { "action": "openPage", "page": "GitOps" },
         { "action": "expandNav", "page": "GitOps" },
         { "action": "openPage", "page": "Flux" },
-        { "action": "expectGitOpsTable", "title": "Flux Resources", "count": 2 },
+        { "action": "expectGitOpsTable", "title": "Flux Resources", "count": 3 },
         { "action": "expectGitOpsItem", "kind": "Kustomization", "name": "platform", "namespace": "flux-system" },
         { "action": "expectGitOpsItem", "kind": "HelmRelease", "name": "metrics-gateway", "namespace": "flux-system" },
         { "action": "expectNoGitOpsItem", "kind": "Application", "name": "root-application", "namespace": "argocd" },
@@ -147,12 +147,12 @@
         { "action": "expandNav", "page": "GitOps" },
         { "action": "openPage", "page": "Flux" },
         { "action": "setDeliveryView", "page": "GitOps", "mode": "List" },
-        { "action": "expectGitOpsTable", "title": "Flux Resources", "count": 2 },
-        { "action": "expectGitOpsGroup", "label": "Healthy", "position": 0, "count": 2, "expanded": true },
-        { "action": "expectGitOpsItem", "kind": "Kustomization", "name": "platform", "namespace": "flux-system" },
+        { "action": "expectGitOpsTable", "title": "Flux Resources", "count": 3 },
+        { "action": "expectGitOpsGroup", "label": "Healthy", "position": 1, "count": 2, "expanded": true },
+        { "action": "expectGitOpsItem", "kind": "GitRepository", "name": "platform", "namespace": "flux-system" },
         { "action": "toggleGitOpsGroup", "label": "Healthy" },
-        { "action": "expectGitOpsGroup", "label": "Healthy", "position": 0, "count": 2, "expanded": false },
-        { "action": "expectNoGitOpsItem", "kind": "Kustomization", "name": "platform", "namespace": "flux-system" }
+        { "action": "expectGitOpsGroup", "label": "Healthy", "position": 1, "count": 2, "expanded": false },
+        { "action": "expectNoGitOpsItem", "kind": "GitRepository", "name": "platform", "namespace": "flux-system" }
       ]
     },
     {

@@ -1,0 +1,20 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "flux.revision-provenance",
+      "title": "Distinguish a controller's applied revision from a chart it only attempted",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "expandNav", "page": "GitOps" },
+        { "action": "openPage", "page": "Flux" },
+        { "action": "expectGitOpsTable", "title": "Flux Resources", "count": 3 },
+        { "action": "expectPageText", "text": "Artifact main@sha1:82ca371" },
+        { "action": "expectAccessibleName", "name": "Applied: main@sha1:6f2d1c8. Activate to copy." },
+        { "action": "expectAccessibleName", "name": "Attempted: main@sha1:725af09. Activate to copy." },
+        { "action": "expectPageText", "text": "Attempted 1.4.2" }
+      ]
+    }
+  ]
+}

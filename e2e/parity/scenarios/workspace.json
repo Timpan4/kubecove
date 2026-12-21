@@ -8,7 +8,7 @@
       "steps": [
         { "action": "expectGitOpsCount", "label": "Applications", "count": 8 },
         { "action": "expectGitOpsCount", "label": "Out of sync", "count": 1 },
-        { "action": "expectGitOpsCount", "label": "Flux resources", "count": 2 },
+        { "action": "expectGitOpsCount", "label": "Flux resources", "count": 3 },
         { "action": "expectLiveSessionCount", "count": 3 }
       ]
     },

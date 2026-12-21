@@ -45,8 +45,18 @@ pub struct FluxResourceSummary {
     pub source_namespace: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interval: Option<String>,
+    /// `status.lastAppliedRevision`: last revision the controller applied successfully.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_applied_revision: Option<String>,
+    /// `status.lastAttemptedRevision`: revision of the most recent reconcile attempt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_attempted_revision: Option<String>,
+    /// `status.artifact.revision`: revision of the source's current artifact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_revision: Option<String>,
+    /// `reason` of the Ready condition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
     #[serde(default)]

@@ -78,7 +78,14 @@ export function gitOpsSelectionRevisionLabel(selection: GitOpsSelection): string
 		return argoApplicationRevisionLabel(selection.item);
 	}
 	if (selection.type === "argoAppSet") return selection.item.sourceRevision;
-	if (selection.type === "flux") return selection.item.lastAppliedRevision ?? null;
+	if (selection.type === "flux") {
+		// Every table row builds this label, so it skips the tooltip row objects.
+		const { artifactRevision, lastAppliedRevision, lastAttemptedRevision } = selection.item;
+		let label = artifactRevision ? `Artifact ${artifactRevision}` : "";
+		if (lastAppliedRevision) label += `${label && " · "}Applied ${lastAppliedRevision}`;
+		if (lastAttemptedRevision) label += `${label && " · "}Attempted ${lastAttemptedRevision}`;
+		return label || null;
+	}
 	return null;
 }
 
@@ -130,6 +137,7 @@ export function gitOpsSelectionSourceTooltipLines(selection: GitOpsSelection): s
 }
 
 export function gitOpsSelectionRevisionTooltipTitle(selection: GitOpsSelection): string {
+	if (selection.type === "flux") return "Revision evidence";
 	return `Revisions · ${gitOpsSelectionRevisionTooltipRows(selection).length} unique`;
 }
 
@@ -147,13 +155,13 @@ export function gitOpsSelectionRevisionTooltipRows(
 			},
 		];
 	}
-	if (selection.type === "flux" && selection.item.lastAppliedRevision) {
-		return [
-			{
-				name: selection.item.name,
-				fields: [{ label: "applied", value: selection.item.lastAppliedRevision }],
-			},
-		];
+	if (selection.type === "flux") {
+		const { name, artifactRevision, lastAppliedRevision, lastAttemptedRevision } = selection.item;
+		const fields: GitOpsTooltipField[] = [];
+		if (artifactRevision) fields.push({ label: "Artifact", value: artifactRevision });
+		if (lastAppliedRevision) fields.push({ label: "Applied", value: lastAppliedRevision });
+		if (lastAttemptedRevision) fields.push({ label: "Attempted", value: lastAttemptedRevision });
+		return fields.length ? [{ name, fields }] : [];
 	}
 	return [];
 }

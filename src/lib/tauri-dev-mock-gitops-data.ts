@@ -114,6 +114,16 @@ export const fluxHelmKind: FluxResourceKind = {
 	category: "Helm",
 };
 
+export const fluxGitKind: FluxResourceKind = {
+	group: "source.toolkit.fluxcd.io",
+	version: "v1",
+	apiVersion: "source.toolkit.fluxcd.io/v1",
+	kind: "GitRepository",
+	plural: "gitrepositories",
+	namespaced: true,
+	category: "Source",
+};
+
 export const fluxResources: FluxResourceSummary[] = [
 	{
 		cluster: "mock-dev",
@@ -122,15 +132,17 @@ export const fluxResources: FluxResourceSummary[] = [
 		age: "31d",
 		createdAt: "2026-05-29T08:00:00Z",
 		resourceKind: fluxKind,
-		healthAssessment: mockHealthAssessment("healthy", "True"),
-		readyStatus: "True",
+		healthAssessment: mockHealthAssessment("degraded", "False"),
+		readyStatus: "False",
+		readyReason: "ReconciliationFailed",
 		suspended: false,
 		sourceKind: "GitRepository",
 		sourceName: "platform",
 		sourceNamespace: "flux-system",
 		interval: "5m",
 		lastAppliedRevision: "main@sha1:6f2d1c8",
-		message: "Applied revision main@sha1:6f2d1c8",
+		lastAttemptedRevision: "main@sha1:725af09",
+		message: "Health check failed for Deployment/platform/metrics-gateway",
 		inventory: [{ id: "platform_metrics-gateway_apps_Deployment" }],
 	},
 	{
@@ -147,9 +159,21 @@ export const fluxResources: FluxResourceSummary[] = [
 		sourceName: "platform-charts",
 		sourceNamespace: "flux-system",
 		interval: "10m",
-		lastAppliedRevision: "metrics-gateway-1.4.2",
+		lastAttemptedRevision: "1.4.2",
 		message: "Release reconciliation succeeded",
 		inventory: [{ id: "platform_metrics-gateway_apps_Deployment" }, { id: "platform_metrics-gateway__Service" }],
+	},
+	{
+		cluster: "mock-dev",
+		name: "platform",
+		namespace: "flux-system",
+		age: "31d",
+		resourceKind: fluxGitKind,
+		healthAssessment: mockHealthAssessment("healthy", "True"),
+		readyStatus: "True",
+		readyReason: "Succeeded",
+		artifactRevision: "main@sha1:82ca371",
+		inventory: [],
 	},
 ];
 

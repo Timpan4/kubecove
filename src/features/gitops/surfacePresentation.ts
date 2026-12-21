@@ -47,7 +47,10 @@ export function gitOpsCardBadges(
 	request: GitOpsTrackedRequest | null,
 ): [string, string][] {
 	if (selection.type === "flux") {
-		return selection.item.readyStatus ? [["Ready", selection.item.readyStatus]] : [];
+		const badges: [string, string][] = [];
+		if (selection.item.readyStatus) badges.push(["Ready", selection.item.readyStatus]);
+		if (selection.item.readyReason) badges.push(["Reason", selection.item.readyReason]);
+		return badges;
 	}
 	if (selection.type === "argoProject") {
 		return selection.item.status ? [["Status", selection.item.status]] : [];
