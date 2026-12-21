@@ -70,6 +70,7 @@ fn cases() -> Vec<Case> {
         "active Job": job(json!({"active": 1})) => Some("Active"), Some("0/3"), None, NeedsAttention, Ownership;
         "Job without counts": job(json!({})) => Some("Pending"), Some("0/3"), None, NeedsAttention, Ownership;
         "active CronJob": cron_job(json!({"active": [{"name": "run-1"}, {"name": "run-2"}]})) => Some("2 active"), None, None, Unknown, Ownership;
+        "HorizontalPodAutoscaler": hpa() => None, None, None, NotEvaluated, Absent;
         "idle CronJob": cron_job(json!({})) => None, None, None, NotEvaluated, Ownership;
         "NetworkPolicy": namespaced("NetworkPolicy", "networking.k8s.io/v1", json!({
             "spec": {"podSelector": {}, "policyTypes": ["Ingress", "Egress"]}
@@ -144,6 +145,33 @@ fn apps(kind: &str, status: Value) -> Value {
 fn job(status: Value) -> Value {
     let spec = json!({"completions": 3, "template": {}});
     namespaced("Job", "batch/v1", json!({"spec": spec, "status": status}))
+}
+
+fn hpa() -> Value {
+    namespaced(
+        "HorizontalPodAutoscaler",
+        "autoscaling/v2",
+        json!({
+            "spec": {
+                "scaleTargetRef": {"apiVersion": "apps/v1", "kind": "Deployment", "name": "web"},
+                "maxReplicas": 8
+            },
+            "status": {"currentReplicas": 2, "desiredReplicas": 4}
+        }),
+    )
+}
+
+#[test]
+fn hpa_watch_requires_autoscaling_v2() {
+    for version in ["autoscaling/v1", "example.com/v2"] {
+        let mut object = hpa();
+        object["apiVersion"] = json!(version);
+        let watched = serde_json::from_value(object).unwrap();
+        assert!(
+            super::super::watched_resource_summary("HorizontalPodAutoscaler", CONTEXT, &watched)
+                .is_none()
+        );
+    }
 }
 
 fn cron_job(status: Value) -> Value {

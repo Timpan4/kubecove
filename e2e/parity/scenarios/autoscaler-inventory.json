@@ -1,0 +1,26 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "resources.autoscaler-inventory",
+      "title": "Inspect a payments HorizontalPodAutoscaler and its v2 scale target",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "collapseSidebar" },
+        { "action": "sidebarToggle", "path": ["Workloads"] },
+        { "action": "sidebarSelect", "path": ["Workloads", "HorizontalPodAutoscaler"] },
+        { "action": "openResource", "kind": "HorizontalPodAutoscaler", "namespace": "tenant-catalog", "name": "catalog" },
+        { "action": "showYaml" },
+        { "action": "expectYaml", "contains": ["namespace: tenant-catalog", "scaleTargetRef:", "maxReplicas: 3", "averageUtilization: 80"] },
+        { "action": "closeDetail" },
+        { "action": "expectResource", "kind": "HorizontalPodAutoscaler", "namespace": "payments", "name": "autoscale-api" },
+        { "action": "openResource", "kind": "HorizontalPodAutoscaler", "namespace": "payments", "name": "autoscale-api" },
+        { "action": "expectDetail", "kind": "HorizontalPodAutoscaler", "namespace": "payments", "name": "autoscale-api" },
+        { "action": "showYaml" },
+        { "action": "expectYaml", "contains": ["apiVersion: autoscaling/v2", "name: autoscale-api", "scaleTargetRef:", "name: payments-api", "minReplicas: 2", "maxReplicas: 8"] },
+        { "action": "expectYamlNotice", "title": "YAML apply unavailable" }
+      ]
+    }
+  ]
+}

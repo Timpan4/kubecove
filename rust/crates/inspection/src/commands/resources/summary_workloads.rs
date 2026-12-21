@@ -7,6 +7,7 @@ use chrono::{DateTime, Utc};
 use k8s_openapi::api::apps::v1::{
     DaemonSet, Deployment, DeploymentStatus, ReplicaSet, StatefulSet,
 };
+use k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
 use k8s_openapi::api::batch::v1::{CronJob, Job};
 use k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
 use kube::{Client, api::ListParams};
@@ -182,6 +183,12 @@ impl BuiltinSummary for Job {
     }
 }
 
+impl BuiltinSummary for HorizontalPodAutoscaler {
+    fn raw_status(&self) -> Option<serde_json::Result<Value>> {
+        self.status.as_ref().map(serde_json::to_value)
+    }
+}
+
 impl BuiltinSummary for CronJob {
     fn kind_status(&self) -> Option<KindStatus> {
         let active = self
@@ -245,6 +252,16 @@ pub(super) async fn workload_resource_summaries(
                 .await?
         }
         "Job" => job_summaries(client, cluster_context, namespace, params, now).await?,
+        "HorizontalPodAutoscaler" => {
+            list_namespaced_summaries::<HorizontalPodAutoscaler>(
+                client,
+                cluster_context,
+                namespace,
+                params,
+                now,
+            )
+            .await?
+        }
         "CronJob" => {
             list_namespaced_summaries::<CronJob>(client, cluster_context, namespace, params, now)
                 .await?

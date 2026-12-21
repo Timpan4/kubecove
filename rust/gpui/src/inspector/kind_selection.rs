@@ -176,6 +176,11 @@ impl Inspector {
             });
             match custom {
                 Some(kind) => chosen.contains(&identity(kind)),
+                None if row_kind == "HorizontalPodAutoscaler"
+                    && api_version != Some("autoscaling/v2") =>
+                {
+                    false
+                }
                 None if row_kind == "NetworkPolicy"
                     && api_version.is_some_and(|api| api != "networking.k8s.io/v1") =>
                 {
@@ -226,6 +231,7 @@ impl Inspector {
             "PersistentVolumeClaim",
             "Job",
             "CronJob",
+            "HorizontalPodAutoscaler",
             "Node",
             "StorageClass",
             "PersistentVolume",

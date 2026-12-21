@@ -37,7 +37,7 @@ export interface TreeNode {
 // ─── Kind Groupings ────────────────────────────────────────────────────────────
 
 export const KIND_GROUPS = {
-  Workloads: ["Pod", "Deployment", "ReplicaSet", "StatefulSet", "DaemonSet", "Job", "CronJob"] as const,
+  Workloads: ["Pod", "Deployment", "ReplicaSet", "StatefulSet", "DaemonSet", "Job", "CronJob", "HorizontalPodAutoscaler"] as const,
   Network: ["Service", "Ingress", "NetworkPolicy"] as const,
   Config: ["ConfigMap", "Secret"] as const,
   Storage: ["PersistentVolumeClaim", "PersistentVolume", "StorageClass"] as const,
@@ -70,7 +70,7 @@ export const SECTIONS = {
     // SAFETY: namespaces are populated dynamically, so static child-name list is empty.
     children: [] as readonly string[], // populated dynamically
   },
-  /** Workloads: Pod, Deployment, ReplicaSet, StatefulSet, DaemonSet, Job, CronJob */
+  /** Workloads: Pod, Deployment, ReplicaSet, StatefulSet, DaemonSet, Job, CronJob, HorizontalPodAutoscaler */
   workloads: {
     id: "workloads",
     label: "Workloads",

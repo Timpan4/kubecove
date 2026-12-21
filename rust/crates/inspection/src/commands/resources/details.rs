@@ -13,6 +13,7 @@ use crate::models::{AppError, ResourceDetailsFull, ResourceSummary, YamlEncoding
 use crate::runtime::State;
 use chrono::{DateTime, Utc};
 use k8s_openapi::api::apps::v1::{DaemonSet, Deployment, ReplicaSet, StatefulSet};
+use k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
 use k8s_openapi::api::batch::v1::{CronJob, Job};
 use k8s_openapi::api::core::v1::{
     ConfigMap, Node, PersistentVolume, PersistentVolumeClaim, Pod, Secret, Service,
@@ -148,6 +149,9 @@ async fn read_builtin_details(
             namespaced_details::<NetworkPolicy>(client, cluster, name, namespace).await
         }
         "Job" => namespaced_details::<Job>(client, cluster, name, namespace).await,
+        "HorizontalPodAutoscaler" => {
+            namespaced_details::<HorizontalPodAutoscaler>(client, cluster, name, namespace).await
+        }
         "CronJob" => namespaced_details::<CronJob>(client, cluster, name, namespace).await,
         "Node" => cluster_details::<Node>(client, cluster, name).await,
         "StorageClass" => cluster_details::<StorageClass>(client, cluster, name).await,

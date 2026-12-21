@@ -22,7 +22,7 @@ fn icon(name: &str) -> &'static str {
         "Cluster Overview" | "Network" => "network",
         "Workloads" => "boxes",
         "Deployment" => "rocket",
-        "StatefulSet" | "ReplicaSet" | "DaemonSet" => "layers",
+        "StatefulSet" | "ReplicaSet" | "DaemonSet" | "HorizontalPodAutoscaler" => "layers",
         "Job" | "CronJob" => "clock",
         "Service" | "Ingress" | "NetworkPolicy" | "Port Forwards" => "waypoints",
         "Node" => "server",

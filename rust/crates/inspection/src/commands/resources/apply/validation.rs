@@ -28,6 +28,15 @@ pub fn validate_yaml_apply(request: YamlApplyRequest) -> Result<ValidatedApply, 
     }
 
     // An explicit plural must not turn a read-only built-in into an editable dynamic target.
+    if expected_api_version.starts_with("autoscaling/")
+        && (request.kind == "HorizontalPodAutoscaler"
+            || request.plural.as_deref() == Some("horizontalpodautoscalers"))
+    {
+        return Err(AppError::new(
+            "HorizontalPodAutoscaler is read-only",
+            AppErrorKind::Validation,
+        ));
+    }
     if expected_api_version == "networking.k8s.io/v1"
         && (request.kind == "NetworkPolicy" || request.plural.as_deref() == Some("networkpolicies"))
     {
@@ -314,6 +323,21 @@ mod tests {
             let error = validate_yaml_apply(request).unwrap_err();
             assert_eq!(error.kind, AppErrorKind::Validation);
             assert!(error.message.contains("NetworkPolicy"));
+        }
+    }
+
+    #[test]
+    fn autoscaler_cannot_be_applied_through_a_dynamic_plural() {
+        for version in ["autoscaling/v2", "autoscaling/v1"] {
+            let mut request = base_request(&format!(
+                "apiVersion: {version}\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: api\n  namespace: default\nspec: {{}}\n"
+            ));
+            request.kind = "HorizontalPodAutoscaler".into();
+            request.api_version = Some(version.into());
+            request.plural = Some("horizontalpodautoscalers".into());
+            let error = validate_yaml_apply(request).unwrap_err();
+            assert_eq!(error.kind, AppErrorKind::Validation);
+            assert!(error.message.contains("HorizontalPodAutoscaler"));
         }
     }
 

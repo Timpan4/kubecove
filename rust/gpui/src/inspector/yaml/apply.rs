@@ -217,6 +217,14 @@ fn show_view_shape(detail: &mut ResourceDetail, window: &mut Window, cx: &mut Co
 }
 
 pub(super) fn disabled_reason(resource: &ResourceSummary) -> Option<&'static str> {
+    if resource.kind == "HorizontalPodAutoscaler"
+        && resource
+            .api_version
+            .as_deref()
+            .is_some_and(|api| api.starts_with("autoscaling/"))
+    {
+        return Some("HorizontalPodAutoscaler is read-only.");
+    }
     if resource.kind == "NetworkPolicy"
         && resource.api_version.as_deref() == Some("networking.k8s.io/v1")
     {

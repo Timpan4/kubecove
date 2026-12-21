@@ -81,7 +81,9 @@ export function kindMatcher(
 		customVersions.add(`${kind.apiVersion}/${kind.kind}`);
 	}
 	return ({ kind, apiVersion }) =>
-		(builtinNames.has(kind) && (!apiVersion || kind !== "NetworkPolicy" || apiVersion === "networking.k8s.io/v1")) ||
+		(builtinNames.has(kind)
+			&& (kind !== "HorizontalPodAutoscaler" || apiVersion === "autoscaling/v2")
+			&& (kind !== "NetworkPolicy" || !apiVersion || apiVersion === "networking.k8s.io/v1")) ||
 		(apiVersion ? customVersions.has(`${apiVersion}/${kind}`) : customNames.has(kind));
 }
 

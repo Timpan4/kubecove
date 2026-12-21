@@ -10,6 +10,7 @@ use crate::models::{AppError, YamlEncoding, YamlViewMode};
 use crate::runtime::State;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use k8s_openapi::api::apps::v1::{DaemonSet, Deployment, ReplicaSet, StatefulSet};
+use k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
 use k8s_openapi::api::batch::v1::{CronJob, Job};
 use k8s_openapi::api::core::v1::{
     ConfigMap, Node, PersistentVolume, PersistentVolumeClaim, Pod, Secret, Service,
@@ -77,6 +78,9 @@ pub async fn resource_yaml_from(
             resource_json_value(&fetch_resource::<PersistentVolumeClaim>(client, ns, name).await?)
         }
         "Job" => resource_json_value(&fetch_resource::<Job>(client, ns, name).await?),
+        "HorizontalPodAutoscaler" => {
+            resource_json_value(&fetch_resource::<HorizontalPodAutoscaler>(client, ns, name).await?)
+        }
         "CronJob" => resource_json_value(&fetch_resource::<CronJob>(client, ns, name).await?),
         "Node" => resource_json_value(&fetch_cluster_resource::<Node>(client, name).await?),
         "StorageClass" => {

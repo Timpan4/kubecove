@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { resources } from "@/lib/tauri-dev-mock-data";
 import type { DiscoveredResourceKind, ResourceSummary } from "@/lib/types";
-import { resourceKey, targetCatalog } from "./targetCatalog";
+import { builtinTarget, resourceKey, targetCatalog } from "./targetCatalog";
 
 const custom: DiscoveredResourceKind = {
 	kind: "Deployment", group: "example.org", version: "v1", apiVersion: "example.org/v1",
@@ -10,19 +10,18 @@ const custom: DiscoveredResourceKind = {
 
 test("the picker matches every Rust table descriptor, including fallback names without plural", async () => {
 	const rust = await Bun.file(new URL("../../../rust/crates/kube/src/commands/builtin_kinds.rs", import.meta.url)).text();
-	const version = /const fn entry\([\s\S]*?version:\s*"([^"]+)"/.exec(rust)?.[1];
 	const table = /const BUILTIN_KINDS:\s*\[BuiltinKind;\s*(\d+)\]\s*=\s*\[([\s\S]*?)\];/.exec(rust);
-	if (!version || !table) throw new Error("Cannot read the Rust built-in kind descriptors");
+	if (!table) throw new Error("Cannot read the Rust built-in kind descriptors");
 	// Fail if Rust changes the entry shape instead of silently skipping a descriptor.
-	const entry = /entry\(\s*"([^"]+)",\s*"([^"]*)",\s*"([^"]+)",\s*(true|false),\s*(true|false),\s*(?:true|false),?\s*\),/g;
+	const entry = /entry\(\s*"([^"]+)",\s*"([^"]*)",\s*"([^"]+)",\s*"([^"]+)",\s*(true|false),\s*(true|false),\s*(?:true|false),?\s*\),/g;
 	const entries = [...table[2].matchAll(entry)];
 	expect(table[2].replace(entry, "").trim()).toBe("");
 	expect(entries).toHaveLength(Number(table[1]));
 	const catalog = targetCatalog("mock-dev", []);
-	const listed = entries.filter((match) => match[5] === "true");
+	const listed = entries.filter((match) => match[6] === "true");
 	expect(listed.length).toBeGreaterThan(0);
 	expect(catalog.resources.size).toBe(listed.length);
-	for (const [, kind, group, plural, scope] of listed) {
+	for (const [, kind, group, version, plural, scope] of listed) {
 		const namespaced = scope === "true";
 		const namespace = namespaced ? "payments" : null;
 		const apiVersion = group ? `${group}/${version}` : version;
@@ -65,4 +64,20 @@ test("list rows only supply scope for keys missing from discovery", () => {
 	catalog.add({ ...row, plural: "extras", namespace: "payments" });
 	expect(catalog.resources.get("releases.example.org")).toBe(true);
 	expect(catalog.resources.get("extras.example.org")).toBe(true);
+});
+
+test("only autoscaling/v2 resolves as the built-in HorizontalPodAutoscaler", () => {
+	const row: ResourceSummary = {
+		cluster: "mock-dev", namespace: "payments", kind: "HorizontalPodAutoscaler",
+		name: "autoscale-api", apiVersion: "autoscaling/v2", age: "1d", health: "healthy",
+	};
+	const catalog = targetCatalog("mock-dev", []);
+	expect(builtinTarget(row)).toEqual({ plural: "horizontalpodautoscalers", namespaced: true });
+	catalog.add(row);
+	for (const apiVersion of ["autoscaling/v1", "autoscaling/v2beta2", "example.org/v2"]) {
+		const other = { ...row, name: apiVersion, apiVersion };
+		expect(builtinTarget(other)).toBeUndefined();
+		catalog.add(other);
+	}
+	expect(catalog.resourceNames("payments", "autoscaling", "horizontalpodautoscalers")).toEqual(["autoscale-api"]);
 });

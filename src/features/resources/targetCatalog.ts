@@ -16,11 +16,12 @@ const builtin = {
 	PersistentVolumeClaim: ["", "persistentvolumeclaims"],
 	Job: ["batch", "jobs"],
 	CronJob: ["batch", "cronjobs"],
+	HorizontalPodAutoscaler: ["autoscaling", "horizontalpodautoscalers", "v2"],
 	Node: ["", "nodes"],
 	StorageClass: ["storage.k8s.io", "storageclasses"],
 	PersistentVolume: ["", "persistentvolumes"],
 	CustomResourceDefinition: ["apiextensions.k8s.io", "customresourcedefinitions"],
-} satisfies Record<AnyKind, [group: string, plural: string]>;
+} satisfies Record<AnyKind, [group: string, plural: string, version?: string]>;
 
 export function resourceKey(group: string, plural: string): string {
 	return group ? `${plural}.${group}` : plural;
@@ -41,10 +42,15 @@ function isBuiltinKind(kind: string): kind is AnyKind {
 	return Object.hasOwn(builtin, kind);
 }
 
+function builtinDescriptor(kind: AnyKind) {
+	const [group, plural, version = "v1"] = builtin[kind];
+	return { group, plural, apiVersion: group ? `${group}/${version}` : version };
+}
+
 export function builtinTarget(row: TargetKind) {
 	if (!isBuiltinKind(row.kind)) return;
-	const [group, plural] = builtin[row.kind];
-	if (row.apiVersion !== (group ? `${group}/v1` : "v1") || resourceGroup(row).trim() !== group) return;
+	const { group, plural, apiVersion } = builtinDescriptor(row.kind);
+	if (row.apiVersion !== apiVersion || resourceGroup(row).trim() !== group) return;
 	return { plural, namespaced: SUPPORTED_KINDS.some((kind) => kind === row.kind) };
 }
 
@@ -55,9 +61,8 @@ export function targetCatalog(cluster: string, discovered: readonly DiscoveredRe
 	const namespaces = new Set<string>();
 
 	function addBuiltin(kind: AnyKind, namespaced: boolean) {
-		const [group, plural] = builtin[kind];
+		const { group, plural, apiVersion } = builtinDescriptor(kind);
 		resources.set(resourceKey(group, plural), namespaced);
-		const apiVersion = group ? `${group}/v1` : "v1";
 		byKind.set(`${apiVersion}/${kind}`, plural);
 	}
 	if (cluster) {

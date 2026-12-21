@@ -24,6 +24,7 @@ pub const APPLICATION_KINDS: &[&str] = &[
     "PersistentVolumeClaim",
     "Job",
     "CronJob",
+    "HorizontalPodAutoscaler",
     "Node",
     "StorageClass",
     "PersistentVolume",

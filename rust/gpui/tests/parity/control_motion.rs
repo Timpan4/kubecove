@@ -372,7 +372,11 @@ fn change(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, target: &str) -
 /// branch folds, and the branch's last row.
 fn row_below(target: &str) -> Option<(&'static str, &'static str, &'static str)> {
     match target {
-        "branch" => Some(("nav:Workloads", "nav:Network", "tree:Workloads/CronJob")),
+        "branch" => Some((
+            "nav:Workloads",
+            "nav:Network",
+            "tree:Workloads/HorizontalPodAutoscaler",
+        )),
         "custom-group" => Some((
             "custom-group:argoproj.io",
             "custom-group:helm.toolkit.fluxcd.io",
