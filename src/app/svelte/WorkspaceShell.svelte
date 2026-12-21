@@ -369,7 +369,11 @@
 								<CardDescription>{scopeSummary}</CardDescription>
 							</CardHeader>
 							<CardContent>
-								<NamespaceList {workspaceReadContext} />
+								<NamespaceList
+									{workspaceReadContext}
+									onOpenNamespacePods={(namespace) =>
+										selectNode({ type: "kind", section: "namespaces", namespace, group: "Workloads", kind: "Pod" })}
+								/>
 							</CardContent>
 						</Card>
 					</section>
