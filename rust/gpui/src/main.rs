@@ -13,7 +13,7 @@ use std::sync::Arc;
 const APP_ID: &str = "com.timpan.kubecove";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    cap_malloc_arenas();
+    tune_malloc();
     // The E2E checks come first, before any storage, network or window (ADR 0035).
     #[cfg(feature = "e2e")]
     let (automation, local) = {
@@ -81,19 +81,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// glibc gives allocating threads their own arenas, up to eight per core, and freed per-frame
-/// buffers stay resident in each. Two arenas measured 691 MiB PSS at 10,000 Pods against
-/// 799 MiB with the default (`MALLOC_ARENA_MAX=2`, GPUI cost map item 8).
+/// Keeps glibc from holding on to memory the client has freed. Allocating threads get their own
+/// arenas, up to eight per core, and freed per-frame buffers stay resident in each. Two arenas
+/// measured 691 MiB PSS at 10,000 Pods against 799 MiB with the default (GPUI cost map item 8).
+///
+/// Freeing a mapped buffer also raises the size from which glibc maps buffers, up to 32 MiB, so
+/// later row and response buffers land in the heap and stay there. Setting the threshold turns
+/// that adjustment off. Heap and anonymous memory after a 10,000-event watch burst fell from
+/// 330 MiB to 260 MiB.
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
-fn cap_malloc_arenas() {
-    /// `M_ARENA_MAX` in glibc's `malloc.h`.
+fn tune_malloc() {
+    /// `M_ARENA_MAX` and `M_MMAP_THRESHOLD` in glibc's `malloc.h`.
     const M_ARENA_MAX: std::ffi::c_int = -8;
+    const M_MMAP_THRESHOLD: std::ffi::c_int = -3;
     unsafe extern "C" {
         fn mallopt(param: std::ffi::c_int, value: std::ffi::c_int) -> std::ffi::c_int;
     }
-    // SAFETY: mallopt only sets an allocator tunable, and it runs before any other thread starts.
-    unsafe { mallopt(M_ARENA_MAX, 2) };
+    // SAFETY: mallopt only sets allocator tunables, and it runs before any other thread starts.
+    unsafe {
+        mallopt(M_ARENA_MAX, 2);
+        mallopt(M_MMAP_THRESHOLD, 1 << 20);
+    }
 }
 
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
-fn cap_malloc_arenas() {}
+fn tune_malloc() {}
