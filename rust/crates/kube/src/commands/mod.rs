@@ -13,6 +13,7 @@ pub mod helpers;
 pub mod kubeconfig;
 pub mod list_projection;
 pub mod live_store;
+mod parallel_list;
 
 pub use api_discovery::{DiscoveredResources, discover_resources};
 pub use cancellation::{BackendCancellationRegistry, cancel_backend_requests};
