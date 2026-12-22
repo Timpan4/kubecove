@@ -129,6 +129,9 @@ jobs:
           set -euo pipefail
           sidecar="rust/bin/kubeconform-$BUNDLE_TARGET"
           if [ "$RUNNER_OS" = "Windows" ]; then sidecar="$sidecar.exe"; fi
+          # The upstream build carries 4 MB of debug info. Stripping a Mach-O file would
+          # break its signature, so only the Linux copy is stripped.
+          if [ "$RUNNER_OS" = "Linux" ]; then strip "$sidecar"; fi
           "$sidecar" -v
 
       # cargo-packager 0.11.8 downloads AppRun with mode 0764. Its copy into the

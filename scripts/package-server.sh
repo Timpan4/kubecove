@@ -16,6 +16,8 @@ temporary="$(mktemp -d)"
 trap 'rm -rf "$temporary"' EXIT
 install -m 0755 "$binary" "$temporary/kubecove-server"
 install -m 0755 "rust/bin/$sidecar" "$temporary/$sidecar"
+# The upstream build carries 4 MB of debug info.
+strip "$temporary/$sidecar"
 install -m 0644 LICENSE "$temporary/LICENSE"
 install -m 0644 deploy/systemd/kubecove.service "$temporary/kubecove.service"
 # Each release job runs on this target, so execute the packaged files too.
