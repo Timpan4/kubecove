@@ -1,6 +1,6 @@
 use super::topology_references as references;
 use super::{
-    builtin_summary::{BuiltinSummary, builtin_summary, metadata_summary},
+    builtin_summary::{BuiltinSummary, builtin_summary, metadata_summary, shared_summary},
     revisions::DEPLOYMENT_REVISION_ANNOTATION,
     topology::{
         DEPLOYMENT_REVISION_LABEL, TopologyInputResource, input_from_owned_metadata,
@@ -13,8 +13,8 @@ use super::{
 };
 use crate::commands::MAX_LIST_CONCURRENCY;
 use crate::commands::helpers::{
-    FluxOwnershipIndex, enrich_resource_summaries_with_flux_inventory, list_params,
-    read_flux_ownership_index,
+    FluxOwnershipIndex, SharedAssessments, enrich_resource_summaries_with_flux_inventory,
+    list_params, read_flux_ownership_index,
 };
 use crate::models::{AppError, DiscoveredResourceKind};
 use chrono::{DateTime, Utc};
@@ -30,6 +30,7 @@ use k8s_openapi::api::{
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use k8s_openapi::{ClusterResourceScope, NamespaceResourceScope};
 use kube::{Api, Client, Error as KubeError, core::PartialObjectMeta};
+use kubecove_kube::commands::list_projection::list_objects;
 
 fn attach_deployment_revision(input: &mut TopologyInputResource, metadata: &ObjectMeta) {
     let Some(revision) = metadata
@@ -65,9 +66,15 @@ pub fn builtin_inputs<K: BuiltinSummary>(
     objects: &[K],
     now: DateTime<Utc>,
 ) -> Vec<TopologyInputResource> {
+    let mut shared = SharedAssessments::default();
     objects
         .iter()
-        .map(|object| builtin_input(cluster_context, object, now))
+        .map(|object| {
+            input_with_summary(
+                object.metadata(),
+                shared_summary(cluster_context, object, now, &mut shared),
+            )
+        })
         .collect()
 }
 
@@ -76,8 +83,9 @@ fn owned_input<K: BuiltinSummary>(
     cluster_context: &str,
     object: &mut K,
     now: DateTime<Utc>,
+    shared: &mut SharedAssessments,
 ) -> TopologyInputResource {
-    let summary = builtin_summary(cluster_context, object, now);
+    let summary = shared_summary(cluster_context, object, now, shared);
     input_from_owned_metadata(object.metadata_mut(), summary)
 }
 
@@ -135,7 +143,7 @@ where
     let mut warnings = Vec::new();
     if namespaces.is_empty() {
         let api: Api<T> = Api::all(client);
-        match api.list(&list_params()).await {
+        match list_objects(api, &list_params()).await {
             Ok(rows) => out.extend(rows.items),
             Err(error) if is_optional_topology_list_error(&error) => {
                 push_topology_list_warning::<T>(&mut warnings, None, &error);
@@ -150,7 +158,9 @@ where
             async move {
                 (
                     namespace,
-                    api.list(&list_params()).await.map(|rows| rows.items),
+                    list_objects(api, &list_params())
+                        .await
+                        .map(|rows| rows.items),
                 )
             }
         })
@@ -231,7 +241,7 @@ where
         + 'static,
 {
     let api: Api<T> = Api::all(client);
-    match api.list(&list_params()).await {
+    match list_objects(api, &list_params()).await {
         Ok(rows) => Ok((rows.items, Vec::new())),
         Err(error) if is_optional_topology_list_error(&error) => {
             let mut warnings = Vec::new();
@@ -354,8 +364,9 @@ async fn collect_workload_topology_inputs(
     warnings.append(&mut service_warnings);
 
     let now = Utc::now();
+    let mut shared = SharedAssessments::default();
     for mut deploy in deployments {
-        let mut input = owned_input(cluster_context, &mut deploy, now);
+        let mut input = owned_input(cluster_context, &mut deploy, now, &mut shared);
         if let Some(spec) = deploy.spec.template.spec.as_ref() {
             references::spec(&mut input, spec);
         }
@@ -363,14 +374,14 @@ async fn collect_workload_topology_inputs(
         inputs.push(input);
     }
     for mut row in daemonsets {
-        let mut input = owned_input(cluster_context, &mut row, now);
+        let mut input = owned_input(cluster_context, &mut row, now, &mut shared);
         if let Some(spec) = row.spec.template.spec.as_ref() {
             references::spec(&mut input, spec);
         }
         inputs.push(input);
     }
     for mut rs in replicasets {
-        let mut input = owned_input(cluster_context, &mut rs, now);
+        let mut input = owned_input(cluster_context, &mut rs, now, &mut shared);
         if let Some(spec) = rs.spec.template.as_ref().and_then(|s| s.spec.as_ref()) {
             references::spec(&mut input, spec);
         }
@@ -378,14 +389,14 @@ async fn collect_workload_topology_inputs(
         inputs.push(input);
     }
     for mut row in statefulsets {
-        let mut input = owned_input(cluster_context, &mut row, now);
+        let mut input = owned_input(cluster_context, &mut row, now, &mut shared);
         if let Some(spec) = row.spec.template.spec.as_ref() {
             references::spec(&mut input, spec);
         }
         inputs.push(input);
     }
     for mut row in cronjobs {
-        let mut input = owned_input(cluster_context, &mut row, now);
+        let mut input = owned_input(cluster_context, &mut row, now, &mut shared);
         if let Some(spec) = row
             .spec
             .job_template
@@ -398,7 +409,7 @@ async fn collect_workload_topology_inputs(
         inputs.push(input);
     }
     for mut row in jobs {
-        let mut input = owned_input(cluster_context, &mut row, now);
+        let mut input = owned_input(cluster_context, &mut row, now, &mut shared);
         if let Some(spec) = row.spec.as_ref().and_then(|s| s.template.spec.as_ref()) {
             references::spec(&mut input, spec);
         }
@@ -406,7 +417,7 @@ async fn collect_workload_topology_inputs(
     }
     let start = inputs.len();
     for pod in pods {
-        inputs.push(pod_input(cluster_context, pod, now));
+        inputs.push(shared_pod_input(cluster_context, pod, now, &mut shared));
     }
     references::services(&mut inputs[start..], &services);
     inputs.extend(builtin_inputs(cluster_context, &services, now));
@@ -509,8 +520,19 @@ async fn collect_custom_topology_inputs(
     })
 }
 
-pub fn pod_input(cluster_context: &str, mut pod: Pod, now: DateTime<Utc>) -> TopologyInputResource {
-    let mut input = pod_with_ports(cluster_context, &mut pod, now);
+/// One Pod as [`shared_pod_input`] builds it, for tests and benchmarks.
+#[cfg(any(test, feature = "bench-support"))]
+pub fn pod_input(cluster_context: &str, pod: Pod, now: DateTime<Utc>) -> TopologyInputResource {
+    shared_pod_input(cluster_context, pod, now, &mut SharedAssessments::default())
+}
+
+fn shared_pod_input(
+    cluster_context: &str,
+    mut pod: Pod,
+    now: DateTime<Utc>,
+    shared: &mut SharedAssessments,
+) -> TopologyInputResource {
+    let mut input = pod_with_ports(cluster_context, &mut pod, now, shared);
     if let Some(spec) = &pod.spec {
         references::spec(&mut input, spec);
     }
@@ -521,8 +543,9 @@ fn pod_with_ports(
     cluster_context: &str,
     pod: &mut Pod,
     now: DateTime<Utc>,
+    shared: &mut SharedAssessments,
 ) -> TopologyInputResource {
-    let mut input = owned_input(cluster_context, pod, now);
+    let mut input = owned_input(cluster_context, pod, now, shared);
     if let Some(spec) = &pod.spec {
         input.port_hints = sorted_hints(spec.containers.iter().flat_map(|container| {
             container
@@ -591,12 +614,13 @@ pub(crate) fn network_topology_inputs_from_objects_at(
     let mut service_flows = Vec::with_capacity(services.len());
     let mut ingress_backends = Vec::new();
     let mut endpoint_slice_flows = Vec::with_capacity(endpoint_slices.len());
+    let mut shared = SharedAssessments::default();
 
     for mut pod in pods {
-        resources.push(pod_with_ports(cluster_context, &mut pod, now));
+        resources.push(pod_with_ports(cluster_context, &mut pod, now, &mut shared));
     }
     for mut service in services {
-        let mut input = owned_input(cluster_context, &mut service, now);
+        let mut input = owned_input(cluster_context, &mut service, now, &mut shared);
         let spec = service.spec.unwrap_or_default();
         input.port_hints = sorted_hints(
             spec.ports
@@ -643,7 +667,7 @@ pub(crate) fn network_topology_inputs_from_objects_at(
         resources.push(builtin_input(cluster_context, &ingress, now));
     }
     for mut slice in endpoint_slices {
-        let mut input = owned_input(cluster_context, &mut slice, now);
+        let mut input = owned_input(cluster_context, &mut slice, now, &mut shared);
         let service_name = input.labels.get("kubernetes.io/service-name").cloned();
         let target_pods: Vec<String> = slice
             .endpoints

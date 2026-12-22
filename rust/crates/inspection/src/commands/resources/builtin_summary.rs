@@ -1,6 +1,6 @@
 use crate::commands::helpers::{
-    SharedAssessments, base_resource_summary, base_resource_summary_from, kubernetes_assessment,
-    legacy_resource_health, resource_age_at,
+    SharedAssessments, base_resource_summary, base_resource_summary_from, legacy_resource_health,
+    resource_age_at,
 };
 use crate::models::{AppError, HealthAssessment, ResourceHealth, ResourceSummary};
 use chrono::{DateTime, TimeZone, Utc};
@@ -92,12 +92,22 @@ pub fn builtin_summary<K: BuiltinSummary>(
     object: &K,
     now: DateTime<Utc>,
 ) -> ResourceSummary {
+    shared_summary(cluster, object, now, &mut SharedAssessments::default())
+}
+
+/// [`builtin_summary`] of one of several kept rows, which share equal assessments.
+pub(super) fn shared_summary<K: BuiltinSummary>(
+    cluster: &str,
+    object: &K,
+    now: DateTime<Utc>,
+    shared: &mut SharedAssessments,
+) -> ResourceSummary {
     let Some(kind_status) = object.kind_status() else {
         let mut summary = metadata_summary::<K>(cluster, object.metadata(), now);
         summary.status = object.unassessed_status();
         return summary;
     };
-    let assessment = kubernetes_assessment(
+    let assessment = shared.assess(
         kind_status.status.as_deref(),
         kind_status.ready.as_deref(),
         kind_status.restarts,

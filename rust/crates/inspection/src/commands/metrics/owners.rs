@@ -39,7 +39,7 @@ pub(super) struct OwnerRow<K> {
     namespace: Option<String>,
     name: Option<String>,
     owner: Option<(String, String)>,
-    kind: PhantomData<K>,
+    kind: PhantomData<fn() -> K>,
 }
 
 impl<'de, K: k8s_openapi::Resource> Deserialize<'de> for OwnerRow<K> {
