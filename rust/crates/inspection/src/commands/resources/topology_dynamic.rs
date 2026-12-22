@@ -65,7 +65,7 @@ pub(super) async fn list_crd_definition_inputs(
 ) -> Result<Vec<TopologyInputResource>, AppError> {
     let api: Api<CustomResourceDefinition> = Api::all(client);
     match api.list_metadata(&list_params()).await {
-        Ok(rows) => Ok(metadata_inputs(cluster_context, &rows.items, Utc::now())
+        Ok(rows) => Ok(metadata_inputs(cluster_context, rows.items, Utc::now())
             .into_iter()
             .filter(|input| cluster_scoped_input_visible_in_scope(input, namespaces))
             .collect()),

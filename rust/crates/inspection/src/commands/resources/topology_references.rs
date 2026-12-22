@@ -3,7 +3,7 @@
 use super::topology::{TopologyInputResource, topology_node_id};
 use crate::models::{TopologyReference, TopologyUsage as Usage};
 use k8s_openapi::api::core::v1::{PodSpec, Service};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 fn add(input: &mut TopologyInputResource, kind: &str, name: &str, usage: Usage) {
     if name.is_empty() || (kind == "ConfigMap" && name == "kube-root-ca.crt") {
@@ -88,11 +88,16 @@ pub(super) fn spec(input: &mut TopologyInputResource, pod: &PodSpec) {
     for secret in pod.image_pull_secrets.iter().flatten() {
         add(input, "Secret", &secret.name, Usage::ImagePull);
     }
+    // The references stay in the returned graph.
+    input.references.shrink_to_fit();
 }
+
+type ServiceIndex<'a> =
+    HashMap<(Option<&'a str>, &'a str, &'a str), Vec<(&'a str, &'a BTreeMap<String, String>)>>;
 
 // Index selectors by one required label, then check every requirement on candidates.
 pub(super) fn services(pods: &mut [TopologyInputResource], services: &[Service]) {
-    let mut by_label = HashMap::new();
+    let mut by_label = ServiceIndex::new();
     for service in services {
         let Some(selector) = service.spec.as_ref().and_then(|s| s.selector.as_ref()) else {
             continue;
@@ -103,27 +108,56 @@ pub(super) fn services(pods: &mut [TopologyInputResource], services: &[Service])
         if let Some(name) = service.metadata.name.as_deref() {
             by_label
                 .entry((service.metadata.namespace.as_deref(), key, value))
-                .or_insert_with(Vec::new)
+                .or_default()
                 .push((name, selector));
         }
     }
     if by_label.is_empty() {
         return;
     }
-    for pod in pods {
-        let mut matched = Vec::new();
-        for (key, value) in &pod.labels {
-            if let Some(services) = by_label.get(&(pod.summary.namespace.as_deref(), key, value)) {
-                for (name, selector) in services {
-                    if selector.iter().all(|(k, v)| pod.labels.get(k) == Some(v)) {
-                        matched.push(*name);
-                    }
-                }
-            }
+    // Replicas are listed next to each other with equal labels, so match each run once.
+    let same_selection = |a: &TopologyInputResource, b: &TopologyInputResource| {
+        a.summary.namespace == b.summary.namespace
+            && a.summary.cluster == b.summary.cluster
+            && a.labels == b.labels
+    };
+    for run in pods.chunk_by_mut(same_selection) {
+        let targets = service_targets(&by_label, &run[0]);
+        if targets.is_empty() {
+            continue;
         }
-        matched.sort_unstable();
-        for name in matched {
-            add(pod, "Service", name, Usage::Service);
+        for pod in run {
+            // Only this pass adds Service evidence, so distinct targets cannot repeat.
+            pod.references.reserve_exact(targets.len());
+            pod.references
+                .extend(targets.iter().map(|target| TopologyReference {
+                    target: target.clone(),
+                    usage: Usage::Service,
+                }));
         }
     }
+}
+
+/// Node ids of the Services that select `pod`, by name and without repeats.
+fn service_targets(by_label: &ServiceIndex<'_>, pod: &TopologyInputResource) -> Vec<String> {
+    let namespace = pod.summary.namespace.as_deref();
+    let mut names: Vec<&str> = Vec::new();
+    for (key, value) in &pod.labels {
+        for (name, selector) in by_label
+            .get(&(namespace, key.as_str(), value.as_str()))
+            .into_iter()
+            .flatten()
+        {
+            if selector.iter().all(|(k, v)| pod.labels.get(k) == Some(v)) {
+                names.push(*name);
+            }
+        }
+    }
+    names.sort_unstable();
+    names.dedup();
+    names
+        .into_iter()
+        .filter(|name| !name.is_empty())
+        .map(|name| topology_node_id(&pod.summary.cluster, "v1", "Service", namespace, name))
+        .collect()
 }

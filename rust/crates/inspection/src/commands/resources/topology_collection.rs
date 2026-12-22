@@ -2,7 +2,10 @@ use super::topology_references as references;
 use super::{
     builtin_summary::{BuiltinSummary, builtin_summary, metadata_summary},
     revisions::DEPLOYMENT_REVISION_ANNOTATION,
-    topology::{DEPLOYMENT_REVISION_LABEL, TopologyInputResource, input_with_summary},
+    topology::{
+        DEPLOYMENT_REVISION_LABEL, TopologyInputResource, input_from_owned_metadata,
+        input_with_summary,
+    },
     topology_dynamic::{list_crd_definition_inputs, list_dynamic_topology_inputs},
     topology_network::{
         NetworkEndpointSlice, NetworkIngressBackend, NetworkService, NetworkTopologyInputs,
@@ -68,18 +71,26 @@ pub fn builtin_inputs<K: BuiltinSummary>(
         .collect()
 }
 
+/// Like [`builtin_input`], but moves the labels, uid and owner out of `object`.
+fn owned_input<K: BuiltinSummary>(
+    cluster_context: &str,
+    object: &mut K,
+    now: DateTime<Utc>,
+) -> TopologyInputResource {
+    let summary = builtin_summary(cluster_context, object, now);
+    input_from_owned_metadata(object.metadata_mut(), summary)
+}
+
 pub(crate) fn metadata_inputs<K: BuiltinSummary>(
     cluster_context: &str,
-    items: &[PartialObjectMeta<K>],
+    items: Vec<PartialObjectMeta<K>>,
     now: DateTime<Utc>,
 ) -> Vec<TopologyInputResource> {
     items
-        .iter()
-        .map(|item| {
-            input_with_summary(
-                &item.metadata,
-                metadata_summary::<K>(cluster_context, &item.metadata, now),
-            )
+        .into_iter()
+        .map(|mut item| {
+            let summary = metadata_summary::<K>(cluster_context, &item.metadata, now);
+            input_from_owned_metadata(&mut item.metadata, summary)
         })
         .collect()
 }
@@ -263,6 +274,9 @@ pub(super) async fn collect_topology_inputs(
 
     workload_inputs
         .resources
+        .reserve_exact(support_inputs.resources.len() + custom_inputs.resources.len());
+    workload_inputs
+        .resources
         .append(&mut support_inputs.resources);
     workload_inputs
         .resources
@@ -319,7 +333,16 @@ async fn collect_workload_topology_inputs(
         list_namespaced_with_warnings::<Pod>(client, namespaces),
     )?;
 
-    let mut inputs = Vec::new();
+    let mut inputs = Vec::with_capacity(
+        deployments.len()
+            + daemonsets.len()
+            + replicasets.len()
+            + statefulsets.len()
+            + cronjobs.len()
+            + jobs.len()
+            + pods.len()
+            + services.len(),
+    );
     let mut warnings = Vec::new();
     warnings.append(&mut deployment_warnings);
     warnings.append(&mut daemonset_warnings);
@@ -331,38 +354,38 @@ async fn collect_workload_topology_inputs(
     warnings.append(&mut service_warnings);
 
     let now = Utc::now();
-    for deploy in &deployments {
-        let mut input = builtin_input(cluster_context, deploy, now);
+    for mut deploy in deployments {
+        let mut input = owned_input(cluster_context, &mut deploy, now);
         if let Some(spec) = deploy.spec.template.spec.as_ref() {
             references::spec(&mut input, spec);
         }
         attach_deployment_revision(&mut input, &deploy.metadata);
         inputs.push(input);
     }
-    for row in &daemonsets {
-        let mut input = builtin_input(cluster_context, row, now);
+    for mut row in daemonsets {
+        let mut input = owned_input(cluster_context, &mut row, now);
         if let Some(spec) = row.spec.template.spec.as_ref() {
             references::spec(&mut input, spec);
         }
         inputs.push(input);
     }
-    for rs in &replicasets {
-        let mut input = builtin_input(cluster_context, rs, now);
+    for mut rs in replicasets {
+        let mut input = owned_input(cluster_context, &mut rs, now);
         if let Some(spec) = rs.spec.template.as_ref().and_then(|s| s.spec.as_ref()) {
             references::spec(&mut input, spec);
         }
         attach_deployment_revision(&mut input, &rs.metadata);
         inputs.push(input);
     }
-    for row in &statefulsets {
-        let mut input = builtin_input(cluster_context, row, now);
+    for mut row in statefulsets {
+        let mut input = owned_input(cluster_context, &mut row, now);
         if let Some(spec) = row.spec.template.spec.as_ref() {
             references::spec(&mut input, spec);
         }
         inputs.push(input);
     }
-    for row in &cronjobs {
-        let mut input = builtin_input(cluster_context, row, now);
+    for mut row in cronjobs {
+        let mut input = owned_input(cluster_context, &mut row, now);
         if let Some(spec) = row
             .spec
             .job_template
@@ -374,8 +397,8 @@ async fn collect_workload_topology_inputs(
         }
         inputs.push(input);
     }
-    for row in &jobs {
-        let mut input = builtin_input(cluster_context, row, now);
+    for mut row in jobs {
+        let mut input = owned_input(cluster_context, &mut row, now);
         if let Some(spec) = row.spec.as_ref().and_then(|s| s.template.spec.as_ref()) {
             references::spec(&mut input, spec);
         }
@@ -413,7 +436,9 @@ async fn collect_support_topology_inputs(
         list_cluster_with_warnings::<StorageClass>(client),
     )?;
 
-    let mut inputs = Vec::new();
+    let mut inputs = Vec::with_capacity(
+        pvcs.len() + ingresses.len() + configmaps.len() + secrets.len() + storageclasses.len(),
+    );
     let mut warnings = Vec::new();
     warnings.append(&mut pvc_warnings);
     warnings.append(&mut ingress_warnings);
@@ -424,8 +449,8 @@ async fn collect_support_topology_inputs(
     let now = Utc::now();
     inputs.extend(builtin_inputs(cluster_context, &pvcs, now));
     inputs.extend(builtin_inputs(cluster_context, &ingresses, now));
-    inputs.extend(metadata_inputs(cluster_context, &configmaps, now));
-    inputs.extend(metadata_inputs(cluster_context, &secrets, now));
+    inputs.extend(metadata_inputs(cluster_context, configmaps, now));
+    inputs.extend(metadata_inputs(cluster_context, secrets, now));
     inputs.extend(builtin_inputs(cluster_context, &storageclasses, now));
 
     Ok(TopologyInputCollection {
@@ -484,32 +509,39 @@ async fn collect_custom_topology_inputs(
     })
 }
 
-pub fn pod_input(cluster_context: &str, pod: Pod, now: DateTime<Utc>) -> TopologyInputResource {
-    let mut input = pod_with_ports(cluster_context, &pod, now);
+pub fn pod_input(cluster_context: &str, mut pod: Pod, now: DateTime<Utc>) -> TopologyInputResource {
+    let mut input = pod_with_ports(cluster_context, &mut pod, now);
     if let Some(spec) = &pod.spec {
         references::spec(&mut input, spec);
     }
     input
 }
 
-fn pod_with_ports(cluster_context: &str, pod: &Pod, now: DateTime<Utc>) -> TopologyInputResource {
-    let mut input = builtin_input(cluster_context, pod, now);
+fn pod_with_ports(
+    cluster_context: &str,
+    pod: &mut Pod,
+    now: DateTime<Utc>,
+) -> TopologyInputResource {
+    let mut input = owned_input(cluster_context, pod, now);
     if let Some(spec) = &pod.spec {
-        input.port_hints = spec
-            .containers
-            .iter()
-            .flat_map(|container| {
-                container
-                    .ports
-                    .iter()
-                    .flatten()
-                    .map(|port| port_hint(port.name.as_deref(), port.container_port))
-            })
-            .collect();
-        input.port_hints.sort();
-        input.port_hints.dedup();
+        input.port_hints = sorted_hints(spec.containers.iter().flat_map(|container| {
+            container
+                .ports
+                .iter()
+                .flatten()
+                .map(|port| port_hint(port.name.as_deref(), port.container_port))
+        }));
     }
     input
+}
+
+/// Hints stay in the returned graph, so they keep no spare capacity.
+fn sorted_hints(hints: impl Iterator<Item = String>) -> Vec<String> {
+    let mut hints: Vec<String> = hints.collect();
+    hints.sort();
+    hints.dedup();
+    hints.shrink_to_fit();
+    hints
 }
 
 pub(super) async fn collect_network_topology_inputs(
@@ -554,43 +586,29 @@ pub(crate) fn network_topology_inputs_from_objects_at(
     warnings: Vec<String>,
     now: DateTime<Utc>,
 ) -> NetworkTopologyInputs {
-    let mut resources = Vec::new();
-    let mut service_flows = Vec::new();
+    let mut resources =
+        Vec::with_capacity(pods.len() + services.len() + ingresses.len() + endpoint_slices.len());
+    let mut service_flows = Vec::with_capacity(services.len());
     let mut ingress_backends = Vec::new();
-    let mut endpoint_slice_flows = Vec::new();
+    let mut endpoint_slice_flows = Vec::with_capacity(endpoint_slices.len());
 
-    for pod in pods {
-        resources.push(pod_with_ports(cluster_context, &pod, now));
+    for mut pod in pods {
+        resources.push(pod_with_ports(cluster_context, &mut pod, now));
     }
-    for service in services {
-        let mut input = builtin_input(cluster_context, &service, now);
-        let namespace = service.metadata.namespace.clone().unwrap_or_default();
-        let name = service.metadata.name.clone().unwrap_or_default();
-        let selector = service
-            .spec
-            .as_ref()
-            .and_then(|spec| spec.selector.clone())
-            .unwrap_or_default();
-        let service_type = service
-            .spec
-            .as_ref()
-            .and_then(|spec| spec.type_.clone())
-            .unwrap_or_else(|| "ClusterIP".to_string());
-        if let Some(spec) = &service.spec {
-            input.port_hints = spec
-                .ports
+    for mut service in services {
+        let mut input = owned_input(cluster_context, &mut service, now);
+        let spec = service.spec.unwrap_or_default();
+        input.port_hints = sorted_hints(
+            spec.ports
                 .iter()
                 .flatten()
-                .map(|port| port_hint(port.name.as_deref(), port.port))
-                .collect();
-            input.port_hints.sort();
-            input.port_hints.dedup();
-        }
+                .map(|port| port_hint(port.name.as_deref(), port.port)),
+        );
         service_flows.push(NetworkService {
-            namespace,
-            name,
-            service_type,
-            selector,
+            namespace: service.metadata.namespace.unwrap_or_default(),
+            name: service.metadata.name.unwrap_or_default(),
+            service_type: spec.type_.unwrap_or_else(|| "ClusterIP".to_string()),
+            selector: spec.selector.unwrap_or_default(),
         });
         resources.push(input);
     }
@@ -624,38 +642,29 @@ pub(crate) fn network_topology_inputs_from_objects_at(
         }
         resources.push(builtin_input(cluster_context, &ingress, now));
     }
-    for slice in endpoint_slices {
-        let namespace = slice.metadata.namespace.clone().unwrap_or_default();
-        let name = slice.metadata.name.clone().unwrap_or_default();
-        let service_name = slice
-            .metadata
-            .labels
-            .as_ref()
-            .and_then(|labels| labels.get("kubernetes.io/service-name").cloned());
+    for mut slice in endpoint_slices {
+        let mut input = owned_input(cluster_context, &mut slice, now);
+        let service_name = input.labels.get("kubernetes.io/service-name").cloned();
         let target_pods: Vec<String> = slice
             .endpoints
-            .iter()
+            .into_iter()
             .flatten()
             .filter_map(|endpoint| {
-                let target = endpoint.target_ref.as_ref()?;
-                (target.kind.as_deref() == Some("Pod")).then(|| target.name.clone())?
+                let target = endpoint.target_ref?;
+                if target.kind.as_deref() == Some("Pod") {
+                    target.name
+                } else {
+                    None
+                }
             })
             .collect();
-        let mut input = builtin_input(cluster_context, &slice, now);
-        input.port_hints = slice
-            .ports
-            .iter()
-            .flatten()
-            .filter_map(|port| {
-                port.port
-                    .map(|number| port_hint(port.name.as_deref(), number))
-            })
-            .collect();
-        input.port_hints.sort();
-        input.port_hints.dedup();
+        input.port_hints = sorted_hints(slice.ports.iter().flatten().filter_map(|port| {
+            port.port
+                .map(|number| port_hint(port.name.as_deref(), number))
+        }));
         endpoint_slice_flows.push(NetworkEndpointSlice {
-            namespace,
-            name,
+            namespace: slice.metadata.namespace.unwrap_or_default(),
+            name: slice.metadata.name.unwrap_or_default(),
             service_name,
             target_pods,
         });

@@ -1,10 +1,11 @@
 use super::{
     topology_collection::{collect_network_topology_inputs, collect_topology_inputs},
     topology_network::build_network_flow_topology,
+    topology_rows::{TopologyRows, topology_edge},
 };
 use crate::commands::{
     BackendCancellationRegistry, ClusterAccess, ClusterLiveStore, FiniteRead, diagnostic_field,
-    discovery::crd_resource_kinds, helpers::extract_owner_ref_summary,
+    discovery::crd_resource_kinds,
 };
 use crate::models::AppErrorKind;
 use crate::models::{
@@ -12,7 +13,7 @@ use crate::models::{
     TopologyEdge, TopologyNode, TopologyRelation,
 };
 use crate::runtime::State;
-use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::{ObjectMeta, OwnerReference};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -61,18 +62,30 @@ pub(crate) fn topology_node_id(
     namespace: Option<&str>,
     name: &str,
 ) -> String {
-    format!(
-        "{}:{}:{}:{}:{}",
+    // `concat` sizes the string once; ids are long and kept for every node and edge.
+    [
         cluster,
+        ":",
         api_version,
+        ":",
         kind,
+        ":",
         namespace.unwrap_or(""),
-        name
-    )
+        ":",
+        name,
+    ]
+    .concat()
 }
 
-fn topology_edge_id(source: &str, target: &str, relation: TopologyRelation) -> String {
-    format!("{source}=>{target}:{relation:?}")
+pub(super) fn topology_edge_id(source: &str, target: &str, relation: TopologyRelation) -> String {
+    let relation = match relation {
+        TopologyRelation::Owns => "Owns",
+        TopologyRelation::Creates => "Creates",
+        TopologyRelation::RoutesTo => "RoutesTo",
+        TopologyRelation::Selects => "Selects",
+        TopologyRelation::Targets => "Targets",
+    };
+    [source, "=>", target, ":", relation].concat()
 }
 
 fn selectable_kind(kind: &str) -> bool {
@@ -81,18 +94,44 @@ fn selectable_kind(kind: &str) -> bool {
 
 // Some operators omit the controller flag. Keep the controller when present
 // and only choose a non-controller if it is the sole declared owner.
+fn topology_owner_index(owners: &[OwnerReference]) -> Option<usize> {
+    owners
+        .iter()
+        .position(|owner| owner.controller == Some(true))
+        .or((owners.len() == 1).then_some(0))
+}
+
+fn owner_summary(owner: OwnerReference) -> OwnerReferenceSummary {
+    OwnerReferenceSummary {
+        api_version: owner.api_version,
+        kind: owner.kind,
+        name: owner.name,
+        uid: owner.uid,
+    }
+}
+
 pub(super) fn topology_owner(metadata: &ObjectMeta) -> Option<OwnerReferenceSummary> {
-    extract_owner_ref_summary(metadata).or_else(|| {
-        let [owner] = metadata.owner_references.as_deref()? else {
-            return None;
-        };
-        Some(OwnerReferenceSummary {
-            api_version: owner.api_version.clone(),
-            kind: owner.kind.clone(),
-            name: owner.name.clone(),
-            uid: owner.uid.clone(),
-        })
-    })
+    let owners = metadata.owner_references.as_deref()?;
+    topology_owner_index(owners).map(|index| owner_summary(owners[index].clone()))
+}
+
+/// Moves identity out of metadata that `summary` was already built from.
+pub(super) fn input_from_owned_metadata(
+    metadata: &mut ObjectMeta,
+    summary: ResourceSummary,
+) -> TopologyInputResource {
+    let owner = metadata.owner_references.take().and_then(|mut owners| {
+        let index = topology_owner_index(&owners)?;
+        Some(owner_summary(owners.swap_remove(index)))
+    });
+    TopologyInputResource {
+        references: Vec::new(),
+        uid: metadata.uid.take().unwrap_or_default(),
+        owner,
+        labels: metadata.labels.take().unwrap_or_default(),
+        port_hints: Vec::new(),
+        summary,
+    }
 }
 
 pub(crate) fn input_with_summary(
@@ -119,74 +158,27 @@ pub(super) fn input_node_id(input: &TopologyInputResource) -> String {
     )
 }
 
+#[cfg(test)]
 pub(super) fn node_from_input(input: &TopologyInputResource) -> TopologyNode {
-    TopologyNode {
-        references: Vec::new(),
-        id: input_node_id(input),
-        kind: input.summary.kind.clone(),
-        name: input.summary.name.clone(),
-        namespace: input.summary.namespace.clone(),
-        status: input.summary.status.clone(),
-        health: input.summary.health,
-        port_hints: input.port_hints.clone(),
-        selectable: selectable_kind(&input.summary.kind),
-        deployment_revision: input
-            .labels
-            .get(DEPLOYMENT_REVISION_LABEL)
-            .and_then(|revision| revision.parse().ok()),
-        summary: input.summary.clone(),
-    }
+    node_from_owned_input(input_node_id(input), input.clone())
 }
 
-/// Edges between resources, by their position in the deduplicated input list.
-#[derive(Default)]
-struct IndexEdges {
-    edges: Vec<(usize, usize, TopologyRelation)>,
-    seen: HashSet<(usize, usize, TopologyRelation)>,
-}
+pub fn build_resource_topology(mut inputs: Vec<TopologyInputResource>) -> ResourceTopology {
+    inputs.retain(|input| !is_ownership_noise(input));
+    // Resources are referred to by position, and every summary moves into its node.
+    let rows = TopologyRows::new(inputs);
 
-impl IndexEdges {
-    fn push(&mut self, source: usize, target: usize, relation: TopologyRelation) {
-        if self.seen.insert((source, target, relation)) {
-            self.edges.push((source, target, relation));
-        }
-    }
-}
-
-pub fn build_resource_topology(inputs: Vec<TopologyInputResource>) -> ResourceTopology {
-    // Each node id is built once. Later passes refer to resources by position,
-    // and every summary moves into its node instead of being cloned.
-    let mut keyed: Vec<(String, TopologyInputResource)> = inputs
-        .into_iter()
-        .filter(|input| !is_ownership_noise(input))
-        .map(|input| (input_node_id(&input), input))
-        .collect();
-    // Ascending ids; for a repeated id the last input wins, as a map insert would.
-    keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    keyed.dedup_by(|later, kept| {
-        let duplicate = later.0 == kept.0;
-        if duplicate {
-            std::mem::swap(later, kept);
-        }
-        duplicate
-    });
-    let (ids, inputs): (Vec<String>, Vec<TopologyInputResource>) = keyed.into_iter().unzip();
-
-    // The last resource carrying a uid owns it, matching map-insert order.
-    let index_by_uid: HashMap<&str, usize> = inputs
-        .iter()
-        .enumerate()
-        .filter(|(_, input)| !input.uid.is_empty())
-        .map(|(index, input)| (input.uid.as_str(), index))
-        .collect();
-
-    let mut edges = IndexEdges::default();
+    let sources = owner_positions(&rows);
+    let mut links = Vec::with_capacity(rows.len());
     let mut warnings = Vec::new();
-    for (target, input) in inputs.iter().enumerate() {
+    for (target, input) in rows.inputs().enumerate() {
         let Some(owner) = &input.owner else {
             continue;
         };
-        let Some(&source) = index_by_uid.get(owner.uid.as_str()) else {
+        // Each resource declares one owner, so these links never repeat.
+        if let Some(source) = sources[target] {
+            links.push((source, target, TopologyRelation::Owns));
+        } else {
             warnings.push(format!(
                 "{} {}/{} references owner {}/{} outside the loaded topology",
                 input.summary.kind,
@@ -195,41 +187,19 @@ pub fn build_resource_topology(inputs: Vec<TopologyInputResource>) -> ResourceTo
                 owner.kind,
                 owner.name
             ));
-            continue;
-        };
-        edges.push(source, target, TopologyRelation::Owns);
+        }
     }
-    add_statefulset_pvc_edges(&inputs, &index_by_uid, &mut edges);
+    add_statefulset_pvc_links(&rows, &sources, &mut links);
 
-    let mut edges: Vec<TopologyEdge> = edges
-        .edges
+    let mut edges: Vec<TopologyEdge> = links
         .into_iter()
-        .map(|(source, target, relation)| TopologyEdge {
-            id: topology_edge_id(&ids[source], &ids[target], relation),
-            source: ids[source].clone(),
-            target: ids[target].clone(),
-            relation,
-        })
+        .map(|(source, target, relation)| topology_edge(rows.id(source), rows.id(target), relation))
         .collect();
     edges.sort_by(|a, b| a.id.cmp(&b.id));
     warnings.sort();
 
-    // Sort positions, not nodes, so the sort never moves whole summaries.
-    let mut order: Vec<usize> = (0..inputs.len()).collect();
-    order.sort_by(|&a, &b| {
-        let (a, b) = (&inputs[a].summary, &inputs[b].summary);
-        topology_kind_rank(&a.kind)
-            .cmp(&topology_kind_rank(&b.kind))
-            .then_with(|| a.namespace.cmp(&b.namespace))
-            .then_with(|| a.name.cmp(&b.name))
-    });
-    let mut slots: Vec<Option<(String, TopologyInputResource)>> =
-        ids.into_iter().zip(inputs).map(Some).collect();
-    let nodes = order
-        .into_iter()
-        .filter_map(|index| slots[index].take())
-        .map(|(id, input)| node_from_owned_input(id, input))
-        .collect();
+    let order = rows.display_order(0..rows.len());
+    let nodes = rows.into_nodes(&order);
 
     ResourceTopology {
         nodes,
@@ -238,7 +208,45 @@ pub fn build_resource_topology(inputs: Vec<TopologyInputResource>) -> ResourceTo
     }
 }
 
-fn node_from_owned_input(id: String, input: TopologyInputResource) -> TopologyNode {
+/// The position of the resource that carries each resource's owner uid. The last
+/// resource carrying a uid owns it, matching map-insert order.
+fn owner_positions(rows: &TopologyRows) -> Vec<Option<usize>> {
+    // Siblings share an owner, so only the few distinct owner uids are indexed.
+    let mut slots: HashMap<&str, usize> = HashMap::new();
+    let mut previous: Option<(&str, usize)> = None;
+    let mut declared: Vec<Option<usize>> = Vec::with_capacity(rows.len());
+    for input in rows.inputs() {
+        let Some(owner) = &input.owner else {
+            declared.push(None);
+            continue;
+        };
+        let uid = owner.uid.as_str();
+        let slot = match previous {
+            Some((last, slot)) if last == uid => slot,
+            _ => {
+                let next = slots.len();
+                *slots.entry(uid).or_insert(next)
+            }
+        };
+        previous = Some((uid, slot));
+        declared.push(Some(slot));
+    }
+
+    let mut carriers: Vec<Option<usize>> = vec![None; slots.len()];
+    for (position, input) in rows.inputs().enumerate() {
+        if !input.uid.is_empty()
+            && let Some(&slot) = slots.get(input.uid.as_str())
+        {
+            carriers[slot] = Some(position);
+        }
+    }
+    declared
+        .into_iter()
+        .map(|slot| slot.and_then(|slot| carriers[slot]))
+        .collect()
+}
+
+pub(super) fn node_from_owned_input(id: String, input: TopologyInputResource) -> TopologyNode {
     let TopologyInputResource {
         labels,
         port_hints,
@@ -266,24 +274,6 @@ fn is_ownership_noise(input: &TopologyInputResource) -> bool {
     input.summary.kind == "ConfigMap" && input.summary.name == "kube-root-ca.crt"
 }
 
-pub(super) fn push_edge(
-    edges: &mut Vec<TopologyEdge>,
-    edge_keys: &mut HashSet<String>,
-    source: String,
-    target: String,
-    relation: TopologyRelation,
-) {
-    let id = topology_edge_id(&source, &target, relation);
-    if edge_keys.insert(id.clone()) {
-        edges.push(TopologyEdge {
-            id,
-            source,
-            target,
-            relation,
-        });
-    }
-}
-
 pub(super) fn topology_kind_rank(kind: &str) -> usize {
     match kind {
         "Deployment" | "DaemonSet" | "StatefulSet" | "CronJob" | "Service" | "Ingress"
@@ -295,13 +285,13 @@ pub(super) fn topology_kind_rank(kind: &str) -> usize {
     }
 }
 
-fn add_statefulset_pvc_edges(
-    inputs: &[TopologyInputResource],
-    index_by_uid: &HashMap<&str, usize>,
-    edges: &mut IndexEdges,
+fn add_statefulset_pvc_links(
+    rows: &TopologyRows,
+    sources: &[Option<usize>],
+    links: &mut Vec<(usize, usize, TopologyRelation)>,
 ) {
-    let statefulsets: HashSet<(&str, &str)> = inputs
-        .iter()
+    let statefulsets: HashSet<(&str, &str)> = rows
+        .inputs()
         .filter(|input| input.summary.kind == "StatefulSet")
         .filter_map(|input| {
             Some((
@@ -310,12 +300,15 @@ fn add_statefulset_pvc_edges(
             ))
         })
         .collect();
+    if statefulsets.is_empty() {
+        return;
+    }
 
-    // A claim named `<template>-<pod>` belongs to the first StatefulSet Pod, in
-    // input order, whose name follows one of the claim's dashes. Index those Pods
-    // by namespace and name, keeping the earliest input position for each key.
-    let mut pod_owners: HashMap<(&str, &str), (usize, &OwnerReferenceSummary)> = HashMap::new();
-    for (position, pod) in inputs.iter().enumerate() {
+    // A claim named `<template>-<pod>` belongs to the first StatefulSet Pod, by
+    // position, whose name follows one of the claim's dashes. Index those Pods
+    // by namespace and name, keeping the earliest position for each key.
+    let mut pods: HashMap<(&str, &str), usize> = HashMap::new();
+    for (position, pod) in rows.inputs().enumerate() {
         if pod.summary.kind != "Pod" {
             continue;
         }
@@ -323,13 +316,12 @@ fn add_statefulset_pvc_edges(
             continue;
         };
         if owner.kind == "StatefulSet" && statefulsets.contains(&(namespace, owner.name.as_str())) {
-            pod_owners
-                .entry((namespace, pod.summary.name.as_str()))
-                .or_insert((position, owner));
+            pods.entry((namespace, pod.summary.name.as_str()))
+                .or_insert(position);
         }
     }
 
-    for (target, pvc) in inputs.iter().enumerate() {
+    for (target, pvc) in rows.inputs().enumerate() {
         if pvc.summary.kind != "PersistentVolumeClaim" {
             continue;
         }
@@ -337,15 +329,14 @@ fn add_statefulset_pvc_edges(
             continue;
         };
         let claim = pvc.summary.name.as_str();
-        let Some((_, owner)) = claim
+        // The claim belongs to the resource that owns its Pod.
+        let source = claim
             .match_indices('-')
-            .filter_map(|(dash, _)| pod_owners.get(&(namespace, &claim[dash + 1..])))
-            .min_by_key(|(position, _)| *position)
-        else {
-            continue;
-        };
-        if let Some(&source) = index_by_uid.get(owner.uid.as_str()) {
-            edges.push(source, target, TopologyRelation::Creates);
+            .filter_map(|(dash, _)| pods.get(&(namespace, &claim[dash + 1..])))
+            .min()
+            .and_then(|&pod| sources[pod]);
+        if let Some(source) = source {
+            links.push((source, target, TopologyRelation::Creates));
         }
     }
 }
