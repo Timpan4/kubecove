@@ -2093,29 +2093,29 @@
     url = "https://registry.npmjs.org/supports-color/-/supports-color-8.1.1.tgz";
     hash = "sha512-MpUEN2OodtUzxvKQl72cUF7RQ5EiHsGvSsVG0ia9c5RbWGL2CI4C7EpPS8UTBIplnlzZiNuV56w+FuNxy3ty2Q==";
   };
-  "svelte-check-native-darwin-arm64@1.18.3" = fetchurl {
-    url = "https://registry.npmjs.org/svelte-check-native-darwin-arm64/-/svelte-check-native-darwin-arm64-1.18.3.tgz";
-    hash = "sha512-/FpGbLRdHFJmw/JccVtRItnqgIeFQUrJCO3kiqLElaPBYXC7zheAdV0vF5ZZfDh2rdkzQQZ381Zru+W6+GpFWg==";
+  "svelte-check-native-darwin-arm64@2.0.0" = fetchurl {
+    url = "https://registry.npmjs.org/svelte-check-native-darwin-arm64/-/svelte-check-native-darwin-arm64-2.0.0.tgz";
+    hash = "sha512-2bVhm0FRdeRBwvsZTHg9wUDnF53ZThkHxEzwpGz1OCdvzd6npxEe6i6l7+7zsKWzicPvR2nYUpe5UVkAKfvZHw==";
   };
-  "svelte-check-native-darwin-x64@1.18.3" = fetchurl {
-    url = "https://registry.npmjs.org/svelte-check-native-darwin-x64/-/svelte-check-native-darwin-x64-1.18.3.tgz";
-    hash = "sha512-IZUTOxmedrKd85n9jgg3kGUS2kWVEeQTVmX0I+Ejebo/KM0Oj8Wc9IiIhkJcsF2Gtkc8W3mQrWwEOZDQdhzCMQ==";
+  "svelte-check-native-darwin-x64@2.0.0" = fetchurl {
+    url = "https://registry.npmjs.org/svelte-check-native-darwin-x64/-/svelte-check-native-darwin-x64-2.0.0.tgz";
+    hash = "sha512-ajzTyCIgCSqHWUEzW84/WIIMJ4zk9eA4dKbYgujwOq12kEd6+ExYrg+nScFQx4QMKojFMqK7oaigyklcpxpX2w==";
   };
-  "svelte-check-native-linux-arm64@1.18.3" = fetchurl {
-    url = "https://registry.npmjs.org/svelte-check-native-linux-arm64/-/svelte-check-native-linux-arm64-1.18.3.tgz";
-    hash = "sha512-ux1UGJKxxa7vsnGGADuhGo0xkYX1lQ0B/JBYEWJhNbIr422j5W+LTU31cNrJeGr/G/HtYSP+N90IloOpX4d4Sg==";
+  "svelte-check-native-linux-arm64@2.0.0" = fetchurl {
+    url = "https://registry.npmjs.org/svelte-check-native-linux-arm64/-/svelte-check-native-linux-arm64-2.0.0.tgz";
+    hash = "sha512-C/wvdDRLXe25nM09YnWYYw9AqM09QcQf8q0/1H7o3/Nehc6fq2JpK25Zgf1CpQ1UZiAkX8iaFskRpW8/77/KTA==";
   };
-  "svelte-check-native-linux-x64@1.18.3" = fetchurl {
-    url = "https://registry.npmjs.org/svelte-check-native-linux-x64/-/svelte-check-native-linux-x64-1.18.3.tgz";
-    hash = "sha512-m0EsPWnIyGViatD5Cdecw/ohcuie+X+IwO1GB8jF+0NR+gtjNbRl7BY7HOfwoPwWcpPFsxJCnGR/MdFh2n5ePQ==";
+  "svelte-check-native-linux-x64@2.0.0" = fetchurl {
+    url = "https://registry.npmjs.org/svelte-check-native-linux-x64/-/svelte-check-native-linux-x64-2.0.0.tgz";
+    hash = "sha512-GGszWXiycSSmFAbSxLHrd9SPQa0nYbsIY9n5nIZ2GbUpOJ9xXyYtpgaEK5kHtvDcDzWyZ5wrqqgi6Z+TSIxj4A==";
   };
-  "svelte-check-native-win32-x64@1.18.3" = fetchurl {
-    url = "https://registry.npmjs.org/svelte-check-native-win32-x64/-/svelte-check-native-win32-x64-1.18.3.tgz";
-    hash = "sha512-ZfFJ9Rnm5GlMPnzyCEZHtqNx40mkIsfjTGJFFeichlqgRir+qPmv7Lld8Ur2Su5z9YMuu6wPqHLDtiA/Hr05dw==";
+  "svelte-check-native-win32-x64@2.0.0" = fetchurl {
+    url = "https://registry.npmjs.org/svelte-check-native-win32-x64/-/svelte-check-native-win32-x64-2.0.0.tgz";
+    hash = "sha512-DG2RxrqOETRecF1JU0jX0i+3v9Fd9FjCcPmHYpEkoeJ2D9hrvrpn/5C/2D9JeKiI29Lv5xCJbxnG2jeHIVAmPw==";
   };
-  "svelte-check-native@1.18.3" = fetchurl {
-    url = "https://registry.npmjs.org/svelte-check-native/-/svelte-check-native-1.18.3.tgz";
-    hash = "sha512-kTUKluQwzsX7Vy50hk9uGw80Y9UD/q1bs3/+/2cGedYpmmAAUySfm+uIojHSH2xYu7/JZHBE1z/z0JGLydjp3A==";
+  "svelte-check-native@2.0.0" = fetchurl {
+    url = "https://registry.npmjs.org/svelte-check-native/-/svelte-check-native-2.0.0.tgz";
+    hash = "sha512-CrzYWebEwutt3L4ApJMDP4R+RoX+3JZjsA3Lca62nVWFPQgSiBmxbCp02pcYhqCEoYwbcsC6J69GS0/In1JqEA==";
   };
   "svelte-toolbelt@0.10.7" = fetchurl {
     url = "https://registry.npmjs.org/svelte-toolbelt/-/svelte-toolbelt-0.10.7.tgz";
