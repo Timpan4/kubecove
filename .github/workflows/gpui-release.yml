@@ -51,8 +51,8 @@ jobs:
             format: nsis
 
     runs-on: ${{ matrix.platform }}
-    # The same limit as the Tauri installer builds in release.yml.
-    timeout-minutes: 60
+    # Fat LTO with one codegen unit builds slowly. Windows took 24 minutes with thin LTO.
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
