@@ -2,9 +2,11 @@
 //! `topology-implementation.ts` and the table filter in
 //! `resourceBrowserModel.ts`. Rendering lives in `inspector/map.rs`.
 
+mod index;
 mod layout;
 mod references;
 mod sections;
+pub use index::{Index, same_structure};
 pub(crate) use layout::{CANVAS_PADDING, SUPPORT_HEIGHT};
 use references::References;
 mod source;
@@ -13,11 +15,12 @@ pub mod node;
 #[cfg(any(debug_assertions, feature = "topology-spike"))]
 pub mod synthetic;
 
-use kubecove_lib::models::{ResourceSummary, ResourceTopology, TopologyNode};
+use crate::model::identity_hash;
+use kubecove_lib::models::{ResourceSummary, ResourceTopology};
 use layout::{Graph, NODE_HEIGHT, NODE_WIDTH, STANDALONE_NODE_WIDTH};
 #[cfg(test)]
 use std::collections::HashMap;
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 
 /// xyflow's `minZoom` and `maxZoom` for the ownership map. The zoom controls disable at these limits.
 pub const MIN_ZOOM: f32 = 0.12;
@@ -66,9 +69,6 @@ pub struct FlowEdge {
     pub source: usize,
     pub target: usize,
     pub state: EdgeState,
-    /// The target resource is still in progress, the state that shows the
-    /// activity icon on its card. `buildFlowTopologyPulses` reads the same.
-    pub progress: bool,
 }
 
 pub struct View {
@@ -83,6 +83,10 @@ pub struct View {
     pub divider_width: f32,
     /// The graph shows only the selected resource's root subtree.
     pub focused: bool,
+    /// The selected entry of `nodes`.
+    pub selected: Option<usize>,
+    /// Some node is selected or connected to the selection.
+    pub on_path: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -153,15 +157,23 @@ fn filter_by_rows(
     )
 }
 
-/// `syncedTopologyNodeId`: an exact identity match wins over a match that
-/// ignores apiVersion.
-fn selected_id<'a>(nodes: &[&'a TopologyNode], resource: &ResourceSummary) -> Option<&'a str> {
-    let loose = |node: &&&TopologyNode| loose_key(&node.summary) == loose_key(resource);
-    nodes
-        .iter()
-        .find(|node| loose(node) && node.summary.api_version == resource.api_version)
-        .or_else(|| nodes.iter().find(loose))
-        .map(|node| node.id.as_str())
+/// `syncedTopologyNodeId`: the kept topology node of `resource`. An exact
+/// identity match wins over a match that ignores apiVersion.
+fn selected_node(
+    topology: &ResourceTopology,
+    prepared: &Prepared,
+    resource: &ResourceSummary,
+) -> Option<usize> {
+    let hash = identity_hash(resource);
+    let matches = || {
+        prepared.source.identified(hash).filter(move |&node| {
+            prepared.kept[prepared.source.canonical[node]]
+                && loose_key(&topology.nodes[node].summary) == loose_key(resource)
+        })
+    };
+    matches()
+        .find(|&node| topology.nodes[node].summary.api_version == resource.api_version)
+        .or_else(|| matches().next())
 }
 
 fn visit_descendants(
@@ -242,19 +254,23 @@ fn root_subtree(graph: &Graph, selected: usize, refs: &References) -> (Vec<bool>
 /// Selection-independent layout. Indices refer to the source topology;
 /// changing selection never changes filtering, depths or tree placement.
 pub struct Prepared {
-    source_nodes: Vec<usize>,
+    source: Arc<Index>,
+    /// Per canonical topology node, whether the filter kept it. With `source`
+    /// it decides everything below.
+    kept: Vec<bool>,
+    /// How many topology nodes the filter kept, repeated ids included.
+    topology_nodes: usize,
     source_edges: Vec<usize>,
-    depth: Vec<i32>,
-    order: Vec<usize>,
+    /// Every graph node in layout order.
+    sorted: Vec<usize>,
     positions: Vec<Option<(f32, f32)>>,
     graph: layout::GraphData,
     references: References,
     rows: sections::Rows,
 }
 
-/// `links` marks the topology nodes whose kind is outside a narrowed kind
-/// selection; see `Source::filter`. `hide_historical` is the table's
-/// "Hide historical ReplicaSets" toggle.
+/// `prepare_changed` with nothing to reuse.
+#[cfg(any(test, debug_assertions, feature = "topology-spike"))]
 pub fn prepare(
     topology: &ResourceTopology,
     rows: &crate::model::Visible,
@@ -262,9 +278,29 @@ pub fn prepare(
     links: Option<&[bool]>,
     hide_historical: bool,
 ) -> Prepared {
-    // The graph keeps the last node of a repeated id, so the index does too.
+    prepare_changed(topology, rows, source, links, hide_historical, None).expect("nothing to reuse")
+}
+
+/// `links` marks the kinds outside a narrowed kind selection; see
+/// `Source::mark`. `hide_historical` is the table's "Hide historical
+/// ReplicaSets" toggle. `previous` was laid out from the same `source` index.
+/// Returns `None` when the filter keeps the nodes it kept then, as the layout
+/// would come out the same.
+pub fn prepare_changed(
+    topology: &ResourceTopology,
+    rows: &crate::model::Visible,
+    source: &Source,
+    links: Option<&[bool]>,
+    hide_historical: bool,
+    previous: Option<&Prepared>,
+) -> Option<Prepared> {
     let filter_span = crate::frame_profile::scope("topology", "filter");
-    let (source_nodes, source_edges) = source.filter(rows, links, hide_historical);
+    source.mark(rows, links, hide_historical);
+    if previous.is_some_and(|previous| source.marked(&previous.kept)) {
+        return None;
+    }
+    let (kept, ancestor_closed) = source.marks();
+    let (source_nodes, source_edges) = source.kept(&kept);
     drop(filter_span);
     let graph_span = crate::frame_profile::scope("topology", "graph");
     let graph = Graph::ranked(
@@ -278,26 +314,28 @@ pub fn prepare(
     );
     drop(graph_span);
     let layout_span = crate::frame_profile::scope("topology", "depth_and_order");
-    // Hiding can leave a kept node under a hidden parent, so the precomputed
-    // stable layout (which needs ancestor-closed nodes) is not used then.
-    let (depth, order) = source.depth_and_order(&graph, links.is_none() && !hide_historical);
+    // Hiding can leave a kept node under a hidden parent. The precomputed
+    // stable layout needs ancestor-closed nodes, so it is not used then.
+    let (depth, order) = source.depth_and_order(&graph, ancestor_closed);
+    let sorted = source.sorted(&graph, &depth, &order, ancestor_closed);
     drop(layout_span);
     let positions_span = crate::frame_profile::scope("topology", "positions");
     let references = References::build(&graph);
     let mut rows = sections::Rows::default();
     let positions =
-        layout::positions_with_references(&graph, &depth, &order, &references, &mut rows);
+        layout::positions_with_references(&graph, &depth, &sorted, &references, &mut rows);
     drop(positions_span);
-    Prepared {
-        source_nodes,
+    Some(Prepared {
+        source: source.index().clone(),
+        kept,
+        topology_nodes: source_nodes.len(),
         source_edges,
-        depth,
-        order,
+        sorted,
         positions,
         references,
         rows,
         graph: graph.into_data(),
-    }
+    })
 }
 
 /// Builds selection and standalone expansion from the prepared layout.
@@ -321,23 +359,26 @@ pub fn view(
         .iter()
         .map(|&index| &topology.edges[index])
         .collect();
-    let topology_nodes = prepared.source_nodes.len();
-    // Selection observes the original filtered entries before graph deduplication.
-    let selection_nodes: Vec<_> = prepared
-        .source_nodes
-        .iter()
-        .map(|&index| &topology.nodes[index])
-        .collect();
-    let selected = selected.and_then(|resource| selected_id(&selection_nodes, resource));
-    let expansion = selected.filter(|&id| {
-        !prepared.source_edges.iter().any(|&index| {
-            let edge = &topology.edges[index];
-            edge.source == id || edge.target == id
-        })
-    });
+    let topology_nodes = prepared.topology_nodes;
+    let selected = selected
+        .and_then(|resource| selected_node(topology, prepared, resource))
+        .map(|node| topology.nodes[node].id.as_str());
     let graph = Graph::prepared(nodes, edges, &prepared.graph);
-    let (depth, order, positions) = (&prepared.depth, &prepared.order, &prepared.positions);
-    let cmp = |a: usize, b: usize| layout::compare(&graph, depth, order, a, b);
+    let positions = &prepared.positions;
+    let expansion = selected.filter(|&id| {
+        // Selection observes the original filtered edges. They are the graph's
+        // own unless some repeated an id.
+        if prepared.source_edges.len() == graph.edges.len() {
+            graph.index.get(id).is_none_or(|&node| {
+                graph.parents[node].is_empty() && graph.children[node].is_empty()
+            })
+        } else {
+            !prepared.source_edges.iter().any(|&index| {
+                let edge = &topology.edges[index];
+                edge.source == id || edge.target == id
+            })
+        }
+    });
     let standalone = if network {
         layout::Standalone {
             groups: Vec::new(),
@@ -348,7 +389,7 @@ pub fn view(
         layout::standalone_groups(
             &graph,
             positions,
-            cmp,
+            &prepared.sorted,
             expanded_kinds,
             expansion,
             &prepared.references,
@@ -377,11 +418,9 @@ pub fn view(
         })
         .collect();
     let mut graph_nodes: Vec<Option<usize>> = vec![None; flow.len()];
-    let mut sorted: Vec<usize> = (0..graph.nodes.len()).collect();
-    sorted.sort_by(|&a, &b| cmp(a, b));
     let mut flow_index = vec![None; graph.nodes.len()];
     let mut anchors = Vec::new();
-    for node in sorted {
+    for &node in &prepared.sorted {
         let member = standalone.member_positions.get(&node);
         if standalone.is_standalone[node] && member.is_none() {
             continue;
@@ -435,21 +474,16 @@ pub fn view(
         });
     }
     let mut flow_edges: Vec<(usize, FlowEdge)> = graph
-        .edges
+        .endpoints
         .iter()
         .enumerate()
-        .filter_map(|(at, _)| {
-            let source = flow_index[graph.endpoints[at].0]?;
-            let resource = graph.nodes[graph.endpoints[at].1];
-            let target = flow_index[graph.endpoints[at].1]?;
+        .filter_map(|(at, &(source, target))| {
             Some((
                 at,
                 FlowEdge {
-                    source,
-                    target,
+                    source: flow_index[source]?,
+                    target: flow_index[target]?,
                     state: EdgeState::Idle,
-                    progress: node::lifecycle(&resource.kind, resource.status.as_deref())
-                        .is_some_and(|lifecycle| lifecycle.progress),
                 },
             ))
         })
@@ -572,9 +606,15 @@ pub fn view(
         edges: flow_edges.into_iter().map(|(_, edge)| edge).collect(),
         topology_nodes,
         focused,
+        selected: None,
+        on_path: false,
     };
     if !network {
         view.sections(&prepared.rows, expanded_kinds, selected.is_some() && !full);
+    }
+    if selected.is_some() {
+        view.selected = view.nodes.iter().position(|node| node.selected);
+        view.on_path = view.selected.is_some() || view.nodes.iter().any(|node| node.connected);
     }
     view
 }
@@ -671,7 +711,9 @@ pub fn edge_path(source: (f32, f32), target: (f32, f32)) -> Vec<Segment> {
     ];
     let distance =
         |a: (f32, f32), b: (f32, f32)| ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt();
-    let mut path = vec![Segment::Move(source.0, source.1)];
+    // The start, at most two segments per bend, and the end.
+    let mut path = Vec::with_capacity(10);
+    path.push(Segment::Move(source.0, source.1));
     for window in points.windows(3) {
         let [a, b, c] = [window[0], window[1], window[2]];
         let bend = (distance(a, b) / 2.)

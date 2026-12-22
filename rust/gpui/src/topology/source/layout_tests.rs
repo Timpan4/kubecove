@@ -34,6 +34,10 @@ fn check_layout(topology: &ResourceTopology, source: &Source, rows: &Visible) {
     );
     let (depth, order) = source.depth_and_order(&graph, true);
     assert_eq!(depth, expected_depth);
+    assert_eq!(
+        source.sorted(&graph, &depth, &order, true),
+        layout::sorted(&graph, &expected_depth, &expected_order)
+    );
     for a in 0..graph.nodes.len() {
         for b in 0..graph.nodes.len() {
             assert_eq!(
@@ -293,4 +297,96 @@ fn selecting_inside_a_rootless_cycle_keeps_the_graph() {
             "selection {selected} is still highlighted"
         );
     }
+}
+
+// A refresh keeps the index, ids and views while `same_structure` holds. It breaks
+// the map by calling two topologies the same although a field that places, groups,
+// ranks, filters or selects a node differs, and it saves nothing if a health or
+// status change counts as a new structure.
+#[test]
+fn only_layout_inputs_change_the_structure() {
+    use crate::topology::same_structure;
+    use kubecove_lib::models::{ResourceHealth, TopologyReference, TopologyUsage};
+    let mut topology = ResourceTopology {
+        nodes: vec![node("owner", "ReplicaSet"), node("pod", "Pod")],
+        edges: vec![edge("owns", "owner", "pod")],
+        warnings: vec![],
+    };
+    topology.nodes[1].references.push(TopologyReference {
+        target: "owner".into(),
+        usage: TopologyUsage::Files,
+    });
+    let changed = |change: fn(&mut ResourceTopology)| {
+        let mut next = topology.clone();
+        change(&mut next);
+        !same_structure(&topology, &next)
+    };
+    let structural: [fn(&mut ResourceTopology); 20] = [
+        |t| t.nodes[1].id = "x".into(),
+        |t| t.nodes[1].kind = "Job".into(),
+        |t| t.nodes[1].name = "x".into(),
+        |t| t.nodes[1].namespace = Some("x".into()),
+        |t| t.nodes[1].deployment_revision = Some(1),
+        |t| t.nodes[1].summary.cluster = "x".into(),
+        |t| t.nodes[1].summary.kind = "Job".into(),
+        |t| t.nodes[1].summary.namespace = None,
+        |t| t.nodes[1].summary.name = "x".into(),
+        |t| t.nodes[1].summary.api_version = Some("v2".into()),
+        |t| t.nodes[1].summary.dynamic = Some(true),
+        |t| t.nodes[1].summary.created_at = Some("2026-01-01T00:00:00Z".into()),
+        |t| t.nodes[1].references[0].target = "pod".into(),
+        |t| t.nodes[1].references[0].usage = TopologyUsage::Storage,
+        |t| t.nodes[1].references.clear(),
+        |t| t.edges[0].id = "x".into(),
+        |t| t.edges[0].source = "pod".into(),
+        |t| t.edges[0].target = "owner".into(),
+        |t| t.nodes.swap(0, 1),
+        |t| t.edges.clear(),
+    ];
+    for (at, change) in structural.into_iter().enumerate() {
+        assert!(changed(change), "structural change {at}");
+    }
+    assert!(!changed(|t| {
+        t.nodes[1].status = Some("Terminating".into());
+        t.nodes[1].health = ResourceHealth::Degraded;
+        t.nodes[1].summary.age = "2d".into();
+        t.warnings.push("x".into());
+    }));
+}
+
+// Two shortcuts can lay out the wrong nodes: the stable order applied to a graph that
+// lost an owner, and the previous layout kept although other nodes are now visible.
+#[test]
+fn shortcuts_apply_only_to_graphs_they_fit() {
+    let topology = ResourceTopology {
+        nodes: vec![
+            node("deployment", "Deployment"),
+            node("set", "ReplicaSet"),
+            node("pod", "Pod"),
+        ],
+        edges: vec![edge("ds", "deployment", "set"), edge("sp", "set", "pod")],
+        warnings: vec![],
+    };
+    let mut rows: Visible = topology.nodes.iter().map(|n| n.summary.clone()).collect();
+    let source = Source::new(&topology, &rows);
+    let data = rows.source().clone();
+    let all = crate::topology::prepare(&topology, &rows, &source, None, false);
+    let again = |rows: &Visible, links: Option<&[bool]>| {
+        crate::topology::prepare_changed(&topology, rows, &source, links, false, Some(&all))
+    };
+    assert!(again(&rows, None).is_none(), "nothing changed");
+
+    rows.refilter(data, &["Pod".into()], "");
+    // The owners of the only visible kind stay, so the graph does too.
+    assert!(again(&rows, None).is_none());
+    // As links, only nodes one edge away stay: the set loses its owner.
+    let links: Vec<bool> = source
+        .variant_nodes()
+        .iter()
+        .map(|&n| topology.nodes[n].kind != "Pod")
+        .collect();
+    assert!(again(&rows, Some(&links)).is_some());
+    let (kept, ancestor_closed) = source.marks();
+    assert_eq!(kept, [false, true, true]);
+    assert!(!ancestor_closed);
 }

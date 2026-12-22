@@ -43,6 +43,8 @@ pub struct Graph<'a> {
 #[derive(Clone)]
 pub struct GraphData {
     node_ranks: Vec<usize>,
+    /// Dense ranks of the nodes' local keys; equal ranks are equal keys.
+    local_ranks: Vec<usize>,
     pub source_nodes: Vec<usize>,
     pub source_edges: Vec<usize>,
     pub endpoints: Vec<(usize, usize)>,
@@ -72,6 +74,11 @@ impl NodeIndex {
         let position = &self.positions[*self.source.get(id)?];
         (*position != usize::MAX).then_some(position)
     }
+
+    /// The graph node of a canonical topology node.
+    pub(super) fn at(&self, node: usize) -> Option<usize> {
+        Some(self.positions[node]).filter(|&position| position != usize::MAX)
+    }
 }
 
 impl std::ops::Index<&str> for NodeIndex {
@@ -90,7 +97,7 @@ pub struct Adjacency {
 }
 
 impl Adjacency {
-    fn pair(count: usize, edges: &[(usize, usize)], incoming: bool) -> (Self, Self) {
+    pub(super) fn pair(count: usize, edges: &[(usize, usize)], incoming: bool) -> (Self, Self) {
         let mut offsets = vec![0; count + 1];
         for &(source, target) in edges {
             offsets[if incoming { target } else { source } + 1] += 1;
@@ -137,7 +144,7 @@ impl<'a> Graph<'a> {
     pub fn ranked(
         nodes: impl Iterator<Item = (usize, &'a TopologyNode)>,
         edges: impl Iterator<Item = (usize, &'a TopologyEdge)>,
-        source: &super::Source,
+        source: &super::Index,
     ) -> Self {
         let mut index = NodeIndex {
             source: source.index.clone(),
@@ -146,6 +153,7 @@ impl<'a> Graph<'a> {
         let mut unique = Vec::with_capacity(nodes.size_hint().0);
         let mut source_nodes = Vec::with_capacity(nodes.size_hint().0);
         let mut node_ranks = Vec::with_capacity(nodes.size_hint().0);
+        let mut local_ranks = Vec::with_capacity(nodes.size_hint().0);
         for (raw, node) in nodes {
             let canonical = source.canonical[raw];
             let position = &mut index.positions[canonical];
@@ -154,9 +162,11 @@ impl<'a> Graph<'a> {
                 unique.push(node);
                 source_nodes.push(raw);
                 node_ranks.push(source.rank(canonical));
+                local_ranks.push(source.local_rank(raw));
             } else {
                 unique[*position] = node;
                 source_nodes[*position] = raw;
+                local_ranks[*position] = source.local_rank(raw);
             }
         }
         let nodes = unique;
@@ -189,6 +199,7 @@ impl<'a> Graph<'a> {
         let (children, outgoing) = Adjacency::pair(nodes.len(), &endpoints, false);
         let data = GraphData {
             node_ranks,
+            local_ranks,
             source_nodes,
             source_edges,
             endpoints,
@@ -380,43 +391,56 @@ pub fn compare(graph: &Graph, depth: &[i32], order: &[usize], a: usize, b: usize
         .then_with(|| graph.node_ranks[a].cmp(&graph.node_ranks[b]))
 }
 
+/// The graph's nodes in layout order.
+pub(super) fn sorted(graph: &Graph, depth: &[i32], order: &[usize]) -> Vec<usize> {
+    let mut sorted: Vec<usize> = (0..graph.nodes.len()).collect();
+    sorted.sort_by(|&a, &b| compare(graph, depth, order, a, b));
+    sorted
+}
+
 /// `buildTopologyPositions`: each node's top-left corner.
 #[cfg(test)]
 pub fn positions(graph: &Graph, depth: &[i32], order: &[usize]) -> Vec<Option<(f32, f32)>> {
     positions_with_references(
         graph,
         depth,
-        order,
+        &sorted(graph, depth, order),
         &super::References::default(),
         &mut super::sections::Rows::default(),
     )
 }
+/// `sorted` holds every node in layout order, so walking it leaves each list
+/// built here in that order too.
 pub(super) fn positions_with_references(
     graph: &Graph,
     depth: &[i32],
-    order: &[usize],
+    sorted: &[usize],
     refs: &super::References,
     rows: &mut super::sections::Rows,
 ) -> Vec<Option<(f32, f32)>> {
     let count = graph.nodes.len();
-    let cmp = |a: &usize, b: &usize| compare(graph, depth, order, *a, *b);
+    let mut place = vec![0; count];
+    for (at, &node) in sorted.iter().enumerate() {
+        place[node] = at;
+    }
     let mut primary_children: Vec<Vec<usize>> = vec![Vec::new(); count];
     let mut is_primary_child = vec![false; count];
-    for (node, primary) in is_primary_child.iter_mut().enumerate() {
-        if let Some(&parent) = graph.parents[node].iter().min_by(|a, b| cmp(a, b)) {
+    for &node in sorted {
+        if let Some(&parent) = graph.parents[node]
+            .iter()
+            .min_by_key(|&&parent| place[parent])
+        {
             primary_children[parent].push(node);
-            *primary = true;
+            is_primary_child[node] = true;
         }
     }
-    for children in &mut primary_children {
-        children.sort_by(cmp);
-    }
-    let mut roots: Vec<usize> = (0..count).filter(|&node| !is_primary_child[node]).collect();
-    roots.sort_by(cmp);
-    let mut sorted: Vec<usize> = (0..count).collect();
-    sorted.sort_by(cmp);
+    let roots: Vec<usize> = sorted
+        .iter()
+        .copied()
+        .filter(|&node| !is_primary_child[node])
+        .collect();
     let ordered_roots: Vec<usize> = if roots.is_empty() {
-        sorted.clone()
+        sorted.to_vec()
     } else {
         let (owned, standalone): (Vec<usize>, Vec<usize>) = roots
             .into_iter()
@@ -580,7 +604,7 @@ pub(super) fn positions_with_references(
         });
         place_row(&items, true, &mut placer, &mut cursor);
     }
-    for node in sorted {
+    for &node in sorted {
         if !placer.visited[node] {
             cursor = placer.place(node, cursor) + ROOT_GROUP_GAP;
         }
@@ -606,17 +630,20 @@ pub struct Standalone {
     pub member_positions: HashMap<usize, (f32, f32)>,
 }
 
-/// `buildStandaloneGroups` for the ownership mode.
+/// `buildStandaloneGroups` for the ownership mode. `sorted` holds every node in
+/// layout order.
 pub fn standalone_groups(
     graph: &Graph,
     positions: &[Option<(f32, f32)>],
-    cmp: impl Fn(usize, usize) -> Ordering,
+    sorted: &[usize],
     expanded_kinds: &HashSet<String>,
     selected: Option<&str>,
     refs: &super::References,
 ) -> Standalone {
     let count = graph.nodes.len();
-    let mut members: Vec<usize> = (0..count)
+    let members: Vec<usize> = sorted
+        .iter()
+        .copied()
         .filter(|&node| {
             graph.parents[node].is_empty()
                 && graph.children[node].is_empty()
@@ -624,7 +651,6 @@ pub fn standalone_groups(
                 && graph.nodes[node].summary.dynamic != Some(true)
         })
         .collect();
-    members.sort_by(|&a, &b| cmp(a, b));
     let mut is_standalone = vec![false; count];
     for &node in &members {
         is_standalone[node] = true;
@@ -653,9 +679,8 @@ pub fn standalone_groups(
     let mut cursor = owned_bottom + GROUP_GAP;
     for (kind, nodes) in by_kind {
         let expanded = expanded_kinds.contains(&kind)
-            || nodes
-                .iter()
-                .any(|&node| Some(graph.nodes[node].id.as_str()) == selected);
+            || selected
+                .is_some_and(|selected| nodes.iter().any(|&node| graph.nodes[node].id == selected));
         let columns = nodes.len().clamp(1, GROUP_COLUMNS);
         let rows = if expanded {
             nodes.len().div_ceil(columns)

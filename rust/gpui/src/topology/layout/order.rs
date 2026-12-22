@@ -45,7 +45,7 @@ impl Scratch {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Reference {
     /// The node's local key alone: a node met again while its own key is being resolved.
     Local(usize),
@@ -67,6 +67,7 @@ struct Paths<'a> {
     depth: &'a [i32],
     raw: &'a [usize],
     locals: &'a [Encoded],
+    local_ranks: &'a [usize],
     prefixes: &'a [Encoded],
     separators: &'a [Encoded],
     links: &'a [Reference],
@@ -222,6 +223,11 @@ impl<'a> Paths<'a> {
 
     /// The collation order of two nodes' keys: their units, then the tie-break of their text.
     fn cmp(&self, a: usize, b: usize) -> Ordering {
+        // Keys that extend the same key by the same depth differ only in their
+        // local keys, which end both, so the local keys' order decides.
+        if self.links[a] == self.links[b] && self.depth[a] == self.depth[b] {
+            return self.local_ranks[a].cmp(&self.local_ranks[b]);
+        }
         let (a, b) = (Reference::Path(a), Reference::Path(b));
         let skip = self.shared(a, b);
         joined_cmp(
@@ -241,6 +247,7 @@ struct Resolver<'a> {
     depth: &'a [i32],
     raw: &'a [usize],
     locals: &'a [Encoded],
+    local_ranks: &'a [usize],
     scratch: &'a mut Scratch,
 }
 
@@ -250,6 +257,7 @@ impl Resolver<'_> {
             depth: self.depth,
             raw: self.raw,
             locals: self.locals,
+            local_ranks: self.local_ranks,
             prefixes: &self.scratch.prefixes,
             separators: &self.scratch.separators,
             links: &self.scratch.links,
@@ -379,6 +387,7 @@ pub(crate) fn order_keys(
         depth,
         raw,
         locals,
+        local_ranks: &graph.local_ranks,
         scratch,
     };
     for node in 0..count {

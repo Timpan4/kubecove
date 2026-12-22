@@ -1,6 +1,9 @@
 //! One topology read across all resource watches. Changes during its delay
 //! join that read; changes during the read schedule a subsequent snapshot.
-use super::{Inspector, TopologyLoad};
+use super::{
+    Inspector, TopologyLoad,
+    loaded::{self, Loaded},
+};
 use crate::backend::Scope;
 use crate::inspector::{
     Page,
@@ -46,7 +49,8 @@ impl Inspector {
         }
         if !retain_ready || !matches!(self.map.topology, TopologyLoad::Ready(_)) {
             self.map.cache.take();
-            self.map.replace_topology(TopologyLoad::Loading);
+            let previous = self.map.clear_topology(TopologyLoad::Loading);
+            loaded::retire(previous, cx.background_executor());
         }
         self.start_topology_read(false, cx);
     }
@@ -111,6 +115,22 @@ impl Inspector {
                     |delay| cx.background_executor().timer(delay),
                 )
                 .await;
+                let result = match result {
+                    Ok(topology) => {
+                        let Ok(previous) = this.update(cx, |this, _| this.map.graph()) else {
+                            return;
+                        };
+                        // Indexing a large graph would hold up input and frames.
+                        Ok(if loaded::large(&topology) {
+                            cx.background_executor()
+                                .spawn(async move { Loaded::new(topology, previous) })
+                                .await
+                        } else {
+                            Loaded::new(topology, previous)
+                        })
+                    }
+                    Err(error) => Err(error),
+                };
                 let again = this
                     .update(cx, |this, cx| {
                         if !this.topology_target(&scope, network, &request) {
@@ -120,12 +140,16 @@ impl Inspector {
                         match result {
                             Ok(topology) => {
                                 this.map.read.error = None;
-                                this.map.replace_topology(TopologyLoad::Ready(topology));
+                                let previous = this.map.show_topology(topology);
+                                loaded::retire(previous, cx.background_executor());
                             }
                             Err(error) if matches!(this.map.topology, TopologyLoad::Ready(_)) => {
                                 this.map.read.error = Some(error);
                             }
-                            Err(error) => this.map.replace_topology(TopologyLoad::Failed(error)),
+                            Err(error) => {
+                                let previous = this.map.clear_topology(TopologyLoad::Failed(error));
+                                loaded::retire(previous, cx.background_executor());
+                            }
                         }
                         let again = this.map.read.invalidated;
                         if !again {

@@ -13,8 +13,9 @@
 //! only as long as a rollout, so it asks for every frame, as the table's
 //! activity icon does.
 use super::Inspector;
-use crate::topology::{EdgeState, FlowEdge, FlowItem, Segment};
+use crate::topology::{EdgeState, FlowEdge, FlowItem, Segment, View, node};
 use gpui_kit::{Context, Task, Window};
+use kubecove_lib::models::ResourceTopology;
 use std::time::{Duration, Instant};
 
 /// The dash and the gap of an active edge in flow units (`stroke-dasharray: 8 8`).
@@ -58,9 +59,18 @@ impl EdgeClock {
 }
 
 /// `buildFlowTopologyPulses`: a pulse leads to a resource in progress, and
-/// edges off a selected path stay dimmed and get none.
-pub(super) fn pulses(edge: &FlowEdge) -> bool {
-    edge.progress && edge.state != EdgeState::Inactive
+/// edges off a selected path stay dimmed and get none. In progress is the state
+/// that shows the activity icon on the target's card.
+pub(super) fn pulses(edge: &FlowEdge, view: &View, topology: &ResourceTopology) -> bool {
+    edge.state != EdgeState::Inactive
+        && match view.nodes[edge.target].item {
+            FlowItem::Resource(index) => {
+                let target = &topology.nodes[index];
+                node::lifecycle(&target.kind, target.status.as_deref())
+                    .is_some_and(|lifecycle| lifecycle.progress)
+            }
+            FlowItem::Group { .. } => false,
+        }
 }
 
 fn phase(elapsed: Duration, period: Duration) -> f32 {
@@ -201,7 +211,11 @@ impl Inspector {
                         .edges
                         .iter()
                         .any(|edge| edge.state == EdgeState::Active),
-                live && view.edges.iter().any(pulses),
+                live && matches!(
+                    &self.map.topology,
+                    super::TopologyLoad::Ready(topology)
+                        if view.edges.iter().any(|edge| pulses(edge, view, topology))
+                ),
             )
         });
         let Some(view) = view.filter(|_| flowing || pulsing) else {
@@ -268,12 +282,12 @@ impl Inspector {
             .find(|edge| id(edge.source) == Some(source) && id(edge.target) == Some(target))?;
         let clock = &self.map.edge_clock;
         let pulsing = clock.motion.is_some_and(|motion| motion.pulse.is_some())
-            && view.edges.iter().any(pulses);
+            && view.edges.iter().any(|edge| pulses(edge, view, topology));
         Some((
             clock.motion.is_some()
                 && (pulsing || clock.wake.is_some())
                 && edge.state == EdgeState::Active,
-            pulsing && pulses(edge),
+            pulsing && pulses(edge, view, topology),
         ))
     }
 }
