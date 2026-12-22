@@ -1,9 +1,9 @@
 use super::{resource_match_key, rfc3339_millis};
-use crate::commands::MAX_LIST_CONCURRENCY;
 use crate::commands::helpers::{k8s_timestamp_to_datetime, list_params};
+use crate::commands::{ListClient, MAX_LIST_CONCURRENCY};
 use crate::models::{AppError, IncidentSignalState, ResourceSummary};
 use k8s_openapi::api::core::v1::{ContainerStatus, Pod};
-use kube::{Client, api::Api};
+use kube::api::Api;
 use kubecove_kube::commands::list_projection::bounded_join_all;
 use std::collections::BTreeMap;
 
@@ -31,7 +31,7 @@ pub(super) fn resource_key(resource: &ResourceSummary) -> String {
 }
 
 pub(super) async fn list_restart_evidence(
-    client: Client,
+    client: ListClient,
     resources: &[&ResourceSummary],
 ) -> Result<RestartEvidenceList, AppError> {
     let mut by_namespace: BTreeMap<&str, Vec<&ResourceSummary>> = BTreeMap::new();
@@ -51,10 +51,8 @@ pub(super) async fn list_restart_evidence(
         .map(|(namespace, restarted)| {
             let client = client.clone();
             async move {
-                let pods = Api::<Pod>::namespaced(client, namespace)
-                    .list(&list_params())
-                    .await
-                    .map_err(AppError::from)?;
+                let api = Api::<Pod>::namespaced(client.client().clone(), namespace);
+                let pods = client.list_objects(&api, &list_params()).await?;
                 Ok::<_, AppError>((restarted, pods))
             }
         })

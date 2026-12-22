@@ -11,11 +11,11 @@ use super::{
         NetworkEndpointSlice, NetworkIngressBackend, NetworkService, NetworkTopologyInputs,
     },
 };
-use crate::commands::MAX_LIST_CONCURRENCY;
 use crate::commands::helpers::{
     FluxOwnershipIndex, SharedAssessments, enrich_resource_summaries_with_flux_inventory,
     list_params, read_flux_ownership_index,
 };
+use crate::commands::{ListClient, MAX_LIST_CONCURRENCY};
 use crate::models::{AppError, DiscoveredResourceKind};
 use chrono::{DateTime, Utc};
 use futures_util::{StreamExt, stream};
@@ -29,8 +29,7 @@ use k8s_openapi::api::{
 };
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use k8s_openapi::{ClusterResourceScope, NamespaceResourceScope};
-use kube::{Api, Client, Error as KubeError, core::PartialObjectMeta};
-use kubecove_kube::commands::list_projection::list_objects;
+use kube::{Api, Error as KubeError, core::PartialObjectMeta};
 
 fn attach_deployment_revision(input: &mut TopologyInputResource, metadata: &ObjectMeta) {
     let Some(revision) = metadata
@@ -126,7 +125,7 @@ pub(super) fn push_topology_list_warning<T>(
 }
 
 async fn list_namespaced_with_warnings<T>(
-    client: Client,
+    client: ListClient,
     namespaces: &[String],
 ) -> Result<(Vec<T>, Vec<String>), AppError>
 where
@@ -142,8 +141,8 @@ where
     let mut out = Vec::new();
     let mut warnings = Vec::new();
     if namespaces.is_empty() {
-        let api: Api<T> = Api::all(client);
-        match list_objects(api, &list_params()).await {
+        let api: Api<T> = Api::all(client.client().clone());
+        match client.list_objects(&api, &list_params()).await {
             Ok(rows) => out.extend(rows.items),
             Err(error) if is_optional_topology_list_error(&error) => {
                 push_topology_list_warning::<T>(&mut warnings, None, &error);
@@ -154,11 +153,13 @@ where
     }
     let outcomes = stream::iter(namespaces.to_vec())
         .map(|namespace| {
-            let api: Api<T> = Api::namespaced(client.clone(), &namespace);
+            let api: Api<T> = Api::namespaced(client.client().clone(), &namespace);
+            let client = &client;
             async move {
                 (
                     namespace,
-                    list_objects(api, &list_params())
+                    client
+                        .list_objects(&api, &list_params())
                         .await
                         .map(|rows| rows.items),
                 )
@@ -182,7 +183,7 @@ where
 
 /// Lists only object metadata so Secret/ConfigMap payloads never reach the backend.
 async fn list_namespaced_metadata_with_warnings<T>(
-    client: Client,
+    client: ListClient,
     namespaces: &[String],
 ) -> Result<(Vec<PartialObjectMeta<T>>, Vec<String>), AppError>
 where
@@ -203,11 +204,12 @@ where
     let outcomes = stream::iter(scopes)
         .map(|namespace| {
             let api: Api<T> = match &namespace {
-                Some(namespace) => Api::namespaced(client.clone(), namespace),
-                None => Api::all(client.clone()),
+                Some(namespace) => Api::namespaced(client.client().clone(), namespace),
+                None => Api::all(client.client().clone()),
             };
+            let client = &client;
             async move {
-                let rows = api.list_metadata(&list_params()).await;
+                let rows = client.list_metadata(&api, &list_params()).await;
                 (namespace, rows.map(|rows| rows.items))
             }
         })
@@ -229,7 +231,9 @@ where
     Ok((out, warnings))
 }
 
-async fn list_cluster_with_warnings<T>(client: Client) -> Result<(Vec<T>, Vec<String>), AppError>
+async fn list_cluster_with_warnings<T>(
+    client: ListClient,
+) -> Result<(Vec<T>, Vec<String>), AppError>
 where
     T: Clone
         + std::fmt::Debug
@@ -240,8 +244,8 @@ where
         + Sync
         + 'static,
 {
-    let api: Api<T> = Api::all(client);
-    match list_objects(api, &list_params()).await {
+    let api: Api<T> = Api::all(client.client().clone());
+    match client.list_objects(&api, &list_params()).await {
         Ok(rows) => Ok((rows.items, Vec::new())),
         Err(error) if is_optional_topology_list_error(&error) => {
             let mut warnings = Vec::new();
@@ -263,7 +267,7 @@ pub(super) fn cluster_scoped_input_visible_in_scope(
 }
 
 pub(super) async fn collect_topology_inputs(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     namespaces: &[String],
     custom_resource_kinds: impl Future<Output = Result<Vec<DiscoveredResourceKind>, AppError>>,
@@ -279,7 +283,7 @@ pub(super) async fn collect_topology_inputs(
             custom_resource_kinds,
             custom_resource_kinds_are_present,
         ),
-        read_flux_ownership_index(client, namespaces),
+        read_flux_ownership_index(client.client().clone(), namespaces),
     )?;
 
     workload_inputs
@@ -319,7 +323,7 @@ pub fn topology_inputs_with_flux_ownership(
 }
 
 async fn collect_workload_topology_inputs(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     namespaces: &[String],
 ) -> Result<TopologyInputCollection, AppError> {
@@ -429,7 +433,7 @@ async fn collect_workload_topology_inputs(
 }
 
 async fn collect_support_topology_inputs(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     namespaces: &[String],
 ) -> Result<TopologyInputCollection, AppError> {
@@ -471,7 +475,7 @@ async fn collect_support_topology_inputs(
 }
 
 async fn collect_custom_topology_inputs(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     namespaces: &[String],
     custom_resource_kinds: impl Future<Output = Result<Vec<DiscoveredResourceKind>, AppError>>,
@@ -568,7 +572,7 @@ fn sorted_hints(hints: impl Iterator<Item = String>) -> Vec<String> {
 }
 
 pub(super) async fn collect_network_topology_inputs(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     namespaces: &[String],
 ) -> Result<NetworkTopologyInputs, AppError> {

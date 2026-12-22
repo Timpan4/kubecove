@@ -404,7 +404,8 @@ pub async fn list_resource_scope(
         .cancellable(&cancellations, cancel_scope, request_id)
         .run(
             async move {
-                let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?;
+                let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?
+                    .sharing_lists(&live_store);
                 resource_scope_result_from(
                     &access,
                     cluster_context,

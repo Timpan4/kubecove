@@ -103,7 +103,8 @@ pub async fn dynamic_resources_summary_with_labels_from(
     if let Some(selector) = label_selector.map(str::trim).filter(|s| !s.is_empty()) {
         params = params.labels(selector);
     }
-    let client = access.read_client(&cluster_context).await?;
+    let lists = access.list_client(&cluster_context).await?;
+    let client = lists.client().clone();
     let api_resource = api_resource_from_discovered(&resource_kind)?;
     let api: Api<DynamicObject> = if resource_kind.namespaced {
         if let Some(namespace) = namespace.as_deref() {
@@ -115,12 +116,9 @@ pub async fn dynamic_resources_summary_with_labels_from(
         Api::all_with(client, &api_resource)
     };
 
-    let objects = kubecove_kube::commands::list_projection::list::<
-        _,
-        kubecove_kube::commands::list_projection::DynamicRow,
-    >(api, &params)
-    .await
-    .map_err(AppError::from)?;
+    let objects = lists
+        .list::<_, kubecove_kube::commands::list_projection::DynamicRow>(&api, &params)
+        .await?;
     Ok(ListedResources::from_list(objects, |object| {
         dynamic_resource_summary(&cluster_context, &resource_kind, &object.into())
     }))
@@ -160,7 +158,8 @@ pub async fn list_dynamic_resource_snapshot(
         .label("namespace", namespace.as_deref().unwrap_or("<all>"))
         .run(
             async {
-                let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?;
+                let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?
+                    .sharing_lists(&live_store);
                 live_store
                     .dynamic_resources(
                         access.source_key().to_string(),

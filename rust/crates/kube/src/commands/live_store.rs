@@ -1,5 +1,6 @@
 use crate::commands::builtin_kinds::builtin_kind;
 use crate::commands::helpers::FluxOwnershipIndex;
+use crate::commands::shared_list::ListReads;
 use crate::models::{
     AppError, DiscoveredResourceKind, NamespaceSummary, ResourceSummary, ResourceTopology,
     WatchResourceKind,
@@ -51,6 +52,7 @@ pub struct ClusterLiveStore {
     resources: Arc<SharedCache<ListSnapshot>>,
     topologies: Arc<SharedCache<ResourceTopology>>,
     flux_ownership_indexes: Arc<SharedCache<FluxOwnershipIndex>>,
+    list_reads: Arc<ListReads>,
     watched_rows: Option<WatchedRow>,
 }
 
@@ -65,13 +67,19 @@ impl Default for ClusterLiveStore {
             resources: Arc::new(SharedCache::new("resources")),
             topologies: Arc::new(SharedCache::new("topologies")),
             flux_ownership_indexes: Arc::new(SharedCache::new("flux_ownership_indexes")),
+            list_reads: Arc::default(),
             watched_rows: None,
         }
     }
 }
 
 impl ClusterLiveStore {
+    pub(crate) fn list_reads(&self) -> &Arc<ListReads> {
+        &self.list_reads
+    }
+
     pub fn cancel_loading(&self) -> usize {
+        self.list_reads.detach_all();
         self.namespaces.cancel_loading()
             + self.resource_kinds.cancel_loading()
             + self.present_custom_resource_kinds.cancel_loading()
@@ -301,9 +309,11 @@ impl ClusterLiveStore {
         self.mark_derived_dirty(source_key, cluster_context);
     }
 
-    /// Marks the context's topologies and present custom kinds dirty.
+    /// Marks the context's topologies and present custom kinds dirty, and keeps
+    /// later reads from joining list downloads that started before the change.
     fn mark_derived_dirty(&self, source_key: &str, cluster_context: &str) {
         let prefix = format!("{source_key}|context={cluster_context}|");
+        self.list_reads.detach(&prefix);
         self.topologies
             .mark_dirty_where(|key| key.starts_with(&prefix));
         self.present_custom_resource_kinds

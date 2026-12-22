@@ -55,6 +55,7 @@ impl FixedClusterAccess {
             source_key: FIXED_SOURCE_KEY.to_string(),
             source_label: Some("fixed".to_string()),
             source: Source::Fixed(Arc::clone(self)),
+            list_reads: None,
         }
     }
 

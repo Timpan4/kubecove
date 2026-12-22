@@ -1,6 +1,7 @@
 use super::builtin_summary::{
     BuiltinSummary, KindStatus, list_namespaced_summaries, namespace_or_all,
 };
+use crate::commands::ListClient;
 use crate::commands::helpers::{Readiness, SharedAssessments, kubernetes_health};
 use crate::models::{AppError, ResourceHealth};
 use chrono::{DateTime, Utc};
@@ -10,7 +11,7 @@ use k8s_openapi::api::apps::v1::{
 use k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
 use k8s_openapi::api::batch::v1::{CronJob, Job};
 use k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
-use kube::{Client, api::ListParams};
+use kube::api::ListParams;
 use kubecove_kube::commands::live_store::ListedResources;
 use serde_json::Value;
 
@@ -209,7 +210,7 @@ impl BuiltinSummary for CronJob {
 }
 
 pub(super) async fn workload_resource_summaries(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     kind: &str,
     namespace: Option<&str>,
@@ -273,18 +274,16 @@ pub(super) async fn workload_resource_summaries(
 }
 
 async fn deployment_summaries(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     namespace: Option<&str>,
     params: &ListParams,
     now: DateTime<Utc>,
 ) -> Result<ListedResources, AppError> {
-    let list = kubecove_kube::commands::list_projection::list::<
-        _,
-        super::summary_projection::DeploymentProjection,
-    >(namespace_or_all::<Deployment>(client, namespace), params)
-    .await
-    .map_err(AppError::from)?;
+    let api = namespace_or_all::<Deployment>(&client, namespace);
+    let list = client
+        .list::<_, super::summary_projection::DeploymentProjection>(&api, params)
+        .await?;
     let mut shared = SharedAssessments::default();
     Ok(ListedResources::from_list(list, |deploy| {
         deploy.into_summary(cluster_context, now, &mut shared)
@@ -292,18 +291,16 @@ async fn deployment_summaries(
 }
 
 async fn replicaset_summaries(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     namespace: Option<&str>,
     params: &ListParams,
     now: DateTime<Utc>,
 ) -> Result<ListedResources, AppError> {
-    let list = kubecove_kube::commands::list_projection::list::<
-        _,
-        super::summary_projection::ReplicaSetProjection,
-    >(namespace_or_all::<ReplicaSet>(client, namespace), params)
-    .await
-    .map_err(AppError::from)?;
+    let api = namespace_or_all::<ReplicaSet>(&client, namespace);
+    let list = client
+        .list::<_, super::summary_projection::ReplicaSetProjection>(&api, params)
+        .await?;
     let mut shared = SharedAssessments::default();
     Ok(ListedResources::from_list(list, |rs| {
         rs.into_summary(cluster_context, now, &mut shared)
@@ -311,18 +308,16 @@ async fn replicaset_summaries(
 }
 
 async fn job_summaries(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     namespace: Option<&str>,
     params: &ListParams,
     now: DateTime<Utc>,
 ) -> Result<ListedResources, AppError> {
-    let list = kubecove_kube::commands::list_projection::list::<
-        _,
-        super::summary_projection::JobProjection,
-    >(namespace_or_all::<Job>(client, namespace), params)
-    .await
-    .map_err(AppError::from)?;
+    let api = namespace_or_all::<Job>(&client, namespace);
+    let list = client
+        .list::<_, super::summary_projection::JobProjection>(&api, params)
+        .await?;
     let mut shared = SharedAssessments::default();
     Ok(ListedResources::from_list(list, |job| {
         job.into_summary(cluster_context, now, &mut shared)

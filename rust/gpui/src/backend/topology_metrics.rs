@@ -30,6 +30,7 @@ pub(super) fn topology(
 }
 
 pub(super) fn metrics(backend: &NativeBackend, scope: Scope) -> Read<ResourceMetricsSummary> {
+    let store = backend.store.clone();
     let cancellations = backend.cancellations.clone();
     backend.read(async move {
         commands::list_resource_metrics(
@@ -38,6 +39,7 @@ pub(super) fn metrics(backend: &NativeBackend, scope: Scope) -> Read<ResourceMet
             None,
             None,
             None,
+            State::new(&store),
             State::new(&cancellations),
         )
         .await

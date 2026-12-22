@@ -1,3 +1,4 @@
+use crate::commands::ListClient;
 use crate::commands::helpers::{
     SharedAssessments, base_resource_summary, base_resource_summary_from, legacy_resource_health,
     resource_age_at,
@@ -6,15 +7,16 @@ use crate::models::{AppError, HealthAssessment, ResourceHealth, ResourceSummary}
 use chrono::{DateTime, TimeZone, Utc};
 use k8s_openapi::NamespaceResourceScope;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
-use kube::{Api, Client, api::ListParams};
+use kube::{Api, api::ListParams};
 use kubecove_kube::commands::live_store::ListedResources;
 use serde_json::Value;
 
 /// One namespace when given, otherwise every namespace.
-pub(super) fn namespace_or_all<K>(client: Client, namespace: Option<&str>) -> Api<K>
+pub(super) fn namespace_or_all<K>(client: &ListClient, namespace: Option<&str>) -> Api<K>
 where
     K: kube::Resource<DynamicType = (), Scope = NamespaceResourceScope>,
 {
+    let client = client.client().clone();
     match namespace {
         Some(namespace) => Api::namespaced(client, namespace),
         None => Api::all(client),
@@ -22,7 +24,7 @@ where
 }
 
 pub(super) async fn list_namespaced_summaries<K>(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     namespace: Option<&str>,
     params: &ListParams,
@@ -32,11 +34,12 @@ where
     K: BuiltinSummary
         + kube::Resource<DynamicType = (), Scope = NamespaceResourceScope>
         + Clone
-        + std::fmt::Debug
-        + serde::de::DeserializeOwned,
+        + serde::de::DeserializeOwned
+        + Send,
 {
-    let list = namespace_or_all::<K>(client, namespace)
-        .list(params)
+    let api = namespace_or_all::<K>(&client, namespace);
+    let list = client
+        .list_objects(&api, params)
         .await
         .map_err(AppError::from)?;
     let mut shared = SharedAssessments::default();

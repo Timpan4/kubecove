@@ -331,7 +331,7 @@ async fn list_details_and_topology_share_one_summary_per_builtin_kind() {
         }
         let namespaces = vec![NAMESPACE.to_string()];
         let collection = Box::pin(collect_topology_inputs(
-            client.clone(),
+            client.clone().into(),
             CONTEXT,
             &namespaces,
             async { Ok(Vec::new()) },
@@ -357,7 +357,7 @@ async fn list_details_and_topology_share_one_summary_per_builtin_kind() {
         if case.topology != Topology::Network {
             continue;
         }
-        let inputs = collect_network_topology_inputs(client, CONTEXT, &namespaces)
+        let inputs = collect_network_topology_inputs(client.into(), CONTEXT, &namespaces)
             .await
             .unwrap_or_else(|error| panic!("{label}: network failed: {}", error.message));
         let topology = build_network_flow_topology(inputs);

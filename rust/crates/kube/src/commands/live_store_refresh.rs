@@ -89,6 +89,7 @@ impl ClusterLiveStore {
     ) -> usize {
         let context_key = context_cache_key(source, context);
         let prefix = format!("{context_key}|");
+        self.list_reads.detach(&prefix);
         let mut cleared = self.namespaces.evict_where(|key| key == context_key)
             + self.resource_kinds.evict_where(|key| key == context_key)
             + self
@@ -121,6 +122,7 @@ impl ClusterLiveStore {
     /// kinds and topologies stay cached.
     pub fn refresh_resources(&self, source: &str, context: &str, keys: &[WatchResourceKey]) {
         let prefix = format!("{}|", context_cache_key(source, context));
+        self.list_reads.detach(&prefix);
         self.resources.mark_dirty_where(covered_rows(&prefix, keys));
     }
 }

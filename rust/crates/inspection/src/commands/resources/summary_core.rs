@@ -2,12 +2,13 @@ use super::builtin_summary::{
     BuiltinSummary, KindStatus, list_namespaced_summaries, listed_metadata_summary,
     namespace_or_all,
 };
+use crate::commands::ListClient;
 use crate::commands::helpers::{Readiness, SharedAssessments, kubernetes_health, pod_restarts};
 use crate::models::{AppError, ResourceHealth};
 use chrono::Utc;
 use k8s_openapi::api::core::v1::{ConfigMap, PersistentVolumeClaim, Pod, Secret, Service};
 use k8s_openapi::api::discovery::v1::EndpointSlice;
-use kube::{Client, api::ListParams};
+use kube::api::ListParams;
 use kubecove_kube::commands::live_store::ListedResources;
 use serde_json::Value;
 
@@ -128,7 +129,7 @@ impl BuiltinSummary for PersistentVolumeClaim {
 impl BuiltinSummary for EndpointSlice {}
 
 pub(super) async fn core_resource_summaries(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     kind: &str,
     namespace: Option<&str>,
@@ -137,12 +138,10 @@ pub(super) async fn core_resource_summaries(
     let now = Utc::now();
     let summaries = match kind {
         "Pod" => {
-            let list = kubecove_kube::commands::list_projection::list::<
-                _,
-                super::summary_projection::PodProjection,
-            >(namespace_or_all::<Pod>(client, namespace), params)
-            .await
-            .map_err(AppError::from)?;
+            let api = namespace_or_all::<Pod>(&client, namespace);
+            let list = client
+                .list::<_, super::summary_projection::PodProjection>(&api, params)
+                .await?;
             let mut shared = SharedAssessments::default();
             ListedResources::from_list(list, |pod| {
                 pod.into_summary(cluster_context, now, &mut shared)
@@ -153,19 +152,15 @@ pub(super) async fn core_resource_summaries(
                 .await?
         }
         "ConfigMap" => {
-            let list = namespace_or_all::<ConfigMap>(client, namespace)
-                .list_metadata(params)
-                .await
-                .map_err(AppError::from)?;
+            let api = namespace_or_all::<ConfigMap>(&client, namespace);
+            let list = client.list_metadata(&api, params).await?;
             ListedResources::from_list(list, |cm| {
                 listed_metadata_summary::<ConfigMap>(cluster_context, cm.metadata, now)
             })
         }
         "Secret" => {
-            let list = namespace_or_all::<Secret>(client, namespace)
-                .list_metadata(params)
-                .await
-                .map_err(AppError::from)?;
+            let api = namespace_or_all::<Secret>(&client, namespace);
+            let list = client.list_metadata(&api, params).await?;
             ListedResources::from_list(list, |sec| {
                 listed_metadata_summary::<Secret>(cluster_context, sec.metadata, now)
             })

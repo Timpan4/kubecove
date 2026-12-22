@@ -4,8 +4,8 @@ use super::{
     topology_rows::{TopologyRows, topology_edge},
 };
 use crate::commands::{
-    BackendCancellationRegistry, ClusterAccess, ClusterLiveStore, FiniteRead, diagnostic_field,
-    discovery::crd_resource_kinds,
+    BackendCancellationRegistry, ClusterAccess, ClusterLiveStore, FiniteRead, ListClient,
+    diagnostic_field, discovery::crd_resource_kinds,
 };
 use crate::models::AppErrorKind;
 use crate::models::{
@@ -353,12 +353,12 @@ pub async fn resource_topology_from(
         crate::commands::helpers::validate_namespace(Some(namespace))?;
     }
     let mode = TopologyMode::parse(mode)?;
-    let client = access.read_client(&cluster_context).await?;
+    let client = access.list_client(&cluster_context).await?;
     match mode {
         TopologyMode::Ownership => {
             let custom_resource_kinds = match custom_resource_kinds {
                 Some(kinds) => kinds,
-                None => crd_resource_kinds(client.clone()).await?,
+                None => crd_resource_kinds(client.client().clone()).await?,
             };
             ownership_from(
                 client,
@@ -378,7 +378,7 @@ pub async fn resource_topology_from(
 }
 
 async fn ownership_from(
-    client: kube::Client,
+    client: ListClient,
     cluster_context: &str,
     namespaces: &[String],
     custom_resource_kinds: impl Future<Output = Result<Vec<DiscoveredResourceKind>, AppError>>,
@@ -418,7 +418,8 @@ pub async fn list_resource_topology(
         .cancellable(&cancellations, cancel_scope, request_id)
         .run(
             async {
-                let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?;
+                let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?
+                    .sharing_lists(&live_store);
                 let source_key = access.source_key().to_string();
                 for namespace in &namespaces {
                     crate::commands::helpers::validate_namespace(Some(namespace))?;
@@ -431,7 +432,7 @@ pub async fn list_resource_topology(
                         namespaces.clone(),
                         mode.as_str().to_owned(),
                         move || async move {
-                            let client = access.read_client(&cluster_context).await?;
+                            let client = access.list_client(&cluster_context).await?;
                             match mode {
                                 TopologyMode::NetworkFlow => Ok(build_network_flow_topology(
                                     collect_network_topology_inputs(

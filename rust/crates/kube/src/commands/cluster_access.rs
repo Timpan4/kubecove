@@ -12,10 +12,13 @@ mod fixed;
 mod plugin_path;
 
 use super::{
-    helpers::session_scope::SessionScope,
+    ClusterLiveStore,
+    helpers::{client_cache::finite_client_generation, session_scope::SessionScope},
     kubeconfig::{
         KubeconfigSource, cluster_contexts_from_kubeconfig, is_source_key, normalize_env_var,
     },
+    live_store::context_cache_key,
+    shared_list::{ListClient, ListReads},
 };
 use crate::models::{AppError, AppErrorKind, ClusterContext};
 pub use clients::REQUEST_READ_TIMEOUT;
@@ -63,6 +66,7 @@ pub struct ClusterAccess {
     source_key: String,
     source_label: Option<String>,
     source: Source,
+    list_reads: Option<Arc<ListReads>>,
 }
 
 // Shows only the key and label, which never contain paths or credentials.
@@ -106,6 +110,7 @@ impl ClusterAccess {
             source_key: source.key(),
             source_label: source.show_source_labels().then(|| source.label()),
             source: Source::Kubeconfig(Arc::new(source)),
+            list_reads: None,
         }
     }
 
@@ -139,6 +144,33 @@ impl ClusterAccess {
 
     pub async fn read_client(&self, cluster_context: &str) -> Result<Client, AppError> {
         self.client(ClientIntent::Read, cluster_context).await
+    }
+
+    /// Lets the lists of [`Self::list_client`] share downloads with the other
+    /// readers of `live_store`.
+    #[must_use]
+    pub fn sharing_lists(mut self, live_store: &ClusterLiveStore) -> Self {
+        self.list_reads = Some(Arc::clone(live_store.list_reads()));
+        self
+    }
+
+    /// The read client, for whole lists that other readers may load too.
+    pub async fn list_client(&self, cluster_context: &str) -> Result<ListClient, AppError> {
+        let generation = finite_client_generation().id;
+        let client = self.read_client(cluster_context).await?;
+        // A client replaced meanwhile may be cancelled, so its lists stay apart.
+        let reads = self
+            .list_reads
+            .as_ref()
+            .filter(|_| generation == finite_client_generation().id);
+        Ok(match reads {
+            Some(reads) => {
+                let context = context_cache_key(&self.source_key, cluster_context);
+                let prefix = format!("{context}|{generation}|");
+                ListClient::sharing(client, Arc::clone(reads), prefix)
+            }
+            None => client.into(),
+        })
     }
 
     pub async fn preview_client(&self, cluster_context: &str) -> Result<Client, AppError> {

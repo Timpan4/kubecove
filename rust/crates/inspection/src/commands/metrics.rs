@@ -1,6 +1,6 @@
 use crate::commands::{
-    BackendCancellationRegistry, ClusterAccess, FiniteRead, MAX_LIST_CONCURRENCY, diagnostic_field,
-    helpers::list_params,
+    BackendCancellationRegistry, ClusterAccess, ClusterLiveStore, FiniteRead, ListClient,
+    MAX_LIST_CONCURRENCY, diagnostic_field, helpers::list_params,
 };
 use crate::models::AppErrorKind;
 use crate::models::{
@@ -260,18 +260,18 @@ async fn list_node_metric_objects(
 
 /// The workload rollup reads only identity and owner, so each object is reduced to them while
 /// its list decodes.
-async fn list_owner_rows<K>(api: Api<K>) -> Result<Vec<OwnerRow<K>>, Error>
+async fn list_owner_rows<K>(client: &ListClient, api: Api<K>) -> Result<Vec<OwnerRow<K>>, AppError>
 where
     K: kube::Resource + k8s_openapi::Resource + Clone,
 {
-    let list = list_projection::list::<_, OwnerRow<K>>(api, &list_params()).await?;
+    let list = client.list::<_, OwnerRow<K>>(&api, &list_params()).await?;
     Ok(list.items)
 }
 
 /// Lists every namespace when none are given; otherwise the named namespaces, failing on the
 /// first error in namespace order.
 async fn list_in_namespaces<K>(
-    client: Client,
+    client: ListClient,
     namespaces: &[String],
 ) -> Result<Vec<OwnerRow<K>>, AppError>
 where
@@ -280,21 +280,21 @@ where
         + Clone,
 {
     if namespaces.is_empty() {
-        let api: Api<K> = Api::all(client);
-        return list_owner_rows(api).await.map_err(AppError::from);
+        let api: Api<K> = Api::all(client.client().clone());
+        return list_owner_rows(&client, api).await;
     }
     // Owned names keep this future Send for the command boundary.
     let outcomes = stream::iter(namespaces.to_vec())
         .map(|namespace| {
-            let api: Api<K> = Api::namespaced(client.clone(), &namespace);
-            list_owner_rows(api)
+            let api: Api<K> = Api::namespaced(client.client().clone(), &namespace);
+            list_owner_rows(&client, api)
         })
         .buffered(MAX_LIST_CONCURRENCY)
         .collect::<Vec<_>>()
         .await;
     let mut out = Vec::new();
     for outcome in outcomes {
-        out.extend(outcome.map_err(AppError::from)?);
+        out.extend(outcome?);
     }
     Ok(out)
 }
@@ -533,7 +533,8 @@ pub async fn resource_metrics_from(
     for namespace in &namespaces {
         crate::commands::helpers::validate_namespace(Some(namespace))?;
     }
-    let client = access.read_client(&cluster_context).await?;
+    let lists = access.list_client(&cluster_context).await?;
+    let client = lists.client().clone();
     match has_metrics_api(client.clone()).await {
         Ok(true) => {}
         Ok(false) => {
@@ -578,9 +579,9 @@ pub async fn resource_metrics_from(
     // their order. The boxes keep this future small while it holds all four.
     let (pod_result, node_result, pod_owners, replicaset_owners) = futures_util::join!(
         Box::pin(list_pod_metric_objects(client.clone(), &namespaces)),
-        Box::pin(list_node_metric_objects(client.clone())),
-        Box::pin(list_in_namespaces::<Pod>(client.clone(), &namespaces)),
-        Box::pin(list_in_namespaces::<ReplicaSet>(client, &namespaces)),
+        Box::pin(list_node_metric_objects(client)),
+        Box::pin(list_in_namespaces::<Pod>(lists.clone(), &namespaces)),
+        Box::pin(list_in_namespaces::<ReplicaSet>(lists, &namespaces)),
     );
     let mut warnings = Vec::new();
     let mut had_unavailable_error = false;
@@ -644,6 +645,7 @@ pub async fn list_resource_metrics(
     kubeconfig_env_var: Option<String>,
     request_id: Option<String>,
     cancel_scope: Option<String>,
+    live_store: State<'_, ClusterLiveStore>,
     cancellations: State<'_, BackendCancellationRegistry>,
 ) -> Result<ResourceMetricsSummary, AppError> {
     let namespace_count = namespaces.len();
@@ -653,7 +655,8 @@ pub async fn list_resource_metrics(
         .cancellable(&cancellations, cancel_scope, request_id)
         .run(
             async move {
-                let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?;
+                let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?
+                    .sharing_lists(&live_store);
                 resource_metrics_from(&access, cluster_context, namespaces).await
             },
             |summary| {

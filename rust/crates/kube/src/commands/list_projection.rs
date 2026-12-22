@@ -1,7 +1,9 @@
 //! Internal list decoders. Detail/get paths continue to decode complete objects.
 use crate::commands::{helpers::is_ownership_key, parallel_list};
 use futures_util::io::AsyncReadExt;
+use http::Request;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::{ObjectMeta, OwnerReference, Time};
+use kube::Client;
 use kube::api::{Api, DynamicObject, ListParams, ObjectList, TypeMeta};
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use std::{borrow::Cow, collections::BTreeMap, future::Future, marker::PhantomData};
@@ -29,36 +31,34 @@ pub async fn list<K: kube::Resource, P: DeserializeOwned + Clone + Send>(
     api: Api<K>,
     params: &ListParams,
 ) -> Result<ObjectList<P>, kube::Error> {
+    let request = list_request(&api, params)?;
+    let text = read_text(api.into_client(), request).await?;
+    parallel_list::decode(&text).map_err(kube::Error::SerdeError)
+}
+
+pub(super) fn list_request<K: kube::Resource>(
+    api: &Api<K>,
+    params: &ListParams,
+) -> Result<Request<Vec<u8>>, kube::Error> {
     let mut request = kube::core::Request::new(api.resource_url())
         .list(params)
         .map_err(kube::Error::BuildRequest)?;
     request.extensions_mut().insert("list");
-    let stream = api.into_client().request_stream(request).await?;
+    Ok(request)
+}
+
+pub(super) async fn read_text(
+    client: Client,
+    request: Request<Vec<u8>>,
+) -> Result<String, kube::Error> {
+    let stream = client.request_stream(request).await?;
     futures_util::pin_mut!(stream);
     let mut bytes = Vec::new();
     stream
         .read_to_end(&mut bytes)
         .await
         .map_err(|error| kube::Error::Service(Box::new(error)))?;
-    let text = String::from_utf8(bytes).map_err(kube::Error::FromUtf8)?;
-    parallel_list::decode(&text).map_err(kube::Error::SerdeError)
-}
-
-/// `Api::list`, with a large body decoded on several threads.
-pub async fn list_objects<K>(api: Api<K>, params: &ListParams) -> Result<ObjectList<K>, kube::Error>
-where
-    K: kube::Resource + DeserializeOwned + Clone + Send,
-{
-    let mut request = kube::core::Request::new(api.resource_url())
-        .list(params)
-        .map_err(kube::Error::BuildRequest)?;
-    request.extensions_mut().insert("list");
-    let text = api.into_client().request_text(request).await?;
-    parallel_list::decode(&text).map_err(|error| {
-        // As `Client::request` logs it.
-        tracing::warn!(target: "kube_client::client", "{}, {:?}", text, error);
-        kube::Error::SerdeError(error)
-    })
+    String::from_utf8(bytes).map_err(kube::Error::FromUtf8)
 }
 
 /// Text borrowed from the decoded document unless it holds escapes, for values
@@ -377,18 +377,6 @@ impl From<Dynamic> for DynamicObject {
             data: serde_json::Value::Object(data),
         }
     }
-}
-
-pub async fn list_dynamic(
-    api: Api<DynamicObject>,
-    params: &ListParams,
-) -> Result<ObjectList<DynamicObject>, kube::Error> {
-    let objects: ObjectList<Dynamic> = list(api, params).await?;
-    Ok(ObjectList {
-        types: objects.types,
-        metadata: objects.metadata,
-        items: objects.items.into_iter().map(Into::into).collect(),
-    })
 }
 
 #[cfg(test)]

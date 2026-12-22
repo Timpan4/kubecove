@@ -49,7 +49,8 @@ pub async fn list_incident_cockpit(
         .label("requests", requests.len())
         .run(
             async move {
-                let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?;
+                let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?
+                    .sharing_lists(&live_store);
                 incident_cockpit_from(
                     &access,
                     cluster_context,
@@ -82,12 +83,12 @@ pub async fn incident_cockpit_from(
     )
     .await?;
     let resources: Vec<&ResourceSummary> = scope.rows().collect();
-    let client = access.read_client(&cluster_context).await?;
+    let client = access.list_client(&cluster_context).await?;
     let event_scope = event_namespace_scope(&requests, &resources);
     let mut warnings = Vec::new();
     let (restart_result, event_result) = tokio::join!(
         list_restart_evidence(client.clone(), &resources),
-        list_warning_events(client, event_scope),
+        list_warning_events(client.client().clone(), event_scope),
     );
     let restart_result = restart_result?;
     let event_result = match event_result {
