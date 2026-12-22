@@ -2,9 +2,11 @@
 // renderer in a headless cage compositor. Measurement only; Linux.
 // Usage: bun scripts/perf-gpui-memory.ts --bin <release binary built with `--features e2e`>
 //        [--fixture large|normal] [--settle-ms 2500] [--out <dir>]
-// Writes memory.json with PSS, private and heap bytes from /proc/<pid>/smaps at each point.
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+// Writes memory.json with PSS (total and by kind of mapping) and private memory in MB from
+// /proc/<pid>/smaps at each point.
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { readinessTimeoutMs, waitFor } from "../.agents/skills/verify-kubecove/scripts/processes";
 import { writeSmokeConfig } from "../e2e/harness/browser-run";
 import { gpuiDriver } from "../e2e/harness/gpui-automation";
 import { MEMORY_FIXTURE_ROWS, type MemoryFixture, startMemoryFixture } from "../e2e/harness/memory-fixture";
@@ -30,13 +32,15 @@ await mkdir(data, { recursive: true });
 await mkdir(remote, { recursive: true });
 
 interface Mapping { name: string; pssKb: number }
-/** PSS per kind of mapping. Anonymous memory without a name is allocator arenas and thread stacks. */
+/** PSS per kind of mapping, and memory no other process shares. Anonymous memory without a name is allocator arenas and thread stacks. */
 async function memory(pid: number) {
 	const mappings: Mapping[] = [];
+	let privateKb = 0;
 	for (const line of (await readFile(`/proc/${pid}/smaps`, "utf8")).split("\n")) {
 		const header = /^[0-9a-f]+-[0-9a-f]+ \S+ \S+ \S+ \d+\s*(.*)$/.exec(line);
 		if (header) mappings.push({ name: header[1] ?? "", pssKb: 0 });
 		const pss = /^Pss:\s+(\d+) kB$/.exec(line);
+		privateKb += Number(/^Private_(?:Clean|Dirty):\s+(\d+) kB$/.exec(line)?.[1] ?? 0);
 		const current = mappings.at(-1);
 		if (pss && current) current.pssKb += Number(pss[1]);
 	}
@@ -51,24 +55,15 @@ async function memory(pid: number) {
 	}
 	const status = await readFile(`/proc/${pid}/status`, "utf8");
 	const field = (key: string) => Number(new RegExp(`^${key}:\\s+(\\d+)`, "m").exec(status)?.[1] ?? 0);
-	return { pssMb: mappings.reduce((sum, mapping) => sum + mapping.pssKb, 0) / 1024, peakRssMb: field("VmHWM") / 1024, threads: field("Threads"),
+	return { pssMb: mappings.reduce((sum, mapping) => sum + mapping.pssKb, 0) / 1024, privateMb: privateKb / 1024, peakRssMb: field("VmHWM") / 1024, threads: field("Threads"),
 		groupsMb: Object.fromEntries(Object.entries(groups).map(([key, kb]) => [key, Math.round(kb / 102.4) / 10])) };
-}
-
-/** The client's PID below `cage`, which starts it through a shell. */
-async function clientPid() {
-	for (const pid of await readdir("/proc")) {
-		if (!/^\d+$/.test(pid)) continue;
-		const exe = await readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "");
-		if (exe.split("\0")[0] === binary) return Number(pid);
-	}
-	throw new Error("The client process was not found");
 }
 
 const fixture = await startMemoryFixture(size, remote);
 const kubeconfig = await writeSmokeConfig(remote, "memory", fixture);
 const stop = new AbortController();
-const app = Bun.spawn(["cage", "--", "sh", "-c", 'wlr-randr --output HEADLESS-1 --custom-mode 1440x900 && exec "$0"', binary], {
+// `exec` keeps the shell's PID, so the printed PID is this run's client.
+const app = Bun.spawn(["cage", "--", "sh", "-c", 'wlr-randr --output HEADLESS-1 --custom-mode 1440x900 && echo "client pid $$" && exec "$0"', binary], {
 	detached: true, stdout: "pipe", stderr: Bun.file(join(out, "stderr.log")),
 	env: { ...process.env, DISPLAY: undefined, WAYLAND_DISPLAY: undefined, WLR_BACKENDS: "headless", WLR_RENDERER: "gles2",
 		WLR_RENDER_DRM_DEVICE: process.env.WLR_RENDER_DRM_DEVICE ?? "/dev/dri/renderD128", WLR_LIBINPUT_NO_DEVICES: "1", KUBECONFIG: undefined,
@@ -84,15 +79,18 @@ try {
 		endpoint = /MCP endpoint (http:\/\/127\.0\.0\.1:\d+\/mcp);/.exec(printed)?.[1];
 		if (endpoint) break;
 	}
-	if (!endpoint) throw new Error("The client exited before its automation endpoint was ready");
+	const pid = Number(/^client pid (\d+)$/m.exec(printed)?.[1]);
+	if (!endpoint || !pid) throw new Error("The client exited before its automation endpoint was ready");
 	const ui = await gpuiDriver(endpoint, data, stop.signal);
-	const pid = await clientPid();
 	const sample = async (point: string) => {
 		await Bun.sleep(settleMs);
 		const reading = { point, ...(await memory(pid)) };
 		points.push(reading);
-		console.log(`${point.padEnd(22)} pss=${reading.pssMb.toFixed(1)} MB peakRss=${reading.peakRssMb.toFixed(1)} MB threads=${reading.threads} ${JSON.stringify(reading.groupsMb)}`);
+		console.log(`${point.padEnd(22)} pss=${reading.pssMb.toFixed(1)} MB private=${reading.privateMb.toFixed(1)} MB peakRss=${reading.peakRssMb.toFixed(1)} MB threads=${reading.threads} ${JSON.stringify(reading.groupsMb)}`);
 	};
+	// The last Pod, so its event is the last of a burst.
+	const pod = `profile-pod-${fixture.rows - 1}`;
+	const row = `resource:Pod:profile:${pod}:memory-admin`;
 	await ui.id("workspace-group:memory-admin");
 	await sample("launcher");
 	await ui.type("Name", "Memory");
@@ -103,15 +101,22 @@ try {
 	await ui.clickId("nav:Workloads");
 	await sample("workloads");
 	await ui.clickId("search");
-	await ui.call("type_text", { text: "profile-pod-0" });
-	await ui.find("searched Pod", (el) => el.path.split("/").at(-1) === "resource:Pod:profile:profile-pod-0:memory-admin");
+	await ui.call("type_text", { text: pod });
+	await ui.find("searched Pod", (el) => el.path.split("/").at(-1) === row);
 	await sample("searched");
-	await ui.clickId("resource:Pod:profile:profile-pod-0:memory-admin");
+	// Before the burst no Pod has restarts, so this filter hides the row until the client applies the last event.
+	const shown = async () => (await ui.call("snapshot")).elements.some((el: { path: string }) => el.path.split("/").at(-1) === row);
+	await ui.clickId("health:Restart evidence");
+	await waitFor("restart filter", async () => !(await shown()), readinessTimeoutMs, { retryErrors: false });
+	const { watches, events } = fixture.burst(5);
+	if (watches === 0) throw new Error("The client has no open Pod watch to receive the burst");
+	await waitFor("the applied burst", shown, readinessTimeoutMs, { retryErrors: false });
+	await ui.clickId("health:Restart evidence");
+	await sample(`after ${events} event burst`);
+	await ui.clickId(row);
 	await sample("detail");
 	await ui.clickId("show-yaml");
 	await sample("yaml");
-	fixture.burst(5, 10_000);
-	await sample("after 10k watch burst");
 	await ui.clickId("nav:Workspace Overview");
 	await sample("overview");
 	const automation = await ui.call("snapshot");

@@ -118,7 +118,7 @@ export async function startMemoryFixture(size: MemoryFixture, directory: string,
 				let owned: ReadableStreamDefaultController<Uint8Array> | undefined;
 				return new Response(new ReadableStream<Uint8Array>({
 					start(controller) {
-						controller.enqueue(new TextEncoder().encode(`${JSON.stringify({ type: "BOOKMARK", object: { apiVersion: "v1", kind: "Pod", metadata: { resourceVersion: "1" } } })}\n`));
+						controller.enqueue(new TextEncoder().encode(`${JSON.stringify({ type: "BOOKMARK", object: { apiVersion: "v1", kind: "Pod", metadata: { resourceVersion: String(resourceVersion) } } })}\n`));
 						if (podWatch) { owned = controller; podWatches.add(controller); }
 					},
 					cancel() { if (owned) podWatches.delete(owned); },
@@ -134,13 +134,16 @@ export async function startMemoryFixture(size: MemoryFixture, directory: string,
 				if (value) return Response.json(value);
 				return Response.json({ kind: "Status", status: "Failure", reason: "NotFound", code: 404 }, { status: 404 });
 			}
-			return Response.json({ apiVersion: "v1", kind: "List", metadata: { resourceVersion: "1" }, items });
+			return Response.json({ apiVersion: "v1", kind: "List", metadata: { resourceVersion: String(resourceVersion) }, items });
 		},
 	});
 	/** Sends `events` MODIFIED Pod events (at most one per Pod), with `restarts` as the restart count, to every open Pod watch. */
 	function burst(restarts: number, events = pods.length) {
-		resourceVersion += 1;
-		const lines = pods.slice(0, events).map((pod) => JSON.stringify({ type: "MODIFIED", object: { ...pod, metadata: { ...pod.metadata, resourceVersion: String(resourceVersion) }, status: { ...pod.status, containerStatuses: pod.status.containerStatuses.map((status) => ({ ...status, restartCount: restarts })) } } }));
+		const changed = pods.slice(0, events).map((pod) => ({ ...pod, metadata: { ...pod.metadata, resourceVersion: String(++resourceVersion) }, status: { ...pod.status, containerStatuses: pod.status.containerStatuses.map((status) => ({ ...status, restartCount: restarts })) } }));
+		// As in a cluster, each change has its own version: clients skip versions they already applied.
+		// Clients list again after a change, so later reads must return the changed Pods.
+		pods.splice(0, changed.length, ...changed);
+		const lines = changed.map((object) => JSON.stringify({ type: "MODIFIED", object }));
 		const chunk = new TextEncoder().encode(`${lines.join("\n")}\n`);
 		for (const controller of podWatches) {
 			try { controller.enqueue(chunk); } catch { podWatches.delete(controller); }
