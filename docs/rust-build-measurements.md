@@ -109,3 +109,25 @@ What the samples show:
 - At 14 jobs the release rebuild's compilers held at most 3.4 GiB of resident memory in total, and the machine's available memory stayed above 20 GiB. The largest single process in the debug builds held 3.0 GB at both job counts.
 
 Limits: the edits were comments, so a change to a function body may regenerate more code. A dependency build without a warm mbx cache was not measured, and that is the case in which parallel compilers and linkers once exhausted memory, before dependency debug info was turned off. Windows and macOS were not measured. Logs and Cargo timing data stay under the ignored `rust/gpui/target/study/` of the checkout that ran them.
+
+## Release profile
+
+The desktop and server releases use fat LTO, one codegen unit and size optimization for
+dependencies. The crates that draw frames, shape text, serve requests, or decode and
+summarize cluster data keep `opt-level = 3`. Measured on 2026-12-22 on Linux x64 against
+0.17.9:
+
+| Binary | 0.17.9 | Now |
+| --- | --- | --- |
+| `kubecove-gpui` | 95.9 MB | 55.3 MB |
+| `kubecove-server`, slim | 38.6 MB | 28.0 MB |
+| `kubecove-server`, with web UI | 43.4 MB | 32.9 MB |
+
+- A package override for the crate being built makes Cargo pass `strip=debuginfo`, which
+  left 5 MB of symbols in the server. Set that crate's level through the profile instead.
+- The server crate instantiates the JSON serialization of every response. At
+  `opt-level = "s"`, a cached list of 10,000 Pods took 10 ms instead of 6 ms.
+- `opt-level = "s"` for every crate gives a 50 MB desktop binary, so half of 0.17.9 is out
+  of reach through the profile alone.
+- The desktop release also packs relocations, which needs glibc 2.36. The server does not,
+  because it runs on glibc 2.34.

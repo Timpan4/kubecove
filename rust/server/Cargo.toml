@@ -5,14 +5,17 @@ resolver = "2"
 [profile.dev.build-override]
 opt-level = 3
 
-# Optimized for size, except for the crates that serve requests and decode or
-# summarize cluster data. Those keep full optimization. An override for this package
-# itself would make Cargo ignore `strip`.
+# Dependencies are optimized for size, except for the crates that serve requests and
+# decode or summarize cluster data. This package writes every response, so it keeps the
+# full optimization of the profile: a package override for it would make Cargo ignore
+# `strip`.
 [profile.release]
 lto = "fat"
 codegen-units = 1
-opt-level = "s"
 strip = "symbols"
+
+[profile.release.package."*"]
+opt-level = "s"
 
 [profile.release.build-override]
 opt-level = 3
