@@ -98,6 +98,8 @@ jobs:
       - name: Build GPUI client
         env:
           BUNDLE_TARGET: ${{ matrix.bundle-target }}
+          # Packs 2 MB of relocations. It needs glibc 2.36, and the binary already needs 2.43.
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Clink-arg=-Wl,-z,pack-relative-relocs
         run: |
           set -euo pipefail
           # cargo-packager reads the binary from target/<bundle target>/release.
