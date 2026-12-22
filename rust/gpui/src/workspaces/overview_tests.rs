@@ -1,5 +1,6 @@
 use super::*;
 use serde_json::json;
+use std::sync::Arc;
 
 #[test]
 fn controller_versions_can_differ_without_crossing_api_groups() {
@@ -11,11 +12,11 @@ fn controller_versions_can_differ_without_crossing_api_groups() {
         HealthAssessmentState::Degraded,
         Some(("Controller", "api")),
     );
-    pod.controller_owner.as_mut().unwrap().api_version = "example.io/v1beta1".into();
+    Arc::make_mut(pod.controller_owner.as_mut().unwrap()).api_version = "example.io/v1beta1".into();
     assert_eq!(build(&[&controller, &pod]).problems.len(), 1);
-    pod.controller_owner.as_mut().unwrap().api_version = "other.io/v1".into();
+    Arc::make_mut(pod.controller_owner.as_mut().unwrap()).api_version = "other.io/v1".into();
     assert_eq!(build(&[&controller, &pod]).problems.len(), 2);
-    pod.controller_owner.as_mut().unwrap().api_version = "v1".into();
+    Arc::make_mut(pod.controller_owner.as_mut().unwrap()).api_version = "v1".into();
     assert_eq!(build(&[&controller, &pod]).problems.len(), 2);
     controller.api_version = None;
     assert_eq!(build(&[&controller, &pod]).problems.len(), 2);

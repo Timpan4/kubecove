@@ -53,7 +53,7 @@ pub use flux::{
 };
 pub use health::{
     HealthAssessment, HealthAssessmentCompleteness, HealthAssessmentEvidence,
-    HealthAssessmentInput, HealthAssessmentSource, HealthAssessmentState,
+    HealthAssessmentFields, HealthAssessmentInput, HealthAssessmentSource, HealthAssessmentState,
     argo_application_set_health_assessment, argo_health_assessment, condition_evidence,
     evaluate_health,
 };

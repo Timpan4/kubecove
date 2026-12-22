@@ -1,6 +1,6 @@
 use crate::models::{
-    HealthAssessmentEvidence, HealthAssessmentInput, HealthAssessmentSource, HealthAssessmentState,
-    ResourceHealth, ResourceSummary, evaluate_health,
+    HealthAssessment, HealthAssessmentEvidence, HealthAssessmentInput, HealthAssessmentSource,
+    HealthAssessmentState, ResourceHealth, ResourceSummary, evaluate_health,
 };
 use serde_json::json;
 
@@ -67,27 +67,92 @@ pub fn kubernetes_health(phase: Option<&str>, readiness: Readiness<'_>) -> Resou
 
 /// Records the Kubernetes evidence for a summary whose status, readiness and restarts are set.
 pub fn assess_kubernetes_health(summary: &mut ResourceSummary, health: ResourceHealth) {
-    summary.health_assessment = evaluate_health(HealthAssessmentInput {
-        recognized_semantics: summary.status.is_some() || summary.ready.is_some(),
+    summary.health_assessment = kubernetes_assessment(
+        summary.status.as_deref(),
+        summary.ready.as_deref(),
+        summary.restarts,
+        health,
+    );
+    summary.health = legacy_resource_health(summary.health_assessment.state);
+}
+
+/// The assessment of one object's status, readiness, restarts and Kubernetes health. It depends
+/// on nothing else, so objects that report the same values can share it.
+pub fn kubernetes_assessment(
+    status: Option<&str>,
+    ready: Option<&str>,
+    restarts: Option<i32>,
+    health: ResourceHealth,
+) -> HealthAssessment {
+    evaluate_health(HealthAssessmentInput {
+        recognized_semantics: status.is_some() || ready.is_some(),
         provider_available: true,
         evidence: vec![
             HealthAssessmentEvidence {
                 source: HealthAssessmentSource::Kubernetes,
-                raw: json!({ "status": summary.status, "ready": summary.ready }),
+                raw: json!({ "status": status, "ready": ready }),
                 state: Some(resource_health_state(health)),
                 current: true,
                 reason: "Kubernetes status and readiness".to_string(),
             },
             HealthAssessmentEvidence {
                 source: HealthAssessmentSource::ContainerRestart,
-                raw: json!(summary.restarts),
+                raw: json!(restarts),
                 state: None,
                 current: false,
                 reason: "Container restart count is evidence, not health state".to_string(),
             },
         ],
-    });
-    summary.health = legacy_resource_health(summary.health_assessment.state);
+    })
+}
+
+/// Distinct assessments one list keeps to share between its rows. Lists usually hold a handful;
+/// a list with more builds the rest per row, so the scan stays short.
+const SHARED_ASSESSMENTS: usize = 32;
+
+/// Shares equal assessments between the rows of one list while it is projected. It is dropped
+/// with the projection, so nothing outlives the read.
+#[derive(Default)]
+pub struct SharedAssessments(Vec<SharedAssessment>);
+
+struct SharedAssessment {
+    status: Option<String>,
+    ready: Option<String>,
+    restarts: Option<i32>,
+    health: ResourceHealth,
+    assessment: HealthAssessment,
+}
+
+impl SharedAssessments {
+    /// The same value [`kubernetes_assessment`] returns.
+    pub fn assess(
+        &mut self,
+        status: Option<&str>,
+        ready: Option<&str>,
+        restarts: Option<i32>,
+        health: ResourceHealth,
+    ) -> HealthAssessment {
+        let shared = self.0.iter().find(|shared| {
+            shared.restarts == restarts
+                && shared.health == health
+                && shared.status.as_deref() == status
+                && shared.ready.as_deref() == ready
+        });
+        if let Some(shared) = shared {
+            return shared.assessment.clone();
+        }
+        let assessment = kubernetes_assessment(status, ready, restarts, health);
+        if self.0.len() < SHARED_ASSESSMENTS {
+            self.0.push(SharedAssessment {
+                status: status.map(str::to_string),
+                ready: ready.map(str::to_string),
+                restarts,
+                health,
+                assessment: assessment.clone(),
+            });
+        }
+        assessment
+    }
 }
 
 pub fn legacy_resource_health(state: HealthAssessmentState) -> ResourceHealth {

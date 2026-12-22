@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 use super::{AppError, DiscoveredResourceKind, HealthAssessment};
 
@@ -72,7 +73,7 @@ pub struct ResourceSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uid: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub controller_owner: Option<OwnerReferenceSummary>,
+    pub controller_owner: Option<Arc<OwnerReferenceSummary>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub argo_app: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

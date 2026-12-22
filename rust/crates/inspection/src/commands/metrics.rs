@@ -18,11 +18,15 @@ use kube::{
     discovery::verbs,
 };
 use kubecove_kube::commands::discover_resources;
-use kubecove_kube::commands::list_projection::{self, Typed};
+use kubecove_kube::commands::list_projection;
 use serde::Deserialize;
-use serde::de::IgnoredAny;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
+
+mod owners;
+mod usage;
+use owners::{OwnedObject, OwnerRow};
+use usage::{ContainerTotals, Usage, lenient_string};
 
 /// The fields used to summarize `PodMetrics` and `NodeMetrics`. Other
 /// metadata, such as the Pod labels metrics-server copies, is skipped while
@@ -31,12 +35,12 @@ use std::collections::{BTreeMap, HashMap};
 struct MetricsProjection {
     #[serde(default)]
     metadata: Option<MetricsName>,
+    #[serde(default, deserialize_with = "lenient_string")]
+    timestamp: Option<String>,
     #[serde(default)]
-    timestamp: Option<Value>,
+    containers: ContainerTotals,
     #[serde(default)]
-    containers: Option<Value>,
-    #[serde(default)]
-    usage: Option<Value>,
+    usage: Usage,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -55,12 +59,12 @@ impl MetricsProjection {
             kind,
             names.name.unwrap_or_default(),
             names.namespace,
-            match self.timestamp {
-                Some(Value::String(timestamp)) => Some(timestamp),
-                _ => None,
+            self.timestamp,
+            if kind == "Pod" {
+                self.containers.0
+            } else {
+                self.usage
             },
-            self.containers.as_ref(),
-            self.usage.as_ref(),
         )
     }
 }
@@ -156,40 +160,18 @@ fn parse_memory_bytes(value: &str) -> Option<i64> {
     trimmed.parse::<i64>().ok().filter(|bytes| *bytes >= 0)
 }
 
-fn usage_value<'a>(usage: Option<&'a Value>, key: &str) -> Option<&'a str> {
-    usage?.get(key)?.as_str()
+fn decoded_usage(usage: Option<&Value>) -> Usage {
+    usage
+        .and_then(|usage| Usage::deserialize(usage).ok())
+        .unwrap_or_default()
 }
 
 fn container_usage_totals(containers: Option<&Value>) -> (Option<f64>, Option<i64>) {
-    let containers = containers
-        .and_then(Value::as_array)
-        .map_or_default(Vec::as_slice);
-    let mut cpu = Some(0.0_f64);
-    let mut has_cpu = false;
-    let mut memory = Some(0_i64);
-    let mut has_memory = false;
-
-    for container in containers {
-        if let Some(value) =
-            usage_value(container.get("usage"), "cpu").and_then(parse_cpu_millicores)
-        {
-            cpu = cpu
-                .map(|total| total + value)
-                .filter(|total| total.is_finite());
-            has_cpu = true;
-        }
-        if let Some(value) =
-            usage_value(container.get("usage"), "memory").and_then(parse_memory_bytes)
-        {
-            memory = memory.and_then(|total| total.checked_add(value));
-            has_memory = true;
-        }
-    }
-
-    (
-        has_cpu.then_some(cpu).flatten(),
-        has_memory.then_some(memory).flatten(),
-    )
+    let Usage { cpu, memory } = containers
+        .and_then(|containers| ContainerTotals::deserialize(containers).ok())
+        .unwrap_or_default()
+        .0;
+    (cpu, memory)
 }
 
 pub(crate) fn metric_from_object(
@@ -197,6 +179,12 @@ pub(crate) fn metric_from_object(
     kind: &str,
     object: &DynamicObject,
 ) -> ResourceMetricSummary {
+    let usage = if kind == "Pod" {
+        let (cpu, memory) = container_usage_totals(object.data.get("containers"));
+        Usage { cpu, memory }
+    } else {
+        decoded_usage(object.data.get("usage"))
+    };
     metric_summary(
         cluster_context,
         kind,
@@ -207,8 +195,7 @@ pub(crate) fn metric_from_object(
             .get("timestamp")
             .and_then(Value::as_str)
             .map(str::to_owned),
-        object.data.get("containers"),
-        object.data.get("usage"),
+        usage,
     )
 }
 
@@ -218,24 +205,15 @@ fn metric_summary(
     name: String,
     namespace: Option<String>,
     sampled_at: Option<String>,
-    containers: Option<&Value>,
-    usage: Option<&Value>,
+    usage: Usage,
 ) -> ResourceMetricSummary {
-    let (cpu_millicores, memory_bytes) = if kind == "Pod" {
-        container_usage_totals(containers)
-    } else {
-        (
-            usage_value(usage, "cpu").and_then(parse_cpu_millicores),
-            usage_value(usage, "memory").and_then(parse_memory_bytes),
-        )
-    };
     ResourceMetricSummary {
         kind: kind.to_string(),
         cluster: cluster_context.to_string(),
         name,
         namespace,
-        cpu_millicores,
-        memory_bytes,
+        cpu_millicores: usage.cpu,
+        memory_bytes: usage.memory,
         sampled_at,
         source_pods: Vec::new(),
     }
@@ -280,43 +258,36 @@ async fn list_node_metric_objects(
         .map_err(|error| classify_metrics_error(&error))
 }
 
-/// The workload rollup reads only metadata, so spec and status are skipped
-/// while decoding and each object keeps nothing but its metadata.
-async fn list_owner_metadata<K>(api: Api<K>) -> Result<Vec<K>, Error>
+/// The workload rollup reads only identity and owner, so each object is reduced to them while
+/// its list decodes.
+async fn list_owner_rows<K>(api: Api<K>) -> Result<Vec<OwnerRow<K>>, Error>
 where
-    K: kube::Resource + k8s_openapi::Resource + Clone + Default,
+    K: kube::Resource + k8s_openapi::Resource + Clone,
 {
-    let list =
-        list_projection::list::<_, Typed<K, IgnoredAny, IgnoredAny>>(api, &list_params()).await?;
-    Ok(list
-        .items
-        .into_iter()
-        .map(|item| {
-            let mut resource = K::default();
-            *resource.meta_mut() = item.metadata;
-            resource
-        })
-        .collect())
+    let list = list_projection::list::<_, OwnerRow<K>>(api, &list_params()).await?;
+    Ok(list.items)
 }
 
 /// Lists every namespace when none are given; otherwise the named namespaces, failing on the
 /// first error in namespace order.
-async fn list_in_namespaces<K>(client: Client, namespaces: &[String]) -> Result<Vec<K>, AppError>
+async fn list_in_namespaces<K>(
+    client: Client,
+    namespaces: &[String],
+) -> Result<Vec<OwnerRow<K>>, AppError>
 where
     K: kube::Resource<DynamicType = (), Scope = NamespaceResourceScope>
         + k8s_openapi::Resource
-        + Clone
-        + Default,
+        + Clone,
 {
     if namespaces.is_empty() {
         let api: Api<K> = Api::all(client);
-        return list_owner_metadata(api).await.map_err(AppError::from);
+        return list_owner_rows(api).await.map_err(AppError::from);
     }
     // Owned names keep this future Send for the command boundary.
     let outcomes = stream::iter(namespaces.to_vec())
         .map(|namespace| {
             let api: Api<K> = Api::namespaced(client.clone(), &namespace);
-            list_owner_metadata(api)
+            list_owner_rows(api)
         })
         .buffered(MAX_LIST_CONCURRENCY)
         .collect::<Vec<_>>()
@@ -329,15 +300,6 @@ where
 }
 
 type WorkloadKey<'a> = (&'a str, &'a str, &'a str);
-
-fn controller_owner(
-    owners: &[k8s_openapi::apimachinery::pkg::apis::meta::v1::OwnerReference],
-) -> Option<&k8s_openapi::apimachinery::pkg::apis::meta::v1::OwnerReference> {
-    owners
-        .iter()
-        .find(|owner| owner.controller == Some(true))
-        .or_else(|| owners.first())
-}
 
 struct WorkloadMetric {
     summary: ResourceMetricSummary,
@@ -386,12 +348,11 @@ fn add_workload_metric<'a>(
     entry.summary.source_pods.push(pod_name.to_string());
 }
 
-/// `pods` and `replicasets` are typed objects or their metadata; only the
-/// metadata is read.
+/// `pods` and `replicasets` are typed objects, their metadata, or listed owner rows.
 pub(crate) fn aggregate_workload_metrics(
     cluster_context: &str,
-    pods: &[impl kube::Resource],
-    replicasets: &[impl kube::Resource],
+    pods: &[impl OwnedObject],
+    replicasets: &[impl OwnedObject],
     pod_metrics: &[ResourceMetricSummary],
 ) -> Vec<ResourceMetricSummary> {
     let metric_by_pod: HashMap<(&str, &str), &ResourceMetricSummary> = pod_metrics
@@ -401,33 +362,27 @@ pub(crate) fn aggregate_workload_metrics(
     let replicaset_owner_by_key: BTreeMap<WorkloadKey<'_>, WorkloadKey<'_>> = replicasets
         .iter()
         .filter_map(|replicaset| {
-            let metadata = replicaset.meta();
-            let namespace = metadata.namespace.as_deref()?;
-            let name = metadata.name.as_deref()?;
-            let owner = controller_owner(metadata.owner_references.as_deref()?)?;
+            let namespace = replicaset.namespace()?;
+            let name = replicaset.name()?;
+            let (owner_kind, owner_name) = replicaset.owner()?;
             Some((
                 ("ReplicaSet", namespace, name),
-                (owner.kind.as_str(), namespace, owner.name.as_str()),
+                (owner_kind, namespace, owner_name),
             ))
         })
         .collect();
     let mut by_workload: BTreeMap<WorkloadKey<'_>, WorkloadMetric> = BTreeMap::new();
 
     for pod in pods {
-        let metadata = pod.meta();
-        let namespace = metadata.namespace.as_deref().unwrap_or_default();
-        let name = metadata.name.as_deref().unwrap_or_default();
+        let namespace = pod.namespace().unwrap_or_default();
+        let name = pod.name().unwrap_or_default();
         let Some(metric) = metric_by_pod.get(&(namespace, name)) else {
             continue;
         };
-        let Some(owner) = metadata
-            .owner_references
-            .as_deref()
-            .and_then(controller_owner)
-        else {
+        let Some((owner_kind, owner_name)) = pod.owner() else {
             continue;
         };
-        let key = (owner.kind.as_str(), namespace, owner.name.as_str());
+        let key = (owner_kind, namespace, owner_name);
         add_workload_metric(&mut by_workload, cluster_context, key, name, metric);
 
         if let Some(parent_key) = replicaset_owner_by_key.get(&key) {
@@ -485,8 +440,8 @@ fn metrics_with_rollup(
     cluster_context: &str,
     pods: Vec<ResourceMetricSummary>,
     nodes: Vec<ResourceMetricSummary>,
-    pod_objects: &[impl kube::Resource],
-    replicasets: &[impl kube::Resource],
+    pod_objects: &[impl OwnedObject],
+    replicasets: &[impl OwnedObject],
     warnings: Vec<String>,
     had_forbidden_error: bool,
     had_unavailable_error: bool,
@@ -524,8 +479,8 @@ fn project_decoded_metrics(
     cluster_context: &str,
     pod_items: Vec<MetricsProjection>,
     node_items: Vec<MetricsProjection>,
-    pod_objects: &[impl kube::Resource],
-    replicasets: &[impl kube::Resource],
+    pod_objects: &[impl OwnedObject],
+    replicasets: &[impl OwnedObject],
     warnings: Vec<String>,
     had_forbidden_error: bool,
     had_unavailable_error: bool,

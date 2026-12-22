@@ -1,7 +1,7 @@
 use super::builtin_summary::{
-    BuiltinSummary, KindStatus, builtin_summary, list_namespaced_summaries, namespace_or_all,
+    BuiltinSummary, KindStatus, list_namespaced_summaries, namespace_or_all,
 };
-use crate::commands::helpers::{Readiness, kubernetes_health};
+use crate::commands::helpers::{Readiness, SharedAssessments, kubernetes_health};
 use crate::models::{AppError, ResourceHealth};
 use chrono::{DateTime, Utc};
 use k8s_openapi::api::apps::v1::{
@@ -285,8 +285,9 @@ async fn deployment_summaries(
     >(namespace_or_all::<Deployment>(client, namespace), params)
     .await
     .map_err(AppError::from)?;
+    let mut shared = SharedAssessments::default();
     Ok(ListedResources::from_list(list, |deploy| {
-        builtin_summary(cluster_context, &deploy.into_resource(), now)
+        deploy.into_summary(cluster_context, now, &mut shared)
     }))
 }
 
@@ -303,8 +304,9 @@ async fn replicaset_summaries(
     >(namespace_or_all::<ReplicaSet>(client, namespace), params)
     .await
     .map_err(AppError::from)?;
+    let mut shared = SharedAssessments::default();
     Ok(ListedResources::from_list(list, |rs| {
-        builtin_summary(cluster_context, &rs.into_resource(), now)
+        rs.into_summary(cluster_context, now, &mut shared)
     }))
 }
 
@@ -321,7 +323,8 @@ async fn job_summaries(
     >(namespace_or_all::<Job>(client, namespace), params)
     .await
     .map_err(AppError::from)?;
+    let mut shared = SharedAssessments::default();
     Ok(ListedResources::from_list(list, |job| {
-        builtin_summary(cluster_context, &job.into_resource(), now)
+        job.into_summary(cluster_context, now, &mut shared)
     }))
 }

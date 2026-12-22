@@ -1,8 +1,8 @@
-use crate::commands::helpers::{assess_kubernetes_health, base_resource_summary, resource_age_at};
-use crate::models::{
-    AppError, HealthAssessment, HealthAssessmentCompleteness, HealthAssessmentState,
-    ResourceHealth, ResourceSummary,
+use crate::commands::helpers::{
+    SharedAssessments, base_resource_summary, base_resource_summary_from, kubernetes_assessment,
+    legacy_resource_health, resource_age_at,
 };
+use crate::models::{AppError, HealthAssessment, ResourceHealth, ResourceSummary};
 use chrono::{DateTime, TimeZone, Utc};
 use k8s_openapi::NamespaceResourceScope;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
@@ -39,18 +39,30 @@ where
         .list(params)
         .await
         .map_err(AppError::from)?;
+    let mut shared = SharedAssessments::default();
     Ok(ListedResources::from_list(list, |object| {
-        builtin_summary(cluster_context, &object, now)
+        listed_summary(cluster_context, object, now, &mut shared)
     }))
 }
 
 /// Status, readiness and restarts read from one object, with the Kubernetes health they imply.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct KindStatus {
     pub status: Option<String>,
     pub ready: Option<String>,
     pub restarts: Option<i32>,
     pub health: ResourceHealth,
+}
+
+impl KindStatus {
+    /// Adds the status to a summary that already holds its assessment.
+    fn apply_to(self, mut summary: ResourceSummary) -> ResourceSummary {
+        summary.status = self.status;
+        summary.ready = self.ready;
+        summary.restarts = self.restarts;
+        summary.health = legacy_resource_health(summary.health_assessment.state);
+        summary
+    }
 }
 
 /// The one object-to-summary projection of a built-in kind. List rows, details and topology
@@ -85,20 +97,54 @@ pub fn builtin_summary<K: BuiltinSummary>(
         summary.status = object.unassessed_status();
         return summary;
     };
-    // Health is assessed below, so skip the default assessment's allocations.
-    let assessed_below = HealthAssessment {
-        state: HealthAssessmentState::NotEvaluated,
-        completeness: HealthAssessmentCompleteness::Complete,
-        winning_sources: Vec::new(),
-        reasons: Vec::new(),
-        evidence: Vec::new(),
+    let assessment = kubernetes_assessment(
+        kind_status.status.as_deref(),
+        kind_status.ready.as_deref(),
+        kind_status.restarts,
+        kind_status.health,
+    );
+    let summary = identity_summary::<K>(cluster, object.metadata(), now, assessment);
+    kind_status.apply_to(summary)
+}
+
+/// [`builtin_summary`] of a list item that is dropped afterwards: its strings are moved, and the
+/// rows of one list share equal assessments.
+pub(super) fn listed_summary<K: BuiltinSummary>(
+    cluster: &str,
+    mut object: K,
+    now: DateTime<Utc>,
+    shared: &mut SharedAssessments,
+) -> ResourceSummary {
+    let kind_status = object.kind_status();
+    let unassessed = kind_status
+        .is_none()
+        .then(|| object.unassessed_status())
+        .flatten();
+    let metadata = std::mem::take(object.metadata_mut());
+    let Some(kind_status) = kind_status else {
+        let mut summary = listed_metadata_summary::<K>(cluster, metadata, now);
+        summary.status = unassessed;
+        return summary;
     };
-    let mut summary = identity_summary::<K>(cluster, object.metadata(), now, assessed_below);
-    summary.status = kind_status.status;
-    summary.ready = kind_status.ready;
-    summary.restarts = kind_status.restarts;
-    assess_kubernetes_health(&mut summary, kind_status.health);
-    summary
+    assessed_summary::<K>(cluster, metadata, kind_status, now, shared)
+}
+
+/// The row of an object whose status was already read.
+pub(super) fn assessed_summary<K: BuiltinSummary>(
+    cluster: &str,
+    metadata: ObjectMeta,
+    kind_status: KindStatus,
+    now: DateTime<Utc>,
+    shared: &mut SharedAssessments,
+) -> ResourceSummary {
+    let assessment = shared.assess(
+        kind_status.status.as_deref(),
+        kind_status.ready.as_deref(),
+        kind_status.restarts,
+        kind_status.health,
+    );
+    let summary = listed_identity::<K>(cluster, metadata, now, assessment);
+    kind_status.apply_to(summary)
 }
 
 /// Summary of an object listed as metadata only: identity and ownership evidence, no status.
@@ -108,6 +154,15 @@ pub fn metadata_summary<K: BuiltinSummary>(
     now: DateTime<Utc>,
 ) -> ResourceSummary {
     identity_summary::<K>(cluster, metadata, now, HealthAssessment::default())
+}
+
+/// [`metadata_summary`] of metadata that is dropped afterwards: its strings are moved.
+pub(super) fn listed_metadata_summary<K: BuiltinSummary>(
+    cluster: &str,
+    metadata: ObjectMeta,
+    now: DateTime<Utc>,
+) -> ResourceSummary {
+    listed_identity::<K>(cluster, metadata, now, HealthAssessment::default())
 }
 
 fn identity_summary<K: BuiltinSummary>(
@@ -122,6 +177,25 @@ fn identity_summary<K: BuiltinSummary>(
         cluster,
         metadata,
         age_from_metadata_at(metadata, now),
+        health_assessment,
+    );
+    K::add_identity(&mut summary);
+    summary
+}
+
+fn listed_identity<K: BuiltinSummary>(
+    cluster: &str,
+    metadata: ObjectMeta,
+    now: DateTime<Utc>,
+    health_assessment: HealthAssessment,
+) -> ResourceSummary {
+    let age = age_from_metadata_at(&metadata, now);
+    let mut summary = base_resource_summary_from(
+        K::KIND,
+        K::API_VERSION,
+        cluster,
+        metadata,
+        age,
         health_assessment,
     );
     K::add_identity(&mut summary);

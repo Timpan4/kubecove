@@ -198,8 +198,12 @@ fn compare_identity(left: &ResourceSummary, right: &ResourceSummary) -> Ordering
 }
 
 enum RowRef {
-    Cached(usize, usize),
-    Changed(usize),
+    Cached(u32, u32),
+    Changed(u32),
+}
+
+fn position(index: usize) -> u32 {
+    u32::try_from(index).expect("a scope holds fewer than 2^32 rows")
 }
 
 #[derive(Default)]
@@ -218,17 +222,19 @@ impl SharedRows {
         let mut unique = Vec::with_capacity(batches.iter().map(|batch| batch.len()).sum());
         for (batch_index, batch) in batches.iter().enumerate() {
             for (row_index, row) in batch.iter().enumerate() {
-                unique.push((row, (batch_index, row_index)));
+                unique.push((row, (position(batch_index), position(row_index))));
             }
         }
         // For equal keys, put the last row first so deduplication retains it.
-        unique.sort_unstable_by(|a, b| compare_identity(a.0, b.0).then_with(|| b.1.cmp(&a.1)));
+        // Lists arrive almost in this order, and the stable sort merges sorted runs.
+        unique.sort_by(|a, b| compare_identity(a.0, b.0).then_with(|| b.1.cmp(&a.1)));
         unique.dedup_by(|a, b| compare_identity(a.0, b.0).is_eq());
         let mut rows = Vec::with_capacity(unique.len());
-        let mut changed = Vec::new();
+        // A partial index marks every row.
+        let mut changed = Vec::with_capacity(if index.partial { unique.len() } else { 0 });
         for (summary, (batch, row)) in unique {
             if let Some(summary) = index.enriched_summary(summary, namespaces) {
-                rows.push(RowRef::Changed(changed.len()));
+                rows.push(RowRef::Changed(position(changed.len())));
                 changed.push(summary);
             } else {
                 rows.push(RowRef::Cached(batch, row));
@@ -251,8 +257,8 @@ impl SharedRows {
 
     fn get(&self, row: &RowRef) -> &ResourceSummary {
         match *row {
-            RowRef::Cached(batch, row) => &self.batches[batch][row],
-            RowRef::Changed(row) => &self.changed[row],
+            RowRef::Cached(batch, row) => &self.batches[batch as usize][row as usize],
+            RowRef::Changed(row) => &self.changed[row as usize],
         }
     }
 
@@ -265,7 +271,7 @@ impl SharedRows {
         let mut changed = changed.into_iter();
         rows.into_iter()
             .map(|row| match row {
-                RowRef::Cached(batch, row) => batches[batch][row].clone(),
+                RowRef::Cached(batch, row) => batches[batch as usize][row as usize].clone(),
                 // Changed rows are appended in the same order as their references.
                 RowRef::Changed(_) => changed.next().expect("changed scope row"),
             })

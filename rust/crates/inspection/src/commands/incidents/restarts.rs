@@ -32,11 +32,12 @@ pub(super) fn resource_key(resource: &ResourceSummary) -> String {
 
 pub(super) async fn list_restart_evidence(
     client: Client,
-    resources: &[ResourceSummary],
+    resources: &[&ResourceSummary],
 ) -> Result<RestartEvidenceList, AppError> {
     let mut by_namespace: BTreeMap<&str, Vec<&ResourceSummary>> = BTreeMap::new();
     for resource in resources
         .iter()
+        .copied()
         .filter(|resource| resource.kind == "Pod" && resource.restarts.unwrap_or_default() > 0)
     {
         if let Some(namespace) = resource.namespace.as_deref() {
@@ -71,11 +72,11 @@ pub(crate) fn restart_evidence_from_pods<'a>(
     by_resource: &mut BTreeMap<String, RestartEvidence>,
 ) {
     let pods_by_name = pods
-        .into_iter()
-        .filter_map(|pod| pod.metadata.name.clone().map(|name| (name, pod)))
+        .iter()
+        .filter_map(|pod| pod.metadata.name.as_deref().map(|name| (name, pod)))
         .collect::<BTreeMap<_, _>>();
     for resource in restarted_resources {
-        let Some(pod) = pods_by_name.get(&resource.name) else {
+        let Some(pod) = pods_by_name.get(resource.name.as_str()) else {
             continue;
         };
         if let Some(evidence) = restart_evidence_from_pod(pod) {

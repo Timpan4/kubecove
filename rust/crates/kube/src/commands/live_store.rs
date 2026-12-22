@@ -1,7 +1,8 @@
 use crate::commands::builtin_kinds::builtin_kind;
 use crate::commands::helpers::FluxOwnershipIndex;
 use crate::models::{
-    AppError, DiscoveredResourceKind, NamespaceSummary, ResourceTopology, WatchResourceKind,
+    AppError, DiscoveredResourceKind, NamespaceSummary, ResourceSummary, ResourceTopology,
+    WatchResourceKind,
 };
 #[cfg(test)]
 use std::time::Instant;
@@ -237,16 +238,17 @@ impl ClusterLiveStore {
                 .resources
                 .peek(&all_key, CacheMode::LiveFor(RESOURCE_FRESHNESS))
             {
-                return Ok(ListSnapshot::new(
-                    Arc::new(
-                        list.rows
-                            .iter()
-                            .filter(|row| row.namespace.as_deref() == Some(namespace.as_str()))
-                            .cloned()
-                            .collect(),
-                    ),
-                    list.resource_version.clone(),
-                ));
+                let in_scope =
+                    |row: &&ResourceSummary| row.namespace.as_deref() == Some(namespace.as_str());
+                let matching = list.rows.iter().filter(in_scope).count();
+                let rows = if matching == list.rows.len() {
+                    Arc::clone(&list.rows)
+                } else {
+                    let mut rows = Vec::with_capacity(matching);
+                    rows.extend(list.rows.iter().filter(in_scope).cloned());
+                    Arc::new(rows)
+                };
+                return Ok(ListSnapshot::new(rows, list.resource_version.clone()));
             }
         }
 

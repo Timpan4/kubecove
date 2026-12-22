@@ -1,0 +1,74 @@
+//! What the workload rollup reads from Pods and `ReplicaSets`.
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::OwnerReference;
+use kubecove_kube::commands::list_projection::Typed;
+use serde::{Deserialize, Deserializer, de::IgnoredAny};
+use std::marker::PhantomData;
+
+fn controller_owner(owners: &[OwnerReference]) -> Option<&OwnerReference> {
+    owners
+        .iter()
+        .find(|owner| owner.controller == Some(true))
+        .or_else(|| owners.first())
+}
+
+/// An object the workload rollup reads: its identity and its owner's kind and name.
+pub(crate) trait OwnedObject {
+    fn namespace(&self) -> Option<&str>;
+    fn name(&self) -> Option<&str>;
+    fn owner(&self) -> Option<(&str, &str)>;
+}
+
+impl<K: kube::Resource> OwnedObject for K {
+    fn namespace(&self) -> Option<&str> {
+        self.meta().namespace.as_deref()
+    }
+
+    fn name(&self) -> Option<&str> {
+        self.meta().name.as_deref()
+    }
+
+    fn owner(&self) -> Option<(&str, &str)> {
+        let owner = controller_owner(self.meta().owner_references.as_deref()?)?;
+        Some((owner.kind.as_str(), owner.name.as_str()))
+    }
+}
+
+/// A listed `K` reduced to what [`OwnedObject`] reads.
+#[derive(Clone)]
+pub(super) struct OwnerRow<K> {
+    namespace: Option<String>,
+    name: Option<String>,
+    owner: Option<(String, String)>,
+    kind: PhantomData<K>,
+}
+
+impl<'de, K: k8s_openapi::Resource> Deserialize<'de> for OwnerRow<K> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let metadata = Typed::<K, IgnoredAny, IgnoredAny>::deserialize(deserializer)?.metadata;
+        Ok(Self {
+            owner: metadata
+                .owner_references
+                .as_deref()
+                .and_then(controller_owner)
+                .map(|owner| (owner.kind.clone(), owner.name.clone())),
+            namespace: metadata.namespace,
+            name: metadata.name,
+            kind: PhantomData,
+        })
+    }
+}
+
+impl<K> OwnedObject for OwnerRow<K> {
+    fn namespace(&self) -> Option<&str> {
+        self.namespace.as_deref()
+    }
+
+    fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    fn owner(&self) -> Option<(&str, &str)> {
+        let (kind, name) = self.owner.as_ref()?;
+        Some((kind.as_str(), name.as_str()))
+    }
+}

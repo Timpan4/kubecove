@@ -117,7 +117,7 @@ pub async fn dynamic_resources_summary_with_labels_from(
 
     let objects = kubecove_kube::commands::list_projection::list::<
         _,
-        kubecove_kube::commands::list_projection::Dynamic,
+        kubecove_kube::commands::list_projection::DynamicRow,
     >(api, &params)
     .await
     .map_err(AppError::from)?;

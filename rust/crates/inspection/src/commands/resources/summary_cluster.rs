@@ -1,5 +1,5 @@
-use super::builtin_summary::{BuiltinSummary, KindStatus, builtin_summary};
-use crate::commands::helpers::{Readiness, kubernetes_health};
+use super::builtin_summary::{BuiltinSummary, KindStatus, listed_summary};
+use crate::commands::helpers::{Readiness, SharedAssessments, kubernetes_health};
 use crate::models::{AppError, ResourceHealth, ResourceSummary};
 use chrono::{DateTime, Utc};
 use k8s_openapi::Resource;
@@ -134,7 +134,8 @@ where
 {
     let api: Api<K> = Api::all(client);
     let list = api.list(params).await.map_err(AppError::from)?;
+    let mut shared = SharedAssessments::default();
     Ok(ListedResources::from_list(list, |object| {
-        builtin_summary(cluster_context, &object, now)
+        listed_summary(cluster_context, object, now, &mut shared)
     }))
 }

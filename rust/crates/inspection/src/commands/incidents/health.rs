@@ -18,7 +18,7 @@ pub(super) fn apply_incident_health_evidence(
     let base_assessment = std::mem::take(&mut resource.health_assessment);
     let recognized_semantics = base_assessment.state != HealthAssessmentState::NotEvaluated;
     let provider_available = base_assessment.completeness == HealthAssessmentCompleteness::Complete;
-    let mut evidence = base_assessment.evidence;
+    let mut evidence = base_assessment.into_fields().evidence;
 
     if let Some(restart) = restart_evidence {
         let current = restart.state == IncidentSignalState::Active;
@@ -55,6 +55,20 @@ pub(super) fn apply_incident_health_evidence(
         evidence,
     });
     resource.health = legacy_resource_health(resource.health_assessment.state);
+}
+
+/// Whether the row's own evidence makes it degraded or needing attention once it is evaluated
+/// again, without any warning event or restart evidence.
+pub(super) fn has_current_concern(resource: &ResourceSummary) -> bool {
+    let assessment = &resource.health_assessment;
+    assessment.state != HealthAssessmentState::NotEvaluated
+        && assessment.evidence.iter().any(|evidence| {
+            evidence.current
+                && matches!(
+                    evidence.state,
+                    Some(HealthAssessmentState::NeedsAttention | HealthAssessmentState::Degraded)
+                )
+        })
 }
 
 pub(super) fn has_current_kubernetes_concern(resource: &ResourceSummary) -> bool {

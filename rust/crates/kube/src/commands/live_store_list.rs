@@ -15,12 +15,16 @@ pub struct ListedResources {
 
 impl ListedResources {
     pub fn from_list<P: Clone>(list: ObjectList<P>, row: impl FnMut(P) -> ResourceSummary) -> Self {
+        // Collecting could reuse the decoded list's larger allocation, and the
+        // rows are kept for as long as the list is cached.
+        let mut rows = Vec::with_capacity(list.items.len());
+        rows.extend(list.items.into_iter().map(row));
         Self {
             resource_version: list
                 .metadata
                 .resource_version
                 .filter(|version| !version.is_empty()),
-            rows: list.items.into_iter().map(row).collect(),
+            rows,
         }
     }
 }
@@ -102,12 +106,38 @@ impl RowEdit {
         let (before, after) = removed.map_or((rows, &[][..]), |index| {
             (&rows[..index], &rows[index + 1..])
         });
+        let row = row.map(|row| self.placed(rows, row));
         let mut copied =
             Vec::with_capacity(before.len() + after.len() + usize::from(row.is_some()));
         copied.extend_from_slice(before);
-        copied.extend(row.cloned());
+        copied.extend(row);
         copied.extend_from_slice(after);
         copied
+    }
+
+    /// The row to store. It shares its assessment with the row it replaces or
+    /// with a neighbour when they are equal, as the rows of one list do.
+    /// Custom kinds are left out: their evidence copies cluster JSON, whose
+    /// equality is looser than its serialized form.
+    fn placed(self, rows: &[ResourceSummary], row: &ResourceSummary) -> ResourceSummary {
+        let mut placed = row.clone();
+        let index = match self {
+            Self::Replace(index) => index,
+            Self::Insert { .. } | Self::Delete { .. } => rows.len(),
+        };
+        let equal = [Some(index), index.checked_sub(1), index.checked_add(1)]
+            .into_iter()
+            .flatten()
+            .filter_map(|index| rows.get(index))
+            .find(|held| {
+                held.dynamic.is_none()
+                    && row.dynamic.is_none()
+                    && held.health_assessment == row.health_assessment
+            });
+        if let Some(held) = equal {
+            placed.health_assessment.clone_from(&held.health_assessment);
+        }
+        placed
     }
 
     pub(super) fn apply_rows(
@@ -117,10 +147,12 @@ impl RowEdit {
     ) -> Option<ResourceSummary> {
         match (self, row) {
             (Self::Replace(index), Some(row)) => {
-                Some(std::mem::replace(&mut rows[index], row.clone()))
+                let placed = self.placed(rows, row);
+                Some(std::mem::replace(&mut rows[index], placed))
             }
             (Self::Insert { .. }, Some(row)) => {
-                rows.push(row.clone());
+                let placed = self.placed(rows, row);
+                rows.push(placed);
                 None
             }
             (Self::Delete { index, .. }, None) => Some(rows.remove(index as usize)),

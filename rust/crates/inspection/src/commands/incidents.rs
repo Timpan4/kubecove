@@ -3,16 +3,13 @@ mod health;
 #[cfg(feature = "bench-support")]
 mod post_fetch;
 mod restarts;
+mod warnings;
 
 #[cfg(feature = "bench-support")]
 pub use post_fetch::incident_cockpit_post_fetch;
 
-use super::events::{event_source, event_timestamp};
-use super::{ClusterLiveStore, MAX_LIST_CONCURRENCY, resource_scope_from};
-use crate::commands::{
-    ClusterAccess, FiniteRead, diagnostic_field,
-    helpers::{list_params, resource_age_at},
-};
+use super::{ClusterLiveStore, MAX_LIST_CONCURRENCY, resources::resource_scope_shared_from};
+use crate::commands::{ClusterAccess, FiniteRead, diagnostic_field, helpers::list_params};
 use crate::models::{
     AppError, IncidentCockpitItem, IncidentCockpitSummary, IncidentSeverity, IncidentSignalState,
     IncidentSignalSummary, ResourceEventSummary, ResourceListRequest, ResourceSummary,
@@ -22,16 +19,21 @@ use chrono::{DateTime, Utc};
 use k8s_openapi::api::core::v1::Event;
 use kube::{Client, api::Api};
 use kubecove_kube::commands::list_projection::bounded_join_all;
+use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use health::{
-    apply_incident_health_evidence, current_status_severity, has_current_kubernetes_concern,
-    severity_for,
+    apply_incident_health_evidence, current_status_severity, has_current_concern,
+    has_current_kubernetes_concern, severity_for,
 };
 use restarts::{
-    RestartEvidence, list_restart_evidence, resource_key, restart_signal_label,
-    restart_signal_message,
+    RestartEvidence, list_restart_evidence, restart_signal_label, restart_signal_message,
 };
+
+#[cfg(test)]
+use restarts::resource_key;
+
+use warnings::recent_warning_events;
 
 const MAX_WARNING_EVENTS_PER_RESOURCE: usize = 3;
 const MAX_WARNING_EVENTS_TOTAL: usize = 500;
@@ -72,13 +74,14 @@ pub async fn incident_cockpit_from(
     requests: Vec<ResourceListRequest>,
     live_store: ClusterLiveStore,
 ) -> Result<IncidentCockpitSummary, AppError> {
-    let resources = resource_scope_from(
+    let scope = resource_scope_shared_from(
         access,
         cluster_context.clone(),
         requests.clone(),
         live_store,
     )
     .await?;
+    let resources: Vec<&ResourceSummary> = scope.rows().collect();
     let client = access.read_client(&cluster_context).await?;
     let event_scope = event_namespace_scope(&requests, &resources);
     let mut warnings = Vec::new();
@@ -119,10 +122,10 @@ pub async fn incident_cockpit_from(
     ))
 }
 
-fn incident_cockpit_summary_from_parts(
+fn incident_cockpit_summary_from_parts<R: Borrow<ResourceSummary>>(
     cluster_context: String,
     requests: Vec<ResourceListRequest>,
-    resources: Vec<ResourceSummary>,
+    resources: Vec<R>,
     warning_events: Vec<ResourceEventMatch>,
     restart_evidence: BTreeMap<String, RestartEvidence>,
     warnings: Vec<String>,
@@ -150,16 +153,17 @@ enum EventNamespaceScope {
 
 fn event_namespace_scope(
     requests: &[ResourceListRequest],
-    resources: &[ResourceSummary],
+    resources: &[&ResourceSummary],
 ) -> EventNamespaceScope {
     if requests.iter().any(|request| request.namespace.is_none()) {
         return EventNamespaceScope::All;
     }
     let namespaces = resources
         .iter()
-        .filter_map(|resource| resource.namespace.clone())
+        .filter_map(|resource| resource.namespace.as_deref())
         .collect::<BTreeSet<_>>()
         .into_iter()
+        .map(str::to_string)
         .collect::<Vec<_>>();
     if namespaces.is_empty() {
         EventNamespaceScope::None
@@ -211,11 +215,10 @@ async fn list_warning_events(
                 return Err(app_error);
             }
         };
-        events.extend(list.into_iter().filter_map(|event| event_match(event.0)));
+        events.extend(list.into_iter().map(|event| event.0));
     }
-    sort_warning_event_matches(&mut events);
     Ok(WarningEventList {
-        events,
+        events: recent_warning_events(&events, Utc::now()),
         denied_namespaces,
     })
 }
@@ -232,56 +235,6 @@ pub(crate) struct ResourceEventMatch {
     summary: ResourceEventSummary,
 }
 
-fn event_match(event: Event) -> Option<ResourceEventMatch> {
-    event_match_at(event, Utc::now())
-}
-
-fn event_match_at(event: Event, now: DateTime<Utc>) -> Option<ResourceEventMatch> {
-    if event.type_.as_deref() != Some("Warning") {
-        return None;
-    }
-    let kind = event.involved_object.kind.clone()?;
-    let name = event.involved_object.name.clone()?;
-    let api_version = event.involved_object.api_version.clone();
-    let namespace = event.involved_object.namespace.clone();
-    let timestamp = event_timestamp(&event);
-    let last_seen_at = timestamp.as_ref().map(DateTime::to_rfc3339);
-    let last_seen = timestamp
-        .as_ref()
-        .map_or_else(|| "unknown".to_string(), |time| resource_age_at(*time, now));
-    let source = event_source(&event);
-    let summary = ResourceEventSummary {
-        event_type: event.type_.unwrap_or_else(|| "Warning".to_string()),
-        reason: event.reason.unwrap_or_else(|| "Event".to_string()),
-        message: event.message.unwrap_or_default(),
-        count: event.count.unwrap_or(1),
-        last_seen,
-        last_seen_at,
-        source,
-        namespace: event.metadata.namespace.clone().or(namespace.clone()),
-    };
-    Some(ResourceEventMatch {
-        key: resource_match_key(&kind, api_version.as_deref(), namespace.as_deref(), &name),
-        summary,
-    })
-}
-
-fn sort_warning_event_matches(events: &mut Vec<ResourceEventMatch>) {
-    events.sort_by(event_match_sort);
-    events.truncate(MAX_WARNING_EVENTS_TOTAL);
-}
-
-fn event_match_sort(a: &ResourceEventMatch, b: &ResourceEventMatch) -> std::cmp::Ordering {
-    event_time_ms(&b.summary)
-        .cmp(&event_time_ms(&a.summary))
-        .then_with(|| b.summary.count.cmp(&a.summary.count))
-        .then_with(|| a.summary.reason.cmp(&b.summary.reason))
-}
-
-fn event_time_ms(event: &ResourceEventSummary) -> i64 {
-    rfc3339_millis(event.last_seen_at.as_deref())
-}
-
 /// Milliseconds since the epoch, or 0 when the value is missing or not RFC 3339.
 pub(super) fn rfc3339_millis(value: Option<&str>) -> i64 {
     value
@@ -295,17 +248,31 @@ pub(super) fn resource_match_key(
     namespace: Option<&str>,
     name: &str,
 ) -> String {
-    format!(
-        "{}:{}:{}:{}",
-        kind,
-        api_version.unwrap_or_default(),
-        namespace.unwrap_or_default(),
-        name
-    )
+    let mut key = String::new();
+    write_match_key(&mut key, kind, api_version, namespace, name);
+    key
 }
 
-fn build_incident_items(
-    resources: Vec<ResourceSummary>,
+fn write_match_key(
+    key: &mut String,
+    kind: &str,
+    api_version: Option<&str>,
+    namespace: Option<&str>,
+    name: &str,
+) {
+    key.push_str(kind);
+    for part in [
+        api_version.unwrap_or_default(),
+        namespace.unwrap_or_default(),
+        name,
+    ] {
+        key.push(':');
+        key.push_str(part);
+    }
+}
+
+fn build_incident_items<R: Borrow<ResourceSummary>>(
+    resources: Vec<R>,
     warning_events: Vec<ResourceEventMatch>,
     restart_evidence: BTreeMap<String, RestartEvidence>,
 ) -> Vec<IncidentCockpitItem> {
@@ -317,16 +284,34 @@ fn build_incident_items(
             .push(event.summary);
     }
 
-    let mut items = resources
-        .into_iter()
-        .filter_map(|resource| {
-            let key = resource_key(&resource);
-            let events = events_by_resource.remove(&key).unwrap_or_default();
-            incident_item(resource, events, restart_evidence.get(&key))
-        })
-        .collect::<Vec<_>>();
+    let mut key = String::new();
+    let mut items = Vec::new();
+    for resource in &resources {
+        let resource: &ResourceSummary = resource.borrow();
+        let mut events = Vec::new();
+        let mut restart = None;
+        if !events_by_resource.is_empty() || !restart_evidence.is_empty() {
+            key.clear();
+            write_match_key(
+                &mut key,
+                &resource.kind,
+                resource.api_version.as_deref(),
+                resource.namespace.as_deref(),
+                &resource.name,
+            );
+            events = events_by_resource.remove(&key).unwrap_or_default();
+            restart = restart_evidence.get(&key);
+        }
+        // Most rows are healthy and quiet. Copy only the ones that can become an item.
+        if events.is_empty() && restart.is_none() && !has_current_concern(resource) {
+            continue;
+        }
+        if let Some(item) = incident_item(resource.clone(), events, restart) {
+            items.push((latest_item_signal_time_ms(&item), item));
+        }
+    }
     items.sort_by(incident_item_sort);
-    items
+    items.into_iter().map(|(_, item)| item).collect()
 }
 
 fn incident_item(
@@ -441,11 +426,15 @@ fn state_weight(state: IncidentSignalState) -> u8 {
     }
 }
 
-fn incident_item_sort(a: &IncidentCockpitItem, b: &IncidentCockpitItem) -> std::cmp::Ordering {
+/// Orders items paired with their [`latest_item_signal_time_ms`].
+fn incident_item_sort(
+    (a_ms, a): &(i64, IncidentCockpitItem),
+    (b_ms, b): &(i64, IncidentCockpitItem),
+) -> std::cmp::Ordering {
     state_weight(b.state)
         .cmp(&state_weight(a.state))
         .then_with(|| severity_weight(b.severity).cmp(&severity_weight(a.severity)))
-        .then_with(|| latest_item_signal_time_ms(b).cmp(&latest_item_signal_time_ms(a)))
+        .then_with(|| b_ms.cmp(a_ms))
         .then_with(|| a.resource.namespace.cmp(&b.resource.namespace))
         .then_with(|| a.resource.kind.cmp(&b.resource.kind))
         .then_with(|| a.resource.name.cmp(&b.resource.name))
