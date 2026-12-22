@@ -4,7 +4,14 @@
 
 use super::PreparedRows;
 use kubecove_lib::models::ResourceSummary;
-use std::sync::{OnceLock, mpsc::Sender};
+use std::sync::{
+    OnceLock,
+    mpsc::{Receiver, RecvTimeoutError, Sender},
+};
+use std::time::Duration;
+
+/// How long no rows are replaced before the freed memory goes back to the system.
+const QUIET: Duration = Duration::from_secs(2);
 
 impl Drop for PreparedRows {
     fn drop(&mut self) {
@@ -23,12 +30,29 @@ pub(crate) fn free_later(rows: Vec<ResourceSummary>) {
         let (sender, receiver) = std::sync::mpsc::channel::<Vec<ResourceSummary>>();
         std::thread::Builder::new()
             .name("kubecove-rows-free".into())
-            .spawn(move || receiver.into_iter().for_each(drop))
+            .spawn(move || free_all(&receiver))
             .ok()?;
         Some(sender)
     });
     if let Some(sender) = sender {
         // A failed send hands `rows` back inside the error, which drops here.
         let _ = sender.send(rows);
+    }
+}
+
+/// Frees each snapshot as it arrives. glibc keeps the pages, so once the
+/// replacements pause they are returned. The trim holds allocator locks for up
+/// to 5 ms, so it never runs between two updates of a burst.
+fn free_all(receiver: &Receiver<Vec<ResourceSummary>>) {
+    while let Ok(rows) = receiver.recv() {
+        drop(rows);
+        loop {
+            match receiver.recv_timeout(QUIET) {
+                Ok(rows) => drop(rows),
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+        kubecove_lib::commands::release_freed_heap();
     }
 }
