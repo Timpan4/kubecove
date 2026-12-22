@@ -122,3 +122,14 @@ fn a_body_the_serial_decode_rejects_never_decodes() {
         assert_eq!(error.to_string(), expected.to_string());
     }
 }
+
+/// `serde_json` stops at 128 levels, and the list itself takes two of them.
+#[test]
+fn an_item_nested_to_the_limit_decodes_only_when_the_serial_decode_accepts_it() {
+    for depth in 120..130 {
+        let mut items: Vec<_> = (0..6).map(item).collect();
+        items[3]["status"] = (0..depth).fold(Value::Null, |inner, _| json!([inner]));
+        let text = list(&items).to_string();
+        assert_eq!(splits(&text), serial(&text).is_ok(), "depth {depth}");
+    }
+}

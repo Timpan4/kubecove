@@ -1833,6 +1833,7 @@ dependencies = [
  "tokio-util",
  "tower",
  "tower-test",
+ "tracing",
  "yaml_serde",
 ]
 

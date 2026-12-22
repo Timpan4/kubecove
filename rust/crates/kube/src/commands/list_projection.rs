@@ -54,7 +54,11 @@ where
         .map_err(kube::Error::BuildRequest)?;
     request.extensions_mut().insert("list");
     let text = api.into_client().request_text(request).await?;
-    parallel_list::decode(&text).map_err(kube::Error::SerdeError)
+    parallel_list::decode(&text).map_err(|error| {
+        // As `Client::request` logs it.
+        tracing::warn!(target: "kube_client::client", "{}, {:?}", text, error);
+        kube::Error::SerdeError(error)
+    })
 }
 
 /// Text borrowed from the decoded document unless it holds escapes, for values

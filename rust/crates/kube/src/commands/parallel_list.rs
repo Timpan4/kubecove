@@ -10,10 +10,13 @@
 //! 5. A malformed item, a truncated body or trailing text decodes, or reports
 //!    another error than the serial decode.
 //! 6. Whitespace, an empty list, `null` items or a single item breaks it.
+//! 7. An item passes `serde_json`'s nesting limit on its own but not in the list.
+//! 8. The system refuses a thread.
 //!
-//! Each part must end exactly where the next one starts. The first part starts
-//! at the list's own first item, so every later start is an item's start too.
-//! Anything else gives up, and the caller decodes the whole body as before.
+//! Each part must hold only whole items, up to the comma before the next part.
+//! The first part starts at the list's own first item, so every later start is
+//! an item's start too. Anything else gives up, and the caller decodes the
+//! whole body as before.
 
 use kube::api::ObjectList;
 use serde::de::{DeserializeOwned, IgnoredAny};
@@ -34,23 +37,13 @@ where
     }
 }
 
-/// Reads objects separated by commas from the start of `text`. Returns them
-/// with the offset after the last one.
-fn read_items<P: DeserializeOwned>(text: &str) -> Option<(Vec<P>, usize)> {
-    let mut items = Vec::new();
-    let mut offset = 0;
-    loop {
-        let mut item = serde_json::Deserializer::from_str(&text[offset..]).into_iter::<P>();
-        items.push(item.next()?.ok()?);
-        offset += item.byte_offset();
-        if text.as_bytes().get(offset) != Some(&b',') {
-            return Some((items, offset));
-        }
-        offset += 1;
-        if offset == text.len() {
-            return Some((items, offset));
-        }
-    }
+/// Reads a part that holds exactly the objects of one list, separated by commas.
+/// It is read inside two arrays, for the two levels the list itself takes of
+/// `serde_json`'s nesting limit.
+fn read_items<P: DeserializeOwned>(part: &str) -> Option<Vec<P>> {
+    let nested = format!("[[{part}]]");
+    let (items,) = serde_json::from_str::<(Vec<P>,)>(&nested).ok()?;
+    Some(items)
 }
 
 /// `None` when the list is not split, or a part does not decode on its own.
@@ -83,34 +76,30 @@ where
         return None;
     }
 
+    // The last `]` closes the list, unless later fields hold another one. Then
+    // the last part does not decode.
+    let end = body.rfind(']')?;
     let read = |index: usize| {
-        let end = starts.get(index + 1).copied().unwrap_or(body.len());
-        let (items, read) = read_items::<P>(&body[starts[index]..end])?;
-        let last = index + 1 == starts.len();
-        // A part ends at the next one's start, the last at the closing bracket.
-        let complete = if last {
-            body.as_bytes().get(starts[index] + read) == Some(&b']')
-        } else {
-            starts[index] + read == end
-        };
-        complete.then_some((items, starts[index] + read))
+        let end = starts.get(index + 1).map_or(end, |next| next - 1);
+        read_items::<P>(body.get(starts[index]..end)?)
     };
     let read = &read;
-    let decoded: Vec<_> = std::thread::scope(|scope| {
-        let others: Vec<_> = (1..starts.len())
-            .map(|index| scope.spawn(move || read(index)))
-            .collect();
-        let first = read(0);
-        std::iter::once(first)
-            .chain(others.into_iter().map(|part| part.join().ok().flatten()))
-            .collect()
-    });
-    let decoded = decoded.into_iter().collect::<Option<Vec<_>>>()?;
-    let end = decoded.last()?.1;
+    let decoded = std::thread::scope(|scope| {
+        let mut others = Vec::with_capacity(starts.len() - 1);
+        for index in 1..starts.len() {
+            // Without a thread the caller decodes the body itself.
+            let part = std::thread::Builder::new().spawn_scoped(scope, move || read(index));
+            others.push(part.ok()?);
+        }
+        let mut decoded = vec![read(0)?];
+        for part in others {
+            decoded.push(part.join().ok().flatten()?);
+        }
+        Some(decoded)
+    })?;
     let mut list: ObjectList<P> = serde_json::from_str(&format!("{head}{}", &body[end..])).ok()?;
-    list.items
-        .reserve_exact(decoded.iter().map(|(items, _)| items.len()).sum());
-    for (items, _) in decoded {
+    list.items.reserve_exact(decoded.iter().map(Vec::len).sum());
+    for items in decoded {
         list.items.extend(items);
     }
     Some(list)

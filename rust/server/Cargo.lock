@@ -2183,6 +2183,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tower",
+ "tracing",
  "yaml_serde",
 ]
 
