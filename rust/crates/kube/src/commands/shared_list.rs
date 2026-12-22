@@ -7,8 +7,8 @@
 //! 2. A reader that starts after a refresh, a watch event or a closed workspace
 //!    joins an older download and shows data from before it.
 //! 3. A finished download is reused, or its body stays in memory.
-//! 4. Readers of another source, context, namespace, selector, limit or format
-//!    share a download.
+//! 4. Readers of another source, context, client, namespace, selector, limit or
+//!    format share a download, so a kubeconfig edit still shows the older cluster.
 //! 5. The first reader leaves and the others never finish, or all leave and the
 //!    download keeps running.
 //! 6. An error loses its kind or text, so a denied list no longer reads as denied.
@@ -75,7 +75,7 @@ impl ListReads {
     }
 
     #[cfg(all(test, feature = "test-support"))]
-    fn running(&self) -> usize {
+    pub(super) fn running(&self) -> usize {
         let downloads = self.downloads.lock().unwrap();
         downloads.values().filter_map(running).count()
     }

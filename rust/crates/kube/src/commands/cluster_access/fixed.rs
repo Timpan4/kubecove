@@ -2,7 +2,7 @@
 //! mock client, and each client request records its intent.
 
 use super::{ClientIntent, ClusterAccess, Source, SourcePolicy};
-use crate::commands::helpers::session_scope::SessionScope;
+use crate::commands::helpers::{client_cache::CachedClient, session_scope::SessionScope};
 use kube::Client;
 use std::sync::{Arc, Mutex};
 
@@ -10,7 +10,7 @@ pub const FIXED_SOURCE_KEY: &str = "kubeconfigSource=fixed";
 pub(super) const DEFAULT_FIXED_CONNECTION_TAG: &str = "fixed-v1";
 
 pub struct FixedClusterAccess {
-    client: Client,
+    client: CachedClient,
     intents: Mutex<Vec<ClientIntent>>,
     connection_tag: Mutex<String>,
 }
@@ -18,7 +18,7 @@ pub struct FixedClusterAccess {
 impl FixedClusterAccess {
     pub fn new(client: Client) -> Arc<Self> {
         Arc::new(Self {
-            client,
+            client: client.into(),
             intents: Mutex::default(),
             connection_tag: Mutex::new(DEFAULT_FIXED_CONNECTION_TAG.to_string()),
         })
@@ -64,7 +64,7 @@ impl FixedClusterAccess {
         self.intents.lock().expect("intent log lock").clone()
     }
 
-    pub(super) fn client(&self, intent: ClientIntent) -> Client {
+    pub(super) fn client(&self, intent: ClientIntent) -> CachedClient {
         self.intents.lock().expect("intent log lock").push(intent);
         self.client.clone()
     }

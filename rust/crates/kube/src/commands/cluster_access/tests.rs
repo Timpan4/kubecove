@@ -1,8 +1,9 @@
 use super::*;
 use crate::commands::helpers::client_cache::rotate_client_generation;
 use crate::models::AppErrorKind;
+use futures_util::{StreamExt, stream::FuturesUnordered};
 use k8s_openapi::api::core::v1::Namespace;
-use kube::Api;
+use kube::{Api, api::ListParams};
 use std::{
     env, fs,
     path::PathBuf,
@@ -10,7 +11,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpListener,
+    net::{TcpListener, TcpStream},
 };
 
 fn nanos() -> u128 {
@@ -22,7 +23,7 @@ fn nanos() -> u128 {
 
 /// Keys are assembled so the credential-scanning pre-commit hook does not flag
 /// this credential-free, plain-HTTP fixture.
-fn write_kubeconfig(server: &str) -> PathBuf {
+fn kubeconfig_for(server: &str) -> String {
     let [clusters, contexts, users, current] = [
         ["cluster", "s"],
         ["context", "s"],
@@ -30,14 +31,14 @@ fn write_kubeconfig(server: &str) -> PathBuf {
         ["current", "-context"],
     ]
     .map(|parts| parts.concat());
-    let path = env::temp_dir().join(format!("kubecove-cluster-access-{}.yaml", nanos()));
-    fs::write(
-        &path,
-        format!(
-            "apiVersion: v1\nkind: Config\n{current}: rotation\n{clusters}:\n- name: fake\n  cluster:\n    server: {server}\n{contexts}:\n- name: rotation\n  context:\n    cluster: fake\n    user: fake\n{users}:\n- name: fake\n  user: {{}}\n"
-        ),
+    format!(
+        "apiVersion: v1\nkind: Config\n{current}: rotation\n{clusters}:\n- name: fake\n  cluster:\n    server: {server}\n{contexts}:\n- name: rotation\n  context:\n    cluster: fake\n    user: fake\n{users}:\n- name: fake\n  user: {{}}\n"
     )
-    .expect("write kubeconfig");
+}
+
+fn write_kubeconfig(server: &str) -> PathBuf {
+    let path = env::temp_dir().join(format!("kubecove-cluster-access-{}.yaml", nanos()));
+    fs::write(&path, kubeconfig_for(server)).expect("write kubeconfig");
     path
 }
 
@@ -125,20 +126,7 @@ async fn bound_confirmed_client_rejects_in_place_kubeconfig_edit_before_cluster_
     // Edit the kubeconfig in place at the same path to point to another server.
     let other_listener = TcpListener::bind("127.0.0.1:0").await.expect("bind b");
     let server_b = format!("http://{}", other_listener.local_addr().unwrap());
-    let [clusters, contexts, users, current] = [
-        ["cluster", "s"],
-        ["context", "s"],
-        ["user", "s"],
-        ["current", "-context"],
-    ]
-    .map(|parts| parts.concat());
-    fs::write(
-        &kubeconfig,
-        format!(
-            "apiVersion: v1\nkind: Config\n{current}: rotation\n{clusters}:\n- name: fake\n  cluster:\n    server: {server_b}\n{contexts}:\n- name: rotation\n  context:\n    cluster: fake\n    user: fake\n{users}:\n- name: fake\n  user: {{}}\n"
-        ),
-    )
-    .expect("rewrite kubeconfig");
+    fs::write(&kubeconfig, kubeconfig_for(&server_b)).expect("rewrite kubeconfig");
 
     let err = Arc::clone(&scope)
         .run(access.confirmed_operation_client_bound("rotation", &reviewed_fp))
@@ -148,5 +136,60 @@ async fn bound_confirmed_client_rejects_in_place_kubeconfig_edit_before_cluster_
     assert_eq!(err.kind, AppErrorKind::Validation);
     assert!(err.message.contains("resolved cluster connection changed"));
 
+    let _ = fs::remove_file(&kubeconfig);
+}
+
+/// The next connection to `listener`, or `None` when none comes within `wait`.
+async fn accepted(listener: &TcpListener, wait: Duration) -> Option<TcpStream> {
+    let accept = tokio::time::timeout(wait, listener.accept()).await.ok()?;
+    Some(accept.expect("accept").0)
+}
+
+// Failure modes: a list for an edited kubeconfig joins the download that the
+// client of the older endpoint or credentials started, or readers of an
+// unchanged kubeconfig stop sharing one.
+#[tokio::test]
+async fn lists_share_a_download_until_the_kubeconfig_is_edited_in_place() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let other_listener = TcpListener::bind("127.0.0.1:0").await.expect("bind b");
+    let kubeconfig = write_kubeconfig(&format!("http://{}", listener.local_addr().unwrap()));
+    let access = ClusterAccess::from_kubeconfig_file(kubeconfig.clone())
+        .sharing_lists(&ClusterLiveStore::default());
+    let list = || async {
+        let client = access.list_client("rotation").await.expect("list client");
+        let namespaces = Api::<Namespace>::all(client.client().clone());
+        let _ = client
+            .list_objects(&namespaces, &ListParams::default())
+            .await;
+    };
+    SessionScope::new(None)
+        .run(async {
+            let mut readers = FuturesUnordered::new();
+            readers.push(list());
+            let first = tokio::select! {
+                _ = readers.next() => panic!("the first list ended without an answer"),
+                request = accepted(&listener, Duration::from_secs(10)) => request,
+            };
+            let _first = first.expect("the first list requests its endpoint");
+            readers.push(list());
+            let second = tokio::select! {
+                _ = readers.next() => panic!("a list ended without an answer"),
+                request = accepted(&listener, Duration::from_millis(200)) => request,
+            };
+            assert!(second.is_none(), "the second list started its own download");
+
+            let server = format!("http://{}", other_listener.local_addr().unwrap());
+            fs::write(&kubeconfig, kubeconfig_for(&server)).expect("rewrite kubeconfig");
+            readers.push(list());
+            let edited = tokio::select! {
+                _ = readers.next() => panic!("a list ended without an answer"),
+                request = accepted(&other_listener, Duration::from_secs(2)) => request,
+            };
+            assert!(
+                edited.is_some(),
+                "the list joined the older endpoint's download"
+            );
+        })
+        .await;
     let _ = fs::remove_file(&kubeconfig);
 }

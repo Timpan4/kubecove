@@ -99,7 +99,9 @@ printf '{"apiVersion":"client.authentication.k8s.io/v1","kind":"ExecCredential",
     }
 
     async fn client(&self, intent: ClientIntent) -> Result<Client, AppError> {
-        client(&self.source, &self.source.key(), intent, "fixture").await
+        client(&self.source, &self.source.key(), intent, "fixture")
+            .await
+            .map(|cached| cached.client)
     }
 }
 

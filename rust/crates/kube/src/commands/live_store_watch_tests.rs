@@ -307,3 +307,57 @@ async fn unappliable_watch_events_make_the_next_read_list_again() {
     let snapshot = list(&store, None, relisted).await;
     assert_eq!(statuses(&snapshot), [("fresh".into(), "Running".into())]);
 }
+
+/// A read that starts while a change is recorded must not join a download from
+/// before it: the read would replace the list the change just marked dirty, and
+/// keep the older rows as current. Holding the cache lock stops the change where
+/// it reaches the cached lists.
+#[cfg(feature = "test-support")]
+#[tokio::test]
+async fn a_change_detaches_running_downloads_before_it_reaches_the_cached_lists() {
+    use crate::commands::FixedClusterAccess;
+    use futures_util::FutureExt;
+    use kube::{Api, Client, api::ListParams, client::Body};
+    use std::time::{Duration, Instant};
+
+    for (name, store) in [
+        (
+            "projected",
+            ClusterLiveStore::default().applying_watch_rows(project),
+        ),
+        ("marked dirty", ClusterLiveStore::default()),
+    ] {
+        let (service, _requests) =
+            tower_test::mock::pair::<http::Request<Body>, http::Response<Body>>();
+        let access = FixedClusterAccess::new(Client::new(service, "default")).access();
+        let source = access.source_key().to_owned();
+        let client = access
+            .sharing_lists(&store)
+            .list_client(CONTEXT)
+            .await
+            .unwrap();
+        let api: Api<k8s_openapi::api::core::v1::Pod> = Api::all(client.client().clone());
+        let params = ListParams::default();
+        let mut read = Box::pin(client.list_objects(&api, &params));
+        assert!(read.as_mut().now_or_never().is_none());
+        assert_eq!(store.list_reads().running(), 1);
+
+        std::thread::scope(|scope| {
+            let lists = store.resources.entries.lock().unwrap();
+            scope.spawn(|| {
+                let event = WatchEvent::Modified(pod("api", "Running", "11"));
+                store.apply_watch_event(&source, CONTEXT, &pods(), origin(None, None), &event);
+            });
+            let deadline = Instant::now() + Duration::from_secs(1);
+            while store.list_reads().running() > 0 && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let running = store.list_reads().running();
+            drop(lists);
+            assert_eq!(
+                running, 0,
+                "{name}: a later read could join the older download"
+            );
+        });
+    }
+}

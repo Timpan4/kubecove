@@ -63,6 +63,7 @@ exit 3
             "fixture",
         )
         .await
+        .map(|cached| cached.client)
     }
 }
 

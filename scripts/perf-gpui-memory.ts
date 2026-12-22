@@ -4,7 +4,7 @@
 //        [--fixture large|normal] [--settle-ms 2500] [--out <dir>]
 // Writes memory.json with PSS (total and by kind of mapping) and private memory in MB from
 // /proc/<pid>/smaps at each point.
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { readinessTimeoutMs, waitFor } from "../.agents/skills/verify-kubecove/scripts/processes";
 import { writeSmokeConfig } from "../e2e/harness/browser-run";
@@ -20,10 +20,12 @@ const option = (name: string, fallback: string) => {
 	const index = args.indexOf(name);
 	return index === -1 ? fallback : (args[index + 1] ?? fallback);
 };
-const binary = resolve(option("--bin", ""));
+const requested = resolve(option("--bin", ""));
 const size = option("--fixture", "large");
 if (!isMemoryFixture(size)) throw new Error(`--fixture must name a memory fixture: ${size}`);
-if (!(await Bun.file(binary).exists())) throw new Error("--bin must name the built e2e binary");
+if (!(await Bun.file(requested).exists())) throw new Error("--bin must name the built e2e binary");
+// smaps names the file itself, not a symlink to it.
+const binary = await realpath(requested);
 const settleMs = Number(option("--settle-ms", "2500"));
 const out = resolve(option("--out", join("e2e", "artifacts", `gpui-memory-${new Date().toISOString().replace(/[:.]/g, "-")}`)));
 const data = join(out, "data");
@@ -69,18 +71,21 @@ const app = Bun.spawn(["cage", "--", "sh", "-c", 'wlr-randr --output HEADLESS-1 
 		WLR_RENDER_DRM_DEVICE: process.env.WLR_RENDER_DRM_DEVICE ?? "/dev/dri/renderD128", WLR_LIBINPUT_NO_DEVICES: "1", KUBECONFIG: undefined,
 		KUBECOVE_E2E: "1", KUBECOVE_KUBECONFIG: kubeconfig, KUBECOVE_DATA_DIR: data, KUBECOVE_AUTOMATION_PORT: "0" },
 });
+let printed = "";
+const drained = (async () => {
+	const decoder = new TextDecoder();
+	for await (const chunk of app.stdout) printed += decoder.decode(chunk, { stream: true });
+})();
 const points: (Awaited<ReturnType<typeof memory>> & { point: string })[] = [];
 try {
-	let endpoint: string | undefined;
-	let printed = "";
-	const decoder = new TextDecoder();
-	for await (const chunk of app.stdout) {
-		printed += decoder.decode(chunk, { stream: true });
-		endpoint = /MCP endpoint (http:\/\/127\.0\.0\.1:\d+\/mcp);/.exec(printed)?.[1];
-		if (endpoint) break;
-	}
+	const endpointOf = () => /MCP endpoint (http:\/\/127\.0\.0\.1:\d+\/mcp);/.exec(printed)?.[1];
+	await waitFor("the client's automation endpoint", async () => {
+		if (app.exitCode !== null) throw new Error("The client exited before its automation endpoint was ready");
+		return Boolean(endpointOf());
+	}, readinessTimeoutMs, { retryErrors: false });
+	const endpoint = endpointOf();
 	const pid = Number(/^client pid (\d+)$/m.exec(printed)?.[1]);
-	if (!endpoint || !pid) throw new Error("The client exited before its automation endpoint was ready");
+	if (!endpoint || !pid) throw new Error("The client did not print its endpoint and PID");
 	const ui = await gpuiDriver(endpoint, data, stop.signal);
 	const sample = async (point: string) => {
 		await Bun.sleep(settleMs);
@@ -125,6 +130,9 @@ try {
 	stop.abort();
 	try { process.kill(-app.pid, "SIGTERM"); } catch { app.kill(); }
 	await Promise.race([app.exited, Bun.sleep(5000)]);
+	// A stopped or stuck process ignores SIGTERM. The group is gone when nothing is left to kill.
+	try { process.kill(-app.pid, "SIGKILL"); } catch { /* already exited */ }
+	await Promise.all([app.exited, drained]);
 	await fixture.stop();
 	await writeFile(join(out, "memory.json"), JSON.stringify({ binary, fixture: size, settleMs, points }, null, 1));
 	console.log(`memory -> ${out}`);

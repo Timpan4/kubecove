@@ -13,7 +13,7 @@ mod plugin_path;
 
 use super::{
     ClusterLiveStore,
-    helpers::{client_cache::finite_client_generation, session_scope::SessionScope},
+    helpers::{client_cache::CachedClient, session_scope::SessionScope},
     kubeconfig::{
         KubeconfigSource, cluster_contexts_from_kubeconfig, is_source_key, normalize_env_var,
     },
@@ -156,17 +156,15 @@ impl ClusterAccess {
 
     /// The read client, for whole lists that other readers may load too.
     pub async fn list_client(&self, cluster_context: &str) -> Result<ListClient, AppError> {
-        let generation = finite_client_generation().id;
-        let client = self.read_client(cluster_context).await?;
-        // A client replaced meanwhile may be cancelled, so its lists stay apart.
-        let reads = self
-            .list_reads
-            .as_ref()
-            .filter(|_| generation == finite_client_generation().id);
-        Ok(match reads {
+        let CachedClient { client, id } = self
+            .cached_client(ClientIntent::Read, cluster_context)
+            .await?;
+        Ok(match &self.list_reads {
             Some(reads) => {
                 let context = context_cache_key(&self.source_key, cluster_context);
-                let prefix = format!("{context}|{generation}|");
+                // The source key names files, not what they hold. Only the client knows
+                // the endpoint and credentials, and whether its workspace was left.
+                let prefix = format!("{context}|{id}|");
                 ListClient::sharing(client, Arc::clone(reads), prefix)
             }
             None => client.into(),
@@ -227,6 +225,15 @@ impl ClusterAccess {
         intent: ClientIntent,
         cluster_context: &str,
     ) -> Result<Client, AppError> {
+        let cached = self.cached_client(intent, cluster_context).await?;
+        Ok(cached.client)
+    }
+
+    async fn cached_client(
+        &self,
+        intent: ClientIntent,
+        cluster_context: &str,
+    ) -> Result<CachedClient, AppError> {
         match &self.source {
             Source::Kubeconfig(source) => {
                 clients::client(source, &self.source_key, intent, cluster_context).await
@@ -272,7 +279,7 @@ impl ClusterAccess {
                         AppErrorKind::Validation,
                     ));
                 }
-                Ok((fixed.client(intent), fingerprint))
+                Ok((fixed.client(intent).client, fingerprint))
             }
         }
     }

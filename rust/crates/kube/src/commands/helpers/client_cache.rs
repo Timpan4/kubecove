@@ -6,7 +6,10 @@ use std::{
     fs,
     hash::{Hash, Hasher},
     path::PathBuf,
-    sync::{Arc, Mutex, RwLock, Weak},
+    sync::{
+        Arc, Mutex, RwLock, Weak,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
 use tokio_util::sync::CancellationToken;
@@ -61,16 +64,36 @@ impl<T: Clone> Cache<T> {
     }
 }
 
-impl Cache<Client> {
+/// A built client with an id that no other client of this process has. The same
+/// source and context get another client, and so another id, when the
+/// kubeconfig files change, a certificate expires or the workspace rotates.
+#[derive(Clone)]
+pub(crate) struct CachedClient {
+    pub(crate) client: Client,
+    pub(crate) id: u64,
+}
+
+impl From<Client> for CachedClient {
+    fn from(client: Client) -> Self {
+        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+        Self {
+            client,
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+        }
+    }
+}
+
+impl Cache<CachedClient> {
     fn current_client(
         &mut self,
         source_key: &str,
         context: &str,
         fingerprint: u64,
-    ) -> Option<Client> {
+    ) -> Option<CachedClient> {
         self.lookup(source_key, context, fingerprint)
-            .filter(|client| {
-                client
+            .filter(|cached| {
+                cached
+                    .client
                     .valid_until()
                     .as_ref()
                     .is_none_or(|expires| SystemTime::now() < SystemTime::from(*expires))
@@ -86,7 +109,7 @@ pub(crate) struct ClientGeneration {
 
 struct FiniteClientState {
     generation: ClientGeneration,
-    clients: Cache<Client>,
+    clients: Cache<CachedClient>,
 }
 
 impl FiniteClientState {
@@ -107,8 +130,8 @@ type BuildGates = HashMap<(String, String), Weak<tokio::sync::Mutex<()>>>;
 
 pub(crate) struct ClientCaches {
     finite: RwLock<FiniteClientState>,
-    operation: RwLock<Cache<Client>>,
-    live: RwLock<Cache<Client>>,
+    operation: RwLock<Cache<CachedClient>>,
+    live: RwLock<Cache<CachedClient>>,
     builds: Mutex<BuildGates>,
 }
 
@@ -159,7 +182,7 @@ pub(crate) fn lookup_client(
     cluster_context: &str,
     fingerprint: u64,
     generation: u64,
-) -> Option<Client> {
+) -> Option<CachedClient> {
     with_caches(|caches| {
         let mut state = caches.finite.write().expect("finite client cache lock");
         (state.generation.id == generation)
@@ -177,7 +200,7 @@ pub(crate) fn store_client(
     cluster_context: String,
     fingerprint: u64,
     generation: u64,
-    client: Client,
+    client: CachedClient,
 ) -> bool {
     with_caches(|caches| {
         let mut state = caches.finite.write().expect("finite client cache lock");
@@ -216,7 +239,7 @@ pub(crate) fn lookup_operation_client(
     source_key: &str,
     cluster_context: &str,
     fingerprint: u64,
-) -> Option<Client> {
+) -> Option<CachedClient> {
     with_caches(|caches| {
         caches
             .operation
@@ -230,7 +253,7 @@ pub(crate) fn store_operation_client(
     source_key: String,
     cluster_context: String,
     fingerprint: u64,
-    client: Client,
+    client: CachedClient,
 ) {
     with_caches(|caches| {
         caches
@@ -245,7 +268,7 @@ pub(crate) fn lookup_live_client(
     source_key: &str,
     cluster_context: &str,
     fingerprint: u64,
-) -> Option<Client> {
+) -> Option<CachedClient> {
     with_caches(|caches| {
         caches
             .live
@@ -259,7 +282,7 @@ pub(crate) fn store_live_client(
     source_key: String,
     cluster_context: String,
     fingerprint: u64,
-    client: Client,
+    client: CachedClient,
 ) {
     with_caches(|caches| {
         caches.live.write().expect("live client cache lock").store(
@@ -315,6 +338,7 @@ mod lru_tests {
                     >();
                     let client = Client::new(service, "default")
                         .with_valid_until(expiry.map(|value| value.parse().unwrap()));
+                    let client = CachedClient::from(client);
                     let generation = finite_client_generation();
                     assert!(store_client(
                         "source".into(),
@@ -370,7 +394,7 @@ mod lru_tests {
                 "source".into(),
                 "context".into(),
                 1,
-                Client::new(service, "default"),
+                Client::new(service, "default").into(),
             );
         }
         rotate_generation(&caches);

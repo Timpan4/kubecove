@@ -296,6 +296,7 @@ impl ClusterLiveStore {
         resource_kind: &WatchResourceKind,
         namespace: Option<&str>,
     ) {
+        self.detach_list_reads(source_key, cluster_context);
         let namespace_key =
             namespace_key_for_namespaced(resource_kind.namespaced.unwrap_or(true), namespace);
         for kind_key in watch_kind_keys(resource_kind) {
@@ -309,11 +310,17 @@ impl ClusterLiveStore {
         self.mark_derived_dirty(source_key, cluster_context);
     }
 
-    /// Marks the context's topologies and present custom kinds dirty, and keeps
-    /// later reads from joining list downloads that started before the change.
+    /// Keeps later reads of the context from joining list downloads that started
+    /// before a change. It runs before any cached value goes dirty: a read that
+    /// replaces a dirty value must not take its rows from an older download.
+    fn detach_list_reads(&self, source_key: &str, cluster_context: &str) {
+        let context = context_cache_key(source_key, cluster_context);
+        self.list_reads.detach(&format!("{context}|"));
+    }
+
+    /// Marks the context's topologies and present custom kinds dirty.
     fn mark_derived_dirty(&self, source_key: &str, cluster_context: &str) {
         let prefix = format!("{source_key}|context={cluster_context}|");
-        self.list_reads.detach(&prefix);
         self.topologies
             .mark_dirty_where(|key| key.starts_with(&prefix));
         self.present_custom_resource_kinds
