@@ -2,7 +2,7 @@
 
 A workspace is a locally saved inspection scope: context or cluster group, namespaces, resource kinds, shortcuts, saved Service port-forward presets, and layout. It is not a kubeconfig copy.
 
-![KubeCove workspace launcher showing context, cluster group, and namespace scope](https://raw.githubusercontent.com/Timpan4/kubecove/main/docs/assets/wiki/workspace-launcher.png)
+![Saved Platform workspace and a new Payments workspace scoped to operations and payments](https://raw.githubusercontent.com/Timpan4/kubecove/main/docs/assets/wiki/workspace-launcher.png)
 
 ## Discover a kubeconfig
 

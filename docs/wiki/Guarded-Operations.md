@@ -54,7 +54,7 @@ Replicas, container fields, labels and annotations are edits. You can change sev
 3. Select **Check changes**.
 4. Read the diff in the review dialog, then select **Apply** or **Cancel**.
 
-![KubeCove review dialog showing the API server result for a replica change, with Cancel and Apply](https://raw.githubusercontent.com/Timpan4/kubecove/main/docs/assets/wiki/guarded-operation-review.png)
+![Review of a payments-api Deployment change from two replicas to four before applying it](https://raw.githubusercontent.com/Timpan4/kubecove/main/docs/assets/wiki/guarded-operation-review.png)
 
 Notes on individual rows:
 

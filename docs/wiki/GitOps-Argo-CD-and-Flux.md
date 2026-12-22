@@ -2,7 +2,7 @@
 
 Use the GitOps screen to inspect provider CRDs in the selected Kubernetes context. See the [KubeCove Wiki](https://github.com/Timpan4/kubecove/wiki) for related guides.
 
-![KubeCove GitOps view showing the Argo CD summary, Flux detection, and Application cards](https://raw.githubusercontent.com/Timpan4/kubecove/main/docs/assets/wiki/gitops-overview.png)
+![Argo CD application health and source revisions with Flux resources in the GitOps sidebar](https://raw.githubusercontent.com/Timpan4/kubecove/main/docs/assets/wiki/gitops-overview.png)
 
 ## Detect providers and inventory
 

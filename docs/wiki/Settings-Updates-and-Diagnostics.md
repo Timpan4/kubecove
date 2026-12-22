@@ -65,7 +65,7 @@ If a check fails, confirm network access to GitHub release downloads and retry. 
 
 ## Diagnostics
 
-![KubeCove Settings showing the category list and the Diagnostics switches and interaction report](https://raw.githubusercontent.com/Timpan4/kubecove/main/docs/assets/wiki/settings-diagnostics-report.png)
+![Diagnostics settings with interaction recording enabled and the interaction report below](https://raw.githubusercontent.com/Timpan4/kubecove/main/docs/assets/wiki/settings-diagnostics-report.png)
 
 Diagnostics are off by default. Enable them to collect frontend and backend latency timings, render counters, and bounded trace events in memory. They are intended for local investigation; disable them when finished. **Record interactions** also measures input-to-paint time, dropped frames, and DOM changes for each click, drag, key, and scroll.
 
