@@ -62,9 +62,11 @@ impl<'a> ListBody<'a> {
     fn find(text: &'a str) -> Option<Self> {
         const ITEMS_OPENING: &str = "\"items\":[";
 
-        let items_start = text.find(ITEMS_OPENING)? + ITEMS_OPENING.len();
-        let (before_items, rest) = text.split_at(items_start);
-        if !opens_only_the_list(before_items) {
+        let key_start = text.find(ITEMS_OPENING)?;
+        // An escaped quote is inside a longer key, such as `"x\"items"`.
+        let is_part_of_another_key = text[..key_start].ends_with('\\');
+        let (before_items, rest) = text.split_at(key_start + ITEMS_OPENING.len());
+        if is_part_of_another_key || !opens_only_the_list(before_items) {
             return None;
         }
 

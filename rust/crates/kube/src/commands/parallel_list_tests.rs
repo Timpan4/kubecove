@@ -91,6 +91,16 @@ fn an_items_field_inside_metadata_is_not_the_list() {
 }
 
 #[test]
+fn a_key_that_ends_like_the_items_key_is_not_the_list() {
+    let items: Vec<_> = (0..12).map(item).collect();
+    let nested = Value::Array(items);
+    let text = format!(r#"{{"kind":"PodList","apiVersion":"v1","items" :[],"x\"items":{nested}}}"#);
+
+    assert_eq!(serial(&text).unwrap().items, []);
+    assert!(!splits(&text));
+}
+
+#[test]
 fn unusual_but_valid_lists_match_the_serial_decode() {
     let items: Vec<_> = (0..12).map(item).collect();
 
