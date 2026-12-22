@@ -3,6 +3,28 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.17.9 - 2026-12-22
+### Improved
+
+- Inspect HorizontalPodAutoscalers from Workloads (#967).
+- Compare normalized resource configurations across objects and contexts (#964).
+- Inspect namespace and cluster Events and verify involved objects (#965).
+- Inspect NetworkPolicies from the Network sidebar (#966).
+- Distinguish fetched, attempted and applied Flux revisions (#969).
+- Explain why a saved forward’s Service port was cleared (#962).
+- Show the failing container and kubelet message for Pod image pulls (#968).
+- Explain when saved forwards can be started (#963).
+- Open scoped Pods from the Namespaces table (#961).
+
+### Fixed
+
+- Desktop smoke TLS on OpenSSL 1.1.1 (#979).
+
+### Maintenance
+
+- Refresh flake.lock and bun.nix (#927).
+- 5 dependency updates (#982, #980, #984, #974, #975).
+
 ## 0.17.8 - 2026-12-21
 ### Improved
 
