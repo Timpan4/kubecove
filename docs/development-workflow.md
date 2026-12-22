@@ -13,6 +13,11 @@ bun run docs:check
 bun run check
 ```
 
+## Git hooks
+
+After installing dependencies, run `git config --local core.hooksPath .githooks` from the repository root to enable the [pre-commit checks](../.githooks/pre-commit) in this clone.
+This replaces any existing repository hook path. If you already use custom hooks, integrate the project checks into your existing setup instead.
+
 ## TypeScript and Svelte checks
 
 `typecheck` and `typecheck:bench` use tsrs. `svelte:check` uses `svelte-check-native` for Svelte transformation and tsrs for type checking. TypeScript 6 and the official `svelte-check` package are not installed.

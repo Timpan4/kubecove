@@ -30,7 +30,7 @@ Exempt:
 
 ## Legacy Exemptions
 
-Files that already exceeded the hard cap when this policy was introduced live in `.githooks/pre-commit-user` under `LEGACY_OVERSIZED_FILES`.
+Files that already exceeded the hard cap when this policy was introduced live in `.githooks/pre-commit` under `LEGACY_OVERSIZED_FILES`.
 
 Rules:
 
