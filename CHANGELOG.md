@@ -3,6 +3,16 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.18.0 - 2026-12-22
+### Improved
+
+- Load large clusters faster, with a smaller download and lower memory use on desktop and server (#987).
+- Remove GitButler hooks and simplify the public contributor guide (#986).
+
+### Maintenance
+
+- Refresh README and wiki screenshots and add a wider social preview (#988).
+
 ## 0.17.9 - 2026-12-22
 ### Improved
 
