@@ -223,11 +223,13 @@ impl<'a> Paths<'a> {
 
     /// The collation order of two nodes' keys: their units, then the tie-break of their text.
     fn cmp(&self, a: usize, b: usize) -> Ordering {
-        // Keys that extend the same key by the same depth differ only in their
-        // local keys, which end both, so the local keys' order decides.
-        if self.links[a] == self.links[b] && self.depth[a] == self.depth[b] {
+        // Such keys differ only in their local keys, which end both.
+        let differ_only_in_local_key =
+            self.links[a] == self.links[b] && self.depth[a] == self.depth[b];
+        if differ_only_in_local_key {
             return self.local_ranks[a].cmp(&self.local_ranks[b]);
         }
+
         let (a, b) = (Reference::Path(a), Reference::Path(b));
         let skip = self.shared(a, b);
         joined_cmp(

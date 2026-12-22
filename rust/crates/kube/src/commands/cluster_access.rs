@@ -159,16 +159,16 @@ impl ClusterAccess {
         let CachedClient { client, id } = self
             .cached_client(ClientIntent::Read, cluster_context)
             .await?;
-        Ok(match &self.list_reads {
-            Some(reads) => {
-                let context = context_cache_key(&self.source_key, cluster_context);
-                // The source key names files, not what they hold. Only the client knows
-                // the endpoint and credentials, and whether its workspace was left.
-                let prefix = format!("{context}|{id}|");
-                ListClient::sharing(client, Arc::clone(reads), prefix)
-            }
-            None => client.into(),
-        })
+        let Some(reads) = &self.list_reads else {
+            return Ok(client.into());
+        };
+
+        let context = context_cache_key(&self.source_key, cluster_context);
+        // The source key names files, not what they hold. Only the client knows
+        // the endpoint and credentials, and whether its workspace was left.
+        let key_prefix = format!("{context}|{id}|");
+
+        Ok(ListClient::sharing(client, Arc::clone(reads), key_prefix))
     }
 
     pub async fn preview_client(&self, cluster_context: &str) -> Result<Client, AppError> {

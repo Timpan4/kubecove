@@ -13,27 +13,56 @@ mod tests;
 
 /// A topology's index joined to the rows its nodes stand for.
 pub struct Source {
-    topology: Arc<Index>,
+    topology_index: Arc<Index>,
     rows: RowsId,
-    /// Canonical node and row of each matching pair.
-    matches: Vec<(usize, usize)>,
+    matches: Vec<RowMatch>,
     layout: RefCell<layout::Scratch>,
     filter: RefCell<Filter>,
 }
 
+/// A node and a row of the same resource.
+struct RowMatch {
+    canonical_node: usize,
+    row: usize,
+}
+
+/// The last `Source::mark`, by canonical node.
 #[derive(Default)]
 struct Filter {
     kept: Vec<bool>,
+    /// The kept nodes that match a visible row themselves.
     matched: Vec<bool>,
+    /// Matched nodes, and then kept ancestors, whose owners are still to be kept.
     pending: Vec<usize>,
     /// Every known owner of a kept node is kept, which the stable layout needs.
     ancestor_closed: bool,
 }
 
+impl Filter {
+    fn reset(&mut self, node_count: usize) {
+        self.kept.resize(node_count, false);
+        self.kept.fill(false);
+        self.matched.resize(node_count, false);
+        self.matched.fill(false);
+        self.pending.clear();
+    }
+}
+
+/// The part of a topology that a filter keeps.
+pub(super) struct KeptGraph {
+    /// Per canonical node, whether it was kept.
+    pub(super) kept: Vec<bool>,
+    pub(super) ancestor_closed: bool,
+    /// Topology indices, repeated ids included.
+    pub(super) nodes: Vec<usize>,
+    pub(super) edges: Vec<usize>,
+}
+
 impl Deref for Source {
     type Target = Index;
+
     fn deref(&self) -> &Index {
-        &self.topology
+        &self.topology_index
     }
 }
 
@@ -46,7 +75,7 @@ impl Source {
     /// `index` describes `topology`'s structure.
     pub fn join(index: Arc<Index>, topology: &ResourceTopology, rows: &Visible) -> Self {
         let mut source = Self {
-            topology: index,
+            topology_index: index,
             rows: rows.source().identity(),
             matches: Vec::new(),
             layout: RefCell::default(),
@@ -59,35 +88,41 @@ impl Source {
     /// Matches the nodes to newly prepared rows.
     pub fn rejoin(&mut self, topology: &ResourceTopology, rows: &Visible) {
         let _span = crate::frame_profile::scope("topology", "join_rows");
-        let index = &self.topology;
-        let matches = &mut self.matches;
-        matches.clear();
+        let index = &self.topology_index;
+        self.matches.clear();
+
         // The rows cover every workspace context, while the graph has one
         // context's nodes. Rows carry their context index and identity hash,
         // prepared off the UI thread, so a row costs array reads and, in a
-        // context with nodes, one lookup. Equal hashes compare keys.
+        // context with nodes, one lookup.
         let prepared = rows.source();
-        let with_nodes: Vec<bool> = prepared
+        let all_rows = rows.all_rows();
+        let context_has_nodes: Vec<bool> = prepared
             .context_names()
             .iter()
             .map(|context| index.clusters.contains(context))
             .collect();
-        let all_rows = rows.all_rows();
-        for (i, (&context, &hash)) in prepared
+        let row_keys = prepared
             .row_contexts()
             .iter()
-            .zip(prepared.row_identities())
-            .enumerate()
-        {
-            if !with_nodes[context as usize] {
+            .zip(prepared.row_identities());
+
+        for (row, (&context, &hash)) in row_keys.enumerate() {
+            // Contexts are positions in `context_names`, so they fit `usize`.
+            if !context_has_nodes[context as usize] {
                 continue;
             }
+            // Different resources can have equal hashes.
             for node in index.identified(hash) {
-                if loose_key(&topology.nodes[node].summary) == loose_key(&all_rows[i]) {
-                    matches.push((index.canonical[node], i));
+                if loose_key(&topology.nodes[node].summary) == loose_key(&all_rows[row]) {
+                    self.matches.push(RowMatch {
+                        canonical_node: index.canonical[node],
+                        row,
+                    });
                 }
             }
         }
+
         self.rows = prepared.identity();
     }
 
@@ -96,7 +131,7 @@ impl Source {
     }
 
     pub(super) fn index(&self) -> &Arc<Index> {
-        &self.topology
+        &self.topology_index
     }
 
     /// `ancestor_closed` says every kept node's parents were kept, which the
@@ -110,12 +145,14 @@ impl Source {
             return graph
                 .source_nodes
                 .iter()
-                .map(|&i| (stable.depth[i], stable.order[i]))
+                .map(|&node| (stable.depth[node], stable.order[node]))
                 .unzip();
         }
+
         let depth_span = crate::frame_profile::scope("topology", "depth");
         let depth = layout::depths(graph);
         drop(depth_span);
+
         let _order_span = crate::frame_profile::scope("topology", "order");
         let order = layout::order_keys(
             graph,
@@ -124,6 +161,7 @@ impl Source {
             &self.locals,
             &mut self.layout.borrow_mut(),
         );
+
         (depth, order)
     }
 
@@ -148,63 +186,84 @@ impl Source {
     }
 
     /// Marks the nodes matching `rows` and their ancestors. With `links`, a mask
-    /// over `Index::variant_nodes` of kinds outside a narrowed kind selection, it keeps the matching nodes
-    /// and the masked nodes one edge from them instead, as
+    /// over `Index::variant_nodes` of kinds outside a narrowed kind selection, it
+    /// keeps the matching nodes and the masked nodes one edge from them instead, as
     /// `filterTopologyByTableRows` does on the web. With `hide_historical`, the
     /// historical ReplicaSets and their edges are removed first, as
     /// `filterHistoricalReplicaSets` does on the web.
     pub(super) fn mark(&self, rows: &Visible, links: Option<&[bool]>, hide_historical: bool) {
-        let mut scratch = self.filter.borrow_mut();
-        let Filter {
-            kept,
-            matched,
-            pending,
-            ancestor_closed,
-        } = &mut *scratch;
-        kept.resize(self.canonical.len(), false);
-        kept.fill(false);
-        matched.resize(self.canonical.len(), false);
-        matched.fill(false);
-        pending.clear();
-        let hidden = |node: usize| hide_historical && self.historical[node];
-        for &(node, row) in &self.matches {
-            if !kept[node] && rows.contains_index(row) && !hidden(node) {
-                kept[node] = true;
-                matched[node] = true;
-                pending.push(node);
+        let filter = &mut *self.filter.borrow_mut();
+        let is_hidden = |node: usize| hide_historical && self.historical[node];
+
+        filter.reset(self.canonical.len());
+        self.keep_matches(filter, rows, is_hidden);
+        if let Some(links) = links {
+            let is_link = |node: usize| links[self.variants[node]];
+            self.keep_linked(filter, is_link, is_hidden);
+        } else {
+            self.keep_ancestors(filter, is_hidden);
+        }
+
+        let kept_all_ancestors = links.is_none() && !hide_historical;
+        filter.ancestor_closed = kept_all_ancestors || self.keeps_every_owner(&filter.kept);
+    }
+
+    fn keep_matches(&self, filter: &mut Filter, rows: &Visible, is_hidden: impl Fn(usize) -> bool) {
+        for &RowMatch {
+            canonical_node: node,
+            row,
+        } in &self.matches
+        {
+            if !filter.kept[node] && rows.contains_index(row) && !is_hidden(node) {
+                filter.kept[node] = true;
+                filter.matched[node] = true;
+                filter.pending.push(node);
             }
         }
-        if let Some(links) = links {
-            let links = |node: usize| links[self.variants[node]];
-            // Keep the workload's direct references without turning them into ownership edges.
-            for &(source, target) in &self.references {
-                kept[target] |= matched[source] && links(target) && !hidden(target);
+    }
+
+    fn keep_linked(
+        &self,
+        filter: &mut Filter,
+        is_link: impl Fn(usize) -> bool,
+        is_hidden: impl Fn(usize) -> bool,
+    ) {
+        let Filter { kept, matched, .. } = filter;
+
+        // Keep the workload's direct references without turning them into ownership edges.
+        for &(workload, target) in &self.references {
+            kept[target] |= matched[workload] && is_link(target) && !is_hidden(target);
+        }
+
+        for &(source, target) in self.endpoints.iter().flatten() {
+            if is_hidden(source) || is_hidden(target) {
+                continue;
             }
-            for &(source, target) in self.endpoints.iter().flatten() {
-                if hidden(source) || hidden(target) {
+            kept[target] |= matched[source] && is_link(target);
+            kept[source] |= matched[target] && is_link(source);
+        }
+    }
+
+    fn keep_ancestors(&self, filter: &mut Filter, is_hidden: impl Fn(usize) -> bool) {
+        while let Some(node) = filter.pending.pop() {
+            for &parent in &self.parents[node] {
+                if is_hidden(parent) {
                     continue;
                 }
-                kept[target] |= matched[source] && links(target);
-                kept[source] |= matched[target] && links(source);
-            }
-        } else {
-            while let Some(node) = pending.pop() {
-                for &parent in &self.parents[node] {
-                    if hidden(parent) {
-                        continue;
-                    }
-                    if !std::mem::replace(&mut kept[parent], true) {
-                        pending.push(parent);
-                    }
+
+                let already_kept = std::mem::replace(&mut filter.kept[parent], true);
+                if !already_kept {
+                    filter.pending.push(parent);
                 }
             }
         }
-        *ancestor_closed = (links.is_none() && !hide_historical)
-            || self
-                .endpoints
-                .iter()
-                .flatten()
-                .all(|&(source, target)| kept[source] || !kept[target]);
+    }
+
+    fn keeps_every_owner(&self, kept: &[bool]) -> bool {
+        self.endpoints
+            .iter()
+            .flatten()
+            .all(|&(owner, owned)| kept[owner] || !kept[owned])
     }
 
     /// Whether the last `mark` kept exactly `kept`, and so the same edges.
@@ -212,28 +271,30 @@ impl Source {
         self.filter.borrow().kept == kept
     }
 
-    /// The last `mark`: each canonical node's flag, and whether the stable
-    /// layout applies.
-    pub(super) fn marks(&self) -> (Vec<bool>, bool) {
+    /// What the last `mark` leaves of the topology.
+    pub(super) fn kept_graph(&self) -> KeptGraph {
         let filter = self.filter.borrow();
-        (filter.kept.clone(), filter.ancestor_closed)
-    }
+        let kept = filter.kept.clone();
 
-    /// The nodes and edges `kept` leaves, as topology indices.
-    pub(super) fn kept(&self, kept: &[bool]) -> (Vec<usize>, Vec<usize>) {
-        (
-            (0..self.canonical.len())
-                .filter(|&i| kept[self.canonical[i]])
-                .collect(),
-            self.endpoints
-                .iter()
-                .enumerate()
-                .filter(|(_, ends)| {
-                    ends.is_some_and(|(source, target)| kept[source] && kept[target])
-                })
-                .map(|(i, _)| i)
-                .collect(),
-        )
+        let nodes = (0..self.canonical.len())
+            .filter(|&node| kept[self.canonical[node]])
+            .collect();
+        let edges = self
+            .endpoints
+            .iter()
+            .enumerate()
+            .filter(|(_, endpoints)| {
+                endpoints.is_some_and(|(source, target)| kept[source] && kept[target])
+            })
+            .map(|(edge, _)| edge)
+            .collect();
+
+        KeptGraph {
+            kept,
+            ancestor_closed: filter.ancestor_closed,
+            nodes,
+            edges,
+        }
     }
 
     #[cfg(test)]
@@ -244,6 +305,8 @@ impl Source {
         hide_historical: bool,
     ) -> (Vec<usize>, Vec<usize>) {
         self.mark(rows, links, hide_historical);
-        self.kept(&self.marks().0)
+        let graph = self.kept_graph();
+
+        (graph.nodes, graph.edges)
     }
 }

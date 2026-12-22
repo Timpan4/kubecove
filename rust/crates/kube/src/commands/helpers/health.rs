@@ -108,7 +108,7 @@ pub fn kubernetes_assessment(
 
 /// Distinct assessments one list keeps to share between its rows. Lists usually hold a handful;
 /// a list with more builds the rest per row, so the scan stays short.
-const SHARED_ASSESSMENTS: usize = 32;
+const MAX_SHARED_ASSESSMENTS: usize = 32;
 
 /// Shares equal assessments between the rows of one list while it is projected. It is dropped
 /// with the projection, so nothing outlives the read.
@@ -123,6 +123,21 @@ struct SharedAssessment {
     assessment: HealthAssessment,
 }
 
+impl SharedAssessment {
+    fn has_inputs(
+        &self,
+        status: Option<&str>,
+        ready: Option<&str>,
+        restarts: Option<i32>,
+        health: ResourceHealth,
+    ) -> bool {
+        self.restarts == restarts
+            && self.health == health
+            && self.status.as_deref() == status
+            && self.ready.as_deref() == ready
+    }
+}
+
 impl SharedAssessments {
     /// The same value [`kubernetes_assessment`] returns.
     pub fn assess(
@@ -132,17 +147,16 @@ impl SharedAssessments {
         restarts: Option<i32>,
         health: ResourceHealth,
     ) -> HealthAssessment {
-        let shared = self.0.iter().find(|shared| {
-            shared.restarts == restarts
-                && shared.health == health
-                && shared.status.as_deref() == status
-                && shared.ready.as_deref() == ready
-        });
+        let shared = self
+            .0
+            .iter()
+            .find(|shared| shared.has_inputs(status, ready, restarts, health));
         if let Some(shared) = shared {
             return shared.assessment.clone();
         }
+
         let assessment = kubernetes_assessment(status, ready, restarts, health);
-        if self.0.len() < SHARED_ASSESSMENTS {
+        if self.0.len() < MAX_SHARED_ASSESSMENTS {
             self.0.push(SharedAssessment {
                 status: status.map(str::to_string),
                 ready: ready.map(str::to_string),
@@ -151,6 +165,7 @@ impl SharedAssessments {
                 assessment: assessment.clone(),
             });
         }
+
         assessment
     }
 }

@@ -252,6 +252,7 @@ impl ClusterLiveStore {
             return;
         };
         self.detach_list_reads(source_key, cluster_context);
+
         let namespaced = resource_kind.namespaced.unwrap_or(true);
         let namespace_key = namespace_key_for_namespaced(namespaced, namespace);
         let watch_scope = namespace_key_for_namespaced(namespaced, origin.namespace);

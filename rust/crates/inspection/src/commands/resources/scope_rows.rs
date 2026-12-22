@@ -198,11 +198,26 @@ fn compare_identity(left: &ResourceSummary, right: &ResourceSummary) -> Ordering
 }
 
 enum RowRef {
-    Cached(u32, u32),
+    Cached(CachedPosition),
     Changed(u32),
 }
 
-fn position(index: usize) -> u32 {
+/// Ordered as the rows of the batches follow each other.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct CachedPosition {
+    batch: u32,
+    row: u32,
+}
+
+impl CachedPosition {
+    fn row_in(self, batches: &[Arc<Vec<ResourceSummary>>]) -> &ResourceSummary {
+        // Both fields come from `compact_index`, so they fit a `usize` again.
+        &batches[self.batch as usize][self.row as usize]
+    }
+}
+
+/// Smaller than a `usize`, since a scope keeps one reference per row.
+fn compact_index(index: usize) -> u32 {
     u32::try_from(index).expect("a scope holds fewer than 2^32 rows")
 }
 
@@ -222,22 +237,30 @@ impl SharedRows {
         let mut unique = Vec::with_capacity(batches.iter().map(|batch| batch.len()).sum());
         for (batch_index, batch) in batches.iter().enumerate() {
             for (row_index, row) in batch.iter().enumerate() {
-                unique.push((row, (position(batch_index), position(row_index))));
+                let position = CachedPosition {
+                    batch: compact_index(batch_index),
+                    row: compact_index(row_index),
+                };
+                unique.push((row, position));
             }
         }
+
         // For equal keys, put the last row first so deduplication retains it.
         // Lists arrive almost in this order, and the stable sort merges sorted runs.
-        unique.sort_by(|a, b| compare_identity(a.0, b.0).then_with(|| b.1.cmp(&a.1)));
-        unique.dedup_by(|a, b| compare_identity(a.0, b.0).is_eq());
+        unique.sort_by(|(left, left_position), (right, right_position)| {
+            compare_identity(left, right).then_with(|| right_position.cmp(left_position))
+        });
+        unique.dedup_by(|(later, _), (kept, _)| compare_identity(later, kept).is_eq());
+
         let mut rows = Vec::with_capacity(unique.len());
         // A partial index marks every row.
         let mut changed = Vec::with_capacity(if index.partial { unique.len() } else { 0 });
-        for (summary, (batch, row)) in unique {
+        for (summary, position) in unique {
             if let Some(summary) = index.enriched_summary(summary, namespaces) {
-                rows.push(RowRef::Changed(position(changed.len())));
+                rows.push(RowRef::Changed(compact_index(changed.len())));
                 changed.push(summary);
             } else {
-                rows.push(RowRef::Cached(batch, row));
+                rows.push(RowRef::Cached(position));
             }
         }
         Self {
@@ -257,8 +280,9 @@ impl SharedRows {
 
     fn get(&self, row: &RowRef) -> &ResourceSummary {
         match *row {
-            RowRef::Cached(batch, row) => &self.batches[batch as usize][row as usize],
-            RowRef::Changed(row) => &self.changed[row as usize],
+            RowRef::Cached(position) => position.row_in(&self.batches),
+            // Made by `compact_index`, so it fits a `usize` again.
+            RowRef::Changed(index) => &self.changed[index as usize],
         }
     }
 
@@ -271,7 +295,7 @@ impl SharedRows {
         let mut changed = changed.into_iter();
         rows.into_iter()
             .map(|row| match row {
-                RowRef::Cached(batch, row) => batches[batch as usize][row as usize].clone(),
+                RowRef::Cached(position) => position.row_in(&batches).clone(),
                 // Changed rows are appended in the same order as their references.
                 RowRef::Changed(_) => changed.next().expect("changed scope row"),
             })

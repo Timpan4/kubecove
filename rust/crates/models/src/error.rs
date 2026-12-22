@@ -165,15 +165,16 @@ impl From<kube::Error> for AppError {
 /// For an error that several readers of one request share.
 impl From<Arc<kube::Error>> for AppError {
     fn from(error: Arc<kube::Error>) -> Self {
-        if let Some(auth) = auth_error(&*error) {
-            let credential = credential_identity(&*error).map(|identity| identity.failure(auth));
-            let mut app_error = Self::new(auth_message(auth), AppErrorKind::CredentialUnavailable);
-            app_error.credential = credential.map(Box::new);
-            app_error.source = Some(error);
-            return app_error;
-        }
-        let kind = kube_error_kind(&error);
-        let mut app_error = Self::new(error.to_string(), kind);
+        let mut app_error = if let Some(auth) = auth_error(&*error) {
+            let mut credential_error =
+                Self::new(auth_message(auth), AppErrorKind::CredentialUnavailable);
+            credential_error.credential =
+                credential_identity(&*error).map(|identity| Box::new(identity.failure(auth)));
+            credential_error
+        } else {
+            Self::new(error.to_string(), kube_error_kind(&error))
+        };
+
         app_error.source = Some(error);
         app_error
     }

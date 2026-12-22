@@ -33,6 +33,7 @@ pub async fn list<K: kube::Resource, P: DeserializeOwned + Clone + Send>(
 ) -> Result<ObjectList<P>, kube::Error> {
     let request = list_request(&api, params)?;
     let text = read_text(api.into_client(), request).await?;
+
     parallel_list::decode(&text).map_err(kube::Error::SerdeError)
 }
 
@@ -44,6 +45,7 @@ pub(super) fn list_request<K: kube::Resource>(
         .list(params)
         .map_err(kube::Error::BuildRequest)?;
     request.extensions_mut().insert("list");
+
     Ok(request)
 }
 
@@ -53,11 +55,13 @@ pub(super) async fn read_text(
 ) -> Result<String, kube::Error> {
     let stream = client.request_stream(request).await?;
     futures_util::pin_mut!(stream);
+
     let mut bytes = Vec::new();
     stream
         .read_to_end(&mut bytes)
         .await
         .map_err(|error| kube::Error::Service(Box::new(error)))?;
+
     String::from_utf8(bytes).map_err(kube::Error::FromUtf8)
 }
 
@@ -130,28 +134,33 @@ impl<const ANNOTATIONS: bool> From<Ownership<ANNOTATIONS>> for BTreeMap<String, 
     }
 }
 
+type OwnershipLabels = Ownership<false>;
+type OwnershipAnnotations = Ownership<true>;
+
 struct OwnershipVisitor<const ANNOTATIONS: bool>;
 
 impl<'de, const ANNOTATIONS: bool> serde::de::Visitor<'de> for OwnershipVisitor<ANNOTATIONS> {
     type Value = Ownership<ANNOTATIONS>;
 
-    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(if ANNOTATIONS { "annotations" } else { "a map" })
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(if ANNOTATIONS { "annotations" } else { "a map" })
     }
 
     fn visit_map<M: serde::de::MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
-        let mut kept = BTreeMap::new();
+        let mut ownership_entries = BTreeMap::new();
         while let Some(Text(key)) = map.next_key::<Text<'de>>()? {
             if ANNOTATIONS && key.as_ref() == LAST_APPLIED {
                 map.next_value::<serde::de::IgnoredAny>()?;
                 continue;
             }
+
             let Text(value) = map.next_value::<Text<'de>>()?;
             if is_ownership_key(&key) {
-                kept.insert(key.into_owned(), value.into_owned());
+                ownership_entries.insert(key.into_owned(), value.into_owned());
             }
         }
-        Ok(Ownership(kept))
+
+        Ok(Ownership(ownership_entries))
     }
 }
 
@@ -189,20 +198,19 @@ pub fn metadata<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ObjectMeta
 /// The metadata a row is built from: [`metadata`] with only the labels and
 /// annotations that name an owner.
 fn row_metadata<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ObjectMeta, D::Error> {
-    object_meta::<D, Ownership<false>, Ownership<true>>(deserializer)
+    object_meta::<D, OwnershipLabels, OwnershipAnnotations>(deserializer)
 }
 
 /// What [`row_metadata`] decodes from metadata that is already decoded.
 fn row_metadata_of(metadata: &ObjectMeta) -> ObjectMeta {
-    fn kept(entries: &Option<BTreeMap<String, String>>) -> Option<BTreeMap<String, String>> {
-        entries.as_ref().map(|entries| {
-            entries
-                .iter()
-                .filter(|(key, _)| is_ownership_key(key))
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect()
-        })
+    fn ownership_entries(entries: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+        entries
+            .iter()
+            .filter(|(key, _)| is_ownership_key(key))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect()
     }
+
     ObjectMeta {
         name: metadata.name.clone(),
         namespace: metadata.namespace.clone(),
@@ -210,8 +218,8 @@ fn row_metadata_of(metadata: &ObjectMeta) -> ObjectMeta {
         creation_timestamp: metadata.creation_timestamp.clone(),
         deletion_timestamp: metadata.deletion_timestamp.clone(),
         generation: metadata.generation,
-        labels: kept(&metadata.labels),
-        annotations: kept(&metadata.annotations),
+        labels: metadata.labels.as_ref().map(ownership_entries),
+        annotations: metadata.annotations.as_ref().map(ownership_entries),
         owner_references: metadata.owner_references.clone(),
         ..ObjectMeta::default()
     }
@@ -280,13 +288,15 @@ where
         let Some(data) = plain_data(object) else {
             return serde_json::from_value(serde_json::to_value(object).ok()?).ok();
         };
-        if object
+
+        let has_expected_type = object
             .types
             .as_ref()
-            .is_some_and(|types| types.api_version != K::API_VERSION || types.kind != K::KIND)
-        {
+            .is_none_or(|types| types.api_version == K::API_VERSION && types.kind == K::KIND);
+        if !has_expected_type {
             return None;
         }
+
         Some(Self {
             metadata: row_metadata_of(&object.metadata),
             status: watched_field(data, "status").ok()?,
@@ -300,17 +310,23 @@ where
 /// gives what serializing the whole object gives. Serializing drops fractions
 /// of a second and lets the fields repeat the type or metadata.
 fn plain_data(object: &DynamicObject) -> Option<&serde_json::Map<String, serde_json::Value>> {
-    let whole = |time: &Option<Time>| {
-        time.as_ref()
-            .is_none_or(|time| time.0.as_second() >= 0 && time.0.subsec_nanosecond() == 0)
-    };
     let data = object.data.as_object()?;
-    (whole(&object.metadata.creation_timestamp)
-        && whole(&object.metadata.deletion_timestamp)
-        && !["apiVersion", "kind", "metadata"]
-            .iter()
-            .any(|key| data.contains_key(*key)))
-    .then_some(data)
+
+    let timestamps = [
+        &object.metadata.creation_timestamp,
+        &object.metadata.deletion_timestamp,
+    ];
+    let timestamps_keep_their_value = timestamps.into_iter().flatten().all(is_whole_second);
+    let repeats_type_or_metadata = ["apiVersion", "kind", "metadata"]
+        .iter()
+        .any(|key| data.contains_key(*key));
+
+    (timestamps_keep_their_value && !repeats_type_or_metadata).then_some(data)
+}
+
+/// Times before 1970 do not count, so their objects are serialized.
+fn is_whole_second(time: &Time) -> bool {
+    time.0.as_second() >= 0 && time.0.subsec_nanosecond() == 0
 }
 
 fn watched_field<T: DeserializeOwned>(

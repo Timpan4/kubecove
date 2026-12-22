@@ -77,21 +77,12 @@ pub fn dynamic_resource_summary_at(
 ) -> ResourceSummary {
     let git_ops_owner = extract_git_ops_owner(&object.metadata);
     let argo_app = argo_app_name(git_ops_owner.as_ref());
-    let health_assessment =
-        if resource_kind.group == "argoproj.io" && resource_kind.kind == "Application" {
-            argo_health_assessment(
-                object
-                    .data
-                    .pointer("/status/health/status")
-                    .and_then(Value::as_str),
-                object
-                    .data
-                    .pointer("/status/sync/status")
-                    .and_then(Value::as_str),
-            )
-        } else {
-            dynamic_health_assessment(&object.data)
-        };
+    let health_assessment = if is_argo_application(resource_kind) {
+        argo_application_health_assessment(&object.data)
+    } else {
+        dynamic_health_assessment(&object.data)
+    };
+
     ResourceSummary::from(ResourceFields {
         kind: resource_kind.kind.clone(),
         cluster: cluster_context.to_string(),
@@ -136,6 +127,18 @@ pub fn dynamic_resource_summaries_at(
         .iter()
         .map(|object| dynamic_resource_summary_at(cluster_context, resource_kind, object, now))
         .collect()
+}
+
+fn is_argo_application(resource_kind: &DiscoveredResourceKind) -> bool {
+    resource_kind.group == "argoproj.io" && resource_kind.kind == "Application"
+}
+
+fn argo_application_health_assessment(data: &Value) -> HealthAssessment {
+    argo_health_assessment(
+        data.pointer("/status/health/status")
+            .and_then(Value::as_str),
+        data.pointer("/status/sync/status").and_then(Value::as_str),
+    )
 }
 
 fn dynamic_health_assessment(data: &Value) -> HealthAssessment {

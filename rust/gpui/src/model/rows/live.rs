@@ -7,13 +7,14 @@ use kubecove_lib::models::HealthAssessmentState;
 
 /// The bit set for a row with restarts. The bits below hold its health state.
 const RESTARTED: u8 = 1 << 3;
+const STATE_BITS: u8 = RESTARTED - 1;
 
 #[derive(Default)]
 pub(super) struct LiveColumns {
     /// Each row's health state, and `RESTARTED`.
     health: Vec<u8>,
     /// The `PreparedRows::revision` that last replaced each row.
-    replaced: Vec<u64>,
+    replaced_at: Vec<u64>,
 }
 
 fn health_byte(row: &ResourceSummary) -> u8 {
@@ -24,19 +25,20 @@ fn health_byte(row: &ResourceSummary) -> u8 {
         HealthAssessmentState::NotEvaluated => 3,
         HealthAssessmentState::Unknown => 4,
     };
-    state
-        | if row.restarts.unwrap_or(0) > 0 {
-            RESTARTED
-        } else {
-            0
-        }
+    let has_restarted = row.restarts.unwrap_or(0) > 0;
+
+    if has_restarted {
+        state | RESTARTED
+    } else {
+        state
+    }
 }
 
 impl LiveColumns {
     pub(super) fn new(rows: &[ResourceSummary]) -> Self {
         Self {
             health: rows.iter().map(health_byte).collect(),
-            replaced: vec![0; rows.len()],
+            replaced_at: vec![0; rows.len()],
         }
     }
 }
@@ -48,31 +50,34 @@ impl PreparedRows {
         if indices.is_empty() {
             return;
         }
+
         self.revision += 1;
         for &index in indices {
-            let index = offset + index;
-            self.live.health[index] = health_byte(&self.rows[index]);
-            self.live.replaced[index] = self.revision;
+            let row = offset + index;
+            self.live.health[row] = health_byte(&self.rows[row]);
+            self.live.replaced_at[row] = self.revision;
         }
     }
 
     /// Whether a patch after `revision` of these same rows replaced row `index`.
     pub(crate) fn replaced_since(&self, index: usize, revision: u64) -> bool {
-        self.live.replaced[index] > revision
+        self.live.replaced_at[index] > revision
     }
 
     /// `HealthSummary::of` the rows at `indices`.
     pub(crate) fn health_of(&self, indices: impl Iterator<Item = usize>) -> HealthSummary {
-        let mut states = [0_usize; 5];
+        // Indexed by the state codes of `health_byte`.
+        let mut state_counts = [0_usize; 5];
         let mut restart_evidence = 0;
         for index in indices {
             let health = self.live.health[index];
-            states[usize::from(health & (RESTARTED - 1))] += 1;
+            state_counts[usize::from(health & STATE_BITS)] += 1;
             restart_evidence += usize::from(health & RESTARTED != 0);
         }
-        let [healthy, attention, degraded, not_evaluated, unknown] = states;
+
+        let [healthy, attention, degraded, not_evaluated, unknown] = state_counts;
         HealthSummary {
-            total: states.iter().sum(),
+            total: state_counts.iter().sum(),
             healthy,
             attention,
             degraded,

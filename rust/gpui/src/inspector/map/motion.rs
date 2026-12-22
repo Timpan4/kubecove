@@ -271,7 +271,7 @@ impl Inspector {
         let fit = view.as_ref().and_then(|view| self.map_viewports(view).0);
         let selected = view
             .as_ref()
-            .and_then(|view| Some(&view.nodes[view.selected?]))
+            .and_then(|view| view.nodes.get(view.selected?))
             .map(|node| super::viewport::node_id(&node.item, &self.map));
         // `buildFlowTopologyFitPlan`'s `focused`: the fit covers a selected path.
         let focused = view.as_ref().is_some_and(|view| view.on_path);

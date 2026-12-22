@@ -276,15 +276,17 @@ impl Inspector {
         let visible = edges.visible(view, viewport, size.get(), shown);
         let paint = visible.clone();
         let motion = self.map.edge_clock.motion();
-        // Only the few edges of a small map ever pulse.
-        let pulsing: Vec<usize> = match motion.and_then(|motion| motion.pulse) {
-            Some(_) => visible
+        // Only a small map has edge motion, so this lists few edges.
+        let has_pulse = motion.is_some_and(|motion| motion.pulse.is_some());
+        let pulsing: Vec<usize> = if has_pulse {
+            visible
                 .edges
                 .iter()
                 .copied()
                 .filter(|&edge| super::flow::pulses(&view.edges[edge], view, topology))
-                .collect(),
-            None => Vec::new(),
+                .collect()
+        } else {
+            Vec::new()
         };
         let grid = self.map.grid;
         let branches = view.clone();

@@ -1,4 +1,5 @@
 use crate::models::AppErrorKind;
+mod evidence;
 mod health;
 #[cfg(feature = "bench-support")]
 mod post_fetch;
@@ -22,6 +23,7 @@ use kubecove_kube::commands::list_projection::bounded_join_all;
 use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
 
+use evidence::ObservedEvidence;
 use health::{
     apply_incident_health_evidence, current_status_severity, has_current_concern,
     has_current_kubernetes_concern, severity_for,
@@ -272,47 +274,42 @@ fn write_match_key(
     }
 }
 
+struct TimedIncident {
+    latest_signal_ms: i64,
+    item: IncidentCockpitItem,
+}
+
 fn build_incident_items<R: Borrow<ResourceSummary>>(
     resources: Vec<R>,
     warning_events: Vec<ResourceEventMatch>,
     restart_evidence: BTreeMap<String, RestartEvidence>,
 ) -> Vec<IncidentCockpitItem> {
-    let mut events_by_resource: BTreeMap<String, Vec<ResourceEventSummary>> = BTreeMap::new();
-    for event in warning_events {
-        events_by_resource
-            .entry(event.key)
-            .or_default()
-            .push(event.summary);
-    }
-
-    let mut key = String::new();
-    let mut items = Vec::new();
+    let mut evidence = ObservedEvidence::new(warning_events, restart_evidence);
+    let mut incidents = Vec::new();
     for resource in &resources {
         let resource: &ResourceSummary = resource.borrow();
-        let mut events = Vec::new();
-        let mut restart = None;
-        if !events_by_resource.is_empty() || !restart_evidence.is_empty() {
-            key.clear();
-            write_match_key(
-                &mut key,
-                &resource.kind,
-                resource.api_version.as_deref(),
-                resource.namespace.as_deref(),
-                &resource.name,
-            );
-            events = events_by_resource.remove(&key).unwrap_or_default();
-            restart = restart_evidence.get(&key);
-        }
+        let (events, restart) = evidence.take_for(resource);
+
         // Most rows are healthy and quiet. Copy only the ones that can become an item.
-        if events.is_empty() && restart.is_none() && !has_current_concern(resource) {
+        let can_become_item =
+            !events.is_empty() || restart.is_some() || has_current_concern(resource);
+        if !can_become_item {
             continue;
         }
+
         if let Some(item) = incident_item(resource.clone(), events, restart) {
-            items.push((latest_item_signal_time_ms(&item), item));
+            incidents.push(TimedIncident {
+                latest_signal_ms: latest_item_signal_time_ms(&item),
+                item,
+            });
         }
     }
-    items.sort_by(incident_item_sort);
-    items.into_iter().map(|(_, item)| item).collect()
+
+    incidents.sort_by(compare_most_urgent_first);
+    incidents
+        .into_iter()
+        .map(|incident| incident.item)
+        .collect()
 }
 
 fn incident_item(
@@ -427,18 +424,23 @@ fn state_weight(state: IncidentSignalState) -> u8 {
     }
 }
 
-/// Orders items paired with their [`latest_item_signal_time_ms`].
-fn incident_item_sort(
-    (a_ms, a): &(i64, IncidentCockpitItem),
-    (b_ms, b): &(i64, IncidentCockpitItem),
-) -> std::cmp::Ordering {
-    state_weight(b.state)
-        .cmp(&state_weight(a.state))
-        .then_with(|| severity_weight(b.severity).cmp(&severity_weight(a.severity)))
-        .then_with(|| b_ms.cmp(a_ms))
-        .then_with(|| a.resource.namespace.cmp(&b.resource.namespace))
-        .then_with(|| a.resource.kind.cmp(&b.resource.kind))
-        .then_with(|| a.resource.name.cmp(&b.resource.name))
+fn compare_most_urgent_first(left: &TimedIncident, right: &TimedIncident) -> std::cmp::Ordering {
+    let (left_item, right_item) = (&left.item, &right.item);
+
+    state_weight(right_item.state)
+        .cmp(&state_weight(left_item.state))
+        .then_with(|| {
+            severity_weight(right_item.severity).cmp(&severity_weight(left_item.severity))
+        })
+        .then_with(|| right.latest_signal_ms.cmp(&left.latest_signal_ms))
+        .then_with(|| {
+            left_item
+                .resource
+                .namespace
+                .cmp(&right_item.resource.namespace)
+        })
+        .then_with(|| left_item.resource.kind.cmp(&right_item.resource.kind))
+        .then_with(|| left_item.resource.name.cmp(&right_item.resource.name))
 }
 
 fn latest_item_signal_time_ms(item: &IncidentCockpitItem) -> i64 {

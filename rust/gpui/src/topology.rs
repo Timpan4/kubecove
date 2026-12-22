@@ -10,12 +10,13 @@ pub use index::{Index, same_structure};
 pub(crate) use layout::{CANVAS_PADDING, SUPPORT_HEIGHT};
 use references::References;
 mod source;
+use source::KeptGraph;
 pub use source::Source;
 pub mod node;
 #[cfg(any(debug_assertions, feature = "topology-spike"))]
 pub mod synthetic;
 
-use crate::model::identity_hash;
+use crate::model::{Visible, identity_hash};
 use kubecove_lib::models::{ResourceSummary, ResourceTopology};
 use layout::{Graph, NODE_HEIGHT, NODE_WIDTH, STANDALONE_NODE_WIDTH};
 #[cfg(test)]
@@ -110,10 +111,7 @@ fn loose_key(row: &ResourceSummary) -> (&str, &str, Option<&str>, &str) {
 /// explains their ownership. Reference for `Source::filter` without the
 /// historical ReplicaSet filter.
 #[cfg(test)]
-fn filter_by_rows(
-    topology: &ResourceTopology,
-    rows: &crate::model::Visible,
-) -> (Vec<usize>, Vec<usize>) {
+fn filter_by_rows(topology: &ResourceTopology, rows: &Visible) -> (Vec<usize>, Vec<usize>) {
     let keys: HashSet<_> = rows.iter().map(loose_key).collect();
     let known: HashSet<&str> = topology.nodes.iter().map(|node| node.id.as_str()).collect();
     let mut incoming: HashMap<&str, Vec<&str>> = HashMap::new();
@@ -165,15 +163,16 @@ fn selected_node(
     resource: &ResourceSummary,
 ) -> Option<usize> {
     let hash = identity_hash(resource);
-    let matches = || {
+    let loose_matches = || {
         prepared.source.identified(hash).filter(move |&node| {
             prepared.kept[prepared.source.canonical[node]]
                 && loose_key(&topology.nodes[node].summary) == loose_key(resource)
         })
     };
-    matches()
+
+    loose_matches()
         .find(|&node| topology.nodes[node].summary.api_version == resource.api_version)
-        .or_else(|| matches().next())
+        .or_else(|| loose_matches().next())
 }
 
 fn visit_descendants(
@@ -269,72 +268,103 @@ pub struct Prepared {
     rows: sections::Rows,
 }
 
-/// `prepare_changed` with nothing to reuse.
-#[cfg(any(test, debug_assertions, feature = "topology-spike"))]
+/// Lays out the nodes that `rows` keep. `links` marks the kinds outside a narrowed
+/// kind selection; see `Source::mark`. `hide_historical` is the table's "Hide
+/// historical ReplicaSets" toggle.
 pub fn prepare(
     topology: &ResourceTopology,
-    rows: &crate::model::Visible,
+    rows: &Visible,
     source: &Source,
     links: Option<&[bool]>,
     hide_historical: bool,
 ) -> Prepared {
-    prepare_changed(topology, rows, source, links, hide_historical, None).expect("nothing to reuse")
+    let filter_span = crate::frame_profile::scope("topology", "filter");
+    source.mark(rows, links, hide_historical);
+    let kept_graph = source.kept_graph();
+    drop(filter_span);
+
+    lay_out(topology, source, kept_graph)
 }
 
-/// `links` marks the kinds outside a narrowed kind selection; see
-/// `Source::mark`. `hide_historical` is the table's "Hide historical
-/// ReplicaSets" toggle. `previous` was laid out from the same `source` index.
-/// Returns `None` when the filter keeps the nodes it kept then, as the layout
-/// would come out the same.
+/// `prepare`, or `None` when the filter keeps the nodes it kept for `previous`, as
+/// the layout would come out the same. `previous` was laid out from the same
+/// `source` index.
 pub fn prepare_changed(
     topology: &ResourceTopology,
-    rows: &crate::model::Visible,
+    rows: &Visible,
     source: &Source,
     links: Option<&[bool]>,
     hide_historical: bool,
-    previous: Option<&Prepared>,
+    previous: &Prepared,
 ) -> Option<Prepared> {
     let filter_span = crate::frame_profile::scope("topology", "filter");
     source.mark(rows, links, hide_historical);
-    if previous.is_some_and(|previous| source.marked(&previous.kept)) {
+    if source.marked(&previous.kept) {
         return None;
     }
-    let (kept, ancestor_closed) = source.marks();
-    let (source_nodes, source_edges) = source.kept(&kept);
+    let kept_graph = source.kept_graph();
     drop(filter_span);
+
+    Some(lay_out(topology, source, kept_graph))
+}
+
+fn lay_out(topology: &ResourceTopology, source: &Source, kept_graph: KeptGraph) -> Prepared {
+    let KeptGraph {
+        kept,
+        ancestor_closed,
+        nodes,
+        edges,
+    } = kept_graph;
+
     let graph_span = crate::frame_profile::scope("topology", "graph");
     let graph = Graph::ranked(
-        source_nodes
-            .iter()
-            .map(|&index| (index, &topology.nodes[index])),
-        source_edges
-            .iter()
-            .map(|&index| (index, &topology.edges[index])),
+        nodes.iter().map(|&index| (index, &topology.nodes[index])),
+        edges.iter().map(|&index| (index, &topology.edges[index])),
         source,
     );
     drop(graph_span);
+
     let layout_span = crate::frame_profile::scope("topology", "depth_and_order");
-    // Hiding can leave a kept node under a hidden parent. The precomputed
-    // stable layout needs ancestor-closed nodes, so it is not used then.
     let (depth, order) = source.depth_and_order(&graph, ancestor_closed);
     let sorted = source.sorted(&graph, &depth, &order, ancestor_closed);
     drop(layout_span);
+
     let positions_span = crate::frame_profile::scope("topology", "positions");
     let references = References::build(&graph);
     let mut rows = sections::Rows::default();
     let positions =
         layout::positions_with_references(&graph, &depth, &sorted, &references, &mut rows);
     drop(positions_span);
-    Some(Prepared {
+
+    Prepared {
         source: source.index().clone(),
         kept,
-        topology_nodes: source_nodes.len(),
-        source_edges,
+        topology_nodes: nodes.len(),
+        source_edges: edges,
         sorted,
         positions,
         references,
         rows,
         graph: graph.into_data(),
+    }
+}
+
+/// Whether an edge that the filter kept starts or ends at the node `id`.
+fn has_edges(topology: &ResourceTopology, prepared: &Prepared, id: &str) -> bool {
+    let graph = &prepared.graph;
+
+    // The graph drops the edges that repeat an id. When it dropped none, its
+    // adjacency answers without a scan.
+    let kept_every_edge = prepared.source_edges.len() == graph.source_edges.len();
+    if kept_every_edge {
+        return graph.index.get(id).is_some_and(|&node| {
+            !graph.parents[node].is_empty() || !graph.children[node].is_empty()
+        });
+    }
+
+    prepared.source_edges.iter().any(|&index| {
+        let edge = &topology.edges[index];
+        edge.source == id || edge.target == id
     })
 }
 
@@ -365,20 +395,8 @@ pub fn view(
         .map(|node| topology.nodes[node].id.as_str());
     let graph = Graph::prepared(nodes, edges, &prepared.graph);
     let positions = &prepared.positions;
-    let expansion = selected.filter(|&id| {
-        // Selection observes the original filtered edges. They are the graph's
-        // own unless some repeated an id.
-        if prepared.source_edges.len() == graph.edges.len() {
-            graph.index.get(id).is_none_or(|&node| {
-                graph.parents[node].is_empty() && graph.children[node].is_empty()
-            })
-        } else {
-            !prepared.source_edges.iter().any(|&index| {
-                let edge = &topology.edges[index];
-                edge.source == id || edge.target == id
-            })
-        }
-    });
+    let expansion = selected.filter(|id| !has_edges(topology, prepared, id));
+
     let standalone = if network {
         layout::Standalone {
             groups: Vec::new(),
@@ -477,9 +495,9 @@ pub fn view(
         .endpoints
         .iter()
         .enumerate()
-        .filter_map(|(at, &(source, target))| {
+        .filter_map(|(edge, &(source, target))| {
             Some((
-                at,
+                edge,
                 FlowEdge {
                     source: flow_index[source]?,
                     target: flow_index[target]?,
@@ -711,8 +729,9 @@ pub fn edge_path(source: (f32, f32), target: (f32, f32)) -> Vec<Segment> {
     ];
     let distance =
         |a: (f32, f32), b: (f32, f32)| ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt();
-    // The start, at most two segments per bend, and the end.
-    let mut path = Vec::with_capacity(10);
+    // The start, the end, and at most two segments per bend.
+    let bend_count = points.len() - 2;
+    let mut path = Vec::with_capacity(2 + 2 * bend_count);
     path.push(Segment::Move(source.0, source.1));
     for window in points.windows(3) {
         let [a, b, c] = [window[0], window[1], window[2]];

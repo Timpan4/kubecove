@@ -90,6 +90,7 @@ impl ClusterLiveStore {
         let context_key = context_cache_key(source, context);
         let prefix = format!("{context_key}|");
         self.list_reads.detach(&prefix);
+
         let mut cleared = self.namespaces.evict_where(|key| key == context_key)
             + self.resource_kinds.evict_where(|key| key == context_key)
             + self

@@ -54,17 +54,19 @@ struct MetricsName {
 impl MetricsProjection {
     fn into_summary(self, cluster_context: &str, kind: &str) -> ResourceMetricSummary {
         let names = self.metadata.unwrap_or_default();
+        let usage = if kind == "Pod" {
+            self.containers.usage
+        } else {
+            self.usage
+        };
+
         metric_summary(
             cluster_context,
             kind,
             names.name.unwrap_or_default(),
             names.namespace,
             self.timestamp,
-            if kind == "Pod" {
-                self.containers.0
-            } else {
-                self.usage
-            },
+            usage,
         )
     }
 }
@@ -166,12 +168,11 @@ fn decoded_usage(usage: Option<&Value>) -> Usage {
         .unwrap_or_default()
 }
 
-fn container_usage_totals(containers: Option<&Value>) -> (Option<f64>, Option<i64>) {
-    let Usage { cpu, memory } = containers
+fn container_usage_totals(containers: Option<&Value>) -> Usage {
+    containers
         .and_then(|containers| ContainerTotals::deserialize(containers).ok())
         .unwrap_or_default()
-        .0;
-    (cpu, memory)
+        .usage
 }
 
 pub(crate) fn metric_from_object(
@@ -180,8 +181,7 @@ pub(crate) fn metric_from_object(
     object: &DynamicObject,
 ) -> ResourceMetricSummary {
     let usage = if kind == "Pod" {
-        let (cpu, memory) = container_usage_totals(object.data.get("containers"));
-        Usage { cpu, memory }
+        container_usage_totals(object.data.get("containers"))
     } else {
         decoded_usage(object.data.get("usage"))
     };
@@ -212,8 +212,8 @@ fn metric_summary(
         cluster: cluster_context.to_string(),
         name,
         namespace,
-        cpu_millicores: usage.cpu,
-        memory_bytes: usage.memory,
+        cpu_millicores: usage.cpu_millicores,
+        memory_bytes: usage.memory_bytes,
         sampled_at,
         source_pods: Vec::new(),
     }
@@ -364,10 +364,10 @@ pub(crate) fn aggregate_workload_metrics(
         .filter_map(|replicaset| {
             let namespace = replicaset.namespace()?;
             let name = replicaset.name()?;
-            let (owner_kind, owner_name) = replicaset.owner()?;
+            let owner = replicaset.owner()?;
             Some((
                 ("ReplicaSet", namespace, name),
-                (owner_kind, namespace, owner_name),
+                (owner.kind, namespace, owner.name),
             ))
         })
         .collect();
@@ -379,10 +379,10 @@ pub(crate) fn aggregate_workload_metrics(
         let Some(metric) = metric_by_pod.get(&(namespace, name)) else {
             continue;
         };
-        let Some((owner_kind, owner_name)) = pod.owner() else {
+        let Some(owner) = pod.owner() else {
             continue;
         };
-        let key = (owner_kind, namespace, owner_name);
+        let key = (owner.kind, namespace, owner.name);
         add_workload_metric(&mut by_workload, cluster_context, key, name, metric);
 
         if let Some(parent_key) = replicaset_owner_by_key.get(&key) {
@@ -533,8 +533,8 @@ pub async fn resource_metrics_from(
     for namespace in &namespaces {
         crate::commands::helpers::validate_namespace(Some(namespace))?;
     }
-    let lists = access.list_client(&cluster_context).await?;
-    let client = lists.client().clone();
+    let list_client = access.list_client(&cluster_context).await?;
+    let client = list_client.client().clone();
     match has_metrics_api(client.clone()).await {
         Ok(true) => {}
         Ok(false) => {
@@ -580,8 +580,8 @@ pub async fn resource_metrics_from(
     let (pod_result, node_result, pod_owners, replicaset_owners) = futures_util::join!(
         Box::pin(list_pod_metric_objects(client.clone(), &namespaces)),
         Box::pin(list_node_metric_objects(client)),
-        Box::pin(list_in_namespaces::<Pod>(lists.clone(), &namespaces)),
-        Box::pin(list_in_namespaces::<ReplicaSet>(lists, &namespaces)),
+        Box::pin(list_in_namespaces::<Pod>(list_client.clone(), &namespaces)),
+        Box::pin(list_in_namespaces::<ReplicaSet>(list_client, &namespaces)),
     );
     let mut warnings = Vec::new();
     let mut had_unavailable_error = false;

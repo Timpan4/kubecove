@@ -2,11 +2,14 @@ use super::builtin_summary::{
     BuiltinSummary, KindStatus, list_namespaced_summaries, listed_metadata_summary,
     namespace_or_all,
 };
+use super::summary_projection::PodProjection;
 use crate::commands::ListClient;
 use crate::commands::helpers::{Readiness, SharedAssessments, kubernetes_health, pod_restarts};
 use crate::models::{AppError, ResourceHealth};
 use chrono::Utc;
-use k8s_openapi::api::core::v1::{ConfigMap, PersistentVolumeClaim, Pod, Secret, Service};
+use k8s_openapi::api::core::v1::{
+    ConfigMap, ContainerStatus, PersistentVolumeClaim, Pod, PodStatus, Secret, Service,
+};
 use k8s_openapi::api::discovery::v1::EndpointSlice;
 use kube::api::ListParams;
 use kubecove_kube::commands::live_store::ListedResources;
@@ -18,7 +21,7 @@ pub(super) struct PodFacts {
     /// The status of the first `Ready` condition.
     pub(super) ready: Option<String>,
     /// The first [`is_waiting_failure`] reason, init containers first.
-    pub(super) waiting: Option<String>,
+    pub(super) waiting_failure: Option<String>,
     pub(super) restarts: Option<i32>,
 }
 
@@ -30,71 +33,83 @@ pub(super) fn is_waiting_failure(reason: &str) -> bool {
 /// The one status projection of a Pod, from a complete object or a decoded list item.
 pub(super) fn pod_kind_status(deleting: bool, facts: Option<PodFacts>) -> KindStatus {
     let Some(facts) = facts else {
-        return if deleting {
-            KindStatus {
-                status: Some("Terminating".into()),
-                health: ResourceHealth::Attention,
-                ..KindStatus::default()
-            }
-        } else {
-            KindStatus::default()
-        };
+        return kind_status_without_facts(deleting);
     };
+
     let phase = facts.phase.filter(|phase| !phase.is_empty());
-    let ready = facts.ready;
-    let readiness = ready
-        .as_deref()
-        .map_or(Readiness::Absent, Readiness::Condition);
+    let has_finished = matches!(phase.as_deref(), Some("Succeeded" | "Failed"));
+    let waiting_failure = facts.waiting_failure.filter(|_| !has_finished);
+
     let (status, health) = if deleting {
         (Some("Terminating".to_string()), ResourceHealth::Attention)
-    } else if let Some(reason) = facts
-        .waiting
-        .filter(|_| !matches!(phase.as_deref(), Some("Succeeded" | "Failed")))
-    {
+    } else if let Some(reason) = waiting_failure {
         (Some(reason), ResourceHealth::Degraded)
     } else if phase.as_deref() == Some("Pending") {
         (Some("Starting".to_string()), ResourceHealth::Attention)
     } else {
+        let readiness = facts
+            .ready
+            .as_deref()
+            .map_or(Readiness::Absent, Readiness::Condition);
         let health = kubernetes_health(phase.as_deref(), readiness);
         (phase, health)
     };
+
     KindStatus {
         status,
-        ready,
+        ready: facts.ready,
         restarts: facts.restarts,
         health,
     }
 }
 
+fn kind_status_without_facts(deleting: bool) -> KindStatus {
+    if !deleting {
+        return KindStatus::default();
+    }
+
+    KindStatus {
+        status: Some("Terminating".into()),
+        health: ResourceHealth::Attention,
+        ..KindStatus::default()
+    }
+}
+
+fn pod_facts(status: &PodStatus) -> PodFacts {
+    let ready_condition = status
+        .conditions
+        .iter()
+        .flatten()
+        .find(|condition| condition.type_ == "Ready");
+
+    PodFacts {
+        phase: status.phase.clone(),
+        ready: ready_condition.map(|condition| condition.status.clone()),
+        waiting_failure: first_waiting_failure(status).map(str::to_string),
+        restarts: pod_restarts(status.container_statuses.as_deref()),
+    }
+}
+
+fn first_waiting_failure(status: &PodStatus) -> Option<&str> {
+    let init_containers = status.init_container_statuses.iter().flatten();
+    let containers = status.container_statuses.iter().flatten();
+
+    init_containers
+        .chain(containers)
+        .filter_map(waiting_reason)
+        .find(|reason| is_waiting_failure(reason))
+}
+
+fn waiting_reason(container: &ContainerStatus) -> Option<&str> {
+    let waiting = container.state.as_ref()?.waiting.as_ref()?;
+    waiting.reason.as_deref()
+}
+
 impl BuiltinSummary for Pod {
     fn kind_status(&self) -> Option<KindStatus> {
-        let facts = self.status.as_ref().map(|status| PodFacts {
-            phase: status.phase.clone(),
-            ready: status
-                .conditions
-                .iter()
-                .flatten()
-                .find(|condition| condition.type_ == "Ready")
-                .map(|condition| condition.status.clone()),
-            waiting: status
-                .init_container_statuses
-                .iter()
-                .flatten()
-                .chain(status.container_statuses.iter().flatten())
-                .filter_map(|container| {
-                    container
-                        .state
-                        .as_ref()?
-                        .waiting
-                        .as_ref()?
-                        .reason
-                        .as_deref()
-                })
-                .find(|reason| is_waiting_failure(reason))
-                .map(str::to_string),
-            restarts: pod_restarts(status.container_statuses.as_deref()),
-        });
+        let facts = self.status.as_ref().map(pod_facts);
         let deleting = self.metadata.deletion_timestamp.is_some();
+
         Some(pod_kind_status(deleting, facts))
     }
 
@@ -139,9 +154,7 @@ pub(super) async fn core_resource_summaries(
     let summaries = match kind {
         "Pod" => {
             let api = namespace_or_all::<Pod>(&client, namespace);
-            let list = client
-                .list::<_, super::summary_projection::PodProjection>(&api, params)
-                .await?;
+            let list = client.list::<_, PodProjection>(&api, params).await?;
             let mut shared = SharedAssessments::default();
             ListedResources::from_list(list, |pod| {
                 pod.into_summary(cluster_context, now, &mut shared)
@@ -154,15 +167,15 @@ pub(super) async fn core_resource_summaries(
         "ConfigMap" => {
             let api = namespace_or_all::<ConfigMap>(&client, namespace);
             let list = client.list_metadata(&api, params).await?;
-            ListedResources::from_list(list, |cm| {
-                listed_metadata_summary::<ConfigMap>(cluster_context, cm.metadata, now)
+            ListedResources::from_list(list, |config_map| {
+                listed_metadata_summary::<ConfigMap>(cluster_context, config_map.metadata, now)
             })
         }
         "Secret" => {
             let api = namespace_or_all::<Secret>(&client, namespace);
             let list = client.list_metadata(&api, params).await?;
-            ListedResources::from_list(list, |sec| {
-                listed_metadata_summary::<Secret>(cluster_context, sec.metadata, now)
+            ListedResources::from_list(list, |secret| {
+                listed_metadata_summary::<Secret>(cluster_context, secret.metadata, now)
             })
         }
         "PersistentVolumeClaim" => {

@@ -133,6 +133,7 @@ where
     let api: Api<K> = Api::all(client.client().clone());
     let list = client.list_objects(&api, params).await?;
     let mut shared = SharedAssessments::default();
+
     Ok(ListedResources::from_list(list, |object| {
         listed_summary(cluster_context, object, now, &mut shared)
     }))

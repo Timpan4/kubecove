@@ -1,6 +1,7 @@
 use super::builtin_summary::{
     BuiltinSummary, KindStatus, list_namespaced_summaries, namespace_or_all,
 };
+use super::summary_projection::{DeploymentProjection, JobProjection, ReplicaSetProjection};
 use crate::commands::ListClient;
 use crate::commands::helpers::{Readiness, SharedAssessments, kubernetes_health};
 use crate::models::{AppError, ResourceHealth};
@@ -281,12 +282,11 @@ async fn deployment_summaries(
     now: DateTime<Utc>,
 ) -> Result<ListedResources, AppError> {
     let api = namespace_or_all::<Deployment>(&client, namespace);
-    let list = client
-        .list::<_, super::summary_projection::DeploymentProjection>(&api, params)
-        .await?;
+    let list = client.list::<_, DeploymentProjection>(&api, params).await?;
     let mut shared = SharedAssessments::default();
-    Ok(ListedResources::from_list(list, |deploy| {
-        deploy.into_summary(cluster_context, now, &mut shared)
+
+    Ok(ListedResources::from_list(list, |deployment| {
+        deployment.into_summary(cluster_context, now, &mut shared)
     }))
 }
 
@@ -298,12 +298,11 @@ async fn replicaset_summaries(
     now: DateTime<Utc>,
 ) -> Result<ListedResources, AppError> {
     let api = namespace_or_all::<ReplicaSet>(&client, namespace);
-    let list = client
-        .list::<_, super::summary_projection::ReplicaSetProjection>(&api, params)
-        .await?;
+    let list = client.list::<_, ReplicaSetProjection>(&api, params).await?;
     let mut shared = SharedAssessments::default();
-    Ok(ListedResources::from_list(list, |rs| {
-        rs.into_summary(cluster_context, now, &mut shared)
+
+    Ok(ListedResources::from_list(list, |replica_set| {
+        replica_set.into_summary(cluster_context, now, &mut shared)
     }))
 }
 
@@ -315,10 +314,9 @@ async fn job_summaries(
     now: DateTime<Utc>,
 ) -> Result<ListedResources, AppError> {
     let api = namespace_or_all::<Job>(&client, namespace);
-    let list = client
-        .list::<_, super::summary_projection::JobProjection>(&api, params)
-        .await?;
+    let list = client.list::<_, JobProjection>(&api, params).await?;
     let mut shared = SharedAssessments::default();
+
     Ok(ListedResources::from_list(list, |job| {
         job.into_summary(cluster_context, now, &mut shared)
     }))

@@ -86,6 +86,22 @@ pub(super) struct PodSummaryStatus {
     init_container_statuses: Option<ContainerFacts>,
 }
 
+impl PodSummaryStatus {
+    fn into_facts(self) -> PodFacts {
+        let containers = self.container_statuses.unwrap_or_default();
+        let init_containers = self.init_container_statuses.unwrap_or_default();
+
+        PodFacts {
+            phase: self.phase,
+            ready: self.conditions.and_then(|conditions| conditions.0),
+            waiting_failure: init_containers
+                .waiting_failure
+                .or(containers.waiting_failure),
+            restarts: containers.restarts,
+        }
+    }
+}
+
 /// The status of the first `Ready` condition.
 struct ReadyStatus(Option<String>);
 
@@ -103,17 +119,21 @@ impl<'de> Deserialize<'de> for ReadyStatus {
         impl<'de> Visitor<'de> for Conditions {
             type Value = ReadyStatus;
 
-            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("a sequence")
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a sequence")
             }
 
-            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            fn visit_seq<A: SeqAccess<'de>>(
+                self,
+                mut conditions: A,
+            ) -> Result<Self::Value, A::Error> {
                 let mut ready = None;
-                while let Some(condition) = seq.next_element::<ReadyCondition<'de>>()? {
+                while let Some(condition) = conditions.next_element::<ReadyCondition<'de>>()? {
                     if ready.is_none() && condition.type_.0 == "Ready" {
                         ready = Some(condition.status.0.into_owned());
                     }
                 }
+
                 Ok(ReadyStatus(ready))
             }
         }
@@ -122,11 +142,12 @@ impl<'de> Deserialize<'de> for ReadyStatus {
 }
 
 /// What a row reads from one list of container statuses.
+#[derive(Default)]
 struct ContainerFacts {
     /// As `pod_restarts` counts them.
     restarts: Option<i32>,
-    /// The first waiting reason that reports a failure.
-    waiting: Option<String>,
+    /// The first [`is_waiting_failure`] reason.
+    waiting_failure: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -135,6 +156,13 @@ struct SummaryContainerStatus<'a> {
     restart_count: i32,
     #[serde(borrow)]
     state: Option<SummaryContainerState<'a>>,
+}
+
+impl SummaryContainerStatus<'_> {
+    fn into_waiting_failure(self) -> Option<String> {
+        let reason = self.state?.waiting?.reason?.0;
+        is_waiting_failure(&reason).then(|| reason.into_owned())
+    }
 }
 
 #[derive(Deserialize)]
@@ -155,34 +183,43 @@ impl<'de> Deserialize<'de> for ContainerFacts {
         impl<'de> Visitor<'de> for Containers {
             type Value = ContainerFacts;
 
-            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("a sequence")
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a sequence")
             }
 
-            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            fn visit_seq<A: SeqAccess<'de>>(
+                self,
+                mut containers: A,
+            ) -> Result<Self::Value, A::Error> {
                 let mut restarts = Some(0_i32);
-                let mut waiting = None;
-                while let Some(status) = seq.next_element::<SummaryContainerStatus<'de>>()? {
-                    restarts = restarts
-                        .filter(|_| status.restart_count >= 0)
-                        .and_then(|total| total.checked_add(status.restart_count));
-                    if waiting.is_none() {
-                        waiting = status
-                            .state
-                            .and_then(|state| state.waiting)
-                            .and_then(|waiting| waiting.reason)
-                            .filter(|reason| is_waiting_failure(&reason.0))
-                            .map(|reason| reason.0.into_owned());
+                let mut waiting_failure = None;
+                while let Some(container) =
+                    containers.next_element::<SummaryContainerStatus<'de>>()?
+                {
+                    restarts =
+                        restarts.and_then(|total| add_restarts(total, container.restart_count));
+                    if waiting_failure.is_none() {
+                        waiting_failure = container.into_waiting_failure();
                     }
                 }
+
                 Ok(ContainerFacts {
                     restarts: restarts.filter(|total| *total > 0),
-                    waiting,
+                    waiting_failure,
                 })
             }
         }
         deserializer.deserialize_seq(Containers)
     }
+}
+
+/// `None` for a negative count or an overflowing total.
+fn add_restarts(total: i32, restart_count: i32) -> Option<i32> {
+    if restart_count < 0 {
+        return None;
+    }
+
+    total.checked_add(restart_count)
 }
 
 fn null_as_default<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(
@@ -191,26 +228,19 @@ fn null_as_default<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(
     Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }
 
+/// The status of a kind that reports one for every object, so there is no missing case to keep.
+fn reported_status<K: BuiltinSummary>(object: &K) -> KindStatus {
+    object.kind_status().unwrap_or_default()
+}
+
 impl ListRow for Pod {
     type Status = PodSummaryStatus;
     type Spec = serde::de::IgnoredAny;
 
     fn read(item: Typed<Self, Self::Status, Self::Spec>) -> (ObjectMeta, KindStatus) {
-        let facts = item.status.map(|status| {
-            let (restarts, waiting) = status
-                .container_statuses
-                .map_or((None, None), |facts| (facts.restarts, facts.waiting));
-            PodFacts {
-                phase: status.phase,
-                ready: status.conditions.and_then(|conditions| conditions.0),
-                waiting: status
-                    .init_container_statuses
-                    .and_then(|facts| facts.waiting)
-                    .or(waiting),
-                restarts,
-            }
-        });
+        let facts = item.status.map(PodSummaryStatus::into_facts);
         let deleting = item.metadata.deletion_timestamp.is_some();
+
         (item.metadata, pod_kind_status(deleting, facts))
     }
 }
@@ -252,19 +282,30 @@ struct SummaryDeploymentCondition {
     reason: Option<String>,
 }
 
+impl SummaryDeploymentCondition {
+    fn into_condition(self) -> DeploymentCondition {
+        DeploymentCondition {
+            type_: self.type_,
+            status: self.status,
+            reason: self.reason,
+            ..DeploymentCondition::default()
+        }
+    }
+}
+
 impl ListRow for Deployment {
     type Status = DeploymentSummaryStatus;
     type Spec = DeploymentSummarySpec;
 
-    fn read(value: Typed<Self, Self::Status, Self::Spec>) -> (ObjectMeta, KindStatus) {
-        let resource = Self {
-            metadata: value.metadata,
-            spec: value.spec.map_or_default(|spec| DeploymentSpec {
+    fn read(item: Typed<Self, Self::Status, Self::Spec>) -> (ObjectMeta, KindStatus) {
+        let deployment = Self {
+            metadata: item.metadata,
+            spec: item.spec.map_or_default(|spec| DeploymentSpec {
                 replicas: spec.replicas,
                 paused: spec.paused,
                 ..DeploymentSpec::default()
             }),
-            status: value.status.map(|status| DeploymentStatus {
+            status: item.status.map(|status| DeploymentStatus {
                 available_replicas: status.replicas.available_replicas,
                 ready_replicas: status.replicas.ready_replicas,
                 replicas: status.replicas.replicas,
@@ -273,20 +314,15 @@ impl ListRow for Deployment {
                 conditions: status.conditions.map(|conditions| {
                     conditions
                         .into_iter()
-                        .map(|condition| DeploymentCondition {
-                            type_: condition.type_,
-                            status: condition.status,
-                            reason: condition.reason,
-                            ..DeploymentCondition::default()
-                        })
+                        .map(SummaryDeploymentCondition::into_condition)
                         .collect()
                 }),
                 ..DeploymentStatus::default()
             }),
         };
-        // These kinds always report a status, so there is no missing case to keep.
-        let kind_status = resource.kind_status().unwrap_or_default();
-        (resource.metadata, kind_status)
+        let kind_status = reported_status(&deployment);
+
+        (deployment.metadata, kind_status)
     }
 }
 
@@ -294,23 +330,23 @@ impl ListRow for ReplicaSet {
     type Status = ReplicaStatus;
     type Spec = ReplicaSetSummarySpec;
 
-    fn read(value: Typed<Self, Self::Status, Self::Spec>) -> (ObjectMeta, KindStatus) {
-        let resource = Self {
-            metadata: value.metadata,
-            spec: value.spec.map_or_default(|spec| ReplicaSetSpec {
+    fn read(item: Typed<Self, Self::Status, Self::Spec>) -> (ObjectMeta, KindStatus) {
+        let replica_set = Self {
+            metadata: item.metadata,
+            spec: item.spec.map_or_default(|spec| ReplicaSetSpec {
                 replicas: spec.replicas,
                 ..ReplicaSetSpec::default()
             }),
-            status: value.status.map(|status| ReplicaSetStatus {
+            status: item.status.map(|status| ReplicaSetStatus {
                 available_replicas: status.available_replicas,
                 ready_replicas: status.ready_replicas,
                 replicas: status.replicas.unwrap_or_default(),
                 ..ReplicaSetStatus::default()
             }),
         };
-        // These kinds always report a status, so there is no missing case to keep.
-        let kind_status = resource.kind_status().unwrap_or_default();
-        (resource.metadata, kind_status)
+        let kind_status = reported_status(&replica_set);
+
+        (replica_set.metadata, kind_status)
     }
 }
 
@@ -330,23 +366,23 @@ impl ListRow for Job {
     type Status = JobSummaryStatus;
     type Spec = JobSummarySpec;
 
-    fn read(value: Typed<Self, Self::Status, Self::Spec>) -> (ObjectMeta, KindStatus) {
-        let resource = Self {
-            metadata: value.metadata,
-            spec: value.spec.map(|spec| JobSpec {
+    fn read(item: Typed<Self, Self::Status, Self::Spec>) -> (ObjectMeta, KindStatus) {
+        let job = Self {
+            metadata: item.metadata,
+            spec: item.spec.map(|spec| JobSpec {
                 completions: spec.completions,
                 ..JobSpec::default()
             }),
-            status: value.status.map(|status| JobStatus {
+            status: item.status.map(|status| JobStatus {
                 active: status.active,
                 failed: status.failed,
                 succeeded: status.succeeded,
                 ..JobStatus::default()
             }),
         };
-        // These kinds always report a status, so there is no missing case to keep.
-        let kind_status = resource.kind_status().unwrap_or_default();
-        (resource.metadata, kind_status)
+        let kind_status = reported_status(&job);
+
+        (job.metadata, kind_status)
     }
 }
 

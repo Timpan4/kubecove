@@ -239,18 +239,20 @@ impl Inspector {
         ]
     }
 
+    /// The available kinds the page shows before the user chooses any.
+    fn default_kind_keys(&self) -> HashSet<String> {
+        self.available_kind_keys()
+            .into_iter()
+            .filter(|(key, _, _)| self.kind_selected(key))
+            .map(|(key, _, _)| key)
+            .collect()
+    }
+
     pub(super) fn toggle_kind(&mut self, key: String, cx: &mut Context<Self>) {
         let _span = crate::frame_profile::scope("kinds", "toggle");
-        if self.kind_selection.chosen.is_none() {
-            let all = self
-                .available_kind_keys()
-                .into_iter()
-                .filter(|(key, _, _)| self.kind_selected(key))
-                .map(|(key, _, _)| key)
-                .collect();
-            self.kind_selection.chosen = Some(all);
-        }
-        let chosen = self.kind_selection.chosen.get_or_insert_default();
+        let previously_chosen = self.kind_selection.chosen.take();
+        let chosen = previously_chosen.unwrap_or_else(|| self.default_kind_keys());
+        let chosen = self.kind_selection.chosen.insert(chosen);
         if !chosen.remove(&key) {
             chosen.insert(key.clone());
             self.read_selected_kind(key.clone(), cx);

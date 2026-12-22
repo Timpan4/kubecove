@@ -9,11 +9,11 @@ use serde::{
 };
 use std::{borrow::Cow, fmt};
 
-/// Visitor methods for the shapes a lenient value does not read.
-macro_rules! ignore {
+/// Visitor methods that read a shape as missing.
+macro_rules! read_as_missing {
     (scalars) => {
-        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            f.write_str("any JSON value")
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("any JSON value")
         }
 
         fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
@@ -42,8 +42,8 @@ macro_rules! ignore {
         }
     };
     (sequence) => {
-        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-            while seq.next_element::<Ignored>()?.is_some() {}
+        fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<Self::Value, A::Error> {
+            while sequence.next_element::<Ignored>()?.is_some() {}
             Ok(Self::Value::default())
         }
     };
@@ -65,10 +65,10 @@ impl<'de> Deserialize<'de> for Ignored {
         struct AnyValue;
         impl<'de> Visitor<'de> for AnyValue {
             type Value = Ignored;
-            ignore!(scalars);
-            ignore!(text);
-            ignore!(sequence);
-            ignore!(map);
+            read_as_missing!(scalars);
+            read_as_missing!(text);
+            read_as_missing!(sequence);
+            read_as_missing!(map);
         }
         deserializer.deserialize_any(AnyValue)
     }
@@ -83,9 +83,9 @@ impl<'de: 'a, 'a> Deserialize<'de> for LenientText<'a> {
         struct TextValue;
         impl<'de> Visitor<'de> for TextValue {
             type Value = LenientText<'de>;
-            ignore!(scalars);
-            ignore!(sequence);
-            ignore!(map);
+            read_as_missing!(scalars);
+            read_as_missing!(sequence);
+            read_as_missing!(map);
 
             fn visit_borrowed_str<E>(self, text: &'de str) -> Result<Self::Value, E> {
                 Ok(LenientText(Some(Cow::Borrowed(text))))
@@ -106,11 +106,11 @@ pub(super) fn lenient_string<'de, D: Deserializer<'de>>(
     Ok(text.0.map(Cow::into_owned))
 }
 
-/// CPU in millicores and memory in bytes from one `usage` object.
+/// What one `usage` object reports.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Usage {
-    pub(super) cpu: Option<f64>,
-    pub(super) memory: Option<i64>,
+    pub(super) cpu_millicores: Option<f64>,
+    pub(super) memory_bytes: Option<i64>,
 }
 
 impl<'de> Deserialize<'de> for Usage {
@@ -118,9 +118,9 @@ impl<'de> Deserialize<'de> for Usage {
         struct UsageValue;
         impl<'de> Visitor<'de> for UsageValue {
             type Value = Usage;
-            ignore!(scalars);
-            ignore!(text);
-            ignore!(sequence);
+            read_as_missing!(scalars);
+            read_as_missing!(text);
+            read_as_missing!(sequence);
 
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
                 // A repeated key replaces the earlier value, as in a JSON object.
@@ -128,12 +128,13 @@ impl<'de> Deserialize<'de> for Usage {
                 while let Some(Text(key)) = map.next_key::<Text<'de>>()? {
                     match key.as_ref() {
                         "cpu" => {
-                            let text = map.next_value::<LenientText<'de>>()?.0;
-                            usage.cpu = text.as_deref().and_then(parse_cpu_millicores);
+                            let LenientText(quantity) = map.next_value::<LenientText<'de>>()?;
+                            usage.cpu_millicores =
+                                quantity.as_deref().and_then(parse_cpu_millicores);
                         }
                         "memory" => {
-                            let text = map.next_value::<LenientText<'de>>()?.0;
-                            usage.memory = text.as_deref().and_then(parse_memory_bytes);
+                            let LenientText(quantity) = map.next_value::<LenientText<'de>>()?;
+                            usage.memory_bytes = quantity.as_deref().and_then(parse_memory_bytes);
                         }
                         _ => {
                             map.next_value::<Ignored>()?;
@@ -147,24 +148,25 @@ impl<'de> Deserialize<'de> for Usage {
     }
 }
 
-/// The `usage` of one container.
 #[derive(Default)]
-struct Container(Usage);
+struct Container {
+    usage: Usage,
+}
 
 impl<'de> Deserialize<'de> for Container {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct ContainerValue;
         impl<'de> Visitor<'de> for ContainerValue {
             type Value = Container;
-            ignore!(scalars);
-            ignore!(text);
-            ignore!(sequence);
+            read_as_missing!(scalars);
+            read_as_missing!(text);
+            read_as_missing!(sequence);
 
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
                 let mut container = Container::default();
                 while let Some(Text(key)) = map.next_key::<Text<'de>>()? {
                     if key.as_ref() == "usage" {
-                        container.0 = map.next_value()?;
+                        container.usage = map.next_value()?;
                     } else {
                         map.next_value::<Ignored>()?;
                     }
@@ -176,41 +178,75 @@ impl<'de> Deserialize<'de> for Container {
     }
 }
 
-/// The summed usage of a `containers` array. A total that overflows is missing,
-/// and stays missing.
+/// The summed usage of a `containers` array.
 #[derive(Clone, Copy, Debug, Default)]
-pub(super) struct ContainerTotals(pub(super) Usage);
+pub(super) struct ContainerTotals {
+    pub(super) usage: Usage,
+}
+
+/// A running total. One that overflows is missing, and stays missing. So is one
+/// that no container reported.
+struct UsageSum {
+    cpu_millicores: Option<f64>,
+    has_cpu: bool,
+    memory_bytes: Option<i64>,
+    has_memory: bool,
+}
+
+impl UsageSum {
+    fn new() -> Self {
+        Self {
+            cpu_millicores: Some(0.0),
+            has_cpu: false,
+            memory_bytes: Some(0),
+            has_memory: false,
+        }
+    }
+
+    fn include(&mut self, usage: Usage) {
+        if let Some(cpu_millicores) = usage.cpu_millicores {
+            self.cpu_millicores = self
+                .cpu_millicores
+                .map(|total| total + cpu_millicores)
+                .filter(|total| total.is_finite());
+            self.has_cpu = true;
+        }
+
+        if let Some(memory_bytes) = usage.memory_bytes {
+            self.memory_bytes = self
+                .memory_bytes
+                .and_then(|total| total.checked_add(memory_bytes));
+            self.has_memory = true;
+        }
+    }
+
+    fn total(self) -> Usage {
+        Usage {
+            cpu_millicores: self.cpu_millicores.filter(|_| self.has_cpu),
+            memory_bytes: self.memory_bytes.filter(|_| self.has_memory),
+        }
+    }
+}
 
 impl<'de> Deserialize<'de> for ContainerTotals {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct ContainersValue;
         impl<'de> Visitor<'de> for ContainersValue {
             type Value = ContainerTotals;
-            ignore!(scalars);
-            ignore!(text);
-            ignore!(map);
+            read_as_missing!(scalars);
+            read_as_missing!(text);
+            read_as_missing!(map);
 
-            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-                let mut cpu = Some(0.0_f64);
-                let mut has_cpu = false;
-                let mut memory = Some(0_i64);
-                let mut has_memory = false;
-                while let Some(Container(usage)) = seq.next_element::<Container>()? {
-                    if let Some(value) = usage.cpu {
-                        cpu = cpu
-                            .map(|total| total + value)
-                            .filter(|total| total.is_finite());
-                        has_cpu = true;
-                    }
-                    if let Some(value) = usage.memory {
-                        memory = memory.and_then(|total| total.checked_add(value));
-                        has_memory = true;
-                    }
+            fn visit_seq<A: SeqAccess<'de>>(
+                self,
+                mut containers: A,
+            ) -> Result<Self::Value, A::Error> {
+                let mut sum = UsageSum::new();
+                while let Some(container) = containers.next_element::<Container>()? {
+                    sum.include(container.usage);
                 }
-                Ok(ContainerTotals(Usage {
-                    cpu: has_cpu.then_some(cpu).flatten(),
-                    memory: has_memory.then_some(memory).flatten(),
-                }))
+
+                Ok(ContainerTotals { usage: sum.total() })
             }
         }
         deserializer.deserialize_any(ContainersValue)

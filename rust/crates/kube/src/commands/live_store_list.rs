@@ -19,6 +19,7 @@ impl ListedResources {
         // rows are kept for as long as the list is cached.
         let mut rows = Vec::with_capacity(list.items.len());
         rows.extend(list.items.into_iter().map(row));
+
         Self {
             resource_version: list
                 .metadata
@@ -55,6 +56,22 @@ impl ListSnapshot {
             rows,
             resource_version,
         }
+    }
+
+    /// Shares the rows when all of them are in `namespace`.
+    pub(super) fn in_namespace(&self, namespace: &str) -> Self {
+        let in_scope = |row: &&ResourceSummary| row.namespace.as_deref() == Some(namespace);
+        let matching = self.rows.iter().filter(in_scope).count();
+
+        let rows = if matching == self.rows.len() {
+            Arc::clone(&self.rows)
+        } else {
+            let mut rows = Vec::with_capacity(matching);
+            rows.extend(self.rows.iter().filter(in_scope).cloned());
+            Arc::new(rows)
+        };
+
+        Self::new(rows, self.resource_version.clone())
     }
 }
 
@@ -106,40 +123,50 @@ impl RowEdit {
         let (before, after) = removed.map_or((rows, &[][..]), |index| {
             (&rows[..index], &rows[index + 1..])
         });
-        let row = row.map(|row| self.placed(rows, row));
+        let placed = row.map(|row| self.placed(rows, row));
+
         let mut copied =
-            Vec::with_capacity(before.len() + after.len() + usize::from(row.is_some()));
+            Vec::with_capacity(before.len() + after.len() + usize::from(placed.is_some()));
         copied.extend_from_slice(before);
-        copied.extend(row);
+        copied.extend(placed);
         copied.extend_from_slice(after);
         copied
     }
 
     /// The row to store. It shares its assessment with the row it replaces or
     /// with a neighbour when they are equal, as the rows of one list do.
-    /// Custom kinds are left out: their evidence copies cluster JSON, whose
-    /// equality is looser than its serialized form.
     fn placed(self, rows: &[ResourceSummary], row: &ResourceSummary) -> ResourceSummary {
         let mut placed = row.clone();
-        let index = match self {
-            Self::Replace(index) => index,
-            Self::Insert { .. } | Self::Delete { .. } => rows.len(),
-        };
-        let equal = [Some(index), index.checked_sub(1), index.checked_add(1)]
-            .into_iter()
-            .flatten()
-            .filter_map(|index| rows.get(index))
-            .find(|held| {
-                held.dynamic.is_none()
-                    && row.dynamic.is_none()
-                    && held.health_assessment == row.health_assessment
-            });
-        if let Some(held) = equal
+        if let Some(held) = self.nearby_row_with_equal_assessment(rows, row)
             && !placed.health_assessment.shares(&held.health_assessment)
         {
             placed.health_assessment.clone_from(&held.health_assessment);
         }
+
         placed
+    }
+
+    /// Custom kinds are left out: their evidence copies cluster JSON, whose
+    /// equality is looser than its serialized form.
+    fn nearby_row_with_equal_assessment<'a>(
+        self,
+        rows: &'a [ResourceSummary],
+        row: &ResourceSummary,
+    ) -> Option<&'a ResourceSummary> {
+        if row.dynamic.is_some() {
+            return None;
+        }
+
+        let index = match self {
+            Self::Replace(index) => index,
+            Self::Insert { .. } | Self::Delete { .. } => rows.len(),
+        };
+
+        [Some(index), index.checked_sub(1), index.checked_add(1)]
+            .into_iter()
+            .flatten()
+            .filter_map(|nearby_index| rows.get(nearby_index))
+            .find(|held| held.dynamic.is_none() && held.health_assessment == row.health_assessment)
     }
 
     pub(super) fn apply_rows(

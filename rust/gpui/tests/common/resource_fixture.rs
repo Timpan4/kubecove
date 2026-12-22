@@ -1,7 +1,6 @@
 use super::*;
 use kubecove_gpui::backend::{INSPECTION_KINDS, ListVersions, Listed, discovered_key};
-use kubecove_lib::models::ResourceFields;
-use kubecove_lib::models::{WatchResourceKey, WatchResourceKind};
+use kubecove_lib::models::{ResourceFields, WatchResourceKey, WatchResourceKind};
 
 impl Fixture {
     pub(super) fn resource_fixture(&self, scope: Scope) -> Read<ScopeResult> {

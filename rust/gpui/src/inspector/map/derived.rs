@@ -60,6 +60,7 @@ impl Inspector {
             }
             _ => None,
         };
+
         if view.is_none() {
             self.map.built.take();
             self.map.unselected_built.take();
@@ -74,62 +75,79 @@ impl Inspector {
         index: &Arc<Index>,
         links_stale: bool,
     ) -> Rc<topology::Prepared> {
-        let rows = self.visible.generation();
-        let hide_historical = self.filters.hide_historical_replicasets;
         let mut slot = self.map.prepared.borrow_mut();
         if let Some(prepared) = slot.as_mut() {
-            let joined = prepared.source.matches(&self.visible);
-            let current =
-                joined && prepared.rows == rows && prepared.hide_historical == hide_historical;
-            if current && !links_stale {
-                return prepared.data.clone();
-            }
-            // The link mask follows the kind selection, so it is recomputed only
-            // when the rows, the graph, the toggle or the selection change, not every frame.
-            let links = self.map_links(topology, index);
-            if current && prepared.links == links {
-                return prepared.data.clone();
-            }
-            if !joined {
-                prepared.source.rejoin(topology, &self.visible);
-            }
-            let changed = topology::prepare_changed(
-                topology,
-                &self.visible,
-                &prepared.source,
-                links.as_deref(),
-                hide_historical,
-                Some(prepared.data.as_ref()),
-            );
-            if let Some(data) = changed {
-                prepared.data = Rc::new(data);
-            }
-            prepared.rows = rows;
-            prepared.links = links;
-            prepared.hide_historical = hide_historical;
+            self.update_prepared_map(prepared, topology, index, links_stale);
             return prepared.data.clone();
         }
+
+        let prepared = self.new_prepared_map(topology, index);
+        let data = prepared.data.clone();
+        *slot = Some(prepared);
+        data
+    }
+
+    fn new_prepared_map(&self, topology: &ResourceTopology, index: &Arc<Index>) -> PreparedMap {
+        let hide_historical = self.filters.hide_historical_replicasets;
         let links = self.map_links(topology, index);
         let source = topology::Source::join(index.clone(), topology, &self.visible);
-        let data = Rc::new(
-            topology::prepare_changed(
-                topology,
-                &self.visible,
-                &source,
-                links.as_deref(),
-                hide_historical,
-                None,
-            )
-            .expect("no previous layout to keep"),
+        let data = topology::prepare(
+            topology,
+            &self.visible,
+            &source,
+            links.as_deref(),
+            hide_historical,
         );
-        *slot = Some(PreparedMap {
-            rows,
+
+        PreparedMap {
+            rows: self.visible.generation(),
             hide_historical,
             links,
             source,
-            data: data.clone(),
-        });
-        data
+            data: Rc::new(data),
+        }
+    }
+
+    fn update_prepared_map(
+        &self,
+        prepared: &mut PreparedMap,
+        topology: &ResourceTopology,
+        index: &Index,
+        links_stale: bool,
+    ) {
+        let rows = self.visible.generation();
+        let hide_historical = self.filters.hide_historical_replicasets;
+        let joined = prepared.source.matches(&self.visible);
+        let same_filter =
+            joined && prepared.rows == rows && prepared.hide_historical == hide_historical;
+        if same_filter && !links_stale {
+            return;
+        }
+
+        // The link mask follows the kind selection, so it is recomputed only
+        // when the rows, the graph, the toggle or the selection change, not every frame.
+        let links = self.map_links(topology, index);
+        if same_filter && prepared.links == links {
+            return;
+        }
+
+        if !joined {
+            prepared.source.rejoin(topology, &self.visible);
+        }
+        let changed = topology::prepare_changed(
+            topology,
+            &self.visible,
+            &prepared.source,
+            links.as_deref(),
+            hide_historical,
+            &prepared.data,
+        );
+        if let Some(data) = changed {
+            prepared.data = Rc::new(data);
+        }
+        prepared.rows = rows;
+        prepared.links = links;
+        prepared.hide_historical = hide_historical;
     }
 
     fn derived_view(
@@ -139,6 +157,7 @@ impl Inspector {
     ) -> Rc<topology::View> {
         let selected = self.detail.resource();
         let full = selected.is_some() && self.persisted.preferences.show_full_topology_on_selection;
+
         // Selection changes preserve the full graph for closing the detail pane.
         let cache = if selected.is_none() {
             &self.map.unselected_built
@@ -151,6 +170,7 @@ impl Inspector {
         {
             return view.clone();
         }
+
         let view = Rc::new(topology::view(
             topology,
             data,

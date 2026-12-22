@@ -51,15 +51,16 @@ impl PreparedRows {
 
     pub(super) fn replace_row(&mut self, index: usize, incoming: &mut ResourceSummary) {
         let current = &mut self.rows[index];
-        let inherited = self.inherited.binary_search_by_key(&index, |(row, _)| *row);
-        if let Ok(position) = inherited {
-            // The outgoing row keeps its inherited owner: nothing reads it again.
-            let inherited = current.git_ops_owner.clone();
+        let Ok(position) = self.inherited.binary_search_by_key(&index, |(row, _)| *row) else {
             std::mem::swap(current, incoming);
-            self.inherited[position].1 = std::mem::replace(&mut current.git_ops_owner, inherited);
-        } else {
-            std::mem::swap(current, incoming);
-        }
+            return;
+        };
+
+        // The outgoing row keeps its inherited owner: nothing reads it again.
+        let inherited_owner = current.git_ops_owner.clone();
+        std::mem::swap(current, incoming);
+        let backend_owner = std::mem::replace(&mut current.git_ops_owner, inherited_owner);
+        self.inherited[position].1 = backend_owner;
     }
 }
 

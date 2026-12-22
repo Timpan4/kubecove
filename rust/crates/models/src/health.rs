@@ -105,12 +105,13 @@ impl DerefMut for HealthAssessment {
 
 impl PartialEq for HealthAssessment {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
+        self.shares(other) || self.0 == other.0
     }
 }
 
 impl Default for HealthAssessment {
     fn default() -> Self {
+        // Rows without health semantics all share this one allocation.
         static NOT_EVALUATED: LazyLock<HealthAssessment> = LazyLock::new(|| {
             HealthAssessment::from(HealthAssessmentFields {
                 state: HealthAssessmentState::NotEvaluated,

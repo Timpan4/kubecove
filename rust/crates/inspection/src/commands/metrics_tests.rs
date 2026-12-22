@@ -117,7 +117,10 @@ fn overflowing_container_memory_is_unavailable() {
         {"usage": {"memory": "1"}},
         {"usage": {"memory": "1"}}
     ]});
-    assert_eq!(container_usage_totals(data.get("containers")).1, None);
+    assert_eq!(
+        container_usage_totals(data.get("containers")).memory_bytes,
+        None
+    );
 }
 
 #[test]
@@ -454,14 +457,17 @@ fn folded_samples_read_unexpected_shapes_as_missing() {
             (cpu, memory),
             "{containers}"
         );
+
         // The complete objects read the same totals from a JSON tree.
         let tree: Value = serde_json::from_str(containers).unwrap();
+        let usage = container_usage_totals(Some(&tree));
         assert_eq!(
-            container_usage_totals(Some(&tree)),
+            (usage.cpu_millicores, usage.memory_bytes),
             (cpu, memory),
             "{containers}"
         );
     }
+
     for out_of_range in [r#""containers":[{"name":1e999}]"#, r#""timestamp":[1e999]"#] {
         assert!(decode(out_of_range).is_err(), "{out_of_range}");
     }

@@ -12,22 +12,24 @@ use super::table_columns::{
 use super::table_controls::GroupRow;
 use super::table_status::{health_badge, lifecycle_status};
 use super::{Inspector, surface, timestamp_text};
-use crate::model::{Entry, OwnerRef, SelectionIdentity, group_visual, kind_visual, owner_ref};
+use crate::model::{
+    Entry, OwnerRef, SelectionIdentity, TablePage, group_visual, kind_visual, owner_ref,
+};
 use crate::preferences::ResourceGrouping;
 use crate::table_sort;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui::{self, Tone};
 use gpui_kit::{
-    AnyElement, BoxShadow, Context, Div, FocusHandle, KeyDownEvent, SharedString, Window, div,
-    point, prelude::*, px,
+    AnyElement, BoxShadow, Context, Div, FocusHandle, KeyDownEvent, Pixels, ScrollHandle,
+    SharedString, Window, div, point, prelude::*, px,
 };
 use kubecove_lib::models::ResourceSummary;
 use rows_view::Prepared;
 
 #[derive(Default)]
 pub(super) struct TableScroll {
-    handle: gpui_kit::ScrollHandle,
+    handle: ScrollHandle,
     pub(super) revealed: Option<SelectionIdentity>,
     rows: rows_view::RowsState,
 }
@@ -475,6 +477,46 @@ impl Inspector {
         }
     }
 
+    /// The selected row's entry in `page`, when it still has to scroll into view.
+    /// Live updates can reorder the rows while the user is reading elsewhere, so
+    /// only a new selection or an explicit table action requests that.
+    fn take_reveal(&mut self, page: &TablePage<usize>) -> Option<usize> {
+        let selected = self.detail.resource();
+        let already_revealed = matches!(
+            (&self.table_scroll.revealed, selected),
+            (Some(identity), Some(row)) if identity.matches(row)
+        );
+        if already_revealed {
+            return None;
+        }
+        self.table_scroll.revealed = None;
+
+        let selected = selected?;
+        let selected_row = page.selected_row?;
+        let entry = page
+            .entries
+            .iter()
+            .position(|entry| matches!(entry, Entry::Row(index) if *index == selected_row))?;
+        self.table_scroll.revealed = Some(SelectionIdentity::from(selected));
+        Some(entry)
+    }
+
+    fn empty_table(&self, columns: &[Column], cx: &mut Context<Self>) -> AnyElement {
+        let message = div()
+            .id("empty")
+            .test_support()
+            .p(px(32.))
+            .flex()
+            .justify_center()
+            .child(ui::muted(ui::sm(
+                "No resources match current scope and filters.",
+            )));
+        div()
+            .child(self.table_header(columns, cx))
+            .child(message)
+            .into_any_element()
+    }
+
     pub(super) fn table_panel(
         &mut self,
         width: f32,
@@ -486,45 +528,13 @@ impl Inspector {
         let prepared = self.prepared_table(width < 1100., contexts > 1);
         let page = &prepared.page;
         self.observe_row_changes(&page.rows, cx);
-        // Live updates can reorder the rows while the user is reading elsewhere.
-        // Only a new selection or an explicit table action requests a reveal.
-        let selected = self.detail.resource();
-        if !matches!((&self.table_scroll.revealed, selected),
-            (Some(identity), Some(row)) if identity.matches(row))
-        {
-            self.table_scroll.revealed = None;
-        }
-        let mut reveal = None;
+        let reveal = self.take_reveal(page);
         let body = if page.entries.is_empty() {
-            div()
-                .child(self.table_header(&prepared.columns, cx))
-                .child(
-                    div()
-                        .id("empty")
-                        .test_support()
-                        .p(px(32.))
-                        .flex()
-                        .justify_center()
-                        .child(ui::muted(ui::sm(
-                            "No resources match current scope and filters.",
-                        ))),
-                )
-                .into_any_element()
+            self.empty_table(&prepared.columns, cx)
+        } else if let Some(tops) = self.table_rows.fixed_tops(0, &prepared.heights) {
+            self.cached_rows(&prepared, tops, window, cx)
         } else {
-            if self.table_scroll.revealed.is_none()
-                && let (Some(row), Some(i)) = (selected, page.selected_row)
-                && let Some(index) = page
-                    .entries
-                    .iter()
-                    .position(|entry| matches!(entry, Entry::Row(index) if *index == i))
-            {
-                self.table_scroll.revealed = Some(SelectionIdentity::from(row));
-                reveal = Some(index);
-            }
-            match self.table_rows.fixed_tops(0, &prepared.heights) {
-                Some(tops) => self.cached_rows(&prepared, tops, window, cx),
-                None => self.unmeasured_rows(&prepared, cx),
-            }
+            self.unmeasured_rows(&prepared, cx)
         };
         let page_index = self.table_page;
         let page_count = page.page_count;
@@ -616,24 +626,12 @@ impl Inspector {
                                 let rows = self.table_rows.clone();
                                 let scroll = self.table_scroll.handle.clone();
                                 content.on_children_prepainted(move |bounds, window, _| {
-                                    let Some(tops) = rows.fixed_tops(0, &prepared.heights) else {
-                                        return;
-                                    };
-                                    let viewport = window.content_mask().bounds;
-                                    let top = bounds[0].top() + px(sticky::HEADER + tops[index]);
-                                    let bottom =
-                                        bounds[0].top() + px(sticky::HEADER + tops[index + 1]);
-                                    let visible_top = viewport.top()
-                                        + px(sticky::inset(&prepared.page.entries, &tops, index));
-                                    if top < visible_top || bottom > viewport.bottom() {
-                                        let mut offset = scroll.offset();
-                                        offset.y += if top < visible_top {
-                                            visible_top - top
-                                        } else {
-                                            viewport.bottom() - bottom
-                                        };
-                                        scroll.set_offset(offset);
-                                        window.refresh();
+                                    if let Some(tops) = rows.fixed_tops(0, &prepared.heights) {
+                                        let entries = &prepared.page.entries;
+                                        let body_top = bounds[0].top();
+                                        scroll_to_entry(
+                                            &scroll, entries, &tops, index, body_top, window,
+                                        );
                                     }
                                 })
                             })
@@ -701,4 +699,32 @@ impl Inspector {
                     ),
             )
     }
+}
+
+/// Scrolls just far enough to show entry `index` whole below the pinned rows.
+fn scroll_to_entry(
+    scroll: &ScrollHandle,
+    entries: &[Entry],
+    tops: &[f32],
+    index: usize,
+    body_top: Pixels,
+    window: &mut Window,
+) {
+    let viewport = window.content_mask().bounds;
+    let visible_top = viewport.top() + px(sticky::inset(entries, tops, index));
+    let top = body_top + px(sticky::HEADER + tops[index]);
+    let bottom = body_top + px(sticky::HEADER + tops[index + 1]);
+
+    let shift = if top < visible_top {
+        visible_top - top
+    } else if bottom > viewport.bottom() {
+        viewport.bottom() - bottom
+    } else {
+        return;
+    };
+
+    let mut offset = scroll.offset();
+    offset.y += shift;
+    scroll.set_offset(offset);
+    window.refresh();
 }

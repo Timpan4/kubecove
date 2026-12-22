@@ -1,8 +1,7 @@
 //! Scripted messages and reads shared with tauri-dev-mock-live.ts.
 use super::*;
 use kubecove_gpui::backend::{ListVersions, WatchTarget, discovered_key, watch_signature};
-use kubecove_lib::models::ResourceFields;
-use kubecove_lib::models::{StreamMessage, StreamStatus, WatchResourceTarget};
+use kubecove_lib::models::{ResourceFields, StreamMessage, StreamStatus, WatchResourceTarget};
 use tokio::sync::mpsc;
 
 #[derive(Default)]

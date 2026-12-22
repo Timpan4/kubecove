@@ -17,6 +17,7 @@ pub use kubecove_kube::commands::dynamic_projection::dynamic_resource_summaries_
 pub(crate) use kubecove_kube::commands::dynamic_projection::{
     api_resource_from_discovered, dynamic_resource_summary, dynamic_resource_summary_at,
 };
+use kubecove_kube::commands::list_projection::DynamicRow;
 use kubecove_kube::commands::live_store::{ListSnapshot, ListedResources};
 use serde_json::Value;
 use std::sync::Arc;
@@ -103,8 +104,8 @@ pub async fn dynamic_resources_summary_with_labels_from(
     if let Some(selector) = label_selector.map(str::trim).filter(|s| !s.is_empty()) {
         params = params.labels(selector);
     }
-    let lists = access.list_client(&cluster_context).await?;
-    let client = lists.client().clone();
+    let list_client = access.list_client(&cluster_context).await?;
+    let client = list_client.client().clone();
     let api_resource = api_resource_from_discovered(&resource_kind)?;
     let api: Api<DynamicObject> = if resource_kind.namespaced {
         if let Some(namespace) = namespace.as_deref() {
@@ -116,9 +117,7 @@ pub async fn dynamic_resources_summary_with_labels_from(
         Api::all_with(client, &api_resource)
     };
 
-    let objects = lists
-        .list::<_, kubecove_kube::commands::list_projection::DynamicRow>(&api, &params)
-        .await?;
+    let objects = list_client.list::<_, DynamicRow>(&api, &params).await?;
     Ok(ListedResources::from_list(objects, |object| {
         dynamic_resource_summary(&cluster_context, &resource_kind, &object.into())
     }))

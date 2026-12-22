@@ -120,14 +120,8 @@ impl Inspector {
                         let Ok(previous) = this.update(cx, |this, _| this.map.graph()) else {
                             return;
                         };
-                        // Indexing a large graph would hold up input and frames.
-                        Ok(if loaded::large(&topology) {
-                            cx.background_executor()
-                                .spawn(async move { Loaded::new(topology, previous) })
-                                .await
-                        } else {
-                            Loaded::new(topology, previous)
-                        })
+                        let executor = cx.background_executor();
+                        Ok(Loaded::prepare(topology, previous, executor).await)
                     }
                     Err(error) => Err(error),
                 };
@@ -138,9 +132,9 @@ impl Inspector {
                         }
                         let started = Instant::now();
                         match result {
-                            Ok(topology) => {
+                            Ok(loaded) => {
                                 this.map.read.error = None;
-                                let previous = this.map.show_topology(topology);
+                                let previous = this.map.show_topology(loaded);
                                 loaded::retire(previous, cx.background_executor());
                             }
                             Err(error) if matches!(this.map.topology, TopologyLoad::Ready(_)) => {

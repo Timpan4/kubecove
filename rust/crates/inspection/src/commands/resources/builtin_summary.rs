@@ -38,11 +38,9 @@ where
         + Send,
 {
     let api = namespace_or_all::<K>(&client, namespace);
-    let list = client
-        .list_objects(&api, params)
-        .await
-        .map_err(AppError::from)?;
+    let list = client.list_objects(&api, params).await?;
     let mut shared = SharedAssessments::default();
+
     Ok(ListedResources::from_list(list, |object| {
         listed_summary(cluster_context, object, now, &mut shared)
     }))
@@ -58,6 +56,15 @@ pub struct KindStatus {
 }
 
 impl KindStatus {
+    fn assess(&self, shared: &mut SharedAssessments) -> HealthAssessment {
+        shared.assess(
+            self.status.as_deref(),
+            self.ready.as_deref(),
+            self.restarts,
+            self.health,
+        )
+    }
+
     /// Adds the status to a summary that already holds its assessment.
     fn apply_to(self, mut summary: ResourceSummary) -> ResourceSummary {
         summary.status = self.status;
@@ -110,12 +117,8 @@ pub(super) fn shared_summary<K: BuiltinSummary>(
         summary.status = object.unassessed_status();
         return summary;
     };
-    let assessment = shared.assess(
-        kind_status.status.as_deref(),
-        kind_status.ready.as_deref(),
-        kind_status.restarts,
-        kind_status.health,
-    );
+
+    let assessment = kind_status.assess(shared);
     let summary = identity_summary::<K>(cluster, object.metadata(), now, assessment);
     kind_status.apply_to(summary)
 }
@@ -128,17 +131,15 @@ pub(super) fn listed_summary<K: BuiltinSummary>(
     now: DateTime<Utc>,
     shared: &mut SharedAssessments,
 ) -> ResourceSummary {
-    let kind_status = object.kind_status();
-    let unassessed = kind_status
-        .is_none()
-        .then(|| object.unassessed_status())
-        .flatten();
-    let metadata = std::mem::take(object.metadata_mut());
-    let Some(kind_status) = kind_status else {
+    let Some(kind_status) = object.kind_status() else {
+        let unassessed_status = object.unassessed_status();
+        let metadata = std::mem::take(object.metadata_mut());
         let mut summary = listed_metadata_summary::<K>(cluster, metadata, now);
-        summary.status = unassessed;
+        summary.status = unassessed_status;
         return summary;
     };
+
+    let metadata = std::mem::take(object.metadata_mut());
     assessed_summary::<K>(cluster, metadata, kind_status, now, shared)
 }
 
@@ -150,13 +151,8 @@ pub(super) fn assessed_summary<K: BuiltinSummary>(
     now: DateTime<Utc>,
     shared: &mut SharedAssessments,
 ) -> ResourceSummary {
-    let assessment = shared.assess(
-        kind_status.status.as_deref(),
-        kind_status.ready.as_deref(),
-        kind_status.restarts,
-        kind_status.health,
-    );
-    let summary = listed_identity::<K>(cluster, metadata, now, assessment);
+    let assessment = kind_status.assess(shared);
+    let summary = listed_identity_summary::<K>(cluster, metadata, now, assessment);
     kind_status.apply_to(summary)
 }
 
@@ -175,7 +171,7 @@ pub(super) fn listed_metadata_summary<K: BuiltinSummary>(
     metadata: ObjectMeta,
     now: DateTime<Utc>,
 ) -> ResourceSummary {
-    listed_identity::<K>(cluster, metadata, now, HealthAssessment::default())
+    listed_identity_summary::<K>(cluster, metadata, now, HealthAssessment::default())
 }
 
 fn identity_summary<K: BuiltinSummary>(
@@ -196,7 +192,7 @@ fn identity_summary<K: BuiltinSummary>(
     summary
 }
 
-fn listed_identity<K: BuiltinSummary>(
+fn listed_identity_summary<K: BuiltinSummary>(
     cluster: &str,
     metadata: ObjectMeta,
     now: DateTime<Utc>,

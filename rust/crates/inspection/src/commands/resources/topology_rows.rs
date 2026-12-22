@@ -1,6 +1,7 @@
 //! Index-based view of topology inputs, shared by the ownership and network builders.
 //! Resources are addressed by position in ascending node-id order. Links hold positions,
 //! and each input moves into its node once, when the order of the nodes is known.
+
 use super::topology::{
     TopologyInputResource, input_node_id, node_from_owned_input, topology_edge_id,
     topology_kind_rank,
@@ -11,41 +12,54 @@ pub(super) struct TopologyRows {
     inputs: Vec<TopologyInputResource>,
     /// The node id of each input.
     ids: Vec<String>,
-    /// Input indices in ascending id order, without repeated ids.
-    rows: Vec<usize>,
+    /// The input at each position: ascending by id, without repeated ids.
+    input_indices: Vec<usize>,
+}
+
+/// An edge whose ends are positions.
+pub(super) struct TopologyLink {
+    pub(super) source: usize,
+    pub(super) target: usize,
+    pub(super) relation: TopologyRelation,
 }
 
 impl TopologyRows {
     /// For a repeated id the last input wins, as a map insert would.
     pub(super) fn new(inputs: Vec<TopologyInputResource>) -> Self {
         let ids: Vec<String> = inputs.iter().map(input_node_id).collect();
-        let mut rows: Vec<usize> = (0..inputs.len()).collect();
+        let mut input_indices: Vec<usize> = (0..inputs.len()).collect();
+
         // Put the last input of a repeated id first, so deduplication retains it.
-        rows.sort_by(|&a, &b| ids[a].cmp(&ids[b]).then_with(|| b.cmp(&a)));
-        rows.dedup_by(|later, kept| ids[*later] == ids[*kept]);
-        Self { inputs, ids, rows }
+        input_indices.sort_by(|&a, &b| ids[a].cmp(&ids[b]).then_with(|| b.cmp(&a)));
+        input_indices.dedup_by(|later, kept| ids[*later] == ids[*kept]);
+
+        Self {
+            inputs,
+            ids,
+            input_indices,
+        }
     }
 
     pub(super) fn len(&self) -> usize {
-        self.rows.len()
+        self.input_indices.len()
     }
 
     pub(super) fn id(&self, position: usize) -> &str {
-        &self.ids[self.rows[position]]
+        &self.ids[self.input_indices[position]]
     }
 
     pub(super) fn input(&self, position: usize) -> &TopologyInputResource {
-        &self.inputs[self.rows[position]]
+        &self.inputs[self.input_indices[position]]
     }
 
     /// Inputs by ascending position.
     pub(super) fn inputs(&self) -> impl Iterator<Item = &TopologyInputResource> {
-        self.rows.iter().map(|&row| &self.inputs[row])
+        self.input_indices.iter().map(|&index| &self.inputs[index])
     }
 
     pub(super) fn position(&self, id: &str) -> Option<usize> {
-        self.rows
-            .binary_search_by(|&row| self.ids[row].as_str().cmp(id))
+        self.input_indices
+            .binary_search_by(|&index| self.ids[index].as_str().cmp(id))
             .ok()
     }
 
@@ -62,6 +76,7 @@ impl TopologyRows {
             )
         }));
         keyed.sort();
+
         keyed.iter().map(|&(_, _, _, position)| position).collect()
     }
 
@@ -70,17 +85,21 @@ impl TopologyRows {
         let Self {
             inputs,
             mut ids,
-            rows,
+            input_indices,
         } = self;
-        let mut slots: Vec<Option<TopologyInputResource>> = inputs.into_iter().map(Some).collect();
+        let mut remaining_inputs: Vec<Option<TopologyInputResource>> =
+            inputs.into_iter().map(Some).collect();
+
         // Nodes are large, so the result is allocated once at its exact size.
         let mut nodes = Vec::with_capacity(order.len());
         for &position in order {
-            let row = rows[position];
-            if let Some(input) = slots[row].take() {
-                nodes.push(node_from_owned_input(std::mem::take(&mut ids[row]), input));
+            let index = input_indices[position];
+            if let Some(input) = remaining_inputs[index].take() {
+                let id = std::mem::take(&mut ids[index]);
+                nodes.push(node_from_owned_input(id, input));
             }
         }
+
         nodes
     }
 }

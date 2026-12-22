@@ -49,6 +49,7 @@ fn projected_summaries_equal_full_decode_with_missing_null_and_populated_fields(
                 assert!(!projected.metadata.annotations.as_ref().is_some_and(|a| {
                     a.contains_key("kubectl.kubernetes.io/last-applied-configuration")
                 }));
+
                 let mut shared = SharedAssessments::default();
                 let expected = serde_json::to_vec(&builtin_summary("context", &full, now)).unwrap();
                 // The second row takes the assessment the first one built.
@@ -92,6 +93,7 @@ fn pod_rows_match_complete_pods_for_awkward_statuses_and_metadata() {
         json!({"phase":"Running", "containerStatuses":[waiting(i64::from(i32::MAX), json!("")), waiting(1, json!(""))]}),
         json!({"phase":"Running", "containerStatuses":[{"name":"app", "image":"app", "imageID":"id", "ready":true, "restartCount":0, "state":null}]}),
     ] {
+        let bytes = |summary: &ResourceSummary| serde_json::to_vec(summary).unwrap();
         for deleting in [false, true] {
             let mut value = fixture("Pod", "v1");
             value["status"] = status.clone();
@@ -106,9 +108,10 @@ fn pod_rows_match_complete_pods_for_awkward_statuses_and_metadata() {
             if deleting {
                 value["metadata"]["deletionTimestamp"] = json!("2026-10-20T00:00:00Z");
             }
-            let bytes = |summary: &ResourceSummary| serde_json::to_vec(summary).unwrap();
+
             let full: Pod = serde_json::from_value(value.clone()).unwrap();
             let expected = bytes(&builtin_summary("context", &full, now));
+
             let text = serde_json::to_string(&value).unwrap();
             let mut shared = SharedAssessments::default();
             let row: PodProjection = serde_json::from_str(&text).unwrap();
@@ -116,8 +119,9 @@ fn pod_rows_match_complete_pods_for_awkward_statuses_and_metadata() {
                 expected,
                 bytes(&row.into_summary("context", now, &mut shared))
             );
-            let moved = listed_summary("context", full.clone(), now, &mut shared);
-            assert_eq!(expected, bytes(&moved));
+
+            let listed = listed_summary("context", full.clone(), now, &mut shared);
+            assert_eq!(expected, bytes(&listed));
 
             let watched: kube::api::DynamicObject = serde_json::from_value(value).unwrap();
             let mut watched = watched_resource_summary("Pod", "context", &watched).unwrap();

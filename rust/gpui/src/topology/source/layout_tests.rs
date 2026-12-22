@@ -372,7 +372,7 @@ fn shortcuts_apply_only_to_graphs_they_fit() {
     let data = rows.source().clone();
     let all = crate::topology::prepare(&topology, &rows, &source, None, false);
     let again = |rows: &Visible, links: Option<&[bool]>| {
-        crate::topology::prepare_changed(&topology, rows, &source, links, false, Some(&all))
+        crate::topology::prepare_changed(&topology, rows, &source, links, false, &all)
     };
     assert!(again(&rows, None).is_none(), "nothing changed");
 
@@ -383,10 +383,10 @@ fn shortcuts_apply_only_to_graphs_they_fit() {
     let links: Vec<bool> = source
         .variant_nodes()
         .iter()
-        .map(|&n| topology.nodes[n].kind != "Pod")
+        .map(|&node| topology.nodes[node].kind != "Pod")
         .collect();
     assert!(again(&rows, Some(&links)).is_some());
-    let (kept, ancestor_closed) = source.marks();
-    assert_eq!(kept, [false, true, true]);
-    assert!(!ancestor_closed);
+    let kept_graph = source.kept_graph();
+    assert_eq!(kept_graph.kept, [false, true, true]);
+    assert!(!kept_graph.ancestor_closed);
 }

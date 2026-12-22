@@ -11,7 +11,7 @@ use std::sync::{
 use std::time::Duration;
 
 /// How long no rows are replaced before the freed memory goes back to the system.
-const QUIET: Duration = Duration::from_secs(2);
+const QUIET_PERIOD: Duration = Duration::from_secs(2);
 
 impl Drop for PreparedRows {
     fn drop(&mut self) {
@@ -46,13 +46,20 @@ pub(crate) fn free_later(rows: Vec<ResourceSummary>) {
 fn free_all(receiver: &Receiver<Vec<ResourceSummary>>) {
     while let Ok(rows) = receiver.recv() {
         drop(rows);
-        loop {
-            match receiver.recv_timeout(QUIET) {
-                Ok(rows) => drop(rows),
-                Err(RecvTimeoutError::Timeout) => break,
-                Err(RecvTimeoutError::Disconnected) => return,
-            }
+
+        match free_rest_of_burst(receiver) {
+            RecvTimeoutError::Timeout => kubecove_lib::commands::release_freed_heap(),
+            RecvTimeoutError::Disconnected => return,
         }
-        kubecove_lib::commands::release_freed_heap();
+    }
+}
+
+/// Returns why no more snapshots arrived.
+fn free_rest_of_burst(receiver: &Receiver<Vec<ResourceSummary>>) -> RecvTimeoutError {
+    loop {
+        match receiver.recv_timeout(QUIET_PERIOD) {
+            Ok(rows) => drop(rows),
+            Err(reason) => return reason,
+        }
     }
 }

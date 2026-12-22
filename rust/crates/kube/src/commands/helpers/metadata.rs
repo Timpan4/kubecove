@@ -74,6 +74,7 @@ pub fn base_resource_summary(
         owner_ref: extract_owner_ref(metadata),
         controller_owner: extract_owner_ref_summary(metadata),
     };
+
     identity.into_summary(kind, api_version, cluster, metadata, age, health_assessment)
 }
 
@@ -102,6 +103,7 @@ pub fn base_resource_summary_from(
                 uid: owner.uid,
             }),
     };
+
     identity.into_summary(
         kind,
         api_version,
@@ -133,6 +135,7 @@ impl RowIdentity {
     ) -> ResourceSummary {
         let git_ops_owner = extract_git_ops_owner(metadata);
         let argo_app = argo_app_name(git_ops_owner.as_ref());
+
         ResourceSummary::from(ResourceFields {
             kind: kind.to_string(),
             cluster: cluster.to_string(),

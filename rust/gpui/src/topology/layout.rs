@@ -31,6 +31,9 @@ const GROUP_COLUMN_GAP: f32 = 14.;
 const GROUP_ROW_GAP: f32 = 10.;
 const GROUP_GAP: f32 = 24.;
 
+/// The position of a node or an edge that the graph does not hold.
+const ABSENT: usize = usize::MAX;
+
 /// `buildTopologyGraph`: nodes and edges deduplicated by id (first position,
 /// last value), edges limited to known endpoints.
 pub struct Graph<'a> {
@@ -66,18 +69,19 @@ impl Deref for Graph<'_> {
 #[derive(Clone)]
 pub struct NodeIndex {
     source: std::sync::Arc<HashMap<String, usize>>,
+    /// Per canonical topology node, its graph node or `ABSENT`.
     positions: Vec<usize>,
 }
 
 impl NodeIndex {
     pub(super) fn get(&self, id: &str) -> Option<&usize> {
         let position = &self.positions[*self.source.get(id)?];
-        (*position != usize::MAX).then_some(position)
+        (*position != ABSENT).then_some(position)
     }
 
     /// The graph node of a canonical topology node.
     pub(super) fn at(&self, node: usize) -> Option<usize> {
-        Some(self.positions[node]).filter(|&position| position != usize::MAX)
+        Some(self.positions[node]).filter(|&position| position != ABSENT)
     }
 }
 
@@ -148,7 +152,7 @@ impl<'a> Graph<'a> {
     ) -> Self {
         let mut index = NodeIndex {
             source: source.index.clone(),
-            positions: vec![usize::MAX; source.locals.len()],
+            positions: vec![ABSENT; source.locals.len()],
         };
         let mut unique = Vec::with_capacity(nodes.size_hint().0);
         let mut source_nodes = Vec::with_capacity(nodes.size_hint().0);
@@ -157,7 +161,7 @@ impl<'a> Graph<'a> {
         for (raw, node) in nodes {
             let canonical = source.canonical[raw];
             let position = &mut index.positions[canonical];
-            if *position == usize::MAX {
+            if *position == ABSENT {
                 *position = unique.len();
                 unique.push(node);
                 source_nodes.push(raw);
@@ -170,11 +174,11 @@ impl<'a> Graph<'a> {
             }
         }
         let nodes = unique;
-        let mut seen = vec![usize::MAX; source.edge_count];
+        let mut seen = vec![ABSENT; source.edge_count];
         let mut unique = Vec::with_capacity(edges.size_hint().0);
         for (raw, edge) in edges {
             let position = &mut seen[source.edge_positions[raw]];
-            if *position == usize::MAX {
+            if *position == ABSENT {
                 *position = unique.len();
                 unique.push((raw, edge));
             } else {
@@ -183,7 +187,7 @@ impl<'a> Graph<'a> {
         }
         unique.retain(|(raw, _)| {
             source.endpoints[*raw].is_some_and(|(source, target)| {
-                index.positions[source] != usize::MAX && index.positions[target] != usize::MAX
+                index.positions[source] != ABSENT && index.positions[target] != ABSENT
             })
         });
         let source_edges = unique.iter().map(|(raw, _)| *raw).collect();
@@ -409,6 +413,7 @@ pub fn positions(graph: &Graph, depth: &[i32], order: &[usize]) -> Vec<Option<(f
         &mut super::sections::Rows::default(),
     )
 }
+
 /// `sorted` holds every node in layout order, so walking it leaves each list
 /// built here in that order too.
 pub(super) fn positions_with_references(
@@ -419,21 +424,23 @@ pub(super) fn positions_with_references(
     rows: &mut super::sections::Rows,
 ) -> Vec<Option<(f32, f32)>> {
     let count = graph.nodes.len();
-    let mut place = vec![0; count];
-    for (at, &node) in sorted.iter().enumerate() {
-        place[node] = at;
+    let mut layout_position = vec![0; count];
+    for (position, &node) in sorted.iter().enumerate() {
+        layout_position[node] = position;
     }
+
     let mut primary_children: Vec<Vec<usize>> = vec![Vec::new(); count];
     let mut is_primary_child = vec![false; count];
     for &node in sorted {
-        if let Some(&parent) = graph.parents[node]
+        let first_parent = graph.parents[node]
             .iter()
-            .min_by_key(|&&parent| place[parent])
-        {
+            .min_by_key(|&&parent| layout_position[parent]);
+        if let Some(&parent) = first_parent {
             primary_children[parent].push(node);
             is_primary_child[node] = true;
         }
     }
+
     let roots: Vec<usize> = sorted
         .iter()
         .copied()

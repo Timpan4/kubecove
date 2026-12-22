@@ -139,10 +139,20 @@ async fn bound_confirmed_client_rejects_in_place_kubeconfig_edit_before_cluster_
     let _ = fs::remove_file(&kubeconfig);
 }
 
-/// The next connection to `listener`, or `None` when none comes within `wait`.
-async fn accepted(listener: &TcpListener, wait: Duration) -> Option<TcpStream> {
-    let accept = tokio::time::timeout(wait, listener.accept()).await.ok()?;
-    Some(accept.expect("accept").0)
+/// The next connection to `listener` while `readers` wait for an answer, or
+/// `None` when none comes within `wait`.
+async fn accepted_while_reading(
+    readers: &mut FuturesUnordered<impl Future<Output = ()>>,
+    listener: &TcpListener,
+    wait: Duration,
+) -> Option<TcpStream> {
+    tokio::select! {
+        _ = readers.next() => panic!("a list ended without an answer"),
+        accepted = tokio::time::timeout(wait, listener.accept()) => {
+            let (connection, _) = accepted.ok()?.expect("accept");
+            Some(connection)
+        }
+    }
 }
 
 // Failure modes: a list for an edited kubeconfig joins the download that the
@@ -155,41 +165,39 @@ async fn lists_share_a_download_until_the_kubeconfig_is_edited_in_place() {
     let kubeconfig = write_kubeconfig(&format!("http://{}", listener.local_addr().unwrap()));
     let access = ClusterAccess::from_kubeconfig_file(kubeconfig.clone())
         .sharing_lists(&ClusterLiveStore::default());
-    let list = || async {
+    let list_namespaces = || async {
         let client = access.list_client("rotation").await.expect("list client");
         let namespaces = Api::<Namespace>::all(client.client().clone());
         let _ = client
             .list_objects(&namespaces, &ListParams::default())
             .await;
     };
+
     SessionScope::new(None)
         .run(async {
             let mut readers = FuturesUnordered::new();
-            readers.push(list());
-            let first = tokio::select! {
-                _ = readers.next() => panic!("the first list ended without an answer"),
-                request = accepted(&listener, Duration::from_secs(10)) => request,
-            };
-            let _first = first.expect("the first list requests its endpoint");
-            readers.push(list());
-            let second = tokio::select! {
-                _ = readers.next() => panic!("a list ended without an answer"),
-                request = accepted(&listener, Duration::from_millis(200)) => request,
-            };
+            readers.push(list_namespaces());
+            let first =
+                accepted_while_reading(&mut readers, &listener, Duration::from_secs(10)).await;
+            // Closing the connection would end the download.
+            let _open_connection = first.expect("the first list requests its endpoint");
+
+            readers.push(list_namespaces());
+            let second =
+                accepted_while_reading(&mut readers, &listener, Duration::from_millis(200)).await;
             assert!(second.is_none(), "the second list started its own download");
 
             let server = format!("http://{}", other_listener.local_addr().unwrap());
             fs::write(&kubeconfig, kubeconfig_for(&server)).expect("rewrite kubeconfig");
-            readers.push(list());
-            let edited = tokio::select! {
-                _ = readers.next() => panic!("a list ended without an answer"),
-                request = accepted(&other_listener, Duration::from_secs(2)) => request,
-            };
+            readers.push(list_namespaces());
+            let edited =
+                accepted_while_reading(&mut readers, &other_listener, Duration::from_secs(2)).await;
             assert!(
                 edited.is_some(),
                 "the list joined the older endpoint's download"
             );
         })
         .await;
+
     let _ = fs::remove_file(&kubeconfig);
 }

@@ -84,8 +84,8 @@ pub fn mix(a: Hsla, b: Hsla, weight: f32) -> Hsla {
 
 /// A stylesheet color, converted once. Elements ask for these on every frame.
 macro_rules! fixed {
-    ($l:expr, $c:expr, $h:expr) => {{
-        static COLOR: LazyLock<Hsla> = LazyLock::new(|| oklch($l, $c, $h, 1.0));
+    ($lightness:expr, $chroma:expr, $hue:expr) => {{
+        static COLOR: LazyLock<Hsla> = LazyLock::new(|| oklch($lightness, $chroma, $hue, 1.0));
         *COLOR
     }};
 }

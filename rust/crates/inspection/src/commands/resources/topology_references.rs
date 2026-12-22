@@ -1,6 +1,7 @@
 //! Reference evidence comes from the already listed workload specs. Never retain
 //! values or keys, or infer ownership from a reference.
 use super::topology::{TopologyInputResource, topology_node_id};
+use super::topology_network::selector_matches;
 use crate::models::{TopologyReference, TopologyUsage as Usage};
 use k8s_openapi::api::core::v1::{PodSpec, Service};
 use std::collections::{BTreeMap, HashMap};
@@ -92,41 +93,33 @@ pub(super) fn spec(input: &mut TopologyInputResource, pod: &PodSpec) {
     input.references.shrink_to_fit();
 }
 
-type ServiceIndex<'a> =
-    HashMap<(Option<&'a str>, &'a str, &'a str), Vec<(&'a str, &'a BTreeMap<String, String>)>>;
+struct SelectingService<'a> {
+    name: &'a str,
+    selector: &'a BTreeMap<String, String>,
+}
 
-// Index selectors by one required label, then check every requirement on candidates.
+/// Services by namespace and the key and value of one label they require.
+type ServiceIndex<'a> = HashMap<(Option<&'a str>, &'a str, &'a str), Vec<SelectingService<'a>>>;
+
 pub(super) fn services(pods: &mut [TopologyInputResource], services: &[Service]) {
-    let mut by_label = ServiceIndex::new();
-    for service in services {
-        let Some(selector) = service.spec.as_ref().and_then(|s| s.selector.as_ref()) else {
-            continue;
-        };
-        let Some((key, value)) = selector.first_key_value() else {
-            continue;
-        };
-        if let Some(name) = service.metadata.name.as_deref() {
-            by_label
-                .entry((service.metadata.namespace.as_deref(), key, value))
-                .or_default()
-                .push((name, selector));
-        }
-    }
-    if by_label.is_empty() {
+    let services_by_label = index_by_required_label(services);
+    if services_by_label.is_empty() {
         return;
     }
+
     // Replicas are listed next to each other with equal labels, so match each run once.
     let same_selection = |a: &TopologyInputResource, b: &TopologyInputResource| {
         a.summary.namespace == b.summary.namespace
             && a.summary.cluster == b.summary.cluster
             && a.labels == b.labels
     };
-    for run in pods.chunk_by_mut(same_selection) {
-        let targets = service_targets(&by_label, &run[0]);
+    for pod_run in pods.chunk_by_mut(same_selection) {
+        let targets = service_targets(&services_by_label, &pod_run[0]);
         if targets.is_empty() {
             continue;
         }
-        for pod in run {
+
+        for pod in pod_run {
             // Only this pass adds Service evidence, so distinct targets cannot repeat.
             pod.references.reserve_exact(targets.len());
             pod.references
@@ -138,23 +131,49 @@ pub(super) fn services(pods: &mut [TopologyInputResource], services: &[Service])
     }
 }
 
+fn index_by_required_label(services: &[Service]) -> ServiceIndex<'_> {
+    let mut services_by_label = ServiceIndex::new();
+    for service in services {
+        let Some(selector) = service.spec.as_ref().and_then(|s| s.selector.as_ref()) else {
+            continue;
+        };
+        let Some((key, value)) = selector.first_key_value() else {
+            continue;
+        };
+
+        if let Some(name) = service.metadata.name.as_deref() {
+            services_by_label
+                .entry((service.metadata.namespace.as_deref(), key, value))
+                .or_default()
+                .push(SelectingService { name, selector });
+        }
+    }
+
+    services_by_label
+}
+
 /// Node ids of the Services that select `pod`, by name and without repeats.
-fn service_targets(by_label: &ServiceIndex<'_>, pod: &TopologyInputResource) -> Vec<String> {
+fn service_targets(
+    services_by_label: &ServiceIndex<'_>,
+    pod: &TopologyInputResource,
+) -> Vec<String> {
     let namespace = pod.summary.namespace.as_deref();
     let mut names: Vec<&str> = Vec::new();
     for (key, value) in &pod.labels {
-        for (name, selector) in by_label
+        let candidates = services_by_label
             .get(&(namespace, key.as_str(), value.as_str()))
             .into_iter()
-            .flatten()
-        {
-            if selector.iter().all(|(k, v)| pod.labels.get(k) == Some(v)) {
-                names.push(*name);
+            .flatten();
+        for service in candidates {
+            // The index covers one required label only.
+            if selector_matches(service.selector, &pod.labels) {
+                names.push(service.name);
             }
         }
     }
     names.sort_unstable();
     names.dedup();
+
     names
         .into_iter()
         .filter(|name| !name.is_empty())

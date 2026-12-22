@@ -262,7 +262,7 @@ fn reconcile_indexed(
 impl PreparedRows {
     /// Applies a watch read of `key` in `context`. Rows of other contexts stay
     /// as they are. Returns the read's buffer when the rows were patched in
-    /// place, for the next read to reuse off the UI thread.
+    /// place, for the caller to free off the UI thread.
     #[cfg(test)]
     pub(crate) fn patch(
         &mut self,

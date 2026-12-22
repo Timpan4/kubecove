@@ -1,4 +1,5 @@
 //! Every case compares with the serial decode, for each possible part count.
+
 use super::*;
 use kube::api::DynamicObject;
 use serde_json::{Value, json};
@@ -10,17 +11,19 @@ fn serial(text: &str) -> serde_json::Result<ObjectList<DynamicObject>> {
 /// Whether some part count split the list. Each split must equal the serial decode.
 fn splits(text: &str) -> bool {
     let expected = serial(text).map(|list| serde_json::to_string(&list).unwrap());
-    let mut split = false;
-    for parts in 2..=MAX_PARTS {
-        if let Some(list) = decode_parts::<DynamicObject>(text, parts) {
+    let mut any_split = false;
+
+    for part_count in 2..=MAX_PARTS {
+        if let Some(list) = decode_parts::<DynamicObject>(text, part_count) {
             assert_eq!(
                 &serde_json::to_string(&list).unwrap(),
                 expected.as_ref().unwrap()
             );
-            split = true;
+            any_split = true;
         }
     }
-    split
+
+    any_split
 }
 
 fn item(index: usize) -> Value {
@@ -57,6 +60,7 @@ fn fields_after_the_items_are_kept() {
     let text = format!(
         r#"{{"items":{items},"kind":"PodList","apiVersion":"v1","metadata":{{"resourceVersion":"7"}}}}"#
     );
+
     assert!(splits(&text));
 }
 
@@ -65,11 +69,13 @@ fn nested_objects_that_look_like_items_are_not_split_into_items() {
     let items: Vec<_> = (0..12)
         .map(|index| {
             let templates: Vec<_> = (0..8)
-                .map(|n| json!({"metadata": {"name": n.to_string()}}))
+                .map(|template| json!({"metadata": {"name": template.to_string()}}))
                 .collect();
+
             json!({"metadata": {"name": index.to_string()}, "spec": {"templates": templates}})
         })
         .collect();
+
     splits(&list(&items).to_string());
 }
 
@@ -80,12 +86,14 @@ fn an_items_field_inside_metadata_is_not_the_list() {
     let text = format!(
         r#"{{"kind":"PodList","apiVersion":"v1","metadata":{{"items":{nested}}},"items":{nested}}}"#
     );
+
     assert!(!splits(&text));
 }
 
 #[test]
 fn unusual_but_valid_lists_match_the_serial_decode() {
     let items: Vec<_> = (0..12).map(item).collect();
+
     splits(&serde_json::to_string_pretty(&list(&items)).unwrap());
     splits(&list(&items).to_string().replace("}},{", "}} , {"));
     assert!(!splits(&list(&[]).to_string()));
@@ -99,10 +107,12 @@ fn unusual_but_valid_lists_match_the_serial_decode() {
 fn a_body_the_serial_decode_rejects_never_decodes() {
     let items: Vec<_> = (0..6).map(item).collect();
     let text = list(&items).to_string();
+
     for end in (0..text.len()).filter(|&end| text.is_char_boundary(end)) {
         assert!(serial(&text[..end]).is_err());
         assert!(!splits(&text[..end]), "truncated at {end}");
     }
+
     let broken = [
         text.replace("]}}],\"kind\"", "]}},],\"kind\""),
         text.replace("\"item-3\"", "3"),
@@ -112,11 +122,14 @@ fn a_body_the_serial_decode_rejects_never_decodes() {
         format!("{text}]"),
         text.replacen("\"items\":[", "\"items\":[],\"items\":[", 1),
     ];
+
     for text in broken {
         let Err(expected) = serial(&text) else {
-            assert!(splits(&text) || serial(&text).is_ok());
+            // Valid after all, so any split has to equal the serial decode.
+            splits(&text);
             continue;
         };
+
         assert!(!splits(&text), "{text}");
         let error = decode::<DynamicObject>(&text).err().unwrap();
         assert_eq!(error.to_string(), expected.to_string());
@@ -129,6 +142,7 @@ fn an_item_nested_to_the_limit_decodes_only_when_the_serial_decode_accepts_it() 
     for depth in 120..130 {
         let mut items: Vec<_> = (0..6).map(item).collect();
         items[3]["status"] = (0..depth).fold(Value::Null, |inner, _| json!([inner]));
+
         let text = list(&items).to_string();
         assert_eq!(splits(&text), serial(&text).is_ok(), "depth {depth}");
     }

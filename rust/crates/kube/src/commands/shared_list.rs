@@ -37,8 +37,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-type Body = Result<Arc<String>, Arc<kube::Error>>;
-type Download = BoxFuture<'static, Body>;
+type SharedBody = Result<Arc<String>, Arc<kube::Error>>;
+type Download = BoxFuture<'static, SharedBody>;
 
 /// The list downloads of one live store that still run.
 #[derive(Default)]
@@ -49,25 +49,28 @@ pub struct ListReads {
 impl ListReads {
     fn join_or_start(&self, key: String, start: impl FnOnce() -> Download) -> Shared<Download> {
         let mut downloads = self.downloads.lock().expect("list downloads lock");
-        if let Some(running) = downloads.get(&key).and_then(running) {
-            return running;
+        if let Some(joined) = downloads.get(&key).and_then(still_running) {
+            return joined;
         }
-        downloads.retain(|_, download| running(download).is_some());
-        let download = start().shared();
-        let handle = download
-            .downgrade()
-            .expect("a new download has not finished");
-        downloads.insert(key, handle);
-        download
+
+        downloads.retain(|_, download| still_running(download).is_some());
+
+        let started = start().shared();
+        // Only a finished download has no handle, and nothing has polled this one.
+        if let Some(handle) = started.downgrade() {
+            downloads.insert(key, handle);
+        }
+
+        started
     }
 
-    /// Keeps later readers of the lists under `prefix` from joining a download
-    /// that runs now.
-    pub(super) fn detach(&self, prefix: &str) {
+    /// Keeps later readers of the lists under `key_prefix` from joining a
+    /// download that runs now.
+    pub(super) fn detach(&self, key_prefix: &str) {
         self.downloads
             .lock()
             .expect("list downloads lock")
-            .retain(|key, _| !key.starts_with(prefix));
+            .retain(|key, _| !key.starts_with(key_prefix));
     }
 
     pub(super) fn detach_all(&self) {
@@ -77,11 +80,11 @@ impl ListReads {
     #[cfg(all(test, feature = "test-support"))]
     pub(super) fn running(&self) -> usize {
         let downloads = self.downloads.lock().unwrap();
-        downloads.values().filter_map(running).count()
+        downloads.values().filter_map(still_running).count()
     }
 }
 
-fn running(download: &WeakShared<Download>) -> Option<Shared<Download>> {
+fn still_running(download: &WeakShared<Download>) -> Option<Shared<Download>> {
     download
         .upgrade()
         .filter(|download| download.peek().is_none())
@@ -92,24 +95,45 @@ fn running(download: &WeakShared<Download>) -> Option<Shared<Download>> {
 #[derive(Clone)]
 pub struct ListClient {
     client: Client,
-    shared: Option<(Arc<ListReads>, Arc<str>)>,
+    sharing: Option<Sharing>,
+}
+
+#[derive(Clone)]
+struct Sharing {
+    reads: Arc<ListReads>,
+    key_prefix: Arc<str>,
+}
+
+impl Sharing {
+    fn download_key(&self, request: &Request<Vec<u8>>) -> String {
+        // Whole objects and their metadata alone have the same URI.
+        let accepted_format = request
+            .headers()
+            .get(ACCEPT)
+            .map_or("", |accept| accept.to_str().unwrap_or_default());
+
+        format!("{}{accepted_format}|{}", self.key_prefix, request.uri())
+    }
 }
 
 impl From<Client> for ListClient {
     fn from(client: Client) -> Self {
         Self {
             client,
-            shared: None,
+            sharing: None,
         }
     }
 }
 
 impl ListClient {
-    /// `prefix` names everything but the request that decides what a list answers.
-    pub(super) fn sharing(client: Client, reads: Arc<ListReads>, prefix: String) -> Self {
+    /// `key_prefix` names everything but the request that decides what a list answers.
+    pub(super) fn sharing(client: Client, reads: Arc<ListReads>, key_prefix: String) -> Self {
         Self {
             client,
-            shared: Some((reads, prefix.into())),
+            sharing: Some(Sharing {
+                reads,
+                key_prefix: key_prefix.into(),
+            }),
         }
     }
 
@@ -128,6 +152,7 @@ impl ListClient {
         P: DeserializeOwned + Clone + Send,
     {
         let body = self.body(list_request(api, params)?).await?;
+
         parallel_list::decode(&body).map_err(|error| Arc::new(kube::Error::SerdeError(error)))
     }
 
@@ -140,7 +165,9 @@ impl ListClient {
     where
         K: kube::Resource + DeserializeOwned + Clone + Send,
     {
-        decode_logged(&self.body(list_request(api, params)?).await?)
+        let body = self.body(list_request(api, params)?).await?;
+
+        decode_logged(&body)
     }
 
     /// `Api::list_metadata`, with a large body decoded on several threads.
@@ -157,7 +184,9 @@ impl ListClient {
             .list_metadata(params)
             .map_err(kube::Error::BuildRequest)?;
         request.extensions_mut().insert("list_metadata");
-        decode_logged(&self.body(request).await?)
+        let body = self.body(request).await?;
+
+        decode_logged(&body)
     }
 
     pub async fn list_dynamic(
@@ -166,6 +195,7 @@ impl ListClient {
         params: &ListParams,
     ) -> Result<ObjectList<DynamicObject>, Arc<kube::Error>> {
         let objects: ObjectList<Dynamic> = self.list(api, params).await?;
+
         Ok(ObjectList {
             types: objects.types,
             metadata: objects.metadata,
@@ -173,21 +203,21 @@ impl ListClient {
         })
     }
 
-    async fn body(&self, request: Request<Vec<u8>>) -> Body {
-        let Some((reads, prefix)) = &self.shared else {
+    async fn body(&self, request: Request<Vec<u8>>) -> SharedBody {
+        let Some(sharing) = &self.sharing else {
             return download(self.client.clone(), request).await;
         };
-        let accept = request.headers().get(ACCEPT);
-        let accept = accept.map_or("", |value| value.to_str().unwrap_or_default());
-        let key = format!("{prefix}{accept}|{}", request.uri());
+
+        let key = sharing.download_key(&request);
         let client = self.client.clone();
-        reads
+        sharing
+            .reads
             .join_or_start(key, || download(client, request).boxed())
             .await
     }
 }
 
-async fn download(client: Client, request: Request<Vec<u8>>) -> Body {
+async fn download(client: Client, request: Request<Vec<u8>>) -> SharedBody {
     Ok(Arc::new(read_text(client, request).await?))
 }
 

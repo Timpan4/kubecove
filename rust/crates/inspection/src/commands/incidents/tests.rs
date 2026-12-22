@@ -331,44 +331,46 @@ fn recent_warnings_keep_their_order_defaults_and_cap() {
         }
         serde_json::from_value::<Event>(value).unwrap()
     };
-    let at = |second: u32| format!("2026-06-04T10:{:02}:{:02}Z", second / 60, second % 60);
+    let timestamp = |second: u32| format!("2026-06-04T10:{:02}:{:02}Z", second / 60, second % 60);
+
     let mut events = vec![
         event(Some("no-time"), serde_json::json!({"count": 9})),
         event(
             Some("first-tie"),
-            serde_json::json!({"lastTimestamp": at(3000), "reason": "B"}),
+            serde_json::json!({"lastTimestamp": timestamp(3000), "reason": "B"}),
         ),
         event(
             Some("second-tie"),
-            serde_json::json!({"lastTimestamp": at(3000), "reason": "B"}),
+            serde_json::json!({"lastTimestamp": timestamp(3000), "reason": "B"}),
         ),
         event(
             Some("reason"),
-            serde_json::json!({"lastTimestamp": at(3000), "reason": "A"}),
+            serde_json::json!({"lastTimestamp": timestamp(3000), "reason": "A"}),
         ),
         event(
             Some("count"),
-            serde_json::json!({"lastTimestamp": at(3000), "reason": "Z", "count": 2}),
+            serde_json::json!({"lastTimestamp": timestamp(3000), "reason": "Z", "count": 2}),
         ),
         event(
             Some("newest"),
-            serde_json::json!({"lastTimestamp": at(3001)}),
+            serde_json::json!({"lastTimestamp": timestamp(3001)}),
         ),
-        event(None, serde_json::json!({"lastTimestamp": at(3002)})),
+        event(None, serde_json::json!({"lastTimestamp": timestamp(3002)})),
         event(
             Some("normal"),
-            serde_json::json!({"lastTimestamp": at(3002), "type": "Normal"}),
+            serde_json::json!({"lastTimestamp": timestamp(3002), "type": "Normal"}),
         ),
     ];
-    let names = |matches: &[ResourceEventMatch]| {
+    let keys = |matches: &[ResourceEventMatch]| {
         matches
             .iter()
             .map(|event| event.key.clone())
             .collect::<Vec<_>>()
     };
+
     let recent = recent_warning_events(&events, Utc::now());
     assert_eq!(
-        names(&recent),
+        keys(&recent),
         [
             "newest",
             "count",
@@ -387,12 +389,13 @@ fn recent_warnings_keep_their_order_defaults_and_cap() {
     for second in 0..600 {
         events.push(event(
             Some("older"),
-            serde_json::json!({"lastTimestamp": at(second)}),
+            serde_json::json!({"lastTimestamp": timestamp(second)}),
         ));
     }
+
     let capped = recent_warning_events(&events, Utc::now());
     assert_eq!(capped.len(), MAX_WARNING_EVENTS_TOTAL);
-    assert_eq!(names(&capped[..5]), names(&recent[..5]));
+    assert_eq!(keys(&capped[..5]), keys(&recent[..5]));
     assert_eq!(
         capped[499].summary.last_seen_at.as_deref(),
         Some("2026-06-04T10:01:45+00:00")

@@ -5,7 +5,8 @@
 //!
 //! The view sits exactly where the clipped rows block sat. That block already
 //! lays out its rows as a separate root at its snapped bounds, so the boundary
-//! moves no pixel. What the rows read must be in `Stamp`, `Prepared` or `Key`.
+//! moves no pixel. What the rows read must be in `PageInputs`, `Prepared` or
+//! `Appearance`.
 //! The rows are drawn afresh in every frame while:
 //! - a row's change tint fades,
 //! - the pointer is over the table, so hover always follows this frame's hit test,
@@ -22,53 +23,74 @@ use crate::preferences::{ResourceGrouping, TimestampTimezone};
 use crate::table_sort::{self, Sort};
 use crate::theme::Tokens;
 use gpui_kit::{
-    AnyElement, AnyView, AppContext, Context, Div, ElementId, Entity, Render, SharedString,
+    AnyElement, AnyView, AppContext, Context, Div, ElementId, Entity, Pixels, Render, SharedString,
     StyleRefinement, WeakEntity, Window, div, prelude::*, px,
 };
+use kubecove_lib::models::ResourceSummary;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-/// The inputs a page is projected from. An equal stamp projects an equal page.
-struct Stamp {
-    rows: (RowsId, u64),
-    generation: u64,
-    order: u64,
+/// The inputs a page is projected from. Equal inputs project an equal page.
+struct PageInputs {
+    rows_revision: (RowsId, u64),
+    visible_generation: u64,
+    order_generation: u64,
     page: usize,
     sort: Sort,
     grouping: ResourceGrouping,
-    metrics: u64,
+    metrics_revision: u64,
     narrow: bool,
     multi_context: bool,
-    collapsed: HashSet<String>,
+    collapsed_groups: HashSet<String>,
     selected: Option<SelectionIdentity>,
 }
 
-impl Stamp {
-    fn holds(&self, inspector: &Inspector, narrow: bool, multi_context: bool) -> bool {
-        let selected = match (&self.selected, inspector.detail.resource()) {
-            (None, None) => true,
-            (Some(identity), Some(row)) => identity.matches(row),
-            _ => false,
-        };
-        selected
-            && self.rows == inspector.visible.source().revision()
-            && self.generation == inspector.visible.generation()
-            && self.order == inspector.visible.order_generation()
+impl PageInputs {
+    fn of(inspector: &Inspector, narrow: bool, multi_context: bool) -> Self {
+        Self {
+            rows_revision: inspector.visible.source().revision(),
+            visible_generation: inspector.visible.generation(),
+            order_generation: inspector.visible.order_generation(),
+            page: inspector.table_page,
+            sort: inspector.table_sort,
+            grouping: inspector.persisted.preferences.resource_grouping,
+            metrics_revision: inspector.metrics.revision,
+            narrow,
+            multi_context,
+            collapsed_groups: inspector.collapsed_groups.clone(),
+            selected: inspector.detail.resource().map(SelectionIdentity::from),
+        }
+    }
+
+    /// Whether `of` would give these inputs again, without copying them.
+    fn are_current(&self, inspector: &Inspector, narrow: bool, multi_context: bool) -> bool {
+        self.selects(inspector.detail.resource())
+            && self.rows_revision == inspector.visible.source().revision()
+            && self.visible_generation == inspector.visible.generation()
+            && self.order_generation == inspector.visible.order_generation()
             && self.page == inspector.table_page
             && self.sort == inspector.table_sort
             && self.grouping == inspector.persisted.preferences.resource_grouping
-            && self.metrics == inspector.metrics.revision
+            && self.metrics_revision == inspector.metrics.revision
             && self.narrow == narrow
             && self.multi_context == multi_context
-            && self.collapsed == inspector.collapsed_groups
+            && self.collapsed_groups == inspector.collapsed_groups
+    }
+
+    fn selects(&self, resource: Option<&ResourceSummary>) -> bool {
+        match (&self.selected, resource) {
+            (None, None) => true,
+            (Some(identity), Some(row)) => identity.matches(row),
+            _ => false,
+        }
     }
 }
 
-/// The page the table shows, kept until a `Stamp` input changes.
+/// The page the table shows, kept until one of its inputs changes.
 pub(super) struct Prepared {
-    stamp: Stamp,
+    inputs: PageInputs,
     /// Equal for two pages whose header and rows show the same.
-    content: u64,
+    content_id: u64,
     pub page: TablePage<usize>,
     pub columns: Vec<Column>,
     /// Each page row's `resource_id`, in `page.rows` order, formatted once for
@@ -82,12 +104,14 @@ pub(super) struct Prepared {
 impl Prepared {
     /// Whether `next` shows what this page shows: the same header, entries and
     /// rows, none of which a patch has replaced since.
-    fn shows(&self, next: &Self, inspector: &Inspector) -> bool {
-        let (rows, revision) = self.stamp.rows;
+    fn shows_same_as(&self, next: &Self, inspector: &Inspector) -> bool {
+        let (rows_id, revision) = self.inputs.rows_revision;
+        let (next_rows_id, _) = next.inputs.rows_revision;
         let source = inspector.visible.source();
-        rows == next.stamp.rows.0
-            && self.stamp.sort == next.stamp.sort
-            && self.stamp.metrics == next.stamp.metrics
+
+        rows_id == next_rows_id
+            && self.inputs.sort == next.inputs.sort
+            && self.inputs.metrics_revision == next.inputs.metrics_revision
             && self.columns == next.columns
             && self.page.rows == next.page.rows
             && self.page.selected_row == next.page.selected_row
@@ -100,10 +124,10 @@ impl Prepared {
     }
 }
 
-/// What the rows show besides their page.
+/// Everything that decides how the rows look, their page included.
 #[derive(PartialEq)]
-struct Key {
-    content: u64,
+struct Appearance {
+    content_id: u64,
     tops: Rc<[f32]>,
     pinned: Vec<bool>,
     exact_timestamps: bool,
@@ -117,14 +141,39 @@ struct Key {
     reduced_motion: bool,
 }
 
+impl Appearance {
+    /// The tint and the hover follow the clock and the pointer, which are not held here.
+    fn changes_every_frame(&self) -> bool {
+        self.fading || self.hovered
+    }
+}
+
 #[derive(Default)]
 pub(in crate::inspector) struct RowsState {
     prepared: Option<Rc<Prepared>>,
-    contents: u64,
+    last_content_id: u64,
     view: Option<Entity<RowsView>>,
-    key: Option<Key>,
-    /// Changes with each frame that must draw the rows afresh.
-    revision: u16,
+    /// How the view's rows were last drawn, or `None` while the view is not in use.
+    drawn: Option<Appearance>,
+    /// Counts the frames that must draw the rows afresh, modulo `REDRAW_MARKS`.
+    redraws: u16,
+}
+
+impl RowsState {
+    fn next_content_id(&mut self) -> u64 {
+        self.last_content_id += 1;
+        self.last_content_id
+    }
+}
+
+const REDRAW_MARKS: u16 = 1024;
+
+/// GPUI replays a view only under the text style it was drawn with, so a new
+/// size draws the rows in this frame and keeps them for the next. A notification
+/// would come too late for this frame. Every text in the rows sets its own size
+/// (`ui::text`), so none shows this one.
+fn redraw_text_size(redraws: u16) -> Pixels {
+    px(16. + f32::from(redraws) / 65536.)
 }
 
 pub(super) struct RowsView {
@@ -135,6 +184,7 @@ pub(super) struct RowsView {
 impl Render for RowsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let _profile = crate::frame_profile::scope("table", "rows_render");
+
         let Some((prepared, tops)) = self.shown.clone() else {
             return div().into_any_element();
         };
@@ -144,6 +194,7 @@ impl Render for RowsView {
         else {
             return div().into_any_element();
         };
+
         let owner = self.owner.clone();
         sticky::rows(tops, header, prepared, move |prepared, index, app| {
             owner
@@ -158,28 +209,30 @@ impl Inspector {
     /// The page the table shows. `narrow` drops the columns that the group rows
     /// repeat.
     pub(super) fn prepared_table(&mut self, narrow: bool, multi_context: bool) -> Rc<Prepared> {
-        let previous = self.table_scroll.rows.prepared.take();
-        if let Some(prepared) = &previous
-            && prepared.stamp.holds(self, narrow, multi_context)
+        if let Some(prepared) = &self.table_scroll.rows.prepared
+            && prepared.inputs.are_current(self, narrow, multi_context)
         {
-            let prepared = prepared.clone();
-            self.table_scroll.rows.prepared = previous;
-            return prepared;
+            return prepared.clone();
         }
+
         let mut prepared = self.prepare_table(narrow, multi_context);
-        prepared.content = match &previous {
-            Some(previous) if previous.shows(&prepared, self) => previous.content,
-            _ => {
-                self.table_scroll.rows.contents += 1;
-                self.table_scroll.rows.contents
-            }
-        };
+        let unchanged_content = self
+            .table_scroll
+            .rows
+            .prepared
+            .take()
+            .filter(|previous| previous.shows_same_as(&prepared, self))
+            .map(|previous| previous.content_id);
+        prepared.content_id =
+            unchanged_content.unwrap_or_else(|| self.table_scroll.rows.next_content_id());
         self.drop_departed_controls(&prepared);
+
         let prepared = Rc::new(prepared);
         self.table_scroll.rows.prepared = Some(prepared.clone());
         prepared
     }
 
+    /// Projects the page afresh. The caller sets its `content_id`.
     fn prepare_table(&mut self, narrow: bool, multi_context: bool) -> Prepared {
         let grouping = self.persisted.preferences.resource_grouping;
         let view = TableView {
@@ -191,63 +244,67 @@ impl Inspector {
         let page = self
             .with_table_order(|order| project_table_page(&self.visible, &view, order, grouping));
         self.table_page = self.table_page.min(page.page_count - 1);
-        let mut columns = self.columns(&page.rows, multi_context);
-        if narrow
-            && grouping == ResourceGrouping::OwnerKind
-            && page
-                .entries
-                .iter()
-                .any(|entry| matches!(entry, Entry::Group { .. }))
-        {
-            columns.retain(|col| match col {
-                Column::Kind => self.table_sort.column == table_sort::Column::Kind,
-                Column::Owner => false,
-                _ => true,
-            });
-        }
+
+        let columns = self.page_columns(&page, narrow, multi_context);
         let rows = self.visible.all_rows();
+        let ids = page
+            .rows
+            .iter()
+            .map(|&index| SharedString::from(resource_id(&rows[index])))
+            .collect();
+        let heights = page
+            .entries
+            .iter()
+            .map(|entry| match entry {
+                Entry::Row(index) => row_height_key(&rows[page.rows[*index]]),
+                _ => row_id(std::mem::discriminant(entry)),
+            })
+            .collect();
+
         Prepared {
-            stamp: Stamp {
-                rows: self.visible.source().revision(),
-                generation: self.visible.generation(),
-                order: self.visible.order_generation(),
-                page: self.table_page,
-                sort: self.table_sort,
-                grouping,
-                metrics: self.metrics.revision,
-                narrow,
-                multi_context,
-                collapsed: self.collapsed_groups.clone(),
-                selected: self.detail.resource().map(SelectionIdentity::from),
-            },
-            content: 0,
-            ids: page
-                .rows
-                .iter()
-                .map(|&index| SharedString::from(resource_id(&rows[index])))
-                .collect(),
-            heights: page
-                .entries
-                .iter()
-                .map(|entry| match entry {
-                    Entry::Row(index) => row_height_key(&rows[page.rows[*index]]),
-                    _ => row_id(std::mem::discriminant(entry)),
-                })
-                .collect(),
+            inputs: PageInputs::of(self, narrow, multi_context),
+            content_id: 0,
+            ids,
+            heights,
             min_width: columns.iter().map(|column| column.width()).sum(),
             columns,
             page,
         }
     }
 
+    fn page_columns(
+        &self,
+        page: &TablePage<usize>,
+        narrow: bool,
+        multi_context: bool,
+    ) -> Vec<Column> {
+        let mut columns = self.columns(&page.rows, multi_context);
+        let hides_repeated_columns = narrow
+            && self.persisted.preferences.resource_grouping == ResourceGrouping::OwnerKind
+            && page
+                .entries
+                .iter()
+                .any(|entry| matches!(entry, Entry::Group { .. }));
+
+        if hides_repeated_columns {
+            columns.retain(|column| match column {
+                Column::Kind => self.table_sort.column == table_sort::Column::Kind,
+                Column::Owner => false,
+                _ => true,
+            });
+        }
+
+        columns
+    }
+
     /// Drops the focus handles of controls that left the page.
     fn drop_departed_controls(&mut self, prepared: &Prepared) {
-        let mut live: HashSet<String> = prepared
+        let mut live_ids: HashSet<String> = prepared
             .ids
             .iter()
             .flat_map(|id| [id.to_string(), pin_id_of(id)])
             .collect();
-        live.extend(
+        live_ids.extend(
             prepared
                 .page
                 .entries
@@ -257,10 +314,11 @@ impl Inspector {
                     Entry::Row(_) => None,
                 }),
         );
-        live.extend(prepared.columns.iter().map(|column| sort_id(*column)));
+        live_ids.extend(prepared.columns.iter().map(|column| sort_id(*column)));
+
         self.table_focus
             .get_mut()
-            .retain(|id, _| id.starts_with("grouping:") || live.contains(id));
+            .retain(|id, _| id.starts_with("grouping:") || live_ids.contains(id));
     }
 
     pub(super) fn table_header(&self, columns: &[Column], cx: &mut Context<Self>) -> Div {
@@ -292,7 +350,7 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let view = self.rows_view(cx).entity_id();
-        self.table_scroll.rows.key = None;
+        self.table_scroll.rows.drawn = None;
         let rows = self
             .table_rows
             .rows(0, prepared.heights.clone(), cx.entity_id(), |index| {
@@ -314,38 +372,18 @@ impl Inspector {
     ) -> AnyElement {
         let view = self.rows_view(cx);
         let tops: Rc<[f32]> = tops.into();
-        let preferences = &self.persisted.preferences;
-        let rows = self.visible.all_rows();
-        let key = Key {
-            content: prepared.content,
-            tops: tops.clone(),
-            pinned: prepared
-                .page
-                .rows
-                .iter()
-                .map(|&index| self.resource_pinned(&rows[index]))
-                .collect(),
-            exact_timestamps: preferences.show_exact_timestamps,
-            timezone: preferences.timestamp_timezone,
-            updates_current: self.table_updates_current(),
-            fading: self.row_changes.fading(),
-            hovered: self
-                .table_scroll
-                .handle
-                .bounds()
-                .contains(&window.mouse_position()),
-            keyboard: window.last_input_was_keyboard(),
-            window_active: window.is_window_active(),
-            reduced_motion: cx.reduce_motion(),
-        };
         let height = sticky::height(&tops);
+        let appearance = self.rows_appearance(prepared, tops.clone(), window, cx);
+
         let state = &mut self.table_scroll.rows;
-        if key.fading || key.hovered || state.key.as_ref() != Some(&key) {
-            state.revision = (state.revision + 1) % 1024;
-            state.key = Some(key);
+        if appearance.changes_every_frame() || state.drawn.as_ref() != Some(&appearance) {
+            state.redraws = (state.redraws + 1) % REDRAW_MARKS;
+            state.drawn = Some(appearance);
             let shown = Some((prepared.clone(), tops));
             view.update(cx, |view, _| view.shown = shown);
         }
+        let text_size = redraw_text_size(state.redraws);
+
         let rows = if window.is_a11y_active() {
             // A replayed view adds no accessibility nodes.
             view.into_any_element()
@@ -359,12 +397,39 @@ impl Inspector {
             .flex_col()
             .flex_none()
             .h(px(height))
-            // GPUI replays a view only under the text style it was drawn with, so a
-            // new size draws the rows in this frame and keeps them for the next. A
-            // notification here would come too late for this frame. Every text in
-            // the rows sets its own size (`ui::text`), so none shows this one.
-            .text_size(px(16. + f32::from(self.table_scroll.rows.revision) / 65536.))
+            .text_size(text_size)
             .child(rows)
             .into_any_element()
+    }
+
+    fn rows_appearance(
+        &self,
+        prepared: &Prepared,
+        tops: Rc<[f32]>,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Appearance {
+        let preferences = &self.persisted.preferences;
+        let rows = self.visible.all_rows();
+        let table_bounds = self.table_scroll.handle.bounds();
+
+        Appearance {
+            content_id: prepared.content_id,
+            tops,
+            pinned: prepared
+                .page
+                .rows
+                .iter()
+                .map(|&index| self.resource_pinned(&rows[index]))
+                .collect(),
+            exact_timestamps: preferences.show_exact_timestamps,
+            timezone: preferences.timestamp_timezone,
+            updates_current: self.table_updates_current(),
+            fading: self.row_changes.fading(),
+            hovered: table_bounds.contains(&window.mouse_position()),
+            keyboard: window.last_input_was_keyboard(),
+            window_active: window.is_window_active(),
+            reduced_motion: cx.reduce_motion(),
+        }
     }
 }

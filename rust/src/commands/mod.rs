@@ -53,8 +53,12 @@ pub fn release_freed_heap() {
 /// there. Call it before other threads start.
 pub fn map_large_allocations() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
-    // SAFETY: mallopt takes no pointers and only sets an allocator tunable.
-    unsafe {
-        libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);
+    {
+        const MIN_MAPPED_BYTES: libc::c_int = 1024 * 1024;
+
+        // SAFETY: mallopt takes no pointers and only sets an allocator tunable.
+        unsafe {
+            libc::mallopt(libc::M_MMAP_THRESHOLD, MIN_MAPPED_BYTES);
+        }
     }
 }

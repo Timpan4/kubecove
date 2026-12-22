@@ -8,12 +8,13 @@ use gpui_kit::{BackgroundExecutor, SharedString};
 use kubecove_lib::models::ResourceTopology;
 use std::sync::Arc;
 
-/// Graphs below this many nodes index faster than a thread hop is worth.
-const LARGE: usize = 512;
-const NONE: usize = usize::MAX;
+/// Smaller graphs index faster than a thread hop is worth.
+const LARGE_NODE_COUNT: usize = 512;
+/// A node whose id the previous graph does not have.
+const NEW_NODE: usize = usize::MAX;
 
-pub(super) fn large(topology: &ResourceTopology) -> bool {
-    topology.nodes.len() >= LARGE
+fn is_large(topology: &ResourceTopology) -> bool {
+    topology.nodes.len() >= LARGE_NODE_COUNT
 }
 
 /// A topology and what it alone decides.
@@ -28,14 +29,29 @@ pub(super) struct Graph {
 pub(super) struct Loaded {
     graph: Graph,
     /// The index of the graph it was compared with.
-    previous: Option<Arc<Index>>,
-    /// Per node, the previous graph's node with its id, or `NONE`. Empty when
-    /// the index did not change or there was no previous graph.
-    carried: Vec<usize>,
+    compared_with: Option<Arc<Index>>,
+    /// Per node, the compared graph's node with its id, or `NEW_NODE`. Empty when
+    /// the index did not change or there was no graph to compare with.
+    carried_nodes: Vec<usize>,
 }
 
 impl Loaded {
-    pub(super) fn new(topology: Arc<ResourceTopology>, previous: Option<Graph>) -> Self {
+    /// Indexes a large graph on `executor`, as that would hold up input and frames.
+    pub(super) async fn prepare(
+        topology: Arc<ResourceTopology>,
+        previous: Option<Graph>,
+        executor: &BackgroundExecutor,
+    ) -> Self {
+        if !is_large(&topology) {
+            return Self::new(topology, previous);
+        }
+
+        executor
+            .spawn(async move { Self::new(topology, previous) })
+            .await
+    }
+
+    fn new(topology: Arc<ResourceTopology>, previous: Option<Graph>) -> Self {
         // With repeated ids a refresh hands one node's focus handle to all of
         // them, so only unique ids can keep their handles in place.
         if let Some(previous) = &previous
@@ -48,26 +64,29 @@ impl Loaded {
                     index: previous.index.clone(),
                     node_ids: previous.node_ids.clone(),
                 },
-                previous: Some(previous.index.clone()),
-                carried: Vec::new(),
+                compared_with: Some(previous.index.clone()),
+                carried_nodes: Vec::new(),
             };
         }
+
         let node_ids = topology
             .nodes
             .iter()
             .map(|node| SharedString::from(format!("map-node:{}", node.id)))
             .collect();
         let index = Arc::new(Index::new(&topology));
+        let carried_nodes = previous.as_ref().map_or_else(Vec::new, |previous| {
+            carried_nodes(&previous.index, &topology)
+        });
+
         Self {
-            carried: previous.as_ref().map_or_else(Vec::new, |previous| {
-                carried_nodes(&previous.index, &topology)
-            }),
-            previous: previous.map(|previous| previous.index),
             graph: Graph {
                 topology,
                 index,
                 node_ids: Arc::new(node_ids),
             },
+            compared_with: previous.map(|previous| previous.index),
+            carried_nodes,
         }
     }
 }
@@ -76,13 +95,13 @@ fn carried_nodes(previous: &Index, topology: &ResourceTopology) -> Vec<usize> {
     topology
         .nodes
         .iter()
-        .map(|node| previous.position(&node.id).unwrap_or(NONE))
+        .map(|node| previous.position(&node.id).unwrap_or(NEW_NODE))
         .collect()
 }
 
 /// Drops a replaced graph, whose strings take a while to free when it is large.
 pub(super) fn retire(graph: Option<Graph>, executor: &BackgroundExecutor) {
-    if let Some(graph) = graph.filter(|graph| large(&graph.topology)) {
+    if let Some(graph) = graph.filter(|graph| is_large(&graph.topology)) {
         executor.spawn(async move { drop(graph) }).detach();
     }
 }
@@ -105,45 +124,55 @@ impl MapState {
         let shown = self.graph();
         let Loaded {
             graph,
-            previous,
-            carried,
+            compared_with,
+            carried_nodes: compared_nodes,
         } = loaded;
+
         // The kind selection decides the links again for each new topology.
         self.links_stale = true;
         self.topology = TopologyLoad::Ready(graph.topology.clone());
-        if self
-            .index
-            .as_ref()
-            .is_some_and(|index| Arc::ptr_eq(index, &graph.index))
-        {
+
+        let is_shown = |index: &Arc<Index>| {
+            self.index
+                .as_ref()
+                .is_some_and(|shown_index| Arc::ptr_eq(shown_index, index))
+        };
+        if is_shown(&graph.index) {
             return shown;
         }
-        let compared = match (&self.index, &previous) {
-            (Some(shown), Some(previous)) => Arc::ptr_eq(shown, previous),
-            (None, None) => true,
-            _ => false,
-        };
+
+        // Another graph can have been shown since the read ended.
+        let compared_with_shown = compared_with.as_ref().is_some_and(is_shown);
         let carried = match &self.index {
-            Some(index) if !compared => carried_nodes(index, &graph.topology),
-            Some(_) => carried,
             None => Vec::new(),
+            Some(_) if compared_with_shown => compared_nodes,
+            Some(index) => carried_nodes(index, &graph.topology),
         };
-        let mut handles = std::mem::take(&mut self.resource_focus);
-        let unique = graph.index.unique_ids();
-        self.resource_focus.extend(carried.iter().map(|&node| {
-            let handle = handles.get_mut(node)?;
-            if unique {
-                handle.take()
-            } else {
-                handle.clone()
-            }
-        }));
-        self.resource_focus
-            .resize_with(graph.topology.nodes.len(), || None);
+
+        self.carry_focus(&carried, &graph);
         self.node_ids = graph.node_ids;
         self.index = Some(graph.index);
         self.clear_derived();
         shown
+    }
+
+    /// Hands the focus handles of the shown nodes to the nodes of `next` that they
+    /// are carried to.
+    fn carry_focus(&mut self, carried_nodes: &[usize], next: &Graph) {
+        let mut handles = std::mem::take(&mut self.resource_focus);
+        let unique_ids = next.index.unique_ids();
+
+        self.resource_focus
+            .extend(carried_nodes.iter().map(|&shown_node| {
+                let handle = handles.get_mut(shown_node)?;
+                if unique_ids {
+                    handle.take()
+                } else {
+                    handle.clone()
+                }
+            }));
+        self.resource_focus
+            .resize_with(next.topology.nodes.len(), || None);
     }
 
     /// Replaces the graph with `load`, which is not `Ready`, and returns the
