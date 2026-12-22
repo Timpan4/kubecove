@@ -73,11 +73,13 @@ Installers are beta builds and may show platform trust prompts. KubeCove does no
 
 ## Screenshots
 
-![KubeCove Kubernetes desktop UI showing workspace health, incident shortcuts, and entry points](docs/assets/workspace-overview.png)
+These screenshots show the web client with sample data.
 
-![KubeCove Kubernetes desktop UI showing resource health counts, the ownership map, and the resource table](docs/assets/resources-view.png)
+![Workspace health and workloads that need attention across all namespaces](docs/assets/workspace-overview.png)
 
-![KubeCove GitOps view showing the Argo CD summary, Flux detection, and Application cards](docs/assets/wiki/gitops-overview.png)
+![Ownership map and resource table for the operations and payments namespaces, grouped by owner and kind](docs/assets/resources-view.png)
+
+![Argo CD application health and source revisions with Flux resources in the GitOps sidebar](docs/assets/wiki/gitops-overview.png)
 
 ## Documentation
 

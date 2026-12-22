@@ -4,7 +4,9 @@ KubeCove is a fast, local Kubernetes desktop GUI for cluster inspection and trou
 
 Kubernetes credentials remain on the Rust side of the desktop boundary. KubeCove does not deploy cluster agents, expose raw kubeconfig contents to the frontend, or provide arbitrary shell execution. Operations are narrow, typed, target-scoped, and explicitly confirmed.
 
-![KubeCove Kubernetes resource browser showing resource health counts, the ownership map, and the resource table](https://raw.githubusercontent.com/Timpan4/kubecove/main/docs/assets/resources-view.png)
+The web client below shows sample data from two namespaces.
+
+![Ownership map and resource table for the operations and payments namespaces, grouped by owner and kind](https://raw.githubusercontent.com/Timpan4/kubecove/main/docs/assets/resources-view.png)
 
 ## Start
 
