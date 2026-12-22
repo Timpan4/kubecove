@@ -5,7 +5,7 @@
 // From rust/gpui/, build with `cargo test --release --features frame-profile --test speed --no-run`.
 // Each latency writes
 // speed-<ms>.json (the binary's report), requests-<ms>.json (every request the fixture served),
-// memory-<ms>.json (Linux: resident memory after each action, and the peak)
+// memory-<ms>.json (the peak resident memory and, on Linux, the resident memory after each action)
 // and stderr-<ms>.log (the client's `[kubecove:http]` and `[kubecove:load]` lines).
 // MALLOC_* variables are passed on, for a binary built before the harness applied the client's own limits.
 // SIGINT and SIGTERM stop the current binary, preserve diagnostics and skip remaining latencies.
@@ -32,15 +32,15 @@ const latencies = option("--latency-ms", "0,25").split(",").map(Number);
 const out = resolve(option("--out", join("e2e", "artifacts", `gpui-speed-${new Date().toISOString().replace(/[:.]/g, "-")}`)));
 if (!binary || !(await Bun.file(binary).exists())) throw new Error("--bin must name the built speed test binary");
 
-type MemorySample = { epochMs: number; residentMb: number; peakMb: number };
+type MemorySample = { epochMs: number; residentMb: number };
 
 /** Samples a process from outside, so any binary can be measured. Other systems have no `/proc`. */
 function sampleMemory(pid: number) {
 	const samples: MemorySample[] = [];
 	const timer = setInterval(async () => {
 		const status = await readFile(`/proc/${pid}/status`, "utf8").catch(() => "");
-		const megabytes = (field: string) => Number(new RegExp(`^${field}:\\s+(\\d+)`, "m").exec(status)?.[1]) / 1024;
-		if (megabytes("VmRSS") > 0) samples.push({ epochMs: Date.now(), residentMb: megabytes("VmRSS"), peakMb: megabytes("VmHWM") });
+		const residentKb = Number(/^VmRSS:\s+(\d+)/m.exec(status)?.[1]);
+		if (residentKb > 0) samples.push({ epochMs: Date.now(), residentMb: residentKb / 1024 });
 	}, 50);
 	return { samples, stop: () => clearInterval(timer) };
 }
@@ -60,6 +60,7 @@ async function measureLatency(latencyMs: number, signal: AbortSignal) {
 	// Both servers keep the runner alive, so they stop on every path out of this run.
 	let control: ReturnType<typeof Bun.serve> | undefined;
 	let memory: ReturnType<typeof sampleMemory> | undefined;
+	let peakMb: number | undefined;
 	const failures: unknown[] = [];
 	try {
 		signal.throwIfAborted();
@@ -104,6 +105,9 @@ async function measureLatency(latencyMs: number, signal: AbortSignal) {
 		});
 		memory = sampleMemory(child.pid);
 		const code = await child.exited;
+		// The system records the peak, so it covers the time between the last sample and the exit.
+		const peakBytes = child.resourceUsage()?.maxRSS;
+		peakMb = peakBytes && peakBytes / 1024 ** 2;
 		signal.throwIfAborted();
 		if (code !== 0) throw new Error(`speed binary exited ${code}`);
 	} catch (cause) {
@@ -139,7 +143,7 @@ async function measureLatency(latencyMs: number, signal: AbortSignal) {
 	await writeFile(join(out, `reads-${latencyMs}.json`), JSON.stringify(perAction, null, 1));
 	const samples = memory?.samples ?? [];
 	const actionMemory = actions.map(({ label, endEpochMs }) => ({ label, residentMb: samples.findLast((sample) => sample.epochMs <= endEpochMs)?.residentMb }));
-	await writeFile(join(out, `memory-${latencyMs}.json`), JSON.stringify({ peakMb: samples.at(-1)?.peakMb, actions: actionMemory }, null, 1));
+	await writeFile(join(out, `memory-${latencyMs}.json`), JSON.stringify({ peakMb, actions: actionMemory }, null, 1));
 	console.log(`speed latency=${latencyMs}ms -> ${report}`);
 }
 

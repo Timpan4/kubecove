@@ -130,6 +130,8 @@ await Bun.write(process.env.KUBECOVE_SPEED_REPORT, JSON.stringify({
 	if (exitCode !== 0) throw new Error(stderr);
 	for (const latency of [0, 25]) {
 		expect(await Bun.file(join(out, `speed-${latency}.json`)).exists()).toBe(true);
+		// The mock exits before the first memory sample, so the peak has to come from the system.
+		expect((await Bun.file(join(out, `memory-${latency}.json`)).json()).peakMb).toBeGreaterThan(0);
 		expect(await Bun.file(join(out, `reads-${latency}.json`)).json()).toEqual([
 			{ label: "mock action", served: 1, watches: 0, paths: { "GET /api": 1 } },
 		]);
