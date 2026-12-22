@@ -308,12 +308,12 @@ fn remote_reads_carry_list_versions_to_watch_starts() {
             "the scope read must keep the Pod list version"
         );
         let pods = backend
-            .kind_resources(scope.clone(), kind("Pod"), Vec::new())
+            .kind_resources(scope.clone(), kind("Pod"))
             .await
             .unwrap();
         assert_eq!(pods.resource_version.as_deref(), Some("4242"));
         let deployments = backend
-            .kind_resources(scope.clone(), kind("Deployment"), Vec::new())
+            .kind_resources(scope.clone(), kind("Deployment"))
             .await
             .unwrap();
         assert_eq!(

@@ -480,28 +480,22 @@ impl Backend for DesktopBackend {
         scope: Scope,
         key: WatchResourceKey,
         names: super::WatchNames,
-        recycled: Vec<ResourceSummary>,
     ) -> Read<KindRows> {
         if !self.selected() {
-            return self.local.named_kind_resources(scope, key, names, recycled);
+            return self.local.named_kind_resources(scope, key, names);
         }
-        super::named_rows(self.kind_resources(scope, key, recycled), names)
+        super::named_rows(self.kind_resources(scope, key), names)
     }
-    fn kind_resources(
-        &self,
-        scope: Scope,
-        key: WatchResourceKey,
-        recycled: Vec<ResourceSummary>,
-    ) -> Read<KindRows> {
+    fn kind_resources(&self, scope: Scope, key: WatchResourceKey) -> Read<KindRows> {
         if !self.selected() {
-            return self.local.kind_resources(scope, key, recycled);
+            return self.local.kind_resources(scope, key);
         }
         let remote = self.remote.clone();
         let request = reads::key_request(&key);
         self.local.read(async move {
             let list = reads::list_request(remote, &scope.context, request).await?;
             Ok(KindRows {
-                rows: super::live_data::reuse_row_buffer(recycled, list.items),
+                rows: list.items,
                 resource_version: list.resource_version,
             })
         })

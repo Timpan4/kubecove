@@ -25,12 +25,12 @@ pub fn read() -> Read<WorkspaceEvents> {
                 source: "test".into(),
                 namespace: target.namespace.clone(),
             },
-            cluster: target.cluster,
-            api_version: target.api_version,
-            kind: Some(target.kind),
-            namespace: target.namespace,
-            name: Some(target.name),
-            uid: target.uid,
+            cluster: target.cluster.clone(),
+            api_version: target.api_version.clone(),
+            kind: Some(target.kind.clone()),
+            namespace: target.namespace.clone(),
+            name: Some(target.name.clone()),
+            uid: target.uid.clone(),
         }
     });
     Box::pin(async move {

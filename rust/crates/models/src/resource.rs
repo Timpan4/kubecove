@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
 use super::{AppError, DiscoveredResourceKind, HealthAssessment};
@@ -37,8 +38,8 @@ pub struct GitOpsOwnerSummary {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ResourceSummary {
+#[serde(rename_all = "camelCase", expecting = "struct ResourceSummary")]
+pub struct ResourceFields {
     pub kind: String,
     pub cluster: String,
     pub name: String,
@@ -82,6 +83,41 @@ pub struct ResourceSummary {
     pub git_ops_ownership_partial: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git_ops_owner: Option<GitOpsOwnerSummary>,
+}
+
+/// A shared resource row. The list cache, live views, tables and maps hold
+/// handles to the same fields, so copying a row does not copy its strings.
+/// Writing through a clone copies the fields first, so guard writes that may
+/// change nothing. It serializes exactly as [`ResourceFields`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ResourceSummary(Arc<ResourceFields>);
+
+impl ResourceSummary {
+    /// The fields, moved out when this is the only handle and copied otherwise.
+    pub fn into_fields(self) -> ResourceFields {
+        Arc::unwrap_or_clone(self.0)
+    }
+}
+
+impl From<ResourceFields> for ResourceSummary {
+    fn from(fields: ResourceFields) -> Self {
+        Self(Arc::new(fields))
+    }
+}
+
+impl Deref for ResourceSummary {
+    type Target = ResourceFields;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for ResourceSummary {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        Arc::make_mut(&mut self.0)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

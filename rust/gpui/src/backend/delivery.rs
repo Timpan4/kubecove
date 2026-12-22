@@ -85,10 +85,10 @@ pub(super) async fn dynamic_details(
     cancellations: BackendCancellationRegistry,
 ) -> Result<ResourceDetailsFull, AppError> {
     commands::get_dynamic_resource_details(
-        resource.cluster,
+        resource.cluster.clone(),
         kind,
-        resource.name,
-        resource.namespace,
+        resource.name.clone(),
+        resource.namespace.clone(),
         None,
         None,
         None,

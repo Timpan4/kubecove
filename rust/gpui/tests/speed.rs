@@ -203,7 +203,7 @@ fn backend_reads(context: &str) -> (Arc<dyn Backend>, Vec<Value>) {
             timed(
                 &runtime,
                 "kind_resources(Pod, all)",
-                || b.kind_resources(s, pod_key(None), Vec::new()),
+                || b.kind_resources(s, pod_key(None)),
                 |r| r.rows.len(),
             )
             .0,

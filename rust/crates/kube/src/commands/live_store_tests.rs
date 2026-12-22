@@ -1,5 +1,5 @@
 use super::*;
-use crate::models::{AppErrorKind, ResourceSummary};
+use crate::models::{AppErrorKind, ResourceFields, ResourceSummary};
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -64,7 +64,7 @@ fn expired_entries_are_pruned_without_losing_in_use_or_failed_reload_values() {
 }
 
 fn resource(name: &str, namespace: &str) -> ResourceSummary {
-    ResourceSummary {
+    ResourceSummary::from(ResourceFields {
         kind: "Pod".to_string(),
         cluster: "kind-dev".to_string(),
         name: name.to_string(),
@@ -89,7 +89,7 @@ fn resource(name: &str, namespace: &str) -> ResourceSummary {
         helm_release: None,
         git_ops_owner: None,
         git_ops_ownership_partial: false,
-    }
+    })
 }
 
 fn custom_kind(kind: &str) -> DiscoveredResourceKind {

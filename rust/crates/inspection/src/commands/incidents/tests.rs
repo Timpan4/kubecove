@@ -14,7 +14,7 @@ fn assess(resource: &mut ResourceSummary, readiness: Readiness<'_>) {
 }
 
 fn resource(name: &str) -> ResourceSummary {
-    let mut resource = ResourceSummary {
+    let mut resource = ResourceSummary::from(crate::models::ResourceFields {
         kind: "Pod".to_string(),
         cluster: "kind-admin".to_string(),
         name: name.to_string(),
@@ -39,7 +39,7 @@ fn resource(name: &str) -> ResourceSummary {
         helm_release: None,
         git_ops_owner: None,
         git_ops_ownership_partial: false,
-    };
+    });
     assess(&mut resource, Readiness::Condition("true"));
     resource
 }

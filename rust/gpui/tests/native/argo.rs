@@ -216,13 +216,13 @@ impl ArgoControls {
     }
 }
 pub fn resource(context: &str, name: &str) -> ResourceSummary {
-    ResourceSummary {
+    ResourceSummary::from(ResourceFields {
         kind: "Application".into(),
         name: name.into(),
         api_version: Some("argoproj.io/v1alpha1".into()),
         dynamic: Some(true),
-        ..super::resource(context)
-    }
+        ..super::resource(context).into_fields()
+    })
 }
 pub(super) fn step(
     cx: &mut TestAppContext,

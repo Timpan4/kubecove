@@ -1,5 +1,5 @@
 //! Conservative grouping from ResourceSummary evidence, matching the web overview model.
-use kubecove_lib::models::{HealthAssessmentState, ResourceSummary};
+use kubecove_lib::models::{HealthAssessmentState, ResourceFields, ResourceSummary};
 use std::collections::{HashMap, HashSet};
 
 pub fn identity(row: &ResourceSummary) -> String {
@@ -69,7 +69,7 @@ pub fn application_owner(row: &ResourceSummary) -> Option<ResourceSummary> {
     if owner.provider != "argo" || owner.kind != "Application" {
         return None;
     }
-    Some(ResourceSummary {
+    Some(ResourceSummary::from(ResourceFields {
         kind: "Application".into(),
         cluster: row.cluster.clone(),
         name: owner.name.clone(),
@@ -94,7 +94,7 @@ pub fn application_owner(row: &ResourceSummary) -> Option<ResourceSummary> {
         helm_release: None,
         git_ops_ownership_partial: false,
         git_ops_owner: Some(owner.clone()),
-    })
+    }))
 }
 pub fn build(rows: &[&ResourceSummary]) -> Overview {
     let key = |row: &ResourceSummary, uid: &str| {

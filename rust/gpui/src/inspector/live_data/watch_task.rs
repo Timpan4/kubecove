@@ -53,20 +53,12 @@ impl Inspector {
                         });
                         timer.as_mut().await;
                         timer = Box::pin(cx.background_executor().timer(RECOVERY));
-                        let recycled = this
-                            .update(cx, |this, _| this.live.take_buffer(&id))
-                            .unwrap_or_default();
-                        let mut recycled = Some(recycled);
                         let retry_backend = backend.clone();
                         let retry_scope = scope.clone();
                         let retry_key = key.clone();
                         let rows =
                             crate::read_retry::read(cx.background_executor().clone(), move || {
-                                retry_backend.kind_resources(
-                                    retry_scope.clone(),
-                                    retry_key.clone(),
-                                    recycled.take().unwrap_or_default(),
-                                )
+                                retry_backend.kind_resources(retry_scope.clone(), retry_key.clone())
                             })
                             .await;
                         let valid = this
@@ -231,10 +223,6 @@ impl Inspector {
                     }
                     if reload {
                         let started = std::time::Instant::now();
-                        let recycled = this
-                            .update(cx, |this, _| this.live.take_buffer(&id))
-                            .unwrap_or_default();
-                        let mut recycled = Some(recycled);
                         let retry_backend = backend.clone();
                         let retry_scope = scope.clone();
                         let retry_key = key.clone();
@@ -243,19 +231,14 @@ impl Inspector {
                         let named = names.as_ref().map(crate::model::ObservedNames::shared);
                         let rows =
                             crate::read_retry::read(cx.background_executor().clone(), move || {
-                                let recycled = recycled.take().unwrap_or_default();
                                 match &named {
                                     Some(named) => retry_backend.named_kind_resources(
                                         retry_scope.clone(),
                                         retry_key.clone(),
                                         named.clone(),
-                                        recycled,
                                     ),
-                                    None => retry_backend.kind_resources(
-                                        retry_scope.clone(),
-                                        retry_key.clone(),
-                                        recycled,
-                                    ),
+                                    None => retry_backend
+                                        .kind_resources(retry_scope.clone(), retry_key.clone()),
                                 }
                             })
                             .await;

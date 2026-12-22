@@ -106,10 +106,10 @@ pub(super) fn resource_yaml(
             super::delivery::dynamic_kind(&resource).filter(|_| resource.dynamic == Some(true))
         {
             return commands::get_dynamic_resource_details(
-                resource.cluster,
+                resource.cluster.clone(),
                 kind,
-                resource.name,
-                resource.namespace,
+                resource.name.clone(),
+                resource.namespace.clone(),
                 None,
                 Some(mode),
                 Some(encoding),
@@ -122,10 +122,10 @@ pub(super) fn resource_yaml(
         }
         super::supported(&resource.kind)?;
         commands::get_resource_yaml(
-            resource.cluster,
-            resource.kind,
-            resource.name,
-            resource.namespace,
+            resource.cluster.clone(),
+            resource.kind.clone(),
+            resource.name.clone(),
+            resource.namespace.clone(),
             None,
             Some(mode),
             Some(encoding),

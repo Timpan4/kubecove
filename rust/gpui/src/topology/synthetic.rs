@@ -2,8 +2,8 @@
 //! `src/features/resources/topology-spike/synthetic-topology.ts`.
 
 use kubecove_lib::models::{
-    HealthAssessment, ResourceHealth, ResourceSummary, ResourceTopology, TopologyEdge,
-    TopologyNode, TopologyRelation,
+    HealthAssessment, ResourceFields, ResourceHealth, ResourceSummary, ResourceTopology,
+    TopologyEdge, TopologyNode, TopologyRelation,
 };
 
 /// `TOPOLOGY_SPIKE_SELECTION_COUNT`: how many nodes a benchmark run selects in turn.
@@ -40,7 +40,7 @@ fn node(app: usize, template: usize) -> TopologyNode {
     } else {
         super::node::health_label(&health).to_owned()
     };
-    let summary = ResourceSummary {
+    let summary = ResourceSummary::from(ResourceFields {
         kind: (*kind).to_owned(),
         cluster: CLUSTER.to_owned(),
         name: name.clone(),
@@ -67,7 +67,7 @@ fn node(app: usize, template: usize) -> TopologyNode {
             .then(|| format!("release-{}", app % 30)),
         git_ops_ownership_partial: false,
         git_ops_owner: None,
-    };
+    });
     TopologyNode {
         // `resourceTopologyNodeId`.
         id: format!("{CLUSTER}:{api_version}:{kind}:{namespace}:{name}"),

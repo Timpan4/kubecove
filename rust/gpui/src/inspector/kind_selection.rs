@@ -295,7 +295,7 @@ impl Inspector {
                     };
                     let read_key = read_key.clone();
                     let read = crate::read_retry::read(executor.clone(), move || {
-                        backend.kind_resources(read_scope.clone(), read_key.clone(), Vec::new())
+                        backend.kind_resources(read_scope.clone(), read_key.clone())
                     });
                     (context, read)
                 })

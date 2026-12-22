@@ -134,7 +134,9 @@ impl RowEdit {
                     && row.dynamic.is_none()
                     && held.health_assessment == row.health_assessment
             });
-        if let Some(held) = equal {
+        if let Some(held) = equal
+            && !placed.health_assessment.shares(&held.health_assessment)
+        {
             placed.health_assessment.clone_from(&held.health_assessment);
         }
         placed

@@ -1,13 +1,13 @@
 //! Scripted messages and reads shared with tauri-dev-mock-live.ts.
 use super::*;
 use kubecove_gpui::backend::{ListVersions, WatchTarget, discovered_key, watch_signature};
+use kubecove_lib::models::ResourceFields;
 use kubecove_lib::models::{StreamMessage, StreamStatus, WatchResourceTarget};
 use tokio::sync::mpsc;
 
 #[derive(Default)]
 pub struct LiveData {
     ready: Mutex<Vec<ReadyRead>>,
-    returned: Mutex<Vec<Vec<ResourceSummary>>>,
     notifications: Mutex<Option<Vec<ReadyNotifications>>>,
     pub(super) state: std::sync::Arc<Mutex<ScriptState>>,
 }
@@ -97,9 +97,6 @@ impl Fixture {
     /// prepares these records on its Tokio runtime, outside the UI thread.
     #[allow(dead_code)] // Only the frame harness stages backend-side fixture work.
     pub fn prepare_live_burst(&self, index: usize) {
-        // Ready reads have already run their producer work. Release the returned
-        // buffers in that same unmeasured fixture-preparation phase.
-        self.live.returned.lock().unwrap().clear();
         let keys = {
             let mut state = self.live.state.lock().unwrap();
             state.burst = index.is_multiple_of(2);
@@ -171,7 +168,6 @@ impl Fixture {
         &self,
         scope: Scope,
         key: kubecove_lib::models::WatchResourceKey,
-        mut recycled: Vec<ResourceSummary>,
     ) -> Read<kubecove_gpui::backend::KindRows> {
         if key.resource_kind.kind == "NetworkPolicy"
             && key.namespace.as_deref() == Some("payments")
@@ -193,22 +189,15 @@ impl Fixture {
         let resource_version = Some(self.list_version());
         if self.live_failed() {
             return Box::pin(async move {
-                drop(recycled);
                 Err(AppError::new(
                     "Scripted reload failure",
                     AppErrorKind::Cluster,
                 ))
             });
         }
-        let rows = if let Some(rows) = self.ready_kind_read(&scope, &key) {
-            self.defer_kind_buffer(recycled);
-            rows
-        } else {
-            let rows = self.kind_rows(&scope, &key);
-            recycled.clear();
-            recycled.extend(rows);
-            recycled
-        };
+        let rows = self
+            .ready_kind_read(&scope, &key)
+            .unwrap_or_else(|| self.kind_rows(&scope, &key));
         Box::pin(async move {
             Ok(kubecove_gpui::backend::KindRows {
                 rows,
@@ -225,22 +214,15 @@ impl Fixture {
         scope: Scope,
         key: kubecove_lib::models::WatchResourceKey,
         names: kubecove_gpui::backend::WatchNames,
-        recycled: Vec<ResourceSummary>,
     ) -> Read<kubecove_gpui::backend::KindRows> {
         let wanted = serde_json::to_value(&key).unwrap();
         let prepared = (self.live.ready.lock().unwrap().iter())
             .any(|read| read.scope == scope && read.key == wanted);
-        let read = self.kind_read(scope, key, recycled);
+        let read = self.kind_read(scope, key);
         if prepared {
             return read;
         }
         kubecove_gpui::backend::named_rows(read, names)
-    }
-
-    pub(super) fn defer_kind_buffer(&self, rows: Vec<ResourceSummary>) {
-        if !rows.is_empty() {
-            self.live.returned.lock().unwrap().push(rows);
-        }
     }
 
     pub(super) fn ready_kind_read(
@@ -664,9 +646,11 @@ impl Fixture {
             .added
             .then(|| rows.iter().find(|row| scripted_target(row)).cloned())
             .flatten()
-            .map(|row| ResourceSummary {
-                name: ADDED.into(),
-                ..row
+            .map(|row| {
+                ResourceSummary::from(ResourceFields {
+                    name: ADDED.into(),
+                    ..row.into_fields()
+                })
             });
         rows.into_iter()
             .filter_map(|mut row| {

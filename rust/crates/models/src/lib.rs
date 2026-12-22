@@ -85,7 +85,7 @@ pub use resource::{
     DeploymentRevision, GitOpsOwnerSummary, KubernetesYamlLintDiagnostic, KubernetesYamlLintResult,
     KubernetesYamlLintSeverity, KubernetesYamlLintStatusNote, OwnerReferenceSummary,
     ResourceContainerPort, ResourceDetailRow, ResourceDetailSection, ResourceDetailsFull,
-    ResourceHealth, ResourceListRequest, ResourceListVersion, ResourceScopeFailure,
+    ResourceFields, ResourceHealth, ResourceListRequest, ResourceListVersion, ResourceScopeFailure,
     ResourceScopeResult, ResourceSummary, ResourceTopology, StatefulSetRevision,
     StatefulSetRevisions, TopologyEdge, TopologyNode, TopologyReference, TopologyRelation,
     TopologyUsage, VersionedList, YamlApplyPreview, YamlApplyRequest, YamlApplyResult,

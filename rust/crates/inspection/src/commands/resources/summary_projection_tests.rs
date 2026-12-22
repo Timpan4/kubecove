@@ -122,7 +122,7 @@ fn pod_rows_match_complete_pods_for_awkward_statuses_and_metadata() {
             let watched: kube::api::DynamicObject = serde_json::from_value(value).unwrap();
             let mut watched = watched_resource_summary("Pod", "context", &watched).unwrap();
             // The watch path reads the clock itself.
-            watched.age = builtin_summary("context", &full, now).age;
+            watched.age = builtin_summary("context", &full, now).age.clone();
             assert_eq!(expected, bytes(&watched));
         }
     }

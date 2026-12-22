@@ -1,7 +1,8 @@
 use super::{discovery, helm, helpers, live_store, resources as topology};
 use crate::models::{
     DiscoveredResourceKind, HelmManifestResourceSummary, HelmManifestSummary,
-    OwnerReferenceSummary, ResourceHealth, ResourceSummary, ResourceTopology, YamlEncoding,
+    OwnerReferenceSummary, ResourceFields, ResourceHealth, ResourceSummary, ResourceTopology,
+    YamlEncoding,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -158,7 +159,7 @@ pub fn build_bench_topology(inputs: &[BenchTopologyInput]) -> ResourceTopology {
             }),
             labels: BTreeMap::new(),
             port_hints: Vec::new(),
-            summary: ResourceSummary {
+            summary: ResourceSummary::from(ResourceFields {
                 kind: input.kind.to_string(),
                 cluster: "prod".to_string(),
                 name: input.name.clone(),
@@ -183,7 +184,7 @@ pub fn build_bench_topology(inputs: &[BenchTopologyInput]) -> ResourceTopology {
                 helm_release: None,
                 git_ops_owner: None,
                 git_ops_ownership_partial: false,
-            },
+            }),
         })
         .collect();
     topology::build_resource_topology(resources)
@@ -404,7 +405,7 @@ fn resource_summary(
         (String::new(), api_version.to_string()),
         |(group, version)| (group.to_string(), version.to_string()),
     );
-    ResourceSummary {
+    ResourceSummary::from(ResourceFields {
         kind: kind.to_string(),
         cluster: "prod".to_string(),
         name: name.to_string(),
@@ -429,7 +430,7 @@ fn resource_summary(
         helm_release: None,
         git_ops_owner: None,
         git_ops_ownership_partial: false,
-    }
+    })
 }
 
 fn api_version_for_kind(kind: &str) -> &'static str {

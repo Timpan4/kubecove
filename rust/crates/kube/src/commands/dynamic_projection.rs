@@ -5,8 +5,8 @@ use crate::commands::helpers::{
 };
 use crate::models::{
     AppError, AppErrorKind, DiscoveredResourceKind, HealthAssessment, HealthAssessmentEvidence,
-    HealthAssessmentInput, HealthAssessmentSource, HealthAssessmentState, ResourceSummary,
-    argo_health_assessment, condition_evidence, evaluate_health,
+    HealthAssessmentInput, HealthAssessmentSource, HealthAssessmentState, ResourceFields,
+    ResourceSummary, argo_health_assessment, condition_evidence, evaluate_health,
 };
 use chrono::{DateTime, Utc};
 use kube::api::{ApiResource, DynamicObject};
@@ -92,7 +92,7 @@ pub fn dynamic_resource_summary_at(
         } else {
             dynamic_health_assessment(&object.data)
         };
-    ResourceSummary {
+    ResourceSummary::from(ResourceFields {
         kind: resource_kind.kind.clone(),
         cluster: cluster_context.to_string(),
         name: object.metadata.name.clone().unwrap_or_default(),
@@ -122,7 +122,7 @@ pub fn dynamic_resource_summary_at(
         helm_release: extract_helm_release(&object.metadata),
         git_ops_owner,
         git_ops_ownership_partial: false,
-    }
+    })
 }
 
 #[cfg(feature = "bench-support")]

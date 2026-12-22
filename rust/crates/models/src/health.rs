@@ -76,6 +76,11 @@ impl HealthAssessment {
     pub fn into_fields(self) -> HealthAssessmentFields {
         Arc::unwrap_or_clone(self.0)
     }
+
+    /// Whether both handles point at the same fields.
+    pub fn shares(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 impl From<HealthAssessmentFields> for HealthAssessment {

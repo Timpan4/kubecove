@@ -73,22 +73,16 @@ impl Backend for NativeBackend {
     ) -> Read<Vec<kubecove_lib::models::DiscoveredResourceKind>> {
         live_data::namespace_custom_kinds(self, scope)
     }
-    fn kind_resources(
-        &self,
-        scope: Scope,
-        key: WatchResourceKey,
-        recycled: Vec<ResourceSummary>,
-    ) -> Read<KindRows> {
-        live_data::kind_resources(self, scope, key, recycled)
+    fn kind_resources(&self, scope: Scope, key: WatchResourceKey) -> Read<KindRows> {
+        live_data::kind_resources(self, scope, key)
     }
     fn named_kind_resources(
         &self,
         scope: Scope,
         key: WatchResourceKey,
         names: WatchNames,
-        recycled: Vec<ResourceSummary>,
     ) -> Read<KindRows> {
-        live_data::named_kind_resources(self, scope, key, names, recycled)
+        live_data::named_kind_resources(self, scope, key, names)
     }
     fn watch(&self, target: WatchTarget) -> Read<LogStream> {
         live_data::watch(self, target)
@@ -118,10 +112,10 @@ impl Backend for NativeBackend {
         self.read(async move {
             supported(&resource.kind)?;
             commands::get_resource_compare_side(
-                resource.cluster,
-                resource.kind,
-                resource.name,
-                resource.namespace,
+                resource.cluster.clone(),
+                resource.kind.clone(),
+                resource.name.clone(),
+                resource.namespace.clone(),
                 None,
                 None,
                 None,
@@ -140,10 +134,10 @@ impl Backend for NativeBackend {
         self.read(async move {
             supported(&resource.kind)?;
             commands::get_resource_details(
-                resource.cluster,
-                resource.kind,
-                resource.name,
-                resource.namespace,
+                resource.cluster.clone(),
+                resource.kind.clone(),
+                resource.name.clone(),
+                resource.namespace.clone(),
                 None,
                 None,
                 None,
@@ -245,10 +239,10 @@ impl Backend for NativeBackend {
         let cancellations = self.cancellations.clone();
         self.read(async move {
             commands::list_resource_events(
-                resource.cluster,
-                resource.kind,
-                resource.name,
-                resource.namespace,
+                resource.cluster.clone(),
+                resource.kind.clone(),
+                resource.name.clone(),
+                resource.namespace.clone(),
                 uid,
                 None,
                 None,
@@ -288,18 +282,23 @@ impl Backend for NativeBackend {
 
     fn stateful_set_revisions(&self, resource: ResourceSummary) -> Read<StatefulSetRevisions> {
         self.read(commands::list_stateful_set_revisions(
-            resource.cluster,
-            resource.name,
-            resource.namespace.unwrap_or_default(),
+            resource.cluster.clone(),
+            resource.name.clone(),
+            resource.namespace.clone().unwrap_or_default(),
             None,
         ))
     }
 
     fn deployment_revisions(&self, resource: ResourceSummary) -> Read<Vec<DeploymentRevision>> {
         self.read(async move {
-            let namespace = resource.namespace.unwrap_or_default();
-            commands::list_deployment_revisions(resource.cluster, resource.name, namespace, None)
-                .await
+            let namespace = resource.namespace.clone().unwrap_or_default();
+            commands::list_deployment_revisions(
+                resource.cluster.clone(),
+                resource.name.clone(),
+                namespace,
+                None,
+            )
+            .await
         })
     }
 

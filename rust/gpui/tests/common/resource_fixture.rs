@@ -1,5 +1,6 @@
 use super::*;
 use kubecove_gpui::backend::{INSPECTION_KINDS, ListVersions, Listed, discovered_key};
+use kubecove_lib::models::ResourceFields;
 use kubecove_lib::models::{WatchResourceKey, WatchResourceKind};
 
 impl Fixture {
@@ -81,9 +82,11 @@ impl Fixture {
             .filter(|row| {
                 scope.namespace.is_none() || row.namespace.as_deref() == scope.namespace.as_deref()
             })
-            .map(|row| ResourceSummary {
-                cluster: scope.context.clone(),
-                ..row.clone()
+            .map(|row| {
+                ResourceSummary::from(ResourceFields {
+                    cluster: scope.context.clone(),
+                    ..row.clone().into_fields()
+                })
             })
             .collect();
         // Built-in lists always run; custom kinds are listed when present, as in
@@ -176,10 +179,12 @@ impl Fixture {
                 .find(|row| row.name == "operations-crashloop-7f468cd8b8-lab01")
                 .map(|template| {
                     (0..=kubecove_gpui::model::PAGE_SIZE)
-                        .map(|index| ResourceSummary {
-                            name: format!("overview-finding-{index:03}"),
-                            owner_ref: None,
-                            ..template.clone()
+                        .map(|index| {
+                            ResourceSummary::from(ResourceFields {
+                                name: format!("overview-finding-{index:03}"),
+                                owner_ref: None,
+                                ..template.clone().into_fields()
+                            })
                         })
                         .collect()
                 })
@@ -212,10 +217,10 @@ impl Fixture {
                     && row.namespace.as_deref() == Some("payments")
                     && row.name == "payments-api"
                 {
-                    ResourceSummary {
+                    ResourceSummary::from(ResourceFields {
                         api_version: Some("networking.k8s.io/v1beta1".into()),
-                        ..row
-                    }
+                        ..row.into_fields()
+                    })
                 } else {
                     row
                 }

@@ -1,5 +1,7 @@
 use crate::commands::helpers::k8s_creation_timestamp_to_rfc3339;
-use crate::models::{HealthAssessment, OwnerReferenceSummary, ResourceHealth, ResourceSummary};
+use crate::models::{
+    HealthAssessment, OwnerReferenceSummary, ResourceFields, ResourceHealth, ResourceSummary,
+};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use std::sync::Arc;
 
@@ -131,7 +133,7 @@ impl RowIdentity {
     ) -> ResourceSummary {
         let git_ops_owner = extract_git_ops_owner(metadata);
         let argo_app = argo_app_name(git_ops_owner.as_ref());
-        ResourceSummary {
+        ResourceSummary::from(ResourceFields {
             kind: kind.to_string(),
             cluster: cluster.to_string(),
             name: self.name.unwrap_or_default(),
@@ -156,7 +158,7 @@ impl RowIdentity {
             helm_release: extract_helm_release(metadata),
             git_ops_owner,
             git_ops_ownership_partial: false,
-        }
+        })
     }
 }
 

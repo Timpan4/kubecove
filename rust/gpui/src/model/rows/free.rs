@@ -14,7 +14,7 @@ impl Drop for PreparedRows {
 
 /// Sends `rows` to the freeing thread. When that thread cannot start, or has
 /// stopped, `rows` is freed here.
-fn free_later(rows: Vec<ResourceSummary>) {
+pub(crate) fn free_later(rows: Vec<ResourceSummary>) {
     static FREE: OnceLock<Option<Sender<Vec<ResourceSummary>>>> = OnceLock::new();
     if rows.is_empty() {
         return;

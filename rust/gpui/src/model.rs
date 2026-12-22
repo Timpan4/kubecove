@@ -12,7 +12,7 @@ pub use rows::Visible;
 #[cfg(test)]
 pub(crate) use rows::reconcile;
 pub(crate) use rows::{
-    Added, KindFilter, ObservedNames, PreparedRows, RowsChange, RowsId, identity_hash,
+    Added, KindFilter, ObservedNames, PreparedRows, RowsChange, RowsId, free_later, identity_hash,
     identity_hash_of, watch_lists,
 };
 use std::collections::{HashMap, HashSet};

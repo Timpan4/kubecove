@@ -5,7 +5,7 @@
 use kubecove_lib::models::{
     ArgoAppProjectSummary, ArgoApplicationSetSummary, ArgoApplicationSourceSummary,
     ArgoApplicationSummary, FluxResourceSummary, GitOpsOwnerSummary, HealthAssessment,
-    ResourceHealth, ResourceSummary,
+    ResourceFields, ResourceHealth, ResourceSummary,
 };
 
 /// `GitOpsSelection`: one card or list row.
@@ -389,7 +389,7 @@ impl<'a> Selection<'a> {
         } else {
             "argo"
         };
-        ResourceSummary {
+        ResourceSummary::from(ResourceFields {
             kind: self.kind().to_owned(),
             cluster: self.cluster().to_owned(),
             name: self.name().to_owned(),
@@ -422,7 +422,7 @@ impl<'a> Selection<'a> {
                 provenance: "metadata".to_owned(),
                 partial: true,
             }),
-        }
+        })
     }
 }
 

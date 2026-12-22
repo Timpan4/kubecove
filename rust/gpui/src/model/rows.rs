@@ -9,6 +9,7 @@ mod patch;
 mod search;
 mod sort;
 use crate::collate::Key;
+pub(crate) use free::free_later;
 use kubecove_lib::models::{GitOpsOwnerSummary, ResourceSummary};
 #[cfg(test)]
 pub(crate) use patch::reconcile;
