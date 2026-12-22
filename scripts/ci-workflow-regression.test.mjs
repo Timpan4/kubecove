@@ -862,7 +862,7 @@ test("release PRs use normal CI selection and skip Nix like other PRs", () => {
 });
 test("Rust verification selects all workspace members despite root-only default-members", () => {
   const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  const hook = readFileSync(new URL("../.githooks/pre-commit-user", import.meta.url), "utf8");
+  const hook = readFileSync(new URL("../.githooks/pre-commit", import.meta.url), "utf8");
   const commands = [
     ...["rust:test", "rust:check", "rust:lint"].map((name) => scripts[name]),
     ...[...job("checks").matchAll(/run: ((?:cargo|mbx) (?:test|clippy) [^\n]*--manifest-path rust\/Cargo.toml[^\n]*)/g)].map((match) => match[1]),
