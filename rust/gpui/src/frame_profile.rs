@@ -127,13 +127,6 @@ struct Profiled {
     element: AnyElement,
 }
 #[cfg(feature = "frame-profile")]
-impl gpui_kit::IntoElement for Profiled {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-#[cfg(feature = "frame-profile")]
 impl gpui_kit::Element for Profiled {
     type RequestLayoutState = ();
     type PrepaintState = ();
