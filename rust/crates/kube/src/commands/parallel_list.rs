@@ -6,12 +6,13 @@
 //! at an item too. A body that does not split that way gets the serial decode.
 
 use kube::api::ObjectList;
+use rayon::prelude::*;
 use serde::de::{DeserializeOwned, IgnoredAny};
-use std::thread;
 
-/// Smaller bodies decode faster than threads start.
-const MIN_PART_BYTES: usize = 512 * 1024;
-const MAX_PARTS: usize = 6;
+/// Smaller parts cost more to hand out than they save.
+const MIN_PART_BYTES: usize = 128 * 1024;
+/// Items differ in size, so a thread that finishes early takes another part.
+const PARTS_PER_THREAD: usize = 4;
 
 pub(super) fn decode<P>(text: &str) -> serde_json::Result<ObjectList<P>>
 where
@@ -21,11 +22,9 @@ where
 }
 
 fn part_count(body_bytes: usize) -> usize {
-    let available_threads = thread::available_parallelism().map_or(1, usize::from);
+    let max_parts = PARTS_PER_THREAD * rayon::current_num_threads();
 
-    (body_bytes / MIN_PART_BYTES)
-        .min(MAX_PARTS)
-        .min(available_threads)
+    (body_bytes / MIN_PART_BYTES).min(max_parts)
 }
 
 /// `None` when the list does not split, or a part does not decode on its own.
@@ -41,7 +40,10 @@ where
     let item_parts = split_between_items(body.items, max_parts)?;
     let mut list = body.decode_without_items()?;
 
-    let decoded_parts = decode_on_threads(&item_parts)?;
+    let decoded_parts: Vec<Vec<P>> = item_parts
+        .par_iter()
+        .map(|part| decode_items(part))
+        .collect::<Option<_>>()?;
     list.items
         .reserve_exact(decoded_parts.iter().map(Vec::len).sum());
     for items in decoded_parts {
@@ -122,31 +124,6 @@ fn split_between_items(items: &str, max_parts: usize) -> Option<Vec<&str>> {
     parts.push(remaining);
 
     (parts.len() >= 2).then_some(parts)
-}
-
-/// Decodes the first part on this thread and each other part on its own.
-fn decode_on_threads<P>(item_parts: &[&str]) -> Option<Vec<Vec<P>>>
-where
-    P: DeserializeOwned + Send,
-{
-    let (first_part, other_parts) = item_parts.split_first()?;
-
-    thread::scope(|scope| {
-        let mut workers = Vec::with_capacity(other_parts.len());
-        for part in other_parts {
-            // `thread::spawn` panics when the system refuses a thread.
-            let worker = thread::Builder::new().spawn_scoped(scope, || decode_items(part));
-            workers.push(worker.ok()?);
-        }
-
-        let mut decoded_parts = Vec::with_capacity(item_parts.len());
-        decoded_parts.push(decode_items(first_part)?);
-        for worker in workers {
-            decoded_parts.push(worker.join().ok().flatten()?);
-        }
-
-        Some(decoded_parts)
-    })
 }
 
 /// The list takes two levels of `serde_json`'s nesting limit, so a part is read

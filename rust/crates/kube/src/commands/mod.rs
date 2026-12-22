@@ -39,3 +39,6 @@ pub use kubeconfig::{
 };
 pub use live_store::{ClusterLiveStore, WatchOrigin};
 pub use shared_list::ListClient;
+
+/// The fewest resources worth handing to another thread.
+pub const MIN_RESOURCES_PER_THREAD: usize = 128;

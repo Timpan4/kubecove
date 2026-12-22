@@ -4,7 +4,7 @@ use super::builtin_summary::{
 };
 use super::summary_projection::PodProjection;
 use crate::commands::ListClient;
-use crate::commands::helpers::{Readiness, SharedAssessments, kubernetes_health, pod_restarts};
+use crate::commands::helpers::{Readiness, kubernetes_health, pod_restarts};
 use crate::models::{AppError, ResourceHealth};
 use chrono::Utc;
 use k8s_openapi::api::core::v1::{
@@ -155,9 +155,8 @@ pub(super) async fn core_resource_summaries(
         "Pod" => {
             let api = namespace_or_all::<Pod>(&client, namespace);
             let list = client.list::<_, PodProjection>(&api, params).await?;
-            let mut shared = SharedAssessments::default();
-            ListedResources::from_list(list, |pod| {
-                pod.into_summary(cluster_context, now, &mut shared)
+            ListedResources::from_list(list, |shared, pod| {
+                pod.into_summary(cluster_context, now, shared)
             })
         }
         "Service" => {
@@ -167,14 +166,14 @@ pub(super) async fn core_resource_summaries(
         "ConfigMap" => {
             let api = namespace_or_all::<ConfigMap>(&client, namespace);
             let list = client.list_metadata(&api, params).await?;
-            ListedResources::from_list(list, |config_map| {
+            ListedResources::from_list(list, |_, config_map| {
                 listed_metadata_summary::<ConfigMap>(cluster_context, config_map.metadata, now)
             })
         }
         "Secret" => {
             let api = namespace_or_all::<Secret>(&client, namespace);
             let list = client.list_metadata(&api, params).await?;
-            ListedResources::from_list(list, |secret| {
+            ListedResources::from_list(list, |_, secret| {
                 listed_metadata_summary::<Secret>(cluster_context, secret.metadata, now)
             })
         }

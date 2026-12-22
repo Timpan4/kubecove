@@ -1,5 +1,5 @@
 use super::topology::{TopologyInputResource, topology_node_id};
-use super::topology_rows::{TopologyLink, TopologyRows, topology_edge};
+use super::topology_rows::{TopologyLink, TopologyRows, sorted_edges};
 use crate::models::{ResourceTopology, TopologyEdge, TopologyRelation};
 use std::collections::{BTreeMap, HashMap};
 
@@ -91,11 +91,7 @@ fn network_edges(
         None => rows.id(link_end),
     };
 
-    let mut edges: Vec<TopologyEdge> = links
-        .into_iter()
-        .map(|link| topology_edge(end_id(link.source), end_id(link.target), link.relation))
-        .collect();
-    edges.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut edges = sorted_edges(links, end_id);
     edges.dedup_by(|later, kept| later.id == kept.id);
     edges.shrink_to_fit();
 

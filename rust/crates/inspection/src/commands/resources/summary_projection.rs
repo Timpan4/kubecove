@@ -392,11 +392,10 @@ pub fn decode_pod_list_summaries(
     now: DateTime<Utc>,
 ) -> Result<Vec<ResourceSummary>, serde_json::Error> {
     let list: kube::api::ObjectList<PodProjection> = serde_json::from_str(text)?;
-    let mut shared = SharedAssessments::default();
-    Ok(
-        ListedResources::from_list(list, |pod| pod.into_summary("benchmark", now, &mut shared))
-            .rows,
-    )
+    let listed = ListedResources::from_list(list, |shared, pod| {
+        pod.into_summary("benchmark", now, shared)
+    });
+    Ok(listed.rows)
 }
 
 #[cfg(feature = "bench-support")]

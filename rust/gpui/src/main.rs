@@ -13,7 +13,7 @@ use std::sync::Arc;
 const APP_ID: &str = "com.timpan.kubecove";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    tune_malloc();
+    kubecove_gpui::malloc::tune();
     // The E2E checks come first, before any storage, network or window (ADR 0035).
     #[cfg(feature = "e2e")]
     let (automation, local) = {
@@ -80,26 +80,3 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     Ok(())
 }
-
-/// Keeps glibc from holding on to memory the client has freed. Allocating threads get their own
-/// arenas, up to eight per core, and freed per-frame buffers stay resident in each. Two arenas
-/// measured 691 MiB PSS at 10,000 Pods against 799 MiB with the default (GPUI cost map item 8).
-///
-/// Mapping large buffers on their own cut heap and anonymous memory after a 10,000-event watch
-/// burst from 330 MiB to 260 MiB.
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
-fn tune_malloc() {
-    /// `M_ARENA_MAX` in glibc's `malloc.h`.
-    const M_ARENA_MAX: std::ffi::c_int = -8;
-    unsafe extern "C" {
-        fn mallopt(param: std::ffi::c_int, value: std::ffi::c_int) -> std::ffi::c_int;
-    }
-    // SAFETY: mallopt only sets allocator tunables, and it runs before any other thread starts.
-    unsafe {
-        mallopt(M_ARENA_MAX, 2);
-    }
-    kubecove_lib::commands::map_large_allocations();
-}
-
-#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
-fn tune_malloc() {}

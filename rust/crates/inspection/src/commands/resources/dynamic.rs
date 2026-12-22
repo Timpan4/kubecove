@@ -118,7 +118,7 @@ pub async fn dynamic_resources_summary_with_labels_from(
     };
 
     let objects = list_client.list::<_, DynamicRow>(&api, &params).await?;
-    Ok(ListedResources::from_list(objects, |object| {
+    Ok(ListedResources::from_list(objects, |_, object| {
         dynamic_resource_summary(&cluster_context, &resource_kind, &object.into())
     }))
 }

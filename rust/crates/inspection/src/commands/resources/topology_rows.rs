@@ -6,7 +6,9 @@ use super::topology::{
     TopologyInputResource, input_node_id, node_from_owned_input, topology_edge_id,
     topology_kind_rank,
 };
+use crate::commands::MIN_RESOURCES_PER_THREAD;
 use crate::models::{TopologyEdge, TopologyNode, TopologyRelation};
+use rayon::prelude::*;
 
 pub(super) struct TopologyRows {
     inputs: Vec<TopologyInputResource>,
@@ -26,11 +28,15 @@ pub(super) struct TopologyLink {
 impl TopologyRows {
     /// For a repeated id the last input wins, as a map insert would.
     pub(super) fn new(inputs: Vec<TopologyInputResource>) -> Self {
-        let ids: Vec<String> = inputs.iter().map(input_node_id).collect();
+        let ids: Vec<String> = inputs
+            .par_iter()
+            .with_min_len(MIN_RESOURCES_PER_THREAD)
+            .map(input_node_id)
+            .collect();
         let mut input_indices: Vec<usize> = (0..inputs.len()).collect();
 
         // Put the last input of a repeated id first, so deduplication retains it.
-        input_indices.sort_by(|&a, &b| ids[a].cmp(&ids[b]).then_with(|| b.cmp(&a)));
+        input_indices.par_sort_unstable_by(|&a, &b| ids[a].cmp(&ids[b]).then_with(|| b.cmp(&a)));
         input_indices.dedup_by(|later, kept| ids[*later] == ids[*kept]);
 
         Self {
@@ -75,7 +81,7 @@ impl TopologyRows {
                 position,
             )
         }));
-        keyed.sort();
+        keyed.par_sort_unstable();
 
         keyed.iter().map(|&(_, _, _, position)| position).collect()
     }
@@ -90,25 +96,43 @@ impl TopologyRows {
         let mut remaining_inputs: Vec<Option<TopologyInputResource>> =
             inputs.into_iter().map(Some).collect();
 
-        // Nodes are large, so the result is allocated once at its exact size.
-        let mut nodes = Vec::with_capacity(order.len());
+        let mut ordered_inputs = Vec::with_capacity(order.len());
         for &position in order {
             let index = input_indices[position];
             if let Some(input) = remaining_inputs[index].take() {
-                let id = std::mem::take(&mut ids[index]);
-                nodes.push(node_from_owned_input(id, input));
+                ordered_inputs.push((std::mem::take(&mut ids[index]), input));
             }
         }
+
+        // Nodes are large, so the result is allocated once at its exact size.
+        let mut nodes = Vec::with_capacity(ordered_inputs.len());
+        nodes.par_extend(
+            ordered_inputs
+                .into_par_iter()
+                .with_min_len(MIN_RESOURCES_PER_THREAD)
+                .map(|(id, input)| node_from_owned_input(id, input)),
+        );
 
         nodes
     }
 }
 
-pub(super) fn topology_edge(
-    source: &str,
-    target: &str,
-    relation: TopologyRelation,
-) -> TopologyEdge {
+/// The edges of `links` by ascending id. `end_id` names the node at each link end.
+pub(super) fn sorted_edges<'a>(
+    links: Vec<TopologyLink>,
+    end_id: impl Fn(usize) -> &'a str + Send + Sync,
+) -> Vec<TopologyEdge> {
+    let mut edges: Vec<TopologyEdge> = links
+        .into_par_iter()
+        .with_min_len(MIN_RESOURCES_PER_THREAD)
+        .map(|link| topology_edge(end_id(link.source), end_id(link.target), link.relation))
+        .collect();
+    edges.par_sort_by(|a, b| a.id.cmp(&b.id));
+
+    edges
+}
+
+fn topology_edge(source: &str, target: &str, relation: TopologyRelation) -> TopologyEdge {
     TopologyEdge {
         id: topology_edge_id(source, target, relation),
         source: source.to_string(),

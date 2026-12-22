@@ -22,10 +22,20 @@ impl Drop for PreparedRows {
 /// Sends `rows` to the freeing thread. When that thread cannot start, or has
 /// stopped, `rows` is freed here.
 pub(crate) fn free_later(rows: Vec<ResourceSummary>) {
-    static FREE: OnceLock<Option<Sender<Vec<ResourceSummary>>>> = OnceLock::new();
-    if rows.is_empty() {
-        return;
+    if !rows.is_empty() {
+        send_to_free(rows);
     }
+}
+
+/// Returns freed memory to the system after the next quiet period. A page read
+/// frees its responses without replacing any rows, so nothing else would.
+pub(crate) fn release_later() {
+    send_to_free(Vec::new());
+}
+
+fn send_to_free(rows: Vec<ResourceSummary>) {
+    static FREE: OnceLock<Option<Sender<Vec<ResourceSummary>>>> = OnceLock::new();
+
     let sender = FREE.get_or_init(|| {
         let (sender, receiver) = std::sync::mpsc::channel::<Vec<ResourceSummary>>();
         std::thread::Builder::new()

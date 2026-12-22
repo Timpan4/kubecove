@@ -3,8 +3,10 @@
 //! the snapshot it shows. A watch that starts at "0" instead replays every
 //! existing object as an ADDED event.
 use super::cache_diagnostics::CachePayloadWeight;
+use crate::commands::{MIN_RESOURCES_PER_THREAD, helpers::SharedAssessments};
 use crate::models::ResourceSummary;
 use kube::api::ObjectList;
+use rayon::prelude::*;
 use std::sync::Arc;
 
 /// Rows from one Kubernetes list and that list's `metadata.resourceVersion`.
@@ -14,11 +16,21 @@ pub struct ListedResources {
 }
 
 impl ListedResources {
-    pub fn from_list<P: Clone>(list: ObjectList<P>, row: impl FnMut(P) -> ResourceSummary) -> Self {
+    /// Builds one row per item, in list order, on several threads for a long list.
+    /// Rows built together share their equal assessments.
+    pub fn from_list<P: Clone + Send>(
+        list: ObjectList<P>,
+        row: impl Fn(&mut SharedAssessments, P) -> ResourceSummary + Send + Sync,
+    ) -> Self {
         // Collecting could reuse the decoded list's larger allocation, and the
         // rows are kept for as long as the list is cached.
         let mut rows = Vec::with_capacity(list.items.len());
-        rows.extend(list.items.into_iter().map(row));
+        rows.par_extend(
+            list.items
+                .into_par_iter()
+                .with_min_len(MIN_RESOURCES_PER_THREAD)
+                .map_init(SharedAssessments::default, row),
+        );
 
         Self {
             resource_version: list

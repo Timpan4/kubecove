@@ -15,7 +15,7 @@ use crate::commands::helpers::{
     FluxOwnershipIndex, SharedAssessments, enrich_resource_summaries_with_flux_inventory,
     list_params, read_flux_ownership_index,
 };
-use crate::commands::{ListClient, MAX_LIST_CONCURRENCY};
+use crate::commands::{ListClient, MAX_LIST_CONCURRENCY, MIN_RESOURCES_PER_THREAD};
 use crate::models::{AppError, DiscoveredResourceKind};
 use chrono::{DateTime, Utc};
 use futures_util::{StreamExt, stream};
@@ -30,6 +30,7 @@ use k8s_openapi::api::{
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use k8s_openapi::{ClusterResourceScope, NamespaceResourceScope};
 use kube::{Api, Error as KubeError, core::PartialObjectMeta};
+use rayon::prelude::*;
 
 fn attach_deployment_revision(input: &mut TopologyInputResource, metadata: &ObjectMeta) {
     let Some(revision) = metadata
@@ -178,6 +179,19 @@ impl<'a> InputBuilder<'a> {
         };
         (input, flow)
     }
+}
+
+/// The input of each Pod, in list order. Pods outnumber every other kind, so a
+/// long list is built, and its objects freed, on several threads.
+fn pod_inputs(
+    cluster_context: &str,
+    pods: Vec<Pod>,
+    now: DateTime<Utc>,
+    input: impl Fn(&mut InputBuilder<'_>, Pod) -> TopologyInputResource + Send + Sync,
+) -> impl IndexedParallelIterator<Item = TopologyInputResource> {
+    pods.into_par_iter()
+        .with_min_len(MIN_RESOURCES_PER_THREAD)
+        .map_init(move || InputBuilder::new(cluster_context, now), input)
 }
 
 pub(crate) fn metadata_inputs<K: BuiltinSummary>(
@@ -496,9 +510,9 @@ async fn collect_workload_topology_inputs(
     }
 
     let first_pod = inputs.len();
-    for pod in pods {
-        inputs.push(builder.pod(pod));
-    }
+    inputs.par_extend(pod_inputs(cluster_context, pods, now, |builder, pod| {
+        builder.pod(pod)
+    }));
     references::services(&mut inputs[first_pod..], &services);
     inputs.extend(builtin_inputs(cluster_context, &services, now));
 
@@ -664,9 +678,12 @@ pub(crate) fn network_topology_inputs_from_objects_at(
     let mut endpoint_slice_flows = Vec::with_capacity(endpoint_slices.len());
 
     let mut builder = InputBuilder::new(cluster_context, now);
-    for mut pod in pods {
-        resources.push(builder.pod_with_ports(&mut pod));
-    }
+    resources.par_extend(pod_inputs(
+        cluster_context,
+        pods,
+        now,
+        |builder, mut pod| builder.pod_with_ports(&mut pod),
+    ));
     for service in services {
         let (input, flow) = builder.service(service);
         resources.push(input);

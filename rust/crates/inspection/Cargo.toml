@@ -21,6 +21,7 @@ kube = { workspace = true }
 k8s-openapi = { workspace = true }
 chrono = { workspace = true }
 futures-util = { workspace = true }
+rayon = { workspace = true }
 tokio = { workspace = true }
 uuid = { workspace = true }
 

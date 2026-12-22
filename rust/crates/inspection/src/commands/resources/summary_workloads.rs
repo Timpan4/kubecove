@@ -3,7 +3,7 @@ use super::builtin_summary::{
 };
 use super::summary_projection::{DeploymentProjection, JobProjection, ReplicaSetProjection};
 use crate::commands::ListClient;
-use crate::commands::helpers::{Readiness, SharedAssessments, kubernetes_health};
+use crate::commands::helpers::{Readiness, kubernetes_health};
 use crate::models::{AppError, ResourceHealth};
 use chrono::{DateTime, Utc};
 use k8s_openapi::api::apps::v1::{
@@ -283,10 +283,9 @@ async fn deployment_summaries(
 ) -> Result<ListedResources, AppError> {
     let api = namespace_or_all::<Deployment>(&client, namespace);
     let list = client.list::<_, DeploymentProjection>(&api, params).await?;
-    let mut shared = SharedAssessments::default();
 
-    Ok(ListedResources::from_list(list, |deployment| {
-        deployment.into_summary(cluster_context, now, &mut shared)
+    Ok(ListedResources::from_list(list, |shared, deployment| {
+        deployment.into_summary(cluster_context, now, shared)
     }))
 }
 
@@ -299,10 +298,9 @@ async fn replicaset_summaries(
 ) -> Result<ListedResources, AppError> {
     let api = namespace_or_all::<ReplicaSet>(&client, namespace);
     let list = client.list::<_, ReplicaSetProjection>(&api, params).await?;
-    let mut shared = SharedAssessments::default();
 
-    Ok(ListedResources::from_list(list, |replica_set| {
-        replica_set.into_summary(cluster_context, now, &mut shared)
+    Ok(ListedResources::from_list(list, |shared, replica_set| {
+        replica_set.into_summary(cluster_context, now, shared)
     }))
 }
 
@@ -315,9 +313,8 @@ async fn job_summaries(
 ) -> Result<ListedResources, AppError> {
     let api = namespace_or_all::<Job>(&client, namespace);
     let list = client.list::<_, JobProjection>(&api, params).await?;
-    let mut shared = SharedAssessments::default();
 
-    Ok(ListedResources::from_list(list, |job| {
-        job.into_summary(cluster_context, now, &mut shared)
+    Ok(ListedResources::from_list(list, |shared, job| {
+        job.into_summary(cluster_context, now, shared)
     }))
 }

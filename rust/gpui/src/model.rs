@@ -13,7 +13,7 @@ pub use rows::Visible;
 pub(crate) use rows::reconcile;
 pub(crate) use rows::{
     Added, KindFilter, ObservedNames, PreparedRows, RowsChange, RowsId, free_later, identity_hash,
-    identity_hash_of, watch_lists,
+    identity_hash_of, release_later, watch_lists,
 };
 use std::collections::{HashMap, HashSet};
 pub use table::{Entry, TablePage, TableView, indexed_table_page};

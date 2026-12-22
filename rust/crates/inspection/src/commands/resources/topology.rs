@@ -1,7 +1,7 @@
 use super::{
     topology_collection::{collect_network_topology_inputs, collect_topology_inputs},
     topology_network::build_network_flow_topology,
-    topology_rows::{TopologyLink, TopologyRows, topology_edge},
+    topology_rows::{TopologyLink, TopologyRows, sorted_edges},
 };
 use crate::commands::{
     BackendCancellationRegistry, ClusterAccess, ClusterLiveStore, FiniteRead, ListClient,
@@ -10,7 +10,7 @@ use crate::commands::{
 use crate::models::AppErrorKind;
 use crate::models::{
     AppError, DiscoveredResourceKind, OwnerReferenceSummary, ResourceSummary, ResourceTopology,
-    TopologyEdge, TopologyNode, TopologyRelation,
+    TopologyNode, TopologyRelation,
 };
 use crate::runtime::State;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::{ObjectMeta, OwnerReference};
@@ -175,11 +175,7 @@ pub fn build_resource_topology(mut inputs: Vec<TopologyInputResource>) -> Resour
     add_statefulset_pvc_links(&rows, &owner_positions, &mut links);
     warnings.sort();
 
-    let mut edges: Vec<TopologyEdge> = links
-        .into_iter()
-        .map(|link| topology_edge(rows.id(link.source), rows.id(link.target), link.relation))
-        .collect();
-    edges.sort_by(|a, b| a.id.cmp(&b.id));
+    let edges = sorted_edges(links, |position| rows.id(position));
 
     let order = rows.display_order(0..rows.len());
     let nodes = rows.into_nodes(&order);

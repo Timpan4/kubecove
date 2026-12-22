@@ -4,6 +4,8 @@ use super::*;
 use kube::api::DynamicObject;
 use serde_json::{Value, json};
 
+const MAX_PARTS: usize = 24;
+
 fn serial(text: &str) -> serde_json::Result<ObjectList<DynamicObject>> {
     serde_json::from_str(text)
 }

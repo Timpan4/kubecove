@@ -18,6 +18,7 @@ mod interactions;
 mod live_sessions;
 mod log_buffer;
 mod logs;
+pub mod malloc;
 mod metrics;
 pub mod model;
 mod motion;

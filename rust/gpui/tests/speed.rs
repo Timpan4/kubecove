@@ -66,6 +66,7 @@ fn main() {
         println!("speed: skipped; run `bun scripts/perf-gpui-speed.ts`");
         return;
     };
+    kubecove_gpui::malloc::tune();
     kubecove_lib::install_tls_provider();
     let contexts: Vec<String> = std::env::var("KUBECOVE_SPEED_CONTEXTS")
         .expect("contexts")

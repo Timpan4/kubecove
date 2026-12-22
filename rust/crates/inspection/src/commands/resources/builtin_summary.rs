@@ -39,10 +39,9 @@ where
 {
     let api = namespace_or_all::<K>(&client, namespace);
     let list = client.list_objects(&api, params).await?;
-    let mut shared = SharedAssessments::default();
 
-    Ok(ListedResources::from_list(list, |object| {
-        listed_summary(cluster_context, object, now, &mut shared)
+    Ok(ListedResources::from_list(list, |shared, object| {
+        listed_summary(cluster_context, object, now, shared)
     }))
 }
 
