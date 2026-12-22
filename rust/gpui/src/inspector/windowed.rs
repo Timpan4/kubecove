@@ -90,14 +90,13 @@ fn row_children(
     (plan, children)
 }
 
-/// A block `height` high whose rows `build` chooses at prepaint, from the
-/// band of the block the ancestor scroller's clip shows: `(start, end)` from
+/// A block that fills its parent, whose rows `build` chooses at prepaint, from
+/// the band of the block the ancestor scroller's clip shows: `(start, end)` from
 /// the block's top, or `None` when the clip is empty.
-pub(super) fn clipped_rows(
-    height: f32,
+pub(super) fn clipped_canvas(
     build: impl FnOnce(Option<(f32, f32)>, &mut Window, &mut App) -> Vec<AnyElement> + 'static,
-) -> gpui_kit::Div {
-    let rows = canvas(
+) -> impl IntoElement {
+    canvas(
         move |bounds, window, cx| {
             let clip = window.content_mask().bounds;
             let visible = clip.size.width > px(0.) && clip.size.height > px(0.);
@@ -118,13 +117,21 @@ pub(super) fn clipped_rows(
             child
         },
         |_, mut child, window, cx| child.paint(window, cx),
-    );
+    )
+    .size_full()
+}
+
+/// `clipped_canvas` in a block `height` high.
+fn clipped_rows(
+    height: f32,
+    build: impl FnOnce(Option<(f32, f32)>, &mut Window, &mut App) -> Vec<AnyElement> + 'static,
+) -> gpui_kit::Div {
     div()
         .flex()
         .flex_col()
         .flex_none()
         .h(px(height))
-        .child(rows.size_full())
+        .child(clipped_canvas(build))
 }
 
 /// The rows `height` high that `fixed_rows` would show for the band

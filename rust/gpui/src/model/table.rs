@@ -8,6 +8,7 @@ use crate::table_sort::{self, Sort};
 use kubecove_lib::models::ResourceSummary;
 use std::collections::{HashMap, HashSet};
 
+#[derive(PartialEq, Eq)]
 pub enum Entry {
     Group {
         key: String,

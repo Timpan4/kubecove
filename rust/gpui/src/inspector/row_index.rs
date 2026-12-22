@@ -2,7 +2,7 @@
 
 use super::resource_filters::HealthFilter;
 use super::{Inspector, Page};
-use crate::model::{HealthSummary, KindFilter, PreparedRows, RowsChange, RowsId};
+use crate::model::{KindFilter, PreparedRows, RowsChange, RowsId};
 use gpui_kit::Context;
 use std::rc::Rc;
 
@@ -234,9 +234,10 @@ impl Inspector {
             self.visible.health()
         } else {
             let matches = self.visible.search_matches();
-            HealthSummary::of(source.iter().enumerate().filter_map(|(index, row)| {
-                (eligibility.included[index] && matches.contains(index)).then_some(row)
-            }))
+            source.health_of(
+                (0..source.len())
+                    .filter(|&index| eligibility.included[index] && matches.contains(index)),
+            )
         };
         cx.notify();
     }

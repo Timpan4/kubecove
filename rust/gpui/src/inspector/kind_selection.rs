@@ -151,10 +151,10 @@ impl Inspector {
                 self.base_kinds().contains(&key)
                     || self.live.kinds().iter().any(|kind| {
                         identity(kind) == key
-                            && self.observation.rows().iter().any(|row| {
-                                row.kind == kind.kind
-                                    && row.api_version.as_ref() == Some(&kind.api_version)
-                            })
+                            && self
+                                .observation
+                                .rows()
+                                .has_kind(&kind.kind, &kind.api_version)
                     })
             },
             |chosen| chosen.contains(key),
@@ -241,13 +241,16 @@ impl Inspector {
 
     pub(super) fn toggle_kind(&mut self, key: String, cx: &mut Context<Self>) {
         let _span = crate::frame_profile::scope("kinds", "toggle");
-        let all = self
-            .available_kind_keys()
-            .into_iter()
-            .filter(|(key, _, _)| self.kind_selected(key))
-            .map(|(key, _, _)| key)
-            .collect();
-        let chosen = self.kind_selection.chosen.get_or_insert(all);
+        if self.kind_selection.chosen.is_none() {
+            let all = self
+                .available_kind_keys()
+                .into_iter()
+                .filter(|(key, _, _)| self.kind_selected(key))
+                .map(|(key, _, _)| key)
+                .collect();
+            self.kind_selection.chosen = Some(all);
+        }
+        let chosen = self.kind_selection.chosen.get_or_insert_default();
         if !chosen.remove(&key) {
             chosen.insert(key.clone());
             self.read_selected_kind(key.clone(), cx);

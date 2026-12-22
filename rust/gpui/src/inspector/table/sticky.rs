@@ -2,7 +2,10 @@
 //! virtualization. Each control is mounted once, including its focus handle.
 use crate::model::Entry;
 use crate::targets::TestSupportExt;
-use gpui_kit::{AnyElement, App, Div, Window, div, prelude::*, px};
+use gpui_kit::{AnyElement, App, Div, div, prelude::*, px};
+use std::rc::Rc;
+
+use super::rows_view::Prepared;
 
 pub(super) const HEADER: f32 = 40.;
 
@@ -37,14 +40,20 @@ pub(super) fn inset(entries: &[Entry], tops: &[f32], index: usize) -> f32 {
             .sum::<f32>()
 }
 
+/// The height of the header and every entry.
+pub(super) fn height(tops: &[f32]) -> f32 {
+    HEADER + tops.last().expect("entry tops include zero")
+}
+
+/// The header and the entries the clip shows, in a block `height` high.
 pub(super) fn rows(
-    tops: Vec<f32>,
+    tops: Rc<[f32]>,
     header: Div,
-    page: std::rc::Rc<crate::model::TablePage<usize>>,
-    mut render: impl FnMut(usize, &mut Window, &mut App) -> AnyElement + 'static,
-) -> Div {
-    let height = HEADER + tops[page.entries.len()];
-    super::super::windowed::clipped_rows(height, move |band, window, cx| {
+    prepared: Rc<Prepared>,
+    render: impl Fn(&Prepared, usize, &mut App) -> AnyElement + 'static,
+) -> impl IntoElement {
+    super::super::windowed::clipped_canvas(move |band, _, cx| {
+        let entries = &prepared.page.entries;
         let (start, end) = band.unwrap_or_default();
         let start = start.max(0.);
         let at = |y: f32| div().absolute().top(px(y)).left_0().right_0();
@@ -55,15 +64,15 @@ pub(super) fn rows(
             .flex_col()
             .child(header);
         let mut inset = HEADER;
-        for i in groups(&page.entries, &tops, start).into_iter().flatten() {
-            pinned = pinned.child(render(i, window, cx));
+        for i in groups(entries, &tops, start).into_iter().flatten() {
+            pinned = pinned.child(render(&prepared, i, cx));
             inset += tops[i + 1] - tops[i];
         }
         let mut children = vec![pinned.into_any_element()];
         // Clip the first partial row below the pinned stack. Preserve the row
         // order for Tab navigation and the full horizontal scroll range.
         let first = start + inset;
-        for i in 0..page.entries.len() {
+        for i in 0..entries.len() {
             let y = HEADER + tops[i];
             let bottom = HEADER + tops[i + 1];
             if y >= end {
@@ -73,7 +82,7 @@ pub(super) fn rows(
                 continue;
             }
             let hidden = (first - y).max(0.);
-            let row = render(i, window, cx);
+            let row = render(&prepared, i, cx);
             children.push(
                 at(y + hidden)
                     .overflow_hidden()

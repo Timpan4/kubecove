@@ -293,7 +293,7 @@ impl Inspector {
                     .when(stacked, |table| {
                         table.min_h(px(if usage { 348. } else { 408. }))
                     })
-                    .child(self.table_panel(table_width, cx))
+                    .child(self.table_panel(table_width, window, cx))
                     .into_any_element()
             } else {
                 self.panel_strip(Panel::Table, cx)

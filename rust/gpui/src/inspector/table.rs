@@ -1,35 +1,35 @@
 //! Resource table panel, mirroring the table in `ResourceBrowser.svelte`
 //! (`TABLE_CLASS`, sortable headers, group rows, `ResourceTableStatus` and the pager).
 
+mod rows_view;
 mod sticky;
 
 use super::resources::Panel;
 use super::table_columns::{
     Column, EMPTY, READINESS_NOT_REPORTED, RESTART_COUNT_NOT_REPORTED, cell, name_text, ready_chip,
-    ready_text, resource_id, restart_text, text_cell, value_cell,
+    ready_text, restart_text, text_cell, value_cell,
 };
-use super::table_controls::{GroupRow, group_row_id, pin_id_of, sort_id};
-use super::table_status::{health_badge, lifecycle_status, row_height_key};
+use super::table_controls::GroupRow;
+use super::table_status::{health_badge, lifecycle_status};
 use super::{Inspector, surface, timestamp_text};
-use crate::model::{
-    Entry, OwnerRef, SelectionIdentity, TableView, group_visual, kind_visual, owner_ref,
-    project_table_page,
-};
+use crate::model::{Entry, OwnerRef, SelectionIdentity, group_visual, kind_visual, owner_ref};
 use crate::preferences::ResourceGrouping;
 use crate::table_sort;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui::{self, Tone};
 use gpui_kit::{
-    AnyElement, BoxShadow, Context, Div, FocusHandle, KeyDownEvent, SharedString, div, point,
-    prelude::*, px,
+    AnyElement, BoxShadow, Context, Div, FocusHandle, KeyDownEvent, SharedString, Window, div,
+    point, prelude::*, px,
 };
 use kubecove_lib::models::ResourceSummary;
+use rows_view::Prepared;
 
 #[derive(Default)]
 pub(super) struct TableScroll {
     handle: gpui_kit::ScrollHandle,
     pub(super) revealed: Option<SelectionIdentity>,
+    rows: rows_view::RowsState,
 }
 
 /// A rendered row's index in `Visible::all_rows`, its `resource_id` and API
@@ -367,16 +367,11 @@ impl Inspector {
             })
     }
 
-    /// Entry `index` of `page`. `ids` holds each page row's `resource_id`, in
-    /// `page.rows` order.
-    fn table_entry(
-        &self,
-        page: &crate::model::TablePage<usize>,
-        columns: &[Column],
-        ids: &[SharedString],
-        index: usize,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    /// Entry `index` of the page.
+    fn table_entry(&self, prepared: &Prepared, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let Prepared {
+            page, columns, ids, ..
+        } = prepared;
         let entry = &page.entries[index];
         match entry {
             Entry::Group {
@@ -480,83 +475,17 @@ impl Inspector {
         }
     }
 
-    pub(super) fn table_panel(&mut self, width: f32, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn table_panel(
+        &mut self,
+        width: f32,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let _profile = crate::frame_profile::scope("table", "build");
-        let view = TableView {
-            page: self.table_page,
-            sort: self.table_sort,
-            collapsed: &self.collapsed_groups,
-            selected: self.detail.resource(),
-        };
-        let page = std::rc::Rc::new(self.with_table_order(|order| {
-            project_table_page(
-                &self.visible,
-                &view,
-                order,
-                self.persisted.preferences.resource_grouping,
-            )
-        }));
-        self.observe_row_changes(&page.rows, cx);
-        self.table_page = self.table_page.min(page.page_count - 1);
         let contexts = self.workspace_contexts().len();
-        let mut columns = self.columns(&page.rows, contexts > 1);
-        if width < 1100.
-            && self.persisted.preferences.resource_grouping == ResourceGrouping::OwnerKind
-            && page
-                .entries
-                .iter()
-                .any(|entry| matches!(entry, Entry::Group { .. }))
-        {
-            columns.retain(|col| match col {
-                Column::Kind => self.table_sort.column == table_sort::Column::Kind,
-                Column::Owner => false,
-                _ => true,
-            });
-        }
-        // Each page row's id, formatted once for the row's cells and controls.
-        let ids: std::rc::Rc<[SharedString]> = page
-            .rows
-            .iter()
-            .map(|&index| SharedString::from(resource_id(&self.visible.all_rows()[index])))
-            .collect();
-        // Drop the focus handles of controls that left the page.
-        let mut live: std::collections::HashSet<String> = ids
-            .iter()
-            .flat_map(|id| [id.to_string(), pin_id_of(id)])
-            .collect();
-        live.extend(page.entries.iter().filter_map(|entry| match entry {
-            Entry::Group { key, .. } | Entry::Type { key, .. } => Some(group_row_id(key)),
-            Entry::Row(_) => None,
-        }));
-        live.extend(columns.iter().map(|column| sort_id(*column)));
-        self.table_focus
-            .get_mut()
-            .retain(|id, _| id.starts_with("grouping:") || live.contains(id));
-        let min_width: f32 = columns.iter().map(|column| column.width()).sum();
-        let header = div()
-            .flex_none()
-            .h(px(sticky::HEADER))
-            .flex()
-            .items_center()
-            .bg(Tokens::card())
-            .border_b_2()
-            .border_color(Tokens::border())
-            .children(columns.iter().map(|column| self.header_cell(*column, cx)));
-        let mut body = Vec::new();
-        if page.entries.is_empty() {
-            body.push(
-                div()
-                    .id("empty")
-                    .test_support()
-                    .p(px(32.))
-                    .flex()
-                    .justify_center()
-                    .child(ui::muted(ui::sm(
-                        "No resources match current scope and filters.",
-                    )))
-                    .into_any_element(),
-            );
-        }
+        let prepared = self.prepared_table(width < 1100., contexts > 1);
+        let page = &prepared.page;
+        self.observe_row_changes(&page.rows, cx);
         // Live updates can reorder the rows while the user is reading elsewhere.
         // Only a new selection or an explicit table action requests a reveal.
         let selected = self.detail.resource();
@@ -567,18 +496,21 @@ impl Inspector {
         }
         let mut reveal = None;
         let body = if page.entries.is_empty() {
-            div().child(header).children(body).into_any_element()
+            div()
+                .child(self.table_header(&prepared.columns, cx))
+                .child(
+                    div()
+                        .id("empty")
+                        .test_support()
+                        .p(px(32.))
+                        .flex()
+                        .justify_center()
+                        .child(ui::muted(ui::sm(
+                            "No resources match current scope and filters.",
+                        ))),
+                )
+                .into_any_element()
         } else {
-            let heights: Vec<u64> = page
-                .entries
-                .iter()
-                .map(|entry| match entry {
-                    Entry::Row(index) => {
-                        row_height_key(&self.visible.all_rows()[page.rows[*index]])
-                    }
-                    _ => super::windowed::row_id(std::mem::discriminant(entry)),
-                })
-                .collect();
             if self.table_scroll.revealed.is_none()
                 && let (Some(row), Some(i)) = (selected, page.selected_row)
                 && let Some(index) = page
@@ -587,25 +519,11 @@ impl Inspector {
                     .position(|entry| matches!(entry, Entry::Row(index) if *index == i))
             {
                 self.table_scroll.revealed = Some(SelectionIdentity::from(row));
-                reveal = Some((index, heights.clone()));
+                reveal = Some(index);
             }
-            if let Some(tops) = self.table_rows.fixed_tops(0, &heights) {
-                let owner = cx.entity();
-                let page = page.clone();
-                let ids = ids.clone();
-                sticky::rows(tops, header, page.clone(), move |index, _, app| {
-                    owner.update(app, |this, cx| {
-                        this.table_entry(&page, &columns, &ids, index, cx)
-                    })
-                })
-                .into_any_element()
-            } else {
-                div()
-                    .child(header)
-                    .child(self.table_rows.rows(0, heights, cx.entity_id(), |index| {
-                        self.table_entry(&page, &columns, &ids, index, cx)
-                    }))
-                    .into_any_element()
+            match self.table_rows.fixed_tops(0, &prepared.heights) {
+                Some(tops) => self.cached_rows(&prepared, tops, window, cx),
+                None => self.unmeasured_rows(&prepared, cx),
             }
         };
         let page_index = self.table_page;
@@ -686,19 +604,19 @@ impl Inspector {
                     .track_scroll(&self.table_scroll.handle)
                     .child(
                         div()
-                            .min_w(px(min_width))
+                            .min_w(px(prepared.min_width))
                             .flex_none()
                             .flex()
                             .flex_col()
                             .child(body)
-                            .when_some(reveal, |content, (index, heights)| {
+                            .when_some(reveal, |content, index| {
                                 // The first render of a grouping measures new header heights.
                                 // Read the virtual row bounds after the body has been measured.
-                                let page = page.clone();
+                                let prepared = prepared.clone();
                                 let rows = self.table_rows.clone();
                                 let scroll = self.table_scroll.handle.clone();
                                 content.on_children_prepainted(move |bounds, window, _| {
-                                    let Some(tops) = rows.fixed_tops(0, &heights) else {
+                                    let Some(tops) = rows.fixed_tops(0, &prepared.heights) else {
                                         return;
                                     };
                                     let viewport = window.content_mask().bounds;
@@ -706,7 +624,7 @@ impl Inspector {
                                     let bottom =
                                         bounds[0].top() + px(sticky::HEADER + tops[index + 1]);
                                     let visible_top = viewport.top()
-                                        + px(sticky::inset(&page.entries, &tops, index));
+                                        + px(sticky::inset(&prepared.page.entries, &tops, index));
                                     if top < visible_top || bottom > viewport.bottom() {
                                         let mut offset = scroll.offset();
                                         offset.y += if top < visible_top {

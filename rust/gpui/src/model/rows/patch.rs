@@ -286,8 +286,8 @@ impl PreparedRows {
         added: &mut Vec<Added>,
     ) -> (Vec<ResourceSummary>, RowsChange) {
         let result = self.patch_rows(Watch { context, key }, rows, names, added);
-        if matches!(&result.1, RowsChange::Updated(indices) if !indices.is_empty()) {
-            self.revision += 1;
+        if let RowsChange::Updated(indices) = &result.1 {
+            self.note_replaced(0, indices);
         }
         result
     }

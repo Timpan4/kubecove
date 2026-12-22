@@ -14,7 +14,7 @@ pub(super) const READINESS_NOT_REPORTED: &str = "Readiness not reported";
 /// `RESTART_COUNT_NOT_REPORTED` in `src/features/resources/operational-data.ts`.
 pub(super) const RESTART_COUNT_NOT_REPORTED: &str = "Restart count not reported";
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Column {
     Name,
     Status,
@@ -187,7 +187,8 @@ pub(super) fn text_cell(column: Column, value: impl Into<SharedString>) -> Div {
 
 /// A truncated text cell whose full value is its hover tooltip and accessible
 /// description, as `TimestampText` does for timestamps.
-pub(super) fn value_cell(column: Column, id: String, value: String) -> Div {
+pub(super) fn value_cell(column: Column, id: String, value: impl Into<SharedString>) -> Div {
+    let value: SharedString = value.into();
     let tooltip = value.clone();
     cell(
         column,
