@@ -85,23 +85,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// arenas, up to eight per core, and freed per-frame buffers stay resident in each. Two arenas
 /// measured 691 MiB PSS at 10,000 Pods against 799 MiB with the default (GPUI cost map item 8).
 ///
-/// Freeing a mapped buffer also raises the size from which glibc maps buffers, up to 32 MiB, so
-/// later row and response buffers land in the heap and stay there. Setting the threshold turns
-/// that adjustment off. Heap and anonymous memory after a 10,000-event watch burst fell from
-/// 330 MiB to 260 MiB.
+/// Mapping large buffers on their own cut heap and anonymous memory after a 10,000-event watch
+/// burst from 330 MiB to 260 MiB.
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn tune_malloc() {
-    /// `M_ARENA_MAX` and `M_MMAP_THRESHOLD` in glibc's `malloc.h`.
+    /// `M_ARENA_MAX` in glibc's `malloc.h`.
     const M_ARENA_MAX: std::ffi::c_int = -8;
-    const M_MMAP_THRESHOLD: std::ffi::c_int = -3;
     unsafe extern "C" {
         fn mallopt(param: std::ffi::c_int, value: std::ffi::c_int) -> std::ffi::c_int;
     }
     // SAFETY: mallopt only sets allocator tunables, and it runs before any other thread starts.
     unsafe {
         mallopt(M_ARENA_MAX, 2);
-        mallopt(M_MMAP_THRESHOLD, 1 << 20);
     }
+    kubecove_lib::commands::map_large_allocations();
 }
 
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]

@@ -23,6 +23,8 @@ fn main() -> ExitCode {
 }
 
 fn start() -> io::Result<()> {
+    // The runtime below starts the worker threads.
+    kubecove_lib::commands::map_large_allocations();
     let mut runtime = tokio::runtime::Builder::new_multi_thread();
     if let Some(value) = std::env::var_os("KUBECOVE_SERVER_WORKER_THREADS") {
         let threads = value
