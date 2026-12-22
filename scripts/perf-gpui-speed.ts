@@ -2,8 +2,8 @@
 // Kubernetes fixture with an optional per-response delay. Measurement only; Linux or macOS.
 // Usage: bun scripts/perf-gpui-speed.ts --bin <release `speed` test binary>
 //        [--fixture large|normal] [--latency-ms 0,25] [--out <dir>]
-// Build the binary with `cargo test --release --features frame-profile --test speed --no-run`
-// (see AGENTS.md "GPUI work" for the build environment and lock). Each latency writes
+// From rust/gpui/, build with `cargo test --release --features frame-profile --test speed --no-run`.
+// Each latency writes
 // speed-<ms>.json (the binary's report), requests-<ms>.json (every request the fixture served)
 // and stderr-<ms>.log (the client's `[kubecove:http]` and `[kubecove:load]` lines).
 // SIGINT and SIGTERM stop the current binary, preserve diagnostics and skip remaining latencies.

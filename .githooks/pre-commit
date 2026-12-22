@@ -1,43 +1,180 @@
 #!/bin/sh
-# GITBUTLER_MANAGED_HOOK_V1
-# This hook is managed by GitButler to prevent accidental commits on the workspace branch.
-# Your original pre-commit hook has been preserved as 'pre-commit-user'.
+set -eu
 
-HOOKS_DIR=$(dirname "$0")
+echo "Running pre-commit checks..."
 
-# Run user's hook first if it exists - if it fails, stop here
-if [ -x "$HOOKS_DIR/pre-commit-user" ]; then
-    "$HOOKS_DIR/pre-commit-user" "$@" || exit $?
+if ! git diff --cached --check; then
+  echo "pre-commit: staged diff has whitespace errors or conflict markers."
+  exit 1
 fi
 
-# Get the current branch name
-BRANCH=$(git symbolic-ref --short HEAD 2>/dev/null)
+# -z disables path quoting so `git show` gets the exact index path.
+newline_count=$(git diff --cached --name-only -z --diff-filter=ACMR | tr -cd '\n' | wc -c)
+if [ "$newline_count" -ne 0 ]; then
+  echo "pre-commit: a staged path contains a newline; rename it so the credential scan can read it."
+  exit 1
+fi
+staged_files=$(git diff --cached --name-only -z --diff-filter=ACMR | tr '\0' '\n')
 
-if [ "$BRANCH" = "gitbutler/workspace" ]; then
-    echo ""
-    echo "GITBUTLER_ERROR: Cannot commit directly to gitbutler/workspace branch."
-    echo ""
-    echo "GitButler manages commits on this branch. Please use GitButler to commit your changes:"
-    echo "  - Use the GitButler app to create commits"
-    echo "  - Or run 'but commit' from the command line"
-    echo ""
-    echo "If you want to exit GitButler mode and use normal git:"
-    echo "  - Run 'but teardown' to switch to a regular branch"
-    echo "  - Or directly checkout another branch: git checkout <branch>"
-    echo ""
-    echo "If you no longer have the GitButler CLI installed, you can simply remove this hook and checkout another branch:"
-    printf '  rm "%s/pre-commit"\n' "$HOOKS_DIR"
-    echo ""
+if [ -n "$staged_files" ]; then
+  # Read newline-separated paths so filenames with spaces are scanned.
+  while IFS= read -r file; do
+    case "$file" in
+      .githooks/pre-commit)
+        continue
+        ;;
+      *.png|*.jpg|*.jpeg|*.gif|*.ico|*.icns|*.webp|*.pdf|*.zip)
+        continue
+        ;;
+    esac
+
+    scan_content=$(git show ":$file" 2>/dev/null || true)
+    case "$file" in
+      rust/crates/kube/src/commands/mod.rs)
+        scan_content=$(printf '%s\n' "$scan_content" | grep -Ev '^[[:space:]]*pub use contexts::' || true)
+        ;;
+      e2e/lifecycle.ts)
+        scan_content=$(printf '%s\n' "$scan_content" | grep -Ev '^[[:space:]]*(return \{ apiVersion: config\.apiVersion|const bytes = .*record\.kubeconfig|await writeFile\(join\(artifacts, "kubeconfig-summary\.json"|async function desktopSmoke\(\))' || true)
+        ;;
+      deploy/kubernetes/kubecove.yaml)
+        # The example references projected credentials by path, never embeds them.
+        scan_content=$(printf '%s\n' "$scan_content" | grep -Ev '^    (clusters:|contexts:|users:|current-context: in-cluster)$' || true)
+        ;;
+      e2e/headless-smoke.ts|e2e/specs/desktop/remote.e2e.ts|.agents/skills/verify-kubecove/scripts/kubecove-verify-server.ts)
+        # Local echo fixtures have no credential fields; keep scanning their values.
+        scan_content=$(printf '%s\n' "$scan_content" | sed -E 's/^([[:space:]]*)(clusters|contexts|users):/\1/' )
+        ;;
+    esac
+
+    # Kubeconfig section keys match anywhere, including inline values such as
+    # `users: [{...}]`. In code files they are usually typed fields such as
+    # `contexts: Vec<...>`, so there only a key with nothing after the colon matches,
+    # as a kubeconfig embedded in a string would have.
+    strict_keys='(^|[[:space:]])(clusters|contexts|users):'
+    case "$file" in
+      *.yaml|*.yml|*config|*kubeconfig*) section_keys=$strict_keys ;;
+      *.rs|*.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.svelte) section_keys='^[[:space:]]*(clusters|contexts|users):[[:space:]]*$' ;;
+      *) section_keys=$strict_keys ;;
+    esac
+    if printf '%s\n' "$scan_content" | grep -Eiq '(^|[[:space:]])(client-key-data|client-certificate-data|certificate-authority-data|current-context):' \
+      || printf '%s\n' "$scan_content" | grep -Eiq "$section_keys"; then
+      echo "pre-commit: possible kubeconfig or credential material staged in $file"
+      echo "Move credentials out of the repo or add a narrow exception after review."
+      exit 1
+    fi
+  done <<EOF
+$staged_files
+EOF
+fi
+
+# File-size enforcement.
+# Rules: docs/handbook/file-size-and-split.md
+# Drain LEGACY_OVERSIZED_FILES over time — do not add new entries.
+LEGACY_OVERSIZED_FILES="
+src/lib/tauri-dev-mocks.ts
+src/features/resources/ResourceBrowser.svelte
+src/features/gitops/ArgoApplicationDetails.svelte
+src/app/svelte/WorkspaceShell.svelte
+src/features/rbac/RbacView.svelte
+src/features/resource-detail/ResourceDetailPanel.svelte
+src/features/gitops/GitOpsView.svelte
+src/features/workspaces/WorkspaceLauncher.svelte
+"
+
+soft_cap_for() {
+  case "$1" in
+    *.rs)  echo 500 ;;
+    *.tsx) echo 400 ;;
+    *.ts)  echo 300 ;;
+    *.svelte) echo 400 ;;
+    *)     echo "" ;;
+  esac
+}
+
+hard_cap_for() {
+  case "$1" in
+    *.rs)  echo 800 ;;
+    *.tsx) echo 700 ;;
+    *.ts)  echo 600 ;;
+    *.svelte) echo 700 ;;
+    *)     echo "" ;;
+  esac
+}
+
+is_size_exempt() {
+  case "$1" in
+    *.test.*|*.spec.*|*.gen.*|*.d.ts)
+      return 0 ;;
+    bun.lock|node_modules/*|rust/target/*|target/*)
+      return 0 ;;
+  esac
+  for legacy in $LEGACY_OVERSIZED_FILES; do
+    if [ "$1" = "$legacy" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+size_check_failed=0
+if [ -n "$staged_files" ]; then
+  # Read newline-separated paths so filenames with spaces are preserved.
+  # Heredoc keeps the loop in the current shell so size_check_failed persists.
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    if is_size_exempt "$file"; then
+      continue
+    fi
+    hard=$(hard_cap_for "$file")
+    if [ -z "$hard" ]; then
+      continue
+    fi
+    # Count lines from the staged blob, not the working tree — partial
+    # staging can otherwise pass or fail the gate incorrectly.
+    lines=$(git show ":$file" 2>/dev/null | wc -l | tr -d ' ')
+    if [ -z "$lines" ]; then
+      continue
+    fi
+    soft=$(soft_cap_for "$file")
+    if [ "$lines" -gt "$hard" ]; then
+      echo "pre-commit: $file is $lines lines (hard cap $hard). Split before committing — see docs/handbook/file-size-and-split.md."
+      size_check_failed=1
+    elif [ "$lines" -gt "$soft" ]; then
+      echo "pre-commit: warning — $file is $lines lines (soft cap $soft). Plan a split — see docs/handbook/file-size-and-split.md."
+    fi
+  done <<EOF
+$staged_files
+EOF
+fi
+
+if [ "$size_check_failed" -eq 1 ]; then
+  exit 1
+fi
+
+if [ -f package.json ]; then
+  if ! command -v bun >/dev/null 2>&1; then
+    echo "pre-commit: package.json exists, but bun was not found on PATH."
     exit 1
+  fi
+
+  if grep -Eq '"typecheck"[[:space:]]*:' package.json; then
+    bun run typecheck
+  fi
+
+  if grep -Eq '"lint"[[:space:]]*:' package.json; then
+    bun run lint
+  fi
 fi
 
-# Not on workspace branch - run user's original hook if it exists
-if [ -x "$HOOKS_DIR/pre-commit-user" ]; then
-    echo ""
-    echo "WARNING: GitButler's pre-commit hook is still installed but you're not on gitbutler/workspace."
-    echo "If you're no longer using GitButler, you can restore your original hook:"
-    printf '  mv "%s/pre-commit-user" "%s/pre-commit"\n' "$HOOKS_DIR" "$HOOKS_DIR"
-    echo ""
+if [ -f rust/Cargo.toml ]; then
+  # The workspace excludes gpui and server, so only staged paths elsewhere under rust/ can break it.
+  all_staged=$(git diff --cached --name-only)
+  workspace_paths=$(printf '%s\n' "$all_staged" | grep -E '^rust/' | grep -Ev '^rust/(gpui|server)/' || true)
+  if [ -n "$workspace_paths" ]; then
+    cargo check --workspace --manifest-path rust/Cargo.toml
+  fi
+elif [ -f Cargo.toml ]; then
+  cargo check
 fi
 
-exit 0
+echo "pre-commit checks passed."
