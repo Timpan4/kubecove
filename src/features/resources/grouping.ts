@@ -1,4 +1,4 @@
-import { gitOpsOwnershipGroupLabel } from "@/lib/gitops-ownership-evidence";
+import { createGitOpsOwnershipGrouper } from "@/lib/gitops-ownership-evidence";
 import { OTHER_RESOURCE_KINDS } from "@/lib/resource-kind-order";
 import type { ResourceSummary } from "@/lib/types";
 import { resourceTypeGroupCollapseKey } from "./helpers";
@@ -19,8 +19,9 @@ export function pageGitOpsGroupCounts(
 ): Map<string, number> {
 	const counts = new Map<string, number>();
 	if (!groupedByGitOps) return counts;
+	const groupFor = createGitOpsOwnershipGrouper(multiContext);
 	for (const row of rows) {
-		const label = gitOpsOwnershipGroupLabel(row, multiContext);
+		const { label } = groupFor(row);
 		counts.set(label, (counts.get(label) ?? 0) + 1);
 	}
 	return counts;

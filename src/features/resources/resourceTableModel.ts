@@ -1,10 +1,12 @@
 import { argoResourceIdentityKey } from "@/features/gitops/argo-workspace-model";
 import {
-	gitOpsOwnership,
+	createGitOpsOwnershipGrouper,
 	gitOpsOwnershipFilters,
-	gitOpsOwnershipGroup,
+	type GitOpsOwnershipGroup,
+	hasGitOpsOwnership,
 	inheritGitOpsOwnership,
 } from "@/lib/gitops-ownership-evidence";
+import { collationRanks, numberRanks, numericGuess, orderByRank, type Ranks } from "@/lib/collation-ranks";
 import { resourceHealthAssessment } from "@/lib/resource-health";
 import { looseResourceKey, resourceKey } from "@/lib/resource-identity";
 import {
@@ -12,7 +14,6 @@ import {
 	resourceKindOrder,
 } from "@/lib/resource-kind-order";
 import { resourceMetricFor, type ResourceMetricIndex } from "@/lib/resource-metrics";
-import { isNumber } from "@/lib/type-guards";
 import type { ResourceSummary } from "@/lib/types";
 import { PAGE_SIZE } from "./constants";
 import { kindGroupRank } from "./grouping";
@@ -50,11 +51,7 @@ const sortCollator = new Intl.Collator(undefined, {
 });
 const nameCollator = new Intl.Collator();
 
-function valueForSort(
-	row: ResourceSummary,
-	column: ResourceSortColumn,
-	metrics?: ResourceMetricIndex,
-): string | number {
+function sortText(row: ResourceSummary, column: ResourceSortColumn): string {
 	switch (column) {
 		case "context":
 			return row.cluster;
@@ -66,17 +63,49 @@ function valueForSort(
 			return resourceHealthAssessment(row)?.state ?? "assessmentUnavailable";
 		case "ready":
 			return row.ready ?? "";
-		case "restarts":
-			return row.restarts ?? -1;
 		case "age":
 			return row.createdAt ?? row.age;
-		case "cpu":
-			return resourceMetricFor(metrics, row, row.metrics)?.cpuMillicores ?? -1;
-		case "memory":
-			return resourceMetricFor(metrics, row, row.metrics)?.memoryBytes ?? -1;
 		default:
 			return row.name;
 	}
+}
+
+function metricValues(rows: ResourceSummary[], column: "cpu" | "memory", metrics?: ResourceMetricIndex): Float64Array {
+	const values = new Float64Array(rows.length);
+	for (let index = 0; index < rows.length; index++) {
+		const metric = resourceMetricFor(metrics, rows[index], rows[index].metrics);
+		values[index] = (column === "cpu" ? metric?.cpuMillicores : metric?.memoryBytes) ?? -1;
+	}
+	return values;
+}
+
+// Metric refreshes and sort changes sort the same rows array again. Ranking the
+// names costs at least one collator call per name, so the ranks live as long as
+// the array. Metric values are not kept, because they change under the same rows.
+const retainedTextRanks = new WeakMap<readonly ResourceSummary[], Map<string, Ranks>>();
+
+function textRanks(rows: ResourceSummary[], column: ResourceSortColumn | "nameTie"): Ranks {
+	let retained = retainedTextRanks.get(rows);
+	if (!retained) {
+		retained = new Map();
+		retainedTextRanks.set(rows, retained);
+	}
+	let ranks = retained.get(column);
+	if (!ranks) {
+		const values: string[] = [];
+		for (const row of rows) values.push(column === "nameTie" ? row.name : sortText(row, column));
+		ranks = column === "nameTie"
+			? collationRanks(values, nameCollator.compare)
+			: collationRanks(values, sortCollator.compare, numericGuess);
+		retained.set(column, ranks);
+	}
+	return ranks;
+}
+
+function columnRanks(rows: ResourceSummary[], column: ResourceSortColumn, metrics?: ResourceMetricIndex): Ranks {
+	if (column === "cpu" || column === "memory") return numberRanks(metricValues(rows, column, metrics));
+	if (column === "restarts") return numberRanks(Float64Array.from(rows, (row) => row.restarts ?? -1));
+	return textRanks(rows, column);
 }
 
 // Sort tie rule, in both directions: name, then workspace context rank, then input
@@ -89,22 +118,21 @@ export function sortResourceTableRows(
 	contexts: readonly string[] = [],
 	metrics?: ResourceMetricIndex,
 ): ResourceSummary[] {
-	const ranks = contexts.length ? new Map(contexts.map((context, index) => [context, index])) : undefined;
-	const decorated = [];
-	for (const row of rows) {
-		const value = valueForSort(row, sort.id, metrics);
-		// Classify each key once rather than on every comparison.
-		decorated.push({ row, value, numeric: isNumber(value) ? value : undefined, rank: ranks?.get(row.cluster) ?? contexts.length });
+	const primary = columnRanks(rows, sort.id, metrics);
+	// Each pass keeps the order of equal ranks, so the last tie rule goes first.
+	let order = new Uint32Array(rows.length);
+	for (let index = 0; index < order.length; index++) order[index] = index;
+	if (contexts.length) {
+		const contextRanks = new Map(contexts.map((context, index) => [context, index]));
+		const ranks = new Uint32Array(rows.length);
+		for (let index = 0; index < ranks.length; index++) ranks[index] = contextRanks.get(rows[index].cluster) ?? contexts.length;
+		order = orderByRank(order, { ranks, count: contexts.length + 1 });
 	}
-	decorated.sort((left, right) => {
-		const compare = left.numeric !== undefined && right.numeric !== undefined
-			? left.numeric - right.numeric
-			: sortCollator.compare(String(left.value), String(right.value));
-		if (compare !== 0) return sort.desc ? -compare : compare;
-		return nameCollator.compare(left.row.name, right.row.name) || left.rank - right.rank;
-	});
-	const sorted = [];
-	for (const entry of decorated) sorted.push(entry.row);
+	// Names with a rank each leave no name ties behind the name column.
+	if (sort.id !== "name" || primary.merged) order = orderByRank(order, textRanks(rows, "nameTie"));
+	order = orderByRank(order, primary, sort.desc);
+	const sorted: ResourceSummary[] = [];
+	for (const index of order) sorted.push(rows[index]);
 	return sorted;
 }
 
@@ -128,6 +156,19 @@ function kindGroupedRows(
 	}
 }
 
+/** `kindGroupRank`, looked up once per kind. */
+function kindRanker(kindOrder: readonly string[]): (row: ResourceSummary) => number {
+	const ranks = new Map<string, number>();
+	return (row) => {
+		let rank = ranks.get(row.kind);
+		if (rank === undefined) {
+			rank = kindGroupRank(row, kindOrder);
+			ranks.set(row.kind, rank);
+		}
+		return rank;
+	};
+}
+
 function gitOpsGroupedRows(
 	rows: ResourceSummary[],
 	kindOrder: readonly string[],
@@ -135,35 +176,40 @@ function gitOpsGroupedRows(
 	showKinds: boolean,
 	preferredGitOpsResourceKeys?: ReadonlySet<string>,
 ): ResourceSummary[] {
-	const isPreferred = (row: ResourceSummary) =>
-		isPreferredGitOpsResource(row, preferredGitOpsResourceKeys);
-	let ordered = rows;
-	if (showKinds && preferredGitOpsResourceKeys?.size) {
-		const preferred: ResourceSummary[] = [];
-		const others: ResourceSummary[] = [];
-		for (const row of rows) (isPreferred(row) ? preferred : others).push(row);
-		for (const row of others) preferred.push(row);
-		ordered = preferred;
+	const preferredRows = new Set<ResourceSummary>();
+	if (preferredGitOpsResourceKeys?.size) {
+		for (const row of rows) {
+			const key = argoResourceIdentityKey(row);
+			if (key !== null && preferredGitOpsResourceKeys.has(key)) preferredRows.add(row);
+		}
 	}
+	let ordered = rows;
+	if (showKinds && preferredRows.size) {
+		ordered = [];
+		for (const row of rows) if (preferredRows.has(row)) ordered.push(row);
+		for (const row of rows) if (!preferredRows.has(row)) ordered.push(row);
+	}
+	const groupFor = createGitOpsOwnershipGrouper(multiContext);
 	const ownershipGroups = new Map<
-		string,
+		GitOpsOwnershipGroup,
 		{ rank: number; rows: ResourceSummary[] }
 	>();
 	for (const row of ordered) {
-		const { label, rank } = gitOpsOwnershipGroup(row, multiContext);
-		const group = ownershipGroups.get(label);
+		const owner = groupFor(row);
+		const group = ownershipGroups.get(owner);
 		if (group) {
 			group.rows.push(row);
-			if (!showKinds && isPreferred(row)) group.rank = -1;
+			if (!showKinds && preferredRows.has(row)) group.rank = -1;
 		} else
-			ownershipGroups.set(label, {
-				rank: isPreferred(row) ? -1 : rank,
+			ownershipGroups.set(owner, {
+				rank: preferredRows.has(row) ? -1 : owner.rank,
 				rows: [row],
 			});
 	}
 	const rankedOwnershipGroups = Array.from(ownershipGroups.values()).sort(
 		(left, right) => left.rank - right.rank,
 	);
+	const rankForKind = kindRanker(kindOrder);
 	const grouped: ResourceSummary[] = [];
 	for (const { rank, rows: ownershipRows } of rankedOwnershipGroups) {
 		if (!showKinds) {
@@ -173,21 +219,11 @@ function gitOpsGroupedRows(
 		// Only a group led by a preferred row can contain preferred rows to lift.
 		kindGroupedRows(
 			ownershipRows,
-			(row) =>
-				rank === -1 && isPreferred(row) ? -1 : kindGroupRank(row, kindOrder),
+			(row) => (rank === -1 && preferredRows.has(row) ? -1 : rankForKind(row)),
 			grouped,
 		);
 	}
 	return grouped;
-}
-
-function isPreferredGitOpsResource(
-	row: ResourceSummary,
-	preferredKeys?: ReadonlySet<string>,
-): boolean {
-	if (!preferredKeys?.size) return false;
-	const key = argoResourceIdentityKey(row);
-	return key !== null && preferredKeys.has(key);
 }
 
 function typeGroupedRows(
@@ -195,7 +231,7 @@ function typeGroupedRows(
 	kindOrder: readonly string[],
 ): ResourceSummary[] {
 	const grouped: ResourceSummary[] = [];
-	kindGroupedRows(rows, (row) => kindGroupRank(row, kindOrder), grouped);
+	kindGroupedRows(rows, kindRanker(kindOrder), grouped);
 	return grouped;
 }
 
@@ -231,9 +267,7 @@ export function buildResourceTableMembership(
 		? searchedRows.filter((row) => contextFilter.has(row.cluster))
 		: searchedRows;
 	const filteredRows = filterResourcesByHealth(scopedRows, state.healthFilter);
-	const groupedByGitOps = filteredRows.some(
-		(row) => gitOpsOwnership(row) !== null,
-	);
+	const groupedByGitOps = filteredRows.some(hasGitOpsOwnership);
 	return {
 		scopedRows,
 		filteredRows,
@@ -264,28 +298,29 @@ export function buildResourceTableDisplayFromMembership(
 		displayRows = typeGroupedRows(sortedRows, kindOrder);
 	}
 	const pageCount = Math.max(1, Math.ceil(displayRows.length / PAGE_SIZE));
-	const exact = new Map<string, ResourceSummary>();
-	const loose = new Map<string, ResourceSummary | undefined>();
-	const unversioned = new Map<string, ResourceSummary | undefined>();
-	let indexed = false;
+	let rowsByName: Map<string, ResourceSummary[]> | undefined;
 	function rowForResource(resource: ResourceSummary) {
-		if (!indexed) {
+		if (!rowsByName) {
+			rowsByName = new Map();
 			for (const row of displayRows) {
-				const key = resourceKey(row),
-					looseKey = looseResourceKey(row);
-				if (!exact.has(key)) exact.set(key, row);
-				loose.set(looseKey, loose.has(looseKey) ? undefined : row);
-				if (row.apiVersion === undefined)
-					unversioned.set(looseKey, unversioned.has(looseKey) ? undefined : row);
+				const named = rowsByName.get(row.name);
+				if (named) named.push(row);
+				else rowsByName.set(row.name, [row]);
 			}
-			indexed = true;
 		}
-		return (
-			exact.get(resourceKey(resource)) ??
-			(resource.apiVersion === undefined ? loose : unversioned).get(
-				looseResourceKey(resource),
-			)
-		);
+		const key = resourceKey(resource);
+		const looseKey = looseResourceKey(resource);
+		let loose: ResourceSummary | undefined;
+		let looseCount = 0;
+		for (const row of rowsByName.get(resource.name) ?? []) {
+			if (resourceKey(row) === key) return row;
+			if (resource.apiVersion !== undefined && row.apiVersion !== undefined) continue;
+			if (looseResourceKey(row) !== looseKey) continue;
+			loose = row;
+			looseCount++;
+		}
+		// Without an exact match, an unversioned identity counts only while it is unambiguous.
+		return looseCount === 1 ? loose : undefined;
 	}
 	return {
 		...membership,
@@ -328,7 +363,7 @@ export function buildResourceTablePage(
 			restarts: pageRows.some((row) => row.restarts !== undefined),
 			cpu: pageRows.some((row) => row.metrics?.cpuMillicores !== undefined),
 			memory: pageRows.some((row) => row.metrics?.memoryBytes !== undefined),
-			gitOps: pageRows.some((row) => gitOpsOwnership(row) !== null),
+			gitOps: pageRows.some(hasGitOpsOwnership),
 		},
 	};
 }

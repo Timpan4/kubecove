@@ -20,15 +20,15 @@ import {
 	SUPPORT_WIDTH,
 	buildTopologyPositions,
 	CANVAS_PADDING,
-	compareNodesByLayoutOrder,
+	compactDirectEdgeDepths,
 	EDGE_PATH_OPTIONS,
+	indexTopology,
 	NODE_HEIGHT,
 	NODE_WIDTH,
+	sortNodesByLayoutOrder,
 	topologyColumnDepth,
-	topologyLayoutOrder,
-	topologySortKeys,
 } from "./topology-layout";
-import { buildStandaloneGroups } from "./topology-standalone-groups";
+import { buildStandaloneGroups, type StandaloneMember } from "./topology-standalone-groups";
 import {
 	ACTIVE_EDGE_CLASS,
 	type BuildFlowTopologyOptions,
@@ -115,10 +115,11 @@ function nodeDimension(node: FlowTopologyNode, dimension: "width" | "height"): n
 function absoluteTopologyNodePosition(
 	nodesById: ReadonlyMap<string, FlowTopologyNode>,
 	node: FlowTopologyNode,
-): TopologyPoint {
+): Readonly<TopologyPoint> {
 	let x = node.position.x;
 	let y = node.position.y;
 	let parentId = node.parentId;
+	if (!parentId) return node.position;
 	const visitedParentIds = new Set<string>();
 
 	while (parentId) {
@@ -134,29 +135,21 @@ function absoluteTopologyNodePosition(
 	return { x, y };
 }
 
-function clampMapZoom(zoom: number): number {
-	return Math.min(SVELTE_MAX_ZOOM, Math.max(SVELTE_MIN_ZOOM, zoom));
+const NO_NODES: ReadonlyMap<string, FlowTopologyNode> = new Map();
+
+/** Nodes by ID for resolving parent positions, empty when none of the `placed` nodes has a parent. */
+function parentLookup(
+	nodes: readonly FlowTopologyNode[],
+	placed: readonly FlowTopologyNode[],
+): ReadonlyMap<string, FlowTopologyNode> {
+	if (!placed.some((node) => node.parentId)) return NO_NODES;
+	const nodesById = new Map<string, FlowTopologyNode>();
+	for (const node of nodes) nodesById.set(node.id, node);
+	return nodesById;
 }
 
-function compactDirectEdgeDepths(
-	graph: ReturnType<typeof buildTopologyGraph>,
-	depthById: Map<string, number>,
-): Map<string, number> {
-	const compacted = new Map(depthById);
-	const nodesByDepth = [...graph.nodes].sort(
-		(a, b) => (depthById.get(a.id) ?? 0) - (depthById.get(b.id) ?? 0),
-	);
-	for (const node of nodesByDepth) {
-		const parentIds = graph.parents.get(node.id) ?? [];
-		if (parentIds.length === 0) continue;
-		let directDepth = 0;
-		for (const parentId of parentIds) {
-			directDepth = Math.max(directDepth, (compacted.get(parentId) ?? 0) + 1);
-		}
-		const currentDepth = compacted.get(node.id) ?? directDepth;
-		if (directDepth < currentDepth) compacted.set(node.id, directDepth);
-	}
-	return compacted;
+function clampMapZoom(zoom: number): number {
+	return Math.min(SVELTE_MAX_ZOOM, Math.max(SVELTE_MIN_ZOOM, zoom));
 }
 
 export function getFlowTopologyBounds(
@@ -165,7 +158,7 @@ export function getFlowTopologyBounds(
 ): FlowTopologyBounds | null {
 	if (nodesToBound.length === 0) return null;
 
-	const nodesById = new Map(nodes.map((node) => [node.id, node]));
+	const nodesById = parentLookup(nodes, nodesToBound);
 	let left = Number.POSITIVE_INFINITY;
 	let top = Number.POSITIVE_INFINITY;
 	let right = Number.NEGATIVE_INFINITY;
@@ -234,28 +227,19 @@ export function layoutFlowTopologyGraph(
 	mode: TopologyMode = "ownership",
 	options: BuildFlowTopologyOptions = {},
 ): FlowTopology {
-	const sortKeys = topologySortKeys(graph);
-	const depthById = compactDirectEdgeDepths(graph, topologyColumnDepth(graph));
-	const orderById = topologyLayoutOrder(graph, depthById, sortKeys);
-	const compareNodes = compareNodesByLayoutOrder(orderById, depthById, sortKeys.compare);
-	const sortedNodes = [...graph.nodes].sort(compareNodes);
+	const topology = indexTopology(graph);
+	const depths = compactDirectEdgeDepths(topology, topologyColumnDepth(topology));
+	const sorted = sortNodesByLayoutOrder(topology, depths);
 	const branchStarts = mode === "ownership" ? new Set<number>() : undefined;
 	const sections: NonNullable<FlowTopology["sections"]> = [];
-	const positions = buildTopologyPositions(graph, sortedNodes, depthById, compareNodes, SVELTE_TOPOLOGY_LAYOUT, branchStarts, sections);
+	const positions = buildTopologyPositions(topology, sorted, depths, SVELTE_TOPOLOGY_LAYOUT, branchStarts, sections);
 	const standaloneGroups =
 		mode === "networkFlow"
-			? {
-					groupNodes: [],
-					standaloneIds: new Set<string>(),
-					groupIdByNodeId: new Map<string, string>(),
-					positionsById: new Map<string, { x: number; y: number }>(),
-				}
+			? { groupNodes: [], members: new Map<number, StandaloneMember>(), isStandalone: new Uint8Array(sorted.length) }
 			: buildStandaloneGroups(
-					graph,
+					topology,
+					sorted,
 					positions,
-					compareNodes,
-					new Set<string>(),
-					false,
 					options.expandedStandaloneKinds ?? new Set<string>(),
 					selectedNodeIdForExpansion,
 					{
@@ -292,29 +276,32 @@ export function layoutFlowTopologyGraph(
 			zIndex: group.zIndex,
 		};
 	});
-	const nodes = sortedNodes.filter((node) => {
-		if (!standaloneGroups.standaloneIds.has(node.id)) return true;
-		return standaloneGroups.groupIdByNodeId.has(node.id);
-	}).map<FlowTopologyNode>((node) => {
-		const standalone = standaloneGroups.groupIdByNodeId.has(node.id);
-		const compact = graph.references?.placed.has(node.id) && graph.references.consumers.get(node.id)?.size === 1;
+	const references = graph.references;
+	const nodes: FlowTopologyNode[] = [];
+	for (const index of sorted) {
+		const member = standaloneGroups.members.get(index);
+		if (standaloneGroups.isStandalone[index] && !member) continue;
+		const node = graph.nodes[index];
+		const standalone = member !== undefined;
+		const placed = positions.placed[index] === 1;
+		const consumers = references?.placed.has(node.id) ? references.consumers.get(node.id)?.size ?? 0 : 0;
+		const compact = references && consumers === 1;
 		const width = compact ? SUPPORT_WIDTH : standalone ? SVELTE_STANDALONE_NODE_WIDTH : SVELTE_TOPOLOGY_LAYOUT.nodeWidth;
 		const height = compact ? SUPPORT_HEIGHT : SVELTE_TOPOLOGY_LAYOUT.nodeHeight;
-		return {
+		nodes.push({
 			id: node.id,
 			type: "ownershipResource",
 			position:
-				standaloneGroups.positionsById.get(node.id) ??
-				positions.get(node.id) ??
-				{ x: CANVAS_PADDING, y: CANVAS_PADDING },
+				member?.position ??
+				(placed ? { x: positions.x[index], y: positions.y[index] } : { x: CANVAS_PADDING, y: CANVAS_PADDING }),
 			data: {
 				node,
 				resource: node.selectable ? node.summary : null,
 				label: node.name,
 				compact,
-				shared: graph.references?.placed.has(node.id) && (graph.references.consumers.get(node.id)?.size ?? 0) > 1,
-				branchStart: branchStarts?.has(positions.get(node.id)?.y ?? -1),
-				usage: graph.references ? usageLabel(graph, node.id) : undefined,
+				shared: references && consumers > 1,
+				branchStart: branchStarts?.has(placed ? positions.y[index] : -1),
+				usage: references ? usageLabel(graph, node.id) : undefined,
 				selected: false,
 				connected: false,
 				dimmed: false,
@@ -324,7 +311,7 @@ export function layoutFlowTopologyGraph(
 			draggable: false,
 			connectable: false,
 			focusable: true,
-			parentId: standaloneGroups.groupIdByNodeId.get(node.id),
+			parentId: member?.groupId,
 			extent: standalone ? "parent" : undefined,
 			sourcePosition: Position.Right,
 			targetPosition: Position.Left,
@@ -337,8 +324,8 @@ export function layoutFlowTopologyGraph(
 			measured: { width, height },
 			style: `width: ${width}px; height: ${height}px`,
 			zIndex: standalone ? 1 : undefined,
-		};
-	});
+		});
+	}
 	const edges = graph.edges.map<FlowTopologyEdge>((edge) => {
 		return {
 			id: edge.id,
@@ -522,19 +509,11 @@ function topologyViewportFitKey(
 	selectedNodeId: string | null,
 	fittingSelection: boolean,
 ): string {
-	const nodesById = new Map(nodes.map((node) => [node.id, node]));
+	const nodesById = parentLookup(nodes, nodesToFit);
 	const nodeParts = nodesToFit
 		.map((node) => {
 			const position = absoluteTopologyNodePosition(nodesById, node);
-			return [
-				node.id,
-				node.parentId ?? "",
-				node.type ?? "",
-				position.x,
-				position.y,
-				nodeDimension(node, "width"),
-				nodeDimension(node, "height"),
-			].join(":");
+			return `${node.id}:${node.parentId ?? ""}:${node.type ?? ""}:${position.x}:${position.y}:${nodeDimension(node, "width")}:${nodeDimension(node, "height")}`;
 		})
 		.sort();
 	return [
@@ -565,7 +544,7 @@ export function prepareFlowTopologyFit(
 	if (!bounds) return null;
 	const selected = selectedPathNodes.find((node) => node.data.selected);
 	const selectedTop = selected?.parentId
-		? absoluteTopologyNodePosition(new Map(nodes.map((node) => [node.id, node])), selected).y
+		? absoluteTopologyNodePosition(parentLookup(nodes, [selected]), selected).y
 		: selected?.position.y;
 	return {
 		bounds,

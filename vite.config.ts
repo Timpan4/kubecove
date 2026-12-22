@@ -47,6 +47,9 @@ export default defineConfig(({ command }) => {
 			target: "safari15",
 			rolldownOptions: {
 				output: {
+					// A shared chunk's full name lists every entry that uses it, and every importer
+					// repeats that name. The hash already keeps names unique.
+					chunkFileNames: ({ name }) => `assets/${name.split("~")[0]}-[hash].js`,
 					codeSplitting: {
 						groups: [
 							{ name: "vendor-svelte", test: /node_modules[\\/]svelte[\\/]/, entriesAware: true },

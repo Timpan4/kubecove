@@ -1,15 +1,16 @@
 import type { StatusTone } from "@/components/status-badge-styles";
 import {
-	gitOpsOwnership,
 	gitOpsOwnershipFilterKeys,
 	gitOpsOwnershipFilterValue,
 	gitOpsOwnershipGroupLabel,
+	presentedOwner,
 } from "@/lib/gitops-ownership-evidence";
 import { kindLabel } from "@/lib/kind-identity";
 import { classifyResourceHealth } from "@/lib/resource-health";
 import { isNumber } from "@/lib/type-guards";
 import type {
 	ArgoApplicationSummary,
+	GitOpsOwnerSummary,
 	ResourceKindSelection,
 	ResourceSummary,
 	WatchResourceKey,
@@ -179,6 +180,32 @@ export function filterResources(
 const searchEntries = new WeakMap<ResourceSummary, ResourceSearchEntry>();
 const multiContextEntries = new WeakMap<ResourceSummary, ResourceSearchEntry>();
 
+function searchTextFor(resource: ResourceSummary, owner: GitOpsOwnerSummary | undefined, multiContext: boolean): string {
+	const terms: string[] = [];
+	const add = (value: string | null | undefined) => {
+		if (value) terms.push(value);
+	};
+	add(resource.name);
+	add(resource.namespace);
+	add(resource.kind);
+	add(resource.apiVersion);
+	add(resource.group);
+	add(resource.plural);
+	add(resource.ownerRef);
+	add(resource.helmRelease);
+	if (owner) {
+		add(owner.provider);
+		add(owner.kind);
+		add(owner.name);
+		add(owner.namespace);
+		add(owner.confidence);
+		add(owner.provenance);
+	}
+	if (multiContext) add(resource.cluster);
+	// Every search scans this text. `join` makes one flat string, which scans faster than a concatenation.
+	return terms.join("\n").toLowerCase();
+}
+
 /**
  * `multiContext`, for workspaces with more than one context, adds each row's
  * context name last to its search text and keys its owner filter by context.
@@ -192,27 +219,13 @@ export function buildResourceSearchIndex(
 	for (const resource of data) {
 		const cached = cache.get(resource);
 		if (cached) { entries.push(cached); continue; }
-		const ownership = gitOpsOwnership(resource);
+		const owner = presentedOwner(resource);
 		const entry = {
 			resource,
-			gitOpsFilterKeys: ownership
-				? gitOpsOwnershipFilterKeys(resource, ownership, multiContext)
+			gitOpsFilterKeys: owner
+				? gitOpsOwnershipFilterKeys(resource, owner, multiContext)
 				: [],
-			searchText: [
-				resource.name,
-				resource.namespace,
-				resource.kind,
-				resource.apiVersion,
-				resource.group,
-				resource.plural,
-				resource.ownerRef,
-				resource.helmRelease,
-				...(ownership?.searchTerms ?? []),
-				multiContext ? resource.cluster : undefined,
-			]
-				.filter((value): value is string => Boolean(value))
-				.join("\n")
-				.toLowerCase(),
+			searchText: searchTextFor(resource, owner, multiContext),
 		};
 		cache.set(resource, entry);
 		entries.push(entry);
@@ -266,7 +279,7 @@ export function resourceGroupCollapseKey(
 	resource: ResourceSummary,
 	multiContext = false,
 ): string {
-	return `group:${gitOpsOwnershipGroupLabel(resource, multiContext)}`;
+	return ownershipGroupKey(gitOpsOwnershipGroupLabel(resource, multiContext));
 }
 
 /**
@@ -281,7 +294,15 @@ export function resourceTypeGroupCollapseKey(
 	const group = groupedByGitOps
 		? gitOpsOwnershipGroupLabel(resource, multiContext)
 		: "";
-	return `group:${group}::type:${formatResourceTypeGroupLabel(resource)}`;
+	return typeGroupKey(group, formatResourceTypeGroupLabel(resource));
+}
+
+export function ownershipGroupKey(groupLabel: string): string {
+	return `group:${groupLabel}`;
+}
+
+export function typeGroupKey(groupLabel: string, typeLabel: string): string {
+	return `group:${groupLabel}::type:${typeLabel}`;
 }
 
 export function describeResourceScope(
@@ -327,37 +348,31 @@ export function filterResourcesByHealth(
 	filter: HealthFilter,
 ): ResourceSummary[] {
 	if (filter === "all") return rows;
-	return rows.filter((row) => {
-		const health = classifyResourceHealth(row);
-		return health[filter];
-	});
+	const filtered: ResourceSummary[] = [];
+	for (const row of rows) if (classifyResourceHealth(row)[filter]) filtered.push(row);
+	return filtered;
 }
 
 export function buildResourceHealthSummary(
 	rows: ResourceSummary[],
 ): HealthSummary {
-	return rows.reduce<HealthSummary>(
-		(summary, row) => {
-			const flags = classifyResourceHealth(row);
-
-			return {
-				total: summary.total + 1,
-				healthy: summary.healthy + (flags.healthy ? 1 : 0),
-				attention: summary.attention + (flags.attention ? 1 : 0),
-				degraded: summary.degraded + (flags.degraded ? 1 : 0),
-				unknown: summary.unknown + (flags.unknown ? 1 : 0),
-				notEvaluated: summary.notEvaluated + (flags.notEvaluated ? 1 : 0),
-				restartEvidence: summary.restartEvidence + (flags.restarted ? 1 : 0),
-			};
-		},
-		{
-			total: 0,
-			healthy: 0,
-			attention: 0,
-			degraded: 0,
-			unknown: 0,
-			notEvaluated: 0,
-			restartEvidence: 0,
-		},
-	);
+	const summary: HealthSummary = {
+		total: rows.length,
+		healthy: 0,
+		attention: 0,
+		degraded: 0,
+		unknown: 0,
+		notEvaluated: 0,
+		restartEvidence: 0,
+	};
+	for (const row of rows) {
+		const flags = classifyResourceHealth(row);
+		if (flags.healthy) summary.healthy++;
+		if (flags.attention) summary.attention++;
+		if (flags.degraded) summary.degraded++;
+		if (flags.unknown) summary.unknown++;
+		if (flags.notEvaluated) summary.notEvaluated++;
+		if (flags.restarted) summary.restartEvidence++;
+	}
+	return summary;
 }
