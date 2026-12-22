@@ -13,7 +13,7 @@ use std::sync::Arc;
 const APP_ID: &str = "com.timpan.kubecove";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    cap_malloc_arenas();
+    kubecove_gpui::malloc::tune();
     // The E2E checks come first, before any storage, network or window (ADR 0035).
     #[cfg(feature = "e2e")]
     let (automation, local) = {
@@ -80,20 +80,3 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     Ok(())
 }
-
-/// glibc gives allocating threads their own arenas, up to eight per core, and freed per-frame
-/// buffers stay resident in each. Two arenas measured 691 MiB PSS at 10,000 Pods against
-/// 799 MiB with the default (`MALLOC_ARENA_MAX=2`, GPUI cost map item 8).
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
-fn cap_malloc_arenas() {
-    /// `M_ARENA_MAX` in glibc's `malloc.h`.
-    const M_ARENA_MAX: std::ffi::c_int = -8;
-    unsafe extern "C" {
-        fn mallopt(param: std::ffi::c_int, value: std::ffi::c_int) -> std::ffi::c_int;
-    }
-    // SAFETY: mallopt only sets an allocator tunable, and it runs before any other thread starts.
-    unsafe { mallopt(M_ARENA_MAX, 2) };
-}
-
-#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
-fn cap_malloc_arenas() {}

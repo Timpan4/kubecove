@@ -30,7 +30,7 @@ pub async fn resources_summary_with_labels_from(
     if let Some(selector) = label_selector.map(str::trim).filter(|s| !s.is_empty()) {
         params = params.labels(selector);
     }
-    let client = access.read_client(&cluster_context).await?;
+    let client = access.list_client(&cluster_context).await?;
     if let Some(rows) = core_resource_summaries(
         client.clone(),
         &cluster_context,
@@ -97,7 +97,8 @@ pub async fn list_resource_snapshot(
         .label("namespace", namespace.as_deref().unwrap_or("<all>"))
         .run(
             async {
-                let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?;
+                let access = ClusterAccess::resolve(kubeconfig_env_var.as_deref())?
+                    .sharing_lists(&live_store);
                 live_store
                     .typed_resources(
                         access.source_key().to_string(),

@@ -1,6 +1,8 @@
 use super::builtin_summary::{
-    BuiltinSummary, KindStatus, builtin_summary, list_namespaced_summaries, namespace_or_all,
+    BuiltinSummary, KindStatus, list_namespaced_summaries, namespace_or_all,
 };
+use super::summary_projection::{DeploymentProjection, JobProjection, ReplicaSetProjection};
+use crate::commands::ListClient;
 use crate::commands::helpers::{Readiness, kubernetes_health};
 use crate::models::{AppError, ResourceHealth};
 use chrono::{DateTime, Utc};
@@ -10,7 +12,7 @@ use k8s_openapi::api::apps::v1::{
 use k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
 use k8s_openapi::api::batch::v1::{CronJob, Job};
 use k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
-use kube::{Client, api::ListParams};
+use kube::api::ListParams;
 use kubecove_kube::commands::live_store::ListedResources;
 use serde_json::Value;
 
@@ -209,7 +211,7 @@ impl BuiltinSummary for CronJob {
 }
 
 pub(super) async fn workload_resource_summaries(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     kind: &str,
     namespace: Option<&str>,
@@ -273,55 +275,46 @@ pub(super) async fn workload_resource_summaries(
 }
 
 async fn deployment_summaries(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     namespace: Option<&str>,
     params: &ListParams,
     now: DateTime<Utc>,
 ) -> Result<ListedResources, AppError> {
-    let list = kubecove_kube::commands::list_projection::list::<
-        _,
-        super::summary_projection::DeploymentProjection,
-    >(namespace_or_all::<Deployment>(client, namespace), params)
-    .await
-    .map_err(AppError::from)?;
-    Ok(ListedResources::from_list(list, |deploy| {
-        builtin_summary(cluster_context, &deploy.into_resource(), now)
+    let api = namespace_or_all::<Deployment>(&client, namespace);
+    let list = client.list::<_, DeploymentProjection>(&api, params).await?;
+
+    Ok(ListedResources::from_list(list, |shared, deployment| {
+        deployment.into_summary(cluster_context, now, shared)
     }))
 }
 
 async fn replicaset_summaries(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     namespace: Option<&str>,
     params: &ListParams,
     now: DateTime<Utc>,
 ) -> Result<ListedResources, AppError> {
-    let list = kubecove_kube::commands::list_projection::list::<
-        _,
-        super::summary_projection::ReplicaSetProjection,
-    >(namespace_or_all::<ReplicaSet>(client, namespace), params)
-    .await
-    .map_err(AppError::from)?;
-    Ok(ListedResources::from_list(list, |rs| {
-        builtin_summary(cluster_context, &rs.into_resource(), now)
+    let api = namespace_or_all::<ReplicaSet>(&client, namespace);
+    let list = client.list::<_, ReplicaSetProjection>(&api, params).await?;
+
+    Ok(ListedResources::from_list(list, |shared, replica_set| {
+        replica_set.into_summary(cluster_context, now, shared)
     }))
 }
 
 async fn job_summaries(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     namespace: Option<&str>,
     params: &ListParams,
     now: DateTime<Utc>,
 ) -> Result<ListedResources, AppError> {
-    let list = kubecove_kube::commands::list_projection::list::<
-        _,
-        super::summary_projection::JobProjection,
-    >(namespace_or_all::<Job>(client, namespace), params)
-    .await
-    .map_err(AppError::from)?;
-    Ok(ListedResources::from_list(list, |job| {
-        builtin_summary(cluster_context, &job.into_resource(), now)
+    let api = namespace_or_all::<Job>(&client, namespace);
+    let list = client.list::<_, JobProjection>(&api, params).await?;
+
+    Ok(ListedResources::from_list(list, |shared, job| {
+        job.into_summary(cluster_context, now, shared)
     }))
 }

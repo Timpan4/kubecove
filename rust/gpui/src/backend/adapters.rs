@@ -68,9 +68,16 @@ pub(super) fn reveal_secret(
     backend.read(async move {
         let namespace = resource
             .namespace
+            .clone()
             .filter(|_| resource.kind == "Secret")
             .ok_or_else(|| AppError::new("Select a namespaced Secret", AppErrorKind::Validation))?;
-        commands::reveal_secret_data_value(resource.cluster, resource.name, namespace, key, None)
-            .await
+        commands::reveal_secret_data_value(
+            resource.cluster.clone(),
+            resource.name.clone(),
+            namespace,
+            key,
+            None,
+        )
+        .await
     })
 }

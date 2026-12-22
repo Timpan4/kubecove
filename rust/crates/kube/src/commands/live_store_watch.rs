@@ -251,6 +251,8 @@ impl ClusterLiveStore {
             self.mark_watch_resource_dirty(source_key, cluster_context, resource_kind, namespace);
             return;
         };
+        self.detach_list_reads(source_key, cluster_context);
+
         let namespaced = resource_kind.namespaced.unwrap_or(true);
         let namespace_key = namespace_key_for_namespaced(namespaced, namespace);
         let watch_scope = namespace_key_for_namespaced(namespaced, origin.namespace);

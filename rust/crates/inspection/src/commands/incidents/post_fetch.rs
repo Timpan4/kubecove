@@ -1,7 +1,4 @@
-use super::{
-    ResourceEventMatch, event_match_at, incident_cockpit_summary_from_parts,
-    sort_warning_event_matches,
-};
+use super::{incident_cockpit_summary_from_parts, recent_warning_events};
 use crate::commands::incidents::restarts::restart_evidence_from_pods;
 use crate::models::{IncidentCockpitSummary, ResourceListRequest, ResourceSummary};
 use chrono::{DateTime, Utc};
@@ -21,7 +18,7 @@ pub fn incident_cockpit_post_fetch(
     for (resources, pods) in restarted_pods {
         restart_evidence_from_pods(&resources, pods, &mut restart_evidence);
     }
-    let warning_events = warning_events_after_fetch(warning_events, generated_at);
+    let warning_events = recent_warning_events(&warning_events, generated_at);
     incident_cockpit_summary_from_parts(
         cluster_context,
         requests,
@@ -31,13 +28,4 @@ pub fn incident_cockpit_post_fetch(
         warnings,
         generated_at,
     )
-}
-
-fn warning_events_after_fetch(events: Vec<Event>, now: DateTime<Utc>) -> Vec<ResourceEventMatch> {
-    let mut matches = events
-        .into_iter()
-        .filter_map(|event| event_match_at(event, now))
-        .collect();
-    sort_warning_event_matches(&mut matches);
-    matches
 }

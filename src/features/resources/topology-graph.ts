@@ -41,32 +41,31 @@ export function pushMapValue<K, V>(map: Map<K, V[]>, key: K, value: V): void {
 	map.set(key, [value]);
 }
 
-export function uniqueNodes(nodes: TopologyNode[]): TopologyNode[] {
-	return Array.from(new Map(nodes.map((node) => [node.id, node])).values());
-}
-
 export function buildTopologyGraph(topology: ResourceTopology): TopologyGraph {
-	const nodes = uniqueNodes(topology.nodes);
-	const nodeIds = new Set(nodes.map((node) => node.id));
-	const nodesById = new Map(nodes.map((node) => [node.id, node]));
-	const edges = Array.from(
-		new Map(topology.edges.map((edge) => [edge.id, edge])).values(),
-	).filter((edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target));
+	// The last node or edge of an id wins and keeps the first one's place.
+	const nodesById = new Map<string, TopologyNode>();
+	for (const node of topology.nodes) nodesById.set(node.id, node);
+	const nodes = Array.from(nodesById.values());
+	const nodeIds = new Set(nodesById.keys());
+	const edgesById = new Map<string, TopologyRelationEdge>();
+	const edgeEndpointIds = new Set<string>();
+	for (const edge of topology.edges) {
+		edgesById.set(edge.id, edge);
+		edgeEndpointIds.add(edge.source);
+		edgeEndpointIds.add(edge.target);
+	}
+	const edges: TopologyRelationEdge[] = [];
 	const parents = new Map<string, string[]>();
 	const children = new Map<string, string[]>();
 	const incomingEdges = new Map<string, TopologyRelationEdge[]>();
 	const outgoingEdges = new Map<string, TopologyRelationEdge[]>();
-	const edgeEndpointIds = new Set<string>();
-
-	for (const edge of edges) {
+	for (const edge of edgesById.values()) {
+		if (!nodesById.has(edge.source) || !nodesById.has(edge.target)) continue;
+		edges.push(edge);
 		pushMapValue(parents, edge.target, edge.source);
 		pushMapValue(children, edge.source, edge.target);
 		pushMapValue(incomingEdges, edge.target, edge);
 		pushMapValue(outgoingEdges, edge.source, edge);
-	}
-	for (const edge of topology.edges) {
-		edgeEndpointIds.add(edge.source);
-		edgeEndpointIds.add(edge.target);
 	}
 
 	return {

@@ -262,7 +262,7 @@ fn reconcile_indexed(
 impl PreparedRows {
     /// Applies a watch read of `key` in `context`. Rows of other contexts stay
     /// as they are. Returns the read's buffer when the rows were patched in
-    /// place, for the next read to reuse off the UI thread.
+    /// place, for the caller to free off the UI thread.
     #[cfg(test)]
     pub(crate) fn patch(
         &mut self,
@@ -286,8 +286,8 @@ impl PreparedRows {
         added: &mut Vec<Added>,
     ) -> (Vec<ResourceSummary>, RowsChange) {
         let result = self.patch_rows(Watch { context, key }, rows, names, added);
-        if matches!(&result.1, RowsChange::Updated(indices) if !indices.is_empty()) {
-            self.revision += 1;
+        if let RowsChange::Updated(indices) = &result.1 {
+            self.note_replaced(0, indices);
         }
         result
     }

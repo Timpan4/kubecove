@@ -1,6 +1,6 @@
 import type { HealthFilter } from "@/features/resources";
 import { buildWorkspaceFetchKeys, buildWorkspaceFetchPlans } from "@/features/workspaces";
-import { gitOpsOwnershipGroupLabel } from "@/lib/gitops-ownership-evidence";
+import { createGitOpsOwnershipGrouper, type GitOpsOwnershipGroup, gitOpsOwnershipGroupLabel } from "@/lib/gitops-ownership-evidence";
 import { queryKeys } from "@/lib/queryKeys";
 import { resourceKey } from "@/lib/resource-identity";
 import type {
@@ -132,6 +132,19 @@ export function sortIncidentItems(
 	return sorted;
 }
 
+// Filter and selection changes show the same incidents again. The sort is stable,
+// so filtering a sorted list gives the same order as sorting a filtered one.
+const sortedByItems = new WeakMap<readonly IncidentCockpitItem[], IncidentCockpitItem[]>();
+
+function retainedSortedItems(items: IncidentCockpitItem[]): IncidentCockpitItem[] {
+	let sorted = sortedByItems.get(items);
+	if (!sorted) {
+		sorted = sortIncidentItems(items);
+		sortedByItems.set(items, sorted);
+	}
+	return sorted;
+}
+
 export function groupIncidentItems(
 	items: IncidentCockpitItem[],
 ): Array<{ label: string; items: IncidentCockpitItem[] }> {
@@ -141,14 +154,15 @@ export function groupIncidentItems(
 function groupSortedIncidentItems(
 	items: IncidentCockpitItem[],
 ): Array<{ label: string; items: IncidentCockpitItem[] }> {
-	const groups = new Map<string, IncidentCockpitItem[]>();
+	const groupFor = createGitOpsOwnershipGrouper(false);
+	const groups = new Map<GitOpsOwnershipGroup, IncidentCockpitItem[]>();
 	for (const item of items) {
-		const label = incidentGroupLabel(item.resource);
-		const group = groups.get(label);
+		const owner = groupFor(item.resource);
+		const group = groups.get(owner);
 		if (group) group.push(item);
-		else groups.set(label, [item]);
+		else groups.set(owner, [item]);
 	}
-	return Array.from(groups, ([label, groupItems]) => ({
+	return Array.from(groups, ([{ label }, groupItems]) => ({
 		label,
 		items: groupItems,
 	}));
@@ -177,7 +191,7 @@ export function buildIncidentSurfaceState(
 	selectedKey?: string | null,
 ) {
 	const counts = countIncidentItems(items);
-	const visibleItems = sortIncidentItems(filterIncidentItems(items, filter));
+	const visibleItems = filterIncidentItems(retainedSortedItems(items), filter);
 	const groups = groupSortedIncidentItems(visibleItems);
 	const selectedIncident = selectedKey
 		? visibleItems.find((item) => incidentItemKey(item) === selectedKey) ?? visibleItems[0] ?? null

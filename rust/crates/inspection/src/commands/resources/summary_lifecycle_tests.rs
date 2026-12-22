@@ -1,7 +1,15 @@
 use super::super::builtin_summary::builtin_summary;
 use super::*;
-use chrono::Utc;
 use serde_json::{Value, json};
+
+/// The rows of a complete object and of its list item.
+fn summaries<K: ListRow>(full: &K, projected: Row<K>) -> [ResourceSummary; 2] {
+    let now = Utc::now();
+    [
+        builtin_summary("dev", full, now),
+        projected.into_summary("dev", now, &mut SharedAssessments::default()),
+    ]
+}
 
 // Failure modes: deletion is hidden by Running/Ready; list projection drops waiting
 // reasons or rollout evidence; readiness alone reports a rollout complete while
@@ -18,8 +26,7 @@ fn deleting_pods_are_terminating_even_when_running_and_ready() {
     value["metadata"]["deletionTimestamp"] = json!("2026-10-30T00:00:00Z");
     let projected: PodProjection = serde_json::from_value(value.clone()).unwrap();
     let full: Pod = serde_json::from_value(value).unwrap();
-    for pod in [full, projected.into_resource()] {
-        let summary = builtin_summary("dev", &pod, Utc::now());
+    for summary in summaries(&full, projected) {
         assert_eq!(summary.status.as_deref(), Some("Terminating"));
         assert_eq!(summary.ready.as_deref(), Some("True"));
     }
@@ -41,8 +48,7 @@ fn pod_startup_does_not_hide_image_pull_or_crash_loop_failures() {
         );
         let projected: PodProjection = serde_json::from_value(value.clone()).unwrap();
         let full: Pod = serde_json::from_value(value).unwrap();
-        for pod in [full, projected.into_resource()] {
-            let summary = builtin_summary("dev", &pod, Utc::now());
+        for summary in summaries(&full, projected) {
             assert_eq!(
                 summary.status.as_deref(),
                 Some(expected),
@@ -75,8 +81,7 @@ fn deployment_rollout_requires_observed_generation_and_all_replicas_updated() {
                 "readyReplicas":1,"availableReplicas":1,"conditions":condition}});
         let projected: DeploymentProjection = serde_json::from_value(value.clone()).unwrap();
         let full: Deployment = serde_json::from_value(value).unwrap();
-        for deployment in [full, projected.into_resource()] {
-            let summary = builtin_summary("dev", &deployment, Utc::now());
+        for summary in summaries(&full, projected) {
             assert_eq!(summary.status.as_deref(), Some(expected));
         }
     }
@@ -89,13 +94,8 @@ fn omitted_zero_replica_counts_do_not_hide_a_rollout() {
         "status":{"observedGeneration":2,"replicas":1,"readyReplicas":1,"availableReplicas":1}});
     let projected: DeploymentProjection = serde_json::from_value(value.clone()).unwrap();
     let full: Deployment = serde_json::from_value(value).unwrap();
-    for deployment in [full, projected.into_resource()] {
-        assert_eq!(
-            builtin_summary("dev", &deployment, Utc::now())
-                .status
-                .as_deref(),
-            Some("Rolling out")
-        );
+    for summary in summaries(&full, projected) {
+        assert_eq!(summary.status.as_deref(), Some("Rolling out"));
     }
 }
 
@@ -110,13 +110,8 @@ fn replica_set_startup_is_distinct_from_a_scaled_down_revision() {
             "status":{"replicas":replicas,"readyReplicas":ready,"availableReplicas":ready}});
         let projected: ReplicaSetProjection = serde_json::from_value(value.clone()).unwrap();
         let full: ReplicaSet = serde_json::from_value(value).unwrap();
-        for replica_set in [full, projected.into_resource()] {
-            assert_eq!(
-                builtin_summary("dev", &replica_set, Utc::now())
-                    .status
-                    .as_deref(),
-                Some(expected)
-            );
+        for summary in summaries(&full, projected) {
+            assert_eq!(summary.status.as_deref(), Some(expected));
         }
     }
 }
@@ -133,8 +128,7 @@ fn replica_set_startup_uses_desired_replicas_before_the_controller_catches_up() 
             "spec":{"replicas":3,"selector":{},"template":{}},"status":status});
         let projected: ReplicaSetProjection = serde_json::from_value(value.clone()).unwrap();
         let full: ReplicaSet = serde_json::from_value(value).unwrap();
-        for replica_set in [full, projected.into_resource()] {
-            let summary = builtin_summary("dev", &replica_set, Utc::now());
+        for summary in summaries(&full, projected) {
             assert_eq!(summary.status.as_deref(), Some("Starting"));
             assert_eq!(summary.ready, Some(format!("{ready}/3")));
         }
@@ -147,8 +141,7 @@ fn deployment_creation_and_replica_set_scale_down_remain_in_progress() {
         "spec":{"replicas":1,"selector":{},"template":{}}});
     let projected: DeploymentProjection = serde_json::from_value(value.clone()).unwrap();
     let full: Deployment = serde_json::from_value(value).unwrap();
-    for deployment in [full, projected.into_resource()] {
-        let summary = builtin_summary("dev", &deployment, Utc::now());
+    for summary in summaries(&full, projected) {
         assert_eq!(summary.status.as_deref(), Some("Rolling out"));
         assert_eq!(summary.ready.as_deref(), Some("0/1"));
     }
@@ -157,12 +150,7 @@ fn deployment_creation_and_replica_set_scale_down_remain_in_progress() {
         "status":{"replicas":2,"readyReplicas":1,"availableReplicas":1}});
     let projected: ReplicaSetProjection = serde_json::from_value(value.clone()).unwrap();
     let full: ReplicaSet = serde_json::from_value(value).unwrap();
-    for replica_set in [full, projected.into_resource()] {
-        assert_eq!(
-            builtin_summary("dev", &replica_set, Utc::now())
-                .status
-                .as_deref(),
-            Some("Scaling down")
-        );
+    for summary in summaries(&full, projected) {
+        assert_eq!(summary.status.as_deref(), Some("Scaling down"));
     }
 }

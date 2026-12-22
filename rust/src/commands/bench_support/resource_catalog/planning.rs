@@ -141,6 +141,7 @@ fn inventory_owner(
         index,
     );
     summary
+        .into_fields()
         .git_ops_owner
         .map(|owner| (owner.provider, owner.kind, owner.name))
 }

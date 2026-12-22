@@ -14,7 +14,7 @@ fn assess(resource: &mut ResourceSummary, readiness: Readiness<'_>) {
 }
 
 fn resource(name: &str) -> ResourceSummary {
-    let mut resource = ResourceSummary {
+    let mut resource = ResourceSummary::from(crate::models::ResourceFields {
         kind: "Pod".to_string(),
         cluster: "kind-admin".to_string(),
         name: name.to_string(),
@@ -39,7 +39,7 @@ fn resource(name: &str) -> ResourceSummary {
         helm_release: None,
         git_ops_owner: None,
         git_ops_ownership_partial: false,
-    };
+    });
     assess(&mut resource, Readiness::Condition("true"));
     resource
 }
@@ -313,5 +313,91 @@ fn warning_events_match_resources_by_api_version() {
     assert_eq!(
         items[0].latest_warning_event.as_ref().unwrap().reason,
         "FailedCreate"
+    );
+}
+
+// Failure modes of formatting only the returned warnings: order follows the response instead
+// of time, count and reason; equal warnings swap; a missing time sorts as recent; the cap
+// keeps the wrong warnings; events without a kind, name or warning type are kept.
+#[test]
+fn recent_warnings_keep_their_order_defaults_and_cap() {
+    let event = |name: Option<&str>, fields: serde_json::Value| {
+        let mut value = serde_json::json!({
+            "metadata": {"name": "event", "namespace": "events"}, "type": "Warning",
+            "involvedObject": {"kind": "Pod", "apiVersion": "v1", "name": name}
+        });
+        for (key, field) in fields.as_object().unwrap() {
+            value[key] = field.clone();
+        }
+        serde_json::from_value::<Event>(value).unwrap()
+    };
+    let timestamp = |second: u32| format!("2026-06-04T10:{:02}:{:02}Z", second / 60, second % 60);
+
+    let mut events = vec![
+        event(Some("no-time"), serde_json::json!({"count": 9})),
+        event(
+            Some("first-tie"),
+            serde_json::json!({"lastTimestamp": timestamp(3000), "reason": "B"}),
+        ),
+        event(
+            Some("second-tie"),
+            serde_json::json!({"lastTimestamp": timestamp(3000), "reason": "B"}),
+        ),
+        event(
+            Some("reason"),
+            serde_json::json!({"lastTimestamp": timestamp(3000), "reason": "A"}),
+        ),
+        event(
+            Some("count"),
+            serde_json::json!({"lastTimestamp": timestamp(3000), "reason": "Z", "count": 2}),
+        ),
+        event(
+            Some("newest"),
+            serde_json::json!({"lastTimestamp": timestamp(3001)}),
+        ),
+        event(None, serde_json::json!({"lastTimestamp": timestamp(3002)})),
+        event(
+            Some("normal"),
+            serde_json::json!({"lastTimestamp": timestamp(3002), "type": "Normal"}),
+        ),
+    ];
+    let keys = |matches: &[ResourceEventMatch]| {
+        matches
+            .iter()
+            .map(|event| event.key.clone())
+            .collect::<Vec<_>>()
+    };
+
+    let recent = recent_warning_events(&events, Utc::now());
+    assert_eq!(
+        keys(&recent),
+        [
+            "newest",
+            "count",
+            "reason",
+            "first-tie",
+            "second-tie",
+            "no-time"
+        ]
+        .map(|name| format!("Pod:v1::{name}"))
+    );
+    assert_eq!(recent[0].summary.reason, "Event");
+    assert_eq!(recent[0].summary.count, 1);
+    assert_eq!(recent[0].summary.namespace.as_deref(), Some("events"));
+    assert_eq!(recent[5].summary.last_seen, "unknown");
+
+    for second in 0..600 {
+        events.push(event(
+            Some("older"),
+            serde_json::json!({"lastTimestamp": timestamp(second)}),
+        ));
+    }
+
+    let capped = recent_warning_events(&events, Utc::now());
+    assert_eq!(capped.len(), MAX_WARNING_EVENTS_TOTAL);
+    assert_eq!(keys(&capped[..5]), keys(&recent[..5]));
+    assert_eq!(
+        capped[499].summary.last_seen_at.as_deref(),
+        Some("2026-06-04T10:01:45+00:00")
     );
 }

@@ -281,6 +281,27 @@ free arena pages against 73 to 77 MiB in use. Trimming in
 The peak, about 768 MiB, is unchanged, because the trim runs only when a
 workspace closes.
 
+## Mapped response buffers
+
+The idle footprint with a session open came from one glibc default. Freeing a
+mapped buffer raises the size from which glibc maps buffers, up to 32 MiB, so
+later response buffers land in an arena and stay resident there.
+`map_large_allocations` pins that size at 1 MiB before the server starts its
+threads. The desktop client calls it too.
+
+Server footprint (PSS) on the large fixture, release builds without the web
+UI, one session that lists, maps and reads metrics and
+incidents in turn, 14 reads of each:
+
+| Server footprint, MiB | v0.17.9 | Without the setting | With it |
+| --- | ---: | ---: | ---: |
+| After all reads | 650 to 697 | 435 to 485 | 131 to 137 |
+
+First loads take about 10% longer with the setting, because each large buffer
+is mapped and cleared again. Capping the arenas at two as well saved nothing
+more and slowed the first ownership map from 47 to 75 ms, so the server keeps
+the default number of arenas.
+
 ## Other findings and limits
 
 Channel history is bounded by message count, not bytes. Long log lines during

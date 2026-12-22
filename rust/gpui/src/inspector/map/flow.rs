@@ -13,8 +13,9 @@
 //! only as long as a rollout, so it asks for every frame, as the table's
 //! activity icon does.
 use super::Inspector;
-use crate::topology::{EdgeState, FlowEdge, FlowItem, Segment};
+use crate::topology::{EdgeState, FlowEdge, FlowItem, Segment, View, node};
 use gpui_kit::{Context, Task, Window};
+use kubecove_lib::models::ResourceTopology;
 use std::time::{Duration, Instant};
 
 /// The dash and the gap of an active edge in flow units (`stroke-dasharray: 8 8`).
@@ -58,9 +59,19 @@ impl EdgeClock {
 }
 
 /// `buildFlowTopologyPulses`: a pulse leads to a resource in progress, and
-/// edges off a selected path stay dimmed and get none.
-pub(super) fn pulses(edge: &FlowEdge) -> bool {
-    edge.progress && edge.state != EdgeState::Inactive
+/// edges off a selected path stay dimmed and get none. In progress is the state
+/// that shows the activity icon on the target's card.
+pub(super) fn pulses(edge: &FlowEdge, view: &View, topology: &ResourceTopology) -> bool {
+    if edge.state == EdgeState::Inactive {
+        return false;
+    }
+    let FlowItem::Resource(target) = view.nodes[edge.target].item else {
+        return false;
+    };
+
+    let target = &topology.nodes[target];
+    node::lifecycle(&target.kind, target.status.as_deref())
+        .is_some_and(|lifecycle| lifecycle.progress)
 }
 
 fn phase(elapsed: Duration, period: Duration) -> f32 {
@@ -201,7 +212,7 @@ impl Inspector {
                         .edges
                         .iter()
                         .any(|edge| edge.state == EdgeState::Active),
-                live && view.edges.iter().any(pulses),
+                live && self.any_edge_pulses(view),
             )
         });
         let Some(view) = view.filter(|_| flowing || pulsing) else {
@@ -237,6 +248,13 @@ impl Inspector {
         });
     }
 
+    fn any_edge_pulses(&self, view: &View) -> bool {
+        let super::TopologyLoad::Ready(topology) = &self.map.topology else {
+            return false;
+        };
+        view.edges.iter().any(|edge| pulses(edge, view, topology))
+    }
+
     /// The last frame's dash phase and pulse phase, and when the dashes' next
     /// step wakes. None while no edge moves. No element shows the clock, so its
     /// tests ask here.
@@ -267,13 +285,13 @@ impl Inspector {
             .iter()
             .find(|edge| id(edge.source) == Some(source) && id(edge.target) == Some(target))?;
         let clock = &self.map.edge_clock;
-        let pulsing = clock.motion.is_some_and(|motion| motion.pulse.is_some())
-            && view.edges.iter().any(pulses);
+        let pulsing =
+            clock.motion.is_some_and(|motion| motion.pulse.is_some()) && self.any_edge_pulses(view);
         Some((
             clock.motion.is_some()
                 && (pulsing || clock.wake.is_some())
                 && edge.state == EdgeState::Active,
-            pulsing && pulses(edge),
+            pulsing && pulses(edge, view, topology),
         ))
     }
 }

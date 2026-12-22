@@ -347,8 +347,8 @@ impl Inspector {
         self.detail = match result {
             Ok(data) => {
                 let mut detail = ResourceDetail::new(data, window, cx);
-                detail.listed_uid = resource.uid;
-                detail.opened_health = resource.health_assessment;
+                detail.listed_uid = resource.uid.clone();
+                detail.opened_health = resource.health_assessment.clone();
                 detail.events.default_open = self.persisted.preferences.expand_timeline_by_default;
                 Detail::Ready(Box::new(detail))
             }

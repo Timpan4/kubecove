@@ -1,4 +1,5 @@
-use super::builtin_summary::{BuiltinSummary, KindStatus, builtin_summary};
+use super::builtin_summary::{BuiltinSummary, KindStatus, listed_summary};
+use crate::commands::ListClient;
 use crate::commands::helpers::{Readiness, kubernetes_health};
 use crate::models::{AppError, ResourceHealth, ResourceSummary};
 use chrono::{DateTime, Utc};
@@ -6,10 +7,7 @@ use k8s_openapi::Resource;
 use k8s_openapi::api::core::v1::{Node, PersistentVolume};
 use k8s_openapi::api::storage::v1::StorageClass;
 use k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
-use kube::{
-    Client,
-    api::{Api, ListParams},
-};
+use kube::api::{Api, ListParams};
 use kubecove_kube::commands::live_store::ListedResources;
 use serde_json::Value;
 
@@ -96,7 +94,7 @@ impl BuiltinSummary for CustomResourceDefinition {
 }
 
 pub(super) async fn cluster_resource_summaries(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     kind: &str,
     params: &ListParams,
@@ -120,7 +118,7 @@ pub(super) async fn cluster_resource_summaries(
 }
 
 async fn list_summaries<K>(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     params: &ListParams,
     now: DateTime<Utc>,
@@ -129,12 +127,13 @@ where
     K: BuiltinSummary
         + kube::Resource<DynamicType = (), Scope = k8s_openapi::ClusterResourceScope>
         + Clone
-        + std::fmt::Debug
-        + serde::de::DeserializeOwned,
+        + serde::de::DeserializeOwned
+        + Send,
 {
-    let api: Api<K> = Api::all(client);
-    let list = api.list(params).await.map_err(AppError::from)?;
-    Ok(ListedResources::from_list(list, |object| {
-        builtin_summary(cluster_context, &object, now)
+    let api: Api<K> = Api::all(client.client().clone());
+    let list = client.list_objects(&api, params).await?;
+
+    Ok(ListedResources::from_list(list, |shared, object| {
+        listed_summary(cluster_context, object, now, shared)
     }))
 }

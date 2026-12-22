@@ -77,7 +77,6 @@ struct Registration {
     phase: WatchPhase,
     reload_error: Option<String>,
     catching_up: bool,
-    recycled: Vec<kubecove_lib::models::ResourceSummary>,
 }
 
 /// A watch's lifecycle, as `WatchPhase` in resource-watch.ts.
@@ -125,11 +124,6 @@ impl LiveData {
             context: context.to_owned(),
             ..Default::default()
         })
-    }
-    fn take_buffer(&mut self, id: &str) -> Vec<kubecove_lib::models::ResourceSummary> {
-        self.watches
-            .get_mut(id)
-            .map_or_default(|watch| std::mem::take(&mut watch.recycled))
     }
     pub fn reset_scope(&mut self) {
         self.watches.clear();
@@ -509,14 +503,7 @@ impl Inspector {
                     &self.cluster.rows,
                 );
             }
-            if let Some(watch) = patch
-                .watch
-                .as_deref()
-                .and_then(|id| self.live.watches.get_mut(id))
-            {
-                // The sequential read consumes this buffer on its next producer turn.
-                watch.recycled = rows;
-            }
+            crate::model::free_later(rows);
         }
         self.update_saved_overview();
         self.filter_search(cx);

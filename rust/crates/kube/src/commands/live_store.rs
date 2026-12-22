@@ -1,5 +1,6 @@
 use crate::commands::builtin_kinds::builtin_kind;
 use crate::commands::helpers::FluxOwnershipIndex;
+use crate::commands::shared_list::ListReads;
 use crate::models::{
     AppError, DiscoveredResourceKind, NamespaceSummary, ResourceTopology, WatchResourceKind,
 };
@@ -50,6 +51,7 @@ pub struct ClusterLiveStore {
     resources: Arc<SharedCache<ListSnapshot>>,
     topologies: Arc<SharedCache<ResourceTopology>>,
     flux_ownership_indexes: Arc<SharedCache<FluxOwnershipIndex>>,
+    list_reads: Arc<ListReads>,
     watched_rows: Option<WatchedRow>,
 }
 
@@ -64,13 +66,19 @@ impl Default for ClusterLiveStore {
             resources: Arc::new(SharedCache::new("resources")),
             topologies: Arc::new(SharedCache::new("topologies")),
             flux_ownership_indexes: Arc::new(SharedCache::new("flux_ownership_indexes")),
+            list_reads: Arc::default(),
             watched_rows: None,
         }
     }
 }
 
 impl ClusterLiveStore {
+    pub(crate) fn list_reads(&self) -> &Arc<ListReads> {
+        &self.list_reads
+    }
+
     pub fn cancel_loading(&self) -> usize {
+        self.list_reads.detach_all();
         self.namespaces.cancel_loading()
             + self.resource_kinds.cancel_loading()
             + self.present_custom_resource_kinds.cancel_loading()
@@ -237,16 +245,7 @@ impl ClusterLiveStore {
                 .resources
                 .peek(&all_key, CacheMode::LiveFor(RESOURCE_FRESHNESS))
             {
-                return Ok(ListSnapshot::new(
-                    Arc::new(
-                        list.rows
-                            .iter()
-                            .filter(|row| row.namespace.as_deref() == Some(namespace.as_str()))
-                            .cloned()
-                            .collect(),
-                    ),
-                    list.resource_version.clone(),
-                ));
+                return Ok(list.in_namespace(namespace));
             }
         }
 
@@ -286,6 +285,8 @@ impl ClusterLiveStore {
         resource_kind: &WatchResourceKind,
         namespace: Option<&str>,
     ) {
+        self.detach_list_reads(source_key, cluster_context);
+
         let namespace_key =
             namespace_key_for_namespaced(resource_kind.namespaced.unwrap_or(true), namespace);
         for kind_key in watch_kind_keys(resource_kind) {
@@ -297,6 +298,14 @@ impl ClusterLiveStore {
             self.resources.mark_dirty(&all_key);
         }
         self.mark_derived_dirty(source_key, cluster_context);
+    }
+
+    /// Keeps later reads of the context from joining list downloads that started
+    /// before a change. It runs before any cached value goes dirty: a read that
+    /// replaces a dirty value must not take its rows from an older download.
+    fn detach_list_reads(&self, source_key: &str, cluster_context: &str) {
+        let context = context_cache_key(source_key, cluster_context);
+        self.list_reads.detach(&format!("{context}|"));
     }
 
     /// Marks the context's topologies and present custom kinds dirty.

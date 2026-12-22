@@ -1,11 +1,13 @@
-import { gitOpsOwnershipGroupLabel } from "@/lib/gitops-ownership-evidence";
+import { createGitOpsOwnershipGrouper } from "@/lib/gitops-ownership-evidence";
 import { resourceKey } from "@/lib/resource-identity";
 import type { ResourceSummary } from "@/lib/types";
 import { pageGitOpsGroupCounts, pageTypeGroupCounts } from "./grouping";
 import {
 	formatResourceTypeGroupLabel,
+	ownershipGroupKey,
 	resourceGroupCollapseKey,
 	resourceTypeGroupCollapseKey,
+	typeGroupKey,
 } from "./helpers";
 import type {
 	ResourceTableEntry,
@@ -32,26 +34,17 @@ export function buildResourceTableEntries(
 	const selectedType = showKinds && selected
 		? resourceTypeGroupCollapseKey(selected, groupedByGitOps, multiContext)
 		: null;
-	const pageGroups = groupedByGitOps
-		? pageGitOpsGroupCounts(pageRows, true, multiContext)
-		: new Map<string, number>();
-	const pageTypeGroups = showKinds ? pageTypeGroupCounts(
-		pageRows,
-		groupedByGitOps,
-		multiContext,
-	) : null;
+	const groupCounts = pageGitOpsGroupCounts(pageRows, groupedByGitOps, multiContext);
+	const typeCounts = showKinds ? pageTypeGroupCounts(pageRows, groupedByGitOps, multiContext) : null;
+	const groupFor = createGitOpsOwnershipGrouper(multiContext);
 	const entries: ResourceTableEntry[] = [];
-	let previous: ResourceSummary | null = null;
+	let previousTypeLabel: string | null = null;
 	let previousGroupLabel: string | null = null;
 	for (const resource of pageRows) {
-		const groupLabel = gitOpsOwnershipGroupLabel(resource, multiContext);
+		const groupLabel = groupFor(resource).label;
 		const typeLabel = showKinds ? formatResourceTypeGroupLabel(resource) : "";
-		const groupKey = resourceGroupCollapseKey(resource, multiContext);
-		const typeKey = showKinds ? resourceTypeGroupCollapseKey(
-			resource,
-			groupedByGitOps,
-			multiContext,
-		) : "";
+		const typeKey = showKinds ? typeGroupKey(groupedByGitOps ? groupLabel : "", typeLabel) : "";
+		const groupKey = ownershipGroupKey(groupLabel);
 		const groupCollapsed =
 			groupedByGitOps &&
 			groupKey !== selectedGroup &&
@@ -59,30 +52,27 @@ export function buildResourceTableEntries(
 		const typeCollapsed =
 			showKinds && typeKey !== selectedType && collapsedGroups.has(typeKey);
 		const showGroup = groupedByGitOps && previousGroupLabel !== groupLabel;
-		const showType = showKinds && (
-			!previous ||
-			(groupedByGitOps && previousGroupLabel !== groupLabel) ||
-			formatResourceTypeGroupLabel(previous) !== typeLabel);
+		const showType = showKinds && (showGroup || previousTypeLabel !== typeLabel);
 		if (showGroup)
 			entries.push({
 				type: "group",
 				key: groupKey,
 				label: groupLabel,
-				count: pageGroups.get(groupLabel) ?? 0,
+				count: groupCounts.get(groupLabel) ?? 0,
 				collapsed: groupCollapsed,
 			});
-		if (pageTypeGroups && showType && !groupCollapsed)
+		if (typeCounts && showType && !groupCollapsed)
 			entries.push({
 				type: "type",
 				key: typeKey,
 				label: typeLabel,
 				kind: resource.kind,
-				count: pageTypeGroups.get(typeKey) ?? 0,
+				count: typeCounts.get(typeKey) ?? 0,
 				collapsed: typeCollapsed,
 			});
 		if (!groupCollapsed && !typeCollapsed)
 			entries.push({ type: "resource", key: resourceKey(resource), resource });
-		previous = resource;
+		previousTypeLabel = typeLabel;
 		previousGroupLabel = groupLabel;
 	}
 	return entries;

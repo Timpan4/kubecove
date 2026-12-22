@@ -12,10 +12,13 @@ mod fixed;
 mod plugin_path;
 
 use super::{
-    helpers::session_scope::SessionScope,
+    ClusterLiveStore,
+    helpers::{client_cache::CachedClient, session_scope::SessionScope},
     kubeconfig::{
         KubeconfigSource, cluster_contexts_from_kubeconfig, is_source_key, normalize_env_var,
     },
+    live_store::context_cache_key,
+    shared_list::{ListClient, ListReads},
 };
 use crate::models::{AppError, AppErrorKind, ClusterContext};
 pub use clients::REQUEST_READ_TIMEOUT;
@@ -63,6 +66,7 @@ pub struct ClusterAccess {
     source_key: String,
     source_label: Option<String>,
     source: Source,
+    list_reads: Option<Arc<ListReads>>,
 }
 
 // Shows only the key and label, which never contain paths or credentials.
@@ -106,6 +110,7 @@ impl ClusterAccess {
             source_key: source.key(),
             source_label: source.show_source_labels().then(|| source.label()),
             source: Source::Kubeconfig(Arc::new(source)),
+            list_reads: None,
         }
     }
 
@@ -139,6 +144,31 @@ impl ClusterAccess {
 
     pub async fn read_client(&self, cluster_context: &str) -> Result<Client, AppError> {
         self.client(ClientIntent::Read, cluster_context).await
+    }
+
+    /// Lets the lists of [`Self::list_client`] share downloads with the other
+    /// readers of `live_store`.
+    #[must_use]
+    pub fn sharing_lists(mut self, live_store: &ClusterLiveStore) -> Self {
+        self.list_reads = Some(Arc::clone(live_store.list_reads()));
+        self
+    }
+
+    /// The read client, for whole lists that other readers may load too.
+    pub async fn list_client(&self, cluster_context: &str) -> Result<ListClient, AppError> {
+        let CachedClient { client, id } = self
+            .cached_client(ClientIntent::Read, cluster_context)
+            .await?;
+        let Some(reads) = &self.list_reads else {
+            return Ok(client.into());
+        };
+
+        let context = context_cache_key(&self.source_key, cluster_context);
+        // The source key names files, not what they hold. Only the client knows
+        // the endpoint and credentials, and whether its workspace was left.
+        let key_prefix = format!("{context}|{id}|");
+
+        Ok(ListClient::sharing(client, Arc::clone(reads), key_prefix))
     }
 
     pub async fn preview_client(&self, cluster_context: &str) -> Result<Client, AppError> {
@@ -195,6 +225,15 @@ impl ClusterAccess {
         intent: ClientIntent,
         cluster_context: &str,
     ) -> Result<Client, AppError> {
+        let cached = self.cached_client(intent, cluster_context).await?;
+        Ok(cached.client)
+    }
+
+    async fn cached_client(
+        &self,
+        intent: ClientIntent,
+        cluster_context: &str,
+    ) -> Result<CachedClient, AppError> {
         match &self.source {
             Source::Kubeconfig(source) => {
                 clients::client(source, &self.source_key, intent, cluster_context).await
@@ -240,7 +279,7 @@ impl ClusterAccess {
                         AppErrorKind::Validation,
                     ));
                 }
-                Ok((fixed.client(intent), fingerprint))
+                Ok((fixed.client(intent).client, fingerprint))
             }
         }
     }

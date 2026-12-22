@@ -121,9 +121,8 @@ function evidenceFor(inspection: RbacInspectionSummary, entry: RbacCockpitItem, 
 		return {
 			...common,
 			role: normalizedRole(role),
-			bindingPaths: bindingSources(index ?? buildRbacBindingIndex(inspection), entry)
-				.map((binding) => normalizedBinding(binding, role))
-				.sort(compareJson),
+			bindingPaths: sortByJson(bindingSources(index ?? buildRbacBindingIndex(inspection), entry)
+				.map((binding) => normalizedBinding(binding, role))),
 		};
 	}
 	if (entry.category === "Bindings" && isRbacBindingSummary(entry.item)) {
@@ -140,9 +139,8 @@ function evidenceFor(inspection: RbacInspectionSummary, entry: RbacCockpitItem, 
 				automountToken: account.automountToken ?? null,
 				secretsCount: account.secretsCount,
 				imagePullSecretsCount: account.imagePullSecretsCount,
-				inheritedPaths: bindingSources(bindingIndex, entry)
-					.map((binding) => normalizedBinding(binding, referencedRole(bindingIndex.rolesByReference, binding)))
-					.sort(compareJson),
+				inheritedPaths: sortByJson(bindingSources(bindingIndex, entry)
+					.map((binding) => normalizedBinding(binding, referencedRole(bindingIndex.rolesByReference, binding)))),
 			},
 		};
 	}
@@ -161,7 +159,7 @@ function normalizedBinding(binding: RbacBindingSummary, role: RbacRoleSummary | 
 	return {
 		identity: { kind: binding.kind, namespace: binding.namespace ?? null, name: binding.name },
 		roleRef: { kind: binding.roleRefKind, name: binding.roleRefName },
-		subjects: binding.subjects.map(normalizedSubject).sort(compareJson),
+		subjects: sortByJson(binding.subjects.map(normalizedSubject)),
 		risks: normalizedRisks(binding.risks),
 		inheritedRole: role ? normalizedRole(role) : { missing: true },
 	};
@@ -170,7 +168,7 @@ function normalizedBinding(binding: RbacBindingSummary, role: RbacRoleSummary | 
 function normalizedRole(role: RbacRoleSummary) {
 	return {
 		identity: { kind: role.kind, namespace: role.namespace ?? null, name: role.name },
-		rules: role.rules.map(normalizedRule).sort(compareJson),
+		rules: sortByJson(role.rules.map(normalizedRule)),
 		risks: normalizedRisks(role.risks),
 	};
 }
@@ -195,13 +193,16 @@ function subjectLabel(subject: RbacSubjectSummary): string {
 }
 
 function normalizedRisks(risks: RbacRiskIndicator[]) {
-	return risks.map((risk) => ({ level: risk.level, label: risk.label, reason: risk.reason })).sort(compareJson);
+	return sortByJson(risks.map((risk) => ({ level: risk.level, label: risk.label, reason: risk.reason })));
 }
 
-function compareJson<Left, Right>(left: Left, right: Right): number {
-	const leftJson = JSON.stringify(left);
-	const rightJson = JSON.stringify(right);
-	return leftJson < rightJson ? -1 : leftJson > rightJson ? 1 : 0;
+/** Sorts by serialized value, serializing each item once. */
+function sortByJson<Item>(items: Item[]): Item[] {
+	if (items.length < 2) return items;
+	return items
+		.map((item) => ({ item, json: JSON.stringify(item) }))
+		.sort((left, right) => (left.json < right.json ? -1 : left.json > right.json ? 1 : 0))
+		.map(({ item }) => item);
 }
 
 function isRbacBindingSummary(
@@ -216,11 +217,17 @@ function isServiceAccountSummary(
 	return "automountToken" in item || "imagePullSecretsCount" in item;
 }
 
+/** 64-bit FNV-1a over UTF-16 code units, in base 36. */
 function fnv1a(value: string): string {
-	let hash = 0xcbf29ce484222325n;
+	// The hash is held as two 32-bit halves, because a BigInt step allocates for every character.
+	let high = 0xcbf29ce4;
+	let low = 0x84222325;
 	for (let index = 0; index < value.length; index += 1) {
-		hash ^= BigInt(value.charCodeAt(index));
-		hash = BigInt.asUintN(64, hash * 0x100000001b3n);
+		low = (low ^ value.charCodeAt(index)) >>> 0;
+		// The prime is 2^40 + 0x1b3. Every product stays below 2^53, so it is exact.
+		const product = low * 0x1b3;
+		high = (high * 0x1b3 + Math.floor(product / 0x100000000) + ((low << 8) >>> 0)) >>> 0;
+		low = product >>> 0;
 	}
-	return hash.toString(36);
+	return ((BigInt(high) << 32n) | BigInt(low)).toString(36);
 }

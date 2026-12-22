@@ -378,18 +378,16 @@ impl Backend for Fixture {
         &self,
         scope: Scope,
         key: kubecove_lib::models::WatchResourceKey,
-        recycled: Vec<ResourceSummary>,
     ) -> Read<kubecove_gpui::backend::KindRows> {
-        self.kind_read(scope, key, recycled)
+        self.kind_read(scope, key)
     }
     fn named_kind_resources(
         &self,
         scope: Scope,
         key: kubecove_lib::models::WatchResourceKey,
         names: kubecove_gpui::backend::WatchNames,
-        recycled: Vec<ResourceSummary>,
     ) -> Read<kubecove_gpui::backend::KindRows> {
-        self.named_kind_read(scope, key, names, recycled)
+        self.named_kind_read(scope, key, names)
     }
     fn namespace_custom_kinds(
         &self,

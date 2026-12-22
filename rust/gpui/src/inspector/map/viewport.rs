@@ -276,6 +276,18 @@ impl Inspector {
         let visible = edges.visible(view, viewport, size.get(), shown);
         let paint = visible.clone();
         let motion = self.map.edge_clock.motion();
+        // Only a small map has edge motion, so this lists few edges.
+        let has_pulse = motion.is_some_and(|motion| motion.pulse.is_some());
+        let pulsing: Vec<usize> = if has_pulse {
+            visible
+                .edges
+                .iter()
+                .copied()
+                .filter(|&edge| super::flow::pulses(&view.edges[edge], view, topology))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let grid = self.map.grid;
         let branches = view.clone();
         let edge_layer = canvas(
@@ -289,7 +301,14 @@ impl Inspector {
                     }
                     super::paint::dividers(bounds, viewport, &branches, window);
                     super::paint::references(bounds, viewport, &branches, motion, window);
-                    edges.paint(bounds.origin, &paint.edges, viewport, motion, window);
+                    edges.paint(
+                        bounds.origin,
+                        &paint.edges,
+                        &pulsing,
+                        viewport,
+                        motion,
+                        window,
+                    );
                 }
             },
         )

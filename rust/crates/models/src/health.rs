@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::ops::{Deref, DerefMut};
+use std::sync::{Arc, LazyLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,8 +55,8 @@ pub struct HealthAssessmentEvidence {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HealthAssessment {
+#[serde(rename_all = "camelCase", expecting = "struct HealthAssessment")]
+pub struct HealthAssessmentFields {
     pub state: HealthAssessmentState,
     pub completeness: HealthAssessmentCompleteness,
     pub winning_sources: Vec<HealthAssessmentSource>,
@@ -62,15 +64,64 @@ pub struct HealthAssessment {
     pub evidence: Vec<HealthAssessmentEvidence>,
 }
 
+/// A shared health assessment. Clones point at the same fields, so copying a
+/// row does not copy its evidence. Writing through a clone copies the fields
+/// first. It serializes exactly as [`HealthAssessmentFields`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct HealthAssessment(Arc<HealthAssessmentFields>);
+
+impl HealthAssessment {
+    /// The fields, moved out when this is the only handle and copied otherwise.
+    pub fn into_fields(self) -> HealthAssessmentFields {
+        Arc::unwrap_or_clone(self.0)
+    }
+
+    /// Whether both handles point at the same fields.
+    pub fn shares(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl From<HealthAssessmentFields> for HealthAssessment {
+    fn from(fields: HealthAssessmentFields) -> Self {
+        Self(Arc::new(fields))
+    }
+}
+
+impl Deref for HealthAssessment {
+    type Target = HealthAssessmentFields;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for HealthAssessment {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl PartialEq for HealthAssessment {
+    fn eq(&self, other: &Self) -> bool {
+        self.shares(other) || self.0 == other.0
+    }
+}
+
 impl Default for HealthAssessment {
     fn default() -> Self {
-        Self {
-            state: HealthAssessmentState::NotEvaluated,
-            completeness: HealthAssessmentCompleteness::Complete,
-            winning_sources: vec![],
-            reasons: vec!["No recognized health semantics".to_string()],
-            evidence: vec![],
-        }
+        // Rows without health semantics all share this one allocation.
+        static NOT_EVALUATED: LazyLock<HealthAssessment> = LazyLock::new(|| {
+            HealthAssessment::from(HealthAssessmentFields {
+                state: HealthAssessmentState::NotEvaluated,
+                completeness: HealthAssessmentCompleteness::Complete,
+                winning_sources: vec![],
+                reasons: vec!["No recognized health semantics".to_string()],
+                evidence: vec![],
+            })
+        });
+        NOT_EVALUATED.clone()
     }
 }
 
@@ -115,13 +166,13 @@ pub fn evaluate_health(mut input: HealthAssessmentInput) -> HealthAssessment {
             current: true,
             reason: "No recognized health semantics".to_string(),
         });
-        return HealthAssessment {
+        return HealthAssessment::from(HealthAssessmentFields {
             state: HealthAssessmentState::NotEvaluated,
             completeness,
             winning_sources: vec![HealthAssessmentSource::HealthContract],
             reasons: vec!["No recognized health semantics".to_string()],
             evidence: input.evidence,
-        };
+        });
     }
 
     let winning_rank = input
@@ -165,13 +216,13 @@ pub fn evaluate_health(mut input: HealthAssessmentInput) -> HealthAssessment {
         _ => HealthAssessmentState::Degraded,
     });
 
-    HealthAssessment {
+    HealthAssessment::from(HealthAssessmentFields {
         state,
         completeness,
         winning_sources,
         reasons,
         evidence: input.evidence,
-    }
+    })
 }
 
 fn argo_health_state(status: &str, fully_healthy: bool) -> HealthAssessmentState {

@@ -65,8 +65,9 @@ export function cockpitItems(
 		default:
 			rows = data.namespaceAccess;
 	}
+	const coverageRisks = category === "Service Accounts" ? incompleteCoverageRisks(data) : [];
 	const keyed = rows.map((item) => {
-		const risks = resolvedRisks(data, riskIndex, category, item);
+		const risks = resolvedRisks(coverageRisks, riskIndex, category, item);
 		const name = "name" in item ? item.name : item.namespace;
 		const kind = category === "Service Accounts"
 			? "ServiceAccount"
@@ -84,8 +85,23 @@ export function cockpitItems(
 	return items;
 }
 
+/** The risk every ServiceAccount gets while other RBAC families are not fully read. */
+function incompleteCoverageRisks(data: RbacInspectionSummary): RbacRiskIndicator[] {
+	const incomplete = data.coverage.filter(
+		(entry) =>
+			entry.status !== "complete" &&
+			entry.family !== "serviceAccounts",
+	);
+	if (!incomplete.length) return [];
+	return [{
+		level: "unknown",
+		label: "Incomplete RBAC coverage",
+		reason: `Coverage is ${incomplete.map((entry) => `${entry.family} ${entry.status}`).join(", ")}.`,
+	}];
+}
+
 function resolvedRisks(
-	data: RbacInspectionSummary,
+	coverageRisks: RbacRiskIndicator[],
 	riskIndex: RbacBindingIndex | undefined,
 	category: RbacView,
 	item: ServiceAccountSummary | RbacRoleSummary | RbacBindingSummary | RbacNamespaceAccessRow,
@@ -99,25 +115,12 @@ function resolvedRisks(
 	// SAFETY: cockpitItems selects only serviceAccounts for the Service Accounts category.
 	const account = item as ServiceAccountSummary;
 	const bindings = bindingsForIdentity(riskIndex, { kind: "serviceAccount", namespace: account.namespace, name: account.name });
-	const inherited = bindings.flatMap(
-		(binding) => riskIndex.bindingRisks.get(binding) ?? binding.risks,
-	);
-	const incomplete = data.coverage.filter(
-		(entry) =>
-			entry.status !== "complete" &&
-			entry.family !== "serviceAccounts",
-	);
-	return uniqueRisks([
-		...account.risks,
-		...inherited,
-		...(incomplete.length
-			? [{
-				level: "unknown" as const,
-				label: "Incomplete RBAC coverage",
-				reason: `Coverage is ${incomplete.map((entry) => `${entry.family} ${entry.status}`).join(", ")}.`,
-			}]
-			: []),
-	]);
+	const risks = [...account.risks];
+	for (const binding of bindings) {
+		for (const risk of riskIndex.bindingRisks.get(binding) ?? binding.risks) risks.push(risk);
+	}
+	for (const risk of coverageRisks) risks.push(risk);
+	return uniqueRisks(risks);
 }
 
 export function referencedRole(
@@ -206,33 +209,46 @@ export function bindingsForIdentity(
 	index: RbacBindingIndex,
 	identity: RbacAccessReviewIdentity,
 ): RbacBindingSummary[] {
-	const bindings = new Set<RbacBindingSummary>();
 	const { username, account, groups } = principalOf(identity);
+	const sources: (RbacBindingSummary[] | undefined)[] = [];
+	if (username !== undefined) sources.push(index.bindingsByUser.get(username));
+	if (account) sources.push(index.bindingsByServiceAccount.get(bindingServiceAccountKey(account.namespace, account.name)));
+	for (const group of groups) sources.push(index.bindingsByGroup.get(group));
 
-	if (username !== undefined) {
-		for (const binding of index.bindingsByUser.get(username) ?? []) bindings.add(binding);
+	// Sort places in `index.bindings` instead of looking two places up per comparison.
+	const places: number[] = [];
+	for (const source of sources) {
+		for (const binding of source ?? []) places.push(index.bindingOrder.get(binding) ?? 0);
 	}
-	if (account) {
-		for (const binding of index.bindingsByServiceAccount.get(bindingServiceAccountKey(account.namespace, account.name)) ?? []) {
-			bindings.add(binding);
-		}
+	places.sort((left, right) => left - right);
+	const bindings: RbacBindingSummary[] = [];
+	for (let slot = 0; slot < places.length; slot++) {
+		if (slot === 0 || places[slot] !== places[slot - 1]) bindings.push(index.bindings[places[slot]]);
 	}
-	for (const group of groups) {
-		for (const binding of index.bindingsByGroup.get(group) ?? []) bindings.add(binding);
-	}
-	return Array.from(bindings).sort(
-		(a, b) => (index.bindingOrder.get(a) ?? 0) - (index.bindingOrder.get(b) ?? 0),
-	);
+	return bindings;
 }
 
 function uniqueRisks(risks: RbacRiskIndicator[]): RbacRiskIndicator[] {
-	const seen = new Set<string>();
-	return risks.filter((risk) => {
-		const key = `${risk.level}:${risk.label}:${risk.reason}`;
-		if (seen.has(key)) return false;
-		seen.add(key);
-		return true;
-	});
+	if (risks.length < 2) return risks.slice();
+	// Rows usually carry few distinct risks, so comparing fields beats building a key per risk.
+	const unique: RbacRiskIndicator[] = [];
+	let seen: Set<string> | undefined;
+	for (const risk of risks) {
+		if (seen) {
+			const key = riskKey(risk);
+			if (seen.has(key)) continue;
+			seen.add(key);
+		} else if (unique.some((known) => known === risk || sameRisk(known, risk))) continue;
+		unique.push(risk);
+		if (!seen && unique.length === 16) seen = new Set(unique.map(riskKey));
+	}
+	return unique;
+}
+
+const riskKey = (risk: RbacRiskIndicator) => `${risk.level}:${risk.label}:${risk.reason}`;
+
+function sameRisk(left: RbacRiskIndicator, right: RbacRiskIndicator): boolean {
+	return left.reason === right.reason && left.label === right.label && left.level === right.level;
 }
 
 export function filterCockpitItems(items: RbacCockpitItem[], bucket: RbacRiskBucket, search: string): RbacCockpitItem[] {

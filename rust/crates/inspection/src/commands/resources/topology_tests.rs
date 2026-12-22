@@ -8,7 +8,8 @@ use super::topology_network::{
     build_network_flow_topology,
 };
 use crate::models::{
-    GitOpsOwnerSummary, OwnerReferenceSummary, ResourceHealth, ResourceSummary, TopologyRelation,
+    GitOpsOwnerSummary, OwnerReferenceSummary, ResourceFields, ResourceHealth, ResourceSummary,
+    TopologyRelation,
 };
 use k8s_openapi::api::core::v1::Pod;
 use proptest::prelude::*;
@@ -22,7 +23,7 @@ fn resource(kind: &str, name: &str, namespace: &str, uid: &str) -> TopologyInput
         owner: None,
         labels: BTreeMap::new(),
         port_hints: Vec::new(),
-        summary: ResourceSummary {
+        summary: ResourceSummary::from(ResourceFields {
             kind: kind.to_string(),
             cluster: "kind-dev".to_string(),
             name: name.to_string(),
@@ -56,7 +57,7 @@ fn resource(kind: &str, name: &str, namespace: &str, uid: &str) -> TopologyInput
             helm_release: None,
             git_ops_owner: None,
             git_ops_ownership_partial: false,
-        },
+        }),
     }
 }
 

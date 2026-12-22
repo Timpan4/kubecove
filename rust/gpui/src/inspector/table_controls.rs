@@ -204,7 +204,7 @@ impl Inspector {
             .border_b_1()
             .border_color(Tokens::border())
             .bg(if strong {
-                crate::theme::mix(Tokens::muted(), Tokens::card(), 0.5)
+                Tokens::group_row()
             } else {
                 Tokens::card()
             })

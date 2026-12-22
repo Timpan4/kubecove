@@ -330,12 +330,24 @@ fn apply_enrichment(
     new_owner: Option<GitOpsOwnerSummary>,
     partial: bool,
 ) {
-    summary.git_ops_ownership_partial |= partial;
     if let Some(owner) = new_owner {
         summary.git_ops_owner = Some(owner);
     }
-    if let Some(owner) = &mut summary.git_ops_owner {
-        owner.partial |= partial;
+
+    if !partial {
+        return;
+    }
+
+    // Rows are shared, so only a change may write to one.
+    if !summary.git_ops_ownership_partial {
+        summary.git_ops_ownership_partial = true;
+    }
+    let owner_needs_mark = summary
+        .git_ops_owner
+        .as_ref()
+        .is_some_and(|owner| !owner.partial);
+    if owner_needs_mark && let Some(owner) = &mut summary.git_ops_owner {
+        owner.partial = true;
     }
 }
 

@@ -5,12 +5,13 @@ use crate::commands::helpers::{
 };
 use crate::models::{
     AppError, AppErrorKind, DiscoveredResourceKind, HealthAssessment, HealthAssessmentEvidence,
-    HealthAssessmentInput, HealthAssessmentSource, HealthAssessmentState, ResourceHealth,
+    HealthAssessmentInput, HealthAssessmentSource, HealthAssessmentState, ResourceFields,
     ResourceSummary, argo_health_assessment, condition_evidence, evaluate_health,
 };
 use chrono::{DateTime, Utc};
 use kube::api::{ApiResource, DynamicObject};
 use serde_json::Value;
+use std::sync::Arc;
 
 pub fn api_resource_from_discovered(
     resource_kind: &DiscoveredResourceKind,
@@ -76,7 +77,13 @@ pub fn dynamic_resource_summary_at(
 ) -> ResourceSummary {
     let git_ops_owner = extract_git_ops_owner(&object.metadata);
     let argo_app = argo_app_name(git_ops_owner.as_ref());
-    let mut summary = ResourceSummary {
+    let health_assessment = if is_argo_application(resource_kind) {
+        argo_application_health_assessment(&object.data)
+    } else {
+        dynamic_health_assessment(&object.data)
+    };
+
+    ResourceSummary::from(ResourceFields {
         kind: resource_kind.kind.clone(),
         cluster: cluster_context.to_string(),
         name: object.metadata.name.clone().unwrap_or_default(),
@@ -93,37 +100,20 @@ pub fn dynamic_resource_summary_at(
         plural: Some(resource_kind.plural.clone()),
         namespaced: Some(resource_kind.namespaced),
         dynamic: Some(true),
-        health: ResourceHealth::default(),
-        health_assessment: crate::models::HealthAssessment::default(),
+        health: legacy_resource_health(health_assessment.state),
+        health_assessment,
         created_at: k8s_creation_timestamp_to_rfc3339(&object.metadata.creation_timestamp),
         status: dynamic_status_from_data(&object.data),
         ready: None,
         restarts: None,
         owner_ref: extract_owner_ref(&object.metadata),
         uid: object.metadata.uid.clone(),
-        controller_owner: extract_owner_ref_summary(&object.metadata),
+        controller_owner: extract_owner_ref_summary(&object.metadata).map(Arc::new),
         argo_app,
         helm_release: extract_helm_release(&object.metadata),
         git_ops_owner,
         git_ops_ownership_partial: false,
-    };
-    if resource_kind.group == "argoproj.io" && resource_kind.kind == "Application" {
-        summary.health_assessment = argo_health_assessment(
-            object
-                .data
-                .pointer("/status/health/status")
-                .and_then(Value::as_str),
-            object
-                .data
-                .pointer("/status/sync/status")
-                .and_then(Value::as_str),
-        );
-        summary.health = legacy_resource_health(summary.health_assessment.state);
-    } else {
-        summary.health_assessment = dynamic_health_assessment(&object.data);
-        summary.health = legacy_resource_health(summary.health_assessment.state);
-    }
-    summary
+    })
 }
 
 #[cfg(feature = "bench-support")]
@@ -137,6 +127,18 @@ pub fn dynamic_resource_summaries_at(
         .iter()
         .map(|object| dynamic_resource_summary_at(cluster_context, resource_kind, object, now))
         .collect()
+}
+
+fn is_argo_application(resource_kind: &DiscoveredResourceKind) -> bool {
+    resource_kind.group == "argoproj.io" && resource_kind.kind == "Application"
+}
+
+fn argo_application_health_assessment(data: &Value) -> HealthAssessment {
+    argo_health_assessment(
+        data.pointer("/status/health/status")
+            .and_then(Value::as_str),
+        data.pointer("/status/sync/status").and_then(Value::as_str),
+    )
 }
 
 fn dynamic_health_assessment(data: &Value) -> HealthAssessment {

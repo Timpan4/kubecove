@@ -11,7 +11,9 @@ use crate::commands::{
     FixedClusterAccess,
     builtin_kinds::{BUILTIN_KINDS, builtin_kind},
 };
-use crate::models::{HealthAssessment, HealthAssessmentState, ResourceHealth, ResourceSummary};
+use crate::models::{
+    HealthAssessment, HealthAssessmentState, ResourceFields, ResourceHealth, ResourceSummary,
+};
 use HealthAssessmentState::{Degraded, Healthy, NeedsAttention, NotEvaluated, Unknown};
 use http::{Request, Response};
 use kube::{Client, client::Body};
@@ -242,14 +244,14 @@ fn comparable(summary: &ResourceSummary) -> Value {
 }
 
 fn without_status(summary: &ResourceSummary) -> ResourceSummary {
-    ResourceSummary {
+    ResourceSummary::from(ResourceFields {
         status: None,
         ready: None,
         restarts: None,
         health: ResourceHealth::default(),
         health_assessment: HealthAssessment::default(),
-        ..summary.clone()
-    }
+        ..summary.clone().into_fields()
+    })
 }
 
 #[test]
@@ -329,7 +331,7 @@ async fn list_details_and_topology_share_one_summary_per_builtin_kind() {
         }
         let namespaces = vec![NAMESPACE.to_string()];
         let collection = Box::pin(collect_topology_inputs(
-            client.clone(),
+            client.clone().into(),
             CONTEXT,
             &namespaces,
             async { Ok(Vec::new()) },
@@ -355,7 +357,7 @@ async fn list_details_and_topology_share_one_summary_per_builtin_kind() {
         if case.topology != Topology::Network {
             continue;
         }
-        let inputs = collect_network_topology_inputs(client, CONTEXT, &namespaces)
+        let inputs = collect_network_topology_inputs(client.into(), CONTEXT, &namespaces)
             .await
             .unwrap_or_else(|error| panic!("{label}: network failed: {}", error.message));
         let topology = build_network_flow_topology(inputs);

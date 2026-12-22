@@ -9,6 +9,20 @@ const LABEL_FLUX_KUSTOMIZE_NAMESPACE: &str = "kustomize.toolkit.fluxcd.io/namesp
 const LABEL_FLUX_HELM_NAME: &str = "helm.toolkit.fluxcd.io/name";
 const LABEL_FLUX_HELM_NAMESPACE: &str = "helm.toolkit.fluxcd.io/namespace";
 
+/// Whether [`extract_git_ops_owner`] reads the label or annotation `key`.
+pub(super) fn is_git_ops_key(key: &str) -> bool {
+    matches!(
+        key,
+        ANNOTATION_ARGOCD_APP_NAME
+            | ANNOTATION_ARGOCD_TRACKING_ID
+            | LABEL_ARGOCD_APP_NAME
+            | LABEL_FLUX_KUSTOMIZE_NAME
+            | LABEL_FLUX_KUSTOMIZE_NAMESPACE
+            | LABEL_FLUX_HELM_NAME
+            | LABEL_FLUX_HELM_NAMESPACE
+    )
+}
+
 pub(super) fn argo_app_from_tracking_id(tracking_id: &str) -> Option<String> {
     tracking_id
         .split_once(':')

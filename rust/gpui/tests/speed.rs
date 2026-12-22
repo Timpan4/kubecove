@@ -66,6 +66,7 @@ fn main() {
         println!("speed: skipped; run `bun scripts/perf-gpui-speed.ts`");
         return;
     };
+    kubecove_gpui::malloc::tune();
     kubecove_lib::install_tls_provider();
     let contexts: Vec<String> = std::env::var("KUBECOVE_SPEED_CONTEXTS")
         .expect("contexts")
@@ -203,7 +204,7 @@ fn backend_reads(context: &str) -> (Arc<dyn Backend>, Vec<Value>) {
             timed(
                 &runtime,
                 "kind_resources(Pod, all)",
-                || b.kind_resources(s, pod_key(None), Vec::new()),
+                || b.kind_resources(s, pod_key(None)),
                 |r| r.rows.len(),
             )
             .0,

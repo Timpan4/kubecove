@@ -101,7 +101,8 @@ export function isPinnedEntry(
 	const pinned = entries?.pinned;
 	if (!Array.isArray(pinned)) return false;
 	const key = entryPointKey(entry);
-	return pinned.some((item) => entryPointKey(item) === key);
+	const name = lastKeyPart(entry.name);
+	return pinned.some((item) => lastKeyPart(item.name) === name && entryPointKey(item) === key);
 }
 
 export function togglePinnedEntry(
@@ -144,17 +145,27 @@ export function reconcileEntryPoints(
 	coverage: ResourceEntryPointCoverage[],
 ): WorkspaceEntryPoints {
 	const normalized = normalizeEntryPoints(entries);
-	const exists = new Set(
-		liveResources.map((resource) => entryPointKey(entryPointFromResource(resource, ""))),
-	);
 	const covered = (entry: WorkspaceEntryPoint) =>
 		coverage.some(
 			(plan) =>
 				plan.clusterContext === entry.clusterContext &&
 				plan.requests.some((request) => resourceRequestCoversEntry(request, entry)),
 		);
-	const retained = (entry: WorkspaceEntryPoint) =>
-		entry.kind !== "resource" || !covered(entry) || exists.has(entryPointKey(entry));
+	// Only covered resource entries can disappear. A workspace saves few entries and lists
+	// many resources, so a key is built only for a resource that shares an entry's name.
+	const missing = new Set<string>();
+	const names = new Set<string>();
+	for (const entry of [...normalized.pinned, ...normalized.recent]) {
+		if (entry.kind !== "resource" || !covered(entry)) continue;
+		missing.add(entryPointKey(entry));
+		names.add(lastKeyPart(entry.name));
+	}
+	if (missing.size) {
+		for (const resource of liveResources) {
+			if (names.has(lastKeyPart(resource.name))) missing.delete(entryPointKey(entryPointFromResource(resource, "")));
+		}
+	}
+	const retained = (entry: WorkspaceEntryPoint) => entry.kind !== "resource" || !missing.has(entryPointKey(entry));
 	return {
 		pinned: normalized.pinned.filter(retained),
 		recent: normalized.recent.filter(retained),
@@ -191,6 +202,16 @@ export function resourceFromEntryPoint(entry: WorkspaceEntryPoint): ResourceSumm
 		healthAssessment: null,
 		apiVersion: entry.apiVersion,
 	};
+}
+
+/**
+ * The end of an `entryPointKey`. Equal keys always agree on it, also for a name
+ * that holds the separator. Persisted entries are not validated, so like the key
+ * this accepts an entry without a name.
+ */
+function lastKeyPart(name: string | undefined): string {
+	const text = [name].join();
+	return text.slice(text.lastIndexOf("|") + 1);
 }
 
 function resourceRequestCoversEntry(

@@ -5,6 +5,7 @@
 use gpui_kit::component::highlighter::ThemeStyle;
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::{App, Hsla, Rgba, px};
+use std::sync::LazyLock;
 
 /// Converts CSS `oklch(l c h / alpha)` to GPUI color.
 pub fn oklch(l: f32, c: f32, h: f32, alpha: f32) -> Hsla {
@@ -81,8 +82,16 @@ pub fn mix(a: Hsla, b: Hsla, weight: f32) -> Hsla {
     )
 }
 
+/// A stylesheet color, converted once. Elements ask for these on every frame.
+macro_rules! fixed {
+    ($lightness:expr, $chroma:expr, $hue:expr) => {{
+        static COLOR: LazyLock<Hsla> = LazyLock::new(|| oklch($lightness, $chroma, $hue, 1.0));
+        *COLOR
+    }};
+}
+
 fn white(alpha: f32) -> Hsla {
-    oklch(1.0, 0.0, 0.0, alpha)
+    fixed!(1.0, 0.0, 0.0).alpha(alpha)
 }
 
 /// `.dark` tokens from App.css.
@@ -90,35 +99,40 @@ pub struct Tokens;
 
 impl Tokens {
     pub fn background() -> Hsla {
-        oklch(0.147, 0.004, 49.25, 1.0)
+        fixed!(0.147, 0.004, 49.25)
     }
     pub fn foreground() -> Hsla {
-        oklch(0.985, 0.001, 106.423, 1.0)
+        fixed!(0.985, 0.001, 106.423)
     }
     pub fn card() -> Hsla {
-        oklch(0.216, 0.006, 56.043, 1.0)
+        fixed!(0.216, 0.006, 56.043)
     }
     /// `color-mix(in oklch, card 88%, white 12%)`.
     pub fn surface2() -> Hsla {
-        oklch(0.310_08, 0.005_28, 56.043, 1.0)
+        fixed!(0.310_08, 0.005_28, 56.043)
+    }
+    /// `bg-muted/50` over the card, behind an owner group's row.
+    pub fn group_row() -> Hsla {
+        static COLOR: LazyLock<Hsla> = LazyLock::new(|| mix(Tokens::muted(), Tokens::card(), 0.5));
+        *COLOR
     }
     pub fn primary() -> Hsla {
-        oklch(0.443, 0.11, 240.79, 1.0)
+        fixed!(0.443, 0.11, 240.79)
     }
     pub fn primary_foreground() -> Hsla {
-        oklch(0.977, 0.013, 236.62, 1.0)
+        fixed!(0.977, 0.013, 236.62)
     }
     pub fn secondary() -> Hsla {
-        oklch(0.274, 0.006, 286.033, 1.0)
+        fixed!(0.274, 0.006, 286.033)
     }
     pub fn muted() -> Hsla {
-        oklch(0.268, 0.007, 34.298, 1.0)
+        fixed!(0.268, 0.007, 34.298)
     }
     pub fn muted_foreground() -> Hsla {
-        oklch(0.709, 0.01, 56.259, 1.0)
+        fixed!(0.709, 0.01, 56.259)
     }
     pub fn destructive() -> Hsla {
-        oklch(0.704, 0.191, 22.216, 1.0)
+        fixed!(0.704, 0.191, 22.216)
     }
     pub fn border() -> Hsla {
         white(0.10)
@@ -127,31 +141,31 @@ impl Tokens {
         white(0.15)
     }
     pub fn ring() -> Hsla {
-        oklch(0.553, 0.013, 58.071, 1.0)
+        fixed!(0.553, 0.013, 58.071)
     }
     pub fn workload() -> Hsla {
-        oklch(0.72, 0.13, 236.0, 1.0)
+        fixed!(0.72, 0.13, 236.0)
     }
     pub fn network() -> Hsla {
-        oklch(0.78, 0.12, 190.0, 1.0)
+        fixed!(0.78, 0.12, 190.0)
     }
     pub fn config() -> Hsla {
-        oklch(0.74, 0.12, 300.0, 1.0)
+        fixed!(0.74, 0.12, 300.0)
     }
     pub fn storage() -> Hsla {
-        oklch(0.78, 0.13, 78.0, 1.0)
+        fixed!(0.78, 0.13, 78.0)
     }
     pub fn secret() -> Hsla {
-        oklch(0.72, 0.17, 20.0, 1.0)
+        fixed!(0.72, 0.17, 20.0)
     }
     pub fn cluster() -> Hsla {
-        oklch(0.74, 0.14, 155.0, 1.0)
+        fixed!(0.74, 0.14, 155.0)
     }
     pub fn replicaset() -> Hsla {
-        oklch(0.74, 0.12, 292.0, 1.0)
+        fixed!(0.74, 0.12, 292.0)
     }
     pub fn pod() -> Hsla {
-        oklch(0.78, 0.12, 200.0, 1.0)
+        fixed!(0.78, 0.12, 200.0)
     }
 }
 
@@ -160,49 +174,49 @@ pub struct Palette;
 
 impl Palette {
     pub fn emerald200() -> Hsla {
-        oklch(0.905, 0.093, 164.15, 1.0)
+        fixed!(0.905, 0.093, 164.15)
     }
     pub fn emerald300() -> Hsla {
-        oklch(0.845, 0.143, 164.978, 1.0)
+        fixed!(0.845, 0.143, 164.978)
     }
     pub fn emerald500(alpha: f32) -> Hsla {
-        oklch(0.696, 0.17, 162.48, alpha)
+        fixed!(0.696, 0.17, 162.48).alpha(alpha)
     }
     pub fn amber200() -> Hsla {
-        oklch(0.924, 0.12, 95.746, 1.0)
+        fixed!(0.924, 0.12, 95.746)
     }
     pub fn amber300() -> Hsla {
-        oklch(0.879, 0.169, 91.605, 1.0)
+        fixed!(0.879, 0.169, 91.605)
     }
     pub fn amber400() -> Hsla {
-        oklch(0.828, 0.189, 84.429, 1.0)
+        fixed!(0.828, 0.189, 84.429)
     }
     pub fn sky400() -> Hsla {
-        oklch(0.746, 0.16, 232.661, 1.0)
+        fixed!(0.746, 0.16, 232.661)
     }
     pub fn amber500(alpha: f32) -> Hsla {
-        oklch(0.769, 0.188, 70.08, alpha)
+        fixed!(0.769, 0.188, 70.08).alpha(alpha)
     }
     pub fn sky300() -> Hsla {
-        oklch(0.828, 0.111, 230.318, 1.0)
+        fixed!(0.828, 0.111, 230.318)
     }
     pub fn sky500(alpha: f32) -> Hsla {
-        oklch(0.685, 0.169, 237.323, alpha)
+        fixed!(0.685, 0.169, 237.323).alpha(alpha)
     }
     pub fn red300() -> Hsla {
-        oklch(0.808, 0.114, 19.571, 1.0)
+        fixed!(0.808, 0.114, 19.571)
     }
     pub fn red500(alpha: f32) -> Hsla {
-        oklch(0.637, 0.237, 25.331, alpha)
+        fixed!(0.637, 0.237, 25.331).alpha(alpha)
     }
     pub fn emerald400() -> Hsla {
-        oklch(0.765, 0.177, 163.223, 1.0)
+        fixed!(0.765, 0.177, 163.223)
     }
     pub fn violet300() -> Hsla {
-        oklch(0.811, 0.111, 293.571, 1.0)
+        fixed!(0.811, 0.111, 293.571)
     }
     pub fn violet500(alpha: f32) -> Hsla {
-        oklch(0.606, 0.25, 292.717, alpha)
+        fixed!(0.606, 0.25, 292.717).alpha(alpha)
     }
 }
 

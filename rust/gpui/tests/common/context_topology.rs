@@ -110,7 +110,7 @@ impl Fixture {
             .iter()
             .find(|node| payments(node, "Deployment", "payments-api"))
             .and_then(|node| self.live_rows(vec![node.summary.clone()]).pop())
-            .and_then(|row| row.status)
+            .and_then(|row| row.status.clone())
             .filter(|status| status == "Rolling out")
         else {
             return;

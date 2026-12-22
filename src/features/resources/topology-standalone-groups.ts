@@ -1,7 +1,5 @@
 import type { NodeBase } from "@xyflow/system";
-import type { TopologyNode } from "@/lib/types";
-import { CANVAS_PADDING, NODE_HEIGHT, kindRank } from "./topology-layout";
-import type { TopologyGraph } from "./topology-graph";
+import { CANVAS_PADDING, type IndexedTopology, NODE_HEIGHT, kindRank, type TopologyPositions } from "./topology-layout";
 
 export interface StandaloneKindGroupNodeData extends Record<string, unknown> {
 	kind: string;
@@ -25,9 +23,15 @@ export interface StandaloneGroupLayoutOptions {
 
 export interface StandaloneGroups {
 	groupNodes: StandaloneKindGroupGraphNode[];
-	positionsById: Map<string, { x: number; y: number }>;
-	standaloneIds: Set<string>;
-	groupIdByNodeId: Map<string, string>;
+	/** Nodes shown inside an expanded group, by node index. */
+	members: Map<number, StandaloneMember>;
+	/** 1 for each node index that belongs to a group, expanded or not. */
+	isStandalone: Uint8Array;
+}
+
+export interface StandaloneMember {
+	groupId: string;
+	position: { x: number; y: number };
 }
 
 const STANDALONE_GROUP_COLUMNS = 3;
@@ -65,77 +69,65 @@ function standaloneCollapsedGroupWidth(count: number): number {
 }
 
 export function buildStandaloneGroups(
-	graph: TopologyGraph,
-	positions: Map<string, { x: number; y: number }>,
-	compareNodes: (a: TopologyNode, b: TopologyNode) => number,
-	selectedPathNodeIds: Set<string>,
-	hasSelection: boolean,
+	{ graph, parentStarts, hasChildren }: IndexedTopology,
+	sorted: Uint32Array,
+	positions: TopologyPositions,
 	expandedStandaloneKinds: ReadonlySet<string>,
 	selectedNodeId: string | null,
 	layout: StandaloneGroupLayoutOptions = {},
 ): StandaloneGroups {
 	const nodeHeight = layout.nodeHeight ?? NODE_HEIGHT;
 	const standaloneNodeWidth = layout.standaloneNodeWidth ?? STANDALONE_NODE_WIDTH;
-	const standaloneNodes = graph.nodes
-		.filter(
-			(node) =>
-				!graph.references?.placed.has(node.id) && !node.summary.dynamic &&
-				(graph.parents.get(node.id) ?? []).length === 0 &&
-				(graph.children.get(node.id) ?? []).length === 0,
-		)
-		.sort(compareNodes);
-	const standaloneIds = new Set(standaloneNodes.map((node) => node.id));
-	const ownedPositions = graph.nodes
-		.filter((node) => !standaloneIds.has(node.id))
-		.map((node) => positions.get(node.id))
-		.filter((position): position is { x: number; y: number } => Boolean(position));
-	const ownedBottom =
-		ownedPositions.length > 0
-			? Math.max(...ownedPositions.map((position) => position.y + nodeHeight))
-			: CANVAS_PADDING - STANDALONE_GROUP_GAP;
-	const groupedByKind = new Map<string, TopologyNode[]>();
-	for (const node of standaloneNodes) {
-		const bucket = groupedByKind.get(node.kind);
-		if (bucket) {
-			bucket.push(node);
-		} else {
-			groupedByKind.set(node.kind, [node]);
+	const isStandalone = new Uint8Array(sorted.length);
+	const groupedByKind = new Map<string, number[]>();
+	let ownedBottom = Number.NEGATIVE_INFINITY;
+	for (const index of sorted) {
+		const { id, kind, summary } = graph.nodes[index];
+		if (
+			hasChildren[index] || parentStarts[index] !== parentStarts[index + 1] ||
+			summary.dynamic || graph.references?.placed.has(id)
+		) {
+			if (positions.placed[index]) ownedBottom = Math.max(ownedBottom, positions.y[index] + nodeHeight);
+			continue;
 		}
+		isStandalone[index] = 1;
+		const bucket = groupedByKind.get(kind);
+		if (bucket) bucket.push(index);
+		else groupedByKind.set(kind, [index]);
 	}
+	if (ownedBottom === Number.NEGATIVE_INFINITY) ownedBottom = CANVAS_PADDING - STANDALONE_GROUP_GAP;
 
 	const groupNodes: StandaloneKindGroupGraphNode[] = [];
-	const positionsById = new Map<string, { x: number; y: number }>();
-	const groupIdByNodeId = new Map<string, string>();
+	const members = new Map<number, StandaloneMember>();
 	let cursorY = ownedBottom + STANDALONE_GROUP_GAP;
-	for (const [kind, nodes] of Array.from(groupedByKind.entries()).sort(
+	for (const [kind, indexes] of Array.from(groupedByKind.entries()).sort(
 		([a], [b]) => {
 			const rank = kindRank(a) - kindRank(b);
 			return rank !== 0 ? rank : a.localeCompare(b);
 		},
 	)) {
+		const nodeIds = indexes.map((index) => graph.nodes[index].id);
 		const expanded =
 			expandedStandaloneKinds.has(kind) ||
-			nodes.some((node) => node.id === selectedNodeId);
-		const columns = Math.min(STANDALONE_GROUP_COLUMNS, Math.max(1, nodes.length));
-		const rows = expanded ? Math.ceil(nodes.length / columns) : 0;
+			(selectedNodeId !== null && nodeIds.includes(selectedNodeId));
+		const columns = Math.min(STANDALONE_GROUP_COLUMNS, Math.max(1, indexes.length));
+		const rows = expanded ? Math.ceil(indexes.length / columns) : 0;
 		const groupId = standaloneGroupId(kind);
 		const width = expanded
 			? standaloneGroupWidth(columns, standaloneNodeWidth)
-			: standaloneCollapsedGroupWidth(nodes.length);
+			: standaloneCollapsedGroupWidth(indexes.length);
 		const height = expanded
 			? standaloneGroupHeight(rows, nodeHeight)
 			: STANDALONE_COLLAPSED_HEIGHT;
-		const groupDimmed =
-			hasSelection && !nodes.some((node) => selectedPathNodeIds.has(node.id));
 		groupNodes.push({
 			id: groupId,
 			type: "standaloneKindGroup",
 			position: { x: CANVAS_PADDING, y: cursorY },
 			data: {
 				kind,
-				count: nodes.length,
-				nodeIds: nodes.map((node) => node.id),
-				dimmed: groupDimmed,
+				count: indexes.length,
+				nodeIds,
+				dimmed: false,
 				expanded,
 			},
 			draggable: false,
@@ -145,23 +137,23 @@ export function buildStandaloneGroups(
 			zIndex: 0,
 		});
 		if (expanded) {
-			nodes.forEach((node, index) => {
-				const column = index % columns;
-				const row = Math.floor(index / columns);
-				groupIdByNodeId.set(node.id, groupId);
-				positionsById.set(node.id, {
-					x:
-						STANDALONE_GROUP_PADDING +
-						column * (standaloneNodeWidth + STANDALONE_GROUP_COLUMN_GAP),
-					y:
-						STANDALONE_GROUP_HEADER_HEIGHT +
-						STANDALONE_GROUP_PADDING +
-						row * (nodeHeight + STANDALONE_GROUP_ROW_GAP),
+			for (let slot = 0; slot < indexes.length; slot++) {
+				members.set(indexes[slot], {
+					groupId,
+					position: {
+						x:
+							STANDALONE_GROUP_PADDING +
+							(slot % columns) * (standaloneNodeWidth + STANDALONE_GROUP_COLUMN_GAP),
+						y:
+							STANDALONE_GROUP_HEADER_HEIGHT +
+							STANDALONE_GROUP_PADDING +
+							Math.floor(slot / columns) * (nodeHeight + STANDALONE_GROUP_ROW_GAP),
+					},
 				});
-			});
+			}
 		}
 		cursorY += height + STANDALONE_GROUP_GAP;
 	}
 
-	return { groupNodes, positionsById, standaloneIds, groupIdByNodeId };
+	return { groupNodes, members, isStandalone };
 }

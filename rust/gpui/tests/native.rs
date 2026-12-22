@@ -95,8 +95,8 @@ use kubecove_lib::models::{
     KubernetesYamlLintResult, NamespaceSummary, RbacAccessReviewRequest, RbacAccessReviewResult,
     RbacInspectionSummary, ResourceActionConfirmation, ResourceActionPreview,
     ResourceActionRequest, ResourceActionState, ResourceActionStateRequest, ResourceDetailsFull,
-    ResourceEventSummary, ResourceSummary, ResourceTopology, YamlApplyPreview, YamlApplyRequest,
-    YamlApplyResult, YamlViewMode,
+    ResourceEventSummary, ResourceFields, ResourceSummary, ResourceTopology, YamlApplyPreview,
+    YamlApplyRequest, YamlApplyResult, YamlViewMode,
 };
 use serde_json::json;
 use std::sync::{
@@ -337,15 +337,15 @@ impl Backend for Controlled {
                     ]
                 } else {
                     vec![if secret {
-                        ResourceSummary {
+                        ResourceSummary::from(ResourceFields {
                             kind: "Secret".into(),
-                            ..resource(&scope.context)
-                        }
+                            ..resource(&scope.context).into_fields()
+                        })
                     } else if pod {
-                        ResourceSummary {
+                        ResourceSummary::from(ResourceFields {
                             kind: "Pod".into(),
-                            ..resource(&scope.context)
-                        }
+                            ..resource(&scope.context).into_fields()
+                        })
                     } else {
                         resource(&scope.context)
                     }]
@@ -363,13 +363,14 @@ impl Backend for Controlled {
         Box::pin(async move {
             let uid = row
                 .uid
+                .clone()
                 .ok_or_else(|| AppError::new("No fixture UID", AppErrorKind::NotFound))?;
             Ok(kubecove_lib::models::ResourceCompareSide {
-                cluster: row.cluster,
-                api_version: row.api_version.unwrap_or_default(),
-                kind: row.kind,
-                namespace: row.namespace,
-                name: row.name,
+                cluster: row.cluster.clone(),
+                api_version: row.api_version.clone().unwrap_or_default(),
+                kind: row.kind.clone(),
+                namespace: row.namespace.clone(),
+                name: row.name.clone(),
                 uid,
                 read_at: "2026-06-29T10:00:00Z".into(),
                 document: YAML.into(),

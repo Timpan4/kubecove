@@ -151,10 +151,10 @@ impl Inspector {
                 self.base_kinds().contains(&key)
                     || self.live.kinds().iter().any(|kind| {
                         identity(kind) == key
-                            && self.observation.rows().iter().any(|row| {
-                                row.kind == kind.kind
-                                    && row.api_version.as_ref() == Some(&kind.api_version)
-                            })
+                            && self
+                                .observation
+                                .rows()
+                                .has_kind(&kind.kind, &kind.api_version)
                     })
             },
             |chosen| chosen.contains(key),
@@ -239,15 +239,20 @@ impl Inspector {
         ]
     }
 
-    pub(super) fn toggle_kind(&mut self, key: String, cx: &mut Context<Self>) {
-        let _span = crate::frame_profile::scope("kinds", "toggle");
-        let all = self
-            .available_kind_keys()
+    /// The available kinds the page shows before the user chooses any.
+    fn default_kind_keys(&self) -> HashSet<String> {
+        self.available_kind_keys()
             .into_iter()
             .filter(|(key, _, _)| self.kind_selected(key))
             .map(|(key, _, _)| key)
-            .collect();
-        let chosen = self.kind_selection.chosen.get_or_insert(all);
+            .collect()
+    }
+
+    pub(super) fn toggle_kind(&mut self, key: String, cx: &mut Context<Self>) {
+        let _span = crate::frame_profile::scope("kinds", "toggle");
+        let previously_chosen = self.kind_selection.chosen.take();
+        let chosen = previously_chosen.unwrap_or_else(|| self.default_kind_keys());
+        let chosen = self.kind_selection.chosen.insert(chosen);
         if !chosen.remove(&key) {
             chosen.insert(key.clone());
             self.read_selected_kind(key.clone(), cx);
@@ -292,7 +297,7 @@ impl Inspector {
                     };
                     let read_key = read_key.clone();
                     let read = crate::read_retry::read(executor.clone(), move || {
-                        backend.kind_resources(read_scope.clone(), read_key.clone(), Vec::new())
+                        backend.kind_resources(read_scope.clone(), read_key.clone())
                     });
                     (context, read)
                 })

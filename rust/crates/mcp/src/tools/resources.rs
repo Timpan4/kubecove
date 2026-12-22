@@ -89,10 +89,13 @@ pub async fn list_resources(
 }
 
 /// Flux inventory enrichment sets only these two fields, and only fills an owner the
-/// object's own metadata did not name.
+/// object's own metadata did not name. Any write copies a row that is shared, so
+/// only a real change writes.
 fn copy_flux_enrichment(row: &mut ResourceSummary, cached: &ResourceSummary) {
-    row.git_ops_ownership_partial |= cached.git_ops_ownership_partial;
-    if row.git_ops_owner.is_none() {
+    if cached.git_ops_ownership_partial && !row.git_ops_ownership_partial {
+        row.git_ops_ownership_partial = true;
+    }
+    if row.git_ops_owner.is_none() && cached.git_ops_owner.is_some() {
         row.git_ops_owner.clone_from(&cached.git_ops_owner);
     }
 }

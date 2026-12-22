@@ -1,16 +1,15 @@
 //! The row a typed list holds for one watched object, so a watch event can
 //! update a cached list without listing the kind again.
 use super::builtin_summary::{BuiltinSummary, builtin_summary, metadata_summary};
-use super::summary_projection::{
-    DeploymentProjection, JobProjection, PodProjection, ReplicaSetProjection,
-};
+use super::summary_projection::{ListRow, Row};
+use crate::commands::helpers::SharedAssessments;
 use crate::models::ResourceSummary;
 use chrono::Utc;
 use k8s_openapi::api::{
-    apps::v1::{DaemonSet, StatefulSet},
+    apps::v1::{DaemonSet, Deployment, ReplicaSet, StatefulSet},
     autoscaling::v2::HorizontalPodAutoscaler,
-    batch::v1::CronJob,
-    core::v1::{ConfigMap, Node, PersistentVolume, PersistentVolumeClaim, Secret, Service},
+    batch::v1::{CronJob, Job},
+    core::v1::{ConfigMap, Node, PersistentVolume, PersistentVolumeClaim, Pod, Secret, Service},
     networking::v1::{Ingress, NetworkPolicy},
     storage::v1::StorageClass,
 };
@@ -46,28 +45,20 @@ pub fn watched_resource_summary(
             now,
         ))
     }
+    fn projected<K: ListRow>(
+        cluster_context: &str,
+        object: &DynamicObject,
+        now: chrono::DateTime<Utc>,
+    ) -> Option<ResourceSummary> {
+        let row = Row::<K>::from_watched(object)?;
+        Some(row.into_summary(cluster_context, now, &mut SharedAssessments::default()))
+    }
     let now = Utc::now();
     match kind {
-        "Pod" => Some(builtin_summary(
-            cluster_context,
-            &decoded::<PodProjection>(object)?.into_resource(),
-            now,
-        )),
-        "Deployment" => Some(builtin_summary(
-            cluster_context,
-            &decoded::<DeploymentProjection>(object)?.into_resource(),
-            now,
-        )),
-        "ReplicaSet" => Some(builtin_summary(
-            cluster_context,
-            &decoded::<ReplicaSetProjection>(object)?.into_resource(),
-            now,
-        )),
-        "Job" => Some(builtin_summary(
-            cluster_context,
-            &decoded::<JobProjection>(object)?.into_resource(),
-            now,
-        )),
+        "Pod" => projected::<Pod>(cluster_context, object, now),
+        "Deployment" => projected::<Deployment>(cluster_context, object, now),
+        "ReplicaSet" => projected::<ReplicaSet>(cluster_context, object, now),
+        "Job" => projected::<Job>(cluster_context, object, now),
         // Their lists read metadata only.
         "ConfigMap" => Some(metadata_summary::<ConfigMap>(
             cluster_context,

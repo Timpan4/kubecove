@@ -5,11 +5,103 @@ resolver = "2"
 [profile.dev.build-override]
 opt-level = 3
 
+# Dependencies are optimized for size, except for the crates that serve requests and
+# decode or summarize cluster data. This package writes every response, so it keeps the
+# full optimization of the profile: a package override for it would make Cargo ignore
+# `strip`.
 [profile.release]
-lto = "thin"
+lto = "fat"
+codegen-units = 1
 strip = "symbols"
 
+[profile.release.package."*"]
+opt-level = "s"
+
 [profile.release.build-override]
+opt-level = 3
+
+[profile.release.package.axum]
+opt-level = 3
+
+[profile.release.package.bytes]
+opt-level = 3
+
+[profile.release.package.flate2]
+opt-level = 3
+
+[profile.release.package.h2]
+opt-level = 3
+
+[profile.release.package.hashbrown]
+opt-level = 3
+
+[profile.release.package.http]
+opt-level = 3
+
+[profile.release.package.hyper]
+opt-level = 3
+
+[profile.release.package.hyper-util]
+opt-level = 3
+
+[profile.release.package.indexmap]
+opt-level = 3
+
+[profile.release.package.k8s-openapi]
+opt-level = 3
+
+[profile.release.package.kube-client]
+opt-level = 3
+
+[profile.release.package.kube-core]
+opt-level = 3
+
+[profile.release.package.kubecove]
+opt-level = 3
+
+[profile.release.package.kubecove-inspection]
+opt-level = 3
+
+[profile.release.package.kubecove-kube]
+opt-level = 3
+
+[profile.release.package.kubecove-live]
+opt-level = 3
+
+[profile.release.package.kubecove-models]
+opt-level = 3
+
+[profile.release.package.memchr]
+opt-level = 3
+
+[profile.release.package.miniz_oxide]
+opt-level = 3
+
+[profile.release.package.regex-automata]
+opt-level = 3
+
+[profile.release.package.rustls]
+opt-level = 3
+
+[profile.release.package.serde_core]
+opt-level = 3
+
+[profile.release.package.serde_json]
+opt-level = 3
+
+[profile.release.package.simd-adler32]
+opt-level = 3
+
+[profile.release.package.smallvec]
+opt-level = 3
+
+[profile.release.package.tokio]
+opt-level = 3
+
+[profile.release.package.tokio-util]
+opt-level = 3
+
+[profile.release.package.tungstenite]
 opt-level = 3
 
 [package]

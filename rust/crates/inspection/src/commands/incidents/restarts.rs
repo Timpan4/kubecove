@@ -1,9 +1,9 @@
 use super::{resource_match_key, rfc3339_millis};
-use crate::commands::MAX_LIST_CONCURRENCY;
 use crate::commands::helpers::{k8s_timestamp_to_datetime, list_params};
+use crate::commands::{ListClient, MAX_LIST_CONCURRENCY};
 use crate::models::{AppError, IncidentSignalState, ResourceSummary};
 use k8s_openapi::api::core::v1::{ContainerStatus, Pod};
-use kube::{Client, api::Api};
+use kube::api::Api;
 use kubecove_kube::commands::list_projection::bounded_join_all;
 use std::collections::BTreeMap;
 
@@ -31,12 +31,13 @@ pub(super) fn resource_key(resource: &ResourceSummary) -> String {
 }
 
 pub(super) async fn list_restart_evidence(
-    client: Client,
-    resources: &[ResourceSummary],
+    client: ListClient,
+    resources: &[&ResourceSummary],
 ) -> Result<RestartEvidenceList, AppError> {
     let mut by_namespace: BTreeMap<&str, Vec<&ResourceSummary>> = BTreeMap::new();
     for resource in resources
         .iter()
+        .copied()
         .filter(|resource| resource.kind == "Pod" && resource.restarts.unwrap_or_default() > 0)
     {
         if let Some(namespace) = resource.namespace.as_deref() {
@@ -50,10 +51,8 @@ pub(super) async fn list_restart_evidence(
         .map(|(namespace, restarted)| {
             let client = client.clone();
             async move {
-                let pods = Api::<Pod>::namespaced(client, namespace)
-                    .list(&list_params())
-                    .await
-                    .map_err(AppError::from)?;
+                let api = Api::<Pod>::namespaced(client.client().clone(), namespace);
+                let pods = client.list_objects(&api, &list_params()).await?;
                 Ok::<_, AppError>((restarted, pods))
             }
         })
@@ -71,11 +70,11 @@ pub(crate) fn restart_evidence_from_pods<'a>(
     by_resource: &mut BTreeMap<String, RestartEvidence>,
 ) {
     let pods_by_name = pods
-        .into_iter()
-        .filter_map(|pod| pod.metadata.name.clone().map(|name| (name, pod)))
+        .iter()
+        .filter_map(|pod| pod.metadata.name.as_deref().map(|name| (name, pod)))
         .collect::<BTreeMap<_, _>>();
     for resource in restarted_resources {
-        let Some(pod) = pods_by_name.get(&resource.name) else {
+        let Some(pod) = pods_by_name.get(resource.name.as_str()) else {
             continue;
         };
         if let Some(evidence) = restart_evidence_from_pod(pod) {

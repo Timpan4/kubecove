@@ -232,12 +232,7 @@ pub trait Backend: Send + Sync + 'static {
                 .collect())
         })
     }
-    fn kind_resources(
-        &self,
-        scope: Scope,
-        key: WatchResourceKey,
-        recycled: Vec<ResourceSummary>,
-    ) -> Read<KindRows> {
+    fn kind_resources(&self, scope: Scope, key: WatchResourceKey) -> Read<KindRows> {
         let read = self.resources(scope, false);
         Box::pin(async move {
             let mut result = read.await?;
@@ -255,7 +250,7 @@ pub trait Backend: Send + Sync + 'static {
                 })
                 .collect();
             Ok(KindRows {
-                rows: live_data::reuse_row_buffer(recycled, rows),
+                rows,
                 resource_version,
             })
         })
@@ -267,9 +262,8 @@ pub trait Backend: Send + Sync + 'static {
         scope: Scope,
         key: WatchResourceKey,
         names: WatchNames,
-        recycled: Vec<ResourceSummary>,
     ) -> Read<KindRows> {
-        named_rows(self.kind_resources(scope, key, recycled), names)
+        named_rows(self.kind_resources(scope, key), names)
     }
     fn watch(&self, _target: WatchTarget) -> Read<LogStream> {
         Box::pin(async {

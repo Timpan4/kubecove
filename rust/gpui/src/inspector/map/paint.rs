@@ -28,8 +28,6 @@ struct EdgePaint {
     segments: Vec<Segment>,
     end: (f32, f32),
     state: EdgeState,
-    /// A pulse travels along the edge while live updates are current.
-    pulses: bool,
     bounds: (f32, f32, f32, f32),
     /// The path as a polyline, built the first time the edge moves.
     track: OnceCell<Track>,
@@ -104,7 +102,6 @@ impl PreparedEdges {
                     ),
                     end,
                     state: edge.state,
-                    pulses: flow::pulses(edge),
                     bounds: edge_bounds(source, target),
                     track: OnceCell::new(),
                 }
@@ -167,10 +164,12 @@ impl PreparedEdges {
         items
     }
 
+    /// `pulsing` holds the edges of `indices` that a pulse travels along.
     pub fn paint(
         &self,
         origin: Point<Pixels>,
         indices: &[usize],
+        pulsing: &[usize],
         viewport: Viewport,
         motion: Option<EdgeMotion>,
         window: &mut Window,
@@ -261,7 +260,7 @@ impl PreparedEdges {
             }
         }
         if let Some(turn) = motion.and_then(|motion| motion.pulse) {
-            self.paint_pulses(indices, offset, viewport.zoom, turn, window);
+            self.paint_pulses(pulsing, offset, viewport.zoom, turn, window);
         }
     }
 
@@ -349,7 +348,7 @@ impl PreparedEdges {
         drawn.then(|| stroke.build().ok()).flatten()
     }
 
-    /// A dot and its halo on each pulsing edge of `indices`, `turn` of the way along it.
+    /// A dot and its halo on each edge of `indices`, `turn` of the way along it.
     fn paint_pulses(
         &self,
         indices: &[usize],
@@ -361,11 +360,7 @@ impl PreparedEdges {
         let color = Palette::sky300();
         let opacity = flow::pulse_opacity(turn);
         for &index in indices {
-            let edge = &self.source[index];
-            if !edge.pulses {
-                continue;
-            }
-            let track = edge.track();
+            let track = self.source[index].track();
             let Some((x, y)) = track.at(track.length() * turn) else {
                 continue;
             };

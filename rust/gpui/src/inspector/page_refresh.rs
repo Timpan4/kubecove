@@ -69,6 +69,7 @@ impl Inspector {
         if let Some((index, _)) = slot(page) {
             self.page_refresh.read_at[index] = Some(cx.background_executor().now());
         }
+        crate::model::release_later();
     }
 
     pub(super) fn page_read_stale(&self, page: Page, cx: &Context<Self>) -> bool {

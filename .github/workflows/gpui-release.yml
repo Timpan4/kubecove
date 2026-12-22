@@ -51,8 +51,8 @@ jobs:
             format: nsis
 
     runs-on: ${{ matrix.platform }}
-    # The same limit as the Tauri installer builds in release.yml.
-    timeout-minutes: 60
+    # Fat LTO with one codegen unit builds slowly. Windows took 24 minutes with thin LTO.
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
@@ -98,6 +98,8 @@ jobs:
       - name: Build GPUI client
         env:
           BUNDLE_TARGET: ${{ matrix.bundle-target }}
+          # Packs 2 MB of relocations. It needs glibc 2.36, and the binary already needs 2.43.
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Clink-arg=-Wl,-z,pack-relative-relocs
         run: |
           set -euo pipefail
           # cargo-packager reads the binary from target/<bundle target>/release.
@@ -129,6 +131,9 @@ jobs:
           set -euo pipefail
           sidecar="rust/bin/kubeconform-$BUNDLE_TARGET"
           if [ "$RUNNER_OS" = "Windows" ]; then sidecar="$sidecar.exe"; fi
+          # The upstream build carries 4 MB of debug info. Stripping a Mach-O file would
+          # break its signature, so only the Linux copy is stripped.
+          if [ "$RUNNER_OS" = "Linux" ]; then strip "$sidecar"; fi
           "$sidecar" -v
 
       # cargo-packager 0.11.8 downloads AppRun with mode 0764. Its copy into the

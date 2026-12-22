@@ -4570,6 +4570,7 @@ dependencies = [
  "kube",
  "kubecove-kube",
  "kubecove-models",
+ "rayon",
  "serde",
  "serde_json",
  "tokio",
@@ -4590,12 +4591,14 @@ dependencies = [
  "k8s-openapi",
  "kube",
  "kubecove-models",
+ "rayon",
  "ring",
  "serde",
  "serde_json",
  "tokio",
  "tokio-util",
  "tower",
+ "tracing",
  "yaml_serde",
 ]
 

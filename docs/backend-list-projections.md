@@ -59,7 +59,7 @@ cancellation and failed-reload restoration while reducing transient allocations.
 5. Scope responses retain cached batches through serialization. Sorted row
    references preserve last-duplicate precedence; only rows whose Flux ownership
    fields change are copied. The public JSON and TypeScript model are unchanged.
-   The incident caller still receives owned rows because it needs that form.
+   The incident reader borrows them and copies only the rows that become items.
 6. Helm lists decode release identity/chart summaries without retaining values,
    manifests, or parsed manifest resources per revision. Detail and reconciliation
    records still decode complete payloads. Metadata-first winner selection was
@@ -77,6 +77,18 @@ cancellation and failed-reload restoration while reducing transient allocations.
 9. Pagination is deferred. Setting a global limit alone truncates existing
    callers. Continuations, snapshot consistency and expiration/error handling
    need a caller-level change rather than a `list_params` edit.
+
+10. Rows share their health assessment. `HealthAssessment` is a handle to its
+    fields, so copying a row does not copy its evidence, and the rows of one list
+    that report the same status, readiness, restarts and health point at one
+    assessment. The JSON is unchanged. A watched row takes the assessment of the
+    row it replaces, or of a neighbour, when they are equal.
+11. Pod, Deployment, ReplicaSet and Job items are reduced to metadata and status
+    facts while the list decodes, and their strings move into the row. Summary
+    lists still check that every label and annotation is text, but store only the
+    keys that name an owner. Topology lists keep all labels.
+12. Metrics samples fold into totals while they decode, and the workload rollup
+    keeps only each object's name, namespace and owner.
 
 ## Measurements
 

@@ -87,6 +87,11 @@ impl RowChanges {
         if !self.seen {
             *self = Self::default();
         }
+        self.fading()
+    }
+
+    /// Whether a highlight still fades.
+    pub(super) fn fading(&self) -> bool {
         !self.marks.is_empty()
     }
 

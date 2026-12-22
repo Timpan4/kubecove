@@ -6,17 +6,14 @@ use super::{
         push_topology_list_warning,
     },
 };
-use crate::commands::MAX_LIST_CONCURRENCY;
 use crate::commands::helpers::list_params;
+use crate::commands::{ListClient, MAX_LIST_CONCURRENCY};
 use crate::models::AppErrorKind;
 use crate::models::{AppError, DiscoveredResourceKind};
 use chrono::{DateTime, Utc};
 use futures_util::{StreamExt, stream};
 use k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
-use kube::{
-    Client,
-    api::{Api, DynamicObject},
-};
+use kube::api::{Api, DynamicObject};
 use std::sync::Arc;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -58,14 +55,14 @@ async fn dynamic_list_permit(
 }
 
 pub(super) async fn list_crd_definition_inputs(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     namespaces: &[String],
     warnings: &mut Vec<String>,
 ) -> Result<Vec<TopologyInputResource>, AppError> {
-    let api: Api<CustomResourceDefinition> = Api::all(client);
-    match api.list_metadata(&list_params()).await {
-        Ok(rows) => Ok(metadata_inputs(cluster_context, &rows.items, Utc::now())
+    let api: Api<CustomResourceDefinition> = Api::all(client.client().clone());
+    match client.list_metadata(&api, &list_params()).await {
+        Ok(rows) => Ok(metadata_inputs(cluster_context, rows.items, Utc::now())
             .into_iter()
             .filter(|input| cluster_scoped_input_visible_in_scope(input, namespaces))
             .collect()),
@@ -107,7 +104,7 @@ pub fn dynamic_topology_input_at(
 }
 
 async fn list_dynamic_topology_kind(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     resource_kind: &DiscoveredResourceKind,
     namespaces: &[String],
@@ -121,9 +118,10 @@ async fn list_dynamic_topology_kind(
     }
 
     if namespaces.is_empty() {
-        let api: Api<DynamicObject> = Api::all_with(client, &api_resource);
+        let api: Api<DynamicObject> = Api::all_with(client.client().clone(), &api_resource);
         let _permit = dynamic_list_permit(&limiter).await?;
-        match kubecove_kube::commands::list_projection::list_dynamic(api, &list_params())
+        match client
+            .list_dynamic(&api, &list_params())
             .await
             .map_err(AppError::from)
         {
@@ -142,13 +140,15 @@ async fn list_dynamic_topology_kind(
     let outcomes = stream::iter(namespaces.to_vec())
         .map(|namespace| {
             let api: Api<DynamicObject> =
-                Api::namespaced_with(client.clone(), &namespace, &api_resource);
+                Api::namespaced_with(client.client().clone(), &namespace, &api_resource);
             let limiter = limiter.clone();
+            let client = &client;
             async move {
                 let _permit = dynamic_list_permit(&limiter).await?;
                 Ok::<_, AppError>((
                     namespace,
-                    kubecove_kube::commands::list_projection::list_dynamic(api, &list_params())
+                    client
+                        .list_dynamic(&api, &list_params())
                         .await
                         .map(|rows| rows.items)
                         .map_err(AppError::from),
@@ -181,7 +181,7 @@ async fn list_dynamic_topology_kind(
 }
 
 async fn dynamic_topology_kind_present(
-    client: Client,
+    client: ListClient,
     resource_kind: &DiscoveredResourceKind,
     namespaces: &[String],
     warnings: &mut Vec<String>,
@@ -194,7 +194,7 @@ async fn dynamic_topology_kind_present(
     }
 
     if namespaces.is_empty() {
-        let api: Api<DynamicObject> = Api::all_with(client, &api_resource);
+        let api: Api<DynamicObject> = Api::all_with(client.client().clone(), &api_resource);
         let _permit = dynamic_list_permit(&limiter).await?;
         return match api.list_metadata(&params).await.map_err(AppError::from) {
             Ok(list) => Ok(!list.items.is_empty()),
@@ -208,7 +208,7 @@ async fn dynamic_topology_kind_present(
 
     for namespace in namespaces {
         let api: Api<DynamicObject> =
-            Api::namespaced_with(client.clone(), namespace, &api_resource);
+            Api::namespaced_with(client.client().clone(), namespace, &api_resource);
         let _permit = dynamic_list_permit(&limiter).await?;
         match api.list_metadata(&params).await.map_err(AppError::from) {
             Ok(list) if !list.items.is_empty() => return Ok(true),
@@ -228,7 +228,7 @@ async fn dynamic_topology_kind_present(
 }
 
 pub(super) async fn list_dynamic_topology_inputs(
-    client: Client,
+    client: ListClient,
     cluster_context: &str,
     namespaces: &[String],
     warnings: &mut Vec<String>,

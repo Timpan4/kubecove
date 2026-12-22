@@ -46,3 +46,19 @@ pub fn release_freed_heap() {
         libc::malloc_trim(0);
     }
 }
+
+/// Maps every buffer of 1 MiB or more on its own, so freeing it returns it to the
+/// system at once. By default glibc raises that size, up to 32 MiB, each time a
+/// mapped buffer is freed. Later response buffers then land in the arenas and stay
+/// there. Call it before other threads start.
+pub fn map_large_allocations() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        const MIN_MAPPED_BYTES: libc::c_int = 1024 * 1024;
+
+        // SAFETY: mallopt takes no pointers and only sets an allocator tunable.
+        unsafe {
+            libc::mallopt(libc::M_MMAP_THRESHOLD, MIN_MAPPED_BYTES);
+        }
+    }
+}

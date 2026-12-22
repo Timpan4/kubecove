@@ -5,15 +5,18 @@
 
 mod cards;
 mod consumers;
+mod derived;
 mod flow;
 mod focus;
 mod links;
+mod loaded;
 mod motion;
 mod paint;
 mod reads;
 #[cfg(any(debug_assertions, feature = "topology-spike"))]
 pub(super) mod spike;
 mod viewport;
+use derived::{PreparedMap, ViewInputs};
 use paint::PreparedEdges;
 
 use super::Inspector;
@@ -27,7 +30,7 @@ use gpui_kit::{
     AnyElement, Context, Div, FocusHandle, KeyDownEvent, Pixels, Point, SharedString,
     WeakFocusHandle, Window, div, prelude::*, px,
 };
-use kubecove_lib::models::{AppError, AppErrorKind, ResourceSummary, ResourceTopology};
+use kubecove_lib::models::{AppError, AppErrorKind, ResourceTopology};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
@@ -50,7 +53,10 @@ enum Adjustment {
 pub(super) struct MapState {
     pub topology: TopologyLoad,
     pub(super) read: reads::ReadState,
-    node_ids: Vec<SharedString>,
+    /// What `topology` alone decides, while it is `Ready` (`loaded.rs`).
+    index: Option<Arc<topology::Index>>,
+    /// Element ids by topology node.
+    node_ids: Arc<Vec<SharedString>>,
     pub(super) expanded: HashSet<String>,
     consumer_list: Option<SelectionIdentity>,
     consumer_focus: FocusHandle,
@@ -109,51 +115,13 @@ pub(super) struct MapState {
     pub(super) links_stale: bool,
 }
 
-struct PreparedMap {
-    rows: u64,
-    /// The "Hide historical ReplicaSets" toggle the layout was filtered with.
-    hide_historical: bool,
-    links: Option<Vec<bool>>,
-    nodes: (usize, usize),
-    edges: (usize, usize),
-    request: Rc<()>,
-    source: topology::Source,
-    data: Rc<topology::Prepared>,
-}
-
 impl MapState {
-    pub(super) fn replace_topology(&mut self, topology: TopologyLoad) {
-        let node_ids: Vec<SharedString> = match &topology {
-            TopologyLoad::Ready(topology) => topology
-                .nodes
-                .iter()
-                .map(|node| SharedString::from(format!("map-node:{}", node.id)))
-                .collect(),
-            _ => Vec::new(),
-        };
-        let previous: HashMap<_, _> = self
-            .node_ids
-            .iter()
-            .zip(&mut self.resource_focus)
-            .filter_map(|(id, handle)| handle.take().map(|handle| (id.clone(), handle)))
-            .collect();
-        self.resource_focus = node_ids
-            .iter()
-            .map(|id| previous.get(id).cloned())
-            .collect();
-        self.node_ids = node_ids;
-        self.topology = topology;
-        self.prepared.take();
-        self.built.take();
-        self.unselected_built.take();
-        self.edge_cache.take();
-        self.unselected_edge_cache.take();
-    }
     pub fn new(cx: &mut gpui_kit::App) -> Self {
         Self {
             topology: TopologyLoad::Loading,
             read: Default::default(),
-            node_ids: Vec::new(),
+            index: None,
+            node_ids: Arc::default(),
             expanded: HashSet::new(),
             consumer_list: None,
             consumer_focus: cx.focus_handle().tab_stop(true),
@@ -194,154 +162,11 @@ impl MapState {
     }
 }
 
-/// Every input to the derived view is compared before reusing it.
-struct ViewInputs {
-    full: bool,
-    expanded: HashSet<String>,
-    network: bool,
-    data: Rc<topology::Prepared>,
-    selected: Option<SelectionIdentity>,
-}
-
-impl ViewInputs {
-    fn matches(
-        &self,
-        data: &Rc<topology::Prepared>,
-        selected: Option<&ResourceSummary>,
-        full: bool,
-        expanded: &HashSet<String>,
-        network: bool,
-    ) -> bool {
-        Rc::ptr_eq(&self.data, data)
-            && self.full == full
-            && self.expanded == *expanded
-            && self.network == network
-            && match (&self.selected, selected) {
-                (None, None) => true,
-                (Some(identity), Some(resource)) => identity.matches(resource),
-                _ => false,
-            }
-    }
-}
-
 const ZOOM_STEP: f32 = 1.2;
 /// The handle's 6px circle is centered on the card edge; edges meet its outer side.
 const HANDLE_HALF: f32 = 3.;
 
 impl Inspector {
-    pub(super) fn rebuild_map(&mut self) {
-        let links_stale = std::mem::take(&mut self.map.links_stale);
-        let topology = match &self.map.topology {
-            TopologyLoad::Ready(topology) => Some(topology),
-            _ => None,
-        };
-        let view = topology.map(|topology| {
-            let _span = crate::frame_profile::scope("map", "prepare_view");
-            let rows = self.visible.generation();
-            let selected = self.detail.resource();
-            let full =
-                selected.is_some() && self.persisted.preferences.show_full_topology_on_selection;
-            let nodes = (topology.nodes.as_ptr() as usize, topology.nodes.len());
-            let edges = (topology.edges.as_ptr() as usize, topology.edges.len());
-            let mut prepared = self.map.prepared.borrow_mut();
-            let same_source = prepared.as_ref().is_some_and(|previous| {
-                previous.nodes == nodes
-                    && previous.edges == edges
-                    && Rc::ptr_eq(&previous.request, &self.request)
-                    && previous.source.matches(&self.visible)
-            });
-            let hide_historical = self.filters.hide_historical_replicasets;
-            let current = same_source
-                && prepared.as_ref().unwrap().rows == rows
-                && prepared.as_ref().unwrap().hide_historical == hide_historical;
-            // The link mask follows the kind selection, so it is recomputed only
-            // when the rows, the graph, the toggle or the selection change, not every frame.
-            if !current || links_stale {
-                let links = self.map_links(topology);
-                if same_source {
-                    let prepared = prepared.as_mut().unwrap();
-                    if !current || prepared.links != links {
-                        prepared.data = Rc::new(topology::prepare(
-                            topology,
-                            &self.visible,
-                            &prepared.source,
-                            links.as_deref(),
-                            hide_historical,
-                        ));
-                        prepared.rows = rows;
-                        prepared.links = links;
-                        prepared.hide_historical = hide_historical;
-                    }
-                } else {
-                    let source = topology::Source::new(topology, &self.visible);
-                    let data = Rc::new(topology::prepare(
-                        topology,
-                        &self.visible,
-                        &source,
-                        links.as_deref(),
-                        hide_historical,
-                    ));
-                    *prepared = Some(PreparedMap {
-                        rows,
-                        hide_historical,
-                        links,
-                        nodes,
-                        edges,
-                        request: self.request.clone(),
-                        source,
-                        data,
-                    });
-                }
-            }
-            let data = &prepared.as_ref().unwrap().data;
-            // Selection changes preserve the full graph for closing the detail pane.
-            let cache = if selected.is_none() {
-                &self.map.unselected_built
-            } else {
-                &self.map.built
-            };
-            let mut built = cache.borrow_mut();
-            match &*built {
-                Some((inputs, view))
-                    if inputs.matches(
-                        data,
-                        selected,
-                        full,
-                        &self.map.expanded,
-                        self.map.network,
-                    ) =>
-                {
-                    view.clone()
-                }
-                _ => {
-                    let view = Rc::new(topology::view(
-                        topology,
-                        data,
-                        selected,
-                        &self.map.expanded,
-                        self.map.network,
-                        full,
-                    ));
-                    let inputs = ViewInputs {
-                        full,
-                        expanded: self.map.expanded.clone(),
-                        network: self.map.network,
-                        data: data.clone(),
-                        selected: selected.map(SelectionIdentity::from),
-                    };
-                    *built = Some((inputs, view.clone()));
-                    view
-                }
-            }
-        });
-        if topology.is_none() {
-            self.map.built.take();
-            self.map.unselected_built.take();
-            self.map.prepared.take();
-        }
-        self.map.cache = view;
-    }
-
     pub(super) fn map_panel(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let _profile = crate::frame_profile::scope("map", "build");
         let topology = match &self.map.topology {

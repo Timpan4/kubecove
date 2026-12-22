@@ -167,11 +167,11 @@ impl DetailTabs {
         encoding: YamlEncoding,
     ) -> Read<String> {
         let target = ClusterOperationTarget {
-            cluster_context: resource.cluster,
-            kind: resource.kind,
-            name: resource.name,
-            namespace: resource.namespace,
-            api_version: resource.api_version,
+            cluster_context: resource.cluster.clone(),
+            kind: resource.kind.clone(),
+            name: resource.name.clone(),
+            namespace: resource.namespace.clone(),
+            api_version: resource.api_version.clone(),
         };
         eprintln!(
             "Fixture YAML {} mode={mode:?} encoding={encoding:?}",

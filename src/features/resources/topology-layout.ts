@@ -1,7 +1,7 @@
-import { groupRoots, type Section } from "./topology-sections";
+import type { Section } from "./topology-sections";
 import type { SmoothStepPathOptions } from "@xyflow/system";
-import type { TopologyNode } from "@/lib/types";
-import { pushMapValue, type TopologyGraph } from "./topology-graph";
+import { orderByRank } from "@/lib/collation-ranks";
+import type { TopologyGraph } from "./topology-graph";
 
 export const NODE_WIDTH = 190;
 export const NODE_HEIGHT = 78;
@@ -58,22 +58,54 @@ export function kindRank(kind: string): number {
 	return KIND_RANK[kind] ?? 9;
 }
 
-function createdAtMs(node: TopologyNode): number | null {
-	const createdAt = node.summary.createdAt;
-	if (!createdAt) return null;
-	const ms = Date.parse(createdAt);
-	return Number.isFinite(ms) ? ms : null;
+/**
+ * The graph by node index, so the layout passes read arrays instead of looking
+ * every node ID up again. Indexes are places in `graph.nodes`.
+ */
+export interface IndexedTopology {
+	graph: TopologyGraph;
+	indexById: Map<string, number>;
+	/** `parents` from `parentStarts[index]` to `parentStarts[index + 1]` are a node's parents in edge order. */
+	parentStarts: Uint32Array;
+	parents: Uint32Array;
+	hasChildren: Uint8Array;
+	kindRanks: Uint8Array;
+	/** Creation time in milliseconds, or NaN without a valid one. */
+	createdAt: Float64Array;
 }
 
-function compareCreatedAtNewestFirst(aMs: number | null, bMs: number | null): number {
-	if (aMs === null && bMs === null) return 0;
-	if (aMs === null) return 1;
-	if (bMs === null) return -1;
-	return bMs - aMs;
+export function indexTopology(graph: TopologyGraph): IndexedTopology {
+	const { nodes, edges } = graph;
+	const indexById = new Map<string, number>();
+	const kindRanks = new Uint8Array(nodes.length);
+	const createdAt = new Float64Array(nodes.length);
+	for (let index = 0; index < nodes.length; index++) {
+		const { id, kind, summary } = nodes[index];
+		indexById.set(id, index);
+		kindRanks[index] = kindRank(kind);
+		createdAt[index] = summary.createdAt ? Date.parse(summary.createdAt) : Number.NaN;
+	}
+	const sources = new Uint32Array(edges.length);
+	const targets = new Uint32Array(edges.length);
+	const parentStarts = new Uint32Array(nodes.length + 1);
+	const hasChildren = new Uint8Array(nodes.length);
+	for (let edge = 0; edge < edges.length; edge++) {
+		sources[edge] = indexById.get(edges[edge].source) ?? 0;
+		targets[edge] = indexById.get(edges[edge].target) ?? 0;
+		hasChildren[sources[edge]] = 1;
+		parentStarts[targets[edge] + 1]++;
+	}
+	for (let index = 0; index < nodes.length; index++) parentStarts[index + 1] += parentStarts[index];
+	const next = parentStarts.slice();
+	const parents = new Uint32Array(edges.length);
+	for (let edge = 0; edge < edges.length; edge++) parents[next[targets[edge]]++] = sources[edge];
+	return { graph, indexById, parentStarts, parents, hasChildren, kindRanks, createdAt };
 }
 
-function createdAtNewestFirstKey(ms: number | null): string {
-	if (ms === null) return "1:";
+const hasParents = ({ parentStarts }: IndexedTopology, index: number) => parentStarts[index + 1] > parentStarts[index];
+
+function createdAtNewestFirstKey(ms: number): string {
+	if (Number.isNaN(ms)) return "1:";
 	return `0:${String(Number.MAX_SAFE_INTEGER - ms).padStart(16, "0")}`;
 }
 
@@ -82,213 +114,205 @@ function createdAtNewestFirstKey(ms: number | null): string {
 // so one shared collator keeps the order and skips that cost per comparison.
 const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true });
 
-function sortTopologyNodes(a: TopologyNode, b: TopologyNode, timestamps: ReadonlyMap<string, number | null>): number {
-	const rank = kindRank(a.kind) - kindRank(b.kind);
+function compareTopologyNodes({ graph, kindRanks, createdAt }: IndexedTopology, left: number, right: number): number {
+	const rank = kindRanks[left] - kindRanks[right];
 	if (rank !== 0) return rank;
+	const a = graph.nodes[left];
+	const b = graph.nodes[right];
 	const namespace = (a.namespace ?? "").localeCompare(b.namespace ?? "");
 	if (namespace !== 0) return namespace;
 	const kind = a.kind.localeCompare(b.kind);
 	if (kind !== 0) return kind;
-	const createdAt = compareCreatedAtNewestFirst(timestamps.get(a.id) ?? null, timestamps.get(b.id) ?? null);
-	if (createdAt !== 0) return createdAt;
-	return NAME_COLLATOR.compare(a.name, b.name);
+	// Newest first; nodes without a creation time go last.
+	const undated = Number(Number.isNaN(createdAt[left])) - Number(Number.isNaN(createdAt[right]));
+	const age = undated || createdAt[right] - createdAt[left];
+	return age || NAME_COLLATOR.compare(a.name, b.name);
 }
 
-export function topologySortKeys(graph: TopologyGraph) {
-	const timestamps = new Map(graph.nodes.map((node) => [node.id, createdAtMs(node)]));
-	return {
-		compare: (a: TopologyNode, b: TopologyNode) => sortTopologyNodes(a, b, timestamps),
-		createdAtKey: (node: TopologyNode) => createdAtNewestFirstKey(timestamps.get(node.id) ?? null),
-	};
-}
-
-export function topologyColumnDepth({ nodes, nodesById, parents }: TopologyGraph): Map<string, number> {
-	const depthById = new Map<string, number>();
-	const visiting = new Set<string>();
-	function resolve(node: TopologyNode): number {
-		const cached = depthById.get(node.id);
-		if (cached !== undefined) return cached;
-		if (visiting.has(node.id)) return kindRank(node.kind);
-		visiting.add(node.id);
-		const parentIds = parents.get(node.id) ?? [];
-		if (parentIds.length === 0) {
-			depthById.set(node.id, 0);
-			visiting.delete(node.id);
+export function topologyColumnDepth({ graph, parentStarts, parents, kindRanks }: IndexedTopology): Int32Array {
+	const unresolved = -1;
+	const visiting = -2;
+	const depths = new Int32Array(graph.nodes.length).fill(unresolved);
+	function resolve(index: number): number {
+		if (depths[index] === visiting) return kindRanks[index];
+		if (depths[index] !== unresolved) return depths[index];
+		if (parentStarts[index] === parentStarts[index + 1]) {
+			depths[index] = 0;
 			return 0;
 		}
-		let edgeDepth = 0;
-		for (const parentId of parentIds) {
-			const parent = nodesById.get(parentId);
-			if (parent) edgeDepth = Math.max(edgeDepth, resolve(parent) + 1);
+		depths[index] = visiting;
+		let depth = kindRanks[index];
+		for (let slot = parentStarts[index]; slot < parentStarts[index + 1]; slot++) {
+			depth = Math.max(depth, resolve(parents[slot]) + 1);
 		}
-		const depth = Math.max(edgeDepth, kindRank(node.kind));
-		depthById.set(node.id, depth);
-		visiting.delete(node.id);
+		depths[index] = depth;
 		return depth;
 	}
-
-	for (const node of nodes) resolve(node);
-	return depthById;
+	for (let index = 0; index < depths.length; index++) resolve(index);
+	return depths;
 }
 
-export function topologyLayoutOrder(
-	{ nodes, nodesById, parents }: TopologyGraph,
-	depthById: Map<string, number>,
-	sortKeys: ReturnType<typeof topologySortKeys>,
-): Map<string, string> {
-	const roots = nodes
-		.filter((node) => (parents.get(node.id) ?? []).length === 0)
-		.sort(sortKeys.compare);
-	const rootOrder = new Map(roots.map((node, index) => [node.id, index]));
-	const memo = new Map<string, string>();
-	const visiting = new Set<string>();
-	const localKey = (node: TopologyNode) =>
-		[
-			String(kindRank(node.kind)).padStart(2, "0"),
-			node.namespace ?? "",
-			node.kind,
-			sortKeys.createdAtKey(node),
-			node.name,
-			node.id,
-		].join("|");
-
-	function resolve(node: TopologyNode): string {
-		const cached = memo.get(node.id);
-		if (cached) return cached;
-		if (visiting.has(node.id)) return localKey(node);
-		visiting.add(node.id);
-		const parentNodes = (parents.get(node.id) ?? [])
-			.map((id) => nodesById.get(id))
-			.filter((parent): parent is TopologyNode => Boolean(parent))
-			.sort(sortKeys.compare);
-		const parentKey =
-			parentNodes.length > 0
-				? parentNodes.map(resolve).sort()[0]
-				: String(rootOrder.get(node.id) ?? roots.length).padStart(4, "0");
-		const key = [
-			parentKey,
-			String(depthById.get(node.id) ?? 0).padStart(2, "0"),
-			localKey(node),
-		].join(">");
-		memo.set(node.id, key);
-		visiting.delete(node.id);
-		return key;
+/** Moves each node next to its deepest parent, in depth order, when its kind alone put it further right. */
+export function compactDirectEdgeDepths({ parentStarts, parents }: IndexedTopology, depths: Int32Array): Int32Array {
+	const compacted = depths.slice();
+	for (const index of indexesByDepth(depths)) {
+		if (parentStarts[index] === parentStarts[index + 1]) continue;
+		let directDepth = 0;
+		for (let slot = parentStarts[index]; slot < parentStarts[index + 1]; slot++) {
+			directDepth = Math.max(directDepth, compacted[parents[slot]] + 1);
+		}
+		if (directDepth < compacted[index]) compacted[index] = directDepth;
 	}
-
-	for (const node of nodes) resolve(node);
-	return memo;
+	return compacted;
 }
 
-export function compareNodesByLayoutOrder(
-	orderById: Map<string, string>,
-	depthById: Map<string, number>,
-	compare: (a: TopologyNode, b: TopologyNode) => number,
-): (a: TopologyNode, b: TopologyNode) => number {
-	return (a, b) => {
-		const depth = (depthById.get(a.id) ?? 0) - (depthById.get(b.id) ?? 0);
-		if (depth !== 0) return depth;
-		const order = (orderById.get(a.id) ?? "").localeCompare(
-			orderById.get(b.id) ?? "",
-		);
-		if (order !== 0) return order;
-		return compare(a, b);
+function indexesByDepth(depths: Int32Array): Uint32Array {
+	const order = new Uint32Array(depths.length);
+	for (let index = 0; index < order.length; index++) order[index] = index;
+	let count = 0;
+	for (const depth of depths) count = Math.max(count, depth + 1);
+	return orderByRank(order, { ranks: depths, count });
+}
+
+function topologyLayoutOrder(topology: IndexedTopology, depths: Int32Array): string[] {
+	const { graph: { nodes }, parentStarts, parents, kindRanks, createdAt } = topology;
+	const compare = (left: number, right: number) => compareTopologyNodes(topology, left, right);
+	const roots: number[] = [];
+	for (let index = 0; index < nodes.length; index++) if (!hasParents(topology, index)) roots.push(index);
+	roots.sort(compare);
+	const rootOrder = new Uint32Array(nodes.length);
+	for (let place = 0; place < roots.length; place++) rootOrder[roots[place]] = place;
+	const keys = Array.from(nodes, () => "");
+	const visiting = new Uint8Array(nodes.length);
+	const twoDigits = (value: number) => (value < 10 ? `0${value}` : String(value));
+	const localKey = (index: number) => {
+		const node = nodes[index];
+		return `${twoDigits(kindRanks[index])}|${node.namespace ?? ""}|${node.kind}|${createdAtNewestFirstKey(createdAt[index])}|${node.name}|${node.id}`;
 	};
+
+	function parentKeyFor(index: number): string {
+		const start = parentStarts[index];
+		const end = parentStarts[index + 1];
+		if (start === end) return String(rootOrder[index]).padStart(4, "0");
+		if (end - start === 1) return resolve(parents[start]);
+		// Inside a cycle the first parent resolved decides the keys, so parents resolve in sorted order.
+		let smallest: string | undefined;
+		for (const parent of Array.from(parents.subarray(start, end)).sort(compare)) {
+			const key = resolve(parent);
+			if (smallest === undefined || key < smallest) smallest = key;
+		}
+		return smallest ?? "";
+	}
+
+	function resolve(index: number): string {
+		if (keys[index]) return keys[index];
+		if (visiting[index]) return localKey(index);
+		visiting[index] = 1;
+		keys[index] = `${parentKeyFor(index)}>${twoDigits(depths[index])}>${localKey(index)}`;
+		visiting[index] = 0;
+		return keys[index];
+	}
+
+	for (let index = 0; index < nodes.length; index++) resolve(index);
+	return keys;
 }
 
-function buildPrimaryChildren(
-	graph: TopologyGraph,
-	compareNodes: (a: TopologyNode, b: TopologyNode) => number,
-): Map<string, string[]> {
-	const primaryChildren = new Map<string, string[]>();
-
-	for (const node of graph.nodes) {
-		const parentNodes = (graph.parents.get(node.id) ?? [])
-			.map((id) => graph.nodesById.get(id))
-			.filter((parent): parent is TopologyNode => Boolean(parent))
-			.sort(compareNodes);
-		const primaryParent = parentNodes[0];
-		if (!primaryParent) continue;
-		pushMapValue(primaryChildren, primaryParent.id, node.id);
+/** Node indexes by depth, then layout order, then the nodes' own order. */
+export function sortNodesByLayoutOrder(topology: IndexedTopology, depths: Int32Array): Uint32Array {
+	const keys = topologyLayoutOrder(topology, depths);
+	const order = indexesByDepth(depths);
+	for (let start = 0; start < order.length;) {
+		let end = start + 1;
+		while (end < order.length && depths[order[end]] === depths[order[start]]) end++;
+		const column = Array.from(order.subarray(start, end));
+		column.sort((left, right) => keys[left].localeCompare(keys[right]) || compareTopologyNodes(topology, left, right));
+		order.set(column, start);
+		start = end;
 	}
+	return order;
+}
 
-	for (const [parentId, childIds] of primaryChildren.entries()) {
-		const sortedChildIds = childIds
-			.map((id) => graph.nodesById.get(id))
-			.filter((node): node is TopologyNode => Boolean(node))
-			.sort(compareNodes)
-			.map((node) => node.id);
-		primaryChildren.set(parentId, sortedChildIds);
+/** Each node belongs to the parent that comes first in the layout order. */
+function buildPrimaryChildren({ graph, parentStarts, parents }: IndexedTopology, sorted: Uint32Array): (number[] | undefined)[] {
+	const places = new Uint32Array(sorted.length);
+	for (let place = 0; place < sorted.length; place++) places[sorted[place]] = place;
+	const children = Array.from(graph.nodes, (): number[] | undefined => undefined);
+	// Reading nodes in layout order leaves every child list sorted.
+	for (const index of sorted) {
+		const start = parentStarts[index];
+		if (start === parentStarts[index + 1]) continue;
+		let primary = parents[start];
+		for (let slot = start + 1; slot < parentStarts[index + 1]; slot++) {
+			if (places[parents[slot]] < places[primary]) primary = parents[slot];
+		}
+		const siblings = children[primary];
+		if (siblings) siblings.push(index);
+		else children[primary] = [index];
 	}
+	return children;
+}
 
-	return primaryChildren;
+/** Node positions by index. */
+export interface TopologyPositions {
+	x: Float64Array;
+	y: Float64Array;
+	placed: Uint8Array;
 }
 
 export function buildTopologyPositions(
-	graph: TopologyGraph,
-	sortedNodes: readonly TopologyNode[],
-	depthById: Map<string, number>,
-	compareNodes: (a: TopologyNode, b: TopologyNode) => number,
+	topology: IndexedTopology,
+	sorted: Uint32Array,
+	depths: Int32Array,
 	layout: TopologyLayoutMetrics = DEFAULT_TOPOLOGY_LAYOUT,
 	branchStarts?: Set<number>,
 	sections?: Section[],
-): Map<string, { x: number; y: number }> {
+): TopologyPositions {
+	const { graph, indexById, hasChildren } = topology;
+	const { nodes, references: refs } = graph;
 	const nodeYStep = layout.nodeHeight + layout.rowGap;
-	const primaryChildren = buildPrimaryChildren(graph, compareNodes);
-	const primaryChildIds = new Set(
-		Array.from(primaryChildren.values()).flat(),
-	);
-	const roots = sortedNodes.filter((node) => !primaryChildIds.has(node.id));
-	const ownedRoots = roots.filter(
-		(node) => (primaryChildren.get(node.id) ?? []).length > 0,
-	);
-	const standaloneRoots = roots.filter(
-		(node) => (primaryChildren.get(node.id) ?? []).length === 0,
-	);
-	const orderedRoots =
-		roots.length > 0 ? [...ownedRoots, ...standaloneRoots] : sortedNodes;
-	const positions = new Map<string, { x: number; y: number }>();
-	const visited = new Set<string>();
-
-	function nodeX(node: TopologyNode): number {
-		const column = depthById.get(node.id) ?? kindRank(node.kind);
-		return CANVAS_PADDING + column * (layout.nodeWidth + layout.columnGap);
+	const primaryChildren = buildPrimaryChildren(topology, sorted);
+	const x = new Float64Array(nodes.length);
+	const y = new Float64Array(nodes.length);
+	const placed = new Uint8Array(nodes.length);
+	const visited = new Uint8Array(nodes.length);
+	const visiting = new Uint8Array(nodes.length);
+	function place(index: number, left: number, top: number) {
+		x[index] = left;
+		y[index] = top;
+		placed[index] = 1;
 	}
+	const nodeX = (index: number) => CANVAS_PADDING + depths[index] * (layout.nodeWidth + layout.columnGap);
 
-	function layoutNode(nodeId: string, topY: number, visiting: Set<string>): number {
-		const node = graph.nodesById.get(nodeId);
-		if (!node || visited.has(nodeId)) return topY;
-		if (visiting.has(nodeId)) {
-				positions.set(nodeId, { x: nodeX(node), y: topY });
-				visited.add(nodeId);
-				return topY + nodeYStep;
+	function layoutNode(index: number, topY: number): number {
+		if (visited[index]) return topY;
+		if (visiting[index]) {
+			place(index, nodeX(index), topY);
+			visited[index] = 1;
+			return topY + nodeYStep;
 		}
 
-		visiting.add(nodeId);
-		const childIds = primaryChildren.get(nodeId) ?? [];
-		const placedChildYs: number[] = [];
+		visiting[index] = 1;
+		let firstChildY = topY;
+		let lastChildY = topY;
 		let nextY = topY;
-
-		for (const childId of childIds) {
+		const children = primaryChildren[index] ?? [];
+		for (let slot = 0; slot < children.length; slot++) {
+			const child = children[slot];
 			const beforeChildY = nextY;
-			nextY = layoutNode(childId, nextY, visiting);
-			const childY = positions.get(childId)?.y ?? beforeChildY;
-			placedChildYs.push(childY);
-			const childHasChildren = (primaryChildren.get(childId) ?? []).length > 0;
-			if (childHasChildren) nextY += SUBTREE_GAP;
+			nextY = layoutNode(child, nextY);
+			lastChildY = placed[child] ? y[child] : beforeChildY;
+			if (slot === 0) firstChildY = lastChildY;
+			if (primaryChildren[child]) nextY += SUBTREE_GAP;
 		}
 
-		const y =
-			placedChildYs.length > 0
-				? (placedChildYs[0] + placedChildYs[placedChildYs.length - 1]) / 2
-				: topY;
-		positions.set(nodeId, { x: nodeX(node), y });
-		visited.add(nodeId);
-		visiting.delete(nodeId);
-		return Math.max(nextY, y + nodeYStep);
+		const top = children.length > 0 ? (firstChildY + lastChildY) / 2 : topY;
+		place(index, nodeX(index), top);
+		visited[index] = 1;
+		visiting[index] = 0;
+		return Math.max(nextY, top + nodeYStep);
 	}
 
 	let cursorY = CANVAS_PADDING;
-	const refs = graph.references;
 	function placeSupport(ids: readonly string[], shared: boolean) {
 		const step = shared ? nodeYStep : SUPPORT_HEIGHT + layout.rowGap;
 		const width = shared ? layout.nodeWidth : SUPPORT_WIDTH;
@@ -296,43 +320,62 @@ export function buildTopologyPositions(
 		let i = 0;
 		for (const id of ids) {
 			if (!shared && (refs?.consumers.get(id)?.size ?? 0) > 1) continue;
-			positions.set(id, { x: CANVAS_PADDING + (i % columns) * (width + 18), y: cursorY + Math.floor(i / columns) * step });
-			visited.add(id);
+			const index = indexById.get(id);
+			if (index !== undefined) {
+				place(index, CANVAS_PADDING + (i % columns) * (width + 18), cursorY + Math.floor(i / columns) * step);
+				visited[index] = 1;
+			}
 			i++;
 		}
 		cursorY += Math.ceil(i / columns) * step;
 	}
-	const visible = orderedRoots.filter(root => graph.children.has(root.id) || graph.parents.has(root.id)
-		|| refs?.byRoot.has(root.id) || (root.summary.dynamic && !refs?.consumers.has(root.id)));
-	for (const [label, roots] of groupRoots(visible)) {
+
+	const ownedRoots: number[] = [];
+	const standaloneRoots: number[] = [];
+	for (const index of sorted) {
+		if (hasParents(topology, index)) continue;
+		(primaryChildren[index] ? ownedRoots : standaloneRoots).push(index);
+	}
+	const orderedRoots = ownedRoots.length + standaloneRoots.length > 0 ? ownedRoots.concat(standaloneRoots) : sorted;
+	const visible = new Map<string, number[]>();
+	for (const index of orderedRoots) {
+		const { id, kind, summary } = nodes[index];
+		if (hasChildren[index] || hasParents(topology, index) || refs?.byRoot.has(id) || (summary.dynamic && !refs?.consumers.has(id))) {
+			const group = visible.get(kind);
+			if (group) group.push(index);
+			else visible.set(kind, [index]);
+		}
+	}
+	for (const [label, roots] of visible) {
 		sections?.push({ label, top: cursorY, count: roots.length });
 		for (const root of roots) {
 			const beforeRootY = cursorY;
-			cursorY = layoutNode(root.id, cursorY, new Set());
-			const support = refs?.byRoot.get(root.id);
+			cursorY = layoutNode(root, cursorY);
+			const support = refs?.byRoot.get(nodes[root].id);
 			if (support) placeSupport(support, false);
-			const hasChildren = (primaryChildren.get(root.id) ?? []).length > 0;
-			if (hasChildren || support) branchStarts?.add(beforeRootY);
-			const groupGap = hasChildren || support ? ROOT_GROUP_GAP : STANDALONE_GROUP_GAP;
-			if (cursorY > beforeRootY) cursorY += groupGap;
+			const branches = primaryChildren[root] || support;
+			if (branches) branchStarts?.add(beforeRootY);
+			if (cursorY > beforeRootY) cursorY += branches ? ROOT_GROUP_GAP : STANDALONE_GROUP_GAP;
 		}
 	}
 
 	if (refs?.shared.length) {
-		const shared: TopologyNode[] = [];
+		const shared = new Map<string, string[]>();
 		for (const id of refs.shared) {
 			const node = graph.nodesById.get(id);
-			if (node) shared.push(node);
+			if (!node) continue;
+			const group = shared.get(node.kind);
+			if (group) group.push(id);
+			else shared.set(node.kind, [id]);
 		}
-		for (const [kind, items] of groupRoots(shared)) {
-			sections?.push({ label: `Shared ${kind}s`, top: cursorY, count: items.length });
-			placeSupport(items.map(n => n.id), true);
+		for (const [kind, ids] of shared) {
+			sections?.push({ label: `Shared ${kind}s`, top: cursorY, count: ids.length });
+			placeSupport(ids, true);
 		}
 	}
-	for (const node of sortedNodes) {
-		if (visited.has(node.id)) continue;
-		cursorY = layoutNode(node.id, cursorY, new Set()) + ROOT_GROUP_GAP;
+	for (const index of sorted) {
+		if (!visited[index]) cursorY = layoutNode(index, cursorY) + ROOT_GROUP_GAP;
 	}
 
-	return positions;
+	return { x, y, placed };
 }

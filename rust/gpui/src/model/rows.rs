@@ -3,11 +3,13 @@
 
 use super::{HealthSummary, OwnerRef};
 mod free;
+mod live;
 mod order;
 mod patch;
 mod search;
 mod sort;
 use crate::collate::Key;
+pub(crate) use free::{free_later, release_later};
 use kubecove_lib::models::{GitOpsOwnerSummary, ResourceSummary};
 #[cfg(test)]
 pub(crate) use patch::reconcile;
@@ -84,6 +86,7 @@ pub(crate) struct PreparedRows {
     identities: Vec<u64>,
     identity: RowsId,
     revision: u64,
+    live: live::LiveColumns,
     keys: Vec<RowKey>,
     search: search::SearchText,
     groups: Vec<u8>,
@@ -130,6 +133,15 @@ impl PreparedRows {
             kinds.kinds.contains(&row.kind)
                 && (kinds.selected)(&row.kind, row.api_version.as_deref())
         }));
+    }
+
+    /// Whether any row has this kind and API version. Reads one row per distinct
+    /// pair, not every row.
+    pub(crate) fn has_kind(&self, kind: &str, api_version: &str) -> bool {
+        self.variants.iter().any(|&index| {
+            let row = &self.rows[index];
+            row.kind == kind && row.api_version.as_deref() == Some(api_version)
+        })
     }
 
     pub(crate) fn keyed_rows(&self) -> impl Iterator<Item = (&ResourceSummary, &RowKey)> {
@@ -244,9 +256,7 @@ impl PreparedRows {
         for &index in indices {
             self.rows[offset + index].clone_from(&source.rows[index]);
         }
-        if !indices.is_empty() {
-            self.revision += 1;
-        }
+        self.note_replaced(offset, indices);
     }
 
     fn swap_owners(&mut self) {
@@ -379,6 +389,7 @@ impl PreparedRows {
         let sort = sort::SortColumns::new(&rows, &names, &sorted, &kinds, &context, &contexts);
         drop(names);
         Self {
+            live: live::LiveColumns::new(&rows),
             rows,
             contexts,
             context,
@@ -499,6 +510,8 @@ pub struct Visible {
     matches: SearchMatches,
     pub(super) grouped_by_gitops: bool,
     generation: u64,
+    /// Changes when `order` or `by_name` does, also under one `generation`.
+    order_generation: u64,
     health: HealthSummary,
 }
 
@@ -511,6 +524,10 @@ impl Visible {
 
     pub fn generation(&self) -> u64 {
         self.generation
+    }
+    /// Changes with each new display order.
+    pub(crate) fn order_generation(&self) -> u64 {
+        self.order_generation
     }
     pub fn len(&self) -> usize {
         self.indices.len()
@@ -631,9 +648,10 @@ impl Visible {
             self.preferred[index] = value;
         }
         if same_order {
-            self.health = HealthSummary::of(self.iter());
+            self.health = self.source.health_of(self.indices.iter().copied());
             return;
         }
+        self.order_generation = GENERATION.fetch_add(1, Ordering::Relaxed);
         self.alternate_order.get_mut().take();
         self.grouped_by_gitops = self
             .indices
@@ -662,7 +680,7 @@ impl Visible {
             &mut self.order,
         );
         drop(order_span);
-        self.health = HealthSummary::of(self.iter());
+        self.health = self.source.health_of(self.indices.iter().copied());
     }
 }
 

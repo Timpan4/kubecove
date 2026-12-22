@@ -4,10 +4,12 @@
 //        [--fixture large|normal] [--latency-ms 0,25] [--out <dir>]
 // From rust/gpui/, build with `cargo test --release --features frame-profile --test speed --no-run`.
 // Each latency writes
-// speed-<ms>.json (the binary's report), requests-<ms>.json (every request the fixture served)
+// speed-<ms>.json (the binary's report), requests-<ms>.json (every request the fixture served),
+// memory-<ms>.json (the peak resident memory and, on Linux, the resident memory after each action)
 // and stderr-<ms>.log (the client's `[kubecove:http]` and `[kubecove:load]` lines).
+// MALLOC_* variables are passed on, for a binary built before the harness applied the client's own limits.
 // SIGINT and SIGTERM stop the current binary, preserve diagnostics and skip remaining latencies.
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { constants } from "node:os";
 import { join, resolve } from "node:path";
 import { stringify } from "yaml";
@@ -30,6 +32,19 @@ const latencies = option("--latency-ms", "0,25").split(",").map(Number);
 const out = resolve(option("--out", join("e2e", "artifacts", `gpui-speed-${new Date().toISOString().replace(/[:.]/g, "-")}`)));
 if (!binary || !(await Bun.file(binary).exists())) throw new Error("--bin must name the built speed test binary");
 
+type MemorySample = { epochMs: number; residentMb: number };
+
+/** Samples a process from outside, so any binary can be measured. Other systems have no `/proc`. */
+function sampleMemory(pid: number) {
+	const samples: MemorySample[] = [];
+	const timer = setInterval(async () => {
+		const status = await readFile(`/proc/${pid}/status`, "utf8").catch(() => "");
+		const residentKb = Number(/^VmRSS:\s+(\d+)/m.exec(status)?.[1]);
+		if (residentKb > 0) samples.push({ epochMs: Date.now(), residentMb: residentKb / 1024 });
+	}, 50);
+	return { samples, stop: () => clearInterval(timer) };
+}
+
 type Action = { label: string; startEpochMs: number; endEpochMs: number };
 
 async function measureLatency(latencyMs: number, signal: AbortSignal) {
@@ -44,6 +59,8 @@ async function measureLatency(latencyMs: number, signal: AbortSignal) {
 	const report = join(out, `speed-${latencyMs}.json`);
 	// Both servers keep the runner alive, so they stop on every path out of this run.
 	let control: ReturnType<typeof Bun.serve> | undefined;
+	let memory: ReturnType<typeof sampleMemory> | undefined;
+	let peakMb: number | undefined;
 	const failures: unknown[] = [];
 	try {
 		signal.throwIfAborted();
@@ -73,6 +90,7 @@ async function measureLatency(latencyMs: number, signal: AbortSignal) {
 				XDG_CONFIG_HOME: join(home, ".config"),
 				XDG_DATA_HOME: join(home, ".local", "share"),
 				KUBECONFIG: kubeconfig,
+				...Object.fromEntries(Object.entries(process.env).filter(([name]) => name.startsWith("MALLOC_"))),
 				KUBECOVE_SPEED_REPORT: report,
 				KUBECOVE_SPEED_CONTROL: `127.0.0.1:${control.port}`,
 				KUBECOVE_SPEED_CONTEXTS: `${cluster}-admin,${cluster}-restricted`,
@@ -85,12 +103,17 @@ async function measureLatency(latencyMs: number, signal: AbortSignal) {
 			// A stalled binary may never handle a polite signal. Bun signals only this child.
 			killSignal: "SIGKILL",
 		});
+		memory = sampleMemory(child.pid);
 		const code = await child.exited;
+		// The system records the peak, so it covers the time between the last sample and the exit.
+		const peakBytes = child.resourceUsage()?.maxRSS;
+		peakMb = peakBytes && peakBytes / 1024 ** 2;
 		signal.throwIfAborted();
 		if (code !== 0) throw new Error(`speed binary exited ${code}`);
 	} catch (cause) {
 		failures.push(cause);
 	}
+	memory?.stop();
 	const [controlStop, fixtureStop] = await Promise.allSettled([
 		Promise.resolve().then(() => control?.stop(true)),
 		Promise.resolve().then(() => fixture.stop()),
@@ -118,6 +141,9 @@ async function measureLatency(latencyMs: number, signal: AbortSignal) {
 		return { label: action.label, served: served.length, watches: served.filter((request) => request.watch).length, paths };
 	});
 	await writeFile(join(out, `reads-${latencyMs}.json`), JSON.stringify(perAction, null, 1));
+	const samples = memory?.samples ?? [];
+	const actionMemory = actions.map(({ label, endEpochMs }) => ({ label, residentMb: samples.findLast((sample) => sample.epochMs <= endEpochMs)?.residentMb }));
+	await writeFile(join(out, `memory-${latencyMs}.json`), JSON.stringify({ peakMb, actions: actionMemory }, null, 1));
 	console.log(`speed latency=${latencyMs}ms -> ${report}`);
 }
 

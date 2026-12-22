@@ -13,6 +13,8 @@ pub mod helpers;
 pub mod kubeconfig;
 pub mod list_projection;
 pub mod live_store;
+mod parallel_list;
+mod shared_list;
 
 pub use api_discovery::{DiscoveredResources, discover_resources};
 pub use cancellation::{BackendCancellationRegistry, cancel_backend_requests};
@@ -36,3 +38,7 @@ pub use kubeconfig::{
     set_kubeconfig_env_var, set_show_kubeconfig_source_labels,
 };
 pub use live_store::{ClusterLiveStore, WatchOrigin};
+pub use shared_list::ListClient;
+
+/// The fewest resources worth handing to another thread.
+pub const MIN_RESOURCES_PER_THREAD: usize = 128;

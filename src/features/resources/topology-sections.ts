@@ -1,4 +1,3 @@
-import type { TopologyNode } from "@/lib/types";
 import { CANVAS_PADDING } from "./topology-layout";
 import type { FlowTopology, FlowTopologyNode } from "./topology-types";
 
@@ -68,14 +67,4 @@ export function sectionView(graph: FlowTopology, definitions: Section[], toggles
 	nodes.unshift(...headers);
 	const edges = hidden.size ? graph.edges.filter(edge => !hidden.has(edge.source) && !hidden.has(edge.target)) : graph.edges;
 	return { nodes, edges };
-}
-
-export function groupRoots(roots: TopologyNode[]) {
-	const kinds = new Map<string, TopologyNode[]>();
-	for (const root of roots) {
-		const group = kinds.get(root.kind);
-		if (group) group.push(root);
-		else kinds.set(root.kind, [root]);
-	}
-	return kinds;
 }

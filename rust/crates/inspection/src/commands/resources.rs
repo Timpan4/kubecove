@@ -31,6 +31,7 @@ mod topology_network;
 mod topology_references;
 #[cfg(test)]
 mod topology_references_tests;
+mod topology_rows;
 #[cfg(test)]
 mod topology_tests;
 mod yaml;

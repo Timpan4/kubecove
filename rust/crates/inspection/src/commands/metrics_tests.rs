@@ -117,7 +117,10 @@ fn overflowing_container_memory_is_unavailable() {
         {"usage": {"memory": "1"}},
         {"usage": {"memory": "1"}}
     ]});
-    assert_eq!(container_usage_totals(data.get("containers")).1, None);
+    assert_eq!(
+        container_usage_totals(data.get("containers")).memory_bytes,
+        None
+    );
 }
 
 #[test]
@@ -411,5 +414,61 @@ async fn narrow_metrics_decoding_matches_complete_decoding() {
             .await
             .expect("metrics summary");
         assert_eq!(narrow, complete, "prefix {prefix:?}");
+    }
+}
+
+// Failure modes of folding samples while they decode: an unexpected shape fails the list
+// instead of reading as missing; a repeated key adds to the earlier value instead of
+// replacing it; one bad container hides the others; an escaped key or value is missed; a
+// skipped number out of range is accepted although a JSON value rejects it.
+#[test]
+fn folded_samples_read_unexpected_shapes_as_missing() {
+    let decode = |fields: &str| serde_json::from_str::<MetricsProjection>(&format!("{{{fields}}}"));
+    for (containers, cpu, memory) in [
+        ("null", None, None),
+        ("7", None, None),
+        (r#"{"usage":{"cpu":"1"}}"#, None, None),
+        ("[]", None, None),
+        (
+            r#"[null, 1, "text", [], {"usage":[]}, {"usage":{"cpu":{}}}]"#,
+            None,
+            None,
+        ),
+        (
+            r#"[{"usage":{"cpu":"bad","memory":true}}, {"usage":{"cpu":"2m"}}]"#,
+            Some(2.0),
+            None,
+        ),
+        (
+            r#"[{"usage":{"cpu":"1m","cpu":"4m","memory":"9"},"usage":{"cpu":"3m"}}, {"name":-1.5,"usage":{"memory":"8"}}]"#,
+            Some(3.0),
+            Some(8),
+        ),
+        (
+            r#"[{"usa\u0067e":{"cp\u0075":"5\u006d","memory":"1\u004di"}}]"#,
+            Some(5.0),
+            Some(1_048_576),
+        ),
+    ] {
+        let sample = decode(&format!(r#""containers":{containers}"#)).expect(containers);
+        let metric = sample.into_summary("dev", "Pod");
+        assert_eq!(
+            (metric.cpu_millicores, metric.memory_bytes),
+            (cpu, memory),
+            "{containers}"
+        );
+
+        // The complete objects read the same totals from a JSON tree.
+        let tree: Value = serde_json::from_str(containers).unwrap();
+        let usage = container_usage_totals(Some(&tree));
+        assert_eq!(
+            (usage.cpu_millicores, usage.memory_bytes),
+            (cpu, memory),
+            "{containers}"
+        );
+    }
+
+    for out_of_range in [r#""containers":[{"name":1e999}]"#, r#""timestamp":[1e999]"#] {
+        assert!(decode(out_of_range).is_err(), "{out_of_range}");
     }
 }

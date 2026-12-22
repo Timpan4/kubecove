@@ -1,4 +1,5 @@
-use super::super::builtin_summary::builtin_summary;
+use super::super::builtin_summary::{builtin_summary, listed_summary};
+use super::super::summary_watch::watched_resource_summary;
 use super::*;
 use chrono::{TimeZone, Utc};
 use serde_json::{Value, json};
@@ -44,18 +45,23 @@ fn projected_summaries_equal_full_decode_with_missing_null_and_populated_fields(
                 }
                 let full: $full = serde_json::from_value(value.clone()).unwrap();
                 let projected: $projection = serde_json::from_value(value).unwrap();
-                let projected = projected.into_resource();
-                assert_eq!(
-                    serde_json::to_vec(&builtin_summary("context", &full, now)).unwrap(),
-                    serde_json::to_vec(&builtin_summary("context", &projected, now)).unwrap(),
-                    "{} variant {}",
-                    $kind,
-                    variant
-                );
                 assert!(projected.metadata.managed_fields.is_none());
                 assert!(!projected.metadata.annotations.as_ref().is_some_and(|a| {
                     a.contains_key("kubectl.kubernetes.io/last-applied-configuration")
                 }));
+
+                let mut shared = SharedAssessments::default();
+                let expected = serde_json::to_vec(&builtin_summary("context", &full, now)).unwrap();
+                // The second row takes the assessment the first one built.
+                for row in [projected.clone(), projected] {
+                    assert_eq!(
+                        expected,
+                        serde_json::to_vec(&row.into_summary("context", now, &mut shared)).unwrap(),
+                        "{} variant {}",
+                        $kind,
+                        variant
+                    );
+                }
             }
         };
     }
@@ -63,6 +69,79 @@ fn projected_summaries_equal_full_decode_with_missing_null_and_populated_fields(
     compare!("Deployment", "apps/v1", Deployment, DeploymentProjection);
     compare!("ReplicaSet", "apps/v1", ReplicaSet, ReplicaSetProjection);
     compare!("Job", "batch/v1", Job, JobProjection);
+}
+
+// Failure modes of the Pod fold: a later Ready condition wins; an app container's
+// waiting reason beats an init container's; a startup reason stops the search; a
+// negative or overflowing count is summed or reported as zero; null lists or fields
+// are rejected; an owner that is not the controller is reported as one; an escaped
+// or repeated key is lost; the watch path and the list path drift apart.
+#[test]
+fn pod_rows_match_complete_pods_for_awkward_statuses_and_metadata() {
+    let now = Utc.with_ymd_and_hms(2026, 10, 21, 0, 0, 0).unwrap();
+    let waiting = |count: i64, reason: Value| {
+        json!({"name":"app", "image":"app", "imageID":"id", "ready":false,
+            "restartCount":count, "state":{"waiting":{"reason":reason}}})
+    };
+    for status in [
+        json!({"phase":"", "conditions":null, "containerStatuses":null}),
+        json!({"phase":"Pending", "conditions":[{"type":"Ready","status":null},{"type":"Ready","status":"True"}]}),
+        json!({"phase":"Running", "conditions":[{"type":null,"status":"True"},{"type":"Ready","status":"False"}]}),
+        json!({"phase":"Running", "containerStatuses":[waiting(1, json!("ContainerCreating")), waiting(2, json!("Crash\"Loop"))],
+            "initContainerStatuses":[waiting(9, json!("PodInitializing")), waiting(9, json!("ErrImagePull"))]}),
+        json!({"phase":"Failed", "containerStatuses":[waiting(-1, json!("CrashLoopBackOff")), waiting(3, Value::Null)]}),
+        json!({"phase":"Running", "containerStatuses":[waiting(i64::from(i32::MAX), json!("")), waiting(1, json!(""))]}),
+        json!({"phase":"Running", "containerStatuses":[{"name":"app", "image":"app", "imageID":"id", "ready":true, "restartCount":0, "state":null}]}),
+    ] {
+        let bytes = |summary: &ResourceSummary| serde_json::to_vec(summary).unwrap();
+        for deleting in [false, true] {
+            let mut value = fixture("Pod", "v1");
+            value["status"] = status.clone();
+            value["metadata"]["ownerReferences"] = json!([
+                {"apiVersion":"v1", "kind":"Audit", "name":"first", "uid":"first"},
+                {"apiVersion":"v1", "kind":"Audit", "name":"second", "uid":"second", "controller":false},
+                {"apiVersion":"apps/v1", "kind":"ReplicaSet", "name":"third", "uid":"third", "controller":true}
+            ]);
+            value["metadata"]["labels"] = json!({"kustomize.toolkit.fluxcd.io/name":"apps\n",
+                "kustomize.toolkit.fluxcd.io/namespace":"flux", "helm.sh/release":"r\u{e9}l"});
+            value["metadata"]["annotations"] = json!({"note":"unused"});
+            if deleting {
+                value["metadata"]["deletionTimestamp"] = json!("2026-10-20T00:00:00Z");
+            }
+
+            let full: Pod = serde_json::from_value(value.clone()).unwrap();
+            let expected = bytes(&builtin_summary("context", &full, now));
+
+            let text = serde_json::to_string(&value).unwrap();
+            let mut shared = SharedAssessments::default();
+            let row: PodProjection = serde_json::from_str(&text).unwrap();
+            assert_eq!(
+                expected,
+                bytes(&row.into_summary("context", now, &mut shared))
+            );
+
+            let listed = listed_summary("context", full.clone(), now, &mut shared);
+            assert_eq!(expected, bytes(&listed));
+
+            let watched: kube::api::DynamicObject = serde_json::from_value(value).unwrap();
+            let mut watched = watched_resource_summary("Pod", "context", &watched).unwrap();
+            // The watch path reads the clock itself.
+            watched.age = builtin_summary("context", &full, now).age.clone();
+            assert_eq!(expected, bytes(&watched));
+        }
+    }
+}
+
+#[test]
+fn row_metadata_still_rejects_labels_and_annotations_that_are_not_text() {
+    for field in ["labels", "annotations"] {
+        for invalid in [json!({"unused": 1}), json!({"unused": null}), json!([])] {
+            let mut value = fixture("Pod", "v1");
+            value["metadata"][field] = invalid;
+            assert!(serde_json::from_value::<Pod>(value.clone()).is_err());
+            assert!(serde_json::from_value::<PodProjection>(value).is_err());
+        }
+    }
 }
 
 #[test]

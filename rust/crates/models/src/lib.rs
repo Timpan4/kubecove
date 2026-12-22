@@ -53,7 +53,7 @@ pub use flux::{
 };
 pub use health::{
     HealthAssessment, HealthAssessmentCompleteness, HealthAssessmentEvidence,
-    HealthAssessmentInput, HealthAssessmentSource, HealthAssessmentState,
+    HealthAssessmentFields, HealthAssessmentInput, HealthAssessmentSource, HealthAssessmentState,
     argo_application_set_health_assessment, argo_health_assessment, condition_evidence,
     evaluate_health,
 };
@@ -85,7 +85,7 @@ pub use resource::{
     DeploymentRevision, GitOpsOwnerSummary, KubernetesYamlLintDiagnostic, KubernetesYamlLintResult,
     KubernetesYamlLintSeverity, KubernetesYamlLintStatusNote, OwnerReferenceSummary,
     ResourceContainerPort, ResourceDetailRow, ResourceDetailSection, ResourceDetailsFull,
-    ResourceHealth, ResourceListRequest, ResourceListVersion, ResourceScopeFailure,
+    ResourceFields, ResourceHealth, ResourceListRequest, ResourceListVersion, ResourceScopeFailure,
     ResourceScopeResult, ResourceSummary, ResourceTopology, StatefulSetRevision,
     StatefulSetRevisions, TopologyEdge, TopologyNode, TopologyReference, TopologyRelation,
     TopologyUsage, VersionedList, YamlApplyPreview, YamlApplyRequest, YamlApplyResult,

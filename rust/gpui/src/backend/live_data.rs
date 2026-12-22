@@ -93,7 +93,6 @@ pub(super) fn kind_resources(
     backend: &NativeBackend,
     scope: Scope,
     key: WatchResourceKey,
-    mut recycled: Vec<ResourceSummary>,
 ) -> Read<KindRows> {
     let store = backend.store.clone();
     backend.read(async move {
@@ -104,15 +103,8 @@ pub(super) fn kind_resources(
             std::slice::from_ref(&key),
         );
         let snapshot = kind_snapshot(&store, scope, key).await?;
-        let rows = match Arc::try_unwrap(snapshot.rows) {
-            Ok(rows) => reuse_row_buffer(recycled, rows),
-            Err(rows) => {
-                recycled.clone_from(rows.as_ref());
-                recycled
-            }
-        };
         Ok(KindRows {
-            rows,
+            rows: Arc::unwrap_or_clone(snapshot.rows),
             resource_version: snapshot.resource_version,
         })
     })
@@ -126,22 +118,19 @@ pub(super) fn named_kind_resources(
     scope: Scope,
     key: WatchResourceKey,
     names: super::WatchNames,
-    mut recycled: Vec<ResourceSummary>,
 ) -> Read<KindRows> {
     let store = backend.store.clone();
     backend.read(async move {
         let snapshot = kind_snapshot(&store, scope, key).await?;
         let names = NameSet::new(names);
-        recycled.clear();
-        recycled.extend(
-            snapshot
-                .rows
-                .iter()
-                .filter(|row| names.contains(row))
-                .cloned(),
-        );
+        let rows = snapshot
+            .rows
+            .iter()
+            .filter(|row| names.contains(row))
+            .cloned()
+            .collect();
         Ok(KindRows {
-            rows: recycled,
+            rows,
             resource_version: snapshot.resource_version,
         })
     })
@@ -235,18 +224,6 @@ fn extend_rows(resources: &mut Vec<ResourceSummary>, rows: Arc<Vec<ResourceSumma
     }
 }
 
-pub(super) fn reuse_row_buffer(
-    mut recycled: Vec<ResourceSummary>,
-    rows: Vec<ResourceSummary>,
-) -> Vec<ResourceSummary> {
-    if recycled.capacity() == 0 {
-        return rows;
-    }
-    recycled.clear();
-    recycled.extend(rows);
-    recycled
-}
-
 pub(super) fn watch(backend: &NativeBackend, target: WatchTarget) -> Read<LogStream> {
     let registry = backend.streams.clone();
     let store = backend.store.clone();
@@ -280,10 +257,10 @@ pub(super) fn watch(backend: &NativeBackend, target: WatchTarget) -> Read<LogStr
             }
             WatchTarget::Events(resource) => {
                 commands::start_resource_event_watch(
-                    resource.cluster,
-                    resource.kind,
-                    resource.name,
-                    resource.namespace,
+                    resource.cluster.clone(),
+                    resource.kind.clone(),
+                    resource.name.clone(),
+                    resource.namespace.clone(),
                     None,
                     channel,
                     State::new(&registry),

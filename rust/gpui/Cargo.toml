@@ -1,8 +1,12 @@
 [workspace]
 resolver = "2"
 
+# Optimized for size, except for the crates that draw frames, shape text and decode
+# or summarize cluster data. Those keep full optimization.
 [profile.release]
-lto = "thin"
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
 strip = "symbols"
 
 [package]
@@ -159,6 +163,141 @@ opt-level = 0
 
 [profile.dev.package.kubecove-models]
 opt-level = 0
+
+[profile.release.package.gpui]
+opt-level = 3
+
+[profile.release.package.taffy]
+opt-level = 3
+
+[profile.release.package.gpui_sum_tree]
+opt-level = 3
+
+[profile.release.package.gpui_renderer_wgpu]
+opt-level = 3
+
+[profile.release.package.cosmic-text]
+opt-level = 3
+
+[profile.release.package.harfrust]
+opt-level = 3
+
+[profile.release.package.skrifa]
+opt-level = 3
+
+[profile.release.package.read-fonts]
+opt-level = 3
+
+[profile.release.package.swash]
+opt-level = 3
+
+[profile.release.package.zeno]
+opt-level = 3
+
+[profile.release.package.wgpu-core]
+opt-level = 3
+
+[profile.release.package.wgpu-hal]
+opt-level = 3
+
+[profile.release.package.serde_json]
+opt-level = 3
+
+[profile.release.package.serde_core]
+opt-level = 3
+
+[profile.release.package.memchr]
+opt-level = 3
+
+[profile.release.package.hashbrown]
+opt-level = 3
+
+[profile.release.package.indexmap]
+opt-level = 3
+
+[profile.release.package.smallvec]
+opt-level = 3
+
+[profile.release.package.bytes]
+opt-level = 3
+
+[profile.release.package.tokio]
+opt-level = 3
+
+[profile.release.package.hyper]
+opt-level = 3
+
+[profile.release.package.h2]
+opt-level = 3
+
+[profile.release.package.rustls]
+opt-level = 3
+
+[profile.release.package.flate2]
+opt-level = 3
+
+[profile.release.package.miniz_oxide]
+opt-level = 3
+
+[profile.release.package.zlib-rs]
+opt-level = 3
+
+[profile.release.package.simd-adler32]
+opt-level = 3
+
+[profile.release.package.crc32fast]
+opt-level = 3
+
+[profile.release.package.regex-automata]
+opt-level = 3
+
+[profile.release.package.tree-sitter]
+opt-level = 3
+
+[profile.release.package.k8s-openapi]
+opt-level = 3
+
+[profile.release.package.kube-core]
+opt-level = 3
+
+[profile.release.package.kube-client]
+opt-level = 3
+
+[profile.release.package.kubecove]
+opt-level = 3
+
+[profile.release.package.kubecove-kube]
+opt-level = 3
+
+[profile.release.package.kubecove-inspection]
+opt-level = 3
+
+[profile.release.package.kubecove-models]
+opt-level = 3
+
+[profile.release.package.kubecove-live]
+opt-level = 3
+
+[profile.release.package.naga]
+opt-level = "z"
+
+[profile.release.package.tiny-skia]
+opt-level = "z"
+
+[profile.release.package.usvg]
+opt-level = "z"
+
+[profile.release.package.granit-parser]
+opt-level = "z"
+
+[profile.release.package.jsonpath-rust]
+opt-level = "z"
+
+[profile.release.package.markdown]
+opt-level = "z"
+
+[profile.release.package.kubecove-mcp]
+opt-level = "z"
 
 # Action-to-settled latency on the real backend, run by `scripts/perf-gpui-speed.ts`.
 [[test]]

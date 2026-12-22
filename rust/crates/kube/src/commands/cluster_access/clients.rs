@@ -7,7 +7,10 @@ use super::{
     credential_identity::{self, CredentialTagLayer},
     fingerprint::fingerprint_kubeconfig_with_principal,
 };
-use crate::commands::helpers::{client_cache::ClientGeneration, session_scope::SessionScope};
+use crate::commands::helpers::{
+    client_cache::{CachedClient, ClientGeneration},
+    session_scope::SessionScope,
+};
 use crate::{
     commands::{
         helpers::{
@@ -46,7 +49,7 @@ impl ClientPath {
         }
     }
 
-    fn lookup(&self, source: &str, context: &str, fingerprint: u64) -> Option<Client> {
+    fn lookup(&self, source: &str, context: &str, fingerprint: u64) -> Option<CachedClient> {
         match self {
             Self::Finite(generation) => {
                 client_cache::lookup_client(source, context, fingerprint, generation.id)
@@ -62,7 +65,8 @@ impl ClientPath {
         context: String,
         fingerprint: u64,
         client: Client,
-    ) -> Result<Client, AppError> {
+    ) -> Result<CachedClient, AppError> {
+        let client = CachedClient::from(client);
         match self {
             Self::Finite(generation) => {
                 if !client_cache::store_client(
@@ -91,7 +95,7 @@ pub(super) async fn client(
     source_key: &str,
     intent: ClientIntent,
     cluster_context: &str,
-) -> Result<Client, AppError> {
+) -> Result<CachedClient, AppError> {
     let fallback = match intent {
         ClientIntent::Read | ClientIntent::Stream => Fallback::Allow,
         ClientIntent::Preview | ClientIntent::ConfirmedOperation | ClientIntent::LiveSession => {

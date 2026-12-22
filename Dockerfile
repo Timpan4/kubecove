@@ -15,7 +15,7 @@ RUN case "$TARGETARCH" in \
       arm64) target=aarch64-unknown-linux-gnu ;; \
       *) exit 1 ;; \
     esac \
-    && cp "rust/bin/kubeconform-$target" /kubeconform \
+    && strip -o /kubeconform "rust/bin/kubeconform-$target" \
     && install -d -m 0700 /runtime-data/kubecove
 ENV CARGO_PROFILE_RELEASE_STRIP=debuginfo
 

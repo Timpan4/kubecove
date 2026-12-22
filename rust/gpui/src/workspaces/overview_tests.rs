@@ -1,5 +1,6 @@
 use super::*;
 use serde_json::json;
+use std::sync::Arc;
 
 #[test]
 fn controller_versions_can_differ_without_crossing_api_groups() {
@@ -11,11 +12,11 @@ fn controller_versions_can_differ_without_crossing_api_groups() {
         HealthAssessmentState::Degraded,
         Some(("Controller", "api")),
     );
-    pod.controller_owner.as_mut().unwrap().api_version = "example.io/v1beta1".into();
+    set_controller_api_version(&mut pod, "example.io/v1beta1");
     assert_eq!(build(&[&controller, &pod]).problems.len(), 1);
-    pod.controller_owner.as_mut().unwrap().api_version = "other.io/v1".into();
+    set_controller_api_version(&mut pod, "other.io/v1");
     assert_eq!(build(&[&controller, &pod]).problems.len(), 2);
-    pod.controller_owner.as_mut().unwrap().api_version = "v1".into();
+    set_controller_api_version(&mut pod, "v1");
     assert_eq!(build(&[&controller, &pod]).problems.len(), 2);
     controller.api_version = None;
     assert_eq!(build(&[&controller, &pod]).problems.len(), 2);
@@ -41,6 +42,11 @@ fn namespaced_dependents_fold_into_cluster_scoped_controllers_only() {
     assert_eq!(model.problems[0].related, vec![1]);
     controller.namespace = Some("other".into());
     assert_eq!(build(&[&controller, &pod]).problems.len(), 2);
+}
+
+fn set_controller_api_version(row: &mut ResourceSummary, api_version: &str) {
+    let controller = row.controller_owner.as_mut().unwrap();
+    Arc::make_mut(controller).api_version = api_version.into();
 }
 
 fn row(
