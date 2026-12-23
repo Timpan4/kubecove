@@ -70,6 +70,7 @@ impl Fixture {
             .context_resources
             .iter()
             .chain(self.diagnosis_all_details().map(|detail| &detail.summary))
+            .chain(self.declared_rows())
             .filter(|row| row.cluster == scope.context)
             // Optional built-ins are fetched separately when selected in the native client.
             .filter(|row| {
@@ -262,7 +263,7 @@ impl Fixture {
         })
     }
 
-    pub(super) fn cluster_resources_fixture(&self) -> Read<ScopeResult> {
+    pub(super) fn cluster_resources_fixture(&self, context: &str) -> Read<ScopeResult> {
         let resources = self
             .resources
             .iter()
@@ -270,13 +271,30 @@ impl Fixture {
             .cloned()
             .collect();
         let versions = self.list_versions(None);
+        let listed = CLUSTER_KINDS
+            .iter()
+            .map(|kind| Listed {
+                context: context.to_owned(),
+                key: WatchResourceKey {
+                    resource_kind: WatchResourceKind {
+                        kind: (*kind).to_owned(),
+                        group: None,
+                        version: None,
+                        api_version: None,
+                        plural: None,
+                        namespaced: Some(false),
+                    },
+                    namespace: None,
+                },
+            })
+            .collect();
         Box::pin(async move {
             Ok(ScopeResult {
                 namespaces: vec![],
                 resources,
                 warnings: vec![],
                 versions,
-                listed: vec![],
+                listed,
             })
         })
     }
@@ -290,8 +308,12 @@ impl Fixture {
             .iter()
             .filter(|kind| {
                 kind.namespaced
-                    && self.context_resources.iter().any(|row| {
-                        row.cluster == scope.context
+                    && self
+                        .context_resources
+                        .iter()
+                        .chain(self.declared_rows())
+                        .any(|row| {
+                            row.cluster == scope.context
                             && row.kind == kind.kind
                             && row.api_version.as_ref() == Some(&kind.api_version)
                             // A cluster-wide scope has no namespace and reads every namespace.
@@ -299,7 +321,7 @@ impl Fixture {
                                 .namespace
                                 .as_ref()
                                 .is_none_or(|namespace| row.namespace.as_ref() == Some(namespace))
-                    })
+                        })
             })
             .cloned()
             .collect();

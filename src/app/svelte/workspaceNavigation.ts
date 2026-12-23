@@ -6,6 +6,7 @@ import {
 import type { KindPickerSelection } from "@/features/resources/resourceBrowserModel";
 import type { ArgoApplicationSummary } from "@/lib/gitops-types";
 import { kindLabel } from "@/lib/kind-identity";
+import type { NamedView } from "@/lib/named-views";
 import {
 	type PathStateHealthFilter,
 	type PathStateIncidentFilter,
@@ -196,6 +197,14 @@ export const DEFAULT_WORKSPACE_NODE: TreeNodeId = {
 	section: "workspaceOverview",
 };
 
+/** An opened named view. Each opening has its own revision, so reopening applies it again. */
+export interface OpenedNamedView {
+	view: NamedView;
+	revision: number;
+	/** The view was deleted. Another stored entry with its ID is not this view. */
+	deleted?: boolean;
+}
+
 export interface WorkspaceNavigationState {
 	selectedNode: TreeNodeId | null;
 	viewMode: WorkspaceViewMode;
@@ -213,6 +222,8 @@ export interface WorkspaceNavigationState {
 	resourceInitialGitOpsFilter: string;
 	resourceInitialHealthFilter: PathStateHealthFilter;
 	resourceNamespaceOverride: string[] | null;
+	/** The named view the resource browser shows, until the user goes somewhere else. */
+	namedView: OpenedNamedView | null;
 	resourceBrowserPathState: PathStateResourceBrowserState | null;
 	initialIncidentFilter: PathStateIncidentFilter;
 	/** The route open immediately before entering Settings, restored by Back to app. */
@@ -220,6 +231,7 @@ export interface WorkspaceNavigationState {
 		selectedNode: TreeNodeId | null;
 		viewMode: WorkspaceViewMode;
 		resourceNamespaceOverride: string[] | null;
+		namedView: OpenedNamedView | null;
 		helmContext: string | null;
 		targetHelmRelease: PathStateTargetRef | null;
 		targetGitOpsApplication: PathStateTargetRef | null;
@@ -241,6 +253,9 @@ export type WorkspaceNavigationIntent =
 			healthFilter?: PathStateHealthFilter;
 			gitOpsFocusApplication?: ArgoApplicationSummary | null;
 	  }
+	| { type: "openNamedView"; view: NamedView }
+	/** A stored view got a new name, or was deleted when `name` is null. */
+	| { type: "namedViewStored"; id: string; name: string | null }
 	| { type: "openHelmRelease"; name: string; namespace?: string | null; cluster: string }
 	| { type: "openArgo"; application?: PathStateTargetRef }
 	| { type: "openIncidents"; filter?: PathStateIncidentFilter }
@@ -278,6 +293,7 @@ export function createWorkspaceNavigation(
 		resourceInitialGitOpsFilter: restored?.resourceInitialGitOpsFilter ?? "",
 		resourceInitialHealthFilter: restored?.resourceInitialHealthFilter ?? "all",
 		resourceNamespaceOverride: restored?.resourceNamespaceOverride ?? null,
+		namedView: restored?.namedView ? { view: restored.namedView, revision: 0 } : null,
 		resourceBrowserPathState: restored?.resources ?? null,
 		initialIncidentFilter: restored?.surfaces?.incidentFilter ?? "all",
 		returnFromSettings: null,
@@ -320,8 +336,14 @@ function clearHandoffs(state: WorkspaceNavigationState): WorkspaceNavigationStat
 		resourceInitialGitOpsFilter: "",
 		resourceInitialHealthFilter: "all",
 		resourceNamespaceOverride: null,
+		namedView: null,
 		returnFromSettings: null,
 	};
+}
+
+function storedNamedView(opened: OpenedNamedView | null, { id, name }: { id: string; name: string | null }): OpenedNamedView | null {
+	if (!opened || opened.deleted || opened.view.id !== id) return opened;
+	return name === null ? { ...opened, deleted: true } : { ...opened, view: { ...opened.view, name } };
 }
 
 export function navigateWorkspace(
@@ -329,6 +351,14 @@ export function navigateWorkspace(
 	intent: WorkspaceNavigationIntent,
 ): WorkspaceNavigationState {
 	if (intent.type === "returnFromRbac") return intent.target;
+	if (intent.type === "namedViewStored") {
+		const { returnFromSettings } = state;
+		return {
+			...state,
+			namedView: storedNamedView(state.namedView, intent),
+			returnFromSettings: returnFromSettings && { ...returnFromSettings, namedView: storedNamedView(returnFromSettings.namedView, intent) },
+		};
+	}
 	if (intent.type === "clearHelmTarget") return { ...state, targetHelmRelease: null };
 	if (intent.type === "clearGitOpsTarget") {
 		return { ...state, targetGitOpsApplication: null };
@@ -369,6 +399,7 @@ export function navigateWorkspace(
 			selectedNode: target.selectedNode,
 			viewMode: target.viewMode,
 			resourceNamespaceOverride: target.resourceNamespaceOverride,
+			namedView: target.namedView,
 			helmContext: target.helmContext,
 			targetHelmRelease: target.targetHelmRelease,
 			targetGitOpsApplication: target.targetGitOpsApplication,
@@ -396,6 +427,7 @@ export function navigateWorkspace(
 						selectedNode: state.selectedNode,
 						viewMode: state.viewMode,
 						resourceNamespaceOverride: state.resourceNamespaceOverride,
+						namedView: state.namedView,
 						helmContext: state.helmContext,
 						targetHelmRelease: state.targetHelmRelease,
 						targetGitOpsApplication: state.targetGitOpsApplication,
@@ -417,6 +449,19 @@ export function navigateWorkspace(
 				namespaces !== undefined && !Array.isArray(namespaces)
 					? { type: "namespace", section: "namespaces", namespace: namespaces }
 					: null,
+			viewMode: "resources",
+		};
+	}
+	if (intent.type === "openNamedView") {
+		return {
+			...cleared,
+			resourceGitOpsFocusApplication: null,
+			resourceBrowserPathState: null,
+			// The view's own scope. An opened view reads only the part inside the workspace's namespaces
+			// (`namespacesInWorkspace`), which can change while this state is kept.
+			resourceNamespaceOverride: intent.view.allNamespaces ? [] : intent.view.namespaces,
+			namedView: { view: intent.view, revision: (state.namedView?.revision ?? 0) + 1 },
+			selectedNode: null,
 			viewMode: "resources",
 		};
 	}
@@ -499,6 +544,7 @@ export function workspaceNavigationSnapshot(
 		resourceInitialGitOpsFilter: state.resourceInitialGitOpsFilter,
 		resourceInitialHealthFilter: state.resourceInitialHealthFilter,
 		resourceNamespaceOverride: state.resourceNamespaceOverride,
+		namedView: state.namedView?.view ?? null,
 		focusedResource,
 		restoreTargetResource,
 		targetHelmRelease: state.targetHelmRelease,

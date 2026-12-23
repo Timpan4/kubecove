@@ -63,6 +63,8 @@ export interface WorkspaceStore {
 	deleteSavedPortForward: (workspaceId: string, portForwardId: string) => void;
 	setRbacReviews: (workspaceId: string, reviews: WorkspaceRbacReview[]) => void;
 	togglePinnedResource: (workspaceId: string, resource: ResourceSummary) => void;
+	/** Changes a workspace's stored named views. Throws, and changes nothing, if they cannot be saved. */
+	updateNamedViews: (workspaceId: string, change: (stored: JsonValue[]) => JsonValue[]) => void;
 	recordRecentNamespace: (workspaceId: string, clusterContext: string, namespace: string) => void;
 	recordRecentApplication: (
 		workspaceId: string,
@@ -241,8 +243,18 @@ export function createWorkspaceStore(
 		state.set({ ...current, workspaces });
 	}
 
+	function updateNamedViews(workspaceId: string, change: (stored: JsonValue[]) => JsonValue[]) {
+		const current = get(state);
+		const workspaces = current.workspaces.map((workspace) => workspace.id === workspaceId
+			? { ...workspace, namedViews: change(Array.isArray(workspace.namedViews) ? workspace.namedViews : []) }
+			: workspace);
+		writePersistedWorkspaces(workspaces, storage);
+		state.set({ ...current, workspaces });
+	}
+
 	return {
 		subscribe: state.subscribe,
+		updateNamedViews,
 		workspaces: derived(state, ($state) => $state.workspaces),
 		selectedWorkspaceId: derived(state, ($state) => $state.selectedWorkspaceId),
 		selectedWorkspace: derived(state, ($state) => {

@@ -106,6 +106,7 @@ impl Inspector {
             cx,
         );
         self.close_detail(cx);
+        self.leave_named_view(window, cx);
         self.search
             .update(cx, |search, cx| search.set_value("", window, cx));
         self.set_page(Page::Resources);

@@ -10,7 +10,7 @@ use gpui_kit::{
     px,
 };
 use kubecove_lib::models::{DiscoveredResourceKind, WatchResourceKey};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::time::Instant;
 
 pub(super) struct KindSelection {
@@ -19,6 +19,8 @@ pub(super) struct KindSelection {
     pub chosen: Option<HashSet<String>>,
     pub picker: Option<PickerSelection>,
     pub reads: std::collections::HashMap<String, KindRead>,
+    /// The API of each custom kind that an earlier catalog had, by `identity`.
+    pub described: BTreeMap<String, DiscoveredResourceKind>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -45,6 +47,11 @@ impl KindSelection {
                 && read.ids.iter().any(|other| other == id)
                 && !read.superseded_errors.contains(id)
         })
+    }
+
+    /// Whether any checked kind's rows are still loading.
+    pub(super) fn any_loading(&self) -> bool {
+        self.reads.values().any(|read| read.loading)
     }
 
     pub(super) fn retain_watches(&mut self, wanted: &HashSet<&str>) {
@@ -77,6 +84,7 @@ impl KindSelection {
             chosen: None,
             picker: None,
             reads: Default::default(),
+            described: BTreeMap::new(),
             _subscriptions: subscriptions.into(),
         }
     }
@@ -92,9 +100,10 @@ impl Inspector {
         if !from_tree && !(self.workspace_kind_picker() && self.kind_selection.picker.is_some()) {
             return;
         }
+        let cluster_kinds = self.lists_cluster_kinds_by_context();
         for &kind in self.picker_builtin_kinds() {
             if !crate::backend::INSPECTION_KINDS.contains(&kind)
-                && !crate::backend::CLUSTER_KINDS.contains(&kind)
+                && (cluster_kinds || !crate::backend::CLUSTER_KINDS.contains(&kind))
                 && self.kind_selected(kind)
                 && self
                     .kind_selection
@@ -102,9 +111,22 @@ impl Inspector {
                     .get(kind)
                     .is_none_or(|read| refresh && !read.loading)
             {
-                self.read_selected_kind(kind.to_owned(), cx);
+                let key = live_data::key(kind, None);
+                let contexts = (self.watch_contexts().iter())
+                    .filter(|context| !self.cluster_source(context, &key))
+                    .cloned()
+                    .collect();
+                self.read_kind_in(contexts, kind.to_owned(), cx);
             }
         }
+    }
+
+    /// The cluster read covers one context. A named view lists its cluster
+    /// kinds in each of its other contexts.
+    pub(super) fn lists_cluster_kinds_by_context(&self) -> bool {
+        self.page == super::Page::Resources
+            && self.named_views.active.is_some()
+            && self.watch_contexts().len() > 1
     }
 
     pub(super) fn supersede_kind_errors(
@@ -225,34 +247,27 @@ impl Inspector {
         keys
     }
 
+    /// The labels of the kinds the page shows, for hints about kinds it did not read.
+    pub(super) fn shown_kind_labels(&self) -> Vec<String> {
+        if let Some(kind) = self.palette.kind {
+            return vec![kind.to_owned()];
+        }
+        if let Some(kind) = &self.live.selected {
+            return vec![kind.kind.clone()];
+        }
+        self.available_kind_keys()
+            .into_iter()
+            .filter(|(key, _, _)| self.kind_selected(key))
+            .map(|(_, label, _)| label)
+            .collect()
+    }
+
     pub(super) fn picker_builtin_kinds(&self) -> &'static [&'static str] {
-        // SUPPORTED_KINDS and CLUSTER_SCOPED_KINDS in src/lib/types.ts.
-        &[
-            "Pod",
-            "Deployment",
-            "ReplicaSet",
-            "StatefulSet",
-            "DaemonSet",
-            "Service",
-            "Ingress",
-            "NetworkPolicy",
-            "ConfigMap",
-            "Secret",
-            "PersistentVolumeClaim",
-            "Job",
-            "CronJob",
-            "HorizontalPodAutoscaler",
-            "PodDisruptionBudget",
-            "ResourceQuota",
-            "Node",
-            "StorageClass",
-            "PersistentVolume",
-            "CustomResourceDefinition",
-        ]
+        crate::model::BUILTIN_KINDS
     }
 
     /// The available kinds the page shows before the user chooses any.
-    fn default_kind_keys(&self) -> HashSet<String> {
+    pub(super) fn default_kind_keys(&self) -> HashSet<String> {
         self.available_kind_keys()
             .into_iter()
             .filter(|(key, _, _)| self.kind_selected(key))
@@ -278,6 +293,13 @@ impl Inspector {
     }
 
     fn read_selected_kind(&mut self, id: String, cx: &mut Context<Self>) {
+        self.read_kind_in(self.watch_contexts().to_vec(), id, cx);
+    }
+
+    fn read_kind_in(&mut self, contexts: Vec<String>, id: String, cx: &mut Context<Self>) {
+        if self.view_outside_workspace() {
+            return;
+        }
         let Some((_, _, key)) = self
             .available_kind_keys()
             .into_iter()
@@ -286,10 +308,12 @@ impl Inspector {
             return;
         };
         let scope = self.scope.clone();
-        let (contexts, ids): (Vec<_>, _) = self
-            .watch_contexts()
-            .iter()
-            .map(|context| (context.clone(), crate::backend::watch_id(context, &key)))
+        let (contexts, ids): (Vec<_>, _) = contexts
+            .into_iter()
+            .map(|context| {
+                let id = crate::backend::watch_id(&context, &key);
+                (context, id)
+            })
             .filter(|(_, id)| self.supports_watch(&key, id))
             .unzip();
         let backend = self.backend.clone();

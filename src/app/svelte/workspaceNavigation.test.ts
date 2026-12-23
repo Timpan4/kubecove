@@ -58,6 +58,7 @@ describe("workspace navigation", () => {
 			resourceInitialGitOpsFilter: "",
 			resourceInitialHealthFilter: "all",
 			resourceNamespaceOverride: null,
+			namedView: null,
 			focusedResource: null,
 			restoreTargetResource: null,
 			targetHelmRelease: null,
@@ -109,6 +110,7 @@ describe("workspace navigation", () => {
 			resourceInitialGitOpsFilter: "checkout",
 			resourceInitialHealthFilter: "degraded",
 			resourceNamespaceOverride: ["payments", "billing"],
+			namedView: null,
 			resourceGitOpsFocusApplication: argoApplication,
 		});
 	});
@@ -143,6 +145,7 @@ describe("workspace navigation", () => {
 			resourceInitialGitOpsFilter: "",
 			resourceInitialHealthFilter: "all",
 			resourceNamespaceOverride: null,
+			namedView: null,
 			resourceGitOpsFocusApplication: null,
 		});
 		expect(selected.viewMode).toBe("resources");
@@ -193,6 +196,7 @@ describe("workspace navigation", () => {
 			viewMode: "resources",
 			selectedNode: null,
 			resourceNamespaceOverride: ["payments", "shop"],
+			namedView: null,
 		});
 		expect(argo).toMatchObject({
 			viewMode: "argo",
@@ -293,6 +297,7 @@ describe("workspace navigation", () => {
 			resourceInitialGitOpsFilter: "",
 			resourceInitialHealthFilter: "all",
 			resourceNamespaceOverride: null,
+			namedView: null,
 			focusedResource: null,
 			restoreTargetResource: null,
 			targetHelmRelease: null,
@@ -334,6 +339,7 @@ describe("workspace navigation", () => {
 		const pathState: PathStateResourceBrowserState = {
 			selectedNamespaces: ["payments"],
 			selectedKinds: ["Deployment"],
+			contextFilter: [],
 			search: "",
 			gitOpsFilter: "",
 			healthFilter: "all",

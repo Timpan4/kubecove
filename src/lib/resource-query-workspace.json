@@ -1,0 +1,57 @@
+{
+  "now": "2026-12-22T12:00:00Z",
+  "rows": [
+    { "id": "new-pod", "kind": "Pod", "cluster": "prod", "namespace": "payments", "name": "api-1", "restarts": 0, "createdAt": "2026-12-22T11:30:00Z" },
+    { "id": "restarted-pod", "kind": "Pod", "cluster": "prod", "namespace": "payments", "name": "api-2", "restarts": 3, "createdAt": "2026-12-20T12:00:00Z" },
+    { "id": "deployment", "kind": "Deployment", "cluster": "staging", "namespace": "platform", "name": "api", "createdAt": "2026-06-01T12:00:00Z" },
+    { "id": "node", "kind": "Node", "cluster": "staging", "namespace": null, "name": "worker-a" }
+  ],
+  "valid": [
+    { "query": "", "text": "", "terms": [], "matches": ["new-pod", "restarted-pod", "deployment", "node"] },
+    { "query": "  payments api  ", "text": "payments api", "terms": [], "matches": ["new-pod", "restarted-pod", "deployment", "node"] },
+    { "query": "arn:aws:eks:eu-north-1:1:cluster/prod", "text": "arn:aws:eks:eu-north-1:1:cluster/prod", "terms": [], "matches": ["new-pod", "restarted-pod", "deployment", "node"] },
+    { "query": "kind=Pod", "text": "", "terms": ["kind=Pod"], "matches": ["new-pod", "restarted-pod"] },
+    { "query": "KIND=pod api", "text": "api", "terms": ["kind=pod"], "matches": ["new-pod", "restarted-pod"] },
+    { "query": "kind!=Pod", "text": "", "terms": ["kind!=Pod"], "matches": ["deployment", "node"] },
+    { "query": "namespace=payments", "text": "", "terms": ["namespace=payments"], "matches": ["new-pod", "restarted-pod"] },
+    { "query": "namespace=Payments", "text": "", "terms": ["namespace=Payments"], "matches": [] },
+    { "query": "namespace!=payments", "text": "", "terms": ["namespace!=payments"], "matches": ["deployment"] },
+    { "query": "context=staging", "text": "", "terms": ["context=staging"], "matches": ["deployment", "node"] },
+    { "query": "name=api", "text": "", "terms": ["name=api"], "matches": ["deployment"] },
+    { "query": "restarts>=3", "text": "", "terms": ["restarts>=3"], "matches": ["restarted-pod"] },
+    { "query": "restarts<1", "text": "", "terms": ["restarts<1"], "matches": ["new-pod"] },
+    { "query": "restarts!=3", "text": "", "terms": ["restarts!=3"], "matches": ["new-pod"] },
+    { "query": "restarts=0", "text": "", "terms": ["restarts=0"], "matches": ["new-pod"] },
+    { "query": "age<2h", "text": "", "terms": ["age<2h"], "matches": ["new-pod"] },
+    { "query": "age<=30m", "text": "", "terms": ["age<=30m"], "matches": ["new-pod"] },
+    { "query": "age>1d", "text": "", "terms": ["age>1d"], "matches": ["restarted-pod", "deployment"] },
+    { "query": "age>=48h age<1w", "text": "", "terms": ["age>=48h", "age<1w"], "matches": ["restarted-pod"] },
+    { "query": "kind=Pod restarts>=3 age<3d api", "text": "api", "terms": ["kind=Pod", "restarts>=3", "age<3d"], "matches": ["restarted-pod"] }
+  ],
+  "invalid": [
+    { "query": "label:app=api", "error": "Labels are not on resource rows, so \"label:app=api\" cannot filter here." },
+    { "query": "label=api", "error": "Labels are not on resource rows, so \"label=api\" cannot filter here." },
+    { "query": "colour=red", "error": "Unknown field \"colour\". Use kind, namespace, context, name, restarts or age." },
+    { "query": "kind=Pod owner=api", "error": "Unknown field \"owner\". Use kind, namespace, context, name, restarts or age." },
+    { "query": "age<2", "error": "age needs a whole number and a unit: s, m, h, d or w, such as 2h. \"2\" is not valid." },
+    { "query": "age<2x", "error": "age needs a whole number and a unit: s, m, h, d or w, such as 2h. \"2x\" is not valid." },
+    { "query": "age<-2h", "error": "age needs a whole number and a unit: s, m, h, d or w, such as 2h. \"-2h\" is not valid." },
+    { "query": "age=2h", "error": "age works with <, <=, > and >=, not =." },
+    { "query": "kind>Pod", "error": "kind works with = and !=, not >." },
+    { "query": "restarts>=many", "error": "restarts needs a whole number, such as 3. \"many\" is not valid." },
+    { "query": "restarts>=1.5", "error": "restarts needs a whole number, such as 3. \"1.5\" is not valid." },
+    { "query": "kind=", "error": "kind needs a value after =." },
+    { "query": "age < 2h", "error": "Write a filter without spaces, such as age<2h." }
+  ],
+  "replace": [
+    { "query": "api", "field": "restarts", "term": "restarts>=3", "result": "api restarts>=3" },
+    { "query": "restarts>=1 api restarts<9", "field": "restarts", "term": "restarts>=3", "result": "api restarts>=3" },
+    { "query": "kind=Pod RESTARTS>=1  api", "field": "restarts", "term": null, "result": "kind=Pod api" }
+  ],
+  "unread": [
+    { "query": "kind=Node namespace=gone context=old", "hints": ["Kind Node is not selected, so it was not read.", "Namespace gone is not selected, so it was not read.", "Context old is not in this scope, so it was not read."] },
+    { "query": "kind=Node kind=Node", "hints": ["Kind Node is not selected, so it was not read."] },
+    { "query": "kind=pod namespace=payments context=prod kind!=Node", "hints": [] }
+  ],
+  "scope": { "kinds": ["Pod", "Deployment"], "namespaces": ["payments"], "contexts": ["prod"] }
+}

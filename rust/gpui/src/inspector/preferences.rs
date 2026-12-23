@@ -155,6 +155,9 @@ impl Inspector {
         self.persisted
             .workspace_entry_points
             .retain(|id, _| self.launcher.saved.iter().any(|saved| saved.id == *id));
+        self.persisted.named_views.retain(|id, views| {
+            !views.is_empty() && self.launcher.saved.iter().any(|saved| saved.id == *id)
+        });
         self.persisted.workspace_documents = self
             .launcher
             .transfer

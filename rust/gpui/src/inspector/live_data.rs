@@ -51,6 +51,8 @@ pub(super) struct LiveData {
     kinds_revision: u64,
     /// Every discovered kind in the cluster, for the kind picker as the web's `resourceKindsQuery` provides.
     pub catalog: Vec<DiscoveredResourceKind>,
+    /// Whether `catalog` holds the answer of this scope's discovery.
+    pub catalog_loaded: bool,
     /// A merged picker entry only applies to contexts that advertised its API.
     custom_watch_ids: HashSet<String>,
     /// Only this prefix was discovered in the primary context used for access reviews.
@@ -270,7 +272,11 @@ impl Inspector {
     /// for each of `contexts`, once each by API identity.
     pub(super) fn discover_kinds(&mut self, contexts: Vec<String>, cx: &mut Context<Self>) {
         self.live.set_kinds(Vec::new());
-        self.live.catalog.clear();
+        for kind in self.live.catalog.drain(..) {
+            let key = super::kind_selection::identity(&kind);
+            self.kind_selection.described.insert(key, kind);
+        }
+        self.live.catalog_loaded = false;
         self.live.custom_watch_ids.clear();
         self.live.kind_scope = None;
         self.live.primary_catalog_len = 0;
@@ -307,9 +313,14 @@ impl Inspector {
                 }
                 let (kinds, warnings, primary_len) = union_kinds(&catalog_contexts, results);
                 this.live.catalog = kinds;
+                this.live.catalog_loaded = true;
                 this.live.primary_catalog_len = primary_len;
                 this.row_index.invalidate_filters();
                 this.follow_picker_discovery(cx);
+                if this.named_views.active.is_some() {
+                    // A saved custom kind matches rows only once its API is known.
+                    this.filter(cx);
+                }
                 this.live
                     .discovery_warnings
                     .extend(warnings.iter().cloned());
@@ -317,6 +328,10 @@ impl Inspector {
                 cx.notify();
             });
         }));
+        if self.view_outside_workspace() {
+            self.live.discovery = None;
+            return;
+        }
         self.live.discovery = Some(cx.spawn(async move |this, cx| {
             let executor = cx.background_executor().clone();
             let results = join_all(contexts.iter().map(|context| {

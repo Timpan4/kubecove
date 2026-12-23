@@ -189,7 +189,7 @@ fn age(row: &ResourceSummary) -> &str {
 /// definition, so the column is looked up once for each run of them.
 fn printer_cells<'a>(
     rows: impl Iterator<Item = &'a ResourceSummary>,
-    sort: PrinterSort,
+    sort: &PrinterSort,
 ) -> impl Iterator<Item = Option<&'a PrinterCell>> {
     let mut found = None;
     rows.map(move |row| {
@@ -222,7 +222,7 @@ fn integer_ranks<'a>(cells: impl Iterator<Item = Option<&'a PrinterCell>>) -> Ve
 /// Declared values as `printerSortNumbers` orders them. A missing value sorts lowest.
 fn printer_values<'a>(
     rows: impl Iterator<Item = &'a ResourceSummary>,
-    sort: PrinterSort,
+    sort: &PrinterSort,
 ) -> Vec<u64> {
     let cells = printer_cells(rows, sort);
     match sort.column_type {
@@ -251,7 +251,7 @@ fn printer_values<'a>(
 fn values(
     source: &PreparedRows,
     rows: &[usize],
-    column: Column,
+    column: &Column,
     usage: impl Fn(&ResourceSummary) -> Usage,
 ) -> Vec<u64> {
     let columns = &source.sort;
@@ -296,7 +296,7 @@ fn values(
 impl Visible {
     pub(crate) fn cached_order(
         &self,
-        sort: Sort,
+        sort: &Sort,
         grouping: ResourceGrouping,
         metrics_revision: u64,
         usage: impl Fn(&ResourceSummary) -> Usage,
@@ -319,7 +319,7 @@ impl Visible {
             .borrow()
             .as_ref()
             .is_some_and(|cached| {
-                cached.sort == sort
+                cached.sort == *sort
                     && cached.grouping == grouping
                     && cached.row_revision == row_revision
                     && cached.metrics_revision == metrics_revision
@@ -328,7 +328,7 @@ impl Visible {
             let order = self.sorted_order(sort, grouping, usage);
             *self.alternate_order.borrow_mut() = Some(AlternateOrder {
                 grouping,
-                sort,
+                sort: sort.clone(),
                 row_revision,
                 metrics_revision,
                 order,
@@ -348,17 +348,17 @@ impl Visible {
     /// sort is descending, then context rank.
     pub(crate) fn sorted_order(
         &self,
-        sort: Sort,
+        sort: &Sort,
         grouping: ResourceGrouping,
         usage: impl Fn(&ResourceSummary) -> Usage,
     ) -> Vec<usize> {
         let _span = crate::frame_profile::scope("table", "sort");
         let source = &*self.source;
-        let sequence = if sort == Sort::default() {
+        let sequence = if *sort == Sort::default() {
             self.by_name.clone()
         } else {
             let ties = &source.sort.ties;
-            let mut keys: Vec<u128> = values(source, &self.indices, sort.column, usage)
+            let mut keys: Vec<u128> = values(source, &self.indices, &sort.column, usage)
                 .into_iter()
                 .zip(&self.indices)
                 .map(|(value, &row)| {

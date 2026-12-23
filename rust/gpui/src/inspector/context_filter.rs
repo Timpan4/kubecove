@@ -46,20 +46,23 @@ fn next_context_selection(
 impl Inspector {
     /// The contexts the table shows, or `None` for every context. A stored
     /// selection keeps only contexts that are still in the workspace, and one
-    /// that keeps none shows every context.
+    /// that keeps none shows every context, except in an opened named view: that
+    /// one shows nothing, so a lost context never widens what it was saved with.
     pub(super) fn context_selection(&self) -> Option<Vec<String>> {
         if self.filters.contexts.is_empty() {
             return None;
         }
         let workspace = self.workspace_contexts();
-        let selected: Vec<String> = self
-            .filters
-            .contexts
+        // A saved view's file can name a context twice, which must not count as two of them.
+        let selected: Vec<String> = workspace
             .iter()
-            .filter(|context| workspace.contains(context))
+            .filter(|context| self.filters.contexts.contains(context))
             .cloned()
             .collect();
-        (!selected.is_empty() && selected.len() < workspace.len()).then_some(selected)
+        if selected.is_empty() {
+            return self.named_views.active.is_some().then_some(selected);
+        }
+        (selected.len() < workspace.len()).then_some(selected)
     }
 
     pub(super) fn context_picker(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -70,6 +73,7 @@ impl Inspector {
         let selected = self.context_selection();
         let label = match &selected {
             None => "All".to_owned(),
+            Some(selected) if selected.is_empty() => "None".to_owned(),
             Some(selected) => selected.join(", "),
         };
         let popup = self
@@ -164,10 +168,16 @@ impl Inspector {
 
     fn toggle_context(&mut self, context: &str, checked: bool, cx: &mut Context<Self>) {
         let available = self.workspace_contexts();
-        let selected = self.context_selection().unwrap_or_default();
+        let selected = self.context_selection();
         // Unchecking the last selected context leaves none, which clears the
         // filter and shows every context, as `toggleContext` does on the web.
-        self.filters.contexts = next_context_selection(&selected, &available, context, checked);
+        self.filters.contexts = match selected {
+            // No context shows, so checking one shows only that one.
+            Some(selected) if selected.is_empty() => vec![context.to_owned()],
+            selected => {
+                next_context_selection(&selected.unwrap_or_default(), &available, context, checked)
+            }
+        };
         self.table_page = 0;
         self.filter(cx);
         cx.notify();

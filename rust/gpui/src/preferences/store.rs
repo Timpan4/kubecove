@@ -298,6 +298,9 @@ fn validate(document: &Document) -> Result<(), AppError> {
             return Err(invalid());
         }
     }
+    for view in document.named_views.values().flatten() {
+        reject_credentials(view)?;
+    }
     for profile in &document.preferences.argo_profiles {
         if profile.id.trim().is_empty() {
             return Err(invalid());

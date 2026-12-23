@@ -58,6 +58,7 @@ const resourcePathState: PathStateResourceBrowserState = {
 			namespaced: index % 5 !== 0,
 		})),
 	],
+	contextFilter: [],
 	search: "checkout",
 	gitOpsFilter: "argo:Application:argocd:checkout",
 	healthFilter: "degraded",

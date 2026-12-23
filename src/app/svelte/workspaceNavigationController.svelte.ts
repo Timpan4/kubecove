@@ -144,7 +144,7 @@ export function workspaceNavigationController({
 		onCommit?: () => void, valid?: () => boolean,
 	) {
 		// Path synchronization is passive. Only a new destination cancels a pending leave.
-		if (intent.type === "updateResourceBrowserPath" || intent.type === "clearHelmTarget" || intent.type === "clearGitOpsTarget") {
+		if (intent.type === "namedViewStored" || intent.type === "updateResourceBrowserPath" || intent.type === "clearHelmTarget" || intent.type === "clearGitOpsTarget") {
 			commitWorkspaceNavigation(intent, revealSidebar);
 			return;
 		}
@@ -184,14 +184,17 @@ export function workspaceNavigationController({
 		const previousView = navigation.viewMode;
 		const previousNodeId = navigation.selectedNode ? nodeIdToString(navigation.selectedNode) : null;
 		navigation = navigateWorkspace(navigation, intent);
+		if (intent.type === "namedViewStored" && rbacVerifierReturnNavigation) {
+			rbacVerifierReturnNavigation = navigateWorkspace(rbacVerifierReturnNavigation, intent);
+		}
 		if (intent.type === "changeCluster") kindSelection = null;
 		const nextNodeId = navigation.selectedNode ? nodeIdToString(navigation.selectedNode) : null;
 		if (navigation.viewMode !== previousView || nextNodeId !== previousNodeId) {
 			onViewNavigate?.();
 		}
 		// A closed detail's tab must not carry over to the next resource opened without one.
-		if (intent.type === "clearResource" || intent.type === "openResources") resourceDetailPathState = null;
-		if (revealSidebar && ["selectNode", "selectResource", "openResources", "openHelmRelease", "openArgo", "openIncidents", "openPortForwards"].includes(intent.type)) {
+		if (intent.type === "clearResource" || intent.type === "openResources" || intent.type === "openNamedView") resourceDetailPathState = null;
+		if (revealSidebar && ["selectNode", "selectResource", "openResources", "openNamedView", "openHelmRelease", "openArgo", "openIncidents", "openPortForwards"].includes(intent.type)) {
 			sidebarNavigationRevision += 1;
 		}
 	}

@@ -73,6 +73,9 @@ impl Inspector {
     }
 
     fn start_topology_read(&mut self, mut delayed: bool, cx: &mut Context<Self>) {
+        if self.view_outside_workspace() {
+            return;
+        }
         let scope = Scope {
             context: self.map_context().to_owned(),
             namespace: self.scope.namespace.clone(),

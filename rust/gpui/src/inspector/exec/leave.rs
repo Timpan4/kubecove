@@ -330,7 +330,7 @@ impl Inspector {
     ) {
         match intent {
             LeaveIntent::Navigate(navigate) => navigate(self, window, cx),
-            LeaveIntent::Close => self.close_detail(cx),
+            LeaveIntent::Close => self.close_detail_to_table(window, cx),
             LeaveIntent::Page(destination) => self.navigate_page(destination, cx),
             LeaveIntent::Resource(resource, tab) => {
                 self.open_resource_on(*resource, tab, window, cx)

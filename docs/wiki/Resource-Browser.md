@@ -14,7 +14,40 @@ The Resource browser lists Kubernetes objects inside the workspace's saved conte
 6. Sort or group the table, then select a row to open its details.
 7. Select **Clear** to remove active filters, including the Context filter.
 
+Closing a row's details returns the table to the same scroll position and marks the row you opened.
+
 The table can show **Name**, **Namespace**, **Kind**, **Status**, **Context**, **Ready**, **Restarts**, **CPU**, **Memory**, **Owner**, and **Age**. **Context** appears only when the workspace has more than one context. Available columns depend on the object and APIs returned by the cluster.
+
+## Type a filter
+
+The search box also accepts filters. They apply on this device to the rows KubeCove already read, and they never change what is read from the cluster. Every filter must match, and words that are not filters search as before.
+
+| Filter | Example |
+| --- | --- |
+| Kind | `kind=Pod`, `kind!=Secret` |
+| Namespace | `namespace=payments` |
+| Restarts | `restarts>=3` |
+| Age, in `s`, `m`, `h`, `d` or `w` | `age<2h`, `age>7d` |
+
+Active filters appear under the toolbar, where each one has a remove button. **Filters** has buttons for common restart and age values. A filter with a mistake shows an error and no rows until you fix it. Labels are not on resource rows, so `label:app=api` shows an error instead of results.
+
+## Save a named view
+
+A named view keeps the search, kinds, sort, health and GitOps filters, and the exact contexts and namespaces. It keeps no cluster data: opening a view reads the cluster again. With **All kinds** selected, you can save once KubeCove knows every kind the clusters serve.
+
+1. Set up the table, then select **Views**.
+2. Enter a name and select **Save current view**.
+3. Open the view from **Views**, or from the command palette (**Cmd+K** on macOS, **Ctrl+K** on Windows and Linux). Type its exact name and press Enter to open it, even when resources match too.
+
+If you change the search, filters, sort or scope of an opened view, its banner says `modified`. **Restore view** opens it again as it was saved.
+
+Rename and delete views in the same dialog. Views belong to one workspace on this device and are not part of a workspace export.
+
+A view never shows more than it was saved with. If a context was removed or renamed, or a namespace is missing, KubeCove names what is unavailable and shows the rest. If none of the view's contexts are in the workspace, the view does not open. A view covers all namespaces only if you saved it that way. If the workspace is limited to certain namespaces, a view reads only those. It names what it leaves out, and shows no rows when none of its namespaces are in the workspace.
+
+While you view another cluster context from the header, a view shows only that context and names the saved contexts it leaves out.
+
+A view can keep a sort by a column that a custom resource declares. If no row has that column when the view opens, the rows are sorted by name and the view says so.
 
 ## Read several contexts
 

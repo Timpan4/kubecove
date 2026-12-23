@@ -4,6 +4,7 @@
 use super::super::detail::{self, Detail, DetailTab};
 use super::Inspector;
 use crate::actions::{self, RowId};
+use crate::workspaces::named_views::NamedView;
 use gpui_kit::component::select::{SearchableVec, SelectEvent};
 use gpui_kit::{Context, SharedString, Window};
 
@@ -14,6 +15,8 @@ pub(super) enum Action {
     Logs,
     Restart,
     Scale,
+    SaveView,
+    ManageViews,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -25,7 +28,43 @@ pub(super) struct Command {
 }
 
 impl Inspector {
+    /// The saved views whose name matches `query`, each with its accessible
+    /// name. A view with exactly that name is first.
+    pub(super) fn palette_views(&self, query: &str) -> Vec<(NamedView, String)> {
+        let term = query.trim().to_lowercase();
+        let (mut views, _) = self.named_view_list();
+        views.sort_by_key(|view| !view.is_named(query));
+        views
+            .into_iter()
+            .filter(|view| view.name.to_lowercase().contains(&term))
+            .map(|view| {
+                let label = format!("Named view {}", view.name);
+                (view, label)
+            })
+            .collect()
+    }
+
     pub(super) fn palette_commands(&self, query: &str) -> Vec<Command> {
+        let term = query.trim().to_lowercase();
+        let source = self.launcher.kubeconfig.generation();
+        let mut commands = self.workspace_commands(query);
+        for (id, label, action) in [
+            ("save", "Save current view", Action::SaveView),
+            ("manage", "Manage named views", Action::ManageViews),
+        ] {
+            if label.to_lowercase().contains(&term) {
+                commands.push(Command {
+                    id: format!("palette-named-views:{id}"),
+                    label: label.into(),
+                    action,
+                    source,
+                });
+            }
+        }
+        commands
+    }
+
+    fn workspace_commands(&self, query: &str) -> Vec<Command> {
         let term = query.trim().to_lowercase();
         let source = self.launcher.kubeconfig.generation();
         let mut commands = Vec::new();
@@ -117,6 +156,7 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         match command.action {
+            Action::SaveView | Action::ManageViews => self.show_named_views(window, cx),
             Action::CompareContexts => self.open_page(super::Page::Overview, cx),
             Action::Context(name) => {
                 // Use the header subscription, including its rollback on refused navigation.

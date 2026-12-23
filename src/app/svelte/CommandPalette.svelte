@@ -22,6 +22,8 @@
 		type PaletteCommand,
 		type PaletteDetailTarget,
 	} from "@/features/command-palette/actions";
+	import { namedViewActions, namedViewResults, namesView, viewsFirst } from "@/features/command-palette/named-views";
+	import type { NamedViewsController } from "@/features/named-views/namedViews.svelte";
 	import { shouldToggleCommandPaletteShortcut } from "@/features/command-palette/shortcut";
 	import {
 		filterResourceSearchIndex,
@@ -64,6 +66,7 @@
 	presentCustomResourceKinds,
 	detailTarget,
 	inSettings,
+	namedViews,
 	onClusterChange,
 	onNodeSelect,
 	onResourceSelect,
@@ -76,6 +79,7 @@
 	presentCustomResourceKinds: DiscoveredResourceKind[];
 	detailTarget: PaletteDetailTarget | null;
 	inSettings: boolean;
+	namedViews: NamedViewsController;
 	onClusterChange: (context: string) => void;
 	onNodeSelect: (id: TreeNodeId) => void;
 	onResourceSelect: (resource: ResourceSummary, id: TreeNodeId) => void;
@@ -253,13 +257,16 @@
 		if (filter === "Actions" || filter === "All") {
 			const items = visibleCommands.map((command) =>
 				commandResult(command, context, workspaceReadContext.clusterContexts, () => selectCommand(command)));
+			items.push(...namedViewActions(query, () => { close(); namedViews.show(); }));
 			for (const entry of headerActions.toReversed()) items.push(destination(entry));
 			if (items.length) groups.push({ category: "Actions", items });
 		}
-		if ((filter === "Views" || filter === "All") && visibleNavigation.length) {
-			groups.push({ category: "Views", items: visibleNavigation.map(destination) });
+		if (filter === "Views" || filter === "All") {
+			const items = namedViewResults(namedViews.views, query, (view) => { close(); namedViews.openView(view); });
+			for (const entry of visibleNavigation) items.push(destination(entry));
+			if (items.length) groups.push({ category: "Views", items });
 		}
-		return groups;
+		return namesView(namedViews.views, query) ? viewsFirst(groups) : groups;
 	});
 
 	onMount(() => {

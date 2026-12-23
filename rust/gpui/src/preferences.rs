@@ -239,6 +239,10 @@ pub struct Document {
     pub workspace_documents: BTreeMap<u64, serde_json::Value>,
     pub workspace_entry_points: BTreeMap<u64, crate::workspaces::entries::Entries>,
     pub saved_forward_presets: std::collections::HashMap<String, Vec<SavedForward>>,
+    /// Named views by workspace id, kept as stored so an entry from another
+    /// version survives a save. `workspaces::named_views` reads them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub named_views: BTreeMap<u64, Vec<serde_json::Value>>,
     /// `exportedAt` of the Tauri snapshot this document imported. Import runs once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tauri_migration_imported: Option<String>,
@@ -257,6 +261,7 @@ impl Default for Document {
             workspace_documents: BTreeMap::new(),
             workspace_entry_points: BTreeMap::new(),
             saved_forward_presets: std::collections::HashMap::new(),
+            named_views: BTreeMap::new(),
             tauri_migration_imported: None,
             tauri_migration_notice: None,
         }

@@ -34,6 +34,30 @@ pub const WORKSPACE_KINDS: &[&str] = &[
     "Secret",
 ];
 
+/// `SUPPORTED_KINDS` and `CLUSTER_SCOPED_KINDS` in `src/lib/types.ts`, as the kind picker lists them.
+pub const BUILTIN_KINDS: &[&str] = &[
+    "Pod",
+    "Deployment",
+    "ReplicaSet",
+    "StatefulSet",
+    "DaemonSet",
+    "Service",
+    "Ingress",
+    "NetworkPolicy",
+    "ConfigMap",
+    "Secret",
+    "PersistentVolumeClaim",
+    "Job",
+    "CronJob",
+    "HorizontalPodAutoscaler",
+    "PodDisruptionBudget",
+    "ResourceQuota",
+    "Node",
+    "StorageClass",
+    "PersistentVolume",
+    "CustomResourceDefinition",
+];
+
 pub const PAGE_SIZE: usize = 50;
 
 /// `buildResourceHealthSummary` in `src/features/resources/helpers.ts`.

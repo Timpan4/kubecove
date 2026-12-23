@@ -30,7 +30,12 @@ impl Inspector {
     /// The namespaces the toolbar shows as selected: the chosen set, or the
     /// sidebar's single namespace scope when no set is chosen.
     pub(super) fn selected_namespaces(&self) -> Vec<String> {
-        if self.filters.namespaces.is_empty() {
+        let limited = self
+            .named_views
+            .active
+            .as_ref()
+            .is_some_and(|view| view.limited);
+        if self.filters.namespaces.is_empty() && !limited {
             self.scope.namespace.iter().cloned().collect()
         } else {
             self.filters.namespaces.clone()

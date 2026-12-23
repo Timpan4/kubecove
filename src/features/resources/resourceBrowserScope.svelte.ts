@@ -1,6 +1,7 @@
 import type { ArgoResourceFilter } from "@/features/gitops/argo-workspace-model";
 import type { ArgoApplicationSummary } from "@/lib/gitops-types";
 import { isCustomResourceKind, kindKey, sameKinds } from "@/lib/kind-identity";
+import type { NamedView } from "@/lib/named-views";
 import type { PathStateResourceBrowserState } from "@/lib/path-state";
 import { getSettingsSnapshot } from "@/lib/settings-store";
 import type { ResourceKindSelection } from "@/lib/types";
@@ -18,6 +19,9 @@ interface ScopeOptions {
 	gitOpsFocusApplication: ArgoApplicationSummary | null;
 	kindScopeLocked: boolean;
 	initialPathState: PathStateResourceBrowserState | null;
+	workspaceContexts: readonly string[];
+	/** The opened named view. Its scope is explicit: nothing is added to it later. */
+	namedView: { view: NamedView; revision: number } | null;
 	selectAddedKinds: boolean;
 	customResourcesEnabled: boolean;
 }
@@ -28,7 +32,6 @@ interface BrowserScope extends Omit<PathStateResourceBrowserState, "collapsedGro
 	collapsedGroups: Set<string>;
 	filterSearch: string;
 	argoResourceFilter: ArgoResourceFilter;
-	contextFilter: string[];
 }
 
 export function resourceBrowserScope(
@@ -61,6 +64,7 @@ export function resourceBrowserScope(
 	let appliedScopeKey = $state("");
 	let appliedAvailableKinds = $state.raw<ResourceKindSelection[]>([]);
 	let initialPathStateConsumed = false;
+	let viewApplied = false;
 
 	const incomingScopeKey = $derived(
 		JSON.stringify({
@@ -71,6 +75,7 @@ export function resourceBrowserScope(
 			search: options.initialSearch,
 			gitOpsFilter: options.initialGitOpsFilter,
 			healthFilter: options.initialHealthFilter,
+			namedView: options.namedView ? `${options.namedView.view.id}:${options.namedView.revision}` : null,
 			argoApplication: options.gitOpsFocusApplication
 				? `${options.gitOpsFocusApplication.namespace ?? ""}:${options.gitOpsFocusApplication.name}`
 				: null,
@@ -86,7 +91,11 @@ export function resourceBrowserScope(
 		// Read picker memory only on navigation. Feeding it into incomingScopeKey
 		// would reset the search, sort and panels every time a checkbox changes.
 		const selection = options.initialKindSelection;
-		if (Array.isArray(selection)) {
+		const view = options.namedView?.view;
+		if (view) {
+			scope.kindMode = "explicit";
+			scope.selectedKinds = [...(pathState?.selectedKinds ?? view.kinds)];
+		} else if (Array.isArray(selection)) {
 			scope.kindMode = "explicit";
 			scope.selectedKinds = [...selection];
 		} else {
@@ -95,13 +104,18 @@ export function resourceBrowserScope(
 		}
 		appliedScopeKey = incomingScopeKey;
 		appliedAvailableKinds = options.selectAddedKinds ? options.initialKinds : options.availableKinds;
-		scope.search = pathState?.search ?? options.initialSearch;
+		// A view keeps a context the workspace lost, so its rows stay empty instead of widening to every context.
+		if (view) scope.contextFilter = [...(pathState?.contextFilter ?? view.contexts)];
+		else if (pathState) scope.contextFilter = pathState.contextFilter.filter((context) => options.workspaceContexts.includes(context));
+		else if (viewApplied) scope.contextFilter = [];
+		viewApplied = Boolean(view);
+		scope.search = pathState?.search ?? view?.search ?? options.initialSearch;
 		scope.filterSearch = scope.search;
-		scope.gitOpsFilter = pathState?.gitOpsFilter ?? options.initialGitOpsFilter;
-		scope.healthFilter = pathState?.healthFilter ?? options.initialHealthFilter;
+		scope.gitOpsFilter = pathState?.gitOpsFilter ?? view?.gitOpsOwner ?? options.initialGitOpsFilter;
+		scope.healthFilter = pathState?.healthFilter ?? view?.health ?? options.initialHealthFilter;
 		scope.argoResourceFilter = "none";
-		scope.sortColumn = pathState?.sortColumn ?? "name";
-		scope.sortDesc = pathState?.sortDesc ?? false;
+		scope.sortColumn = pathState?.sortColumn ?? view?.sort.column ?? "name";
+		scope.sortDesc = pathState?.sortDesc ?? view?.sort.desc ?? false;
 		scope.pageIndex = pathState?.pageIndex ?? 0;
 		scope.scopeEditorOpen = pathState?.scopeEditorOpen ?? false;
 		scope.collapsedGroups = new Set(pathState?.collapsedGroups ?? []);
@@ -156,6 +170,7 @@ export function resourceBrowserScope(
 		savePathState({
 			selectedNamespaces: scope.selectedNamespaces,
 			selectedKinds: scope.selectedKinds,
+			contextFilter: scope.contextFilter,
 			search: scope.search,
 			gitOpsFilter: scope.gitOpsFilter,
 			healthFilter: scope.healthFilter,

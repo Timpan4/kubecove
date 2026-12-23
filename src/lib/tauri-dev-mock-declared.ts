@@ -1,5 +1,5 @@
 import type { PrinterCell, PrinterColumns } from "./printer-columns";
-import { declaredColumnsServed } from "./tauri-dev-mock-shell";
+import { declaredColumnRenamed, declaredColumnsServed } from "./tauri-dev-mock-shell";
 import type { ResourceSummary } from "./types";
 
 /** What `additionalPrinterColumns` of the mock Widget CRD declares, as the backend projects it. */
@@ -32,4 +32,13 @@ export const DECLARED_COLUMN_ROWS: ResourceSummary[] = [
 	widget("press-gamma", 3, [null, null, null, null]),
 ];
 
-export const declaredColumnRows = (cluster: string) => (declaredColumnsServed() && cluster === "mock-dev" ? DECLARED_COLUMN_ROWS : []);
+/** The same rows after the definition renamed Replicas. */
+export const RENAMED_COLUMN_ROWS: ResourceSummary[] = DECLARED_COLUMN_ROWS.map((row) => ({
+	...row,
+	printer: { columns: { ...columns, items: columns.items.map((column) => column.name === "Replicas" ? { ...column, name: "Copies" } : column) }, cells: row.printer?.cells ?? [] },
+}));
+
+export function declaredColumnRows(cluster: string): ResourceSummary[] {
+	if (!declaredColumnsServed() || cluster !== "mock-dev") return [];
+	return declaredColumnRenamed() ? RENAMED_COLUMN_ROWS : DECLARED_COLUMN_ROWS;
+}

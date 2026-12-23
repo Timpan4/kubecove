@@ -98,17 +98,21 @@ impl ResourceObservation {
         self.status = Load::Failed(message);
     }
 
-    /// Keeps the previous evidence only for the same contexts.
+    /// Keeps the previous evidence only for the same contexts. An opened view
+    /// names its scope, so in one the rows of another namespace scope go too.
     pub(in crate::inspector) fn prepare_scope(
         &mut self,
         contexts: &[String],
         namespace: Option<String>,
+        in_view: bool,
     ) -> bool {
+        let rescoped = in_view && self.rows_namespace != namespace;
         self.namespace = namespace;
-        let kept = self.same_contexts(contexts) && !self.data.is_empty();
+        let kept = self.same_contexts(contexts) && !self.data.is_empty() && !rescoped;
         if !kept {
             self.status = Load::Loading;
             self.data = Rc::default();
+            self.rows_namespace.clone_from(&self.namespace);
         }
         kept
     }
@@ -172,6 +176,9 @@ impl ResourceObservation {
             Some(error.message)
         } else {
             self.data = Rc::new(rows);
+            if !self.loading() {
+                self.rows_namespace.clone_from(&self.namespace);
+            }
             None
         };
         Arrival { namespaces, error }
@@ -216,6 +223,9 @@ impl ResourceObservation {
         drop(span);
         let span = crate::frame_profile::scope("scope", "swap_rows");
         self.data = Rc::new(self.keep_failed_contexts(rows, &applied.kept));
+        if applied.kept.is_empty() {
+            self.rows_namespace.clone_from(&self.namespace);
+        }
         drop(span);
         self.refresh_settled(Ok(()));
         Ok(applied)
@@ -272,10 +282,37 @@ impl ResourceObservation {
 
 #[cfg(test)]
 mod tests {
-    use super::{ResourceObservation, ScopeResult, ScopeRows};
+    use super::{PreparedRows, ResourceObservation, ScopeResult, ScopeRows};
     use crate::backend::{Listed, watch_id};
-    use kubecove_lib::models::{WatchResourceKey, WatchResourceKind};
+    use kubecove_lib::models::{ResourceSummary, WatchResourceKey, WatchResourceKind};
     use std::time::{Duration, Instant};
+
+    // Failure mode: rows of the namespace before the last switch pass as rows of the opened view.
+    #[test]
+    fn a_view_keeps_only_rows_that_were_read_for_its_namespace() {
+        let contexts = vec!["dev".to_owned()];
+        let row: ResourceSummary = serde_json::from_value(serde_json::json!({
+            "kind": "Pod", "cluster": "dev", "name": "web", "namespace": "a", "age": "",
+        }))
+        .unwrap();
+        let rows = || PreparedRows::with_inherited_owners(vec![row.clone()], &contexts);
+        let arrive = |observation: &mut ResourceObservation| {
+            observation.install_arrival("dev", Ok(ScopeResult::default()), rows(), Instant::now());
+        };
+        let scope = |observation: &mut ResourceObservation, namespace: &str, in_view| {
+            let kept = observation.prepare_scope(&contexts, Some(namespace.into()), in_view);
+            observation.start(contexts.clone(), &[], kept, gpui_kit::Task::ready(()));
+            kept
+        };
+        let mut observation = ResourceObservation::default();
+        assert!(!scope(&mut observation, "a", false));
+        arrive(&mut observation);
+        // An ordinary switch keeps the rows until the new ones arrive.
+        assert!(scope(&mut observation, "b", false));
+        assert!(!scope(&mut observation, "b", true));
+        arrive(&mut observation);
+        assert!(scope(&mut observation, "b", true));
+    }
 
     #[test]
     fn scope_refresh_clears_only_kind_failures_it_supersedes() {

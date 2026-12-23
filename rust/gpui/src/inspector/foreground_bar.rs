@@ -52,7 +52,9 @@ impl Inspector {
     fn foreground_loading(&self) -> bool {
         let list = matches!(self.page, Page::Resources | Page::ClusterOverview)
             && matches!(*self.observation.status(), Load::Loading);
+        // No topology is read for a view outside the workspace.
         let topology = matches!(self.map.topology, TopologyLoad::Loading)
+            && !self.view_outside_workspace()
             && matches!(self.page, Page::Resources | Page::ClusterOverview);
         let detail = matches!(self.detail, Detail::Loading(_));
         list || topology || detail

@@ -42,8 +42,8 @@ pub(super) fn pin_id_of(id: &str) -> String {
 }
 
 /// The header icon of a column: its direction while the table sorts by it.
-pub(super) fn sort_icon(sort: Sort, column: SortColumn) -> &'static str {
-    if sort.column != column {
+pub(super) fn sort_icon(sort: &Sort, column: &SortColumn) -> &'static str {
+    if sort.column != *column {
         "chevrons-up-down"
     } else if sort.desc {
         "arrow-down"
@@ -128,7 +128,7 @@ impl Inspector {
     }
 
     /// A header cell. Sortable columns are buttons that apply `toggleSort`.
-    pub(super) fn header_cell(&self, column: Column, sort: Sort, cx: &mut Context<Self>) -> Div {
+    pub(super) fn header_cell(&self, column: Column, sort: &Sort, cx: &mut Context<Self>) -> Div {
         let label = column.label();
         let Some(sort_column) = column.sort_column() else {
             return cell(
@@ -147,7 +147,7 @@ impl Inspector {
                     }),
             );
         };
-        let icon = sort_icon(sort, sort_column);
+        let icon = sort_icon(sort, &sort_column);
         let aria = match sort_column.description() {
             Some(description) => format!("Sort by {label}. {description}"),
             None => format!("Sort by {label}"),
@@ -168,7 +168,9 @@ impl Inspector {
                 .rounded(px(4.))
                 .focus_visible(|style| style.bg(Tokens::muted()))
                 .cursor_pointer()
-                .on_click(cx.listener(move |this, _, _, cx| this.toggle_sort(sort_column, cx)))
+                .on_click(
+                    cx.listener(move |this, _, _, cx| this.toggle_sort(sort_column.clone(), cx)),
+                )
                 .child(ui::muted(ui::text(label, 11., 16.)).font_weight(FontWeight::MEDIUM))
                 .child(ui::icon(icon, 12., Tokens::muted_foreground())),
         )

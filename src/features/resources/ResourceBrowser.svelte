@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import ResourceScopeWarnings from "./ResourceScopeWarnings.svelte";
 	import ResourceLiveStatusMenu from "@/components/ResourceLiveStatusMenu.svelte";
 	import { markStartup } from "@/lib/startup-marks";
@@ -25,7 +26,7 @@
 	import type { WorkspaceReadContext } from "@/lib/workspaceReadContext";
 	import { findResourceIndex, resourceKey } from "@/lib/resource-identity";
 	import { PAGE_SIZE } from "./constants";
-	import { kindFetchKeys, kindKey, sameKinds } from "@/lib/kind-identity";
+	import { kindFetchKeys, kindKey, kindLabel, sameKinds } from "@/lib/kind-identity";
 	import { contextsLoadingNotice } from "./contextResults";
 	import type { HealthFilter } from "./helpers";
 	import ResourceBrowserTopBar from "./ResourceBrowserTopBar.svelte";
@@ -38,6 +39,12 @@
 		syncedTopologyNodeId as resolveSyncedTopologyNodeId,
 		topologyLinkKinds,
 	} from "./resourceBrowserModel";
+	import NamedViewNotice from "@/features/named-views/NamedViewNotice.svelte";
+	import { isPrinterSortColumn, printerSortMissing, printerSortName } from "@/lib/printer-columns";
+	import { viewChanged } from "@/features/named-views/current-question";
+	import { namedViewNotices } from "@/features/named-views/named-view-notices";
+	import { type NamedView, namedViewContexts, namespacesInWorkspace, type TemporaryContext } from "@/lib/named-views";
+	import { parseResourceQuery, unreadScopeHints } from "./resourceQuery";
 	import { resourceBrowserScope } from "./resourceBrowserScope.svelte";
 	import { resourceBrowserReads } from "./resourceBrowserReads.svelte";
 	import {
@@ -73,6 +80,11 @@
 		selectedResource = null,
 		title,
 		initialPathState = null,
+		namedView = null,
+		temporaryContext = null,
+		onManageViews,
+		onKindsIncomplete,
+		onRestoreView = () => {},
 		pinnedResourceKeys = [],
 		onResourceSelect = () => {},
 		onResourcePinToggle = () => {},
@@ -104,6 +116,12 @@
 		selectedResource?: ResourceSummary | null;
 		title: string;
 		initialPathState?: PathStateResourceBrowserState | null;
+		namedView?: { view: NamedView; revision: number } | null;
+		temporaryContext?: TemporaryContext | null;
+		onManageViews?: () => void;
+		/** Every kind is selected, and whether some of them are not known, so the selection lacks them. */
+		onKindsIncomplete?: (incomplete: boolean) => void;
+		onRestoreView?: (view: NamedView) => void;
 		pinnedResourceKeys?: string[];
 		onResourceSelect?: (resource: ResourceSummary, source?: "explicit" | "restore") => void;
 		onResourcePinToggle?: (resource: ResourceSummary) => void;
@@ -126,6 +144,8 @@
 		get gitOpsFocusApplication() { return gitOpsFocusApplication; },
 		get kindScopeLocked() { return kindScopeLocked; },
 		get initialPathState() { return initialPathState; },
+		get workspaceContexts() { return workspaceReadContext.clusterContexts; },
+		get namedView() { return namedView; },
 		get selectAddedKinds() { return selectAddedKinds; },
 		get customResourcesEnabled() { return customResourcesEnabled; },
 	}, () => resourcesQuery.isSuccess && !resourcesQuery.isPlaceholderData,
@@ -136,14 +156,20 @@
 
 	const clusterContext = $derived(workspaceReadContext.clusterContext);
 	const sourceReady = $derived(workspaceReadContext.sourceReady);
-	const fetchKeys = $derived(kindFetchKeys(scope.selectedNamespaces, scope.selectedKinds));
+	const readNamespaces = $derived(namedView
+		? namespacesInWorkspace(scope.selectedNamespaces, workspaceReadContext.namespaceScope)
+		: scope.selectedNamespaces);
+	// No fetch keys means no reads, so a view outside the workspace's namespaces never reads unscoped.
+	const fetchKeys = $derived(readNamespaces ? kindFetchKeys(readNamespaces, scope.selectedKinds) : []);
 	const focusedArgo = argoApplicationInspection(client, () => ({
 		readContext: workspaceReadContext,
 		application: gitOpsFocusApplication,
 	}));
+	// One opening of a view. Renaming the view is not another opening.
+	const openedViewKey = $derived(namedView ? `${namedView.view.id}:${namedView.revision}` : null);
 	const reads = resourceBrowserReads(client, () => ({
-		readContext: workspaceReadContext, fetchKeys, namespaces: scope.selectedNamespaces, topologyMode: scope.topologyMode, mapPanelOpen: scope.mapPanelOpen,
-		tablePanelOpen: scope.tablePanelOpen, customResourcesEnabled, focusedApplication: gitOpsFocusApplication,
+		readContext: workspaceReadContext, fetchKeys, namespaces: readNamespaces ?? scope.selectedNamespaces, topologyMode: scope.topologyMode, mapPanelOpen: scope.mapPanelOpen,
+		tablePanelOpen: scope.tablePanelOpen, customResourcesEnabled, focusedApplication: gitOpsFocusApplication, openedView: openedViewKey,
 	}));
 	const live = reads.live;
 	// The Context column, filter and search show only when the workspace has more than one context.
@@ -168,6 +194,8 @@
 			scope.selectedKinds = [...kindOptions];
 		}
 	});
+	const kindsIncomplete = $derived(scope.kindMode === "all" && customResourcesEnabled && !reads.kindsReady);
+	$effect(() => onKindsIncomplete?.(kindsIncomplete));
 	const selectedNamespaceSet = $derived(new Set(scope.selectedNamespaces));
 	const selectedKindSet = $derived(new Set(scope.selectedKinds.map(kindKey)));
 	const scopedRows = $derived(
@@ -209,9 +237,68 @@
 		}
 	});
 	const tableProjection = $derived(buildResourceTableProjection(tableRows, multiContext));
+	// The filter chips edit the search by position, so they follow the text itself. Only the rows wait for a frame.
+	const query = $derived(parseResourceQuery(scope.search));
+	const queryHints = $derived(unreadScopeHints(query, {
+		kinds: scope.selectedKinds.map(kindLabel), namespaces: scope.selectedNamespaces, contexts: reads.contexts,
+	}));
+	// Rows grow older without a new read, so an age filter is checked again.
+	let ageTick = $state(0);
+	const filtersAge = $derived(query.terms.some((term) => term.field === "age"));
+	$effect(() => {
+		if (!filtersAge) return;
+		const timer = window.setInterval(() => (ageTick = Date.now()), 15_000);
+		return () => window.clearInterval(timer);
+	});
+	const viewReads = $derived(reads.contexts
+		.filter((context) => !scope.contextFilter.length || scope.contextFilter.includes(context))
+		.map((context) => reads.rowReads.get(context)));
+	const viewRowsRead = $derived(viewReads.every((read) => read?.complete));
+	const lostViewSort = $derived.by(() => {
+		const column = namedView?.view.sort.column;
+		if (!column || !isPrinterSortColumn(column) || !viewRowsRead) return null;
+		const rows = scope.contextFilter.length ? scopedRows.filter((row) => scope.contextFilter.includes(row.cluster)) : scopedRows;
+		return printerSortMissing(rows, column) ? column : null;
+	});
+	$effect(() => {
+		if (!lostViewSort || scope.sortColumn !== lostViewSort || !viewReads.every((read) => read?.idle)) return;
+		scope.sortColumn = "name";
+		scope.sortDesc = false;
+	});
+	const viewNotices = $derived(namedView ? namedViewNotices(namedView.view, {
+		workspaceContexts: workspaceReadContext.clusterContexts, contextFilter: scope.contextFilter, temporaryContext, namespaceNames: reads.namespaceNames,
+		workspaceNamespaces: workspaceReadContext.namespaceScope,
+		selectedNamespaces: scope.selectedNamespaces, customResourcesEnabled,
+		servedKinds: reads.kindsReady ? reads.kinds : null,
+		ownerMissing: Boolean(scope.gitOpsFilter) && scope.gitOpsFilter === namedView.view.gitOpsOwner
+			&& resourcesQuery.isSuccess && !resourcesQuery.isPlaceholderData
+			&& !tableProjection.gitOpsFilters.some(({ key }) => key === scope.gitOpsFilter),
+		lostSortColumn: lostViewSort && scope.sortColumn === "name" && !scope.sortDesc ? printerSortName(lostViewSort) : null,
+	}) : []);
+	const viewEdited = $derived(namedView !== null && viewChanged(namedView.view, {
+		browser: scope, contexts: workspaceReadContext.clusterContexts, namespaceLimits: workspaceReadContext.namespaceScope,
+		customResourcesEnabled, sortLost: lostViewSort !== null || !viewRowsRead,
+	}));
+	function restoreView() {
+		if (!namedView) return;
+		// The button goes away with the change, so the focus moves to the page first.
+		browserElement?.focus({ preventScroll: true });
+		onRestoreView(namedView.view);
+	}
+	// The map shows one context, so a view that leaves out the primary one opens on its own first context.
+	// Only an opening moves it: later changes to the workspace keep the context the user picked.
+	$effect(() => {
+		if (openedViewKey === null) return;
+		untrack(() => {
+			if (!namedView) return;
+			const { view } = namedView;
+			const [context] = namedViewContexts(view, workspaceReadContext.clusterContexts).available;
+			if (context) reads.selectMapContext(context);
+		});
+	});
 	const membership = $derived(buildResourceTableMembership(tableProjection, {
 		search: scope.filterSearch, gitOpsFilter: scope.gitOpsFilter, healthFilter: scope.healthFilter, contextFilter: new Set(scope.contextFilter),
-	}));
+	}, Math.max(ageTick, Date.now())));
 	const tableSort = $derived(effectiveResourceSort(membership.filteredRows, { id: scope.sortColumn, desc: scope.sortDesc }));
 	const sortedRows = $derived(sortResourceTableRows(
 		membership.filteredRows, tableSort, reads.contexts,
@@ -456,6 +543,7 @@
 {/snippet}
 
 <div class="flex h-full min-h-0 min-w-0 flex-col gap-3" bind:this={browserElement} tabindex="-1">
+	{#if namedView}<NamedViewNotice name={namedView.view.name} notices={viewNotices} changed={viewEdited} onRestore={restoreView} />{/if}
 	{#if resourcesQuery.data && !resourcesQuery.isPlaceholderData}
 		<ResourceScopeWarnings failures={resourcesQuery.data?.failures ?? []} contextFailures={resourcesQuery.contextFailures} contextRefreshFailed={resourcesQuery.isError} />
 	{/if}
@@ -496,13 +584,14 @@
 			healthSummary={tableModel.healthSummary}
 			healthFilter={scope.healthFilter}
 			bind:search={scope.search}
+			{query} {queryHints} {onManageViews}
 			gitOpsFilter={scope.gitOpsFilter}
 			gitOpsFilters={tableModel.gitOpsFilters}
 			argoSummary={focusedArgoFilterSummary}
 			argoFilter={scope.argoResourceFilter}
 			{hideHistoricalReplicaSets}
 			metricsCard={reads.metricsCard}
-			contexts={multiContext ? reads.contexts : []}
+			contexts={reads.contexts}
 			contextFilter={scope.contextFilter}
 			onContextFilterChange={(next) => { scope.contextFilter = next; scope.pageIndex = 0; }}
 			{customResourcesStatus}
@@ -529,7 +618,7 @@
 		<Empty class="min-h-52 border border-dashed">
 			<EmptyHeader>
 				<EmptyTitle>No resource scope</EmptyTitle>
-				<EmptyDescription>Select at least one kind.</EmptyDescription>
+				<EmptyDescription>{readNamespaces ? "Select at least one kind." : "No resources match current scope and filters."}</EmptyDescription>
 			</EmptyHeader>
 		</Empty>
 	{:else if resourceError && errorReplacesBrowser}

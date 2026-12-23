@@ -237,6 +237,15 @@ impl Fixture {
         Some(ready.swap_remove(index).rows)
     }
 
+    /// The custom rows the shell phase adds to every read, as `declaredColumnRows` on the web.
+    pub(super) fn declared_rows(&self) -> &[ResourceSummary] {
+        match self.shell_read_phase.lock().unwrap().as_str() {
+            "declared-columns" => &self.declared_columns,
+            "declared-columns-renamed" => &self.renamed_columns,
+            _ => &[],
+        }
+    }
+
     pub(super) fn kind_rows(
         &self,
         scope: &Scope,
@@ -244,14 +253,10 @@ impl Fixture {
     ) -> Vec<ResourceSummary> {
         // Each context has the exact rows exported by the browser mocks, so a
         // read from the wrong context returns that context's rows.
-        let declared: &[_] = match self.shell_read_phase.lock().unwrap().as_str() {
-            "declared-columns" => &self.declared_columns,
-            _ => &[],
-        };
         let rows = self
             .context_resources
             .iter()
-            .chain(declared)
+            .chain(self.declared_rows())
             .filter(|row| row.cluster == scope.context)
             .filter(|row| row.kind == key.resource_kind.kind)
             .filter(|row| {

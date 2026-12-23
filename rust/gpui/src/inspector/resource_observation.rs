@@ -28,6 +28,9 @@ pub(super) struct ResourceObservation {
     status: Load,
     data: Rc<PreparedRows>,
     namespace: Option<String>,
+    /// The namespace scope the rows on screen were read for. It lags behind `namespace` while
+    /// earlier rows stay until the new ones arrive.
+    rows_namespace: Option<String>,
     starts: HashMap<String, Option<String>>,
     start_tasks: Vec<Task<()>>,
     pending: Vec<Patch>,
@@ -67,6 +70,8 @@ struct ContextRows {
     kind_errors: BTreeMap<String, KindReadError>,
     /// The context's custom-kind read in the current load runs, or waits for its built-ins.
     custom_pending: bool,
+    /// The context's custom-kind read in the current load failed, for some kind or all.
+    custom_failed: bool,
     /// The list version of each kind in the context's rows, by `watch_id`.
     versions: ListVersions,
     /// The read's warnings, named after the context when the page reads several.
@@ -136,6 +141,7 @@ impl Default for ResourceObservation {
             status: Load::Loading,
             data: Rc::default(),
             namespace: None,
+            rows_namespace: None,
             starts: HashMap::new(),
             start_tasks: Vec::new(),
             pending: Vec::new(),
@@ -331,6 +337,7 @@ impl ResourceObservation {
         let rows = match result {
             Ok(result) => {
                 self.custom_ok = true;
+                part.custom_failed = !result.warnings.is_empty();
                 part.clear_listed_errors(&result.listed, scope_started);
                 part.versions
                     .extend(context_versions(context, result.versions));
@@ -343,6 +350,7 @@ impl ResourceObservation {
                 result.resources
             }
             Err(error) => {
+                part.custom_failed = true;
                 part.warnings.push(context_message(
                     several,
                     context,
@@ -382,6 +390,8 @@ impl ResourceObservation {
                         ready: true,
                         shown: true,
                         kind_errors: std::mem::take(&mut part.kind_errors),
+                        // One read of every kind, so its warnings can be about a custom kind.
+                        custom_failed: !result.warnings.is_empty(),
                         versions: context_versions(&context, result.versions),
                         warnings: result
                             .warnings
@@ -492,12 +502,28 @@ impl ResourceObservation {
         self.refreshing() || self.preparing
     }
 
+    /// Rows that were read wait to join the table.
+    pub(super) fn has_queued_rows(&self) -> bool {
+        self.preparing || !self.pending.is_empty()
+    }
+
     /// No context's built-in or custom read runs, so the load is final.
     pub(super) fn settled(&self) -> bool {
         !self
             .parts
             .iter()
             .any(|part| part.pending || part.custom_pending)
+    }
+
+    /// The rows and custom kinds of every one of `contexts` were read, so what no row has is absent.
+    pub(super) fn custom_rows_read(&self, contexts: &[String]) -> bool {
+        contexts.iter().all(|context| {
+            self.position(context).is_some_and(|index| {
+                let part = &self.parts[index];
+                let custom = |key: &WatchResourceKey| key.resource_kind.plural.is_some();
+                part.ready && !part.custom_failed && part.read_error(custom).is_none()
+            })
+        })
     }
 
     /// The table shows some context's rows: its read in this load succeeded,
@@ -627,6 +653,33 @@ impl ResourceObservation {
             CustomLoad::Loading
         } else {
             self.custom
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Failure mode: a custom kind that could not be read counts as read, so a
+    // view that sorts by its declared column says that no row has the column.
+    #[test]
+    fn a_custom_kind_that_failed_leaves_the_custom_rows_unread() {
+        let contexts = vec!["prod".to_string()];
+        for (warnings, read) in [
+            (vec![], true),
+            (vec!["Widget: timed out".to_string()], false),
+        ] {
+            let mut observation = ResourceObservation::default();
+            observation.start(contexts.clone(), &contexts, false, Task::ready(()));
+            let started = Instant::now();
+            observation.context_settled("prod", Ok(ScopeResult::default()), started);
+            let result = ScopeResult {
+                warnings,
+                ..ScopeResult::default()
+            };
+            observation.custom_settled("prod", Ok(result), started);
+            assert_eq!(observation.custom_rows_read(&contexts), read);
         }
     }
 }

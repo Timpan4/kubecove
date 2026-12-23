@@ -32,7 +32,21 @@ use rows_view::Prepared;
 pub(super) struct TableScroll {
     handle: ScrollHandle,
     pub(super) revealed: Option<SelectionIdentity>,
+    /// Where closing the open details returns to (`table_return.rs`).
+    pub(super) opened: Option<super::table_return::TableReturn>,
+    /// The row whose details closed last, marked so the reader finds it again.
+    pub(super) returned: Option<SharedString>,
     rows: rows_view::RowsState,
+}
+
+impl TableScroll {
+    pub(super) fn offset(&self) -> gpui_kit::Point<Pixels> {
+        self.handle.offset()
+    }
+
+    pub(super) fn set_offset(&self, offset: gpui_kit::Point<Pixels>) {
+        self.handle.set_offset(offset);
+    }
 }
 
 /// A rendered row's index in `Visible::all_rows`, its `resource_id` and API
@@ -435,6 +449,7 @@ impl Inspector {
                     api_version: row.api_version.clone(),
                 };
                 let selected = page.selected_row == Some(*index);
+                let returned = self.table_scroll.returned.as_ref() == Some(&handle.id);
                 let tint = self.row_changes.tint(&handle.id);
                 let mut cells = Vec::with_capacity(columns.len() + declared.items.len());
                 for column in columns {
@@ -455,6 +470,10 @@ impl Inspector {
                     .test_support()
                     .aria_selected(selected)
                     .when(selected, |row| row.bg(Tokens::secondary()))
+                    .when(returned, |row| {
+                        row.bg(Tokens::muted().opacity(0.4))
+                            .aria_description("Last opened")
+                    })
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if let Some(resource) = this.table_row(&handle) {
@@ -486,8 +505,10 @@ impl Inspector {
         if sort == table_sort::Sort::default() && grouping != ResourceGrouping::Owner {
             read(self.visible.order(grouping == ResourceGrouping::Flat))
         } else {
-            let order = (self.visible)
-                .cached_order(sort, grouping, self.metrics.revision, |row| self.usage(row));
+            let order =
+                (self.visible).cached_order(&sort, grouping, self.metrics.revision, |row| {
+                    self.usage(row)
+                });
             read(&order)
         }
     }

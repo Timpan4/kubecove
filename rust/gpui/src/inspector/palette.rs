@@ -10,6 +10,7 @@ mod view;
 use super::{Inspector, Page};
 use crate::backend::CLUSTER_KINDS;
 use crate::palette::{self, Destination, NavEntry};
+use crate::workspaces::named_views::NamedView;
 use gpui_kit::component::{
     WindowExt,
     input::{InputEvent, InputState},
@@ -31,6 +32,7 @@ enum Hit {
     Header(usize),
     Nav(usize),
     Command(usize),
+    View(usize),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -83,7 +85,7 @@ impl Hit {
             Hit::Resource(_) => Filter::Resources,
             Hit::Namespace(_) => Filter::Namespaces,
             Hit::Header(_) | Hit::Command(_) => Filter::Actions,
-            Hit::Nav(_) => Filter::Views,
+            Hit::Nav(_) | Hit::View(_) => Filter::Views,
         }
     }
 }
@@ -111,6 +113,8 @@ pub(super) struct PaletteState {
     // Reject clicks from an earlier render after a search or source change.
     revision: u64,
     namespace_hits: Vec<String>,
+    /// The saved named views that match, each with its accessible name.
+    view_hits: Vec<(NamedView, String)>,
     filter: Filter,
     preview: bool,
     active: Option<usize>,
@@ -161,6 +165,7 @@ impl PaletteState {
             hits: vec![],
             revision: 0,
             namespace_hits: vec![],
+            view_hits: vec![],
             filter: Filter::All,
             preview: false,
             active: None,
@@ -251,6 +256,11 @@ impl Inspector {
         } else {
             vec![]
         };
+        self.palette.view_hits = if self.palette.open {
+            self.palette_views(&query)
+        } else {
+            vec![]
+        };
         let state = &mut self.palette;
         let searching = !query.trim().is_empty();
         state.namespace_hits = if state.filter.shows(Filter::Namespaces, searching) {
@@ -275,13 +285,30 @@ impl Inspector {
             Vec::new()
         };
         state.revision += 1;
-        state.hits = resources
+        let results: Vec<_> = resources
             .into_iter()
             .map(Hit::Resource)
             .chain((0..state.namespace_hits.len()).map(Hit::Namespace))
             .chain((0..state.commands.len()).map(Hit::Command))
             .chain(header.into_iter().rev().map(Hit::Header))
+            .collect();
+        let views: Vec<_> = (0..state.view_hits.len())
+            .map(Hit::View)
             .chain(navigation.into_iter().map(Hit::Nav))
+            .collect();
+        // Enter opens the view whose exact name was typed, as `viewsFirst` does on the web.
+        let named = state
+            .view_hits
+            .first()
+            .is_some_and(|(view, _)| view.is_named(&query));
+        let (first, rest) = if named {
+            (views, results)
+        } else {
+            (results, views)
+        };
+        state.hits = first
+            .into_iter()
+            .chain(rest)
             .filter(|hit| state.filter.includes(hit.group()))
             .collect();
         state.active = (!state.hits.is_empty()).then_some(0);
@@ -298,6 +325,7 @@ impl Inspector {
             Hit::Resource(index) => Chosen::Resource(Box::new(state.resources[index].clone())),
             Hit::Namespace(index) => Chosen::Namespace(state.namespace_hits[index].clone()),
             Hit::Header(index) | Hit::Nav(index) => Chosen::Nav(state.nav[index].destination),
+            Hit::View(index) => Chosen::View(Box::new(state.view_hits[index].0.clone())),
             Hit::Command(index) => {
                 let Some(command) = state.commands.get(index) else {
                     return;
@@ -339,6 +367,7 @@ impl Inspector {
             }
             Chosen::Namespace(namespace) => self.select_namespace(Some(namespace), window, cx),
             Chosen::Nav(destination) => self.go_to(destination, window, cx),
+            Chosen::View(view) => self.open_named_view(*view, window, cx),
             Chosen::Command(command) => self.run_palette_command(command, window, cx),
         }
     }
@@ -489,5 +518,6 @@ enum Chosen {
     Resource(Box<ResourceSummary>),
     Namespace(String),
     Nav(Destination),
+    View(Box<NamedView>),
     Command(actions::Command),
 }

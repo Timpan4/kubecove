@@ -1,6 +1,7 @@
 //! Failure modes: restart loses edits; migration changes safety defaults; corrupt
 //! or future data is overwritten; failed writes publish a false success; stale
-//! instances overwrite newer edits; credentials enter a preference document.
+//! instances overwrite newer edits; credentials enter a preference document;
+//! a document without named views stops loading, or a save drops an unknown view.
 use crate::scratch::Scratch;
 use kubecove_gpui::preferences::{Document, Store};
 
@@ -115,4 +116,38 @@ fn corrupt_future_migration_and_write_failure() {
     std::fs::create_dir(directory.join("live-sessions.lock")).unwrap();
     assert!(store.save(store.load().unwrap()).is_err());
     assert_eq!(std::fs::read(&path).unwrap(), original);
+}
+
+#[test]
+fn named_views_load_tolerantly_and_survive_a_save() {
+    let scratch = directory();
+    let directory = scratch.to_path_buf();
+    let path = directory.join("live-sessions.json");
+    let store = Store::file(directory.clone());
+    let saved = store.save(Document::default()).unwrap();
+    assert!(saved.named_views.is_empty());
+    // A document from before named views has no such field.
+    let mut raw: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert!(raw.get("namedViews").is_none());
+
+    // A view this version cannot read stays in the file when something else is saved.
+    let unknown = serde_json::json!({"id":"later","name":"Later","question":{"kind":"future"}});
+    raw["namedViews"] = serde_json::json!({ "1": [unknown.clone()] });
+    std::fs::write(&path, raw.to_string()).unwrap();
+    let store = Store::file(directory.clone());
+    let mut document = store.load().unwrap();
+    document.preferences.show_exact_timestamps = true;
+    store.save(document).unwrap();
+    let mut document = Store::file(directory.clone()).load().unwrap();
+    assert_eq!(document.named_views[&1], [unknown]);
+
+    document
+        .named_views
+        .insert(2, vec![serde_json::json!({"token":"forbidden"})]);
+    let before = std::fs::read(&path).unwrap();
+    let store = Store::file(directory);
+    store.load().unwrap();
+    assert!(store.save(document).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), before);
 }

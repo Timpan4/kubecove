@@ -19,6 +19,7 @@ const ICONS: &[(&str, &[u8])] = embedded![
     "arrow-right",
     "arrow-right-left",
     "arrow-up",
+    "bookmark",
     "bot",
     "box",
     "boxes",
