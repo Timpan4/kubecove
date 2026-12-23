@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { ArrowRight, RotateCcw } from "lucide-svelte";
 	import TimestampText from "@/components/TimestampText.svelte";
@@ -17,6 +18,9 @@
 	} from "@/lib/rollout-types";
 	import { getRolloutDiagnosis, type TauriClient } from "@/lib/tauri";
 	import type { ResourceSummary } from "@/lib/types";
+	import { readTicket, type ObservedRead } from "./history";
+	import { useObservedHistory } from "./history-context";
+	import ObservedChanges from "./ObservedChanges.svelte";
 	import {
 		affectedText,
 		conditionText,
@@ -24,7 +28,9 @@
 		failureTitle,
 		imageText,
 		isSettled,
+		repeatsImagePull,
 		missingRevisionText,
+		namesNewImage,
 		objectIdentity,
 		objectLabel,
 		REGISTRY_REASON_UNAVAILABLE,
@@ -39,22 +45,29 @@
 		resource,
 		kubeconfigSourceKey,
 		onInspect,
+		record = false,
+		onObservedChange,
 		onDiagnosis,
 	}: {
 		client: TauriClient;
 		resource: ResourceSummary;
 		kubeconfigSourceKey?: string;
 		onInspect?: (resource: ResourceSummary, tab?: PathStateDetailTab) => void;
+		/** Whether this view keeps the history of the investigation. */
+		record?: boolean;
+		/** A read found a change. Only a recorded view reports it. */
+		onObservedChange?: () => void;
 		/** What the last read of `resource` found, so its owner can agree with it. */
 		onDiagnosis?: (resource: ResourceSummary, diagnosis: RolloutDiagnosis | undefined) => void;
 	} = $props();
 
-	const query = createQuery<RolloutDiagnosis>(() => ({
+	const query = createQuery<ObservedRead>(() => ({
 		...finiteRead({
 			queryKey: queryKeys.rolloutDiagnosis(resource, kubeconfigSourceKey),
 			label: "detail.rollout",
-			read: (cancellable) =>
-				getRolloutDiagnosis(
+			read: async (cancellable) => {
+				const ticket = readTicket();
+				const diagnosis = await getRolloutDiagnosis(
 					client,
 					{
 						cluster: resource.cluster,
@@ -65,16 +78,36 @@
 					},
 					kubeconfigSourceKey,
 					cancellable,
-				),
+				);
+				return { ticket, diagnosis };
+			},
 		}),
 		retry: false,
 		staleTime: 0,
 		// A Pod without a Deployment never gains one.
-		refetchInterval: ({ state }) => state.data?.state === "notApplicable" ? false : RESOURCE_RECOVERY_INTERVAL,
+		refetchInterval: ({ state }) => state.data?.diagnosis.state === "notApplicable" ? false : RESOURCE_RECOVERY_INTERVAL,
 	}));
-	const diagnosis = $derived(query.data);
+	const diagnosis = $derived(query.data?.diagnosis);
 	const partial = $derived(rolloutPartial(diagnosis?.gaps ?? []));
 	$effect(() => onDiagnosis?.(resource, diagnosis));
+	const history = untrack(() => record) ? useObservedHistory() : undefined;
+	history?.open();
+	$effect(() => {
+		const { data, dataUpdatedAt } = query;
+		if (data) untrack(() => {
+			if (history?.observe(data, dataUpdatedAt)) onObservedChange?.();
+		});
+	});
+	$effect(() => {
+		const { error, errorUpdatedAt } = query;
+		if (error) untrack(() => history?.failed(resource, messageFromError(error), errorUpdatedAt));
+	});
+	/** The details already show this object, so a link to it leads nowhere. */
+	function isOpen(object: RolloutObjectRef): boolean {
+		return record && object.kind === resource.kind && object.name === resource.name;
+	}
+	const nextSteps = $derived((diagnosis?.next ?? []).filter((step) => step.tab !== "details" || !isOpen(step.object)));
+	const observed = $derived(history?.view(resource) ?? null);
 </script>
 
 {#snippet objectLink(object: RolloutObjectRef)}
@@ -138,7 +171,7 @@
 		{/if}
 
 		<dl class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
-			{#if diagnosis.deployment}
+			{#if diagnosis.deployment && !isOpen(diagnosis.deployment)}
 				<dt class="text-muted-foreground">Deployment</dt>
 				<dd class="min-w-0">{@render objectLink(diagnosis.deployment)}</dd>
 			{/if}
@@ -160,14 +193,16 @@
 					<Badge variant="destructive">{failure.reason}</Badge>
 					<span class="text-muted-foreground">{affectedText(failure)}</span>
 				</div>
-				{#if failure.message}<p class="break-words">{failure.message}</p>{/if}
-				{#if failure.image}<p class="break-all">{failure.image}</p>{/if}
+				{#if failure.message && !repeatsImagePull(failure)}<p class="break-words">{failure.message}</p>{/if}
+				{#if failure.image && !namesNewImage(diagnosis, failure)}<p class="break-all">{failure.image}</p>{/if}
 				{#if failure.lastExit}<p>Last exit: {failure.lastExit}</p>{/if}
 				{@render source(failure.evidence)}
 				{#if failure.kind === "imagePull"}
 					{#if failure.registryReason}
 						<p class="break-words">Registry reason: {failure.registryReason.message}</p>
-						{@render source(failure.registryReason.evidence)}
+						{#if evidenceText(failure.registryReason.evidence) !== evidenceText(failure.evidence)}
+							{@render source(failure.registryReason.evidence)}
+						{/if}
 					{:else}
 						<p>{REGISTRY_REASON_UNAVAILABLE}</p>
 					{/if}
@@ -212,9 +247,9 @@
 			<p class="text-xs text-muted-foreground">No warning Events are kept for these objects.</p>
 		{/if}
 
-		{#if onInspect && diagnosis.next.length > 0}
+		{#if onInspect && nextSteps.length > 0}
 			<div class="flex flex-wrap gap-2" aria-label="Next objects to open" role="group">
-				{#each diagnosis.next as step (step.label)}
+				{#each nextSteps as step (step.label)}
 					<Button
 						type="button"
 						variant="outline"
@@ -234,4 +269,12 @@
 	<p class="text-xs text-muted-foreground" role="status">
 		Rollout diagnosis unavailable: {messageFromError(query.error)}
 	</p>
+{/if}
+
+{#if observed}
+	<ObservedChanges
+		view={observed}
+		healthy={diagnosis?.state === "healthy" && !query.isRefetchError ? diagnosis.summary : null}
+		unobservedPods={diagnosis?.unobservedPods ?? 0}
+	/>
 {/if}

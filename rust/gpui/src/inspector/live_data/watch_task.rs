@@ -48,6 +48,7 @@ impl Inspector {
                                     this.live.watches.get_mut(&id).and_then(Registration::link)
                             {
                                 link.failed(error.message);
+                                this.rollout_watch_changed(&scope.context, &key, true, cx);
                             }
                             cx.notify();
                         });
@@ -194,11 +195,21 @@ impl Inspector {
                             let Some(w) = this.live.watches.get_mut(&id) else {
                                 return false;
                             };
+                            let mut dropped = closed;
+                            let changed = closed || !transitions.is_empty();
                             if let Some(link) = w.link() {
                                 if closed {
                                     link.stopped();
                                 }
                                 for event in transitions {
+                                    dropped |= !matches!(
+                                        event,
+                                        StreamMessage::Status {
+                                            status: StreamStatus::Connected
+                                                | StreamStatus::Forbidden,
+                                            ..
+                                        }
+                                    );
                                     match event {
                                         StreamMessage::Status {
                                             status, message, ..
@@ -212,6 +223,9 @@ impl Inspector {
                                 }
                             }
                             w.catching_up = reload && names.is_none();
+                            if changed {
+                                this.rollout_watch_changed(&scope.context, &key, dropped, cx);
+                            }
                             if names.is_none() || !reload {
                                 cx.notify();
                             }

@@ -37,6 +37,20 @@ pub struct PrinterColumns {
     /// Declared columns past the limit, which no row carries.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub omitted: usize,
+    /// Why the definition could not be read. `items` is empty then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unavailable: Option<PrinterUnavailable>,
+}
+
+/// Why the rows of a custom kind lack the columns it may declare.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PrinterUnavailable {
+    /// The user may not read the kind's `CustomResourceDefinition`.
+    Denied,
+    /// The rows did not wait for a slow read.
+    TimedOut,
+    Failed,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // The signature serde calls.

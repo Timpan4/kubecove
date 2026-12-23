@@ -71,6 +71,7 @@
 	import WorkspaceHeader from "./WorkspaceHeader.svelte";
 	import WorkspaceSidebar from "./WorkspaceSidebar.svelte";
 	import { settingsStore } from "@/lib/settings-store";
+	import { historyScope, provideObservedHistory } from "@/features/rollout-diagnosis/history-context";
 	import {
 		GITOPS_RESOURCE_KINDS,
 		resourceBrowserAvailableKinds,
@@ -206,6 +207,13 @@
 	const shownNamespaces = $derived(openedView
 		? namespacesInWorkspace(resourceBrowserNamespaces, workspace.scope.namespaces)
 		: resourceBrowserNamespaces);
+	const observedHistory = provideObservedHistory();
+	let browsedNamespaces: readonly string[] = [];
+	$effect.pre(() => {
+		// Pages without a resource browser do not leave the namespace.
+		if (resourceBrowserScope.canQuery) browsedNamespaces = shownNamespaces ?? resourceBrowserNamespaces;
+		observedHistory.setScope(historyScope(workspaceReadContext, browsedNamespaces));
+	});
 	const fixedResourceKindScope = $derived(
 		selectedNode?.type === "kind",
 	);

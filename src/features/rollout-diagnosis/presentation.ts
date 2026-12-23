@@ -91,8 +91,20 @@ export function missingRevisionText(diagnosis: RolloutDiagnosis, row: "new" | "l
 }
 
 export function failureTitle(failure: RolloutFailure): string {
-	if (!failure.container) return "Pod scheduling";
+	if (!failure.container) return failure.kind === "notReady" ? "Pod readiness" : "Pod scheduling";
 	return `${failure.initContainer ? "Init container" : "Container"} ${failure.container}`;
+}
+
+/** The revision row above already names this container's image. */
+export function namesNewImage({ newRevision }: RolloutDiagnosis, failure: RolloutFailure): boolean {
+	return newRevision?.images.some((image) =>
+		image.container === failure.container && image.init === failure.initContainer && image.image === failure.image) ?? false;
+}
+
+/** A back-off message holds the image and the registry's reason, which each have their own line. */
+export function repeatsImagePull({ kind, message, image, registryReason }: RolloutFailure): boolean {
+	if (kind !== "imagePull" || !message) return false;
+	return message === `Back-off pulling image "${image}"` || Boolean(registryReason && message.includes(registryReason.message));
 }
 
 export function affectedText(failure: RolloutFailure): string {

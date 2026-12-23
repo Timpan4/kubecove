@@ -28,10 +28,14 @@ fn answer(status: u16, body: &Value) -> Response<Body> {
 /// definition with `status` and `definition`. Returns the cells of each list's
 /// row and how often the definition was read.
 async fn lists(version: &str, status: u16, definition: Value) -> (Vec<Option<Value>>, usize) {
-    lists_of(version, status, definition, "{\"secretName\":\"web-tls\"}").await
+    let spec = "{\"secretName\":\"web-tls\"}";
+    let (rows, reads) = printers(version, status, definition, spec).await;
+    let cells = rows.into_iter().map(|row| Some(row?["cells"].clone()));
+    (cells.collect(), reads)
 }
 
-async fn lists_of(
+/// As `lists`, with the columns beside the cells, for a certificate with `spec`.
+async fn printers(
     version: &str,
     status: u16,
     definition: Value,
@@ -81,8 +85,7 @@ async fn lists_of(
             };
             assert_eq!(row.status.as_deref(), Some("Issued"));
             assert_eq!(listed.resource_version.as_deref(), Some("7"));
-            assert_eq!(listed.printer.is_some(), row.printer.is_some());
-            cells.push(row.printer.as_ref().map(|p| json!(p.cells)));
+            cells.push(row.printer.as_ref().map(|p| json!(p)));
         }
         drop((access, store));
         cells
@@ -117,16 +120,18 @@ async fn rows_carry_the_columns_of_the_version_they_were_listed_with() {
     }
 }
 
-// Failure mode: a field that no generic row reads fails the whole list because
-// the kind declares columns.
+// Failure modes: a field that no generic row reads fails the whole list because
+// the kind declares columns, or the rows do not say that the columns are missing.
 #[tokio::test]
 async fn an_object_too_deep_for_its_columns_leaves_the_generic_rows() {
     let deep = format!("{}1{}", "{\"a\":".repeat(130), "}".repeat(130));
-    let (cells, _) = lists_of("v2", 200, definition(), &deep).await;
-    assert_eq!(cells, [None, None]);
+    let (rows, _) = printers("v2", 200, definition(), &deep).await;
+    let expected = Some(json!({"columns": {"items": [], "unavailable": "failed"}, "cells": []}));
+    assert_eq!(rows, [expected.clone(), expected]);
 }
 
-// Failure mode: a definition that cannot be read fails or empties the list.
+// Failure modes: a definition that cannot be read fails or empties the list, or
+// the rows do not say why they lack columns; a kind without a CRD claims a gap.
 #[tokio::test]
 async fn an_unreadable_definition_leaves_the_generic_rows() {
     let failure = |code: u16, reason: &str| {
@@ -135,13 +140,15 @@ async fn an_unreadable_definition_leaves_the_generic_rows() {
             "message": "refused", "reason": reason, "code": code
         })
     };
-    for (status, body) in [
-        (403, failure(403, "Forbidden")),
-        (404, failure(404, "NotFound")),
-        (500, failure(500, "InternalError")),
-        (200, json!({"spec": "malformed"})),
+    for (status, body, reason) in [
+        (403, failure(403, "Forbidden"), Some("denied")),
+        (404, failure(404, "NotFound"), None),
+        (500, failure(500, "InternalError"), Some("failed")),
+        (200, json!({"spec": "malformed"}), Some("failed")),
     ] {
-        let (cells, _) = lists("v1", status, body).await;
-        assert_eq!(cells, [None, None], "{status}");
+        let (rows, _) = printers("v1", status, body, "{}").await;
+        let expected = reason
+            .map(|reason| json!({"columns": {"items": [], "unavailable": reason}, "cells": []}));
+        assert_eq!(rows, [expected.clone(), expected], "{status}");
     }
 }

@@ -20,6 +20,7 @@ import { deliveryActions } from "./web-delivery";
 import { deliveryCompareActions } from "./web-delivery-compare";
 import { deliveryListActions } from "./web-delivery-list";
 import { deliveryTraceActions } from "./web-delivery-trace";
+import { profileActions } from "./web-profile";
 import { detailStatusActions } from "./web-detail-status";
 import { detailsActions } from "./web-details";
 import { diagnosisActions } from "./web-diagnosis";
@@ -87,6 +88,7 @@ const handlers: WebActions = mergeActionMaps(
 	overviewActions,
 	paletteActions,
 	panelActions,
+	profileActions,
 	rbacActions,
 	remoteActions,
 	resourceFilterActions,

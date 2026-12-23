@@ -165,7 +165,7 @@ export function createWatchRefreshThrottle(refresh: () => Promise<void>) {
 }
 
 /** Throttled refresh of the reads `match()` selects, read at each refresh. A change seen while one of them runs refreshes them again once it ends. */
-function createReadRefresh(queryClient: QueryClient, read: () => Pick<LiveRead, "match" | "refetch">, beforeRefresh?: () => void) {
+export function createReadRefresh(queryClient: QueryClient, read: () => Pick<LiveRead, "match" | "refetch">, beforeRefresh?: () => void) {
 	const throttle = createWatchRefreshThrottle(async () => {
 		const { match, refetch } = read();
 		const filter = { predicate: match };

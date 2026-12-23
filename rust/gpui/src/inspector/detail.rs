@@ -124,8 +124,13 @@ pub(super) struct ResourceDetail {
     pub(super) gateway: super::gateway::GatewayState,
     pub(super) listed_uid: Option<String>,
     pub(super) delivery: Option<super::delivery_trace::Delivery>,
+    pub(super) profile: Option<super::resource_profile::Profile>,
     pub(super) consumers: Option<super::source_consumers::Consumers>,
     pub data: ResourceDetailsFull,
+    /// Whether the rollout diagnosis saw a change that neither `data` nor a running read may have.
+    summary_stale: bool,
+    /// Reads the summary again. Dropping it cancels the read.
+    summary_read: Option<Task<()>>,
     pub timeline_viewport: gpui_kit::Size<gpui_kit::Pixels>,
     pub timeline_source: Arc<[u8]>,
     pub scroll: ScrollHandle,
@@ -165,6 +170,22 @@ pub(super) struct ResourceDetail {
     _editor_changed: Subscription,
 }
 
+fn details_uid(details: &ResourceDetailsFull) -> Option<&str> {
+    details
+        .summary
+        .uid
+        .as_deref()
+        .or_else(|| details.metadata["uid"].as_str())
+}
+
+/// The timeline projects only the summary and the status conditions, so they
+/// alone key it, not the whole document with its YAML.
+fn timeline_source(data: &ResourceDetailsFull) -> Arc<[u8]> {
+    serde_json::to_vec(&(&data.summary, &data.status))
+        .expect("detail models serialize")
+        .into()
+}
+
 impl ResourceDetail {
     pub fn new(
         data: ResourceDetailsFull,
@@ -172,11 +193,7 @@ impl ResourceDetail {
         cx: &mut Context<Inspector>,
     ) -> Self {
         let viewport = window.viewport_size();
-        // The timeline projects only the summary and the status conditions, so
-        // they alone key it, not the whole document with its YAML.
-        let timeline_source: Arc<[u8]> = serde_json::to_vec(&(&data.summary, &data.status))
-            .expect("detail models serialize")
-            .into();
+        let timeline_source = timeline_source(&data);
         let (factory, syntax) = yaml::fold_factory();
         let editor = cx.new(|cx| {
             let mut editor = yaml::viewer(data.yaml.clone(), window, cx)
@@ -209,6 +226,7 @@ impl ResourceDetail {
             gateway: Default::default(),
             listed_uid: None,
             delivery: None,
+            profile: None,
             consumers: None,
             metadata: Default::default(),
             lenses: Vec::new(),
@@ -220,6 +238,8 @@ impl ResourceDetail {
             raw_status_open: false,
             raw_status_focus: cx.focus_handle().tab_stop(true),
             data,
+            summary_stale: false,
+            summary_read: None,
             timeline_viewport: viewport,
             timeline_source,
             scroll: ScrollHandle::default(),
@@ -290,6 +310,7 @@ impl Inspector {
             DetailTab::Details => {
                 self.load_delivery(cx);
                 self.load_consumers(cx);
+                self.load_profile(cx);
             }
             _ => {}
         }
@@ -353,6 +374,52 @@ impl Inspector {
         cx.notify();
     }
 
+    pub(super) fn mark_summary_stale(&mut self) {
+        if let Detail::Ready(detail) = &mut self.detail {
+            detail.summary_stale = true;
+        }
+    }
+
+    /// Reads the open object again when the rollout diagnosis is ahead of its
+    /// summary. The YAML and the other tabs keep what they read. One read runs at
+    /// a time, and a change seen meanwhile is read after it. After a failed read,
+    /// the next diagnosis tries again.
+    pub(super) fn refresh_stale_summary(&mut self, cx: &mut Context<Self>) {
+        let Detail::Ready(detail) = &mut self.detail else {
+            return;
+        };
+        if !detail.summary_stale || detail.summary_read.is_some() {
+            return;
+        }
+        detail.summary_stale = false;
+        let read = self.backend.details(detail.data.summary.clone());
+        let read = self.timings.measure("get_resource_details", read);
+        detail.summary_read = Some(cx.spawn(async move |this, cx| {
+            let result = read.await;
+            let _ = this.update(cx, |this, cx| {
+                // The detail owns this read, so it only settles the detail that started it.
+                let Detail::Ready(detail) = &mut this.detail else {
+                    return;
+                };
+                detail.summary_read = None;
+                let Ok(data) = result else {
+                    detail.summary_stale = true;
+                    return;
+                };
+                // A recreated object has the same name. This detail stays with the one it opened.
+                if details_uid(&data) == details_uid(&detail.data) {
+                    detail.timeline_source = timeline_source(&data);
+                    detail.data.summary = data.summary;
+                    detail.data.metadata = data.metadata;
+                    detail.data.status = data.status;
+                    detail.data.detail_sections = data.detail_sections;
+                    cx.notify();
+                }
+                this.refresh_stale_summary(cx);
+            });
+        }));
+    }
+
     /// Replaces the loading panel with the read's result, then loads events and
     /// applies the tab `open_resource_on` requested, if the loaded resource shows it.
     fn settle_detail(
@@ -385,6 +452,7 @@ impl Inspector {
                 let mut detail = ResourceDetail::new(data, window, cx);
                 detail.listed_uid = resource.uid.clone();
                 detail.delivery = super::delivery_trace::Delivery::new(&detail);
+                detail.profile = super::resource_profile::Profile::new(&detail);
                 detail.consumers = super::source_consumers::Consumers::new(&detail);
                 detail.opened_health = resource.health_assessment.clone();
                 detail.events.default_open = self.persisted.preferences.expand_timeline_by_default;
@@ -413,5 +481,6 @@ impl Inspector {
         self.load_delivery(cx);
         self.load_consumers(cx);
         self.sync_detail_rollout(cx);
+        self.load_profile(cx);
     }
 }

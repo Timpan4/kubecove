@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { declaredTableColumns, isPrinterSortColumn, printerCell, printerCellTitle, type PrinterColumn, printerColumnLabel, printerSortColumn, printerSortNumbers } from "./printer-columns";
+import { declaredColumnsNote, declaredTableColumns, isPrinterSortColumn, printerCell, printerCellTitle, type PrinterColumn, printerColumnLabel, type PrinterUnavailable, printerSortColumn, printerSortNumbers } from "./printer-columns";
 import type { ResourceSummary } from "./types";
 
 const column = (name: string, type: PrinterColumn["type"]): PrinterColumn => ({ name, type });
@@ -26,6 +26,21 @@ test("one custom kind shows the columns every cluster declares", () => {
 	expect(declaredTableColumns([east, row("Gadget", "g.io", [column("Size", "integer")])]).items).toEqual([]);
 	expect(declaredTableColumns([east, row("Widget", "other.io", [column("Size", "integer")])]).items).toEqual([]);
 	expect(declaredTableColumns([{ ...east, dynamic: undefined }]).items).toEqual([]);
+});
+
+// Failure modes: one context's denied definition reads as if every context's were,
+// or hides another context's own reason.
+test("the note names the contexts whose definition could not be read when others differ", () => {
+	const read = { ...row("Widget", "g.io", [column("Size", "integer")]), cluster: "east" };
+	const unread = (cluster: string, unavailable: PrinterUnavailable): ResourceSummary =>
+		({ ...row("Widget", "g.io", []), cluster, printer: { columns: { items: [], unavailable }, cells: [] } });
+	const note = (...rows: ResourceSummary[]) => declaredColumnsNote(declaredTableColumns(rows));
+	const denied = "you have no permission to read this kind's definition";
+	expect(note(unread("west", "denied"), unread("west", "denied"))).toBe(` · Declared columns unavailable: ${denied}`);
+	expect(note(unread("west", "denied"), unread("north", "denied"))).toBe(` · Declared columns unavailable: ${denied}`);
+	expect(note(unread("west", "denied"), read, unread("north", "denied"), unread("south", "timedOut"))).toBe(
+		` · Declared columns unavailable in north, west: ${denied} · Declared columns unavailable in south: reading this kind's definition took too long`,
+	);
 });
 
 // Failure modes: a missing value or a row of another definition reads as zero or

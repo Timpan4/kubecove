@@ -1,0 +1,51 @@
+{
+  "title": "KEDA ScaledObject",
+  "group": "keda.sh",
+  "versions": ["v1alpha1"],
+  "kind": "ScaledObject",
+  "plural": "scaledobjects",
+  "conditions": [
+    { "type": "Ready", "good": "True" },
+    { "type": "Active" },
+    { "type": "Fallback", "good": "False" },
+    { "type": "Paused" }
+  ],
+  "fields": [
+    { "label": "Minimum replicas", "path": ".spec.minReplicaCount", "type": "integer" },
+    { "label": "Maximum replicas", "path": ".spec.maxReplicaCount", "type": "integer" },
+    { "label": "Triggers", "list": ".spec.triggers", "path": ".type", "type": "string" }
+  ],
+  "links": [
+    {
+      "label": "Scale target",
+      "name": ".spec.scaleTargetRef.name",
+      "kind": ".spec.scaleTargetRef.kind",
+      "apiVersion": ".spec.scaleTargetRef.apiVersion",
+      "kinds": [
+        { "apiVersion": "apps/v1", "kind": "Deployment", "plural": "deployments" },
+        { "apiVersion": "apps/v1", "kind": "StatefulSet", "plural": "statefulsets" },
+        { "apiVersion": "argoproj.io/v1alpha1", "kind": "Rollout", "plural": "rollouts" }
+      ],
+      "createdBefore": "Created HPA",
+      "backlink": "Scaled by"
+    },
+    {
+      "label": "Created HPA",
+      "name": ".status.hpaName",
+      "kinds": [
+        { "apiVersion": "autoscaling/v2", "kind": "HorizontalPodAutoscaler", "plural": "horizontalpodautoscalers" }
+      ],
+      "owned": true
+    },
+    {
+      "label": "Trigger authentication",
+      "list": ".spec.triggers",
+      "name": ".authenticationRef.name",
+      "kind": ".authenticationRef.kind",
+      "kinds": [
+        { "apiVersion": "keda.sh/v1alpha1", "kind": "TriggerAuthentication", "plural": "triggerauthentications" },
+        { "apiVersion": "keda.sh/v1alpha1", "kind": "ClusterTriggerAuthentication", "plural": "clustertriggerauthentications", "clusterScoped": true }
+      ]
+    }
+  ]
+}

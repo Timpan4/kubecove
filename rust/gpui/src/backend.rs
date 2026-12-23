@@ -346,6 +346,14 @@ pub trait Backend: Send + Sync + 'static {
         &self,
         resource: ResourceSummary,
     ) -> Read<kubecove_lib::models::GatewayInspection>;
+    /// The bundled profile of a custom kind, or what leads to a workload, if either exists.
+    fn resource_profile(
+        &self,
+        _context: String,
+        _target: kubecove_lib::models::ProfileTarget,
+    ) -> Read<Option<kubecove_lib::models::ResourceProfile>> {
+        settings_integrations::unavailable("Resource profiles unavailable")
+    }
     fn source_consumers(
         &self,
         _context: String,

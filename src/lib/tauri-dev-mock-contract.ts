@@ -32,7 +32,7 @@ export interface MockArgs {
 	resourceKind?: DiscoveredResourceKind | FluxResourceKind;
     keys?: import("./types").ResourceWatchStart[];
 	serverUrl?: string;
-	target?: import("./delivery-types").DeliveryTraceTarget | import("./flux-automation-types").FluxAutomationTarget;
+	target?: import("./delivery-types").DeliveryTraceTarget | import("./flux-automation-types").FluxAutomationTarget | import("./profile-types").ProfileTarget;
 	token?: string;
 	uid?: string;
 	show?: boolean;

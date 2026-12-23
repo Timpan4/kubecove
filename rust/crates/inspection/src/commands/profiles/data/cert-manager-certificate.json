@@ -1,0 +1,41 @@
+{
+  "title": "cert-manager Certificate",
+  "group": "cert-manager.io",
+  "versions": ["v1"],
+  "kind": "Certificate",
+  "plural": "certificates",
+  "conditions": [
+    { "type": "Ready", "good": "True" },
+    { "type": "Issuing" }
+  ],
+  "fields": [
+    { "label": "DNS names", "list": ".spec.dnsNames", "type": "string" },
+    { "label": "Not before", "path": ".status.notBefore", "type": "date" },
+    { "label": "Not after", "path": ".status.notAfter", "type": "date" },
+    { "label": "Renewal time", "path": ".status.renewalTime", "type": "date" }
+  ],
+  "links": [
+    {
+      "label": "Issuer",
+      "name": ".spec.issuerRef.name",
+      "kind": ".spec.issuerRef.kind",
+      "group": ".spec.issuerRef.group",
+      "kinds": [
+        { "apiVersion": "cert-manager.io/v1", "kind": "Issuer", "plural": "issuers" },
+        { "apiVersion": "cert-manager.io/v1", "kind": "ClusterIssuer", "plural": "clusterissuers", "clusterScoped": true }
+      ]
+    },
+    {
+      "label": "Secret",
+      "name": ".spec.secretName",
+      "kinds": [{ "apiVersion": "v1", "kind": "Secret", "plural": "secrets" }],
+      "backlink": "Certificate"
+    }
+  ],
+  "latestOwned": [
+    {
+      "label": "Latest request",
+      "kind": { "apiVersion": "cert-manager.io/v1", "kind": "CertificateRequest", "plural": "certificaterequests" }
+    }
+  ]
+}

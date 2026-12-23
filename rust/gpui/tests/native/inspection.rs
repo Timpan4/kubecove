@@ -182,6 +182,7 @@ fn warning_events_feed_the_incident_summary_and_timeline(cx: &mut TestAppContext
             Some("1 warning reason · 4 repeats")
         );
         // Only warnings reach the timeline; BackOff gets its presentation title.
+        crate::argo::scroll::reveal(window, "detail-body", "incident-timeline", cx);
         assert!(window.find("incident-timeline").visible());
     })
     .unwrap();

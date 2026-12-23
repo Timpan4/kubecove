@@ -224,6 +224,8 @@ impl Inspector {
         self.kind_selection.reads.clear();
         self.live.reset_scope();
         let contexts = self.resource_contexts();
+        self.observed
+            .set_scope(format!("{contexts:?} {:?}", self.scope.namespace));
         self.discover_kinds(contexts.clone(), cx);
         self.close_detail(cx);
         self.request = Rc::new(());

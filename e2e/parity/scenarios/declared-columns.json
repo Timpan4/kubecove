@@ -26,6 +26,20 @@
       ]
     },
     {
+      "id": "resources.declared-columns-denied",
+      "title": "A denied column definition keeps the generic table and says why the declared columns are missing",
+      "steps": [
+        { "action": "configureShellRead", "phase": "declared-columns-denied" },
+        { "action": "openResources" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "openCustomKind", "kind": "Widget", "surface": "picker" },
+        { "action": "search", "value": "press-" },
+        { "action": "expectResourceColumns", "columns": ["Name", "Status", "Namespace", "Kind", "Age"] },
+        { "action": "expectResourceSummary", "text": "4 resources · page 1 of 1 · Declared columns unavailable: you have no permission to read this kind's definition" },
+        { "action": "clearResourceFilters" }
+      ]
+    },
+    {
       "id": "resources.declared-columns-sort",
       "title": "Declared integer and number columns sort by value and date columns by time, with missing values lowest, and a table that hides the sorted column goes back to name order",
       "steps": [

@@ -4,7 +4,7 @@ import { cancelSignInRemoteMock, connectRemoteMock, disconnectRemoteMock, remote
 import { argoApplicationSummary, argoApplicationYaml, argoMockHandlers, customResourceKinds, inventoryApplication, presentCustomResourceKinds } from "./tauri-dev-mock-argo";
 import { budgetDocument } from "./tauri-dev-mock-budgets";
 import { type MockArgs, type MockHandler, type MockLogOptions, type MockResult, readMockArgs } from "./tauri-dev-mock-contract";
-import { beforeCoverageRead, coverageDelivery, coverageHelm, coverageIncidents, coverageLogs, coverageRbac, coverageRollout, coverageSessions, coverageStopExec, coverageStopForward, coverageTopology, coverageYamlPreview, registerCoverageLogStream, stopCoverageLogStream } from "./tauri-dev-mock-coverage";
+import { beforeCoverageRead, coverageDelivery, coverageDetails, coverageHelm, coverageIncidents, coverageLogs, coverageRbac, coverageRollout, coverageSessions, coverageStopExec, coverageStopForward, coverageTopology, coverageYamlPreview, registerCoverageLogStream, stopCoverageLogStream } from "./tauri-dev-mock-coverage";
 import {
 	deploymentRevisions,
 	emptyTemplateRevisions,
@@ -34,6 +34,7 @@ import { cleanupMockSessions, listMockExecs, listMockForwards, mockExecInput, re
 import { declaredColumnRows } from "./tauri-dev-mock-declared";
 import { shellKubeconfigSourcesRead, shellRead, shellScopeRequests, shellWithoutRemoved } from "./tauri-dev-mock-shell";
 import { deliveryObject, deliveryTraceMock } from "./tauri-dev-mock-delivery";
+import { kedaHpaDocument, profileObjects, resourceProfileMock } from "./tauri-dev-mock-profile";
 import { sourceConsumerObject, sourceConsumersMock } from "./tauri-dev-mock-source-consumers";
 import { deliveryListHandlers, deliveryListObject } from "./tauri-dev-mock-delivery-list";
 import { mockCompareSide, withMockIdentity } from "./tauri-dev-mock-compare";
@@ -240,6 +241,7 @@ const handlers = {
         return held ? held.then(read) : read();
     },
 	get_delivery_trace: (args) => coverageDelivery(deliveryTraceMock(args)),
+	get_resource_profile: resourceProfileMock,
 	get_source_consumers: sourceConsumersMock,
 	get_resource_compare_side: (args) => mockCompareSide(args, mockContexts.some((context) => context.name === args.clusterContext)
 		? shellWithoutRemoved(filterResources(args.kind, args.namespace ?? undefined, args.clusterContext))
@@ -247,7 +249,7 @@ const handlers = {
 	get_rollout_diagnosis: coverageRollout,
 	get_storage_diagnosis: (args) => diagnosisStorage(args) ?? mockStorageDiagnosis(args, filterResources(args.kind, args.namespace ?? undefined, args.clusterContext)),
 	get_resource_yaml: (args) => builtInYamlFor(args),
-	get_resource_details: (args) => diagnosisDetails(args) ?? withDetailStatusFixture(detailsFor(args)),
+	get_resource_details: (args) => diagnosisDetails(args) ?? coverageDetails(withDetailStatusFixture(detailsFor(args))),
 	get_workload_diagnosis: workloadDiagnosis,
 	get_dynamic_resource_details: (args) => withDetailStatusFixture(detailsFor(args)),
 	prepare_yaml_apply: (args) => coverageYamlPreview(args?.request?.forceConflicts, applyPreview(args)),
@@ -343,8 +345,9 @@ function resourceFromArgs(args: MockArgs): ResourceSummary {
 		if (summary) return summary;
 	}
 	return deliveryObject(args.clusterContext, kind, args.namespace, args.name)
-		?? sourceConsumerObject(args.clusterContext, kind, args.namespace, args.name) ?? fluxAutomationRow(kind, args?.name)
-		?? gitOpsControllerRow(args.clusterContext, kind, args.namespace, args.name) ?? rows[0];
+		?? sourceConsumerObject(args.clusterContext, kind, args.namespace, args.name)
+		?? fluxAutomationRow(kind, args?.name) ?? gitOpsControllerRow(args.clusterContext, kind, args.namespace, args.name)
+		?? profileObjects.find((row) => row.kind === kind && row.namespace === (args.namespace ?? null) && row.name === args.name) ?? rows[0];
 }
 
 function detailsFor(args: MockArgs): ResourceDetailsFull {
@@ -381,6 +384,8 @@ function builtInYamlFor(args: MockArgs): string {
 
 function yamlFor(args: MockArgs): string {
 	const row = resourceFromArgs(args);
+	const kedaHpa = kedaHpaDocument(row);
+	if (kedaHpa) return stringify(kedaHpa);
 	if (row.kind === "HorizontalPodAutoscaler" && row.apiVersion === "autoscaling/v2") {
 		const catalog = row.namespace === "tenant-catalog" && row.name === "catalog";
 		return stringify({

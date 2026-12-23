@@ -161,6 +161,13 @@ impl LiveData {
         )
     }
 
+    /// The state of the watch `id`, and why it is denied.
+    pub(super) fn link(&self, id: &str) -> Option<(WatchLink, Option<&str>)> {
+        let watch = self.watches.get(id)?;
+        let [_, denied] = watch.link_messages();
+        Some((watch.summary().link, denied.map(String::as_str)))
+    }
+
     pub fn reload_error_in(&self, context: &str) -> Option<&str> {
         self.watches
             .iter()
@@ -505,6 +512,7 @@ impl Inspector {
             }
             self.row_changes.notice(&patch);
             open_changed |= self.changes_open_delivery(&patch);
+            self.rollout_rows_changed(&patch.scope.context, &patch.key, patch.names.as_ref());
             let (rows, change) = self.patch_kind(
                 &patch.scope,
                 &patch.key,

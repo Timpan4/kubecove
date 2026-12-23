@@ -1,5 +1,18 @@
 use super::*;
 impl DesktopBackend {
+    pub(super) fn logs(&self, target: LogTarget) -> Read<LogStream> {
+        if !self.selected() {
+            return self.local.log_stream(target);
+        }
+        match target {
+            LogTarget::Pod(request) => {
+                self.stream("start_pod_log_stream", json!({"request":request}))
+            }
+            LogTarget::Aggregate(request) => {
+                self.stream("start_aggregated_log_stream", json!({"request":request}))
+            }
+        }
+    }
     pub(super) fn stream(&self, command: &'static str, mut args: Value) -> Read<LogStream> {
         let remote = self.remote.clone();
         let id = self.channel.fetch_add(1, Ordering::Relaxed);

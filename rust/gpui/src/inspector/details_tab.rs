@@ -181,7 +181,12 @@ pub(super) fn details_tab(
     let source = health_source(&summary.health_assessment.winning_sources);
     // One wrapping badge row (the `HealthAssessmentBadge` group and its closed
     // `<details>` are flex items), the incident summary, then the metadata section.
-    let ready_badge = |text: String| ui::status_badge(Tone::Neutral, text);
+    let fact_badge = |id: &'static str, text: String| {
+        ui::status_badge(Tone::Neutral, text.clone())
+            .id(id)
+            .test_support()
+            .aria_label(text)
+    };
     let timeline = timeline(detail, timeline_rows, timezone, cx);
     let column = div()
         .flex()
@@ -215,14 +220,17 @@ pub(super) fn details_tab(
                 )
                 .child(status::health_evidence(detail, cx))
                 .when_some(summary.ready.clone(), |row, ready| {
-                    row.child(ready_badge(format!("Ready {ready}")))
+                    row.child(fact_badge("detail-ready", format!("Ready {ready}")))
                 })
-                .child(ready_badge(format!(
-                    "Restarts {}",
-                    summary
-                        .restarts
-                        .map_or("not reported".to_owned(), |count| count.to_string())
-                )))
+                .child(fact_badge(
+                    "detail-restarts",
+                    format!(
+                        "Restarts {}",
+                        summary
+                            .restarts
+                            .map_or("not reported".to_owned(), |count| count.to_string())
+                    ),
+                ))
                 .when_some(metadata::owner_badge(summary), |row, owner| {
                     row.child(owner)
                 })
@@ -237,6 +245,11 @@ pub(super) fn details_tab(
             cx,
         ))
         .children(gateway)
+        .children(Inspector::observed_changes(
+            detail.rollout.as_ref(),
+            timezone,
+            cx,
+        ))
         .when_some(image_pull::image_pull_section(detail), |column, section| {
             column.child(section)
         })

@@ -396,6 +396,8 @@ impl Fixture {
         } else {
             "get_resource_details"
         };
+        // `coverageDetails`: a change that a rollout read reports.
+        let found = self.rollout_details(&resource).or(found);
         let read = self.timing.read(command, &resource.cluster, "", found);
         self.coverage_read(
             "get_resource_details",

@@ -55,6 +55,7 @@ const F = {
 	sourceConsumers: finite("source-consumers"),
 	storageDiagnosis: finite("storage-diagnosis"),
 	workloadDiagnosis: finite("workload-diagnosis"),
+	resourceProfile: finite("resource-profile"),
 	argoConnectionStatuses: nonFinite("argo-connection-status"),
 	argoServerDiscovery: finite("argo-server-discovery"),
 	argoDetect: finite("argo-detect"),
@@ -210,6 +211,11 @@ export const queryKeys = {
 		resourceKey(F.storageDiagnosis, resource, source, uid ?? "", status ?? ""),
 	workloadDiagnosis: (resource: ResourceSummary, source?: string, uid?: string) =>
 		resourceKey(F.workloadDiagnosis, resource, source, uid ?? ""),
+	/** Prefix of every profile read for the resource, whichever UID it was read by. */
+	resourceProfileScope: (resource: ResourceSummary, source?: string) =>
+		resourceKey(F.resourceProfile, resource, source),
+	resourceProfile: (resource: ResourceSummary, source?: string, uid?: string) =>
+		resourceKey(F.resourceProfile, resource, source, uid ?? ""),
 	argoConnectionStatuses: (
 		context: string,
 		workspaceId: string,

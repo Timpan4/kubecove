@@ -15,7 +15,7 @@
 
 <script lang="ts">
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-	import { untrack } from "svelte";
+	import { onDestroy, untrack } from "svelte";
 	import { ChevronLeft, ChevronRight } from "lucide-svelte";
 	import { SvelteSet } from "svelte/reactivity";
 	import { Button, Spinner, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/svelte";
@@ -37,11 +37,12 @@
 		YamlEncoding,
 		YamlViewMode,
 	} from "@/lib/types";
-	import { hasRollout, RolloutDiagnosis } from "@/features/rollout-diagnosis";
+	import { hasRollout, RolloutDiagnosis, useObservedHistory } from "@/features/rollout-diagnosis";
 	import type { PathStateDetailTab, PathStateResourceDetailState } from "@/lib/path-state";
 	import type { PaletteDetailTarget } from "@/features/command-palette/actions";
 	import { argoApplicationReads } from "@/lib/argo-application-inspection";
-	import { queryKeys } from "@/lib/queryKeys";
+	import { createReadRefresh } from "@/lib/live-view-refresh";
+	import { queryKeys, queryMatchers } from "@/lib/queryKeys";
 	import { RESOURCE_RECOVERY_INTERVAL } from "@/lib/resource-watch";
 	import type { WorkspaceReadContext } from "@/lib/workspaceReadContext";
 	import {
@@ -62,6 +63,8 @@
 	import DeliveryPointer from "./DeliveryPointer.svelte";
 	import { deliveryTarget } from "./delivery-objects";
 	import { fluxAutomationTarget } from "./flux-automation";
+	import ResourceProfile from "./ResourceProfile.svelte";
+	import { profileTarget } from "./resource-profile";
 	import SourceConsumers from "./SourceConsumers.svelte";
 	import { consumersTarget } from "./source-consumers";
 	import ResourceCompare from "./ResourceCompare.svelte";
@@ -218,18 +221,26 @@
 				execTabLoadError = cause;
 			});
 	}
+	const history = useObservedHistory();
 	const watches = resourceDetailWatches(
 		() => client,
 		queryClient,
 		() => detailsEnabled ? {
 			resource, watchKey: readSpec.resourceWatchKey, detailsQueryKey: readSpec.detailsQueryKey,
-			deliveryQueryKey: queryKeys.deliveryTraceScope(resource, kubeconfigSourceKey),
+			relatedQueryKeys: [
+				queryKeys.deliveryTraceScope(resource, kubeconfigSourceKey),
+				queryKeys.resourceProfileScope(resource, kubeconfigSourceKey),
+			],
 			argoReads: argoApplicationReadsMatch, source: kubeconfigSourceKey,
 		} : null,
 		() => eventsEnabled ? {
 			key: resourceKey, source: kubeconfigSourceKey, read: untrack(() => readSpec),
 		} : null,
 		() => { if (activeTab === "yaml") resourceRefreshVersion += 1; },
+		{
+			queryKey: () => hasRollout(resource) ? queryKeys.rolloutDiagnosis(resource, kubeconfigSourceKey) : null,
+			onWatch: (watched, state, message) => history?.watch(watched, state, Date.now(), message),
+		},
 	);
 
 	$effect(() => {
@@ -250,6 +261,14 @@
 			if (!detailsQuery.isFetching && (detailsQuery.data || detailsQuery.isError)) void detailsQuery.refetch();
 		});
 	});
+	// The rollout is also read on a timer and by its button, so the summary and delivery beside it can be older.
+	// A read of them that already runs can be too, so another one follows it.
+	const detailsRefresh = createReadRefresh(queryClient, () => {
+		const details = queryMatchers.exact(readSpec.detailsQueryKey);
+		const delivery = queryMatchers.prefix(queryKeys.deliveryTraceScope(resource, kubeconfigSourceKey));
+		return { match: (query) => details(query) || delivery(query) };
+	});
+	onDestroy(detailsRefresh.dispose);
 	const eventsUid = $derived.by(() => {
 		const uid = detailsQuery.data?.metadata?.uid;
 		return String(uid) === uid ? uid : undefined;
@@ -267,6 +286,7 @@
 	// Read by the opened UID, or by the details read's when the opened row has none.
 	const identityReady = $derived(Boolean(resource.uid) || detailsQuery.isSuccess || detailsQuery.isError);
 	const deliveryTraceTarget = $derived(identityReady ? deliveryTarget(resource, resource.uid ?? liveUid) : null);
+	const resourceProfileTarget = $derived(identityReady ? profileTarget(resource, resource.uid ?? liveUid) : null);
 	const sourceConsumersTarget = $derived(identityReady ? consumersTarget(resource, resource.uid ?? liveUid) : null);
 	// The query key names the Pod. A recreated Pod can have the same name.
 	const forwardIdentityMatches = $derived.by(() => {
@@ -534,13 +554,16 @@
 		{#if activeTab === "details" && sourceConsumersTarget && workspaceReadContext.sourceReady}
 			<SourceConsumers {client} {resource} target={sourceConsumersTarget} workspace={workspaceReadContext} onInspect={onResourceInspect} />
 		{/if}
+		{#if activeTab === "details" && resourceProfileTarget && workspaceReadContext.sourceReady}
+			<ResourceProfile {client} {resource} target={resourceProfileTarget} {kubeconfigSourceKey} onInspect={onResourceInspect} />
+		{/if}
 		{#if activeTab === "details" && !resource.dynamic && isBuiltinKind(resource.kind) && resource.kind !== "Secret" && workspaceReadContext.sourceReady}
 			{#key JSON.stringify([workspaceReadContext.workspaceId, resourceKey, resource.uid, detailResource.uid, kubeconfigSourceKey])}
 				<ResourceCompare {client} resource={resource.uid ? resource : detailResource} candidates={compareRows} {kubeconfigSourceKey} onInspect={onResourceInspect} />
 			{/key}
 		{/if}
 		{#if activeTab === "details" && hasRollout(resource) && workspaceReadContext.sourceReady}
-			<RolloutDiagnosis {client} {resource} {kubeconfigSourceKey} onInspect={onResourceInspect} />
+			<RolloutDiagnosis {client} {resource} {kubeconfigSourceKey} onInspect={onResourceInspect} record onObservedChange={detailsRefresh.notify} />
 		{/if}
 		{#snippet storage()}
 			{#if detailsQuery.data && hasStorageDiagnosis(detailResource) && workspaceReadContext.sourceReady}

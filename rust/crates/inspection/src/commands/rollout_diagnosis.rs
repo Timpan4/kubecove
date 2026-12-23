@@ -5,13 +5,17 @@
 
 mod assess;
 mod objects;
+mod observed;
 mod pods;
 #[cfg(test)]
 mod tests;
 
 use self::assess::{Findings, build};
 use self::objects::{Scope, controller, live_uid, object_ref, revision_number};
-use self::pods::{apply_registry_events, failures_of, is_active, is_ready, owned_by};
+use self::pods::{
+    ReadinessDeadline, apply_registry_events, failures_of, is_active, is_ready, not_ready_failures,
+    owned_by,
+};
 use crate::commands::helpers::{list_params, validate_namespace, validate_path_segment};
 use crate::commands::{BackendCancellationRegistry, ClusterAccess, FiniteRead, diagnostic_field};
 use crate::models::{
@@ -145,19 +149,25 @@ impl Reader {
     }
 
     async fn explain_pod(&self, pod: Pod) -> Result<RolloutDiagnosis, AppError> {
+        let seen = |pod: &Pod| RolloutDiagnosis {
+            observed: vec![observed::pod(&self.scope, pod)],
+            ..assess::not_applicable(&self.scope, "Pod")
+        };
         let Some(set_ref) = controller(&self.scope, &pod.metadata, "ReplicaSet") else {
-            return Ok(assess::not_applicable(&self.scope, "Pod"));
+            return Ok(seen(&pod));
         };
         let set = match self.owner::<ReplicaSet>(&set_ref).await {
             Ok(set) => set,
-            Err(gap) => return Ok(self.pod_only(pod, set_ref, None, gap).await),
+            Err(gap) => return Ok(self.pod_only(pod, set_ref, None, None, gap).await),
         };
         let Some(deployment_ref) = controller(&self.scope, &set.metadata, "Deployment") else {
-            return Ok(assess::not_applicable(&self.scope, "Pod"));
+            return Ok(seen(&pod));
         };
         match self.owner::<Deployment>(&deployment_ref).await {
             Ok(deployment) => Box::pin(self.explain(deployment, Some(Origin { pod, set }))).await,
-            Err(gap) => Ok(self.pod_only(pod, set_ref, Some(deployment_ref), gap).await),
+            Err(gap) => Ok(self
+                .pod_only(pod, set_ref, Some(&set), Some(deployment_ref), gap)
+                .await),
         }
     }
 
@@ -186,21 +196,31 @@ impl Reader {
         }
     }
 
-    /// The Pod's own evidence, when its rollout cannot be reached.
+    /// The Pod's own evidence, when its rollout cannot be reached. `read_set`
+    /// is its `ReplicaSet` when that one could be read.
     async fn pod_only(
         &self,
         pod: Pod,
         set: RolloutObjectRef,
+        read_set: Option<&ReplicaSet>,
         deployment: Option<RolloutObjectRef>,
         gap: RolloutGap,
     ) -> RolloutDiagnosis {
         let mut gaps = vec![gap];
         let mut failures = failures_of(&self.scope, std::slice::from_ref(&pod));
+        if failures.is_empty() {
+            // Without the Deployment, only a long wait separates this from a start.
+            failures = not_ready_failures(
+                &self.scope,
+                std::slice::from_ref(&pod),
+                ReadinessDeadline::DEFAULT,
+            );
+        }
         let events = self
             .events(vec![object_ref(&self.scope, &pod)], &mut gaps)
             .await;
         apply_registry_events(&mut failures, &events);
-        build(
+        let mut diagnosis = build(
             &self.scope,
             Findings {
                 deployment: None,
@@ -213,7 +233,13 @@ impl Reader {
                 events,
                 gaps,
             },
-        )
+        );
+        diagnosis.observed = read_set
+            .map(|set| observed::replica_set(&self.scope, set))
+            .into_iter()
+            .chain([observed::pod(&self.scope, &pod)])
+            .collect();
+        diagnosis
     }
 
     async fn explain(
@@ -224,10 +250,21 @@ impl Reader {
         // A finished rollout is current evidence on its own. Older Events and
         // Pods must not bring a cleared failure back, so they are not read.
         if assess::is_complete(&deployment) {
-            return Ok(assess::healthy(&self.scope, &deployment));
+            let mut healthy = assess::healthy(&self.scope, &deployment);
+            healthy.observed = vec![observed::deployment(&self.scope, &deployment)];
+            if let Some(Origin { pod, set }) = &origin {
+                healthy
+                    .observed
+                    .push(observed::replica_set(&self.scope, set));
+                healthy.observed.push(observed::pod(&self.scope, pod));
+            }
+            return Ok(healthy);
         }
         let mut gaps = Vec::new();
         let deployment_ref = object_ref(&self.scope, &deployment);
+        // The new revision's Pods can leave the opened one out. It was read all the same.
+        let opened = origin.as_ref().map(|origin| origin.pod.clone());
+        let mut observed = vec![observed::deployment(&self.scope, &deployment)];
         let (origin_pod, origin_set) = origin.map_or((None, None), |o| (Some(o.pod), Some(o.set)));
 
         let sets = self
@@ -264,7 +301,19 @@ impl Reader {
             }
             None => Vec::new(),
         };
+        observed.extend(
+            new_set
+                .as_ref()
+                .map(|set| observed::replica_set(&self.scope, set)),
+        );
+        let (seen, unobserved_pods) = observed::pods(&self.scope, &pods, opened.as_ref());
+        observed.extend(seen);
         let mut failures = failures_of(&self.scope, &pods);
+        failures.extend(not_ready_failures(
+            &self.scope,
+            &pods,
+            assess::readiness_deadline(&deployment),
+        ));
         let waiting_pods = waiting(&self.scope, &pods);
 
         let mut involved = vec![deployment_ref.clone()];
@@ -280,7 +329,7 @@ impl Reader {
         let events = self.events(involved, &mut gaps).await;
         apply_registry_events(&mut failures, &events);
 
-        Ok(build(
+        let mut diagnosis = build(
             &self.scope,
             Findings {
                 deployment: Some(deployment),
@@ -293,7 +342,10 @@ impl Reader {
                 events,
                 gaps,
             },
-        ))
+        );
+        diagnosis.observed = observed;
+        diagnosis.unobserved_pods = unobserved_pods;
+        Ok(diagnosis)
     }
 
     /// The set whose revision the Deployment names. Without an annotation the

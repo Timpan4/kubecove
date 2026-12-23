@@ -15,7 +15,7 @@ use kubecove_lib::{
         ArgoOperationRequest, ArgoServerEndpoint, CommandArgs, DeliveryTraceTarget,
         DiscoveredResourceKind, FluxAutomationTarget, FluxResourceKind, LiveSessionCleanupRequest,
         PodExecSessionRequest, PodExecTerminalSize, PodLogStreamRequest, PortForwardRequest,
-        RbacAccessReviewRequest, ResourceActionConfirmation, ResourceActionRequest,
+        ProfileTarget, RbacAccessReviewRequest, ResourceActionConfirmation, ResourceActionRequest,
         ResourceActionStateRequest, ResourceListRequest, ResourceWatchStart, WatchResourceKey,
         YamlApplyRequest, YamlEncoding, YamlViewMode,
     },

@@ -3,7 +3,7 @@ import type { ResourceSummary } from "@/lib/types";
 
 // The objects a delivery trace names. `rust/gpui/src/inspector/delivery_trace/objects.rs` says the same.
 
-const WORKLOAD_VERSIONS = new Map([
+export const WORKLOAD_VERSIONS = new Map([
 	["Pod", "v1"],
 	["ReplicaSet", "apps/v1"],
 	["Deployment", "apps/v1"],

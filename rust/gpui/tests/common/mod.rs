@@ -17,6 +17,7 @@ mod mcp;
 mod namespace_rbac;
 mod page_reads;
 mod resource_fixture;
+mod resource_profile;
 mod rollouts;
 mod session_controls;
 mod settings_integrations;
@@ -93,12 +94,9 @@ pub struct Fixture {
     resources: Vec<ResourceSummary>,
     #[serde(rename = "contextResources")]
     context_resources: Vec<ResourceSummary>,
-    /// The custom rows the `declared-columns` shell phase adds.
+    /// The custom rows that each shell phase adds, by phase.
     #[serde(rename = "declaredColumns", default)]
-    declared_columns: Vec<ResourceSummary>,
-    /// The same rows after the definition renamed their first column.
-    #[serde(rename = "renamedColumns", default)]
-    renamed_columns: Vec<ResourceSummary>,
+    declared_columns: HashMap<String, Vec<ResourceSummary>>,
     #[serde(skip)]
     pub failed_workspace_context: Mutex<Option<String>>,
     /// A context whose scope reads wait until the sender sends `true`, as
@@ -119,6 +117,8 @@ pub struct Fixture {
     storage: Vec<kubecove_lib::models::StorageDiagnosis>,
     #[serde(default)]
     gateway: gateway::GatewayFixture,
+    #[serde(rename = "resourceProfiles")]
+    resource_profiles: HashMap<String, kubecove_lib::models::ResourceProfile>,
     events: Vec<ResourceEvents>,
     topology: ResourceTopology,
     #[serde(rename = "networkTopology")]
@@ -231,6 +231,13 @@ impl Backend for Fixture {
         target: kubecove_lib::models::DeliveryTraceTarget,
     ) -> Read<kubecove_lib::models::DeliveryTrace> {
         self.delivery_trace_fixture(context, target)
+    }
+    fn resource_profile(
+        &self,
+        context: String,
+        target: kubecove_lib::models::ProfileTarget,
+    ) -> Read<Option<kubecove_lib::models::ResourceProfile>> {
+        self.resource_profile_fixture(context, target)
     }
 
     fn source_consumers(

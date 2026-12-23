@@ -584,7 +584,7 @@ impl Inspector {
             page.total,
             page_index + 1,
             page_count,
-            prepared.declared.omitted_note()
+            prepared.declared.note()
         );
         let pager_button = |id: &'static str, label: &'static str, enabled: bool| {
             ui::outline_button()

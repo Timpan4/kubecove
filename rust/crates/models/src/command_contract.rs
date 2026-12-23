@@ -323,6 +323,13 @@ macro_rules! command_contract {
                 requestId: Option<String>,
                 cancelScope: Option<String>,
             ) with State<BackendCancellationRegistry>;
+            both async fn get_resource_profile(
+                clusterContext: String,
+                target: ProfileTarget,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
             both async fn get_source_consumers(
                 clusterContext: String,
                 target: SourceConsumersTarget,

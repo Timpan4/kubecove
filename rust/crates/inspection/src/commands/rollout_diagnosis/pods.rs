@@ -1,15 +1,16 @@
 //! Current container and scheduling failures of a revision's Pods.
 
 use super::objects::{Scope, object_ref};
+use crate::commands::helpers::k8s_timestamp_to_datetime;
 use crate::models::{
     RolloutClaim, RolloutEvent, RolloutEvidence, RolloutEvidenceSource, RolloutFailure,
     RolloutFailureKind, redact_sensitive_detail,
 };
-use k8s_openapi::api::core::v1::{Container, ContainerStateTerminated, ContainerStatus, Pod};
+use chrono::{DateTime, Utc};
+use k8s_openapi::api::core::v1::{
+    Container, ContainerStateTerminated, ContainerStatus, Pod, PodCondition,
+};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
-
-/// Pods named per failure.
-const MAX_FAILURE_PODS: usize = 5;
 
 pub(super) fn owned_by(metadata: &ObjectMeta, owner_uid: &str) -> bool {
     metadata
@@ -30,21 +31,137 @@ pub(super) fn is_active(pod: &Pod) -> bool {
         )
 }
 
-pub(super) fn is_ready(pod: &Pod) -> bool {
+pub(super) fn pod_condition<'a>(pod: &'a Pod, kind: &str) -> Option<&'a PodCondition> {
     pod.status
+        .as_ref()?
+        .conditions
         .iter()
-        .flat_map(|status| status.conditions.iter().flatten())
-        .any(|condition| condition.type_ == "Ready" && condition.status == "True")
+        .flatten()
+        .find(|condition| condition.type_ == kind)
+}
+
+pub(super) fn is_ready(pod: &Pod) -> bool {
+    pod_condition(pod, "Ready").is_some_and(|condition| condition.status == "True")
 }
 
 /// One entry per distinct failure. Pods that fail the same way share an entry.
 pub(super) fn failures_of(scope: &Scope, pods: &[Pod]) -> Vec<RolloutFailure> {
+    let active = pods.iter().filter(|pod| is_active(pod));
+    grouped(active.flat_map(|pod| pod_failures(scope, pod)))
+}
+
+/// When an unready Pod counts as a failure rather than as one that is starting.
+#[derive(Clone, Copy)]
+pub(super) struct ReadinessDeadline {
+    /// The Pod has run unready for this many seconds.
+    pub(super) seconds: i32,
+    /// When Kubernetes gave up on the rollout. It waited for a Pod that was unready by then.
+    pub(super) gave_up: Option<DateTime<Utc>>,
+    /// When the rollout finished. Every Pod was ready then, so one that ran by then lost that.
+    pub(super) completed: Option<DateTime<Utc>>,
+}
+
+impl ReadinessDeadline {
+    /// Kubernetes' default for `progressDeadlineSeconds`.
+    pub(super) const DEFAULT: Self = Self {
+        seconds: 600,
+        gave_up: None,
+        completed: None,
+    };
+}
+
+/// Pods whose containers all run while the Pod condition says not ready. A Pod
+/// that only just started looks the same, so `deadline` tells them apart.
+pub(super) fn not_ready_failures(
+    scope: &Scope,
+    pods: &[Pod],
+    deadline: ReadinessDeadline,
+) -> Vec<RolloutFailure> {
+    let now = Utc::now();
+    grouped(pods.iter().filter(|pod| is_active(pod)).filter_map(|pod| {
+        let status = pod.status.as_ref()?;
+        let condition =
+            pod_condition(pod, "Ready").filter(|condition| condition.status == "False")?;
+        let containers = status.container_statuses.as_deref().unwrap_or_default();
+        if containers.is_empty() {
+            return None;
+        }
+        let sidecars = sidecar_statuses(pod).collect::<Option<Vec<_>>>()?;
+        let statuses = || {
+            let sidecars = sidecars.iter().map(|status| (true, *status));
+            sidecars.chain(containers.iter().map(|status| (false, status)))
+        };
+        // `None` unless every container and every sidecar runs.
+        let running = statuses()
+            .map(|(_, status)| status.state.as_ref()?.running.as_ref())
+            .collect::<Option<Vec<_>>>()?;
+        let started = running
+            .iter()
+            .filter_map(|state| k8s_timestamp_to_datetime(&state.started_at.as_ref()?.0))
+            .max();
+        let unready = k8s_timestamp_to_datetime(&condition.last_transition_time.as_ref()?.0)?;
+        // A Pod is also unready while it pulls images, so its wait starts with its containers.
+        let since = started.map_or(unready, |started| started.max(unready));
+        // What the Deployment reports can be older than this run of the containers. A replacement
+        // can be recorded as unready a moment after it started, so that alone proves nothing.
+        let lost = deadline.completed.is_some_and(|completed| {
+            started.is_some_and(|started| started <= completed) && completed <= unready
+        });
+        let proven = lost || deadline.gave_up.is_some_and(|gave_up| since <= gave_up);
+        if !proven && now - since < chrono::Duration::seconds(deadline.seconds.into()) {
+            return None;
+        }
+        let mut unready = statuses().filter(|(_, status)| !status.ready);
+        // With several, or with a readiness gate, no single container is to blame.
+        let culprit = unready.next().filter(|_| unready.next().is_none());
+        let spec = pod.spec.as_ref();
+        let specs = |init: bool| {
+            let init_specs = spec.and_then(|spec| spec.init_containers.as_deref());
+            let specs = spec.map(|spec| spec.containers.as_slice());
+            if init { init_specs } else { specs }.unwrap_or_default()
+        };
+        let object = object_ref(scope, pod);
+        Some(RolloutFailure {
+            kind: RolloutFailureKind::NotReady,
+            reason: condition
+                .reason
+                .clone()
+                .unwrap_or_else(|| "NotReady".to_owned()),
+            message: text(condition.message.as_deref()),
+            container: culprit.map(|(_, status)| status.name.clone()),
+            init_container: culprit.is_some_and(|(init, _)| init),
+            image: culprit.and_then(|(init, status)| declared_image(specs(init), status)),
+            last_exit: None,
+            registry_reason: None,
+            evidence: RolloutEvidence {
+                source: RolloutEvidenceSource::Condition,
+                object: object.clone(),
+                path: "condition Ready".to_owned(),
+            },
+            affected: 1,
+            pods: vec![object],
+        })
+    }))
+}
+
+/// The status of each init container that keeps running beside the Pod's
+/// containers, or `None` for one the kubelet has not reported.
+fn sidecar_statuses(pod: &Pod) -> impl Iterator<Item = Option<&ContainerStatus>> {
+    let specs = pod.spec.iter().flat_map(|spec| &spec.init_containers);
+    let statuses = pod
+        .status
+        .as_ref()
+        .and_then(|status| status.init_container_statuses.as_deref())
+        .unwrap_or_default();
+    specs
+        .flatten()
+        .filter(|container| container.restart_policy.as_deref() == Some("Always"))
+        .map(move |container| statuses.iter().find(|status| status.name == container.name))
+}
+
+fn grouped(failures: impl Iterator<Item = RolloutFailure>) -> Vec<RolloutFailure> {
     let mut groups: Vec<RolloutFailure> = Vec::new();
-    for failure in pods
-        .iter()
-        .filter(|pod| is_active(pod))
-        .flat_map(|pod| pod_failures(scope, pod))
-    {
+    for failure in failures {
         let Some(group) = groups.iter_mut().find(|group| {
             group.kind == failure.kind
                 && group.container == failure.container
@@ -60,9 +177,7 @@ pub(super) fn failures_of(scope: &Scope, pods: &[Pod]) -> Vec<RolloutFailure> {
         };
         let affected = group.affected + 1;
         let mut pods = std::mem::take(&mut group.pods);
-        if pods.len() < MAX_FAILURE_PODS {
-            pods.extend(failure.pods.iter().cloned());
-        }
+        pods.extend(failure.pods.iter().cloned());
         // Pods alternate between ErrImagePull and a bare back-off. The one
         // that still carries the registry's reason explains the group.
         if group.registry_reason.is_none() && failure.registry_reason.is_some() {

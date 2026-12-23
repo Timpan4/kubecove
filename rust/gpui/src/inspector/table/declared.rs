@@ -12,7 +12,10 @@ use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
 use gpui_kit::{Context, Div, FontWeight, SharedString, div, prelude::*, px};
-use kubecove_lib::models::{PrinterCell, PrinterColumn, PrinterColumnType, ResourceSummary};
+use kubecove_lib::models::{
+    PrinterCell, PrinterColumn, PrinterColumnType, PrinterUnavailable, ResourceSummary,
+};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 const BUILT_IN_HEADERS: [&str; 11] = [
@@ -114,6 +117,10 @@ pub(super) struct DeclaredColumns {
     pub items: Vec<DeclaredColumn>,
     /// Declared columns past the limit, which no row carries.
     omitted: usize,
+    /// The contexts whose definition could not be read, by reason.
+    unavailable: Vec<(PrinterUnavailable, BTreeSet<String>)>,
+    /// How many contexts the rows come from.
+    contexts: usize,
 }
 
 impl DeclaredColumns {
@@ -126,29 +133,40 @@ impl DeclaredColumns {
             return Self::default();
         };
         let mut declared = Self::default();
+        let mut contexts = BTreeSet::new();
         // The rows of one list share their definition, so it is read once.
         let mut read = None;
         for row in rows {
             if row.kind != first.kind || row.group != first.group {
                 return Self::default();
             }
+            contexts.insert(row.cluster.as_str());
             let Some(printer) = &row.printer else {
                 continue;
             };
-            if read.is_some_and(|read| Arc::ptr_eq(read, &printer.columns)) {
+            if read.is_some_and(|(context, read)| {
+                context == &row.cluster && Arc::ptr_eq(read, &printer.columns)
+            }) {
                 continue;
             }
-            read = Some(&printer.columns);
+            read = Some((&row.cluster, &printer.columns));
             for column in &printer.columns.items {
                 if !declared.items.iter().any(|known| known.is(column)) {
                     declared.items.push(DeclaredColumn::new(column));
                 }
             }
             declared.omitted = declared.omitted.max(printer.columns.omitted);
+            if let Some(reason) = printer.columns.unavailable {
+                let context = row.cluster.clone();
+                match (declared.unavailable.iter_mut()).find(|(known, _)| *known == reason) {
+                    Some((_, affected)) => {
+                        affected.insert(context);
+                    }
+                    None => declared.unavailable.push((reason, [context].into())),
+                }
+            }
         }
-        if declared.items.is_empty() {
-            return Self::default();
-        }
+        declared.contexts = contexts.len();
         declared
     }
 
@@ -167,13 +185,34 @@ impl DeclaredColumns {
         }
     }
 
-    /// What the table summary says of the columns past the limit.
-    pub fn omitted_note(&self) -> String {
-        match self.omitted {
+    /// What the table summary says of declared columns it does not show: `declaredColumnsNote`.
+    /// It names contexts only when their results differ.
+    pub fn note(&self) -> String {
+        let past = match self.omitted {
             0 => String::new(),
             1 => " · 1 more declared column not shown".into(),
             count => format!(" · {count} more declared columns not shown"),
-        }
+        };
+        let mut notes: Vec<_> = (self.unavailable.iter())
+            .map(|(reason, affected)| {
+                let scope = if affected.len() < self.contexts {
+                    let affected: Vec<_> = affected.iter().map(String::as_str).collect();
+                    format!(" in {}", affected.join(", "))
+                } else {
+                    String::new()
+                };
+                let reason = match reason {
+                    PrinterUnavailable::Denied => {
+                        "you have no permission to read this kind's definition"
+                    }
+                    PrinterUnavailable::TimedOut => "reading this kind's definition took too long",
+                    PrinterUnavailable::Failed => "this kind's definition could not be read",
+                };
+                format!(" · Declared columns unavailable{scope}: {reason}")
+            })
+            .collect();
+        notes.sort();
+        past + &notes.concat()
     }
 }
 
@@ -312,10 +351,7 @@ mod tests {
         );
         let declared = DeclaredColumns::of([&east, &west]);
         assert_eq!(names(&declared), ["Size", "Phase", "Size"]);
-        assert_eq!(
-            declared.omitted_note(),
-            " · 3 more declared columns not shown"
-        );
+        assert_eq!(declared.note(), " · 3 more declared columns not shown");
         let west = west.printer.as_ref().unwrap();
         let texts: Vec<_> = (declared.items.iter().enumerate())
             .map(|(index, column)| {
@@ -377,5 +413,44 @@ mod tests {
             );
             assert_eq!(title(&west), "No value to show");
         }
+    }
+
+    // Failure modes: one context's denied definition reads as if every context's
+    // were, or hides another context's own reason.
+    #[test]
+    fn the_note_names_the_contexts_that_differ() {
+        let read = |context: &str| {
+            let mut row = row("Widget", "g.io", &[("Size", "integer")], 0);
+            row.cluster = context.into();
+            row
+        };
+        let unread = |context: &str, reason| {
+            let mut row = read(context);
+            row.printer = serde_json::from_value(json!({
+                "columns": {"items": [], "unavailable": reason}, "cells": [],
+            }))
+            .unwrap();
+            row
+        };
+        let note = |rows: &[ResourceSummary]| DeclaredColumns::of(rows).note();
+        let denied = "you have no permission to read this kind's definition";
+        for same in ["west", "north"] {
+            let rows = [unread("west", "denied"), unread(same, "denied")];
+            let expected = format!(" · Declared columns unavailable: {denied}");
+            assert_eq!(note(&rows), expected);
+        }
+        let rows = [
+            unread("west", "denied"),
+            read("east"),
+            unread("north", "denied"),
+            unread("south", "timedOut"),
+        ];
+        assert_eq!(
+            note(&rows),
+            format!(
+                " · Declared columns unavailable in north, west: {denied} · Declared columns \
+                 unavailable in south: reading this kind's definition took too long"
+            )
+        );
     }
 }

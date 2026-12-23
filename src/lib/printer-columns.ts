@@ -14,6 +14,20 @@ export interface PrinterColumns {
 	items: PrinterColumn[];
 	/** Declared columns past the limit, which no row carries. */
 	omitted?: number;
+	/** Why the definition could not be read. `items` is empty then. */
+	unavailable?: PrinterUnavailable;
+}
+
+export type PrinterUnavailable = "denied" | "timedOut" | "failed";
+
+/** What a table shows of the columns its rows declare. */
+export interface DeclaredColumns {
+	items: PrinterColumn[];
+	omitted: number;
+	/** The contexts whose definition could not be read, by reason. */
+	unavailable: Map<PrinterUnavailable, Set<string>>;
+	/** How many contexts the rows come from. */
+	contexts: number;
 }
 
 export interface PrinterCell {
@@ -32,7 +46,7 @@ export interface PrinterCells {
 
 export type PrinterSortColumn = `printer:${PrinterColumn["type"]}:${string}`;
 
-const NO_COLUMNS: Required<PrinterColumns> = { items: [], omitted: 0 };
+const NO_COLUMNS: DeclaredColumns = { items: [], omitted: 0, unavailable: new Map(), contexts: 0 };
 
 const isSameColumn = (left: PrinterColumn, right: PrinterColumn) => left.name === right.name && left.type === right.type;
 
@@ -41,13 +55,16 @@ const isSameColumn = (left: PrinterColumn, right: PrinterColumn) => left.name ==
  * can serve different definitions of the kind, so each contributes the columns
  * the ones before it lack.
  */
-export function declaredTableColumns(rows: readonly ResourceSummary[]): Required<PrinterColumns> {
+export function declaredTableColumns(rows: readonly ResourceSummary[]): DeclaredColumns {
 	const first = rows[0];
 	if (!first?.dynamic) return NO_COLUMNS;
 	const items: PrinterColumn[] = [];
 	let omitted = 0;
+	const unavailable: DeclaredColumns["unavailable"] = new Map();
+	const contexts = new Set<string>();
 	for (const row of rows) {
 		if (row.kind !== first.kind || row.group !== first.group) return NO_COLUMNS;
+		contexts.add(row.cluster);
 		const columns = row.printer?.columns;
 		if (!columns) continue;
 		for (const [index, column] of columns.items.entries()) {
@@ -55,8 +72,29 @@ export function declaredTableColumns(rows: readonly ResourceSummary[]): Required
 			if (!items.some((known) => isSameColumn(known, column))) items.push(column);
 		}
 		omitted = Math.max(omitted, columns.omitted ?? 0);
+		if (columns.unavailable) {
+			const affected = unavailable.get(columns.unavailable);
+			if (affected) affected.add(row.cluster);
+			else unavailable.set(columns.unavailable, new Set([row.cluster]));
+		}
 	}
-	return items.length ? { items, omitted } : NO_COLUMNS;
+	return { items, omitted, unavailable, contexts: contexts.size };
+}
+
+const UNAVAILABLE = {
+	denied: "you have no permission to read this kind's definition",
+	timedOut: "reading this kind's definition took too long",
+	failed: "this kind's definition could not be read",
+} satisfies Record<PrinterUnavailable, string>;
+
+/** What the table summary says of declared columns it does not show. It names contexts only when their results differ. */
+export function declaredColumnsNote({ omitted, unavailable, contexts }: DeclaredColumns): string {
+	const past = omitted ? ` · ${omitted} more declared column${omitted === 1 ? "" : "s"} not shown` : "";
+	const notes = [...unavailable].map(([reason, affected]) => {
+		const scope = affected.size < contexts ? ` in ${[...affected].sort().join(", ")}` : "";
+		return ` · Declared columns unavailable${scope}: ${UNAVAILABLE[reason]}`;
+	});
+	return past + notes.sort().join("");
 }
 
 /** The row's cell under `column`, which its own definition may hold at another place or not at all. */

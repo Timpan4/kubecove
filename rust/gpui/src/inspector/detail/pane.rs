@@ -301,6 +301,7 @@ impl Inspector {
                         // `@xs:grid-cols-[7rem_minmax(0,1fr)]` inside the section's padding.
                         .children(self.delivery_section(detail, width - 58. < 320., cx))
                         .children(self.consumers_section(detail, cx))
+                        .children(self.profile_section(detail, width - 58. < 320., cx))
                         .child(details_tab(
                             detail,
                             &self.timeline,

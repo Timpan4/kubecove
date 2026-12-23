@@ -109,6 +109,24 @@
         { "action": "expectNoPageText", "text": "Rollout diagnosis" },
         { "action": "expectNoPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." }
       ]
+    },
+    {
+      "id": "rollout-diagnosis.not-ready",
+      "title": "A Pod that runs but never becomes ready gets its own failure",
+      "steps": [
+        { "action": "coverageScript", "script": "rollout-not-ready" },
+        { "action": "openResources" },
+        { "action": "search", "value": "operations" },
+        { "action": "openResource", "kind": "Deployment", "name": "operations", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "operations", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod runs but app is not ready. 1 of 1 replicas are available." },
+        { "action": "expectPageText", "text": "containers with unready status: [app]" },
+        { "action": "expectPageText", "text": "From condition Ready of Pod operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "coverageClick", "label": "Events of Pod operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "expectDetail", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectPageText", "text": "Ready 0/1" }
+      ]
     }
   ]
 }

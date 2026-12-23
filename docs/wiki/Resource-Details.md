@@ -13,6 +13,10 @@ Select a Resource browser row to open details for one exact Kubernetes object. A
 - **Containers** and their observed states for supported workloads;
 - **Advanced metadata** and structured status details.
 
+KEDA ScaledObjects and cert-manager Certificates also get a profile section on top of this generic view. It shows their conditions, main fields and the objects they reference, each marked when it is missing, denied, replaced or not owned. A condition that its controller last reported for an older version of the object is marked **Earlier generation**. Trigger settings and Secret data are never read into it. An API version the profile does not cover keeps the generic view and says why.
+
+Pods and their controllers show **Related objects** when a ScaledObject targets them or when they mount the Secret of a Certificate. Each kind is checked in the object's namespace, up to 500 objects.
+
 **No active incident signals** means none were found for this object from available evidence. It is not a complete forensic conclusion. Missing events, conditions, or fields can mean the API did not return them or the current identity cannot read them.
 
 **Storage diagnosis**, **Diagnosis** and **Rollout diagnosis** show a badge beside their heading when they lack evidence. It names what was not read, such as **Partial · Nodes denied**, or says **Partial** when several reads are missing. The section explains each gap.

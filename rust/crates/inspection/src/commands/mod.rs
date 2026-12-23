@@ -5,6 +5,7 @@ pub mod incidents;
 pub mod metrics;
 pub mod namespaces;
 mod operations;
+pub mod profiles;
 mod quantity;
 pub mod rbac;
 mod rbac_review;
@@ -28,6 +29,7 @@ pub use events::{list_resource_events, list_workspace_events, resource_events_fr
 pub use incidents::{incident_cockpit_from, list_incident_cockpit};
 pub use metrics::{list_resource_metrics, resource_metrics_from};
 pub use namespaces::{list_namespaces, namespaces_summary_from};
+pub use profiles::get_resource_profile;
 pub use rbac::{list_rbac_inspection, rbac_inspection_from};
 pub use rbac_review::{review_rbac_access, review_rbac_access_from};
 pub use resource_actions::{
