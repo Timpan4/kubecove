@@ -27,6 +27,7 @@
 	import { metadataBadgeStyle, incidentToneClass, toneBadgeVariant, compactToneBadgeClass, restartsTone, containerTone, containerReadyLabel, containerStateLabel } from "./detailPresentation";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import type { ResourceDetailSection } from "@/lib/types";
+	import FluxAutomationSection from "./FluxAutomationSection.svelte";
 	import PodImagePullEvidence from "./PodImagePullEvidence.svelte";
 	import { imagePullEvidence } from "./pod-image-pull-evidence";
 	import { inventoryStatus } from "@/features/resources/inventory-status";
@@ -35,9 +36,12 @@
 		children,
 		storage,
 		diagnosis,
+		client,
+		kubeconfigSourceKey,
 		detailsQuery,
 		eventsQuery,
 		detailResource,
+		automationTarget,
 		resourceKey,
 		conditionRows,
 		containerRows,
@@ -127,6 +131,7 @@
 				</div>
 				<PodImagePullEvidence evidence={imagePullRows} />
 				{@render diagnosis?.()}
+				{#if automationTarget}<FluxAutomationSection {client} cluster={detailResource.cluster} target={automationTarget} {kubeconfigSourceKey} {formatFullTimestamp} />{/if}
 				<section class="rounded-md border border-primary/30 bg-primary/5 p-3">
 					<div class="flex flex-wrap items-start justify-between gap-2">
 						<div class="min-w-0">

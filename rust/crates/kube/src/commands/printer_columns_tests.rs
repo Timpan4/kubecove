@@ -207,3 +207,44 @@ fn columns_and_values_are_bounded_and_say_so() {
         assert_eq!(cell.text.ends_with('…'), truncated);
     }
 }
+
+// Failure mode: a Receiver's Status column and health evidence repeat the webhook
+// path, which is part of what authorizes a call.
+#[test]
+fn a_receiver_row_hides_its_webhook_path() {
+    let definitions = definitions(json!([
+        {"name": "Status", "type": "string",
+         "jsonPath": ".status.conditions[?(@.type==\"Ready\")].message"},
+        {"name": "Path", "type": "string", "jsonPath": ".status.webhookPath"}
+    ]))
+    .unwrap();
+    let kind: crate::models::DiscoveredResourceKind = serde_json::from_value(json!({
+        "group": "notification.toolkit.fluxcd.io", "version": "v1",
+        "apiVersion": "notification.toolkit.fluxcd.io/v1", "kind": "Receiver",
+        "plural": "receivers", "namespaced": true
+    }))
+    .unwrap();
+    let object: DynamicObject = serde_json::from_value::<PrinterRow>(json!({
+        "metadata": {"name": "github", "namespace": "flux-system"},
+        "status": {"webhookPath": "/hook/0a1b2c", "conditions": [{
+            "type": "Ready", "status": "True",
+            "message": "Receiver initialized for path: /hook/0a1b2c"
+        }]}
+    }))
+    .unwrap()
+    .into();
+
+    let row = crate::commands::dynamic_projection::dynamic_resource_row(
+        "dev",
+        &kind,
+        &object,
+        Some(&definitions),
+    );
+
+    let shown = serde_json::to_string(&row).unwrap();
+    assert!(!shown.contains("0a1b2c"), "{shown}");
+    assert!(
+        shown.contains("Receiver initialized for path: (hidden)"),
+        "{shown}"
+    );
+}

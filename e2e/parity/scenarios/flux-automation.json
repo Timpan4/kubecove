@@ -1,0 +1,67 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "flux-automation.commit-missing",
+      "title": "A selected tag that never reached the branch names Commit as the first missing step",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "expandNav", "page": "GitOps" },
+        { "action": "openPage", "page": "Flux" },
+        { "action": "openGitOpsDetails", "kind": "ImagePolicy", "name": "storefront", "namespace": "flux-system" },
+        { "action": "expectDetail", "kind": "ImagePolicy", "name": "storefront", "namespace": "flux-system" },
+        { "action": "expectPageText", "text": "Commit is the first step that has not happened." },
+        { "action": "expectAccessibleName", "name": "Selection: Done" },
+        { "action": "expectAccessibleName", "name": "Commit: Not yet" },
+        { "action": "expectAccessibleName", "name": "Fetch: Not yet" },
+        { "action": "expectAccessibleName", "name": "Deployment: Not yet" },
+        { "action": "expectPageText", "text": "Image policy · ImagePolicy flux-system/storefront" },
+        { "action": "expectPageText", "text": "GitOperationFailed: failed to update source: failed to push to remote: authorization failed" },
+        { "action": "expectPageText", "text": "storefront: ghcr.io/example/storefront:2.4.0" },
+        { "action": "expectPageText", "text": "Flux does not report which files or workloads an automation updates. The Pods listed here only use the same image name." }
+      ]
+    },
+    {
+      "id": "flux-automation.delivered",
+      "title": "A path is complete only when the artifact names the pushed commit and Pods run the tag",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "expandNav", "page": "GitOps" },
+        { "action": "openPage", "page": "Flux" },
+        { "action": "openGitOpsDetails", "kind": "ImagePolicy", "name": "payments-api", "namespace": "flux-system" },
+        { "action": "expectPageText", "text": "The selected tag is running. A commit pushed after its selection was fetched, but Flux does not report what it changed." },
+        { "action": "expectAccessibleName", "name": "Fetch: Done" },
+        { "action": "expectPageText", "text": "The artifact of GitRepository flux-system/platform is commit 9f1c2ab47de0." },
+        { "action": "expectPageText", "text": "ImageRepository payments-api: you have no permission to read it." }
+      ]
+    },
+    {
+      "id": "flux-automation.alert",
+      "title": "An alert shows its sources and provider without claiming that a message was delivered",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "expandNav", "page": "GitOps" },
+        { "action": "openPage", "page": "Flux" },
+        { "action": "openGitOpsDetails", "kind": "Alert", "name": "on-call", "namespace": "flux-system" },
+        { "action": "expectPageText", "text": "Event source · Kustomization flux-system/platform" },
+        { "action": "expectPageText", "text": "Provider · Provider flux-system/team-chat" },
+        { "action": "expectPageText", "text": "HelmRelease checkout: it does not exist in this context." },
+        { "action": "expectPageText", "text": "A Ready Provider, or a Provider without conditions, does not show that a message was delivered. Flux does not record deliveries in its API." }
+      ]
+    },
+    {
+      "id": "flux-automation.receiver",
+      "title": "A receiver shows the resources it requests and hides its webhook path",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "expandNav", "page": "GitOps" },
+        { "action": "openPage", "page": "Flux" },
+        { "action": "openGitOpsDetails", "kind": "Receiver", "name": "github-push", "namespace": "flux-system" },
+        { "action": "expectPageText", "text": "Requested resource · GitRepository flux-system/platform" },
+        { "action": "expectPageText", "text": "Succeeded: Receiver initialized for path: (hidden)" },
+        { "action": "expectPageText", "text": "The webhook path is hidden, because it is part of what authorizes a call." }
+      ]
+    }
+  ]
+}

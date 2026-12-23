@@ -209,6 +209,13 @@ pub(super) fn apply(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step:
                 ]
                 .into_iter()
                 .find(|title| window.try_find(*title).is_some())
+                // The virtualized GitOps list unmounts the panel above a row it scrolled to.
+                .or_else(|| {
+                    let title = "GitOps refresh failed";
+                    (window.try_find("gitops-list").is_some()
+                        && super::scroll::seek(window, cx, "gitops-list", title))
+                    .then_some(title)
+                })
                 .expect("refresh failure panel");
                 // Open the disclosure only while it is closed, so repeated checks do not toggle it shut.
                 if window.try_find(format!("{title}:technical")).is_none() {

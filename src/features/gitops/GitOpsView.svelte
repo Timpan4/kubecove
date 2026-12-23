@@ -115,6 +115,7 @@
 		gitOpsStatusClass,
 		trackedRequest = () => null,
 		refreshControls,
+		controllerHealth,
 	}: {
 		gitOpsQuery: GitOpsQuery;
 		gitOpsProviderError: unknown;
@@ -131,6 +132,7 @@
 		gitOpsStatusClass: (status: string | null | undefined) => string;
 		trackedRequest?: (selection: GitOpsSelection) => GitOpsTrackedRequest | null;
 		refreshControls: Snippet;
+		controllerHealth: Snippet;
 	} = $props();
 
 	const gitOpsViewOptions: { value: GitOpsViewMode; label: string }[] = [
@@ -339,6 +341,7 @@
 				/>
 			{/if}
 
+			{@render controllerHealth()}
 			{#if gitOpsUnavailableProvider}
 				<Empty>
 					<EmptyHeader>

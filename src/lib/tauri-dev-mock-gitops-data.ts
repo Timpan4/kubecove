@@ -1,5 +1,6 @@
 // Argo CD, Flux and Helm fixtures for the browser mocks.
 import { mockArgoHealthyAssessment, mockHealthAssessment, now } from "./tauri-dev-mock-data";
+import { fluxAutomationResources } from "./tauri-dev-mock-flux-automation";
 import type { ArgoApplicationSummary, FluxResourceKind, FluxResourceSummary, HelmReleaseSummary, ResourceSummary } from "./types";
 
 const labArgoApplications = [
@@ -175,6 +176,7 @@ export const fluxResources: FluxResourceSummary[] = [
 		artifactRevision: "main@sha1:82ca371",
 		inventory: [],
 	},
+	...fluxAutomationResources,
 ];
 
 export const helmReleases: HelmReleaseSummary[] = [

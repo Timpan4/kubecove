@@ -5,9 +5,9 @@
 use kubecove_gpui::{backend::Read, gitops::GitOpsInventory};
 use kubecove_lib::models::{
     AppError, AppErrorKind, ArgoAppProjectSummary, ArgoApplicationInspector, ArgoApplicationRef,
-    ArgoApplicationSetSummary, ArgoApplicationSummary, FluxResourceSummary, HelmReleaseDetails,
-    HelmReleaseList, HelmReleaseReconciliation, HelmReleaseSummary, ResourceDetailsFull,
-    ResourceSummary,
+    ArgoApplicationSetSummary, ArgoApplicationSummary, FluxAutomationTarget, FluxAutomationTrace,
+    FluxResourceSummary, HelmReleaseDetails, HelmReleaseList, HelmReleaseReconciliation,
+    HelmReleaseSummary, ResourceDetailsFull, ResourceSummary,
 };
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -17,6 +17,7 @@ use std::collections::HashMap;
 pub struct GitOps {
     argo: Option<Vec<ArgoApplicationSummary>>,
     flux: Option<Vec<FluxResourceSummary>>,
+    flux_automation: Vec<FluxAutomation>,
     app_sets: Vec<ArgoApplicationSetSummary>,
     projects: Vec<ArgoAppProjectSummary>,
     applications: Vec<Application>,
@@ -25,6 +26,12 @@ pub struct GitOps {
     /// The "same-name" inventory: a second tenant-catalog in another namespace.
     same_name_argo: Vec<ArgoApplicationSummary>,
     same_name_applications: Vec<Application>,
+}
+
+#[derive(Deserialize)]
+struct FluxAutomation {
+    details: ResourceDetailsFull,
+    trace: FluxAutomationTrace,
 }
 
 #[derive(Deserialize)]
@@ -76,7 +83,8 @@ impl GitOps {
         }
     }
 
-    /// An Application's details, which the GitOps page's Details button inspects.
+    /// The details the GitOps page's Details button inspects, of an Application or a Flux
+    /// image or notification object.
     pub fn application_details(
         &self,
         resource: &ResourceSummary,
@@ -85,12 +93,27 @@ impl GitOps {
         self.applications(mode)
             .iter()
             .map(|app| &app.details)
+            .chain(self.flux_automation.iter().map(|flux| &flux.details))
             .find(|details| {
                 details.summary.kind == resource.kind
                     && details.summary.name == resource.name
                     && details.summary.namespace == resource.namespace
             })
             .cloned()
+    }
+
+    pub fn flux_automation(&self, target: FluxAutomationTarget) -> Read<FluxAutomationTrace> {
+        let found = self
+            .flux_automation
+            .iter()
+            .map(|flux| &flux.trace)
+            .find(|trace| {
+                trace.object.kind == target.kind
+                    && trace.object.name == target.name
+                    && trace.object.namespace.as_ref() == Some(&target.namespace)
+            })
+            .cloned();
+        ready(found, "Flux automation trace")
     }
 
     pub fn inspector(

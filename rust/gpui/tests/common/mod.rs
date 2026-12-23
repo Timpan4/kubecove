@@ -119,6 +119,11 @@ pub struct Fixture {
     #[serde(rename = "appUsage")]
     app_usage: kubecove_lib::models::AppUsageMetrics,
     gitops: delivery::GitOps,
+    #[serde(rename = "gitopsControllers")]
+    gitops_controllers: HashMap<String, kubecove_lib::models::GitOpsControllerHealth>,
+    /// The scripted controller mode; empty means healthy.
+    #[serde(skip)]
+    pub gitops_controller_mode: Mutex<String>,
     helm: delivery::Helm,
     /// Per-namespace graphs, which the incident guide reads for Pods.
     #[serde(rename = "namespaceTopologies")]
@@ -493,6 +498,13 @@ impl Backend for Fixture {
     fn gitops(&self, context: String) -> Read<GitOpsInventory> {
         self.gitops_fixture(context)
     }
+    fn gitops_controllers(
+        &self,
+        context: String,
+        _: Vec<String>,
+    ) -> Read<kubecove_lib::models::GitOpsControllerHealth> {
+        self.gitops_controllers_fixture(&context)
+    }
     fn cluster_resources(&self, _: String, _: bool) -> Read<ScopeResult> {
         self.cluster_resources_fixture()
     }
@@ -662,6 +674,13 @@ impl Backend for Fixture {
     }
     fn helm_reconciliation(&self, release: HelmReleaseSummary) -> Read<HelmReleaseReconciliation> {
         self.helm.reconciliation(release)
+    }
+    fn flux_automation(
+        &self,
+        _context: String,
+        target: kubecove_lib::models::FluxAutomationTarget,
+    ) -> Read<kubecove_lib::models::FluxAutomationTrace> {
+        self.gitops.flux_automation(target)
     }
     fn argo_inspector(&self, application: ArgoApplicationRef) -> Read<ArgoApplicationInspector> {
         self.gitops

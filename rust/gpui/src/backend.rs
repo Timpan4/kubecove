@@ -369,8 +369,34 @@ pub trait Backend: Send + Sync + 'static {
             ))
         })
     }
+    /// `get_flux_automation_trace`: a Flux image or notification object and what it leads to.
+    fn flux_automation(
+        &self,
+        _context: String,
+        _target: kubecove_lib::models::FluxAutomationTarget,
+    ) -> Read<kubecove_lib::models::FluxAutomationTrace> {
+        Box::pin(async {
+            Err(AppError::new(
+                "Flux automation trace unavailable",
+                AppErrorKind::UnsupportedOperation,
+            ))
+        })
+    }
     /// Argo CD and Flux inventory from Kubernetes CRDs.
     fn gitops(&self, context: String) -> Read<GitOpsInventory>;
+    /// `get_gitops_controller_health`; `namespaces` are searched when the cluster-wide list is denied.
+    fn gitops_controllers(
+        &self,
+        _context: String,
+        _namespaces: Vec<String>,
+    ) -> Read<kubecove_lib::models::GitOpsControllerHealth> {
+        Box::pin(async {
+            Err(AppError::new(
+                "Controller health unavailable",
+                AppErrorKind::UnsupportedOperation,
+            ))
+        })
+    }
     /// The Cluster Overview's [`CLUSTER_KINDS`]; `namespaces` stays empty.
     fn cluster_resources(&self, context: String, refresh: bool) -> Read<ScopeResult>;
     fn event_target(

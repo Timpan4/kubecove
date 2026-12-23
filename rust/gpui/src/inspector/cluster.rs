@@ -56,6 +56,9 @@ impl Inspector {
     /// a refresh. Cluster rows load for the overview or selected cluster kinds.
     pub(super) fn load_inventory(&mut self, refresh: bool, cx: &mut Context<Self>) {
         self.load_gitops(refresh, cx);
+        if refresh {
+            self.gitops_page.controllers.invalidate();
+        }
         if self.wants_cluster_rows() {
             self.load_cluster(refresh, cx);
         }

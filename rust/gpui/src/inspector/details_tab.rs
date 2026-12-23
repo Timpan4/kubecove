@@ -4,6 +4,7 @@
 
 mod containers;
 mod diagnosis;
+mod flux_automation;
 mod image_pull;
 mod metadata;
 mod status;
@@ -237,6 +238,7 @@ pub(super) fn details_tab(
             column.child(section)
         })
         .children(diagnosis::section(detail, timezone, loading, cx))
+        .children(flux_automation::section(detail, timezone, loading, cx))
         .child(incident_summary(detail, loading))
         .child(timeline.section);
     if !timeline.near_end {

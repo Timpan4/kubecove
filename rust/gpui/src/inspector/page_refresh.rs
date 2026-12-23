@@ -83,6 +83,10 @@ impl Inspector {
         if self.page == Page::Helm {
             self.refresh_helm_details(cx);
         }
+        if self.page == Page::GitOps {
+            self.gitops_page.controllers.invalidate_stale();
+            cx.notify();
+        }
         if self.page_read_stale(self.page, cx) {
             match self.page {
                 Page::GitOps if !self.gitops.fetching() => self.load_gitops(true, cx),

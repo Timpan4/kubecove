@@ -238,6 +238,25 @@ impl Backend for NativeBackend {
         self.read(inventory::gitops(context))
     }
 
+    fn gitops_controllers(
+        &self,
+        context: String,
+        namespaces: Vec<String>,
+    ) -> Read<kubecove_lib::models::GitOpsControllerHealth> {
+        let cancellations = self.cancellations.clone();
+        self.read(async move {
+            commands::get_gitops_controller_health(
+                context,
+                namespaces,
+                None,
+                None,
+                None,
+                State::new(&cancellations),
+            )
+            .await
+        })
+    }
+
     fn cluster_resources(&self, context: String, refresh: bool) -> Read<ScopeResult> {
         self.read(inventory::cluster_resources(
             context,
@@ -527,6 +546,15 @@ impl Backend for NativeBackend {
 
     fn helm_reconciliation(&self, release: HelmReleaseSummary) -> Read<HelmReleaseReconciliation> {
         self.read(delivery::helm_reconciliation(release))
+    }
+
+    fn flux_automation(
+        &self,
+        context: String,
+        target: kubecove_lib::models::FluxAutomationTarget,
+    ) -> Read<kubecove_lib::models::FluxAutomationTrace> {
+        let cancellations = self.cancellations.clone();
+        self.read(delivery::flux_automation(context, target, cancellations))
     }
 
     fn argo_inspector(&self, application: ArgoApplicationRef) -> Read<ArgoApplicationInspector> {

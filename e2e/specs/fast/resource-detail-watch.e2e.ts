@@ -13,6 +13,15 @@ describe("resource detail watch refresh", () => {
 		expect(await open("opened-uid")).toEqual({ cached: null, read: null, detailReads: 1 });
 		expect(await open("another-uid")).toEqual({ cached: null, read: "Opened UID opened-uid, live UID another-uid", detailReads: 1 });
 	});
+	it("traces the opened Flux object, not the cached or the live one", async () => {
+		await browser.url("/");
+		const result = await browser.execute(async () => {
+			const fixture = "/e2e/fixtures/resource-detail-watch-regression.ts";
+			return (await import(/* @vite-ignore */ fixture)).resourceDetailCachedUidRegression("another-uid", true);
+		});
+		expect(result.tracedUids.length).toBeGreaterThan(0);
+		expect(new Set(result.tracedUids)).toEqual(new Set(["opened-uid"]));
+	});
 	it("retries a failed reconnect read without another watch event", async () => {
 		await browser.url("/");
 		const result = await browser.execute(async () => {

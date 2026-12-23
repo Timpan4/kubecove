@@ -19,6 +19,8 @@ mod detail_tabs;
 mod e2e_interlock;
 #[path = "native/exec_context_menu.rs"]
 mod exec_context_menu;
+#[path = "native/flux_automation.rs"]
+mod flux_automation;
 #[path = "native/inspection.rs"]
 mod inspection;
 #[path = "native/interaction.rs"]
@@ -119,6 +121,7 @@ struct Controlled {
     fail: AtomicBool,
     pending: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     detail: detail_tabs::DetailControls,
+    flux: flux_automation::FluxControls,
     workspace: workspaces::WorkspaceControls,
     kubeconfig: source_refresh::KubeconfigControls,
 }
@@ -307,7 +310,8 @@ impl Backend for Controlled {
         let map_rows = self
             .rows
             .read(&scope.context)
-            .or_else(|| self.map_live.rows(&scope.context));
+            .or_else(|| self.map_live.rows(&scope.context))
+            .or_else(|| self.flux.rows(&scope.context));
         let versions = self.live.list_versions.clone();
         let returned = self.live.returned_lists.clone();
         Box::pin(async move {
@@ -402,6 +406,7 @@ impl Backend for Controlled {
             YAML
         };
         let gate = self.detail.details_gate.lock().unwrap().take();
+        let summary = self.flux.live(summary);
         Box::pin(async move {
             if let Some(gate) = gate {
                 let _ = gate.await;
@@ -460,6 +465,13 @@ impl Backend for Controlled {
                 listed: vec![],
             })
         })
+    }
+    fn flux_automation(
+        &self,
+        _: String,
+        target: kubecove_lib::models::FluxAutomationTarget,
+    ) -> Read<kubecove_lib::models::FluxAutomationTrace> {
+        self.flux.trace(target)
     }
     fn delivery_trace(
         &self,

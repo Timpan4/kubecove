@@ -290,6 +290,20 @@ macro_rules! command_contract {
                 requestId: Option<String>,
                 cancelScope: Option<String>,
             ) with State<BackendCancellationRegistry>;
+            both async fn get_gitops_controller_health(
+                clusterContext: String,
+                namespaces: Vec<String>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_flux_automation_trace(
+                clusterContext: String,
+                target: FluxAutomationTarget,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
             both async fn list_helm_releases(clusterContext: String, kubeconfigEnvVar: Option<String>);
             both async fn get_helm_release_details(
                 clusterContext: String,

@@ -47,6 +47,7 @@ export { kubeconfigArg } from "./tauri-args";
 export * from "./tauri-argo";
 export * from "./tauri-delivery";
 export * from "./tauri-workload-diagnosis";
+export * from "./tauri-flux-automation";
 export * from "./tauri-streams";
 export * from "./storage-diagnosis";
 
@@ -579,5 +580,6 @@ export function isAppError<Value>(value: Value): value is Value & AppError {
 }
 
 export * from "./tauri-inspection";
+export * from "./gitops-controllers";
 export * from "./tauri-diagnostics";
 export * from "./tauri-rollout";

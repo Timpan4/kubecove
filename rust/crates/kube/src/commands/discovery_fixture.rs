@@ -35,7 +35,27 @@ pub fn client(kinds: &[FixtureKind]) -> Client {
 /// with that body, whatever its query string. Use it to serve list responses.
 /// A `Status` body answers with its own `code`, to serve denied reads.
 pub fn client_with_lists(kinds: &[FixtureKind], lists: BTreeMap<String, Value>) -> Client {
-    serve(kinds, &[], true, lists)
+    client_with_responses(
+        kinds,
+        lists
+            .into_iter()
+            .map(|(path, list)| {
+                let code = (list["kind"] == "Status")
+                    .then(|| list["code"].as_u64())
+                    .flatten()
+                    .and_then(|code| u16::try_from(code).ok());
+                (path, (code.unwrap_or(200), list))
+            })
+            .collect(),
+    )
+}
+
+/// Like [`client_with_lists`], with the status each path answers.
+pub fn client_with_responses(
+    kinds: &[FixtureKind],
+    responses: BTreeMap<String, (u16, Value)>,
+) -> Client {
+    serve(kinds, &[], true, responses)
 }
 
 /// Like [`client`], but the per-group list also names each `(group, version)`
@@ -59,7 +79,7 @@ fn serve(
     kinds: &[FixtureKind],
     unavailable: &[(&'static str, &'static str)],
     group_list_available: bool,
-    lists: BTreeMap<String, Value>,
+    responses: BTreeMap<String, (u16, Value)>,
 ) -> Client {
     let kinds = kinds.to_vec();
     let unavailable = unavailable.to_vec();
@@ -70,12 +90,8 @@ fn serve(
             .and_then(|accept| accept.to_str().ok())
             .is_some_and(|accept| accept.contains("apidiscovery.k8s.io"));
         let path = request.uri().path();
-        let (status, body) = if let Some(list) = lists.get(path) {
-            let code = (list["kind"] == "Status")
-                .then(|| list["code"].as_u64())
-                .flatten()
-                .and_then(|code| u16::try_from(code).ok());
-            (code.unwrap_or(200), list.clone())
+        let (status, body) = if let Some(response) = responses.get(path) {
+            response.clone()
         } else if !group_list_available && matches!(path, "/api" | "/apis") {
             service_unavailable(path)
         } else {

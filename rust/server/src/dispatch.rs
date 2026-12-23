@@ -12,17 +12,17 @@ use kubecove_lib::{
         AggregatedLogStreamRequest, AppError, AppErrorKind, ArgoApplicationRef,
         ArgoConfirmedTarget, ArgoConnectionProfile, ArgoManagedResource, ArgoOperationConfirmation,
         ArgoOperationRequest, ArgoServerEndpoint, CommandArgs, DeliveryTraceTarget,
-        DiscoveredResourceKind, FluxResourceKind, LiveSessionCleanupRequest, PodExecSessionRequest,
-        PodExecTerminalSize, PodLogStreamRequest, PortForwardRequest, RbacAccessReviewRequest,
-        ResourceActionConfirmation, ResourceActionRequest, ResourceActionStateRequest,
-        ResourceListRequest, ResourceWatchStart, WatchResourceKey, YamlApplyRequest, YamlEncoding,
-        YamlViewMode,
+        DiscoveredResourceKind, FluxAutomationTarget, FluxResourceKind, LiveSessionCleanupRequest,
+        PodExecSessionRequest, PodExecTerminalSize, PodLogStreamRequest, PortForwardRequest,
+        RbacAccessReviewRequest, ResourceActionConfirmation, ResourceActionRequest,
+        ResourceActionStateRequest, ResourceListRequest, ResourceWatchStart, WatchResourceKey,
+        YamlApplyRequest, YamlEncoding, YamlViewMode,
     },
     runtime::{Channel, State},
 };
 use serde::Serialize;
 use serde_json::Value;
-use std::sync::Arc;
+use std::{pin::Pin, sync::Arc};
 
 pub async fn dispatch(
     state: &BackendState,
@@ -75,9 +75,17 @@ macro_rules! host_param {
     };
 }
 
+/// Builds a command's future in this function's frame and returns it on the heap. Built in
+/// `dispatch_unscoped`, the futures of all commands add to its one frame, which unoptimized
+/// builds then keep on the stack for every request.
+#[inline(never)]
+fn boxed<F>(make: impl FnOnce() -> Result<F, AppError>) -> Result<Pin<Box<F>>, AppError> {
+    Ok(Box::pin(make()?))
+}
+
 macro_rules! call {
     (async $call:expr) => {
-        $call.await
+        boxed(|| Ok($call))?.await
     };
     (sync $call:expr) => {
         $call

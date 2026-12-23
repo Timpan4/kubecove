@@ -4,6 +4,7 @@ import {
 	buildGitOpsSelections,
 	buildGitOpsSummary,
 	buildGitOpsTable,
+	gitOpsActiveRailKey,
 	gitOpsSelectionAgeTooltip,
 	gitOpsSelectionPrimaryAction,
 	gitOpsSelectionResource,
@@ -454,6 +455,15 @@ describe("svelte GitOps surface model", () => {
 				],
 			],
 		});
+	});
+
+	test("defaults to Flux when only Flux is detected and it has no objects", () => {
+		const empty = { ...data, argoDetected: false, apps: [], appSets: [], projects: [], fluxDetected: true, flux: [] };
+
+		expect(gitOpsActiveRailKey(empty, null)).toBe("flux:resources");
+		expect(buildGitOpsTable(empty, null).title).toBe("Flux Resources");
+		expect(gitOpsActiveRailKey(empty, { type: "group", section: "argo", group: "gitops:argo" })).toBe("argo:applications");
+		expect(gitOpsActiveRailKey({ ...empty, argoDetected: true }, null)).toBe("argo:applications");
 	});
 
 	test("names selected unavailable GitOps providers", () => {

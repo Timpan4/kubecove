@@ -11,6 +11,7 @@ import { seedsWorkspace, seedWorkspace, storeReloadHolds, shellActions } from ".
 import { adapterActions } from "./web-adapters";
 import { argoActions } from "./web-argo";
 import { compareActions } from "./web-compare";
+import { gitOpsControllersActions } from "./web-gitops-controllers";
 import { workspaceEventsActions } from "./web-workspace-events";
 import { coverageActions } from "./web-coverage";
 import { deleteReviewActions } from "./web-delete-review";
@@ -55,6 +56,7 @@ const handlers: WebActions = mergeActionMaps(
 	argoActions,
 	compareActions,
 	workspaceEventsActions,
+	gitOpsControllersActions,
 	coverageActions,
 	deleteReviewActions,
 	deliveryActions,

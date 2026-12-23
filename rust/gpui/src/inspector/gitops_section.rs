@@ -69,6 +69,28 @@ fn pending(label: &str) -> Div {
 }
 
 impl Inspector {
+    /// Drops what the GitOps page read, so no row of another cluster stays under the same
+    /// context name. Without a context, the next `load_gitops` starts from nothing.
+    pub(super) fn forget_gitops(&mut self) {
+        self.gitops = GitOpsState {
+            // The page rebuilds its rows only for a new revision.
+            revision: self.gitops.revision + 1,
+            ..Default::default()
+        };
+        self.gitops_page.controllers.forget();
+    }
+
+    /// Reads a forgotten inventory when a workspace page shows. The sidebar and the overview use
+    /// it too, and neither starts a read of its own.
+    pub(super) fn sync_forgotten_gitops(&mut self, cx: &mut Context<Self>) {
+        if self.gitops.context.is_empty()
+            && self.page != super::Page::Settings
+            && self.workspace_open()
+        {
+            self.load_gitops(false, cx);
+        }
+    }
+
     /// Reads the inventory once per context, and again on refresh. Replacing
     /// the read drops, and so cancels, a read for the previous context.
     pub(super) fn load_gitops(&mut self, refresh: bool, cx: &mut Context<Self>) {
@@ -134,6 +156,11 @@ impl Inspector {
     pub(super) fn cancel_gitops_read(&mut self) {
         self.gitops.load.cancel();
         self.gitops.trailing = false;
+        if self.gitops.load.pending() {
+            // Nothing was read, so the next page reads it.
+            self.gitops.context.clear();
+        }
+        self.gitops_page.controllers.cancel();
     }
 
     pub(super) fn gitops_body(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

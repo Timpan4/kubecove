@@ -1,6 +1,7 @@
 import { matchQuery } from "@tanstack/query-core";
 import type { Query, QueryClient } from "@tanstack/svelte-query";
 import { finiteReadMeta } from "./finite-read-lifecycle";
+import type { FluxAutomationTarget } from "./flux-automation-types";
 import { type KindFetchKey, kindKey } from "./kind-identity";
 import { kubeconfigSourceKey } from "./settings";
 import type {
@@ -64,6 +65,8 @@ const F = {
 	fluxDetect: finite("flux-detect"),
 	fluxResources: finite("flux-resources"),
 	fluxResourceDetails: finite("flux-resource-details"),
+	gitOpsControllers: finite("gitops-controllers"),
+	fluxAutomation: finite("flux-automation"),
 	helmReleases: finite("helm-releases"),
 	helmReleaseDetails: finite("helm-release-details"),
 	helmReleaseReconciliation: finite("helm-release-reconciliation"),
@@ -273,6 +276,8 @@ export const queryKeys = {
 		resourceName ?? "",
 	],
 	fluxDetect: contextRead(F.fluxDetect),
+	gitOpsControllers: (context: string, namespaces: string[], source?: string) =>
+		scoped(F.gitOpsControllers, source, context, sortedNamespaces(namespaces)),
 	fluxResources: (context: string, kind: FluxResourceKind, source?: string) =>
 		scoped(F.fluxResources, source, context, kind.apiVersion, kind.plural, kind.kind),
 	fluxResourceDetails: (
@@ -296,6 +301,8 @@ export const queryKeys = {
 			yamlViewMode,
 			yamlEncoding,
 		),
+	fluxAutomation: (context: string, target: FluxAutomationTarget, source?: string) =>
+		scoped(F.fluxAutomation, source, context, target.apiVersion, target.kind, target.namespace, target.name, target.uid ?? ""),
 	helmReleases: contextRead(F.helmReleases),
 	helmReleaseDetails: (
 		context: string,

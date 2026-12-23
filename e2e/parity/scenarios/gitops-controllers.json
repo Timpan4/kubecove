@@ -1,0 +1,118 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "gitops-controllers.healthy",
+      "title": "Show Argo CD controllers and open one controller's workload",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "expectGitOpsControllers", "provider": "Argo CD", "status": "7 of 7 ready" },
+        { "action": "toggleGitOpsControllers", "provider": "Argo CD", "expanded": true },
+        { "action": "expectGitOpsController", "kind": "StatefulSet", "name": "argocd-application-controller", "namespace": "argocd", "facts": ["Ready", "1/1 ready", "v3.4.1 (image tag)", "1 restart"] },
+        { "action": "expectGitOpsController", "kind": "Deployment", "name": "argocd-redis", "namespace": "argocd", "facts": ["Version unknown (digest-only image)", "0 restarts"] },
+        { "action": "expectPageText", "text": "Served APIs: Application v1alpha1, ApplicationSet v1alpha1, AppProject v1alpha1" },
+        { "action": "openGitOpsController", "kind": "Deployment", "name": "argocd-server", "namespace": "argocd" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "argocd-server", "namespace": "argocd" }
+      ]
+    },
+    {
+      "id": "gitops-controllers.degraded-repo-server",
+      "title": "Name the failing container of a degraded repo-server",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "configureGitOpsControllers", "mode": "degraded" },
+        { "action": "expectGitOpsControllers", "provider": "Argo CD", "status": "6 of 7 ready", "detail": "repo-server in argocd is degraded." },
+        { "action": "toggleGitOpsControllers", "provider": "Argo CD", "expanded": true },
+        { "action": "expectGitOpsController", "kind": "Deployment", "name": "argocd-repo-server", "namespace": "argocd", "facts": ["Degraded", "0/1 ready", "argocd-repo-server: CrashLoopBackOff, 14 restarts"] }
+      ]
+    },
+    {
+      "id": "gitops-controllers.flux-without-image-controllers",
+      "title": "Missing Flux image controllers are optional, not failures",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "configureGitOpsControllers", "mode": "noFluxImages" },
+        { "action": "expandNav", "page": "GitOps" },
+        { "action": "openPage", "page": "Flux" },
+        { "action": "expectGitOpsControllers", "provider": "Flux", "status": "4 of 4 ready" },
+        { "action": "toggleGitOpsControllers", "provider": "Flux", "expanded": true },
+        { "action": "expectGitOpsController", "kind": "Deployment", "name": "notification-controller", "namespace": "flux-system", "facts": ["Ready", "v2.8.0 (version label)"] },
+        { "action": "expectPageText", "text": "Not found, optional: image-reflector-controller, image-automation-controller" },
+        { "action": "expectPageText", "text": "CRDs not served: ImageRepository, ImagePolicy, ImageUpdateAutomation" }
+      ]
+    },
+    {
+      "id": "gitops-controllers.denied-namespace",
+      "title": "A denied namespace is reported as unreadable, not as missing Flux",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "configureGitOpsControllers", "mode": "denied" },
+        { "action": "expectGitOpsControllers", "provider": "Argo CD", "status": "7 of 7 ready", "detail": "Every controller found is ready. Other namespaces could not be read." },
+        { "action": "expandNav", "page": "GitOps" },
+        { "action": "openPage", "page": "Flux" },
+        { "action": "expectGitOpsControllers", "provider": "Flux", "status": "Not readable", "detail": "No Flux controller was found where reads are allowed. It may be unreadable or run in another cluster." },
+        { "action": "expectPageText", "text": "3 reads denied or failed" },
+        { "action": "toggleGitOpsControllers", "provider": "Flux", "expanded": true },
+        { "action": "expectPageText", "text": "Denied: list deployments.apps in flux-system" },
+        { "action": "expectPageText", "text": "Denied: list, watch, get helmreleases.helm.toolkit.fluxcd.io in all namespaces" }
+      ]
+    },
+    {
+      "id": "gitops-controllers.argo-core",
+      "title": "Argo CD Core is ready without a server or Dex",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "configureGitOpsControllers", "mode": "core" },
+        { "action": "expectGitOpsControllers", "provider": "Argo CD", "status": "4 of 4 ready" },
+        { "action": "toggleGitOpsControllers", "provider": "Argo CD", "expanded": true },
+        { "action": "expectPageText", "text": "argocd · Argo CD Core" },
+        { "action": "expectPageText", "text": "Not found, optional: server, notifications-controller, dex-server" },
+        { "action": "expectNoGitOpsController", "kind": "Deployment", "name": "argocd-server", "namespace": "argocd" }
+      ]
+    },
+    {
+      "id": "gitops-controllers.leaving-cancels",
+      "title": "Leaving GitOps cancels the controller read, and returning starts a new one",
+      "steps": [
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_gitops_controller_health", "context": "mock-dev" } },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_gitops_controller_health", "context": "mock-dev" } },
+        { "action": "openPage", "page": "Workspace Overview" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "mockTiming", "control": { "operation": "expectRequests", "command": "get_gitops_controller_health", "context": "mock-dev", "count": 2 } },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "get_gitops_controller_health", "context": "mock-dev" } },
+        { "action": "expectGitOpsControllers", "provider": "Argo CD", "status": "7 of 7 ready" }
+      ]
+    },
+    {
+      "id": "gitops-controllers.source-change",
+      "title": "A changed kubeconfig source or server reads the controllers again instead of keeping the previous cluster's",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "expectGitOpsControllers", "provider": "Argo CD", "status": "7 of 7 ready" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_gitops_controller_health", "context": "mock-dev" } },
+        { "action": "openSettings" },
+        { "action": "showSettingsSection", "section": "Kubeconfig" },
+        { "action": "addPastedKubeconfigPaths", "value": "/fixtures/mock-added.kubeconfig" },
+        { "action": "closeSettings" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_gitops_controller_health", "context": "mock-dev" } },
+        { "action": "expectNoPageText", "text": "7 of 7 ready" },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "get_gitops_controller_health", "context": "mock-dev" } },
+        { "action": "expectGitOpsControllers", "provider": "Argo CD", "status": "7 of 7 ready" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_gitops_controller_health", "context": "mock-dev" } },
+        { "action": "openSettings" },
+        { "action": "showSettingsSection", "section": "Remote server" },
+        { "action": "fillSettingsField", "field": "Server URL", "value": "http://127.0.0.1:43117" },
+        { "action": "fillSettingsField", "field": "Server token", "value": "parity-controlled-credential" },
+        { "action": "clickSettingsButton", "label": "Connect" },
+        { "action": "expectRemoteHost", "url": "http://127.0.0.1:43117" },
+        { "action": "closeSettings" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_gitops_controller_health", "context": "mock-dev" } },
+        { "action": "expectNoPageText", "text": "7 of 7 ready" }
+      ]
+    }
+  ]
+}

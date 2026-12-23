@@ -35,12 +35,9 @@ pub(super) struct Delivery {
 }
 
 impl Delivery {
-    /// The trace state for a loaded detail, read by the UID the user opened, or by the details
-    /// read's when the opened row had none.
     pub(super) fn new(detail: &ResourceDetail) -> Option<Self> {
-        let uid = detail.listed_uid.clone().or_else(|| live_uid(detail));
         Some(Self {
-            target: model::target(&detail.data.summary, uid)?,
+            target: model::target(&detail.data.summary, opened_uid(detail))?,
             query: Query::default(),
             stale: true,
             view: RefCell::default(),
@@ -58,6 +55,12 @@ impl Delivery {
             }
         }
     }
+}
+
+/// The UID to trace a loaded detail by: the one the user opened, or the details read's when the
+/// opened row had none.
+pub(super) fn opened_uid(detail: &ResourceDetail) -> Option<String> {
+    detail.listed_uid.clone().or_else(|| live_uid(detail))
 }
 
 fn live_uid(detail: &ResourceDetail) -> Option<String> {

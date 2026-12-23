@@ -32,7 +32,7 @@ import { exportCoverage, exportCoverageLogs } from "./export-coverage";
 import { exportDelivery } from "./export-delivery";
 import { exportRollouts } from "./export-rollouts";
 import { exportDetailTabs } from "./export-detail-tabs";
-import { exportGitOpsPage, exportHelm } from "./export-gitops-helm";
+import { exportFluxAutomation, exportGitOpsControllers, exportGitOpsPage, exportHelm } from "./export-gitops-helm";
 import { exportPageReads } from "./export-page-reads";
 import { exportSessionControls } from "./export-session-controls";
 import { exportStorage } from "./export-storage";
@@ -94,7 +94,8 @@ const metrics = await client.invoke("list_resource_metrics", { clusterContext, n
 const argo = (await client.invoke<boolean>("detect_argocd", { clusterContext })) ? (await client.invoke<VersionedList<ArgoApplicationSummary>>("list_argocd_applications", { clusterContext })).items : null;
 const fluxDetection = await client.invoke<FluxDetectionSummary>("detect_flux", { clusterContext });
 const flux = fluxDetection.detected ? (await Promise.all(fluxDetection.kinds.map(async (resourceKind) => (await client.invoke<VersionedList<FluxResourceSummary>>("list_flux_resources", { clusterContext, resourceKind })).items))).flat() : null;
-const gitops = { argo, flux, ...(await exportGitOpsPage(client, clusterContext, argo !== null)) };
+const gitops = { argo, flux, fluxAutomation: await exportFluxAutomation(client, clusterContext, flux ?? []), ...(await exportGitOpsPage(client, clusterContext, argo !== null)) };
+const gitopsControllers = await exportGitOpsControllers(client, clusterContext);
 const helm = await exportHelm(client, clusterContext, contexts.map((context) => context.name));
 // Mock incidents omit the states the Rust model requires; fill them as `incidentState` infers.
 const cockpit = await client.invoke<IncidentCockpitSummary>("list_incident_cockpit", { clusterContext, requests: [] });
@@ -193,5 +194,6 @@ await writeFile(output, JSON.stringify({
 	declaredColumns: DECLARED_COLUMN_ROWS,
 	rollouts,
 	storage,
+	gitopsControllers,
 }, null, "\t"));
 console.log(`fixture: ${resources.length} resources, ${details.length} details -> ${output}`);

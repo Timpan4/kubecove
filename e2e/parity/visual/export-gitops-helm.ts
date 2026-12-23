@@ -2,12 +2,16 @@
 // ApplicationSets and AppProjects, each Application's resource details and its
 // Kubernetes-transport inspector snapshot, and Helm releases with their details
 // and reconciliation. Shapes follow the Rust models the GPUI fixture loads.
+import type { FluxAutomationTrace } from "../../../src/lib/flux-automation-types";
 import type { TauriClient } from "../../../src/lib/tauri";
 import { configureArgoInventory } from "../../../src/lib/tauri-dev-mock-argo";
+import { GITOPS_CONTROLLER_MODES, configureGitOpsControllers } from "../../../src/lib/tauri-dev-mock-gitops-controllers";
+import type { GitOpsControllerHealth } from "../../../src/lib/gitops-controllers";
 import type {
 	ArgoApplicationSetSummary,
 	ArgoApplicationSummary,
 	ArgoAppProjectSummary,
+	FluxResourceSummary,
 	HealthAssessment,
 	HelmReleaseDetails,
 	HelmReleaseList,
@@ -49,6 +53,30 @@ export async function exportGitOpsPage(client: TauriClient, clusterContext: stri
 	} finally {
 		configureArgoInventory("base");
 	}
+}
+
+/** The controller health read of each mode `configureGitOpsControllers` sets. */
+export async function exportGitOpsControllers(client: TauriClient, clusterContext: string | undefined) {
+	const modes: Record<string, GitOpsControllerHealth> = {};
+	for (const mode of GITOPS_CONTROLLER_MODES) {
+		configureGitOpsControllers(mode);
+		modes[mode] = await client.invoke<GitOpsControllerHealth>("get_gitops_controller_health", { clusterContext, namespaces: [] });
+	}
+	configureGitOpsControllers("healthy");
+	return modes;
+}
+
+/** Each Flux image and notification row with the details and the trace its Details button reads. */
+export async function exportFluxAutomation(client: TauriClient, clusterContext: string | undefined, rows: FluxResourceSummary[]) {
+	const exported = [];
+	for (const row of rows) {
+		const { apiVersion, group, kind } = row.resourceKind;
+		if (!["image.toolkit.fluxcd.io", "notification.toolkit.fluxcd.io"].includes(group)) continue;
+		const details = await client.invoke<ResourceDetailsFull>("get_dynamic_resource_details", { clusterContext, resourceKind: row.resourceKind, name: row.name, namespace: row.namespace });
+		const target = { apiVersion, kind, namespace: row.namespace, name: row.name };
+		exported.push({ details: { ...details, summary: withRustOwnerFields(details.summary) }, trace: await client.invoke<FluxAutomationTrace>("get_flux_automation_trace", { clusterContext, target }) });
+	}
+	return exported;
 }
 
 async function exportApplications(client: TauriClient, clusterContext: string | undefined) {

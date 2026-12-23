@@ -174,6 +174,10 @@ impl Inspector {
         self.map.read.cancel();
         self.request = std::rc::Rc::new(());
         self.close_detail(cx);
+        self.forget_gitops();
+        for page in [Page::GitOps, Page::Helm, Page::Rbac, Page::Incidents] {
+            self.invalidate_page_read(page);
+        }
         self.live.reset_scope();
         self.visible = Default::default();
         self.row_index.invalidate();
