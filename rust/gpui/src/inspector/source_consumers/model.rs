@@ -1,0 +1,262 @@
+//! What the "Used by" section says, as `source-consumers.ts` says it: which objects have one, each
+//! consumer with the fields that link it, and what was not read.
+
+use crate::ui::Tone;
+use kubecove_lib::models::{
+    DeliveryBasis, DeliveryEvidence, DeliveryGapReason, DeliveryObjectRef, ResourceFields,
+    ResourceSummary, SourceConsumer, SourceConsumers, SourceConsumersTarget, SourceCoverageState,
+    SourceOrigin, SourceRevisionState,
+};
+
+/// What to look up for an open resource, or `None` when it is not a source. The flag is true for an
+/// Argo CD object, which declares its sources instead of being one. People open those for other
+/// reasons, so the contexts are read on request.
+pub(super) fn target(
+    resource: &ResourceSummary,
+    uid: Option<String>,
+) -> Option<(SourceConsumersTarget, bool)> {
+    let namespace = resource.namespace.clone()?;
+    if resource.dynamic != Some(true) {
+        return None;
+    }
+    let group = resource.api_version.as_deref()?.split('/').next()?;
+    let on_request = match (group, resource.kind.as_str()) {
+        ("argoproj.io", "Application" | "ApplicationSet") => true,
+        (
+            "source.toolkit.fluxcd.io",
+            "GitRepository" | "OCIRepository" | "HelmRepository" | "HelmChart" | "Bucket"
+            | "ExternalArtifact",
+        ) => false,
+        _ => return None,
+    };
+    let target = SourceConsumersTarget {
+        kind: resource.kind.clone(),
+        namespace,
+        name: resource.name.clone(),
+        uid,
+    };
+    Some((target, on_request))
+}
+
+pub(super) struct Row {
+    pub title: String,
+    /// Steps from the source, from 1.
+    pub depth: usize,
+    pub state: (&'static str, Tone),
+    /// How sure the whole chain to it is. Each evidence line says so for its own field.
+    pub basis: &'static str,
+    /// The consumer it takes content from, when that is not the source itself, then the notes.
+    pub notes: Vec<String>,
+    pub evidence: Vec<String>,
+    /// `None` when `KubeCove` has no page for the kind.
+    pub open: Option<(String, ResourceSummary)>,
+}
+
+pub(super) struct View {
+    /// What the source fetches, and the revision its consumers are compared with.
+    pub origins: Vec<String>,
+    pub gaps: Vec<String>,
+    pub not_searched: Option<String>,
+    pub contexts: Vec<(String, Vec<Row>)>,
+}
+
+pub(super) fn view(found: &SourceConsumers) -> View {
+    let mut contexts: Vec<(String, Vec<Row>)> = Vec::new();
+    for consumer in &found.consumers {
+        let cluster = &consumer.object.cluster;
+        let index = contexts
+            .iter()
+            .position(|(name, _)| name == cluster)
+            .unwrap_or_else(|| {
+                contexts.push((cluster.clone(), Vec::new()));
+                contexts.len() - 1
+            });
+        contexts[index].1.push(row(consumer));
+    }
+    let skipped: Vec<_> = found
+        .coverage
+        .iter()
+        .filter(|coverage| coverage.state == SourceCoverageState::NotSearched)
+        .map(|coverage| coverage.cluster.as_str())
+        .collect();
+    let gaps = found
+        .gaps
+        .iter()
+        .chain(found.coverage.iter().flat_map(|coverage| &coverage.gaps));
+    View {
+        origins: found.origins.iter().map(origin_line).collect(),
+        gaps: gaps
+            .map(|gap| format!("{} · {}", gap_label(gap.reason), gap.message))
+            .collect(),
+        not_searched: (!skipped.is_empty()).then(|| {
+            format!(
+                "Not searched: {}. A reference to this kind stays in its own cluster.",
+                skipped.join(", ")
+            )
+        }),
+        contexts,
+    }
+}
+
+/// What the reported revision proves. A source or chart fetched or included it; only a controller applied it.
+fn revision_label(field: &str) -> &'static str {
+    match field {
+        "status.artifact.revision" => "Fetched",
+        "status.observedSourceArtifactRevision" => "Observed source revision",
+        _ if field.starts_with("status.includedArtifacts[") => "Included",
+        _ => "Applied",
+    }
+}
+
+fn row(consumer: &SourceConsumer) -> Row {
+    let object = &consumer.object;
+    let title = object_label(object);
+    let through = (consumer.depth > 1).then(|| format!("Through {}", object_label(&consumer.via)));
+    let mut evidence: Vec<_> = consumer
+        .links
+        .iter()
+        .map(|link| evidence_line(link, object))
+        .collect();
+    evidence.extend(
+        consumer
+            .repository
+            .as_ref()
+            .map(|repository| format!("Same repository · {repository}")),
+    );
+    evidence.extend(consumer.applied.as_ref().map(|applied| {
+        let field = &applied.evidence.field;
+        format!("{} {} · {field}", revision_label(field), applied.value)
+    }));
+    evidence.extend(
+        consumer
+            .generated_by
+            .as_ref()
+            .map(|owner| format!("Generated by {}", object_label(owner))),
+    );
+    evidence.push(format!(
+        "UID {}",
+        object.uid.as_deref().unwrap_or("not reported")
+    ));
+    Row {
+        depth: consumer.depth,
+        state: match consumer.revision_state {
+            SourceRevisionState::Has => ("Has this revision", Tone::Success),
+            SourceRevisionState::Lacks => ("Other revision", Tone::Warning),
+            SourceRevisionState::Unknown => ("Cannot tell", Tone::Neutral),
+        },
+        basis: match consumer.basis {
+            DeliveryBasis::ControllerReport => "Reported",
+            DeliveryBasis::LiveObservation => "Observed",
+            DeliveryBasis::Declared => "Declared",
+            DeliveryBasis::Inferred => "Inferred",
+        },
+        notes: through
+            .into_iter()
+            .chain(consumer.differs.clone())
+            .chain(consumer.revision_note.clone())
+            .collect(),
+        evidence,
+        open: resource(object)
+            .map(|resource| (format!("Open {title} in {}", object.cluster), resource)),
+        title,
+    }
+}
+
+fn object_label(object: &DeliveryObjectRef) -> String {
+    match &object.namespace {
+        Some(namespace) => format!("{} {namespace}/{}", object.kind, object.name),
+        None => format!("{} {}", object.kind, object.name),
+    }
+}
+
+fn origin_line(origin: &SourceOrigin) -> String {
+    let mut parts = vec![origin.label.clone()];
+    parts.extend(origin.chart.as_ref().map(|chart| format!("chart {chart}")));
+    parts.extend(origin.path.as_ref().map(|path| format!("path {path}")));
+    parts.extend(
+        origin
+            .configured
+            .as_ref()
+            .map(|revision| format!("follows {}", revision.value)),
+    );
+    parts.push(origin.available.as_ref().map_or_else(
+        || "no available revision reported".to_owned(),
+        |revision| format!("available {}", revision.value),
+    ));
+    parts.join(" · ")
+}
+
+fn evidence_line(evidence: &DeliveryEvidence, consumer: &DeliveryObjectRef) -> String {
+    let basis = match evidence.basis {
+        DeliveryBasis::ControllerReport => "Controller report",
+        DeliveryBasis::LiveObservation => "Live observation",
+        DeliveryBasis::Declared => "Declared",
+        DeliveryBasis::Inferred => "Inferred by KubeCove",
+    };
+    let object = &evidence.object;
+    let same = object.kind == consumer.kind
+        && object.namespace == consumer.namespace
+        && object.name == consumer.name;
+    if same {
+        format!("{basis} · {}", evidence.field)
+    } else {
+        format!("{basis} · {} · {}", object_label(object), evidence.field)
+    }
+}
+
+fn gap_label(reason: DeliveryGapReason) -> &'static str {
+    match reason {
+        DeliveryGapReason::Denied => "Access denied",
+        DeliveryGapReason::Missing => "Not found",
+        DeliveryGapReason::Unavailable => "Unavailable",
+        DeliveryGapReason::Truncated => "Incomplete",
+        DeliveryGapReason::NotReported => "Not reported",
+    }
+}
+
+/// The row that opens a consumer. The kind alone does not name it, as another API group can use it.
+fn resource(object: &DeliveryObjectRef) -> Option<ResourceSummary> {
+    object.namespace.as_ref()?;
+    let (group, version) = object.api_version.as_deref()?.split_once('/')?;
+    let plural = match (group, object.kind.as_str()) {
+        ("argoproj.io", "Application") => "applications",
+        ("argoproj.io", "ApplicationSet") => "applicationsets",
+        ("kustomize.toolkit.fluxcd.io", "Kustomization") => "kustomizations",
+        ("helm.toolkit.fluxcd.io", "HelmRelease") => "helmreleases",
+        ("source.toolkit.fluxcd.io", "GitRepository") => "gitrepositories",
+        ("source.toolkit.fluxcd.io", "OCIRepository") => "ocirepositories",
+        ("source.toolkit.fluxcd.io", "HelmRepository") => "helmrepositories",
+        ("source.toolkit.fluxcd.io", "HelmChart") => "helmcharts",
+        ("source.toolkit.fluxcd.io", "Bucket") => "buckets",
+        ("source.toolkit.fluxcd.io", "ExternalArtifact") => "externalartifacts",
+        ("source.extensions.fluxcd.io", "ArtifactGenerator") => "artifactgenerators",
+        _ => return None,
+    };
+    Some(ResourceSummary::from(ResourceFields {
+        kind: object.kind.clone(),
+        cluster: object.cluster.clone(),
+        name: object.name.clone(),
+        namespace: object.namespace.clone(),
+        age: String::new(),
+        api_version: object.api_version.clone(),
+        group: Some(group.to_owned()),
+        version: Some(version.to_owned()),
+        plural: Some(plural.to_owned()),
+        namespaced: Some(true),
+        dynamic: Some(true),
+        health: Default::default(),
+        health_assessment: Default::default(),
+        created_at: None,
+        status: None,
+        ready: None,
+        restarts: None,
+        owner_ref: None,
+        uid: object.uid.clone(),
+        controller_owner: None,
+        argo_app: None,
+        helm_release: None,
+        git_ops_ownership_partial: false,
+        git_ops_owner: None,
+        printer: None,
+    }))
+}

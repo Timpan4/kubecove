@@ -17,6 +17,8 @@ import { workspaceEventsActions } from "./web-workspace-events";
 import { coverageActions } from "./web-coverage";
 import { deleteReviewActions } from "./web-delete-review";
 import { deliveryActions } from "./web-delivery";
+import { deliveryCompareActions } from "./web-delivery-compare";
+import { deliveryListActions } from "./web-delivery-list";
 import { deliveryTraceActions } from "./web-delivery-trace";
 import { detailStatusActions } from "./web-detail-status";
 import { detailsActions } from "./web-details";
@@ -44,6 +46,7 @@ import { resourceActions } from "./web-resources";
 import { sessionHealthActions } from "./web-session-health";
 import { settingsActions } from "./web-settings";
 import { sidebarLiveActions } from "./web-sidebar-live";
+import { sourceConsumersActions } from "./web-source-consumers";
 import { storageActions } from "./web-storage";
 import { terminalActions } from "./web-terminal";
 import { timingActions } from "./web-timing";
@@ -63,6 +66,8 @@ const handlers: WebActions = mergeActionMaps(
 	coverageActions,
 	deleteReviewActions,
 	deliveryActions,
+	deliveryCompareActions,
+	deliveryListActions,
 	deliveryTraceActions,
 	detailStatusActions,
 	detailsActions,
@@ -91,6 +96,7 @@ const handlers: WebActions = mergeActionMaps(
 	settingsActions,
 	shellActions,
 	sidebarLiveActions,
+	sourceConsumersActions,
 	storageActions,
 	terminalActions,
 	timingActions,

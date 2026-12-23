@@ -119,6 +119,13 @@ export async function exportArgo(client: TauriClient, inventories: InventoryAppl
                 }
             }
         }
+        // The Argo CD tab of the recreated Application that a delivery list opens in another context.
+        const recreated: ArgoApplicationRef = { name: "checkout", namespace: "argocd", project: null, resourceVersion: null, uid: null, apiVersion: "argoproj.io/v1alpha1", context: "admin@solid-k8s", workspaceId: "1" };
+        const result = await client.invoke<ArgoApplicationInspector>("get_argo_application_inspector", { clusterContext: recreated.context, application: recreated, transport: "kubernetes", connectionId: null });
+        for (const application of [recreated, result.application]) inspections.push({ request: { application, connectionId: null, source: connected.profile?.kubeconfigSourceKey }, result, full: result });
+        // Its operations go to that context, through Kubernetes even while the primary has a connected profile.
+        const sync: ArgoOperationRequest = { connectionId: null, transport: "kubernetes", application: result.application, action: "sync", revision: null, resources: [], prune: false, dryRun: false, force: false, historyId: null, resourceAction: null, resourceActionParameters: null, resourceVersion: "42", clusterContext: recreated.context, kubeconfigEnvVar: connected.profile?.kubeconfigSourceKey ?? null, syncPayload: null };
+        operations.push({ request: sync, review: await client.invoke("preflight_argo_operation", { request: sync }) });
     } finally {
         configureArgoInventory("base");
     }

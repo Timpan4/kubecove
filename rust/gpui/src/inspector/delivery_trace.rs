@@ -3,10 +3,14 @@
 //!
 //! The read belongs to the open detail, so closing it or opening another object cancels the read.
 
+pub(super) mod compare;
 mod model;
+mod objects;
+mod pointer;
 
 use super::Inspector;
 use super::controls::{Variant, button};
+use super::copyable::copy_button;
 use super::detail::{Detail, DetailTab, ResourceDetail};
 use super::friendly_error;
 use super::navigation_state::same_resource;
@@ -20,9 +24,10 @@ use crate::theme::{MONO, Palette, Tokens};
 use crate::ui::{self, Tone};
 use gpui_kit::{AnyElement, Context, Div, SharedString, div, prelude::*, px};
 use kubecove_lib::models::{
-    DeliveryIdentity, DeliveryState, DeliveryTrace, DeliveryTraceTarget, ResourceSummary,
+    DeliveryIdentity, DeliveryState, DeliveryTargetRole, DeliveryTrace, DeliveryTraceTarget,
+    ResourceSummary,
 };
-use model::{Badge, BlockerView, Fact, Open, Section, View};
+use model::{Badge, BlockerView, Fact, FullText, Inspect, Open, Section, View};
 use std::{cell::RefCell, rc::Rc};
 
 pub(super) struct Delivery {
@@ -37,7 +42,7 @@ pub(super) struct Delivery {
 impl Delivery {
     pub(super) fn new(detail: &ResourceDetail) -> Option<Self> {
         Some(Self {
-            target: model::target(&detail.data.summary, opened_uid(detail))?,
+            target: objects::target(&detail.data.summary, opened_uid(detail))?,
             query: Query::default(),
             stale: true,
             view: RefCell::default(),
@@ -104,13 +109,13 @@ impl Inspector {
         row(self.observation.rows()) != row(&patch.rows)
     }
 
-    /// Reads a stale trace while the Details tab shows it. One read runs at a time.
+    /// Reads a stale trace while the Details tab or the Argo CD tab's pointer shows it. One read runs at a time.
     pub(super) fn load_delivery(&mut self, cx: &mut Context<Self>) {
         let Detail::Ready(detail) = &mut self.detail else {
             return;
         };
         let context = detail.data.summary.cluster.clone();
-        let shown = detail.tab == DetailTab::Details;
+        let shown = matches!(detail.tab, DetailTab::Details | DetailTab::Argo);
         let Some(delivery) = &mut detail.delivery else {
             return;
         };
@@ -216,7 +221,10 @@ impl Inspector {
             let summary = model::summary(trace);
             // Who competes explains the state, so it comes before what the controllers wait for.
             // A remote server can report a conflict without anything to list.
-            let lead = usize::from(trace.claims_conflict).min(view.sections.len());
+            let lead = usize::from(
+                trace.claims_conflict && delivery.target.role != DeliveryTargetRole::Controller,
+            )
+            .min(view.sections.len());
             section = section
                 .child(
                     ui::sm(summary.clone())
@@ -226,6 +234,7 @@ impl Inspector {
                         .test_support()
                         .aria_label(summary),
                 )
+                .children(described_notice(detail, trace, "delivery-described"))
                 .when(trace.identity == DeliveryIdentity::NameOnly, |section| {
                     section.child(ui::muted(ui::xs(
                         "Matched by name only. No UID was available to verify this object.",
@@ -254,6 +263,35 @@ impl Inspector {
         }
         Some(section.into_any_element())
     }
+}
+
+/// The UID the trace is about, when another object now has the opened name.
+fn described_uid<'a>(detail: &'a ResourceDetail, trace: &DeliveryTrace) -> Option<&'a str> {
+    let target = detail.delivery.as_ref()?.target.uid.as_deref()?;
+    let replaced = trace.identity == DeliveryIdentity::Replaced
+        || live_uid(detail).is_some_and(|live| live != target);
+    replaced.then_some(target)
+}
+
+/// Says which object the trace is about, when another one now has its name.
+fn described_notice(
+    detail: &ResourceDetail,
+    trace: &DeliveryTrace,
+    id: &'static str,
+) -> Option<AnyElement> {
+    let uid = described_uid(detail, trace)?;
+    let text = format!(
+        "This describes the object you opened, UID {uid}, not the one that now has its name."
+    );
+    Some(
+        ui::xs(text.clone())
+            .w_full()
+            .min_w_0()
+            .id(id)
+            .test_support()
+            .aria_label(text)
+            .into_any_element(),
+    )
 }
 
 /// Says so when the live object is not the one the user opened by UID.
@@ -329,6 +367,16 @@ fn open_button(id: SharedString, open: &Open, cx: &mut Context<Inspector>) -> im
         }))
 }
 
+/// Copies the full text behind a short form.
+fn copy(
+    copy: &Option<FullText>,
+    id: String,
+    cx: &mut Context<Inspector>,
+) -> Option<impl IntoElement> {
+    copy.as_ref()
+        .map(|full| copy_button(id, full.label, full.value.clone(), cx))
+}
+
 /// `text-[0.6875rem] text-muted-foreground`: the basis, object and field behind a fact.
 fn evidence(line: &str) -> Div {
     ui::muted(ui::text(line.to_owned(), 11., 16.5))
@@ -337,7 +385,7 @@ fn evidence(line: &str) -> Div {
 }
 
 fn blocker_card(index: usize, blocker: &BlockerView, cx: &mut Context<Inspector>) -> AnyElement {
-    let (border, background) = if blocker.intentional {
+    let (border, background) = if blocker.neutral {
         (Tokens::border(), Tokens::background())
     } else {
         (
@@ -346,6 +394,7 @@ fn blocker_card(index: usize, blocker: &BlockerView, cx: &mut Context<Inspector>
         )
     };
     let description = std::iter::once(&blocker.message)
+        .chain(&blocker.note)
         .chain(&blocker.next_eligible)
         .chain(&blocker.evidence)
         .map(String::as_str)
@@ -361,36 +410,59 @@ fn blocker_card(index: usize, blocker: &BlockerView, cx: &mut Context<Inspector>
         .border_1()
         .border_color(border)
         .bg(background)
-        .child(ui::semibold(ui::xs(blocker.title)))
+        .child(ui::semibold(ui::xs(blocker.title.clone())))
         .child(ui::xs(blocker.message.clone()).w_full().min_w_0())
+        .when_some(blocker.note.clone(), |card, note| {
+            card.child(ui::muted(ui::xs(note)).w_full().min_w_0())
+        })
         .when_some(blocker.next_eligible.clone(), |card, text| {
             card.child(ui::semibold(ui::xs(text)))
         })
         .children(blocker.evidence.iter().map(|line| evidence(line)))
-        .when_some(blocker.inspect.as_ref(), |card, inspect| {
-            let resource = inspect.resource.clone();
-            // The label names the whole object, so the button grows instead of clipping it.
-            card.child(
-                button(Variant::Outline, 24., false)
-                    .h_auto()
-                    .min_h(px(24.))
-                    .max_w_full()
-                    .flex_shrink_1()
-                    .whitespace_normal()
-                    .id(SharedString::from(format!("delivery-inspect:{index}")))
-                    .test_support()
-                    .aria_label(inspect.label.clone())
-                    .child(div().min_w_0().child(inspect.label.clone()))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_resource_on(resource.clone(), None, window, cx)
-                    })),
-            )
-        })
+        .children(inspect_action(
+            format!("delivery-inspect:{index}").into(),
+            &blocker.inspect,
+            cx,
+        ))
         .id(SharedString::from(format!("delivery-blocker:{index}")))
         .test_support()
-        .aria_label(blocker.title)
+        .aria_label(blocker.title.clone())
         .aria_description(description)
         .into_any_element()
+}
+
+/// Opens the next object to inspect, or names it when it cannot be opened from here.
+fn inspect_action(
+    id: SharedString,
+    inspect: &Inspect,
+    cx: &mut Context<Inspector>,
+) -> Option<AnyElement> {
+    let open = match inspect {
+        Inspect::Here => return None,
+        Inspect::Named(label) => {
+            let text = ui::xs(label.clone()).w_full().min_w_0();
+            return Some(text.into_any_element());
+        }
+        Inspect::Open(open) => open,
+    };
+    let resource = open.resource.clone();
+    // The label names the whole object, so the button grows instead of clipping it.
+    Some(
+        button(Variant::Outline, 24., false)
+            .h_auto()
+            .min_h(px(24.))
+            .max_w_full()
+            .flex_shrink_1()
+            .whitespace_normal()
+            .id(id)
+            .test_support()
+            .aria_label(open.label.clone())
+            .child(div().min_w_0().child(open.label.clone()))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.open_resource_on(resource.clone(), None, window, cx)
+            }))
+            .into_any_element(),
+    )
 }
 
 fn gaps(view: &View) -> Option<Div> {
@@ -506,6 +578,11 @@ fn fact_row(
                         .font_family(MONO)
                         .min_w_0(),
                 )
+                .children(copy(
+                    &fact.copy_value,
+                    format!("delivery-copy:{section}:{index}"),
+                    cx,
+                ))
                 .when_some(fact.open.as_ref(), |row, open| {
                     row.child(open_button(
                         format!("delivery-open:{section}:{index}").into(),
@@ -515,7 +592,18 @@ fn fact_row(
                 }),
         )
         .when_some(fact.note.clone(), |column, note| {
-            column.child(ui::xs(note).w_full().min_w_0())
+            column.child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(4.))
+                    .child(ui::xs(note).min_w_0())
+                    .children(copy(
+                        &fact.copy_note,
+                        format!("delivery-copy-note:{section}:{index}"),
+                        cx,
+                    )),
+            )
         })
         .children(fact.evidence.iter().map(|line| evidence(line)))
         .id(SharedString::from(format!(

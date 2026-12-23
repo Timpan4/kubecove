@@ -9,6 +9,8 @@ import {
 	ARGO_PROVIDER_GROUP_ID,
 	FLUX_FAMILIES,
 	FLUX_PROVIDER_GROUP_ID,
+	DELIVERIES_LABEL,
+	DELIVERIES_NODE,
 } from "@/features/gitops/gitops-nav";
 import { uniqueKinds } from "@/lib/kind-identity";
 import {
@@ -142,6 +144,8 @@ function buildGitOpsNode({
 			disabled: true,
 		});
 	}
+	// Other workspace contexts can have providers that the primary context lacks.
+	children.push({ id: DELIVERIES_NODE, label: DELIVERIES_LABEL });
 	return {
 		id: { type: "section", section: "argo" },
 		label: SECTIONS.argo.label,

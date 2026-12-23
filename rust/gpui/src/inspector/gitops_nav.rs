@@ -111,6 +111,7 @@ impl Inspector {
     pub(super) fn gitops_location(&self) -> &'static str {
         match self.gitops_page.focus {
             Focus::Section => "GitOps",
+            Focus::Deliveries => "All deliveries",
             Focus::Argo(None) => "Argo CD",
             Focus::Argo(Some(kind)) => ARGO_KINDS
                 .iter()
@@ -269,6 +270,15 @@ impl Inspector {
             }),
             _ => {}
         }
+        // Other workspace contexts can have providers that the primary context lacks.
+        rows.push(row(
+            1,
+            "nav:All deliveries".into(),
+            None,
+            "All deliveries",
+            ("package", Tokens::muted_foreground),
+            Open::GitOps(Focus::Deliveries),
+        ));
         rows
     }
 

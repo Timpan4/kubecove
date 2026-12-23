@@ -4,12 +4,14 @@ use crate::commands::gitops_crd::{
     resource_status, resource_yaml,
 };
 use crate::commands::helpers::k8s_creation_timestamp_to_rfc3339;
+use crate::commands::json::at;
 use crate::models::AppErrorKind;
 use crate::models::{
     AppError, ArgoApplicationDetails, ArgoApplicationSourceSummary, ArgoApplicationSummary,
     VersionedList, YamlEncoding, YamlViewMode, argo_health_assessment,
 };
 use kube::core::DynamicObject;
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 pub(super) fn application_summary_from_object(
@@ -17,34 +19,27 @@ pub(super) fn application_summary_from_object(
     obj: &DynamicObject,
 ) -> Option<ArgoApplicationSummary> {
     let data = obj.data.as_object()?;
-    let destination_namespace = data
-        .get("spec")
-        .and_then(|spec| spec.get("destination"))
-        .and_then(|destination| destination.get("namespace"))
-        .and_then(|namespace| namespace.as_str())
-        .map(String::from);
-    let sources = application_sources(data);
-
-    let health_status = data
-        .get("status")
-        .and_then(|status| status.get("health"))
-        .and_then(|health| health.get("status"))
-        .and_then(|status| status.as_str());
-    let sync_status = data
-        .get("status")
-        .and_then(|status| status.get("sync"))
-        .and_then(|sync| sync.get("status"))
-        .and_then(|status| status.as_str());
-    let health_assessment = argo_health_assessment(health_status, sync_status);
+    let spec = data.get("spec");
+    let status = data.get("status");
+    let destination = spec.and_then(|spec| spec.get("destination"));
+    let destination_text = |field| destination?.get(field)?.as_str();
+    let destination_namespace = destination_text("namespace");
+    let sources = application_sources(spec, status);
+    // `status` of one of the reports in the Application's status.
+    let reported = |report| status?.get(report)?.get("status")?.as_str();
+    let health_status = reported("health");
+    let sync_status = reported("sync");
+    // The row and its delivery facts share one copy of the object's identity.
+    let (delivery, identity) =
+        crate::commands::delivery::list_facts::application(cluster_context, obj);
 
     Some(ArgoApplicationSummary {
-        cluster: cluster_context.to_string(),
-        name: obj.metadata.name.clone().unwrap_or_default(),
+        cluster: identity.cluster,
+        name: identity.name,
         age: object_age(&obj.metadata),
         created_at: k8s_creation_timestamp_to_rfc3339(&obj.metadata.creation_timestamp),
-        namespace: obj.metadata.namespace.clone(),
-        project: data
-            .get("spec")
+        namespace: identity.namespace,
+        project: spec
             .and_then(|spec| spec.get("project"))
             .and_then(|project| project.as_str())
             .map(String::from),
@@ -52,10 +47,9 @@ pub(super) fn application_summary_from_object(
         operation_phase: if data.get("operation").is_some_and(|value| !value.is_null()) {
             Some("Running".into())
         } else {
-            obj.data
-                .pointer("/status/operationState/phase")
+            at(&obj.data, "/status/operationState/phase")
                 .and_then(serde_json::Value::as_str)
-                .map(str::to_owned)
+                .map(|phase| phase.to_string().into())
         },
         refresh_requested: obj
             .metadata
@@ -64,26 +58,19 @@ pub(super) fn application_summary_from_object(
             .and_then(|annotations| annotations.get("argocd.argoproj.io/refresh"))
             .cloned(),
         health_status: health_status.map(String::from),
-        health_assessment,
-        destination_server: data
-            .get("spec")
-            .and_then(|spec| spec.get("destination"))
-            .and_then(|destination| destination.get("server"))
-            .and_then(|server| server.as_str())
-            .map(String::from),
+        health_assessment: argo_health_assessment(health_status, sync_status),
+        destination_server: destination_text("server").map(String::from),
         source_repo: primary_source_repo(&sources),
         source_revision: primary_source_revision(&sources),
         source_mode: application_source_mode(&sources),
         source_count: application_source_count(&sources),
         resource_version: obj.metadata.resource_version.clone(),
-        uid: obj.metadata.uid.clone(),
-        resource_namespaces: application_resource_namespaces(
-            data,
-            destination_namespace.as_deref(),
-        ),
-        tracked_resource_count: application_tracked_resource_count(data),
-        destination_namespace,
+        uid: identity.uid,
+        resource_namespaces: application_resource_namespaces(status, destination_namespace),
+        tracked_resource_count: application_tracked_resource_count(status),
+        destination_namespace: destination_namespace.map(String::from),
         sources,
+        delivery: Some(delivery),
     })
 }
 
@@ -164,15 +151,11 @@ pub async fn get_argocd_application_details(
 }
 
 fn application_resource_namespaces(
-    data: &serde_json::Map<String, serde_json::Value>,
+    status: Option<&serde_json::Value>,
     destination_namespace: Option<&str>,
 ) -> Vec<String> {
     let mut namespaces = BTreeSet::new();
-    if let Some(resources) = data
-        .get("status")
-        .and_then(|status| status.get("resources"))
-        .and_then(|resources| resources.as_array())
-    {
+    if let Some(resources) = application_resources(status) {
         for resource in resources {
             if let Some(namespace) = resource
                 .get("namespace")
@@ -180,7 +163,7 @@ fn application_resource_namespaces(
                 .map(str::trim)
                 .filter(|namespace| !namespace.is_empty())
             {
-                namespaces.insert(namespace.to_string());
+                namespaces.insert(namespace);
             }
         }
     }
@@ -189,55 +172,43 @@ fn application_resource_namespaces(
             .map(str::trim)
             .filter(|namespace| !namespace.is_empty())
     {
-        namespaces.insert(namespace.to_string());
+        namespaces.insert(namespace);
     }
-    namespaces.into_iter().collect()
+    namespaces.into_iter().map(str::to_string).collect()
 }
 
-fn application_tracked_resource_count(
-    data: &serde_json::Map<String, serde_json::Value>,
-) -> Option<usize> {
-    data.get("status")
-        .and_then(|status| status.get("resources"))
-        .and_then(|resources| resources.as_array())
-        .map(Vec::len)
+fn application_tracked_resource_count(status: Option<&serde_json::Value>) -> Option<usize> {
+    application_resources(status).map(Vec::len)
+}
+
+fn application_resources(status: Option<&serde_json::Value>) -> Option<&Vec<serde_json::Value>> {
+    status?.get("resources")?.as_array()
 }
 
 fn application_sources(
-    data: &serde_json::Map<String, serde_json::Value>,
+    spec: Option<&serde_json::Value>,
+    status: Option<&serde_json::Value>,
 ) -> Vec<ArgoApplicationSourceSummary> {
-    let Some(spec) = data.get("spec") else {
+    let Some(spec) = spec else {
         return vec![];
     };
-    let resolved_revisions = data
-        .get("status")
-        .and_then(|status| status.get("sync"))
-        .and_then(|sync| sync.get("revisions"))
-        .and_then(|revisions| revisions.as_array())
-        .map_or_default(|revisions| {
-            revisions
-                .iter()
-                .map(|revision| revision.as_str().map(String::from))
-                .collect::<Vec<_>>()
-        });
-    let single_resolved_revision = data
-        .get("status")
-        .and_then(|status| status.get("sync"))
-        .and_then(|sync| sync.get("revision"))
-        .and_then(|revision| revision.as_str())
-        .map(String::from);
+    let sync = status.and_then(|status| status.get("sync"));
 
     if let Some(sources) = spec
         .get("sources")
         .and_then(|sources| sources.as_array())
         .filter(|sources| !sources.is_empty())
     {
+        let resolved_revisions = sync
+            .and_then(|sync| sync.get("revisions")?.as_array())
+            .map_or(&[][..], Vec::as_slice);
         return sources
             .iter()
             .enumerate()
             .filter_map(|(index, source)| {
                 source.as_object().map(|source| {
-                    source_summary(source, resolved_revisions.get(index).cloned().flatten())
+                    let resolved = resolved_revisions.get(index);
+                    source_summary(source, resolved.and_then(|revision| revision.as_str()))
                 })
             })
             .collect();
@@ -245,60 +216,43 @@ fn application_sources(
 
     spec.get("source")
         .and_then(|source| source.as_object())
-        .map_or_default(|source| vec![source_summary(source, single_resolved_revision)])
+        .map_or_default(|source| {
+            let resolved = sync.and_then(|sync| sync.get("revision")?.as_str());
+            vec![source_summary(source, resolved)]
+        })
 }
 
 fn source_summary(
     source: &serde_json::Map<String, serde_json::Value>,
-    resolved_revision: Option<String>,
+    resolved_revision: Option<&str>,
 ) -> ArgoApplicationSourceSummary {
-    let source_mode = source_mode(source);
-    let target_revision = source
-        .get("targetRevision")
-        .and_then(|revision| revision.as_str())
-        .map(String::from)
-        .or_else(|| {
-            if source_mode.as_deref() == Some("git") {
-                Some("HEAD".to_string())
-            } else {
-                None
-            }
-        });
+    let text = |field: &str| source.get(field)?.as_str().map(String::from);
+    let (repo_url, path, chart) = (
+        source.get("repoURL"),
+        source.get("path"),
+        source.get("chart"),
+    );
+    let owned = |value: Option<&serde_json::Value>| value?.as_str().map(String::from);
+    let source_mode = if source.contains_key("plugin") {
+        "plugin"
+    } else if chart.is_some() || source.contains_key("helm") {
+        "helm"
+    } else if repo_url.is_some() || path.is_some() {
+        "git"
+    } else {
+        "unknown"
+    };
 
     ArgoApplicationSourceSummary {
-        repo_url: source
-            .get("repoURL")
-            .and_then(|repo| repo.as_str())
-            .map(String::from),
-        target_revision,
-        resolved_revision,
-        path: source
-            .get("path")
-            .and_then(|path| path.as_str())
-            .map(String::from),
-        chart: source
-            .get("chart")
-            .and_then(|chart| chart.as_str())
-            .map(String::from),
-        source_mode,
-        reference: source
-            .get("ref")
-            .and_then(|reference| reference.as_str())
-            .map(String::from),
+        repo_url: owned(repo_url),
+        target_revision: text("targetRevision")
+            .or_else(|| (source_mode == "git").then(|| "HEAD".to_string())),
+        resolved_revision: resolved_revision.map(String::from),
+        path: owned(path),
+        chart: owned(chart),
+        source_mode: Some(source_mode.into()),
+        reference: text("ref"),
     }
-}
-
-fn source_mode(source: &serde_json::Map<String, serde_json::Value>) -> Option<String> {
-    if source.get("plugin").is_some() {
-        return Some("plugin".to_string());
-    }
-    if source.get("helm").is_some() || source.get("chart").is_some() {
-        return Some("helm".to_string());
-    }
-    if source.get("repoURL").is_some() || source.get("path").is_some() {
-        return Some("git".to_string());
-    }
-    Some("unknown".to_string())
 }
 
 fn primary_source_repo(sources: &[ArgoApplicationSourceSummary]) -> Option<String> {
@@ -311,12 +265,12 @@ fn primary_source_revision(sources: &[ArgoApplicationSourceSummary]) -> Option<S
         .filter_map(|source| {
             source
                 .target_revision
-                .clone()
-                .or_else(|| source.resolved_revision.clone())
+                .as_deref()
+                .or(source.resolved_revision.as_deref())
         })
         .collect::<BTreeSet<_>>();
     if revisions.len() == 1 {
-        return revisions.into_iter().next();
+        return revisions.into_iter().next().map(String::from);
     }
     if revisions.len() > 1 {
         return Some(format!("{} revisions", revisions.len()));
@@ -324,14 +278,14 @@ fn primary_source_revision(sources: &[ArgoApplicationSourceSummary]) -> Option<S
     None
 }
 
-fn application_source_mode(sources: &[ArgoApplicationSourceSummary]) -> Option<String> {
+fn application_source_mode(sources: &[ArgoApplicationSourceSummary]) -> Option<Cow<'static, str>> {
     if sources.len() > 1 {
-        return Some("multi".to_string());
+        return Some("multi".into());
     }
     sources
         .first()
         .and_then(|source| source.source_mode.clone())
-        .or_else(|| Some("unknown".to_string()))
+        .or_else(|| Some("unknown".into()))
 }
 
 fn application_source_count(sources: &[ArgoApplicationSourceSummary]) -> Option<usize> {
@@ -403,10 +357,13 @@ mod tests {
         let data = data.as_object().expect("application data");
 
         assert_eq!(
-            application_resource_namespaces(data, Some("fallback")),
+            application_resource_namespaces(data.get("status"), Some("fallback")),
             vec!["monitoring".to_string(), "traefik".to_string()]
         );
-        assert_eq!(application_tracked_resource_count(data), Some(5));
+        assert_eq!(
+            application_tracked_resource_count(data.get("status")),
+            Some(5)
+        );
     }
 
     #[test]
@@ -421,10 +378,10 @@ mod tests {
         let data = data.as_object().expect("application data");
 
         assert_eq!(
-            application_resource_namespaces(data, Some("traefik")),
+            application_resource_namespaces(data.get("status"), Some("traefik")),
             vec!["traefik".to_string()]
         );
-        assert_eq!(application_tracked_resource_count(data), None);
+        assert_eq!(application_tracked_resource_count(data.get("status")), None);
     }
 
     #[test]
@@ -439,10 +396,13 @@ mod tests {
         let data = data.as_object().expect("application data");
 
         assert_eq!(
-            application_resource_namespaces(data, None),
+            application_resource_namespaces(data.get("status"), None),
             Vec::<String>::new()
         );
-        assert_eq!(application_tracked_resource_count(data), Some(1));
+        assert_eq!(
+            application_tracked_resource_count(data.get("status")),
+            Some(1)
+        );
     }
 
     #[test]
@@ -485,10 +445,10 @@ mod tests {
         let plugin = plugin.as_object().expect("application data");
         let git = git.as_object().expect("application data");
 
-        let multi_sources = application_sources(multi);
-        let helm_sources = application_sources(helm);
-        let plugin_sources = application_sources(plugin);
-        let git_sources = application_sources(git);
+        let multi_sources = application_sources(multi.get("spec"), multi.get("status"));
+        let helm_sources = application_sources(helm.get("spec"), helm.get("status"));
+        let plugin_sources = application_sources(plugin.get("spec"), plugin.get("status"));
+        let git_sources = application_sources(git.get("spec"), git.get("status"));
 
         assert_eq!(
             application_source_mode(&multi_sources).as_deref(),
@@ -517,5 +477,29 @@ mod tests {
             application_source_mode(&git_sources).as_deref(),
             Some("git")
         );
+    }
+
+    #[test]
+    fn leaves_out_source_fields_that_are_not_set_and_still_reads_null() {
+        let source = json!({ "repoURL": "https://git.example/app", "path": "deploy" });
+        let summary = source_summary(source.as_object().expect("source"), None);
+        let encoded = serde_json::to_value(&summary).expect("source encodes");
+        assert_eq!(
+            encoded,
+            json!({
+                "repoUrl": "https://git.example/app",
+                "targetRevision": "HEAD",
+                "path": "deploy",
+                "sourceMode": "git",
+            })
+        );
+
+        // An older server sends every field.
+        let older: ArgoApplicationSourceSummary = serde_json::from_value(json!({
+            "repoUrl": "https://git.example/app", "targetRevision": null, "resolvedRevision": null,
+            "path": null, "chart": null, "sourceMode": "git", "reference": null,
+        }))
+        .expect("older source");
+        assert_eq!((older.path, older.chart), (None, None));
     }
 }

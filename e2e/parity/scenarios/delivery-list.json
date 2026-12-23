@@ -1,0 +1,177 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "delivery-list.held-blocked-failed",
+      "title": "A hold, a block and a failure in another context read as three different problems",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openDeliveries", "from": "page" },
+        { "action": "expectDeliveryHeadline", "text": "Read 2 contexts." },
+        { "action": "expectDeliveryTotals", "text": "16 deliveries: 2 Failed, 1 Blocked, 2 Unverified, 2 Held, 9 No problem reported" },
+        { "action": "expectDeliveryGroup", "label": "Failed", "count": 2 },
+        { "action": "expectDeliveryRow", "context": "mock-dev", "kind": "Kustomization", "namespace": "flux-system", "name": "platform", "uid": "mock-uid-kustomization-platform", "facts": ["Failed", "Sync: Last attempt not applied", "Readiness: Not ready: ReconciliationFailed", "Suspension: Not suspended"] },
+        { "action": "expectDeliveryRow", "context": "admin@solid-k8s", "kind": "Application", "namespace": "argocd", "name": "edge-relay", "uid": "mock-uid-solid-edge-relay", "facts": ["Failed", "Sync: Synced", "Last sync operation: Succeeded", "Automated sync: On", "Workload health: Degraded"] },
+        { "action": "expectDeliveryRow", "context": "admin@solid-k8s", "kind": "Kustomization", "namespace": "flux-system", "name": "apps", "uid": "mock-uid-solid-apps", "facts": ["Blocked", "Readiness: Not ready: DependencyNotReady"] },
+        { "action": "expectDeliveryRow", "context": "admin@solid-k8s", "kind": "Application", "namespace": "argocd", "name": "tenant-catalog", "uid": "mock-uid-solid-tenant-catalog", "facts": ["Held", "Argo CD reports that a sync window stops the running sync", "Workload health: Healthy"] },
+        { "action": "expectDeliveryRow", "context": "admin@solid-k8s", "kind": "Kustomization", "namespace": "flux-system", "name": "databases", "uid": "mock-uid-solid-databases", "facts": ["Held", "Suspension: Suspended", "Readiness: Ready"] },
+        { "action": "expectDeliveryRow", "context": "admin@solid-k8s", "kind": "Application", "namespace": "argocd", "name": "checkout", "uid": "mock-uid-solid-checkout", "facts": ["Unverified", "OutOfSync with automated sync on. The list does not show whether a sync window holds it. Open it for the delivery trace."] }
+      ]
+    },
+    {
+      "id": "delivery-list.denied-context",
+      "title": "A context that denies the list stays visible as a gap with its reason",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "toggleWorkspaceContext", "context": "docker-desktop" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openDeliveries", "from": "page" },
+        { "action": "expectDeliveryHeadline", "text": "Incomplete list: 1 of 3 contexts could not be read completely." },
+        { "action": "expectDeliveryCoverage", "context": "mock-dev", "summary": "10 deliveries", "gaps": [] },
+        { "action": "expectDeliveryCoverage", "context": "admin@solid-k8s", "summary": "6 deliveries", "gaps": [] },
+        { "action": "expectDeliveryCoverage", "context": "docker-desktop", "summary": "0 deliveries, Flux not found", "gaps": ["Applications: applications.argoproj.io is forbidden: User \"viewer\" cannot list resource at the cluster scope"] },
+        { "action": "expectDeliveryTotals", "text": "16 deliveries: 2 Failed, 1 Blocked, 2 Unverified, 2 Held, 9 No problem reported" }
+      ]
+    },
+    {
+      "id": "delivery-list.same-name",
+      "title": "The same Application name in two contexts opens the object of its own context",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openDeliveries", "from": "page" },
+        { "action": "expectDeliveryRow", "context": "mock-dev", "kind": "Application", "namespace": "argocd", "name": "tenant-catalog", "uid": "mock-uid-argocd-tenant-catalog", "facts": ["No problem reported"] },
+        { "action": "expectDeliveryRow", "context": "admin@solid-k8s", "kind": "Application", "namespace": "argocd", "name": "tenant-catalog", "uid": "mock-uid-solid-tenant-catalog", "facts": ["Held"] },
+        { "action": "openDeliveryRow", "context": "admin@solid-k8s", "kind": "Application", "namespace": "argocd", "name": "tenant-catalog" },
+        { "action": "expectDetail", "kind": "Application", "namespace": "argocd", "name": "tenant-catalog" },
+        { "action": "expectDetailContext", "context": "admin@solid-k8s" }
+      ]
+    },
+    {
+      "id": "delivery-list.operates-in-its-context",
+      "title": "An Application opened from another context syncs in that context, not in the primary one",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "connectArgoProfile", "url": "https://argocd.example.test" },
+        { "action": "expandNav", "page": "GitOps" },
+        { "action": "openDeliveries", "from": "sidebar" },
+        { "action": "openDeliveryRow", "context": "admin@solid-k8s", "kind": "Application", "namespace": "argocd", "name": "checkout" },
+        { "action": "showTab", "tab": "Argo CD" },
+        { "action": "expectArgoText", "text": "Uses the Kubernetes API of admin@solid-k8s. A connected Argo CD profile works only in the primary context, mock-dev." },
+        { "action": "reviewArgoOperation", "operation": "Sync" },
+        { "action": "expectArgoReview", "operation": "sync", "name": "checkout", "namespace": "argocd", "transport": "kubernetes", "context": "admin@solid-k8s" },
+        { "action": "confirmArgoReview" },
+        { "action": "expectArgoText", "text": "Accepted; waiting for Argo CD to complete" }
+      ]
+    },
+    {
+      "id": "delivery-list.opens-listed-uid",
+      "title": "Opening a row whose object was recreated names the listed and the live UID",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openDeliveries", "from": "page" },
+        { "action": "openDeliveryRow", "context": "admin@solid-k8s", "kind": "Application", "namespace": "argocd", "name": "checkout" },
+        { "action": "expectDetail", "kind": "Application", "namespace": "argocd", "name": "checkout" },
+        { "action": "expectDetailContext", "context": "admin@solid-k8s" },
+        { "action": "expectReplacedNotice", "opened": "mock-uid-solid-checkout", "live": "mock-uid-solid-checkout-recreated" },
+        { "action": "showTab", "tab": "Argo CD" },
+        { "action": "expectDeliveryDescribes", "uid": "mock-uid-solid-checkout" }
+      ]
+    },
+    {
+      "id": "delivery-list.grouping",
+      "title": "Grouping by context or owner keeps equal owners of two contexts apart",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openDeliveries", "from": "page" },
+        { "action": "groupDeliveries", "by": "Context" },
+        { "action": "expectDeliveryGroup", "label": "mock-dev", "count": 10 },
+        { "action": "expectDeliveryGroup", "label": "admin@solid-k8s", "count": 6 },
+        { "action": "groupDeliveries", "by": "Owner" },
+        { "action": "expectDeliveryGroup", "label": "AppProject e2e-tenants on mock-dev", "count": 2 },
+        { "action": "expectDeliveryGroup", "label": "AppProject e2e-tenants on admin@solid-k8s", "count": 2 },
+        { "action": "expectDeliveryGroup", "label": "Kustomization flux-system/flux-system on admin@solid-k8s", "count": 2 },
+        { "action": "groupDeliveries", "by": "Problem" },
+        { "action": "expectDeliveryGroup", "label": "Blocked", "count": 1 }
+      ]
+    },
+    {
+      "id": "delivery-list.stale-refresh",
+      "title": "A context whose refresh fails keeps its rows and marks them as an earlier read",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openDeliveries", "from": "page" },
+        { "action": "expectDeliveryHeadline", "text": "Read 2 contexts." },
+        { "action": "refreshDeliveries", "mode": "refresh-fails" },
+        { "action": "expectDeliveryHeadline", "text": "Incomplete list: 1 of 2 contexts could not be read completely." },
+        { "action": "expectDeliveryCoverage", "context": "admin@solid-k8s", "summary": "6 deliveries", "gaps": ["Applications: applications.argoproj.io is forbidden: User \"viewer\" cannot list resource at the cluster scope (showing 3 from an earlier read)"] },
+        { "action": "expectDeliveryRow", "context": "admin@solid-k8s", "kind": "Application", "namespace": "argocd", "name": "edge-relay", "uid": "mock-uid-solid-edge-relay", "facts": ["Failed", "Freshness: Earlier read, last refresh failed. No newer spec seen"] }
+      ]
+    },
+    {
+      "id": "delivery-list.row-limit",
+      "title": "Six hundred rows stay bounded, and the list counts what it left out",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openDeliveries", "from": "page" },
+        { "action": "expectDeliveryHeadline", "text": "Read 2 contexts." },
+        { "action": "refreshDeliveries", "mode": "many" },
+        { "action": "expectDeliveryCut", "text": "Showing the worst 500 of 616 deliveries. Not shown: 116 No problem reported." },
+        { "action": "expectDeliveryRow", "context": "admin@solid-k8s", "kind": "Application", "namespace": "argocd", "name": "edge-relay", "uid": "mock-uid-solid-edge-relay", "facts": ["Failed"] }
+      ]
+    },
+    {
+      "id": "delivery-list.single-context",
+      "title": "The sidebar opens the list for a one-context workspace, and the header leads back to GitOps",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "expandNav", "page": "GitOps" },
+        { "action": "openDeliveries", "from": "sidebar" },
+        { "action": "expectDeliveryHeadline", "text": "Read 1 context." },
+        { "action": "expectDeliveryCoverage", "context": "mock-dev", "summary": "10 deliveries", "gaps": [] },
+        { "action": "leaveDeliveries" },
+        { "action": "expectGitOpsControllers", "provider": "Argo CD", "status": "7 of 7 ready" }
+      ]
+    }
+  ]
+}

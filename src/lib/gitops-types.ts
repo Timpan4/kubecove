@@ -1,13 +1,14 @@
 import type { JsonObject, JsonValue } from "./types";
 
+/** The server leaves out a field the source does not set. An older one sends `null`. */
 export interface ArgoApplicationSourceSummary {
-	repoUrl: string | null;
-	targetRevision: string | null;
-	resolvedRevision: string | null;
-	path: string | null;
-	chart: string | null;
+	repoUrl?: string | null;
+	targetRevision?: string | null;
+	resolvedRevision?: string | null;
+	path?: string | null;
+	chart?: string | null;
 	sourceMode?: "git" | "helm" | "plugin" | "unknown" | string | null;
-	reference: string | null;
+	reference?: string | null;
 }
 
 export interface ArgoApplicationSummary {
@@ -33,6 +34,8 @@ export interface ArgoApplicationSummary {
 	createdAt?: string;
 	resourceVersion?: string | null;
 	uid?: string | null;
+	/** Absent from an older server. */
+	delivery?: import("./delivery-list-types").DeliveryListFacts;
 }
 
 export interface ArgoApplicationDetails {
@@ -328,6 +331,9 @@ export interface FluxResourceSummary {
 	message?: string;
 	inventory: FluxInventoryResource[];
 	inventoryPartial?: boolean;
+	uid?: string;
+	/** Absent from an older server. */
+	delivery?: import("./delivery-list-types").DeliveryListFacts;
 }
 
 export interface FluxResourceDetails {

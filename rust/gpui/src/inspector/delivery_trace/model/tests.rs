@@ -1,5 +1,75 @@
 use super::*;
 use kubecove_lib::models::DeliveryPod;
+use serde_json::json;
+
+/// A trace of one suspended HelmRelease whose report leaves it in `state`.
+fn suspended(state: &str) -> DeliveryTrace {
+    let release = json!({
+        "cluster": "production", "apiVersion": "helm.toolkit.fluxcd.io/v2",
+        "kind": "HelmRelease", "namespace": "shop", "name": "web"
+    });
+    let evidence = json!({ "basis": "declared", "object": release, "field": "spec.suspend" });
+    serde_json::from_value(json!({
+        "cluster": "production", "readAt": "2026-06-29T10:00:00Z", "target": release,
+        "identity": "verified", "ownerChain": [], "state": state, "summary": "",
+        "claims": [], "claimsConflict": false, "workloads": [], "gaps": [],
+        "controllers": [{
+            "provider": "flux", "object": release, "state": state, "statuses": [], "sources": [],
+            "destination": { "state": "sameCluster", "label": "", "evidence": evidence },
+            "revisions": [], "managedBy": [], "managedWorkloads": [], "gaps": [],
+            "blockers": [{
+                "kind": "suspended", "intentional": true, "message": "HelmRelease shop/web is suspended",
+                "evidence": [evidence], "inspect": release
+            }]
+        }]
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_blocker_claims_a_hold_only_when_a_change_waits() {
+    let blocker = |state| {
+        let view = view(&suspended(state), TimestampTimezone::Utc);
+        let blocker = view.blockers.into_iter().next().unwrap();
+        (blocker.title, blocker.neutral, blocker.note.is_some())
+    };
+    assert_eq!(
+        blocker("held"),
+        ("Held on purpose · suspended".into(), true, false)
+    );
+    assert_eq!(blocker("unverified"), ("Suspended".into(), true, true));
+}
+
+#[test]
+fn only_hashes_are_cut_and_the_full_text_stays_available() {
+    let (commit, digest) = (
+        "82ca371d5e6f70819a2b3c4d5e6f708192a3b4c5",
+        "4e1f9ac2".repeat(8),
+    );
+    for (full, short) in [
+        (format!("main@sha1:{commit}"), "main@sha1:82ca371d"),
+        (format!("sha256:{digest}"), "sha256:4e1f9ac24e1f"),
+        (
+            format!("é {commit}, then {digest}"),
+            "é 82ca371d, then 4e1f9ac24e1f",
+        ),
+    ] {
+        assert_eq!(short_hashes(&full), short);
+        assert_eq!(FullText::of("revision", &full).unwrap().value, full);
+    }
+    assert_eq!(short_hashes(&format!("at {commit}.")), "at 82ca371d.");
+    // The last ones are names of other objects.
+    for kept in [
+        "release-2026-deadbeef",
+        "1.4.2",
+        "",
+        &format!("ConfigMap shop/cache-{}", "a".repeat(41)),
+        &format!("cache-{commit}"),
+        &"a".repeat(41),
+    ] {
+        assert!(FullText::of("revision", kept).is_none(), "{kept}");
+    }
+}
 
 fn object(api_version: Option<&str>, kind: &str) -> DeliveryObjectRef {
     DeliveryObjectRef {
@@ -9,30 +79,6 @@ fn object(api_version: Option<&str>, kind: &str) -> DeliveryObjectRef {
         namespace: Some("shop".into()),
         name: "web".into(),
         uid: Some("uid-1".into()),
-    }
-}
-
-#[test]
-fn a_reference_opens_only_the_kind_of_its_own_api_group() {
-    let release = object_resource(&object(
-        Some("helm.toolkit.fluxcd.io/v2beta2"),
-        "HelmRelease",
-    ))
-    .unwrap();
-    assert_eq!(release.cluster, "production");
-    assert_eq!(
-        release.api_version.as_deref(),
-        Some("helm.toolkit.fluxcd.io/v2beta2")
-    );
-    assert_eq!(release.plural.as_deref(), Some("helmreleases"));
-    assert_eq!(release.uid.as_deref(), Some("uid-1"));
-    // The same kind names in another group are other objects.
-    for (api_version, kind) in [
-        ("helm.example.test/v1", "HelmRelease"),
-        ("app.k8s.io/v1beta1", "Application"),
-        ("serving.example.test/v1", "Deployment"),
-    ] {
-        assert!(object_resource(&object(Some(api_version), kind)).is_none());
     }
 }
 
@@ -86,16 +132,4 @@ fn a_running_image_is_the_reported_one_and_a_spec_image_reads_as_declared() {
         declared.evidence[0],
         "Declared · Pod shop/web, Pod shop/web · spec.containers[app]"
     );
-}
-
-#[test]
-fn a_custom_application_has_no_delivery_section() {
-    let resource = |api_version: &str| {
-        let mut resource =
-            object_resource(&object(Some("argoproj.io/v1alpha1"), "Application")).unwrap();
-        resource.api_version = Some(api_version.into());
-        resource
-    };
-    assert!(target(&resource("argoproj.io/v1alpha1"), None).is_some());
-    assert!(target(&resource("app.k8s.io/v1beta1"), None).is_none());
 }

@@ -1,5 +1,5 @@
 //! `spec.dependsOn`: which dependency holds a pending change, and what holds that one.
-use super::object::{FluxObject, Reader, text, title};
+use super::object::{Condition, FluxObject, Reader, text, title};
 use super::source::{SourceKey, source_key};
 use crate::models::{
     AppError, DeliveryBlocker, DeliveryBlockerKind, DeliveryEvidence, DeliveryGap,
@@ -22,7 +22,7 @@ impl Artifacts {
     async fn load(
         &mut self,
         reader: &Reader<'_>,
-        object: &FluxObject,
+        object: &FluxObject<'_>,
         gaps: &mut Vec<DeliveryGap>,
     ) -> Result<(), AppError> {
         let Some(key) = source_key(object) else {
@@ -61,7 +61,7 @@ struct Holding {
     why: String,
     intentional: bool,
     evidence: Vec<DeliveryEvidence>,
-    object: Option<FluxObject>,
+    object: Option<FluxObject<'static>>,
 }
 
 #[derive(Default)]
@@ -74,7 +74,7 @@ pub(super) struct Dependencies {
 /// the revision that the source of `object` offers.
 pub(super) async fn check(
     reader: &Reader<'_>,
-    object: &FluxObject,
+    object: &FluxObject<'_>,
     artifact: Option<String>,
 ) -> Result<Dependencies, AppError> {
     let mut result = Dependencies::default();
@@ -111,7 +111,7 @@ fn blocker(message: String, holding: Holding) -> DeliveryBlocker {
 /// Follows a blocked dependency that itself waits for one, down to the object to fix.
 async fn follow(
     reader: &Reader<'_>,
-    object: &FluxObject,
+    object: &FluxObject<'_>,
     first: Holding,
     artifacts: &mut Artifacts,
     gaps: &mut Vec<DeliveryGap>,
@@ -193,7 +193,7 @@ fn waits(object: &FluxObject) -> bool {
 }
 
 /// The controller's current report that a dependency of `object` is not ready.
-fn report(object: &FluxObject) -> Option<super::object::Condition> {
+fn report<'a>(object: &'a FluxObject) -> Option<Condition<'a>> {
     object
         .ready()
         .filter(|ready| ready.is("False") && ready.current && ready.reason == "DependencyNotReady")
@@ -202,7 +202,7 @@ fn report(object: &FluxObject) -> Option<super::object::Condition> {
 /// The dependencies known to hold `object`, in the order it names them.
 async fn holding(
     reader: &Reader<'_>,
-    object: &FluxObject,
+    object: &FluxObject<'_>,
     artifacts: &Artifacts,
     gaps: &mut Vec<DeliveryGap>,
 ) -> Result<Vec<Holding>, AppError> {
@@ -254,7 +254,7 @@ async fn holding(
             ))
         });
         let mut evidence = vec![object.declared(&field)];
-        evidence.extend(named.map(|report| report.evidence.clone()));
+        evidence.extend(named.map(Condition::evidence));
         let has_expression = text(entry, "/readyExpr").is_some();
         let dependency = match read {
             Ok(dependency) => dependency,
@@ -333,7 +333,7 @@ fn not_ready(
             ),
             Some(ready) if !ready.is("True") => (
                 format!("is not ready: {}", ready.text()),
-                vec![ready.evidence],
+                vec![ready.evidence()],
             ),
             Some(_) => {
                 // Only Kustomizations compare revisions, and only on a shared source.
@@ -353,7 +353,7 @@ fn not_ready(
             Some(ready) => (
                 format!("is not ready: {}", ready.text()),
                 vec![
-                    ready.evidence,
+                    ready.evidence(),
                     dependency.reported("status.observedGeneration"),
                 ],
             ),

@@ -6,14 +6,15 @@ use crate::commands::gitops_crd::{
 use crate::commands::helpers::k8s_creation_timestamp_to_rfc3339;
 use crate::models::AppErrorKind;
 use crate::models::{
-    AppError, FluxDetectionSummary, FluxInventoryResource, FluxResourceDetails, FluxResourceKind,
-    FluxResourceSummary, HealthAssessment, HealthAssessmentEvidence, HealthAssessmentInput,
-    HealthAssessmentSource, HealthAssessmentState, VersionedList, YamlEncoding, YamlViewMode,
-    evaluate_health,
+    AppError, DeliveryObjectRef, FluxDetectionSummary, FluxInventoryResource, FluxResourceDetails,
+    FluxResourceKind, FluxResourceSummary, HealthAssessment, HealthAssessmentEvidence,
+    HealthAssessmentInput, HealthAssessmentSource, HealthAssessmentState, VersionedList,
+    YamlEncoding, YamlViewMode, evaluate_health,
 };
 use kube::Client;
 use kube::api::{ApiResource, DynamicObject};
 use serde_json::Value;
+use std::sync::{Arc, LazyLock};
 
 pub const MAX_FLUX_INVENTORY_ENTRIES: usize = 2048;
 
@@ -57,6 +58,7 @@ pub async fn list_flux_resources(
         return Ok(VersionedList::default());
     };
     let api_resource = api_resource_from_flux_kind(&resource_kind);
+    let resource_kind = Arc::new(resource_kind);
     list_crd_objects(client, &api_resource, |object| {
         Some(flux_summary(&cluster_context, &resource_kind, object))
     })
@@ -94,7 +96,7 @@ pub async fn get_flux_resource_details(
 
     let yaml = resource_yaml(&object, yaml_view_mode, yaml_encoding)?;
     let metadata = resource_metadata(&object)?;
-    let summary = flux_summary(&cluster_context, &resource_kind, &object);
+    let summary = flux_summary(&cluster_context, &Arc::new(resource_kind), &object);
 
     Ok(FluxResourceDetails {
         summary,
@@ -179,20 +181,12 @@ fn api_resource_from_flux_kind(kind: &FluxResourceKind) -> ApiResource {
     }
 }
 
-fn ready_condition(data: &Value) -> Option<&Value> {
-    data.get("status")
-        .and_then(|status| status.get("conditions"))
-        .and_then(Value::as_array)?
+fn ready_condition(status: Option<&Value>) -> Option<&Value> {
+    status?
+        .get("conditions")?
+        .as_array()?
         .iter()
         .find(|condition| condition.get("type").and_then(Value::as_str) == Some("Ready"))
-}
-
-pub(crate) fn ready_status(data: &Value) -> Option<String> {
-    let condition = ready_condition(data)?;
-    condition
-        .get("status")
-        .and_then(Value::as_str)
-        .map(str::to_string)
 }
 
 fn bounded_status(object: &DynamicObject) -> Option<Value> {
@@ -208,87 +202,118 @@ fn bounded_status(object: &DynamicObject) -> Option<Value> {
 }
 
 pub(crate) fn inventory(data: &Value) -> Vec<FluxInventoryResource> {
-    data.get("status")
-        .and_then(|status| status.get("inventory"))
-        .and_then(|inventory| inventory.get("entries"))
-        .and_then(Value::as_array)
-        .map_or_default(|entries| {
-            entries
-                .iter()
-                .take(MAX_FLUX_INVENTORY_ENTRIES)
-                .filter_map(|entry| {
-                    let id = entry.get("id").and_then(Value::as_str)?.trim();
-                    (!id.is_empty()).then(|| FluxInventoryResource {
-                        id: id.to_string(),
-                        version: entry
-                            .get("v")
-                            .or_else(|| entry.get("version"))
-                            .and_then(Value::as_str)
-                            .map(str::to_string),
-                    })
-                })
-                .collect()
-        })
+    inventory_rows(inventory_entries(data.get("status")))
 }
 
-fn inventory_partial(data: &Value) -> bool {
-    data.get("status")
-        .and_then(|status| status.get("inventory"))
-        .and_then(|inventory| inventory.get("entries"))
-        .and_then(Value::as_array)
-        .is_some_and(|entries| entries.len() > MAX_FLUX_INVENTORY_ENTRIES)
+fn inventory_entries(status: Option<&Value>) -> &[Value] {
+    status
+        .and_then(|status| status.get("inventory")?.get("entries")?.as_array())
+        .map_or(&[], Vec::as_slice)
+}
+
+fn inventory_rows(entries: &[Value]) -> Vec<FluxInventoryResource> {
+    entries
+        .iter()
+        .take(MAX_FLUX_INVENTORY_ENTRIES)
+        .filter_map(|entry| {
+            let id = entry.get("id").and_then(Value::as_str)?.trim();
+            (!id.is_empty()).then(|| FluxInventoryResource {
+                id: id.to_string(),
+                version: entry
+                    .get("v")
+                    .or_else(|| entry.get("version"))
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+            })
+        })
+        .collect()
+}
+
+fn inventory_partial(entries: &[Value]) -> bool {
+    entries.len() > MAX_FLUX_INVENTORY_ENTRIES
 }
 
 fn flux_summary(
     cluster_context: &str,
-    resource_kind: &FluxResourceKind,
+    kind: &Arc<FluxResourceKind>,
     object: &DynamicObject,
 ) -> FluxResourceSummary {
-    let ready_status = ready_status(&object.data);
+    // The row and its delivery facts share one copy of the object's identity.
+    let (delivery, identity) = crate::commands::delivery::list_facts::flux_object(
+        DeliveryObjectRef {
+            cluster: cluster_context.to_string(),
+            api_version: Some(kind.api_version.clone()),
+            kind: kind.kind.clone(),
+            namespace: object.metadata.namespace.clone(),
+            name: object.metadata.name.clone().unwrap_or_default(),
+            uid: object.metadata.uid.clone(),
+        },
+        object,
+    );
+    let status = object.data.get("status");
+    let ready = ready_condition(status);
+    let ready_text = |field| ready?.get(field)?.as_str();
+    let spec = object.data.get("spec");
+    let source_ref = spec.and_then(|spec| spec.get("sourceRef"));
+    let source = |field| Some(source_ref?.get(field)?.as_str()?.to_string());
+    let entries = inventory_entries(status);
+    let ready_status = ready_text("status");
     FluxResourceSummary {
-        cluster: cluster_context.to_string(),
-        name: object.metadata.name.clone().unwrap_or_default(),
-        namespace: object.metadata.namespace.clone(),
+        cluster: identity.cluster,
+        name: identity.name,
+        namespace: identity.namespace,
         age: object_age(&object.metadata),
         created_at: k8s_creation_timestamp_to_rfc3339(&object.metadata.creation_timestamp),
-        resource_kind: resource_kind.clone(),
-        health_assessment: flux_health_assessment(ready_status.as_deref()),
-        ready_status,
-        suspended: object
-            .data
-            .get("spec")
+        health_assessment: flux_health_assessment(ready_status),
+        ready_status: ready_status.map(str::to_string),
+        suspended: spec
             .and_then(|spec| spec.get("suspend"))
             .and_then(Value::as_bool),
-        source_kind: source_field(&object.data, "kind"),
-        source_name: source_field(&object.data, "name"),
-        source_namespace: source_field(&object.data, "namespace"),
-        interval: object
-            .data
-            .get("spec")
+        source_kind: source("kind"),
+        source_name: source("name"),
+        source_namespace: source("namespace"),
+        interval: spec
             .and_then(|spec| spec.get("interval"))
             .and_then(Value::as_str)
             .map(str::to_string),
-        last_applied_revision: last_applied_revision(&object.data),
-        last_attempted_revision: last_attempted_revision(&object.data),
-        artifact_revision: artifact_revision(&object.data),
-        ready_reason: ready_reason(&object.data),
-        message: ready_message(&object.data)
-            .map(|message| notification_text(&resource_kind.group, &resource_kind.kind, message)),
-        inventory: inventory(&object.data),
-        inventory_partial: inventory_partial(&object.data),
+        last_applied_revision: status_revision(status, "lastAppliedRevision"),
+        last_attempted_revision: status_revision(status, "lastAttemptedRevision"),
+        artifact_revision: status_revision(
+            status.and_then(|status| status.get("artifact")),
+            "revision",
+        ),
+        ready_reason: non_empty_string(ready.and_then(|ready| ready.get("reason"))),
+        message: ready_text("message")
+            .map(|message| notification_text(&kind.group, &kind.kind, message.to_string())),
+        inventory: inventory_rows(entries),
+        inventory_partial: inventory_partial(entries),
+        uid: identity.uid,
+        delivery,
+        resource_kind: Arc::clone(kind),
     }
 }
 
 #[cfg(feature = "bench-support")]
 pub fn benchmark_flux_summary(
     cluster_context: &str,
-    resource_kind: &FluxResourceKind,
+    resource_kind: &Arc<FluxResourceKind>,
     object: &DynamicObject,
 ) -> FluxResourceSummary {
     flux_summary(cluster_context, resource_kind, object)
 }
 
 fn flux_health_assessment(ready_status: Option<&str>) -> HealthAssessment {
+    // Almost every row has one of these two, so they all share two allocations.
+    static READY: LazyLock<HealthAssessment> = LazyLock::new(|| assess_ready(Some("True")));
+    static NOT_READY: LazyLock<HealthAssessment> = LazyLock::new(|| assess_ready(Some("False")));
+    match ready_status {
+        Some("True") => READY.clone(),
+        Some("False") => NOT_READY.clone(),
+        other => assess_ready(other),
+    }
+}
+
+fn assess_ready(ready_status: Option<&str>) -> HealthAssessment {
     let evidence = ready_status
         .map(|status| HealthAssessmentEvidence {
             source: HealthAssessmentSource::Kubernetes,
@@ -310,14 +335,6 @@ fn flux_health_assessment(ready_status: Option<&str>) -> HealthAssessment {
     })
 }
 
-fn source_field(data: &Value, field: &str) -> Option<String> {
-    data.get("spec")
-        .and_then(|spec| spec.get("sourceRef"))
-        .and_then(|source_ref| source_ref.get(field))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-}
-
 // Each revision fact has exactly one source field. Do not fall back between them:
 // `artifact.revision` is the source's current artifact, not an applied revision.
 fn non_empty_string(value: Option<&Value>) -> Option<String> {
@@ -327,37 +344,8 @@ fn non_empty_string(value: Option<&Value>) -> Option<String> {
         .map(str::to_string)
 }
 
-fn last_applied_revision(data: &Value) -> Option<String> {
-    non_empty_string(
-        data.get("status")
-            .and_then(|status| status.get("lastAppliedRevision")),
-    )
-}
-
-fn last_attempted_revision(data: &Value) -> Option<String> {
-    non_empty_string(
-        data.get("status")
-            .and_then(|status| status.get("lastAttemptedRevision")),
-    )
-}
-
-fn artifact_revision(data: &Value) -> Option<String> {
-    non_empty_string(
-        data.get("status")
-            .and_then(|status| status.get("artifact"))
-            .and_then(|artifact| artifact.get("revision")),
-    )
-}
-
-fn ready_reason(data: &Value) -> Option<String> {
-    non_empty_string(ready_condition(data)?.get("reason"))
-}
-
-fn ready_message(data: &Value) -> Option<String> {
-    ready_condition(data)?
-        .get("message")
-        .and_then(Value::as_str)
-        .map(str::to_string)
+fn status_revision(parent: Option<&Value>, field: &str) -> Option<String> {
+    non_empty_string(parent?.get(field))
 }
 
 #[cfg(test)]
@@ -426,13 +414,11 @@ mod tests {
             }
         });
 
-        assert_eq!(ready_status(&data), Some("True".to_string()));
+        let ready = ready_condition(data.get("status")).expect("Ready condition");
+        assert_eq!(ready["status"], "True");
+        assert_eq!(ready["message"], "Applied revision main@sha1:abc");
         assert_eq!(inventory(&data).len(), 1);
-        assert!(!inventory_partial(&data));
-        assert_eq!(
-            ready_message(&data),
-            Some("Applied revision main@sha1:abc".to_string())
-        );
+        assert!(!inventory_partial(inventory_entries(data.get("status"))));
     }
 
     #[test]
@@ -465,7 +451,7 @@ mod tests {
         .expect("dynamic object");
 
         assert_eq!(inventory(&data).len(), MAX_FLUX_INVENTORY_ENTRIES);
-        assert!(inventory_partial(&data));
+        assert!(inventory_partial(inventory_entries(data.get("status"))));
         assert_eq!(
             bounded_status(&object)
                 .and_then(|status| status.pointer("/inventory/entries").cloned())

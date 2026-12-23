@@ -167,7 +167,7 @@ export const argoActions = {
 	},
 	async expectArgoReview(page, step) {
 		const review = page.getByRole("region", { name: "Review Argo CD operation" });
-		await review.getByText(`${step.operation} ${step.transport} mock-dev Application ${step.namespace} ${step.name}`, { exact: true }).waitFor();
+		await review.getByText(`${step.operation} ${step.transport} ${step.context ?? "mock-dev"} Application ${step.namespace} ${step.name}`, { exact: true }).waitFor();
 	},
 	async expectArgoText(page, step) {
 		const text = page.getByText(step.text, { exact: false }).first();

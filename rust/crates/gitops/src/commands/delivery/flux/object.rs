@@ -1,7 +1,8 @@
 //! Flux objects as the trace reads them: exact references, conditions and evidence.
 pub(super) use crate::commands::delivery::redact::without_credentials;
-use crate::commands::delivery::{evidence, read_gap};
+use crate::commands::delivery::{evidence, read_gap, redact};
 use crate::commands::gitops_crd::{find_discovered_api_resource, get_crd_object};
+use crate::commands::json::at;
 use crate::models::{
     AppError, DeliveryBasis, DeliveryEvidence, DeliveryGap, DeliveryGapReason, DeliveryObjectRef,
 };
@@ -12,10 +13,12 @@ use kubecove_kube::commands::discover_resources;
 use kubecove_kube::commands::flux_catalog::FLUX_KINDS;
 use kubecove_kube::commands::helpers::{list_params, validate_namespace};
 use serde_json::Value;
+use std::borrow::Cow;
+use std::fmt;
 
 const SOURCE_GROUP: &str = "source.toolkit.fluxcd.io";
 /// source-watcher, an optional controller that composes artifacts from other sources.
-pub(super) const GENERATOR_GROUP: &str = "source.extensions.fluxcd.io";
+pub(in crate::commands::delivery) const GENERATOR_GROUP: &str = "source.extensions.fluxcd.io";
 
 /// Objects read for one list.
 const MAX_LISTED: u32 = 200;
@@ -34,7 +37,7 @@ pub(super) fn group_of(kind: &str) -> Option<&'static str> {
 }
 
 /// Reads Flux objects at the versions the cluster serves.
-pub(super) struct Reader<'a> {
+pub(in crate::commands::delivery) struct Reader<'a> {
     client: &'a Client,
     cluster: &'a str,
     resources: Vec<ApiResource>,
@@ -44,7 +47,7 @@ pub(super) struct Reader<'a> {
 impl<'a> Reader<'a> {
     /// Discovers the group of `kind` and the source groups. An unavailable version is kept, because
     /// it only matters for the kinds it hides.
-    pub(super) async fn discover(
+    pub(in crate::commands::delivery) async fn discover(
         client: &'a Client,
         cluster: &'a str,
         kind: &str,
@@ -77,7 +80,12 @@ impl<'a> Reader<'a> {
     }
 
     /// A reference by name. Only [`Self::get`] adds a UID.
-    pub(super) fn reference(&self, kind: &str, namespace: &str, name: &str) -> DeliveryObjectRef {
+    pub(in crate::commands::delivery) fn reference(
+        &self,
+        kind: &str,
+        namespace: &str,
+        name: &str,
+    ) -> DeliveryObjectRef {
         DeliveryObjectRef {
             cluster: self.cluster.to_string(),
             api_version: self.resource(kind).map(|resource| resource.api_version),
@@ -118,7 +126,7 @@ impl<'a> Reader<'a> {
         kind: &str,
         namespace: &str,
         labels: Option<&str>,
-    ) -> Result<Result<(Vec<FluxObject>, bool), DeliveryGap>, AppError> {
+    ) -> Result<Result<(Vec<FluxObject<'static>>, bool), DeliveryGap>, AppError> {
         let all = self.reference(kind, namespace, "*");
         let Some(resource) = self.resource(kind) else {
             return Ok(Err(self.unserved(&all)));
@@ -162,10 +170,10 @@ impl<'a> Reader<'a> {
     }
 
     /// Reads one object. The inner error is a gap in the evidence.
-    pub(super) async fn get(
+    pub(in crate::commands::delivery) async fn get(
         &self,
         reference: &DeliveryObjectRef,
-    ) -> Result<Result<FluxObject, DeliveryGap>, AppError> {
+    ) -> Result<Result<FluxObject<'static>, DeliveryGap>, AppError> {
         let Some(resource) = self.resource(&reference.kind) else {
             return Ok(Err(self.unserved(reference)));
         };
@@ -183,65 +191,148 @@ impl<'a> Reader<'a> {
     }
 }
 
-pub(super) struct FluxObject {
-    pub(super) reference: DeliveryObjectRef,
-    pub(super) metadata: ObjectMeta,
-    pub(super) data: Value,
+/// Owned after a read of its own, borrowed from the row of a list.
+pub(in crate::commands::delivery) struct FluxObject<'a> {
+    pub(in crate::commands::delivery) reference: DeliveryObjectRef,
+    pub(in crate::commands::delivery) metadata: Cow<'a, ObjectMeta>,
+    pub(in crate::commands::delivery) data: Cow<'a, Value>,
+    suspended: bool,
+    generation_observed: bool,
 }
 
 /// A status condition, with text that is safe to show.
-pub(super) struct Condition {
-    pub(super) kind: &'static str,
-    pub(super) status: String,
-    pub(super) reason: String,
-    pub(super) message: String,
-    pub(super) evidence: DeliveryEvidence,
+#[derive(Clone)]
+pub(in crate::commands::delivery) struct Condition<'a> {
+    pub(in crate::commands::delivery) kind: &'static str,
+    pub(in crate::commands::delivery) status: Cow<'a, str>,
+    pub(in crate::commands::delivery) reason: Cow<'a, str>,
+    pub(in crate::commands::delivery) message: Cow<'a, str>,
+    /// When the status last changed.
+    pub(in crate::commands::delivery) recorded_at: Option<&'a str>,
     /// False when the controller wrote it for an older spec.
-    pub(super) current: bool,
+    pub(in crate::commands::delivery) current: bool,
+    observed: Option<i64>,
+    object: &'a FluxObject<'a>,
 }
 
-impl Condition {
-    pub(super) fn is(&self, status: &str) -> bool {
+/// `reason: message`, or the one that is set.
+impl fmt::Display for Condition<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.reason)?;
+        if !self.reason.is_empty() && !self.message.is_empty() {
+            formatter.write_str(": ")?;
+        }
+        formatter.write_str(&self.message)
+    }
+}
+
+impl Condition<'_> {
+    pub(in crate::commands::delivery) fn is(&self, status: &str) -> bool {
         self.status == status
     }
 
-    /// `reason: message`, or the one that is set.
-    pub(super) fn text(&self) -> String {
-        match (self.reason.as_str(), self.message.as_str()) {
-            (reason, "") => reason.to_string(),
-            ("", message) => message.to_string(),
-            (reason, message) => format!("{reason}: {message}"),
+    pub(in crate::commands::delivery) fn text(&self) -> String {
+        self.to_string()
+    }
+
+    /// `what: reason: message`, in one allocation.
+    pub(in crate::commands::delivery) fn after(&self, what: &str) -> String {
+        let between = if self.reason.is_empty() || self.message.is_empty() {
+            ""
+        } else {
+            ": "
+        };
+        [what, ": ", &self.reason, between, &self.message].concat()
+    }
+
+    /// Whether it covers the current spec, or `None` when nothing says so. Flux marks the
+    /// generation of a suspended object observed without reconciling it, so only the condition's
+    /// own generation counts there.
+    pub(in crate::commands::delivery) fn covers_spec(&self) -> Option<bool> {
+        match self.observed {
+            Some(generation) => Some(generation >= self.object.generation()),
+            None if self.object.suspended() => None,
+            None => Some(self.object.generation_observed()),
+        }
+    }
+
+    pub(in crate::commands::delivery) fn evidence(&self) -> DeliveryEvidence {
+        DeliveryEvidence {
+            recorded_at: self.recorded_at.map(str::to_string),
+            ..self
+                .object
+                .reported(&format!("status.conditions[{}]", self.kind))
         }
     }
 }
 
-impl FluxObject {
-    pub(super) fn new(reference: &DeliveryObjectRef, object: DynamicObject) -> Self {
+impl<'a> FluxObject<'a> {
+    pub(in crate::commands::delivery) fn new(
+        reference: &DeliveryObjectRef,
+        object: DynamicObject,
+    ) -> Self {
+        let reference = DeliveryObjectRef {
+            uid: object.metadata.uid.clone(),
+            ..reference.clone()
+        };
+        Self::read(
+            reference,
+            Cow::Owned(object.metadata),
+            Cow::Owned(object.data),
+        )
+    }
+
+    /// `reference` must carry the UID of `object`.
+    pub(super) fn listed(reference: DeliveryObjectRef, object: &'a DynamicObject) -> Self {
+        Self::read(
+            reference,
+            Cow::Borrowed(&object.metadata),
+            Cow::Borrowed(&object.data),
+        )
+    }
+
+    fn read(
+        reference: DeliveryObjectRef,
+        metadata: Cow<'a, ObjectMeta>,
+        data: Cow<'a, Value>,
+    ) -> Self {
+        let suspended = if reference.kind == "ArtifactGenerator" {
+            metadata
+                .annotations
+                .as_ref()
+                .and_then(|annotations| annotations.get("source.extensions.fluxcd.io/reconcile"))
+                .is_some_and(|value| value.eq_ignore_ascii_case("disabled"))
+        } else {
+            at(&data, "/spec/suspend") == Some(&Value::Bool(true))
+        };
+        let generation_observed = at(&data, "/status/observedGeneration")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            >= metadata.generation.unwrap_or(0);
         Self {
-            reference: DeliveryObjectRef {
-                uid: object.metadata.uid.clone(),
-                ..reference.clone()
-            },
-            metadata: object.metadata,
-            data: object.data,
+            reference,
+            metadata,
+            data,
+            suspended,
+            generation_observed,
         }
     }
 
-    pub(super) fn namespace(&self) -> &str {
+    pub(in crate::commands::delivery) fn namespace(&self) -> &str {
         self.reference.namespace.as_deref().unwrap_or_default()
     }
 
     /// `Kind namespace/name`, exact enough to tell same-named objects apart.
-    pub(super) fn title(&self) -> String {
+    pub(in crate::commands::delivery) fn title(&self) -> String {
         title(&self.reference)
     }
 
-    pub(super) fn text(&self, pointer: &str) -> Option<&str> {
+    pub(in crate::commands::delivery) fn text(&self, pointer: &str) -> Option<&str> {
         text(&self.data, pointer)
     }
 
     /// Where a hold on this object is set. source-watcher uses an annotation.
-    pub(super) fn suspended_by(&self) -> &'static str {
+    pub(in crate::commands::delivery) fn suspended_by(&self) -> &'static str {
         if self.reference.kind == "ArtifactGenerator" {
             "metadata.annotations[\"source.extensions.fluxcd.io/reconcile\"]"
         } else {
@@ -249,83 +340,81 @@ impl FluxObject {
         }
     }
 
-    pub(super) fn suspended(&self) -> bool {
-        if self.reference.kind == "ArtifactGenerator" {
-            return self
-                .metadata
-                .annotations
-                .as_ref()
-                .and_then(|annotations| annotations.get("source.extensions.fluxcd.io/reconcile"))
-                .is_some_and(|value| value.eq_ignore_ascii_case("disabled"));
-        }
-        self.data.pointer("/spec/suspend") == Some(&Value::Bool(true))
+    pub(in crate::commands::delivery) fn suspended(&self) -> bool {
+        self.suspended
     }
 
-    pub(super) fn generation(&self) -> i64 {
+    pub(in crate::commands::delivery) fn generation(&self) -> i64 {
         self.metadata.generation.unwrap_or(0)
     }
 
     /// Whether the controller reports it finished with the current spec.
-    pub(super) fn generation_observed(&self) -> bool {
-        self.data
-            .pointer("/status/observedGeneration")
-            .and_then(Value::as_i64)
-            .unwrap_or(0)
-            >= self.generation()
+    pub(in crate::commands::delivery) fn generation_observed(&self) -> bool {
+        self.generation_observed
     }
 
-    pub(super) fn condition(&self, kind: &'static str) -> Option<Condition> {
-        let condition = self
-            .data
-            .pointer("/status/conditions")?
+    pub(in crate::commands::delivery) fn condition(
+        &self,
+        kind: &'static str,
+    ) -> Option<Condition<'_>> {
+        let condition = at(&self.data, "/status/conditions")?
             .as_array()?
             .iter()
-            .find(|condition| condition["type"] == kind)?;
-        let text = |field: &str| {
-            condition[field]
-                .as_str()
-                .map_or_default(without_credentials)
-        };
+            .filter_map(Value::as_object)
+            .find(|condition| condition.get("type").and_then(Value::as_str) == Some(kind))?;
+        let value = |field: &str| condition.get(field)?.as_str();
+        let text = |field: &str| value(field).map_or(Cow::Borrowed(""), redact::safe);
+        let observed = condition.get("observedGeneration").and_then(Value::as_i64);
         Some(Condition {
             kind,
             status: text("status"),
             reason: text("reason"),
-            message: text("message").trim().to_string(),
-            evidence: DeliveryEvidence {
-                recorded_at: condition["lastTransitionTime"].as_str().map(str::to_string),
-                ..self.reported(&format!("status.conditions[{kind}]"))
+            message: match text("message") {
+                Cow::Borrowed(message) => Cow::Borrowed(message.trim()),
+                Cow::Owned(message) => Cow::Owned(message.trim().to_string()),
             },
+            recorded_at: value("lastTransitionTime"),
+            observed,
+            object: self,
             // Suspending an object changes its spec, and Flux leaves the conditions as they were.
             current: self.suspended()
-                || condition["observedGeneration"]
-                    .as_i64()
-                    .is_none_or(|observed| observed >= self.generation()),
+                || observed.is_none_or(|observed| observed >= self.generation()),
         })
     }
 
-    pub(super) fn ready(&self) -> Option<Condition> {
+    /// Whether the status is a result of the current spec. While suspended, only the Ready report
+    /// can say so.
+    pub(in crate::commands::delivery) fn reconciled(&self) -> bool {
+        self.generation_observed()
+            && self
+                .ready()
+                .and_then(|ready| ready.covers_spec())
+                .unwrap_or(!self.suspended())
+    }
+
+    pub(in crate::commands::delivery) fn ready(&self) -> Option<Condition<'_>> {
         self.condition("Ready")
     }
 
-    pub(super) fn reported(&self, field: &str) -> DeliveryEvidence {
+    pub(in crate::commands::delivery) fn reported(&self, field: &str) -> DeliveryEvidence {
         evidence(DeliveryBasis::ControllerReport, &self.reference, field)
     }
 
-    pub(super) fn declared(&self, field: &str) -> DeliveryEvidence {
+    pub(in crate::commands::delivery) fn declared(&self, field: &str) -> DeliveryEvidence {
         evidence(DeliveryBasis::Declared, &self.reference, field)
     }
 }
 
-pub(super) fn title(reference: &DeliveryObjectRef) -> String {
+pub(in crate::commands::delivery) fn title(reference: &DeliveryObjectRef) -> String {
     match &reference.namespace {
-        Some(namespace) => format!("{} {namespace}/{}", reference.kind, reference.name),
-        None => format!("{} {}", reference.kind, reference.name),
+        Some(namespace) => [&reference.kind, " ", namespace, "/", &reference.name].concat(),
+        None => [&reference.kind, " ", &reference.name].concat(),
     }
 }
 
 /// A non-blank string at `pointer`.
-pub(super) fn text<'a>(data: &'a Value, pointer: &str) -> Option<&'a str> {
-    data.pointer(pointer)
+pub(in crate::commands::delivery) fn text<'a>(data: &'a Value, pointer: &str) -> Option<&'a str> {
+    at(data, pointer)
         .and_then(Value::as_str)
         .filter(|text| !text.trim().is_empty())
 }

@@ -64,8 +64,9 @@ export function createArgoOperationTracker(
 	const jobs = new Map<string, OperationJob>();
 	let activeScope: string | null = null;
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	const scope = (app: ArgoApplicationRef, source?: string | null) =>
-		JSON.stringify([source ?? "", app.context, app.workspaceId]);
+	// An open workspace can operate on an Application in any of its contexts.
+	const scope = (app: Pick<ArgoApplicationRef, "workspaceId">, source?: string | null) =>
+		JSON.stringify([source ?? "", app.workspaceId]);
 	function current(key: string, job: OperationJob) {
 		return (
 			jobs.get(key) === job &&
@@ -271,14 +272,10 @@ export function createArgoOperationTracker(
 		}
 	}
 	function activate(
-		appScope: Pick<ArgoApplicationRef, "context" | "workspaceId">,
+		appScope: Pick<ArgoApplicationRef, "workspaceId">,
 		source?: string,
 	) {
-		activeScope = JSON.stringify([
-			source ?? "",
-			appScope.context,
-			appScope.workspaceId,
-		]);
+		activeScope = scope(appScope, source);
 		function tick() {
 			for (const [key, job] of jobs)
 				if (["pending", "unknown"].includes(job.state.phase)) void observe(key);

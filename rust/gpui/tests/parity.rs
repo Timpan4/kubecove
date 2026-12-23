@@ -23,6 +23,10 @@ mod coverage_checks;
 mod delete_review;
 #[path = "parity/delivery.rs"]
 mod delivery;
+#[path = "parity/delivery_compare.rs"]
+mod delivery_compare;
+#[path = "parity/delivery_list.rs"]
+mod delivery_list;
 #[path = "parity/delivery_trace.rs"]
 mod delivery_trace;
 #[path = "parity/detail.rs"]
@@ -93,6 +97,8 @@ mod settings_integrations;
 mod shell;
 #[path = "parity/sidebar_live.rs"]
 mod sidebar_live;
+#[path = "parity/source_consumers.rs"]
+mod source_consumers;
 #[path = "parity/storage.rs"]
 mod storage;
 #[path = "parity/terminal.rs"]
@@ -236,6 +242,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || gateway::act(window, cx, step)
         || workspace_events::act(window, cx, step)
         || gitops_controllers::act(window, cx, step)
+        || delivery_list::act(window, cx, step)
         || coverage::act(window, cx, step)
         || log_toolbar::act(window, cx, step)
         || argo::act(window, cx, step)
@@ -269,7 +276,9 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || diagnostics::act(window, cx, step)
         || topology_spike::act(window, cx, step)
         || delivery::act(window, cx, step)
+        || delivery_compare::act(window, cx, step)
         || delivery_trace::act(window, cx, step)
+        || source_consumers::act(window, cx, step)
         || yaml_folds::act(window, cx, step)
         || yaml_diagnostics::act(window, cx, step))
     {

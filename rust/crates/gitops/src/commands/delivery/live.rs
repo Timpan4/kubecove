@@ -239,9 +239,9 @@ fn claims(object: &LiveObject, trace: &mut DeliveryTrace) -> Vec<DeliveryClaim> 
                 _ => DeliveryProvider::Flux,
             },
             kind: claim.kind.to_string(),
+            evidence: evidence(DeliveryBasis::Declared, &object.reference, &claim.field()),
             name: claim.name,
             namespace: claim.namespace,
-            evidence: evidence(DeliveryBasis::Declared, &object.reference, &claim.field),
             confirmation: DeliveryClaimConfirmation::Unknown,
         })
         .collect()

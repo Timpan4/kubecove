@@ -300,6 +300,7 @@ impl Inspector {
                         .children(super::super::delivery_trace::replaced_notice(detail))
                         // `@xs:grid-cols-[7rem_minmax(0,1fr)]` inside the section's padding.
                         .children(self.delivery_section(detail, width - 58. < 320., cx))
+                        .children(self.consumers_section(detail, cx))
                         .child(details_tab(
                             detail,
                             &self.timeline,
@@ -325,7 +326,13 @@ impl Inspector {
                         cx,
                     ),
                     DetailTab::Revisions => revisions_tab(detail, width - 25., &self.loading, cx),
-                    DetailTab::Argo => self.argo_detail_tab(detail, cx),
+                    DetailTab::Argo => div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(12.))
+                        .children(self.delivery_pointer(detail, cx))
+                        .child(self.argo_detail_tab(detail, cx))
+                        .into_any_element(),
                     DetailTab::Actions => actions_tab(detail, &self.loading, cx),
                     DetailTab::Yaml => {
                         yaml_tab(self, detail, &self.persisted.preferences, cx).into_any_element()

@@ -93,7 +93,7 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let connection_id = self.argo_connection_id();
+        let connection_id = self.argo_detail_connection_id();
         let source = self.argo_source_key().map(str::to_owned);
         if let Detail::Ready(d) = &self.detail
             && let Some(snapshot) = d.argo.as_ref().and_then(|s| s.inspector.as_ref())

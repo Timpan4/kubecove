@@ -1,7 +1,10 @@
 import type { Page } from "playwright-core";
 import type { WebActions } from "./web-action";
+import { clipboardRecorder } from "./web-feedback";
 
 const delivery = (page: Page) => page.getByRole("region", { name: "Delivery", exact: true });
+
+const pointer = (page: Page) => page.getByRole("region", { name: "Delivery status", exact: true });
 
 /** The instant behind "Next eligible 2026-06-29 20:00 UTC+02:00", in whatever zone the client shows. */
 function eligibleInstant(text: string): string {
@@ -31,6 +34,11 @@ export const deliveryTraceActions = {
 		}
 		const shown = eligibleInstant(await eligible.innerText());
 		if (shown !== new Date(step.eligibleAt).toISOString()) throw new Error(`Next eligible at ${shown}, expected ${step.eligibleAt}`);
+	},
+	async expectDeliveryIdleBlocker(page, step) {
+		const blocker = delivery(page).getByRole("group", { name: step.title, exact: true });
+		await blocker.getByText(step.message, { exact: true }).waitFor();
+		await blocker.getByText("No change is known to wait for this.", { exact: true }).waitFor();
 	},
 	async inspectDeliveryBlocker(page, step) {
 		await delivery(page).getByRole("button", { name: `Inspect ${step.inspect}`, exact: true }).click();
@@ -85,6 +93,35 @@ export const deliveryTraceActions = {
 				.map((element) => element.textContent?.trim().slice(0, 80));
 		});
 		if (clipped.length) throw new Error(`Delivery text does not fit: ${clipped.join(" | ")}`);
+	},
+	async expectDeliveryCopy(page, step) {
+		await page.evaluate(clipboardRecorder);
+		await page.evaluate(() => { delete document.documentElement.dataset.copyValue; });
+		await delivery(page).getByRole("button", { name: `Copy ${step.label}: ${step.value}`, exact: true }).first().click();
+		await page.waitForFunction(() => document.documentElement.dataset.copyValue !== undefined);
+		const copied = await page.evaluate(() => document.documentElement.dataset.copyValue);
+		if (copied !== step.value) throw new Error(`Copied ${JSON.stringify(copied)}, expected ${JSON.stringify(step.value)}`);
+	},
+	async expectDeliveryDescribes(page, step) {
+		await delivery(page).or(pointer(page)).getByText(`This describes the object you opened, UID ${step.uid}, not the one that now has its name.`, { exact: true }).waitFor();
+	},
+	async expectDeliveryPointer(page, step) {
+		const card = pointer(page);
+		await card.getByText(step.state, { exact: true }).waitFor();
+		const title = await card.locator("p").first().innerText();
+		if (title.split(" · Next eligible ")[0] !== step.title) throw new Error(`The pointer says ${title}`);
+		await card.getByText(step.message, { exact: true }).waitFor();
+		const inspect = await card.getByRole("button", { name: /^Inspect / }).allInnerTexts();
+		const expected = step.inspect === undefined ? [] : [`Inspect ${step.inspect}`];
+		if (inspect.join() !== expected.join()) throw new Error(`The pointer offers ${inspect.join() || "no object"}`);
+		// The pointer never repeats the section.
+		if (await delivery(page).count()) throw new Error("The Argo CD tab shows the whole Delivery section");
+	},
+	async inspectDeliveryPointer(page) {
+		await pointer(page).getByRole("button", { name: /^Inspect / }).click();
+	},
+	async showDelivery(page) {
+		await pointer(page).getByRole("button", { name: "Show delivery", exact: true }).click();
 	},
 	async expectReplacedNotice(page, step) {
 		await page.getByText(`A different object now has this name. Opened UID ${step.opened}, live UID ${step.live}.`, { exact: true }).waitFor();

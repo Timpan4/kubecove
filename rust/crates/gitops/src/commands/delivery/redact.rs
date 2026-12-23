@@ -1,4 +1,5 @@
 //! Text from repositories and controllers, made safe to show.
+use std::borrow::Cow;
 
 /// Punctuation of the text around a URL, kept when it ends a word whose query is removed.
 const CLOSING: &[char] = &['"', '\'', '<', '>', '`', ')', ']', '}', ',', '.', ';', ':'];
@@ -9,10 +10,21 @@ const CLOSING: &[char] = &['"', '\'', '<', '>', '`', ')', ']', '}', ',', '.', ';
 /// A quote does not end a URL: a password or token may contain one. Text that follows a URL
 /// without a space can therefore be removed with its query, which is safer than showing a secret.
 pub(super) fn without_credentials(text: &str) -> String {
-    without_url_credentials(text)
-        .split_inclusive(char::is_whitespace)
-        .map(schemeless)
-        .collect()
+    safe(text).into_owned()
+}
+
+/// [`without_credentials`], without a copy of text that holds no address with any.
+pub(super) fn safe(text: &str) -> Cow<'_, str> {
+    // Without one of these no address has a user, a query or a fragment.
+    if !text.contains(['@', '?', '#']) {
+        return Cow::Borrowed(text);
+    }
+    Cow::Owned(
+        without_url_credentials(text)
+            .split_inclusive(char::is_whitespace)
+            .map(schemeless)
+            .collect(),
+    )
 }
 
 /// `word` without the query, fragment and password of an address that names no scheme.

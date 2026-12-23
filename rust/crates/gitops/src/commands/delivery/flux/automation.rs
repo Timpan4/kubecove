@@ -216,9 +216,9 @@ fn state_facts(object: &FluxObject) -> Vec<DeliveryStatusFact> {
         text = notification_text(group_of(kind_name).unwrap_or_default(), kind_name, text);
         facts.push(DeliveryStatusFact {
             label: kind.to_string(),
-            value: condition.status.clone(),
+            value: condition.status.to_string(),
             message: Some(text).filter(|text| !text.is_empty()),
-            evidence: condition.evidence,
+            evidence: condition.evidence(),
         });
     }
     if !facts.iter().any(|fact| fact.label == "Ready") {

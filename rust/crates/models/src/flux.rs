@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 use super::HealthAssessment;
 
@@ -31,7 +32,8 @@ pub struct FluxResourceSummary {
     pub age: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
-    pub resource_kind: FluxResourceKind,
+    /// Shared by every row of one list.
+    pub resource_kind: Arc<FluxResourceKind>,
     pub health_assessment: HealthAssessment,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ready_status: Option<String>,
@@ -63,6 +65,11 @@ pub struct FluxResourceSummary {
     pub inventory: Vec<FluxInventoryResource>,
     #[serde(default)]
     pub inventory_partial: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<String>,
+    /// Set for Kustomizations and `HelmReleases`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<super::DeliveryListFacts>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

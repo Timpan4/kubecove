@@ -752,9 +752,24 @@ fn a_revision_of_another_source_shows_nothing_about_the_current_one() {
 fn a_single_source_that_was_replaced_is_not_delivered() {
     let mut app = compared(&json!({}));
     app["status"]["history"][1]["source"] = app["spec"]["source"].clone();
-    assert_eq!(assembled(&app, &json!([])).state, DeliveryState::Delivered);
+    let applied = |controller: &DeliveryController| {
+        let mut revisions = controller.revisions.iter();
+        revisions
+            .find(|revision| revision.role == DeliveryRevisionRole::Applied)
+            .expect("applied")
+            .source_index
+    };
+    let same = assembled(&app, &json!([]));
+    assert_eq!(
+        (same.state, applied(&same)),
+        (DeliveryState::Delivered, Some(0))
+    );
     app["status"]["history"][1]["source"]["repoURL"] = json!("https://git.example/old.git");
-    assert_eq!(assembled(&app, &json!([])).state, DeliveryState::Unverified);
+    let replaced = assembled(&app, &json!([]));
+    assert_eq!(
+        (replaced.state, applied(&replaced)),
+        (DeliveryState::Unverified, None)
+    );
 }
 
 #[test]

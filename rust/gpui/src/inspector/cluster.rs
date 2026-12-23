@@ -59,6 +59,7 @@ impl Inspector {
         self.load_gitops(refresh, cx);
         if refresh {
             self.gitops_page.controllers.invalidate();
+            self.gitops_page.deliveries.invalidate();
         }
         if self.wants_cluster_rows() {
             self.load_cluster(refresh, cx);

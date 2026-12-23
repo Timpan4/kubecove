@@ -98,7 +98,7 @@ export type DeliveryRevisionRole =
 export interface DeliveryRevision {
 	role: DeliveryRevisionRole;
 	value: string;
-	/** Index into the controller's `sources` when it has several. */
+	/** Index into the controller's `sources`. Absent when the report is not known to be of them, such as one from before the spec named another repository. */
 	sourceIndex?: number;
 	evidence: DeliveryEvidence;
 }

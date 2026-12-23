@@ -94,6 +94,15 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             });
             assert_eq!(eligible, expected);
         }
+        "expectDeliveryIdleBlocker" => {
+            let (_, blocker) = labeled(window, "delivery-blocker:", string(step, "title"));
+            for line in [
+                string(step, "message"),
+                "No change is known to wait for this.",
+            ] {
+                assert!(has_line(&blocker, line), "missing {line:?}");
+            }
+        }
         "inspectDeliveryBlocker" => {
             let label = format!("Inspect {}", string(step, "inspect"));
             let (id, _) = labeled(window, "delivery-inspect:", &label);
@@ -169,6 +178,71 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                     "{id} at {bounds:?} leaves the detail body at {body:?}"
                 );
             }
+        }
+        "expectDeliveryCopy" => {
+            let label = format!("Copy {}: {}", string(step, "label"), string(step, "value"));
+            let (id, _) = indexed(window, "delivery-copy")
+                .into_iter()
+                .find(|(_, element)| element.label() == Some(label.as_str()))
+                .unwrap_or_else(|| panic!("no button {label:?}"));
+            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(String::new()));
+            reveal(window, "detail-body", &id, cx);
+            window.click(id, cx);
+            assert_eq!(
+                cx.read_from_clipboard()
+                    .and_then(|item| item.text())
+                    .as_deref(),
+                Some(string(step, "value"))
+            );
+        }
+        "expectDeliveryDescribes" => assert_eq!(
+            window
+                .try_find("delivery-described")
+                .unwrap_or_else(|| window.find("delivery-pointer-described"))
+                .label(),
+            Some(
+                format!(
+                    "This describes the object you opened, UID {}, not the one that now has its name.",
+                    string(step, "uid")
+                )
+                .as_str()
+            )
+        ),
+        "expectDeliveryPointer" => {
+            window.render_frame(cx);
+            assert_eq!(
+                window.find("delivery-pointer-state").label(),
+                Some(string(step, "state"))
+            );
+            let title = window.find("delivery-pointer-title");
+            assert_eq!(
+                title
+                    .label()
+                    .and_then(|title| title.split(" · Next eligible ").next()),
+                Some(string(step, "title"))
+            );
+            assert_eq!(
+                window.find("delivery-pointer-message").label(),
+                Some(string(step, "message"))
+            );
+            let inspect = window.try_find("delivery-pointer-inspect");
+            assert_eq!(
+                inspect
+                    .as_ref()
+                    .and_then(|button| button.label())
+                    .and_then(|label| label.strip_prefix("Inspect ")),
+                step["inspect"].as_str()
+            );
+            // The pointer never repeats the section.
+            assert!(window.try_find("delivery-summary").is_none());
+        }
+        "inspectDeliveryPointer" => {
+            reveal(window, "detail-body", "delivery-pointer-inspect", cx);
+            window.click("delivery-pointer-inspect", cx);
+        }
+        "showDelivery" => {
+            reveal(window, "detail-body", "delivery-pointer-show", cx);
+            window.click("delivery-pointer-show", cx);
         }
         "expectReplacedNotice" => assert_eq!(
             window.find("detail-replaced").label(),

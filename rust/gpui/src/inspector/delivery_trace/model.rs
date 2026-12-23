@@ -1,144 +1,19 @@
-//! What the Delivery section says, as `delivery-trace.ts` says it: which objects have one, each
-//! fact with its exact object and field, and which referenced objects can be opened.
+//! What the Delivery section says, as `delivery-trace.ts` says it, each fact with its exact object
+//! and field.
 
+mod lineage;
+
+use super::objects::{is_gitops, label, object_label, object_resource, same_object};
 use crate::preferences::TimestampTimezone;
 use kubecove_lib::models::{
     DeliveryBasis, DeliveryBlocker, DeliveryBlockerKind, DeliveryClaim, DeliveryClaimConfirmation,
     DeliveryContainer, DeliveryController, DeliveryDestinationState, DeliveryEvidence,
     DeliveryGapReason, DeliveryObjectRef, DeliveryProvider, DeliveryRevisionRole, DeliveryRollout,
-    DeliveryState, DeliveryTargetRole, DeliveryTrace, DeliveryTraceTarget, DeliveryWorkload,
-    ResourceFields, ResourceSummary,
+    DeliveryState, DeliveryTrace, DeliveryWorkload, ResourceSummary,
 };
 
 const MANAGED_WORKLOAD_LIMIT: usize = 10;
 const EVIDENCE_POD_LIMIT: usize = 3;
-
-fn workload_version(kind: &str) -> Option<&'static str> {
-    match kind {
-        "Pod" => Some("v1"),
-        "ReplicaSet" | "Deployment" | "StatefulSet" | "DaemonSet" => Some("apps/v1"),
-        _ => None,
-    }
-}
-
-/// The plural of a GitOps kind a trace can point to. All are namespaced.
-fn gitops_plural(group: &str, kind: &str) -> Option<&'static str> {
-    Some(match (group, kind) {
-        ("argoproj.io", "Application") => "applications",
-        ("argoproj.io", "ApplicationSet") => "applicationsets",
-        ("argoproj.io", "AppProject") => "appprojects",
-        ("kustomize.toolkit.fluxcd.io", "Kustomization") => "kustomizations",
-        ("helm.toolkit.fluxcd.io", "HelmRelease") => "helmreleases",
-        ("source.toolkit.fluxcd.io", "GitRepository") => "gitrepositories",
-        ("source.toolkit.fluxcd.io", "OCIRepository") => "ocirepositories",
-        ("source.toolkit.fluxcd.io", "HelmRepository") => "helmrepositories",
-        ("source.toolkit.fluxcd.io", "HelmChart") => "helmcharts",
-        ("source.toolkit.fluxcd.io", "Bucket") => "buckets",
-        ("source.toolkit.fluxcd.io", "ExternalArtifact") => "externalartifacts",
-        _ => return None,
-    })
-}
-
-fn is_controller(api_version: &str, kind: &str) -> bool {
-    matches!(
-        (api_version.split('/').next().unwrap_or_default(), kind),
-        ("argoproj.io", "Application")
-            | ("kustomize.toolkit.fluxcd.io", "Kustomization")
-            | ("helm.toolkit.fluxcd.io", "HelmRelease")
-    )
-}
-
-/// What to trace for an open resource, or `None` when it has no Delivery section.
-pub(in crate::inspector) fn target(
-    resource: &ResourceSummary,
-    uid: Option<String>,
-) -> Option<DeliveryTraceTarget> {
-    let namespace = resource.namespace.clone()?;
-    let api_version = resource.api_version.as_deref();
-    let (role, api_version) = if resource.dynamic == Some(true) {
-        let version = api_version.filter(|version| is_controller(version, &resource.kind))?;
-        (DeliveryTargetRole::Controller, version)
-    } else {
-        let version = workload_version(&resource.kind)?;
-        if api_version.is_some_and(|listed| listed != version) {
-            return None;
-        }
-        (DeliveryTargetRole::Workload, version)
-    };
-    Some(DeliveryTraceTarget {
-        role,
-        api_version: Some(api_version.to_owned()),
-        kind: resource.kind.clone(),
-        namespace: Some(namespace),
-        name: resource.name.clone(),
-        uid,
-    })
-}
-
-/// The detail to open for a reference, or `None` when KubeCove has no page for its kind.
-pub(super) fn object_resource(object: &DeliveryObjectRef) -> Option<ResourceSummary> {
-    object.namespace.as_ref()?;
-    let version = object.api_version.as_deref();
-    let (api_version, gitops) = match workload_version(&object.kind) {
-        Some(expected) if version.is_none_or(|version| version == expected) => (expected, None),
-        _ => {
-            let api_version = version?;
-            let (group, version) = api_version.split_once('/')?;
-            let plural = gitops_plural(group, &object.kind)?;
-            (api_version, Some((group, version, plural)))
-        }
-    };
-    Some(ResourceSummary::from(ResourceFields {
-        kind: object.kind.clone(),
-        cluster: object.cluster.clone(),
-        name: object.name.clone(),
-        namespace: object.namespace.clone(),
-        age: String::new(),
-        api_version: Some(api_version.to_owned()),
-        group: gitops.map(|(group, ..)| group.to_owned()),
-        version: gitops.map(|(_, version, _)| version.to_owned()),
-        plural: gitops.map(|(.., plural)| plural.to_owned()),
-        namespaced: gitops.map(|_| true),
-        dynamic: gitops.map(|_| true),
-        health: Default::default(),
-        health_assessment: Default::default(),
-        created_at: None,
-        status: None,
-        ready: None,
-        restarts: None,
-        owner_ref: None,
-        uid: object.uid.clone(),
-        controller_owner: None,
-        argo_app: None,
-        helm_release: None,
-        git_ops_ownership_partial: false,
-        git_ops_owner: None,
-        printer: None,
-    }))
-}
-
-fn same_object(a: &DeliveryObjectRef, b: &DeliveryObjectRef) -> bool {
-    let group = |object: &DeliveryObjectRef, other: &DeliveryObjectRef| {
-        let version = object.api_version.as_ref().or(other.api_version.as_ref());
-        version.and_then(|version| version.split('/').next().map(str::to_owned))
-    };
-    a.cluster == b.cluster
-        && a.kind == b.kind
-        && a.namespace == b.namespace
-        && a.name == b.name
-        && group(a, b) == group(b, a)
-}
-
-fn label(kind: &str, namespace: Option<&str>, name: &str) -> String {
-    match namespace {
-        Some(namespace) => format!("{kind} {namespace}/{name}"),
-        None => format!("{kind} {name}"),
-    }
-}
-
-fn object_label(object: &DeliveryObjectRef) -> String {
-    label(&object.kind, object.namespace.as_deref(), &object.name)
-}
 
 /// A timestamp that always names its zone, because a hold's end is read by people in several.
 pub(super) fn zoned_timestamp(value: &str, timezone: TimestampTimezone) -> String {
@@ -193,33 +68,53 @@ fn evidence_line(evidence: &DeliveryEvidence, timezone: TimestampTimezone) -> St
     line
 }
 
-fn blocker_title(blocker: &DeliveryBlocker) -> &'static str {
-    match (blocker.kind, blocker.intentional) {
-        (DeliveryBlockerKind::SyncWindow, true) => "Held on purpose · sync window",
-        (DeliveryBlockerKind::ManualSync, true) => "Held on purpose · manual sync",
-        (DeliveryBlockerKind::Suspended, true) => "Held on purpose · suspended",
-        (DeliveryBlockerKind::Dependency, true) => "Held on purpose · blocked by a dependency",
-        (DeliveryBlockerKind::Source, true) => "Held on purpose · blocked by a source",
-        (DeliveryBlockerKind::Reconcile, true) => "Held on purpose · controller failed",
-        (DeliveryBlockerKind::Rollout, true) => "Held on purpose · rollout failed",
-        (DeliveryBlockerKind::SyncWindow, false) => "Sync window",
-        (DeliveryBlockerKind::ManualSync, false) => "Manual sync",
-        (DeliveryBlockerKind::Suspended, false) => "Suspended",
-        (DeliveryBlockerKind::Dependency, false) => "Blocked by a dependency",
-        (DeliveryBlockerKind::Source, false) => "Blocked by a source",
-        (DeliveryBlockerKind::Reconcile, false) => "Controller failed",
-        (DeliveryBlockerKind::Rollout, false) => "Rollout failed",
+/// Whether a blocker stops nothing known. A failed rollout is live evidence, so it always counts.
+fn is_idle(blocker: &DeliveryBlocker, controller: &DeliveryController) -> bool {
+    blocker.kind != DeliveryBlockerKind::Rollout
+        && matches!(
+            controller.state,
+            DeliveryState::Unverified | DeliveryState::Delivered
+        )
+}
+
+fn blocker_title(blocker: &DeliveryBlocker, idle: bool) -> String {
+    let title = match blocker.kind {
+        DeliveryBlockerKind::SyncWindow => "Sync window",
+        DeliveryBlockerKind::ManualSync => "Manual sync",
+        DeliveryBlockerKind::Suspended => "Suspended",
+        DeliveryBlockerKind::Dependency if idle => "Dependency",
+        DeliveryBlockerKind::Source if idle => "Source",
+        DeliveryBlockerKind::Dependency => "Blocked by a dependency",
+        DeliveryBlockerKind::Source => "Blocked by a source",
+        DeliveryBlockerKind::Reconcile => "Controller failed",
+        DeliveryBlockerKind::Rollout => "Rollout failed",
+    };
+    if blocker.intentional && !idle {
+        format!("Held on purpose · {}", title.to_lowercase())
+    } else {
+        title.to_owned()
     }
 }
 
 pub(super) struct BlockerView {
-    pub title: &'static str,
-    pub intentional: bool,
+    pub title: String,
+    /// A hold someone configured, or a blocker that stops nothing known. Not shown as an error.
+    pub neutral: bool,
     pub message: String,
+    /// What the title cannot say: whose blocker it is, or that no change is known to wait.
+    pub note: Option<String>,
     pub next_eligible: Option<String>,
     pub evidence: Vec<String>,
-    /// `None` when the object is already open, has no page, or lives in an unverified cluster.
-    pub inspect: Option<Open>,
+    pub inspect: Inspect,
+}
+
+/// The next object to inspect.
+pub(super) enum Inspect {
+    /// It is the one already open.
+    Here,
+    Open(Open),
+    /// It has no page, or lives in an unverified cluster.
+    Named(String),
 }
 
 /// A button that opens the object it names.
@@ -229,11 +124,62 @@ pub(super) struct Open {
     pub resource: ResourceSummary,
 }
 
+/// The full text behind a short form, for the copy button beside it.
+pub(super) struct FullText {
+    pub label: &'static str,
+    pub value: String,
+}
+
+impl FullText {
+    /// `None` when the short form left nothing out.
+    fn of(label: &'static str, value: &str) -> Option<Self> {
+        (short_hashes(value) != value).then(|| Self {
+            label,
+            value: value.to_owned(),
+        })
+    }
+}
+
+/// Commit hashes and digests cut to a length that still tells them apart. Only a whole word is one,
+/// so a name that only contains hex digits stays as it is. A full stop can end it.
+pub(super) fn short_hashes(text: &str) -> String {
+    let in_word =
+        |character: char| character.is_ascii_alphanumeric() || matches!(character, '_' | '.' | '-');
+    let mut short = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find(in_word) {
+        let (before, tail) = rest.split_at(start);
+        let end = tail
+            .find(|character| !in_word(character))
+            .unwrap_or(tail.len());
+        let (word, after) = tail.split_at(end);
+        short.push_str(before);
+        let hash = word.trim_end_matches('.');
+        let kept = match hash.len() {
+            40 => 8,
+            64 | 128 => 12,
+            _ => hash.len(),
+        };
+        if hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            short.push_str(&hash[..kept]);
+            short.push_str(&word[hash.len()..]);
+        } else {
+            short.push_str(word);
+        }
+        rest = after;
+    }
+    short.push_str(rest);
+    short
+}
+
 #[derive(Default)]
 pub(super) struct Fact {
     pub label: String,
     pub value: String,
     pub note: Option<String>,
+    /// Set when `value` or `note` is a short form.
+    pub copy_value: Option<FullText>,
+    pub copy_note: Option<FullText>,
     pub evidence: Vec<String>,
     pub open: Option<Open>,
 }
@@ -290,7 +236,7 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
-    /// An unverified destination's workloads live in a cluster KubeCove cannot name, so a
+    /// An unverified destination's objects live in a cluster KubeCove cannot name, so a
     /// same-named object in this context would be the wrong one.
     fn resource(
         &self,
@@ -300,9 +246,7 @@ impl Builder<'_> {
         let elsewhere = controller.is_some_and(|controller| {
             controller.destination.state == DeliveryDestinationState::Unverified
         });
-        if same_object(object, &self.trace.target)
-            || (elsewhere && workload_version(&object.kind).is_some())
-        {
+        if same_object(object, &self.trace.target) || (elsewhere && !is_gitops(object)) {
             return None;
         }
         object_resource(object)
@@ -336,7 +280,7 @@ impl Builder<'_> {
                 .to_owned(),
             ),
             evidence: vec![evidence_line(&claim.evidence, self.timezone)],
-            open: None,
+            ..Default::default()
         }
     }
 
@@ -370,7 +314,8 @@ impl Builder<'_> {
                         Some(index) if several => format!("{role}, source {}", index + 1),
                         _ => role.to_owned(),
                     },
-                    value: revision.value.clone(),
+                    value: short_hashes(&revision.value),
+                    copy_value: FullText::of("revision", &revision.value),
                     evidence: line(&revision.evidence),
                     ..Default::default()
                 }
@@ -383,17 +328,18 @@ impl Builder<'_> {
                 Some(namespace) => format!("{}, namespace {namespace}", destination.label),
                 None => destination.label.clone(),
             },
-            note: Some(
-                match destination.state {
-                    DeliveryDestinationState::SameCluster => "The cluster this controller runs in.",
-                    DeliveryDestinationState::Unverified => {
-                        "Unverified. No context is known to be this cluster, so its live objects are not read or opened."
-                    }
+            note: match (destination.state, controller.provider) {
+                (DeliveryDestinationState::Unverified, _) => Some(
+                    "Unverified. No context is known to be this cluster, so its live objects are not read or opened.",
+                ),
+                (DeliveryDestinationState::SameCluster, DeliveryProvider::Argo) => {
+                    Some("The cluster this controller runs in.")
                 }
-                .to_owned(),
-            ),
+                (DeliveryDestinationState::SameCluster, DeliveryProvider::Flux) => None,
+            }
+            .map(str::to_owned),
             evidence: line(&destination.evidence),
-            open: None,
+            ..Default::default()
         });
         facts.extend(
             controller
@@ -402,6 +348,7 @@ impl Builder<'_> {
                 .enumerate()
                 .map(|(index, source)| {
                     let object = source.object.as_ref();
+                    let (note, read) = self.source_role(controller, index);
                     Fact {
                         label: if several {
                             format!("Source {}", index + 1)
@@ -412,29 +359,34 @@ impl Builder<'_> {
                             Some(path) => format!("{}, path {path}", source.label),
                             None => source.label.clone(),
                         },
-                        note: None,
-                        evidence: vec![format!(
+                        note,
+                        evidence: std::iter::once(format!(
                             "{} · {}",
                             basis_label(DeliveryBasis::Declared),
                             object_label(object.unwrap_or(&controller.object))
-                        )],
+                        ))
+                        .chain(read)
+                        .collect(),
                         open: object.and_then(|object| self.open(object, None)),
+                        ..Default::default()
                     }
                 }),
         );
-        facts.extend(controller.statuses.iter().map(|status| Fact {
-            label: status.label.clone(),
-            value: status.value.clone(),
-            note: status.message.clone(),
-            evidence: line(&status.evidence),
-            open: None,
+        facts.extend(controller.statuses.iter().map(|status| {
+            Fact {
+                label: lineage::status_label(status).to_owned(),
+                value: status.value.clone(),
+                note: status.message.as_deref().map(short_hashes),
+                copy_note: status
+                    .message
+                    .as_deref()
+                    .and_then(|message| FullText::of("message", message)),
+                evidence: line(&status.evidence),
+                ..Default::default()
+            }
         }));
-        facts.extend(
-            controller
-                .managed_by
-                .iter()
-                .map(|claim| self.claim("Managed by", claim)),
-        );
+        facts
+            .extend(lineage::other_claims(controller).map(|claim| self.claim("Managed by", claim)));
         let reported = basis_label(DeliveryBasis::ControllerReport);
         let workloads = &controller.managed_workloads;
         facts.extend(
@@ -447,6 +399,7 @@ impl Builder<'_> {
                     note: None,
                     evidence: vec![format!("{reported} · by name")],
                     open: self.open(workload, Some(controller)),
+                    ..Default::default()
                 }),
         );
         let hidden = workloads.len().saturating_sub(MANAGED_WORKLOAD_LIMIT);
@@ -482,17 +435,54 @@ impl Builder<'_> {
         }
     }
 
+    fn blocker(&self, controller: &DeliveryController, blocker: &DeliveryBlocker) -> BlockerView {
+        let idle = is_idle(blocker, controller);
+        let several = self.trace.controllers.len() > 1;
+        let notes: Vec<_> = several
+            .then(|| {
+                let name = object_label(&controller.object);
+                format!("{} {name}.", provider(controller.provider))
+            })
+            .into_iter()
+            .chain(idle.then(|| "No change is known to wait for this.".to_owned()))
+            .collect();
+        let label = format!("Inspect {}", object_label(&blocker.inspect));
+        BlockerView {
+            title: blocker_title(blocker, idle),
+            neutral: blocker.intentional || idle,
+            message: blocker.message.clone(),
+            note: (!notes.is_empty()).then(|| notes.join(" ")),
+            next_eligible: blocker
+                .next_eligible_at
+                .as_deref()
+                .map(|at| format!("Next eligible {}", zoned_timestamp(at, self.timezone))),
+            evidence: blocker
+                .evidence
+                .iter()
+                .map(|evidence| evidence_line(evidence, self.timezone))
+                .collect(),
+            inspect: match self.resource(&blocker.inspect, Some(controller)) {
+                Some(resource) => Inspect::Open(Open { label, resource }),
+                None if same_object(&blocker.inspect, &self.trace.target) => Inspect::Here,
+                None => Inspect::Named(label),
+            },
+        }
+    }
+
     fn sections(&self) -> Vec<Section> {
         let trace = self.trace;
-        let mut sections: Vec<_> = trace
-            .workloads
-            .iter()
-            .map(|workload| Section {
-                open: self.open(&workload.object, None),
-                ..workload_section(workload)
-            })
-            .chain(trace.controllers.iter().map(|item| self.controller(item)))
-            .collect();
+        let mut sections: Vec<_> =
+            trace
+                .workloads
+                .iter()
+                .map(|workload| Section {
+                    open: self.open(&workload.object, None),
+                    ..workload_section(workload)
+                })
+                .chain(trace.controllers.iter().flat_map(|item| {
+                    std::iter::once(self.controller(item)).chain(self.parents(item))
+                }))
+                .collect();
         if !trace.claims.is_empty() {
             let (title, note) = if trace.claims_conflict {
                 (
@@ -551,6 +541,7 @@ impl Builder<'_> {
                                 .map_or_else(String::new, |uid| format!(" · UID {uid}"))
                         )],
                         open: self.open(owner, None),
+                        ..Default::default()
                     })
                     .collect(),
                 ..Default::default()
@@ -572,26 +563,7 @@ pub(super) fn view(trace: &DeliveryTrace, timezone: TimestampTimezone) -> View {
                     .iter()
                     .map(move |item| (controller, item))
             })
-            .map(|(controller, blocker)| BlockerView {
-                title: blocker_title(blocker),
-                intentional: blocker.intentional,
-                message: blocker.message.clone(),
-                next_eligible: blocker
-                    .next_eligible_at
-                    .as_deref()
-                    .map(|at| format!("Next eligible {}", zoned_timestamp(at, timezone))),
-                evidence: blocker
-                    .evidence
-                    .iter()
-                    .map(|evidence| evidence_line(evidence, timezone))
-                    .collect(),
-                inspect: builder
-                    .resource(&blocker.inspect, Some(controller))
-                    .map(|resource| Open {
-                        label: format!("Inspect {}", object_label(&blocker.inspect)),
-                        resource,
-                    }),
-            })
+            .map(|(controller, blocker)| builder.blocker(controller, blocker))
             .collect(),
         sections: builder.sections(),
         gaps: trace
@@ -670,12 +642,12 @@ fn workload_section(workload: &DeliveryWorkload) -> Section {
             if container.reported_image.is_none() {
                 note.push_str("Image name declared, not reported. ");
             }
-            match &container.image_id {
-                Some(id) => note.push_str(&format!(
-                    "Digest {}",
-                    id.rsplit_once('@')
-                        .map_or(id.as_str(), |(_, digest)| digest)
-                )),
+            let digest = container
+                .image_id
+                .as_deref()
+                .map(|id| id.rsplit_once('@').map_or(id, |(_, digest)| digest));
+            match digest {
+                Some(digest) => note.push_str(&format!("Digest {}", short_hashes(digest))),
                 None => note.push_str("Digest not reported."),
             }
             let mut named = pods[..count.min(EVIDENCE_POD_LIMIT)].join(", ");
@@ -699,8 +671,9 @@ fn workload_section(workload: &DeliveryWorkload) -> Section {
                 label: container.name,
                 value: container.image,
                 note: Some(note),
+                copy_note: digest.and_then(|digest| FullText::of("digest", digest)),
                 evidence,
-                open: None,
+                ..Default::default()
             }
         })
         .collect();
@@ -730,7 +703,7 @@ fn workload_section(workload: &DeliveryWorkload) -> Section {
                 "{} · {object} · spec.template.spec.containers",
                 basis_label(DeliveryBasis::Declared)
             )],
-            open: None,
+            ..Default::default()
         });
     }
     Section {

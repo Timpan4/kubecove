@@ -6,6 +6,7 @@ use kubecove_lib::models::*;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 mod contract;
+mod lists;
 mod reads;
 mod streams;
 use reads::inventory;
@@ -486,6 +487,15 @@ impl Backend for DesktopBackend {
         json!({"clusterContext":context,"target":target})
     );
     route!(
+        source_consumers(
+            context: String,
+            target: kubecove_lib::models::SourceConsumersTarget,
+            scope: kubecove_lib::models::SourceConsumersScope,
+        ) -> kubecove_lib::models::SourceConsumers,
+        "get_source_consumers",
+        json!({"clusterContext":context,"target":target,"scope":scope})
+    );
+    route!(
         storage_diagnosis(
             resource: ResourceSummary,
             uid: Option<String>,
@@ -644,6 +654,13 @@ impl Backend for DesktopBackend {
         "get_gitops_controller_health",
         json!({"clusterContext":context,"namespaces":namespaces})
     );
+    fn deliveries(&self, context: String) -> Read<crate::deliveries::ContextDeliveries> {
+        if !self.selected() {
+            return self.local.deliveries(context);
+        }
+        let source = lists::Server(self.remote.clone(), context.clone());
+        self.local.read(super::delivery_list::read(context, source))
+    }
     fn gitops(&self, context: String) -> Read<GitOpsInventory> {
         if !self.selected() {
             return self.local.gitops(context);

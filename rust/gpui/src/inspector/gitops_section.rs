@@ -19,6 +19,8 @@ pub(super) struct GitOpsState {
     pub(super) revision: u64,
     /// A refresh asked for while a read ran; it reads again once that read settles.
     trailing: bool,
+    /// When the shown inventory was read.
+    read_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 impl GitOpsState {
@@ -32,6 +34,10 @@ impl GitOpsState {
 
     pub(super) fn fetching(&self) -> bool {
         self.load.fetching()
+    }
+
+    pub(super) fn read_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.read_at
     }
 }
 
@@ -78,6 +84,7 @@ impl Inspector {
             ..Default::default()
         };
         self.gitops_page.controllers.forget();
+        self.gitops_page.deliveries.forget();
     }
 
     /// Reads a forgotten inventory when a workspace page shows. The sidebar and the overview use
@@ -142,6 +149,7 @@ impl Inspector {
                 let finished = result.is_ok();
                 this.gitops.load.settle(result);
                 if finished {
+                    this.gitops.read_at = Some(chrono::Utc::now());
                     this.page_read_finished(super::Page::GitOps, cx);
                 }
                 this.gitops.revision += 1;

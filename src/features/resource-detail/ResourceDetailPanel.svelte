@@ -59,8 +59,11 @@
 		resourceEventsQuery,
 	} from "./resourceDetailReadSpec";
 	import DeliveryTrace from "./DeliveryTrace.svelte";
-	import { deliveryTarget } from "./delivery-trace";
+	import DeliveryPointer from "./DeliveryPointer.svelte";
+	import { deliveryTarget } from "./delivery-objects";
 	import { fluxAutomationTarget } from "./flux-automation";
+	import SourceConsumers from "./SourceConsumers.svelte";
+	import { consumersTarget } from "./source-consumers";
 	import ResourceCompare from "./ResourceCompare.svelte";
 	import GatewayInspection from "./GatewayInspection.svelte";
 	import { isGatewayResource } from "@/lib/gateway-inspection";
@@ -191,7 +194,7 @@
 		resource.kind === "Application" && resource.group === "argoproj.io",
 	);
 	const argoApplicationReadsMatch = $derived(
-		isArgoApplication ? argoApplicationReads(workspaceReadContext, resource) : null,
+		isArgoApplication ? argoApplicationReads({ ...workspaceReadContext, clusterContext: resource.cluster }, resource) : null,
 	);
 
 	$effect(() => {
@@ -261,12 +264,10 @@
 		if (cachedOtherUid) untrack(() => void detailsQuery.refetch({ cancelRefetch: false }));
 	});
 	const replacedBy = $derived(cachedOtherUid ? null : otherUid);
-	// Traced by the opened UID, or by the details read's when the opened row has none.
-	const deliveryTraceTarget = $derived(
-		resource.uid || detailsQuery.isSuccess || detailsQuery.isError
-			? deliveryTarget(resource, resource.uid ?? liveUid)
-			: null,
-	);
+	// Read by the opened UID, or by the details read's when the opened row has none.
+	const identityReady = $derived(Boolean(resource.uid) || detailsQuery.isSuccess || detailsQuery.isError);
+	const deliveryTraceTarget = $derived(identityReady ? deliveryTarget(resource, resource.uid ?? liveUid) : null);
+	const sourceConsumersTarget = $derived(identityReady ? consumersTarget(resource, resource.uid ?? liveUid) : null);
 	// The query key names the Pod. A recreated Pod can have the same name.
 	const forwardIdentityMatches = $derived.by(() => {
 		const data = detailsQuery.data;
@@ -494,6 +495,11 @@
 		</p>
 	{/if}
 
+	{#if isArgoApplication && (activeTab === "argo" || activeTab === "details") && deliveryTraceTarget && workspaceReadContext.sourceReady}
+		<DeliveryPointer {client} {resource} target={deliveryTraceTarget} {kubeconfigSourceKey} replaced={replacedBy !== null} onInspect={onResourceInspect}
+			shown={activeTab === "argo"} onShowDelivery={() => tabChanged("details")} />
+	{/if}
+
 	{#if visitedTabs.has("details")}<DetailsTab
 		{client}
 		{kubeconfigSourceKey}
@@ -523,11 +529,14 @@
 			</p>
 		{/if}
 		{#if activeTab === "details" && deliveryTraceTarget && workspaceReadContext.sourceReady}
-			<DeliveryTrace {client} {resource} target={deliveryTraceTarget} {kubeconfigSourceKey} onInspect={onResourceInspect} />
+			<DeliveryTrace {client} {resource} target={deliveryTraceTarget} {kubeconfigSourceKey} replaced={replacedBy !== null} onInspect={onResourceInspect} />
+		{/if}
+		{#if activeTab === "details" && sourceConsumersTarget && workspaceReadContext.sourceReady}
+			<SourceConsumers {client} {resource} target={sourceConsumersTarget} workspace={workspaceReadContext} onInspect={onResourceInspect} />
 		{/if}
 		{#if activeTab === "details" && !resource.dynamic && isBuiltinKind(resource.kind) && resource.kind !== "Secret" && workspaceReadContext.sourceReady}
 			{#key JSON.stringify([workspaceReadContext.workspaceId, resourceKey, resource.uid, detailResource.uid, kubeconfigSourceKey])}
-				<ResourceCompare {client} resource={resource.uid ? resource : detailResource} candidates={compareRows} {kubeconfigSourceKey} />
+				<ResourceCompare {client} resource={resource.uid ? resource : detailResource} candidates={compareRows} {kubeconfigSourceKey} onInspect={onResourceInspect} />
 			{/key}
 		{/if}
 		{#if activeTab === "details" && hasRollout(resource) && workspaceReadContext.sourceReady}

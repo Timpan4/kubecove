@@ -20,6 +20,7 @@
 	import { cancelBackendRequests, getResourceCompareSide, type TauriClient } from "@/lib/tauri";
 	import { resourceKey } from "@/lib/resource-identity";
 	import type { ResourceSummary } from "@/lib/types";
+	import DeliveryCompare from "./DeliveryCompare.svelte";
 	import { buildCompactUnifiedDiff, diffLineClassName, type UnifiedDiffLine } from "./yamlTabDiff";
 
 	interface Props {
@@ -27,6 +28,7 @@
 		candidates: ResourceSummary[];
 		client: TauriClient;
 		kubeconfigSourceKey?: string;
+		onInspect: (resource: ResourceSummary) => void;
 	}
 
 	type SideState =
@@ -38,10 +40,12 @@
 		| { kind: "loading" }
 		| { kind: "done"; left: SideState; right: SideState; lines: UnifiedDiffLine[] | null };
 
-	let { resource, candidates, client, kubeconfigSourceKey }: Props = $props();
+	let { resource, candidates, client, kubeconfigSourceKey, onInspect }: Props = $props();
 
 	let selectedKey = $state<string | null>(null);
 	let phase = $state.raw<Phase>({ kind: "idle" });
+	/** The two copies of the current comparison. Clearing or replacing it cancels their delivery reads. */
+	let compared = $state.raw<{ left: ResourceSummary; right: ResourceSummary } | null>(null);
 	let controller: AbortController | null = null;
 
 	let open = $state(false);
@@ -67,6 +71,7 @@
 	function reset() {
 		cancel();
 		phase = { kind: "idle" };
+		compared = null;
 	}
 
 	function judge(row: ResourceSummary, result: PromiseSettledResult<ResourceCompareSide>): SideState {
@@ -86,6 +91,8 @@
 		const current = new AbortController();
 		controller = current;
 		phase = { kind: "loading" };
+		const focus = resource.uid || !listedUid ? resource : { ...resource, uid: listedUid };
+		compared = { left: focus, right: row };
 		const scope = createFiniteReadRequest("compare", "compare").requestId;
 		current.signal.addEventListener("abort", () => {
 			void cancelBackendRequests(client, scope).catch(() => {});
@@ -101,10 +108,10 @@
 		if (current.signal.aborted) return;
 		controller = null;
 		if ([leftResult, rightResult].some(result => result.status === "rejected" && classifySideError(result) === "cancelled")) {
-			phase = { kind: "idle" };
+			reset();
 			return;
 		}
-		const left = judge(resource.uid || !listedUid ? resource : { ...resource, uid: listedUid }, leftResult);
+		const left = judge(focus, leftResult);
 		const right = judge(row, rightResult);
 		let lines: UnifiedDiffLine[] | null = null;
 		if (left.ok && right.ok) {
@@ -191,6 +198,11 @@
 			<Button variant="ghost" size="sm" onclick={closeComparison}>Close comparison</Button>
 		</div>
 
+		{#if compared}
+			{#key compared}
+				<DeliveryCompare {client} left={compared.left} right={compared.right} {kubeconfigSourceKey} {onInspect} />
+			{/key}
+		{/if}
 		{#if phase.kind === "loading"}
 			<p class="text-sm text-muted-foreground">Reading both copies…</p>
 		{:else if phase.kind === "done"}

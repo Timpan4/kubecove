@@ -479,6 +479,7 @@
 						onRbacVerifierHandoffConsumed={() => (controller.rbacVerifierHandoff = undefined)}
 						onRbacViewChange={(rbacView) =>
 							selectNode({ type: "kind", section: "rbac", kind: rbacView })}
+						onNodeSelect={selectNode}
 						onRbacVerifierReturn={controller.rbacVerifierReturnNavigation ? returnFromRbacVerifier : undefined}
 						rbacVerifierReturnLabel={controller.rbacVerifierReturnLabel}
 						onCloseSettings={closeSettings}

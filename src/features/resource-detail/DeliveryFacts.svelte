@@ -2,6 +2,7 @@
 	import { ExternalLink } from "lucide-svelte";
 	import { Badge, Button } from "@/components/ui/svelte";
 	import type { ResourceSummary } from "@/lib/types";
+	import DeliveryCopy from "./DeliveryCopy.svelte";
 	import type { DeliveryFact, DeliverySection } from "./delivery-trace";
 	import { compactToneBadgeClass, toneBadgeVariant } from "./detailPresentation";
 
@@ -30,9 +31,15 @@
 				<dd class="min-w-0">
 					<div class="flex items-start gap-1">
 						<span class="min-w-0 wrap-anywhere font-mono font-semibold">{fact.value}</span>
+						{#if fact.copyValue}<DeliveryCopy copy={fact.copyValue} />{/if}
 						{#if fact.open}{@render openButton(fact.open)}{/if}
 					</div>
-					{#if fact.note}<p class="wrap-anywhere">{fact.note}</p>{/if}
+					{#if fact.note}
+						<div class="flex items-start gap-1">
+							<p class="min-w-0 break-words">{fact.note}</p>
+							{#if fact.copyNote}<DeliveryCopy copy={fact.copyNote} />{/if}
+						</div>
+					{/if}
 					{#each fact.evidence as line, lineIndex (lineIndex)}
 						<p class="wrap-anywhere text-[0.6875rem] text-muted-foreground">{line}</p>
 					{/each}

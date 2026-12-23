@@ -7,7 +7,8 @@ mod blockers;
 mod cron;
 mod glob;
 mod lineage;
-mod report;
+mod list_facts;
+pub(super) mod report;
 mod sync_windows;
 
 #[cfg(test)]
@@ -22,7 +23,7 @@ use crate::commands::gitops_crd::{
 use crate::models::{
     AppError, AppErrorKind, DeliveryClaimConfirmation, DeliveryController,
     DeliveryDestinationState, DeliveryGap, DeliveryGapReason, DeliveryIdentity, DeliveryLineage,
-    DeliveryObjectRef, DeliveryProvider,
+    DeliveryListFacts, DeliveryObjectRef, DeliveryProvider,
 };
 use blockers::Project;
 use chrono::{DateTime, Utc};
@@ -30,6 +31,14 @@ use kube::Client;
 use kube::api::{Api, ApiResource, DynamicObject};
 use kubecove_kube::commands::helpers::{list_params, validate_api_resource, validate_path_segment};
 use report::Report;
+
+/// What an Application in a list says about its delivery, and the object it is about.
+pub(super) fn list_facts(
+    cluster: &str,
+    app: &DynamicObject,
+) -> (DeliveryListFacts, DeliveryObjectRef) {
+    list_facts::facts(cluster, app, Utc::now())
+}
 
 const GROUP: &str = "argoproj.io";
 /// Applications are listed by name, one per namespace that has it.

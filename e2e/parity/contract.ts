@@ -6,6 +6,8 @@ import { mergeActionMaps } from "./action-maps";
 import { compareSteps } from "./contract-compare";
 import { coverageSteps } from "./contract-coverage";
 import { deliverySteps } from "./contract-delivery";
+import { deliveryCompareSteps } from "./contract-delivery-compare";
+import { deliveryListSteps } from "./contract-delivery-list";
 import { deliveryTraceSteps } from "./contract-delivery-trace";
 import { gatewaySteps } from "./contract-gateway";
 import { diagnosisSteps } from "./contract-diagnosis";
@@ -17,6 +19,7 @@ import { overviewSteps } from "./contract-overview";
 import { resourcesSteps } from "./contract-resources";
 import { sessionsSteps } from "./contract-sessions";
 import { settingsSteps } from "./contract-settings";
+import { sourceConsumersSteps } from "./contract-source-consumers";
 import { storageSteps } from "./contract-storage";
 import { gitOpsControllersSteps } from "./contract-gitops-controllers";
 import { workspaceEventsSteps } from "./contract-workspace-events";
@@ -27,6 +30,8 @@ const parsers = mergeActionMaps(
 	compareSteps,
 	coverageSteps,
 	deliverySteps,
+	deliveryCompareSteps,
+	deliveryListSteps,
 	deliveryTraceSteps,
 	gatewaySteps,
 	diagnosisSteps,
@@ -38,6 +43,7 @@ const parsers = mergeActionMaps(
 	resourcesSteps,
 	sessionsSteps,
 	settingsSteps,
+	sourceConsumersSteps,
 	storageSteps,
 	workspaceEventsSteps,
 	gitOpsControllersSteps,

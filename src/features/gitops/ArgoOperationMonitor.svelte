@@ -39,6 +39,6 @@
 	const operationScope = $derived(context.sourceReady ? JSON.stringify([context.clusterContext, context.workspaceId, context.kubeconfigSourceKey]) : "");
 	$effect(() => {
 		if (!operationScope) return;
-		return untrack(() => tracker.activate({ context: context.clusterContext, workspaceId: context.workspaceId }, context.kubeconfigSourceKey));
+		return untrack(() => tracker.activate({ workspaceId: context.workspaceId }, context.kubeconfigSourceKey));
 	});
 </script>

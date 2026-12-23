@@ -258,9 +258,10 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 window.find("argo-review").label(),
                 Some(
                     format!(
-                        "{} {} mock-dev Application {} {}",
+                        "{} {} {} Application {} {}",
                         string(step, "operation"),
                         string(step, "transport"),
+                        step["context"].as_str().unwrap_or("mock-dev"),
                         string(step, "namespace"),
                         string(step, "name")
                     )

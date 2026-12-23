@@ -34,6 +34,8 @@ import { cleanupMockSessions, listMockExecs, listMockForwards, mockExecInput, re
 import { declaredColumnRows } from "./tauri-dev-mock-declared";
 import { shellKubeconfigSourcesRead, shellRead, shellScopeRequests, shellWithoutRemoved } from "./tauri-dev-mock-shell";
 import { deliveryObject, deliveryTraceMock } from "./tauri-dev-mock-delivery";
+import { sourceConsumerObject, sourceConsumersMock } from "./tauri-dev-mock-source-consumers";
+import { deliveryListHandlers, deliveryListObject } from "./tauri-dev-mock-delivery-list";
 import { mockCompareSide, withMockIdentity } from "./tauri-dev-mock-compare";
 import { mockStorageDiagnosis } from "./tauri-dev-mock-storage";
 import { mockTiming } from "./tauri-dev-mock-timing";
@@ -144,6 +146,7 @@ const kubeconfigSource = { ...source, ...globalThis.__kubecoveParityKubeconfigSo
 const kubeconfigSummary = () => ({ ...kubeconfigSource, sourceKey: kubeconfigSourceKeyMock(kubeconfigSource) });
 const kubeconfigSources = () => shellKubeconfigSourcesRead(kubeconfigSummary());
 
+const argoHandlers = argoMockHandlers(genericYaml);
 const handlers = {
 	remote_connect: (args) => connectRemoteMock(args.serverUrl ?? "", args.token ?? ""),
 	remote_disconnect: disconnectRemoteMock,
@@ -237,6 +240,7 @@ const handlers = {
         return held ? held.then(read) : read();
     },
 	get_delivery_trace: (args) => coverageDelivery(deliveryTraceMock(args)),
+	get_source_consumers: sourceConsumersMock,
 	get_resource_compare_side: (args) => mockCompareSide(args, mockContexts.some((context) => context.name === args.clusterContext)
 		? shellWithoutRemoved(filterResources(args.kind, args.namespace ?? undefined, args.clusterContext))
 		: []),
@@ -271,7 +275,8 @@ const handlers = {
     list_pod_exec_sessions: () => coverageSessions(listMockExecs()),
 	get_app_usage_metrics: () => usage(),
 	list_resource_metrics: () => metrics(),
-	...argoMockHandlers(genericYaml),
+	...argoHandlers,
+	...deliveryListHandlers(argoHandlers),
 	get_gitops_controller_health: (args) => gitOpsControllerHealthMock(args.clusterContext),
 	reveal_secret_data_value: () => "c2VjcmV0",
 	list_helm_releases: (args) => coverageHelm({ releases: helmReleasesFor(args?.clusterContext), warnings: [] } satisfies HelmReleaseList),
@@ -331,11 +336,15 @@ function resourceFromArgs(args: MockArgs): ResourceSummary {
 	const match = rows.find((row) => row.kind === kind && row.name === args?.name && (args?.namespace === undefined || row.namespace === args.namespace));
 	if (match) return match;
 	if (kind === "EndpointSlice") return endpointSliceRow(args, rows);
+	const listed = deliveryListObject(args);
+	if (listed) return listed;
 	if (kind === "Application" && args?.name !== undefined) {
 		const summary = argoApplicationSummary(args.name, args.namespace);
 		if (summary) return summary;
 	}
-	return deliveryObject(args.clusterContext, kind, args.namespace, args.name) ?? fluxAutomationRow(kind, args?.name) ?? gitOpsControllerRow(args.clusterContext, kind, args.namespace, args.name) ?? rows[0];
+	return deliveryObject(args.clusterContext, kind, args.namespace, args.name)
+		?? sourceConsumerObject(args.clusterContext, kind, args.namespace, args.name) ?? fluxAutomationRow(kind, args?.name)
+		?? gitOpsControllerRow(args.clusterContext, kind, args.namespace, args.name) ?? rows[0];
 }
 
 function detailsFor(args: MockArgs): ResourceDetailsFull {

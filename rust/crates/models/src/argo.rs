@@ -3,15 +3,25 @@ use super::error::AppError;
 use crate::AppErrorKind;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::borrow::Cow;
+
+/// One source of an Application. A field the source does not set is left out.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ArgoApplicationSourceSummary {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repo_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolved_revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chart: Option<String>,
-    pub source_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_mode: Option<Cow<'static, str>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
 }
 
@@ -27,7 +37,7 @@ pub struct ArgoApplicationSummary {
     pub project: Option<String>,
     pub sync_status: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub operation_phase: Option<String>,
+    pub operation_phase: Option<Cow<'static, str>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh_requested: Option<String>,
     pub health_status: Option<String>,
@@ -37,7 +47,7 @@ pub struct ArgoApplicationSummary {
     pub source_repo: Option<String>,
     pub source_revision: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_mode: Option<String>,
+    pub source_mode: Option<Cow<'static, str>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_count: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -50,6 +60,8 @@ pub struct ArgoApplicationSummary {
     pub resource_namespaces: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tracked_resource_count: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<super::DeliveryListFacts>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

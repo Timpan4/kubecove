@@ -69,7 +69,7 @@ impl Inspector {
 
     /// Reads the inspector snapshot the first time the tab opens.
     pub(in crate::inspector) fn open_argo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let connection_id = self.argo_connection_id();
+        let connection_id = self.argo_detail_connection_id();
         let workspace_id = self.argo_workspace_id();
         let source = self.argo_source_key().map(str::to_owned);
         let Detail::Ready(detail) = &mut self.detail else {
@@ -256,8 +256,11 @@ impl Inspector {
             self.argo_connection_panel(cx)
                 .children(self.argo_outcome_panel(detail, cx)),
             ArgoConnectionState {
-                connected: self.argo_connection_id().is_some(),
-                unavailable: self.argo_connection_unavailable(),
+                connected: self.argo_detail_connection_id().is_some(),
+                unavailable: self
+                    .argo_detail_in_primary()
+                    .then(|| self.argo_connection_unavailable())
+                    .flatten(),
                 busy,
             },
             &self.feedback.disclosure(),
