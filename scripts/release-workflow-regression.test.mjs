@@ -451,7 +451,7 @@ test("a GPUI dry run starts only the GPUI job and can never write a release", ()
 test("GPUI bundles build on all three platforms and only the signing job holds the key", () => {
   const bundle = job("bundle", gpuiRelease);
   assert.deepEqual(bundle.strategy.matrix.include.map(({ platform, "bundle-target": target, format }) => `${platform}/${target}/${format}`), [
-    "ubuntu-latest/x86_64-unknown-linux-gnu/appimage",
+    "ubuntu-24.04/x86_64-unknown-linux-gnu/appimage",
     "macos-15/aarch64-apple-darwin/app,dmg",
     "windows-latest/x86_64-pc-windows-msvc/nsis",
   ]);

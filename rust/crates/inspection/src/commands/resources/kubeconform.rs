@@ -11,6 +11,9 @@ use std::{
 use tokio::{io::AsyncWriteExt, process::Command};
 
 const KUBECONFORM_VERSION: &str = "v0.7.0";
+/// The process creation flag of the same name in the Windows API.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Deserialize)]
 struct KubeconformOutput {
@@ -170,7 +173,11 @@ async fn run_kubeconform(
     cache_dir: &Path,
     yaml: &str,
 ) -> Result<std::process::Output, AppError> {
-    let child = Command::new(binary)
+    let mut command = Command::new(binary);
+    // The desktop app has no console, so Windows would open one for every check.
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+    let child = command
         .arg("-strict")
         .arg("-output")
         .arg("json")

@@ -104,6 +104,12 @@ opt-level = 3
 [profile.release.package.tungstenite]
 opt-level = 3
 
+[profile.release.package.yaml_serde]
+opt-level = 3
+
+[profile.release.package.libyaml-rs]
+opt-level = 3
+
 [package]
 name = "kubecove-server"
 version = "0.18.0"

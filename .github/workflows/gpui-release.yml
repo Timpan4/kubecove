@@ -28,9 +28,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The AppImage needs at least the glibc of the runner that builds it. ubuntu-latest moved
+          # to 26.04 (glibc 2.43), and the app then failed to start on Ubuntu 24.04 and Debian 13.
           - label: Linux x64
             key: linux-x64
-            platform: ubuntu-latest
+            platform: ubuntu-24.04
             rust-targets: "x86_64-unknown-linux-gnu"
             bundle-target: x86_64-unknown-linux-gnu
             format: appimage
@@ -98,8 +100,10 @@ jobs:
       - name: Build GPUI client
         env:
           BUNDLE_TARGET: ${{ matrix.bundle-target }}
-          # Packs 2 MB of relocations. It needs glibc 2.36, and the binary already needs 2.43.
+          # Packs 2 MB of relocations. It needs glibc 2.36, below the 2.39 the AppImage may need.
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Clink-arg=-Wl,-z,pack-relative-relocs
+          # The installer does not carry VCRUNTIME140.dll, which a new Windows install lacks.
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-feature=+crt-static
         run: |
           set -euo pipefail
           # cargo-packager reads the binary from target/<bundle target>/release.
@@ -122,6 +126,13 @@ jobs:
             echo "The release build did not refuse KUBECOVE_E2E=1 (exit $status): $output"
             exit 1
           fi
+
+      # The runner has the Visual C++ runtime, so starting the app here would not catch either fault.
+      - name: Check the Windows build needs no console or Visual C++ runtime
+        if: runner.os == 'Windows'
+        env:
+          BUNDLE_TARGET: ${{ matrix.bundle-target }}
+        run: node scripts/check-windows-exe.mjs "rust/gpui/target/$BUNDLE_TARGET/release/kubecove-gpui.exe"
 
       # The bundle settings live in `[package.metadata.packager]` of rust/gpui/Cargo.toml.
       - name: Verify the target kubeconform sidecar
@@ -196,6 +207,16 @@ jobs:
               ;;
           esac
           ls -l gpui-updater
+
+      # Covers the bundled libraries too: they come from the runner.
+      - name: Check the AppImage starts on glibc 2.39
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          image="$(realpath gpui-updater/*.AppImage)"
+          cd "$(mktemp -d)"
+          "$image" --appimage-extract > /dev/null
+          bash "$GITHUB_WORKSPACE/scripts/check-glibc-floor.sh" 2.39 squashfs-root/usr/bin/* squashfs-root/usr/lib/*.so*
 
       - name: Verify the installed Windows kubeconform sidecar
         if: runner.os == 'Windows'

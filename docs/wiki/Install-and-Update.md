@@ -11,6 +11,8 @@
 
 There is no Intel macOS build. Release 0.15.2 was the last with separate Tauri installers and the side-by-side **KubeCove GPUI** client. Those installs update to 0.15.2 and then to the current KubeCove like any other update. Release 0.15.1 was withdrawn: if you run 0.15.1, install the current release from the release page once. Tauri installs from a .deb or .rpm package also need the AppImage from the release page.
 
+The AppImage needs glibc 2.39 or newer: Ubuntu 24.04, Debian 13, Fedora 40 or a later release. Releases 0.16.0 through 0.18.0 needed glibc 2.43.
+
 KubeCove is tested against Kubernetes 1.34 through 1.37.
 
 Beta installers are not OS-signed. macOS may require **Open** from the contextual menu or approval in System Settings. Windows SmartScreen may require **More info** then **Run anyway**. An AppImage may need:
