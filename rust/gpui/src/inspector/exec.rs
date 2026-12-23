@@ -7,6 +7,7 @@ mod buffer;
 mod cursor_move;
 mod custom;
 mod drag;
+mod edge_scroll;
 mod input;
 mod keys;
 mod leave;

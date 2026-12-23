@@ -1,16 +1,14 @@
 //! Terminal selection gestures from xterm 6 `SelectionService`, which the web
 //! terminal uses with the options in `execTerminal.ts`.
 use super::super::Inspector;
+use super::edge_scroll::Push;
 use super::selection::Selection;
 use gpui_kit::{
     Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Task, Window,
 };
 use std::time::{Duration, Instant};
 
-// xterm `SelectionService`: DRAG_SCROLL_MAX_THRESHOLD, DRAG_SCROLL_MAX_SPEED,
-// DRAG_SCROLL_INTERVAL and ALT_CLICK_MOVE_CURSOR_TIME.
-const SCROLL_THRESHOLD: f32 = 50.;
-const SCROLL_SPEED: f32 = 15.;
+// xterm `SelectionService`: DRAG_SCROLL_INTERVAL and ALT_CLICK_MOVE_CURSOR_TIME.
 const SCROLL_INTERVAL: Duration = Duration::from_millis(50);
 const ALT_CLICK_TIME: Duration = Duration::from_millis(500);
 
@@ -22,8 +20,11 @@ enum Unit {
 }
 pub(super) struct Drag {
     unit: Unit,
-    /// Rows per interval while the pointer is above (negative) or below the rows.
-    scroll: isize,
+    /// The pointer's push against an edge of the rows, and since when.
+    push: Option<(Push, Instant)>,
+    /// Whether the pointer has been away from the edges, so a press on the outermost row and a drag
+    /// along it do not scroll.
+    left_edge: bool,
     down_at: Instant,
     _scroll_task: Task<()>,
 }
@@ -72,9 +73,11 @@ impl Inspector {
         };
         tab.selection = Some(selection);
         tab.refresh_view();
+        let left_edge = self.exec_push(event.position, window).is_none();
         self.exec.drag = Some(Drag {
             unit,
-            scroll: 0,
+            push: None,
+            left_edge,
             down_at: cx.background_executor().now(),
             _scroll_task: cx.spawn(async move |this, cx| {
                 loop {
@@ -93,26 +96,22 @@ impl Inspector {
         }
         cx.notify();
     }
-    /// `_getMouseEventScrollAmount`, measured from the rows below the top padding.
-    fn drag_scroll_amount(&self, position: Point<Pixels>) -> isize {
-        let (Some(bounds), Some(tab)) = (self.exec.bounds, self.exec.active()) else {
-            return 0;
-        };
+    /// The pointer's push against the first or last row, measured from the rows below the top padding.
+    fn exec_push(&self, position: Point<Pixels>, window: &Window) -> Option<Push> {
+        let (bounds, tab) = (self.exec.bounds?, self.exec.active()?);
         let height = f32::from(tab.parser.screen().size().0.get()) * 14.;
-        let mut offset = f32::from(position.y - bounds.origin.y) - 8.;
-        if (0. ..=height).contains(&offset) {
-            return 0;
-        }
-        if offset > height {
-            offset -= height;
-        }
-        let offset = offset.clamp(-SCROLL_THRESHOLD, SCROLL_THRESHOLD) / SCROLL_THRESHOLD;
-        // JavaScript's Math.round rounds halves up.
-        (offset.signum() + (offset * (SCROLL_SPEED - 1.) + 0.5).floor()) as isize
+        let top = f32::from(bounds.origin.y) + 8.;
+        let below = f32::from(window.viewport_size().height) - top - height;
+        Push::at(f32::from(position.y) - top, height, top, below)
     }
     /// `_handleMouseMove`, registered on the window so it follows the pointer
     /// outside the terminal.
-    pub(super) fn drag_exec(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+    pub(super) fn drag_exec(
+        &mut self,
+        event: &MouseMoveEvent,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(unit) = self.exec.drag.as_ref().map(|d| d.unit) else {
             return;
         };
@@ -121,7 +120,7 @@ impl Inspector {
             self.exec.drag = None;
             return;
         }
-        let scroll = self.drag_scroll_amount(event.position);
+        let push = self.exec_push(event.position, window);
         let Some(mut cell) = self.exec_cell(event.position) else {
             return;
         };
@@ -149,8 +148,10 @@ impl Inspector {
             }
             Unit::Cell => {}
         }
-        if !selection.column && scroll != 0 {
-            cell.1 = if scroll > 0 { cols } else { 0 };
+        if !selection.column
+            && let Some(push) = push.filter(|push| push.outside())
+        {
+            cell.1 = if push.down { cols } else { 0 };
         }
         let row = u16::try_from(cell.0 - tab.viewport_start()).unwrap();
         if tab
@@ -171,18 +172,32 @@ impl Inspector {
         });
         tab.refresh_view();
         if let Some(drag) = &mut self.exec.drag {
-            drag.scroll = scroll;
+            drag.left_edge |= push.is_none();
+            let previous = drag.push;
+            drag.push = push
+                .filter(|push| push.outside() || drag.left_edge)
+                .map(|push| match previous {
+                    Some((held, since)) if held.down == push.down => (push, since),
+                    _ => (push, cx.background_executor().now()),
+                });
         }
         cx.notify();
     }
     /// `_dragScroll`: scroll, then extend the selection to the exposed edge.
     fn drag_scroll_tick(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(scroll) = self.exec.drag.as_ref().map(|d| d.scroll) else {
+        let Some(drag) = &self.exec.drag else {
             return false;
         };
-        if scroll == 0 {
+        let Some((push, since)) = drag.push else {
+            return true;
+        };
+        let rows = push
+            .rows(cx.background_executor().now() - since)
+            .cast_signed();
+        if rows == 0 {
             return true;
         }
+        let scroll = if push.down { rows } else { -rows };
         let Some(tab) = self
             .exec
             .tabs
@@ -195,6 +210,10 @@ impl Inspector {
         tab.parser
             .screen_mut()
             .set_scrollback(offset.saturating_add_signed(-scroll));
+        if !push.outside() && tab.parser.screen().scrollback() == offset {
+            // Nothing is left to scroll, and the pointer still points at a cell.
+            return true;
+        }
         let (rows, cols) = tab.parser.screen().size();
         let top = tab.viewport_start();
         let last = tab.parser.callbacks().discarded

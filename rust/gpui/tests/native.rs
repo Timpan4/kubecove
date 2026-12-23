@@ -21,6 +21,8 @@ mod detail_tabs;
 mod e2e_interlock;
 #[path = "native/exec_context_menu.rs"]
 mod exec_context_menu;
+#[path = "native/exec_edge_drag.rs"]
+mod exec_edge_drag;
 #[path = "native/flux_automation.rs"]
 mod flux_automation;
 #[path = "native/inspection.rs"]
