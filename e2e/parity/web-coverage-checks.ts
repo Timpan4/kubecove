@@ -9,12 +9,23 @@ function ownerlessStorageGroup(page: Page) {
 	return page.locator(".svelte-flow__node-standaloneKindGroup").filter({ has: page.getByTitle("Unlinked StorageClass", { exact: true }) });
 }
 
+// Runs in the page. The YAML in the editor, or null when it differs from `want`.
+// Validation can add its message inside a line at any time.
+function yamlLines(want?: string[]) {
+	const lines = Array.from(document.querySelectorAll(".cm-content[contenteditable=true] .cm-line"), (line) => {
+		const copy = document.createElement("div");
+		copy.append(line.cloneNode(true));
+		for (const message of copy.querySelectorAll(".cm-yaml-error-lens")) message.remove();
+		return copy.textContent ?? "";
+	});
+	return !want || JSON.stringify(lines) === JSON.stringify(want) ? lines : null;
+}
+
 // CodeMirror can render an edit after the keyboard action returns.
 async function waitForYamlLines(page: Page, want: string[], problem: string) {
-	await page.waitForFunction((expected) => {
-		const lines = document.querySelectorAll(".cm-content[contenteditable=true] .cm-line");
-		return lines.length === expected.length && expected.every((text, i) => lines[i]?.textContent === text);
-	}, want).catch(() => { throw new Error(problem); });
+	await page.waitForFunction(yamlLines, want).catch(async (cause) => {
+		throw new Error(`${problem}: ${JSON.stringify(await page.evaluate(yamlLines, undefined))}`, { cause });
+	});
 }
 
 export async function checkCoverage(page: Page, check: string) {
@@ -264,7 +275,7 @@ export async function checkCoverage(page: Page, check: string) {
 		}
 		case "yaml-undo": {
 			const editor = page.locator(".cm-content[contenteditable=true]");
-			const lines = () => editor.locator(".cm-line").allTextContents();
+			const lines = async () => await page.evaluate(yamlLines, undefined) ?? [];
 			// The resource's YAML arrives after the editor opens; an empty document is not the original.
 			await editor.locator(".cm-line").filter({ hasText: /\S/ }).first().waitFor();
 			const original = await lines();
@@ -280,7 +291,9 @@ export async function checkCoverage(page: Page, check: string) {
 		}
 		case "yaml-editor": {
 			const editor = page.locator(".cm-content[contenteditable=true]");
-			await editor.fill("first: one\nsecond: two\n");
+			// fill() selects through the DOM, and CodeMirror can redraw before the text arrives and drop that selection.
+			await editor.press("ControlOrMeta+a");
+			await page.keyboard.insertText("first: one\nsecond: two\n");
 			await waitForYamlLines(page, ["first: one", "second: two", ""], "The editor did not load the selection fixture");
 			await editor.press(process.platform === "darwin" ? "Meta+ArrowUp" : "Control+Home");
 			await editor.press(process.platform === "darwin" ? "Meta+Shift+ArrowRight" : "Shift+End");
