@@ -78,7 +78,7 @@
     "@oxlint/plugins": "1.98.0",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@tailwindcss/vite": "4.3.5",
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "@types/ws": "8.18.2",
     "@wdio/cli": "10.2.0",
     "@wdio/globals": "10.2.0",
@@ -87,12 +87,12 @@
     "@wdio/spec-reporter": "10.2.0",
     "@xyflow/svelte": "2.1.0",
     "@xyflow/system": "1.0.2",
-    "bits-ui": "2.24.1",
+    "bits-ui": "2.24.3",
     "fast-check": "5.0.1",
     "lucide-svelte": "1.0.1",
     "oxlint": "1.98.0",
-    "playwright-core": "1.66.0",
-    "svelte": "5.61.1",
+    "playwright-core": "1.66.1",
+    "svelte": "5.62.0",
     "svelte-check-native": "2.0.0",
     "tailwindcss": "4.3.5",
     "tsrs": "0.20.1-ts7.1.0-beta",
@@ -101,7 +101,7 @@
     "vitest": "5.1.2",
     "vscode-css-languageservice": "6.3.10",
     "webdriverio": "10.2.0",
-    "ws": "8.23.3"
+    "ws": "8.23.4"
   },
   "overrides": {
     "@codemirror/state": "6.7.6",
