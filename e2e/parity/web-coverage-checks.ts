@@ -13,7 +13,8 @@ function ownerlessStorageGroup(page: Page) {
 // Validation can add its message inside a line at any time.
 function yamlLines(want?: string[]) {
 	const lines = Array.from(document.querySelectorAll(".cm-content[contenteditable=true] .cm-line"), (line) => {
-		const copy = line.cloneNode(true) as Element;
+		const copy = document.createElement("div");
+		copy.append(line.cloneNode(true));
 		for (const message of copy.querySelectorAll(".cm-yaml-error-lens")) message.remove();
 		return copy.textContent ?? "";
 	});
