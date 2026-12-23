@@ -143,6 +143,8 @@ pub(super) struct ResourceDetail {
     pub(super) diagnosis: DiagnosisState,
     pub revisions: Option<RevisionsState>,
     pub(super) rollout: Option<super::rollout::Rollout>,
+    /// The Details tab's Flux image or notification path.
+    pub flux_automation: super::request::Query<kubecove_lib::models::FluxAutomationTrace>,
     /// The health assessment of the summary the panel opened for. The web's
     /// Argo CD tab reads `resource` (that summary), not the details read.
     pub opened_health: HealthAssessment,
@@ -227,6 +229,7 @@ impl ResourceDetail {
             diagnosis: Default::default(),
             revisions: None,
             rollout: None,
+            flux_automation: Default::default(),
             argo: None,
             actions: None,
             _draft_changed,
@@ -374,6 +377,7 @@ impl Inspector {
         self.load_events(window, cx);
         self.load_storage(cx);
         self.load_diagnosis(window, cx);
+        self.load_flux_automation(cx);
         if let Some(tab) = tab
             && let Detail::Ready(detail) = &mut self.detail
             && available(tab, &detail.data.summary)

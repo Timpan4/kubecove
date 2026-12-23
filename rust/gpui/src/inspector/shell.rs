@@ -24,6 +24,7 @@ impl Render for Inspector {
         crate::control_motion::Moving::begin_frame(cx);
         self.sync_argo_scope(window, cx);
         self.sync_scope_reread(window, cx);
+        self.sync_forgotten_gitops(cx);
         self.sync_remote_status(window, cx);
         self.sync_sidebar_discovery(cx);
         self.sync_live(window, cx);

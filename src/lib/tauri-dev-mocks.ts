@@ -18,6 +18,8 @@ import {
 	source,
 } from "./tauri-dev-mock-data";
 import { diagnosisDetails, diagnosisRows, diagnosisStorage, workloadDiagnosis } from "./tauri-dev-mock-diagnosis";
+import { gitOpsControllerHealthMock, gitOpsControllerRow } from "./tauri-dev-mock-gitops-controllers";
+import { fluxAutomationRow } from "./tauri-dev-mock-flux-automation";
 import { helmReleases, helmReleasesFor } from "./tauri-dev-mock-gitops-data";
 import { paymentsConfig, paymentsPodSpec, withDetailStatusFixture } from "./tauri-dev-mock-detail-status";
 import { evictedWorkerName, evictedWorkerStatus } from "./tauri-dev-mock-incidents";
@@ -266,6 +268,7 @@ const handlers = {
 	get_app_usage_metrics: () => usage(),
 	list_resource_metrics: () => metrics(),
 	...argoMockHandlers(genericYaml),
+	get_gitops_controller_health: (args) => gitOpsControllerHealthMock(args.clusterContext),
 	reveal_secret_data_value: () => "c2VjcmV0",
 	list_helm_releases: (args) => coverageHelm({ releases: helmReleasesFor(args?.clusterContext), warnings: [] } satisfies HelmReleaseList),
 	get_helm_release_details: (args) => helmDetails(args),
@@ -327,7 +330,7 @@ function resourceFromArgs(args: MockArgs): ResourceSummary {
 		const summary = argoApplicationSummary(args.name, args.namespace);
 		if (summary) return summary;
 	}
-	return deliveryObject(args.clusterContext, kind, args.namespace, args.name) ?? rows[0];
+	return deliveryObject(args.clusterContext, kind, args.namespace, args.name) ?? fluxAutomationRow(kind, args?.name) ?? gitOpsControllerRow(args.clusterContext, kind, args.namespace, args.name) ?? rows[0];
 }
 
 function detailsFor(args: MockArgs): ResourceDetailsFull {

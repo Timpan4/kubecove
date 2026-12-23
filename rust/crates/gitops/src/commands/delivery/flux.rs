@@ -1,5 +1,6 @@
 //! Flux adapter of the delivery trace: one Kustomization or `HelmRelease`, its sources and the
 //! dependencies that hold it, from the objects themselves.
+mod automation;
 mod dependency;
 mod object;
 mod revisions;
@@ -7,6 +8,8 @@ mod source;
 
 #[cfg(test)]
 mod tests;
+
+pub use automation::get_flux_automation_trace;
 
 use super::live::is_workload;
 use super::{ControllerQuery, ControllerRead, evidence, identity, read_gap};

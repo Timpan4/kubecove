@@ -2,6 +2,7 @@
 //! `surfaceSummary.ts` and the sidebar kinds of `gitops-nav.ts`. Card helpers
 //! live in [`selection`], the grouped list in [`list`].
 
+pub mod controllers;
 pub mod list;
 mod selection;
 
@@ -165,9 +166,10 @@ fn flux(data: &GitOpsInventory) -> &[kubecove_lib::models::FluxResourceSummary] 
     data.flux.as_deref().unwrap_or_default()
 }
 
-/// `shouldShowFluxByDefault`: neither an Argo CD node nor a detected Argo CD.
+/// `shouldShowFluxByDefault`: neither an Argo CD node nor a detected Argo CD. Flux without any
+/// object still counts.
 fn flux_by_default(data: &GitOpsInventory, focus: Focus) -> bool {
-    !matches!(focus, Focus::Argo(_)) && data.argo.is_none() && !flux(data).is_empty()
+    !matches!(focus, Focus::Argo(_)) && data.argo.is_none() && data.flux.is_some()
 }
 
 /// `buildGitOpsTable`.
@@ -392,5 +394,27 @@ pub fn summary(data: &GitOpsInventory, active_rail_key: &str) -> Summary {
         detected_providers,
         total_objects,
         facts,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Failure mode: a cluster with only Flux, and no Flux object yet, opens on Argo CD.
+    #[test]
+    fn the_section_opens_on_flux_without_objects_when_only_flux_is_detected() {
+        let mut data = GitOpsInventory {
+            flux: Some(Vec::new()),
+            ..Default::default()
+        };
+        assert_eq!(active_rail_key(&data, Focus::Section), "flux:resources");
+        assert_eq!(table(&data, Focus::Section).title, "Flux Resources");
+        assert_eq!(
+            active_rail_key(&data, Focus::Argo(None)),
+            "argo:applications"
+        );
+        data.argo = Some(Vec::new());
+        assert_eq!(active_rail_key(&data, Focus::Section), "argo:applications");
     }
 }

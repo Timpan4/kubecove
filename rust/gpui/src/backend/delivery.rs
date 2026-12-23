@@ -7,8 +7,8 @@ use kubecove_lib::{
     commands::{self, ArgoConnectionStore, BackendCancellationRegistry},
     models::{
         AppError, ArgoApplicationInspector, ArgoApplicationRef, DiscoveredResourceKind,
-        HelmReleaseDetails, HelmReleaseReconciliation, HelmReleaseSummary, ResourceDetailsFull,
-        ResourceSummary, YamlEncoding, YamlViewMode,
+        FluxAutomationTarget, FluxAutomationTrace, HelmReleaseDetails, HelmReleaseReconciliation,
+        HelmReleaseSummary, ResourceDetailsFull, ResourceSummary, YamlEncoding, YamlViewMode,
     },
     runtime::State,
 };
@@ -60,6 +60,23 @@ pub(super) async fn argo_inspector(
         None,
         None,
         State::new(&*store),
+        State::new(&cancellations),
+    )
+    .await
+}
+
+/// `getFluxAutomationTrace` for a Flux image or notification object.
+pub(super) async fn flux_automation(
+    context: String,
+    target: FluxAutomationTarget,
+    cancellations: BackendCancellationRegistry,
+) -> Result<FluxAutomationTrace, AppError> {
+    commands::get_flux_automation_trace(
+        context,
+        target,
+        None,
+        None,
+        None,
         State::new(&cancellations),
     )
     .await

@@ -2,6 +2,8 @@ import { QueryClient, QueryObserver } from "@tanstack/svelte-query";
 import { mount, unmount } from "svelte";
 import { buildResourceDetailReadSpec } from "@/features/resource-detail/resourceDetailReadSpec";
 import { resources } from "@/lib/tauri-dev-mock-data";
+import type { FluxAutomationTarget } from "@/lib/flux-automation-types";
+import { fluxAutomationRow } from "@/lib/tauri-dev-mock-flux-automation";
 import { createDevMockTauriClient } from "@/lib/tauri-dev-mocks";
 import { createMockTauriClient } from "@/lib/tauri-runtime";
 import { getSettingsSnapshot } from "@/lib/settings-store";
@@ -150,12 +152,15 @@ export async function resourceDetailWatchRegression(disabledArgo = false, reconn
 }
 
 // Failure modes: details cached for a deleted object make its live successor read as
-// replaced, or an object that really was replaced is no longer reported.
-export async function resourceDetailCachedUidRegression(liveUid: string) {
-	const pod = resources.find((row) => row.kind === "Pod");
-	if (!pod) throw new Error("Pod fixture is missing");
-	const resource = { ...pod, uid: "opened-uid" };
-	const details = await createDevMockTauriClient().invoke<ResourceDetailsFull>("get_resource_details", {
+// replaced, or an object that really was replaced is no longer reported. A Flux path is
+// read for the cached or the live object instead of the opened one.
+export async function resourceDetailCachedUidRegression(liveUid: string, imagePolicy = false) {
+	const row = imagePolicy ? fluxAutomationRow("ImagePolicy", "payments-api") : resources.find((item) => item.kind === "Pod");
+	if (!row) throw new Error("Resource fixture is missing");
+	const resource = { ...row, uid: "opened-uid" };
+	const base = createDevMockTauriClient();
+	const tracedUids: (string | undefined)[] = [];
+	const details = await base.invoke<ResourceDetailsFull>("get_resource_details", {
 		kind: resource.kind, name: resource.name, namespace: resource.namespace,
 	});
 	const withUid = (uid: string): ResourceDetailsFull =>
@@ -166,6 +171,10 @@ export async function resourceDetailCachedUidRegression(liveUid: string) {
 		get_resource_details: () => {
 			detailReads++;
 			return read.promise;
+		},
+		get_flux_automation_trace: (args: { target: FluxAutomationTarget }) => {
+			tracedUids.push(args.target.uid);
+			return base.invoke("get_flux_automation_trace", args);
 		},
 		list_resource_events: [],
 		start_resource_watch: "detail-watch",
@@ -194,7 +203,7 @@ export async function resourceDetailCachedUidRegression(liveUid: string) {
 		const cached = notice();
 		read.resolve(withUid(liveUid));
 		await settle();
-		return { cached, read: notice(), detailReads };
+		return { cached, read: notice(), detailReads, ...(imagePolicy && { tracedUids }) };
 	} finally {
 		await unmount(component);
 		queryClient.clear();

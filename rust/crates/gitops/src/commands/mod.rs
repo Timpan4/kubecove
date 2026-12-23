@@ -1,4 +1,5 @@
 pub mod argo;
+mod controllers;
 pub mod delivery;
 pub mod flux;
 mod gitops_crd;
@@ -24,7 +25,8 @@ pub use argo::{
     CredentialStoreDescription, active_credential_store_description,
     initialize_server_credential_store,
 };
-pub use delivery::get_delivery_trace;
+pub use controllers::get_gitops_controller_health;
+pub use delivery::{get_delivery_trace, get_flux_automation_trace};
 pub use flux::{detect_flux, get_flux_resource_details, list_flux_resources};
 pub use helm::{
     get_helm_release_details, get_helm_release_reconciliation, helm_release_details_from,

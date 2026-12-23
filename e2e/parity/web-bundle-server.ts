@@ -8,7 +8,7 @@ import { DEFERRED_PAGES } from "./web-deferred";
 const mocks = [
     "mcp-dev-mocks", "settings-integration-mocks", "tauri-dev-mock-argo",
     "tauri-dev-mock-coverage", "tauri-dev-mock-live", "tauri-dev-mock-pages",
-    "tauri-dev-mock-session-controls", "tauri-dev-mock-shell",
+    "tauri-dev-mock-gitops-controllers", "tauri-dev-mock-session-controls", "tauri-dev-mock-shell",
     "tauri-dev-mock-timing", "tauri-dev-mocks",
 ];
 const [portValue, artifacts] = process.argv.slice(2);

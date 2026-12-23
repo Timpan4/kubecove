@@ -39,6 +39,8 @@ mod diagnosis;
 mod diagnostics;
 #[path = "parity/feedback.rs"]
 mod feedback;
+#[path = "parity/gitops_controllers.rs"]
+mod gitops_controllers;
 #[path = "parity/incident_diagnostics.rs"]
 mod incident_diagnostics;
 #[path = "parity/lint_permissions.rs"]
@@ -228,6 +230,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || compare::act(window, cx, step)
         || storage::act(window, cx, step)
         || workspace_events::act(window, cx, step)
+        || gitops_controllers::act(window, cx, step)
         || coverage::act(window, cx, step)
         || log_toolbar::act(window, cx, step)
         || argo::act(window, cx, step)

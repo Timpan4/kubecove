@@ -9,6 +9,8 @@ mod live;
 mod redact;
 mod verdict;
 
+pub use flux::get_flux_automation_trace;
+
 #[cfg(test)]
 mod tests;
 

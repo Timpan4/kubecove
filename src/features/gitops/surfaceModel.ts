@@ -253,5 +253,5 @@ function shouldShowFluxByDefault(
 	data: GitOpsData,
 	selectedNode: TreeNodeId | null,
 ): boolean {
-	return !isArgoSelection(selectedNode) && data.argoDetected === false && data.flux.length > 0;
+	return !isArgoSelection(selectedNode) && data.argoDetected === false && (data.fluxDetected === true || data.flux.length > 0);
 }

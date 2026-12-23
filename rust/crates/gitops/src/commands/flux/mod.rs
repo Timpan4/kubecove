@@ -17,7 +17,9 @@ use serde_json::Value;
 
 pub const MAX_FLUX_INVENTORY_ENTRIES: usize = 2048;
 
-use kubecove_kube::commands::flux_catalog::FLUX_KINDS;
+use kubecove_kube::commands::flux_catalog::{
+    FLUX_KINDS, hide_notification_secrets, notification_text,
+};
 
 pub async fn detect_flux(
     cluster_context: String,
@@ -87,7 +89,8 @@ pub async fn get_flux_resource_details(
     } else {
         None
     };
-    let object = get_crd_object(client, &api_resource, &name, namespace).await?;
+    let mut object = get_crd_object(client, &api_resource, &name, namespace).await?;
+    hide_notification_secrets(&resource_kind.group, &resource_kind.kind, &mut object.data);
 
     let yaml = resource_yaml(&object, yaml_view_mode, yaml_encoding)?;
     let metadata = resource_metadata(&object)?;
@@ -269,7 +272,8 @@ fn flux_summary(
         last_attempted_revision: last_attempted_revision(&object.data),
         artifact_revision: artifact_revision(&object.data),
         ready_reason: ready_reason(&object.data),
-        message: ready_message(&object.data),
+        message: ready_message(&object.data)
+            .map(|message| notification_text(&resource_kind.group, &resource_kind.kind, message)),
         inventory: inventory(&object.data),
         inventory_partial: inventory_partial(&object.data),
     }

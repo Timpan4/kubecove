@@ -241,6 +241,9 @@ pub(super) fn run_scenario(
         if step["action"] == "configureArgoInventory" {
             *backend.argo.inventory_mode.lock().unwrap() = string(step, "mode").into();
         }
+        if step["action"] == "configureGitOpsControllers" {
+            *backend.gitops_controller_mode.lock().unwrap() = string(step, "mode").into();
+        }
         if step["action"] == "ageArgoProfileId" {
             argo::age_profile_id(&backend, string(step, "url"));
         }

@@ -369,6 +369,11 @@ impl Backend for DesktopBackend {
         json!({"clusterContext":application.context.clone().unwrap_or_default(),"application":application,"transport":"kubernetes"})
     );
     route!(
+        flux_automation(context: String, target: FluxAutomationTarget) -> FluxAutomationTrace,
+        "get_flux_automation_trace",
+        json!({"clusterContext":context,"target":target})
+    );
+    route!(
         incidents(context: String) -> IncidentCockpitSummary,
         "list_incident_cockpit",
         json!({"clusterContext":context,"requests":crate::incidents::workspace_requests()})
@@ -620,6 +625,11 @@ impl Backend for DesktopBackend {
             .await
         })
     }
+    route!(
+        gitops_controllers(context: String, namespaces: Vec<String>) -> GitOpsControllerHealth,
+        "get_gitops_controller_health",
+        json!({"clusterContext":context,"namespaces":namespaces})
+    );
     fn gitops(&self, context: String) -> Read<GitOpsInventory> {
         if !self.selected() {
             return self.local.gitops(context);

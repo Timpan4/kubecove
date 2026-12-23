@@ -30,6 +30,7 @@
 	import type { SavedWorkspace } from "@/lib/workspace-model";
 	import { argoTrackingKey, getArgoOperationTracker } from "./argo-operation-tracker";
 	import ArgoConnectionDialog from "./ArgoConnectionDialog.svelte";
+	import GitOpsControllerHealth from "./GitOpsControllerHealth.svelte";
 	import GitOpsView from "./GitOpsView.svelte";
 	import {
 		buildGitOpsRailItems,
@@ -186,6 +187,12 @@
 	const selections = $derived(gitOpsData ? buildGitOpsSelections(gitOpsData, selectedNode) : []);
 	const railItems = $derived(gitOpsData ? buildGitOpsRailItems(gitOpsData) : []);
 	const activeRailKey = $derived(gitOpsData ? gitOpsActiveRailKey(gitOpsData, selectedNode) : "");
+	// With neither provider detected, both panels explain what was read.
+	const controllerProviders = $derived<("argo" | "flux")[]>(
+		gitOpsData && !gitOpsData.argoDetected && !gitOpsData.fluxDetected
+			? ["argo", "flux"]
+			: [activeRailKey.startsWith("flux:") ? "flux" : "argo"],
+	);
 	const selectedGitOpsItemKey = $derived(
 		selectedGitOpsItem ? gitOpsSelectionKey(selectedGitOpsItem) : "",
 	);
@@ -247,6 +254,17 @@
 		</Button>
 	{/if}
 {/snippet}
+{#snippet controllerHealth()}
+	<GitOpsControllerHealth
+		{client}
+		{context}
+		namespaces={workspace.scope.namespaces}
+		{kubeconfigSourceKey}
+		enabled={sourceReady}
+		providers={controllerProviders}
+		{onResourceInspect}
+	/>
+{/snippet}
 {#if argoDetectionQuery.data === true}
 	<ArgoConnectionDialog
 		bind:open={argoConnectionOpen}
@@ -256,6 +274,7 @@
 {/if}
 <GitOpsView
 	{refreshControls}
+	{controllerHealth}
 	{gitOpsQuery}
 	{gitOpsProviderError}
 	{gitOpsListError}

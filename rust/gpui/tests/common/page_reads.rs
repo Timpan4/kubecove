@@ -82,6 +82,7 @@ impl Fixture {
     /// The GitOps inventory read, shaped by the scripted Argo inventory mode.
     pub(super) fn gitops_fixture(&self, context: String) -> Read<GitOpsInventory> {
         let mode = self.argo.inventory_mode.lock().unwrap().clone();
+        let no_images = *self.gitops_controller_mode.lock().unwrap() == "noFluxImages";
         let read = self
             .timing
             .wrap("detect_argocd", &context, self.page_gitops(&mode));
@@ -93,6 +94,9 @@ impl Fixture {
                 ));
             }
             let mut result = read.await?;
+            if no_images && let Some(flux) = &mut result.flux {
+                flux.retain(|row| row.resource_kind.group != "image.toolkit.fluxcd.io");
+            }
             match mode.as_str() {
                 "absent" => {
                     result.argo = None;
@@ -112,6 +116,18 @@ impl Fixture {
             }
             Ok(result)
         })
+    }
+
+    /// The controller health of the scripted mode.
+    pub(super) fn gitops_controllers_fixture(
+        &self,
+        context: &str,
+    ) -> Read<kubecove_lib::models::GitOpsControllerHealth> {
+        let mode = self.gitops_controller_mode.lock().unwrap().clone();
+        let mode = if mode.is_empty() { "healthy" } else { &mode };
+        let health = self.gitops_controllers[mode].clone();
+        self.timing
+            .read("get_gitops_controller_health", context, "", health)
     }
 
     fn page_gitops(&self, mode: &str) -> Read<GitOpsInventory> {

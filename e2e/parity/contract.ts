@@ -16,6 +16,7 @@ import { resourcesSteps } from "./contract-resources";
 import { sessionsSteps } from "./contract-sessions";
 import { settingsSteps } from "./contract-settings";
 import { storageSteps } from "./contract-storage";
+import { gitOpsControllersSteps } from "./contract-gitops-controllers";
 import { workspaceEventsSteps } from "./contract-workspace-events";
 import { yamlSteps } from "./contract-yaml";
 import { isString, object, string } from "./contract-values";
@@ -35,6 +36,7 @@ const parsers = mergeActionMaps(
 	settingsSteps,
 	storageSteps,
 	workspaceEventsSteps,
+	gitOpsControllersSteps,
 	yamlSteps,
 );
 

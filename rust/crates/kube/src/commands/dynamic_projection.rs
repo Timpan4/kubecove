@@ -1,3 +1,4 @@
+use crate::commands::flux_catalog::without_notification_secrets;
 use crate::commands::helpers::{
     argo_app_name, extract_git_ops_owner, extract_helm_release, extract_owner_ref,
     extract_owner_ref_summary, k8s_creation_timestamp_to_rfc3339, k8s_timestamp_to_datetime,
@@ -80,7 +81,9 @@ pub fn dynamic_resource_row(
     let now = Utc::now();
     let mut row = dynamic_resource_summary_at(cluster_context, resource_kind, object, now);
     if let Some(printer) = printer {
-        row.printer = Some(Arc::new(printer.cells(&object.metadata, &object.data, now)));
+        let data =
+            without_notification_secrets(&resource_kind.group, &resource_kind.kind, &object.data);
+        row.printer = Some(Arc::new(printer.cells(&object.metadata, &data, now)));
     }
     row
 }
@@ -93,10 +96,13 @@ pub fn dynamic_resource_summary_at(
 ) -> ResourceSummary {
     let git_ops_owner = extract_git_ops_owner(&object.metadata);
     let argo_app = argo_app_name(git_ops_owner.as_ref());
+    // The health evidence keeps condition messages.
+    let data =
+        without_notification_secrets(&resource_kind.group, &resource_kind.kind, &object.data);
     let health_assessment = if is_argo_application(resource_kind) {
-        argo_application_health_assessment(&object.data)
+        argo_application_health_assessment(&data)
     } else {
-        dynamic_health_assessment(&object.data)
+        dynamic_health_assessment(&data)
     };
 
     ResourceSummary::from(ResourceFields {
@@ -119,7 +125,7 @@ pub fn dynamic_resource_summary_at(
         health: legacy_resource_health(health_assessment.state),
         health_assessment,
         created_at: k8s_creation_timestamp_to_rfc3339(&object.metadata.creation_timestamp),
-        status: dynamic_status_from_data(&object.data),
+        status: dynamic_status_from_data(&data),
         ready: None,
         restarts: None,
         owner_ref: extract_owner_ref(&object.metadata),

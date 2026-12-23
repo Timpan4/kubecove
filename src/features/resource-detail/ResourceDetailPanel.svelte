@@ -60,6 +60,7 @@
 	} from "./resourceDetailReadSpec";
 	import DeliveryTrace from "./DeliveryTrace.svelte";
 	import { deliveryTarget } from "./delivery-trace";
+	import { fluxAutomationTarget } from "./flux-automation";
 	import ResourceCompare from "./ResourceCompare.svelte";
 	import { isBuiltinKind } from "@/lib/kind-identity";
 	import { hasStorageDiagnosis } from "@/lib/storage-diagnosis";
@@ -281,6 +282,7 @@
 	}));
 
 	const detailResource = $derived(detailsQuery.data?.summary ?? resource);
+	const automationTarget = $derived(fluxAutomationTarget(detailResource, resource.uid ?? liveUid));
 	let actionFilterRequest = $state.raw<{ filter: "restart" | "scale" }>();
 	$effect(() => {
 		if (!onPaletteTarget) return;
@@ -489,10 +491,13 @@
 	{/if}
 
 	{#if visitedTabs.has("details")}<DetailsTab
+		{client}
+		{kubeconfigSourceKey}
 		{resourceKey}
 		{detailsQuery}
 		{eventsQuery}
 		{detailResource}
+		{automationTarget}
 		{conditionRows}
 		{containerRows}
 		{metadataRows}

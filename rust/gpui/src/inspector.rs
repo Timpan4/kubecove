@@ -23,6 +23,7 @@ mod foreground_bar;
 mod forward_tab;
 mod friendly_error;
 mod gitops_card;
+mod gitops_controllers;
 mod gitops_nav;
 mod gitops_page;
 mod gitops_section;

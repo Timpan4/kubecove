@@ -9,6 +9,8 @@ mod discovery;
 mod error;
 mod events;
 mod flux;
+mod flux_automation;
+mod gitops_controllers;
 mod health;
 mod helm;
 mod incidents;
@@ -65,6 +67,16 @@ pub use events::{ResourceEventSummary, WorkspaceEvent, WorkspaceEvents};
 pub use flux::{
     FluxDetectionSummary, FluxInventoryResource, FluxResourceDetails, FluxResourceKind,
     FluxResourceSummary,
+};
+pub use flux_automation::{
+    FluxAutomationSupport, FluxAutomationTarget, FluxAutomationTrace, FluxImagePath, FluxImageStep,
+    FluxImageStepKind, FluxImageStepState, FluxTraceObject, FluxTraceRole,
+};
+pub use gitops_controllers::{
+    GitOpsAbsentController, GitOpsController, GitOpsControllerHealth, GitOpsControllerInstance,
+    GitOpsControllerState, GitOpsFailingContainer, GitOpsProvider, GitOpsProviderHealth,
+    GitOpsProviderState, GitOpsReadGap, GitOpsReadOutcome, GitOpsServedApi, GitOpsTransitionSource,
+    GitOpsVersionSource,
 };
 pub use health::{
     HealthAssessment, HealthAssessmentCompleteness, HealthAssessmentEvidence,

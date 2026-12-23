@@ -282,6 +282,11 @@ pub fn dynamic_details_from_fetched(
     if is_core_v1_secret(resource_kind) {
         crate::commands::helpers::redact_secret_metadata(&mut object.metadata);
     }
+    kubecove_kube::commands::flux_catalog::hide_notification_secrets(
+        &resource_kind.group,
+        &resource_kind.kind,
+        &mut object.data,
+    );
     let document = prepare_dynamic_resource_document(resource_kind, &object, yaml_view_mode)?;
     let metadata = serde_json::to_value(&object.metadata)
         .map_err(|e| AppError::new(e.to_string(), AppErrorKind::Serialization).with_source(e))?;

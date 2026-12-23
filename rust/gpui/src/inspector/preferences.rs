@@ -90,12 +90,17 @@ impl Inspector {
         if !self.persisted.preferences.show_exact_timestamps {
             return relative.to_owned();
         }
-        let Some(time) = value.and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()) else {
-            return relative.to_owned();
-        };
-        // `formatExactTimestamp` at the web's default minute precision: local
-        // time has no suffix, UTC is marked.
-        let exact = match self.persisted.preferences.timestamp_timezone {
+        match value.and_then(|value| self.exact_timestamp(value)) {
+            Some(exact) => format!("{relative} ({exact})"),
+            None => relative.to_owned(),
+        }
+    }
+
+    /// `formatExactTimestamp` at the web's default minute precision: local
+    /// time has no suffix, UTC is marked.
+    pub(super) fn exact_timestamp(&self, value: &str) -> Option<String> {
+        let time = chrono::DateTime::parse_from_rfc3339(value).ok()?;
+        Some(match self.persisted.preferences.timestamp_timezone {
             crate::preferences::TimestampTimezone::Utc => time
                 .with_timezone(&chrono::Utc)
                 .format("%Y-%m-%d %H:%M UTC")
@@ -104,8 +109,7 @@ impl Inspector {
                 .with_timezone(&chrono::Local)
                 .format("%Y-%m-%d %H:%M")
                 .to_string(),
-        };
-        format!("{relative} ({exact})")
+        })
     }
 
     pub(super) fn load_preferences(&mut self, cx: &mut Context<Self>) {

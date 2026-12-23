@@ -90,6 +90,7 @@ impl Inspector {
             return;
         }
         self.reset_rbac_source(window, cx);
+        self.forget_gitops();
         for page in [Page::GitOps, Page::Helm, Page::Rbac, Page::Incidents] {
             self.invalidate_page_read(page);
         }

@@ -162,3 +162,51 @@ fn a_failed_context_read_after_a_source_change_clears_the_picker(cx: &mut TestAp
         "the picker still offers the previous source's contexts"
     );
 }
+
+/// Failure mode: an inventory read for the previous source stays marked as running, so the
+/// overview and the GitOps page keep that source's rows.
+#[gpui_kit::test]
+fn a_source_change_replaces_a_gitops_read_in_flight(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend.kubeconfig.writable.store(true, Ordering::SeqCst);
+    *backend.pages.inventory.lock().unwrap() = Some(GitOpsInventory {
+        argo: Some(vec![]),
+        ..Default::default()
+    });
+    let handle = open(cx, backend.clone());
+    let mut click = |id: &'static str| {
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click(id, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    click("namespace:payments");
+    let (old, receiver) = tokio::sync::oneshot::channel();
+    *backend.pages.gate.lock().unwrap() = Some(("GitOps".into(), receiver));
+    click("live-status");
+    click("refresh");
+    assert!(backend.pages.gate.lock().unwrap().is_none(), "no read ran");
+    click("live-status");
+    click("nav:Workspace Overview");
+    *backend.pages.inventory.lock().unwrap() = Some(GitOpsInventory::default());
+    add_source(cx, handle);
+    assert!(old.send(()).is_err(), "the previous source's read survived");
+    let shown = |cx: &mut TestAppContext, id: &'static str| {
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find(id).is_some()
+        })
+        .unwrap()
+    };
+    assert!(!shown(cx, "nav:gitops-detecting"), "nothing read again");
+    assert!(!shown(cx, "gitops-count:Applications"));
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("nav:GitOps", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(shown(cx, "gitops-unavailable"));
+}

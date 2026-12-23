@@ -6,18 +6,22 @@ use crate::models::{
     AppError, DeliveryBasis, DeliveryEvidence, DeliveryGap, DeliveryGapReason, DeliveryObjectRef,
 };
 use kube::Client;
-use kube::api::{ApiResource, DynamicObject};
+use kube::api::{Api, ApiResource, DynamicObject};
 use kube::core::ObjectMeta;
 use kubecove_kube::commands::discover_resources;
 use kubecove_kube::commands::flux_catalog::FLUX_KINDS;
+use kubecove_kube::commands::helpers::{list_params, validate_namespace};
 use serde_json::Value;
 
 const SOURCE_GROUP: &str = "source.toolkit.fluxcd.io";
 /// source-watcher, an optional controller that composes artifacts from other sources.
 pub(super) const GENERATOR_GROUP: &str = "source.extensions.fluxcd.io";
 
+/// Objects read for one list.
+const MAX_LISTED: u32 = 200;
+
 /// The API group of a Flux kind the trace follows.
-fn group_of(kind: &str) -> Option<&'static str> {
+pub(super) fn group_of(kind: &str) -> Option<&'static str> {
     match kind {
         "ExternalArtifact" => return Some(SOURCE_GROUP),
         "ArtifactGenerator" => return Some(GENERATOR_GROUP),
@@ -47,7 +51,15 @@ impl<'a> Reader<'a> {
     ) -> Result<Self, AppError> {
         let mut groups = vec![SOURCE_GROUP, GENERATOR_GROUP];
         groups.extend(group_of(kind));
-        let discovered = discover_resources(client, &groups).await?;
+        Self::discover_groups(client, cluster, &groups).await
+    }
+
+    pub(super) async fn discover_groups(
+        client: &'a Client,
+        cluster: &'a str,
+        groups: &[&str],
+    ) -> Result<Self, AppError> {
+        let discovered = discover_resources(client, groups).await?;
         Ok(Self {
             client,
             cluster,
@@ -76,35 +88,86 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// Whether a failed discovery could hide `kind`.
+    pub(super) fn hides(&self, kind: &str) -> bool {
+        group_of(kind).is_some_and(|group| {
+            self.unavailable.iter().any(|version| {
+                version
+                    .split_once('/')
+                    .is_some_and(|(name, _)| name == group)
+            })
+        })
+    }
+
+    fn unserved(&self, reference: &DeliveryObjectRef) -> DeliveryGap {
+        let state = if self.hides(&reference.kind) {
+            "API discovery is unavailable for its group"
+        } else {
+            "this cluster does not serve that kind"
+        };
+        DeliveryGap {
+            reason: DeliveryGapReason::Unavailable,
+            message: format!("{} {}: {state}.", reference.kind, reference.name),
+            object: Some(reference.clone()),
+        }
+    }
+
+    /// Lists objects of `kind` in one namespace. The flag is true when the server has more.
+    pub(super) async fn list(
+        &self,
+        kind: &str,
+        namespace: &str,
+        labels: Option<&str>,
+    ) -> Result<Result<(Vec<FluxObject>, bool), DeliveryGap>, AppError> {
+        let all = self.reference(kind, namespace, "*");
+        let Some(resource) = self.resource(kind) else {
+            return Ok(Err(self.unserved(&all)));
+        };
+        validate_namespace(Some(namespace))?;
+        let mut params = list_params().limit(MAX_LISTED);
+        if let Some(labels) = labels {
+            params = params.labels(labels);
+        }
+        let api = Api::<DynamicObject>::namespaced_with(self.client.clone(), namespace, &resource);
+        match api.list(&params).await {
+            Ok(list) => Ok(Ok((
+                list.items
+                    .into_iter()
+                    .map(|object| {
+                        let name = object.metadata.name.clone().unwrap_or_default();
+                        FluxObject::new(
+                            &DeliveryObjectRef {
+                                name,
+                                ..all.clone()
+                            },
+                            object,
+                        )
+                    })
+                    .collect(),
+                list.metadata
+                    .continue_
+                    .is_some_and(|token| !token.is_empty()),
+            ))),
+            Err(error) => {
+                let mut gap = read_gap(error.into(), all)?;
+                gap.message = match gap.reason {
+                    DeliveryGapReason::Denied => {
+                        format!("You have no permission to list {kind} objects in {namespace}.")
+                    }
+                    _ => format!("The {kind} objects in {namespace} could not be listed."),
+                };
+                Ok(Err(gap))
+            }
+        }
+    }
+
     /// Reads one object. The inner error is a gap in the evidence.
     pub(super) async fn get(
         &self,
         reference: &DeliveryObjectRef,
     ) -> Result<Result<FluxObject, DeliveryGap>, AppError> {
-        let kind = reference.kind.as_str();
-        let Some(resource) = self.resource(kind) else {
-            let hidden = group_of(kind).is_some_and(|group| {
-                self.unavailable.iter().any(|version| {
-                    version
-                        .split_once('/')
-                        .is_some_and(|(name, _)| name == group)
-                })
-            });
-            return Ok(Err(DeliveryGap {
-                reason: DeliveryGapReason::Unavailable,
-                message: if hidden {
-                    format!(
-                        "{kind} {}: API discovery is unavailable for its group.",
-                        reference.name
-                    )
-                } else {
-                    format!(
-                        "{kind} {}: this cluster does not serve that kind.",
-                        reference.name
-                    )
-                },
-                object: Some(reference.clone()),
-            }));
+        let Some(resource) = self.resource(&reference.kind) else {
+            return Ok(Err(self.unserved(reference)));
         };
         match get_crd_object(
             self.client.clone(),

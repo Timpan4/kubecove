@@ -22,16 +22,43 @@ use gpui_kit::{
 };
 use kubecove_lib::models::ArgoApplicationSummary;
 
-/// Card rows and list lines the table puts in the top item, so the rail beside
-/// them never runs past it. Thirteen 37px list lines cover the 472px that four
-/// rows of the old 118px list did.
+/// The fewest card rows and list lines the table puts in the top item.
 const TOP_ROWS: [usize; 2] = [1, 13];
+/// The table header above the first row, with the gap below it.
+const TABLE_HEADER: f32 = 73.;
+/// The column header above the list lines.
+const LIST_HEADER: f32 = 28.;
+const LIST_LINE: f32 = 37.;
+
+/// The height of the rail beside the table: `rail_section` headings and `rail_item` rows with
+/// their gaps.
+fn rail_height(items: &[model::RailItem]) -> f32 {
+    let has = |provider| items.iter().any(|item| item.provider == provider);
+    let sections = [Provider::Argo, Provider::Flux]
+        .into_iter()
+        .filter(|provider| has(*provider))
+        .count();
+    40. * (items.len() + sections) as f32 - 20.
+}
+
+/// The rows the top item holds, so the rail never runs past it and leaves a gap above the rest.
+fn rows_beside_rail(rail: f32, mode: ViewMode) -> usize {
+    let (header, row) = match mode {
+        ViewMode::Cards => (TABLE_HEADER, dui::CARD_HEIGHT + dui::CARD_GAP),
+        ViewMode::List => (TABLE_HEADER + LIST_HEADER, LIST_LINE),
+    };
+    let rows = ((rail - header) / row).ceil().max(0.) as usize;
+    rows.max(TOP_ROWS[usize::from(mode == ViewMode::List)])
+}
 
 pub(super) struct GitOpsPage {
     pub workspace: Option<super::argo::ApplicationWorkspace>,
     pub x_scroll: ScrollHandle,
+    pub controllers: super::gitops_controllers::Controllers,
     pub focus: Focus,
     pub mode: ViewMode,
+    /// The height of the rail for the inventory `rows` came from.
+    rail_height: f32,
     /// `buildGitOpsSelections` for `focus`, rebuilt when the inventory changes.
     rows: Vec<Row>,
     rows_for: Option<(u64, Focus)>,
@@ -60,8 +87,10 @@ impl GitOpsPage {
         Self {
             workspace: None,
             x_scroll: ScrollHandle::new(),
+            controllers: Default::default(),
             focus: Focus::Section,
             mode: ViewMode::Cards,
+            rail_height: 0.,
             rows: Vec::new(),
             rows_for: None,
             entries: Vec::new(),
@@ -79,6 +108,11 @@ impl GitOpsPage {
 
     pub(super) fn rows(&self) -> &[Row] {
         &self.rows
+    }
+
+    /// Measures the items again after one changed height.
+    pub(super) fn remeasure(&self) {
+        self.list.remeasure();
     }
 
     /// Focuses one Application once the inventory settles. The row cache is
@@ -101,8 +135,7 @@ impl GitOpsPage {
         if !self.layout.rail_beside {
             return 0;
         }
-        let rows = TOP_ROWS[usize::from(self.mode == ViewMode::List)];
-        rows.min(self.row_count())
+        rows_beside_rail(self.rail_height, self.mode).min(self.row_count())
     }
 }
 
@@ -146,6 +179,7 @@ impl Inspector {
                 self.defer_navigation(move |this, _, cx| this.open_gitops(focus, cx), cx);
                 return;
             }
+            self.gitops_page.controllers.invalidate_stale();
             self.open_page(Page::GitOps, cx);
             if self.page != Page::GitOps {
                 return;
@@ -165,6 +199,10 @@ impl Inspector {
             .gitops
             .inventory()
             .map_or_default(|data| model::rows(data, self.gitops_page.focus));
+        self.gitops_page.rail_height = self
+            .gitops
+            .inventory()
+            .map_or_default(|data| rail_height(&model::rail_items(data)));
         self.gitops_page.rows_for = Some(key);
         self.sync_gitops_entries();
         // A status change can move a list row between its one-line and two-line
@@ -258,6 +296,7 @@ impl Inspector {
         );
         self.gitops_page.reveal = self.loading.reveal("surface-gitops");
         self.sync_gitops_rows();
+        self.sync_gitops_controllers(window, cx);
         let items = self
             .gitops
             .inventory()
@@ -395,7 +434,12 @@ impl Inspector {
                 .into_any_element(),
             },
         };
-        div().child(body)
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .children(self.gitops_controllers(cx))
+            .child(body)
     }
 
     fn gitops_summary(&self, cx: &mut Context<Self>) -> Div {
@@ -437,6 +481,7 @@ impl Inspector {
                     cx,
                 ))
             })
+            .children(self.gitops_controllers(cx))
             .child(summary_ui::summary(
                 "gitops",
                 summary.active_provider.label(),
@@ -618,5 +663,27 @@ impl Inspector {
                 None => div(),
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_top_item_reaches_past_the_rail() {
+        let item = |provider| model::RailItem {
+            key: String::new(),
+            provider,
+            label: String::new(),
+            count: 1,
+            disabled: false,
+        };
+        let mut items = vec![item(Provider::Argo), item(Provider::Argo)];
+        assert_eq!(rows_beside_rail(rail_height(&items), ViewMode::Cards), 1);
+        items.extend((0..12).map(|_| item(Provider::Flux)));
+        // 14 rows and 2 headings are 620px. One card row ends at 381px, two at 689px.
+        assert_eq!(rows_beside_rail(rail_height(&items), ViewMode::Cards), 2);
+        assert_eq!(rows_beside_rail(rail_height(&items), ViewMode::List), 15);
     }
 }
