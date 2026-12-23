@@ -61,6 +61,31 @@
         { "action": "openResource", "kind": "Service", "namespace": "platform", "name": "metrics-gateway" },
         { "action": "expectPageText", "text": "Service platform/metrics-gateway is an ExternalName: there is nothing to follow inside the cluster." }
       ]
+    },
+    {
+      "id": "request-path.endpoint-slice",
+      "title": "The path of a listed Service or Ingress opens its EndpointSlice, which names the owning Service and the address that is not ready",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "opensearch-dashboards" },
+        { "action": "openResource", "kind": "Service", "namespace": "opensearch", "name": "opensearch-dashboards" },
+        { "action": "expectPageText", "text": "1 ready, 1 serving, 0 terminating" },
+        { "action": "clickDetailControl", "label": "EndpointSlice opensearch-dashboards-mock" },
+        { "action": "expectDetail", "kind": "EndpointSlice", "namespace": "opensearch", "name": "opensearch-dashboards-mock" },
+        { "action": "expectPageText", "text": "Owner opensearch-dashboards" },
+        { "action": "expectPageText", "text": "mock-uid-service-opensearch-opensearch-dashboards" },
+        { "action": "showYaml" },
+        { "action": "expectYaml", "contains": ["kubernetes.io/service-name: opensearch-dashboards", "  - addresses:\n      - 10.42.2.19\n    conditions:\n      ready: true\n      serving: true", "  - addresses:\n      - 10.42.2.20\n    conditions:\n      ready: false\n      serving: false"] },
+        { "action": "closeDetail" },
+        { "action": "openResource", "kind": "Ingress", "namespace": "opensearch", "name": "opensearch-dashboards" },
+        { "action": "expectPageText", "text": "Service opensearch/opensearch-dashboards" },
+        { "action": "clickDetailControl", "label": "EndpointSlice opensearch-dashboards-mock" },
+        { "action": "expectDetail", "kind": "EndpointSlice", "namespace": "opensearch", "name": "opensearch-dashboards-mock" },
+        { "action": "expectPageText", "text": "Owner opensearch-dashboards" },
+        { "action": "expectPageText", "text": "mock-uid-service-opensearch-opensearch-dashboards" },
+        { "action": "showYaml" },
+        { "action": "expectYaml", "contains": ["kubernetes.io/service-name: opensearch-dashboards", "  - addresses:\n      - 10.42.2.19\n    conditions:\n      ready: true\n      serving: true", "  - addresses:\n      - 10.42.2.20\n    conditions:\n      ready: false\n      serving: false"] }
+      ]
     }
   ]
 }

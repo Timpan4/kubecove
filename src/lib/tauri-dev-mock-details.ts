@@ -1,3 +1,4 @@
+import { endpointSliceDocument } from "./tauri-dev-mock-request-path";
 import type { JsonObject, ResourceSummary } from "./types";
 
 // The Details tab fixture is one Pod in the `platform` namespace. Its Helm
@@ -24,6 +25,7 @@ export function detailSummaryFor(summary: ResourceSummary): ResourceSummary {
 }
 
 export function detailMetadataFor(summary: ResourceSummary): JsonObject {
+	if (summary.kind === "EndpointSlice") return endpointSliceDocument(summary).metadata;
 	if (!isDetailsPod(summary)) {
 		return { labels: { "app.kubernetes.io/name": summary.name }, annotations: { "kubecove.dev/mock": "true" } };
 	}

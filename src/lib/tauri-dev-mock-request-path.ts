@@ -120,14 +120,21 @@ const serviceFor = (namespace: string, name: string) => paths.get(`${namespace}/
 export function endpointSliceRow(args: MockArgs, rows: ResourceSummary[]): ResourceSummary {
 	const { name = "", namespace } = args;
 	const service = rows.find((row) => row.kind === "Service" && row.namespace === namespace && `${row.name}-mock` === name);
-	const linked = service && serviceFor(service.namespace ?? "", service.name).steps.some((item) => item.objects.some((link) => link.kind === "EndpointSlice" && link.name === name));
-	if (!linked) throw { kind: "notFound", message: `EndpointSlice ${namespace}/${name} was not found` };
+	const steps = service ? serviceFor(service.namespace ?? "", service.name).steps : [];
+	if (!service || !steps.some((item) => item.objects.some((link) => link.kind === "EndpointSlice" && link.name === name))) throw { kind: "notFound", message: `EndpointSlice ${namespace}/${name} was not found` };
 	return res("EndpointSlice", name, service.namespace, "unknown", undefined, undefined, undefined, "none", {
 		apiVersion: "discovery.k8s.io/v1", group: "discovery.k8s.io", version: "v1", plural: "endpointslices", namespaced: true, dynamic: true,
 		cluster: service.cluster, uid: `mock-uid-endpointslice-${namespace}-${name}`, metrics: undefined,
 		healthAssessment: mockHealthAssessment("notEvaluated", "No health assessment"),
+		ownerRef: ownedByService(steps) ? service.name : undefined,
 	});
 }
+
+/** The endpoint controller owns the slices of a Service with a selector. Another writer sets no owner. */
+const ownedByService = (steps: PathStep[]) => steps.some((item) => item.label === "Selector" && item.value !== "None");
+
+/** Addresses in a slice that are not ready. A path counts only the ready, serving and terminating ones. */
+const notReady = new Map([["opensearch/opensearch-dashboards", 1]]);
 
 /** The manifest of `endpointSliceRow`, with the Pods, port and ready count that the path states. */
 export function endpointSliceDocument({ name, namespace, uid }: ResourceSummary) {
@@ -136,14 +143,21 @@ export function endpointSliceDocument({ name, namespace, uid }: ResourceSummary)
 	const value = (label: string) => steps.find((item) => item.label.startsWith(label))?.value ?? "";
 	const pods = steps.find((item) => item.label === "Pods")?.objects ?? [];
 	const port = /EndpointSlices publish (\d+)/.exec(value("Port "))?.[1];
+	const ready = Number.parseInt(value("Endpoints"), 10);
+	const total = ready + (notReady.get(`${namespace}/${service}`) ?? 0);
 	const portName = steps.find((item) => item.label.startsWith("Port "))?.label.slice("Port ".length);
 	return {
 		apiVersion: "discovery.k8s.io/v1", kind: "EndpointSlice",
-		metadata: { name, namespace, uid, labels: { "kubernetes.io/service-name": service } },
+		metadata: {
+			name, namespace, uid, labels: { "kubernetes.io/service-name": service },
+			...(ownedByService(steps) && {
+				ownerReferences: [{ apiVersion: "v1", kind: "Service", name: service, uid: `mock-uid-service-${namespace}-${service}`, controller: true, blockOwnerDeletion: true }],
+			}),
+		},
 		addressType: "IPv4",
 		ports: port ? [{ name: portName, port: Number(port), protocol: "TCP" }] : [],
-		endpoints: Array.from({ length: Number.parseInt(value("Endpoints"), 10) }, (_, index) => ({
-			addresses: [`10.42.2.${19 + index}`], conditions: { ready: true, serving: true, terminating: false },
+		endpoints: Array.from({ length: total }, (_, index) => ({
+			addresses: [`10.42.2.${19 + index}`], conditions: { ready: index < ready, serving: index < ready, terminating: false },
 			...(pods[index] && { targetRef: { kind: "Pod", namespace, name: pods[index].name } }),
 		})),
 	};
