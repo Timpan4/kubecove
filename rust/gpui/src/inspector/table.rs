@@ -13,6 +13,7 @@ use super::table_columns::{
 use super::table_controls::GroupRow;
 use super::table_status::{health_badge, inventory_label, inventory_status, lifecycle_status};
 use super::{Inspector, surface, timestamp_text};
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::model::{
     Entry, OwnerRef, SelectionIdentity, TablePage, group_visual, kind_visual, owner_ref,
 };
@@ -467,7 +468,7 @@ impl Inspector {
                 let row_id = SharedString::from(format!("row:{}", handle.id));
                 div()
                     .id(row_id)
-                    .test_support()
+                    .pointer_target()
                     .aria_selected(selected)
                     .when(selected, |row| row.bg(Tokens::secondary()))
                     .when(returned, |row| {
@@ -648,7 +649,6 @@ impl Inspector {
                     .flex_1()
                     .min_h_0()
                     .overflow_scroll()
-                    .track_scroll(&self.table_scroll.handle)
                     .child(
                         div()
                             .min_w(px(prepared.min_width))
@@ -674,7 +674,8 @@ impl Inspector {
                             })
                             .id("table-content")
                             .test_support(),
-                    ),
+                    )
+                    .reveal_focus_in(&self.table_scroll.handle),
             )
             .child(
                 div()

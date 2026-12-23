@@ -502,7 +502,11 @@ impl Inspector {
                 self.palette.active = Some(next);
                 self.reveal_palette_selection();
             }
-            "enter" => {
+            // Enter on a focused button presses that button.
+            "enter"
+                if gpui_kit::Focusable::focus_handle(&self.palette.query, cx)
+                    .is_focused(window) =>
+            {
                 if let Some(hit) = self.palette.hits.get(active.unwrap_or(0)).copied() {
                     self.choose(hit, window, cx);
                 }

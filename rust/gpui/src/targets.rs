@@ -13,9 +13,14 @@
 //! data, and any filter on id text still passes a cluster name that equals an
 //! allowed word. Labels and text are never read either. A helper that builds
 //! many controls names them all by its own `test_support()` line.
+//!
+//! The wrapper is also where a control joins the tab order. See
+//! [`Targeted::join_tab_order`].
+use crate::theme::Tokens;
 use gpui_kit::{
-    App, Bounds, Element, ElementId, FocusHandle, GlobalElementId, Hitbox, InspectorElementId,
-    InteractiveElement, LayoutId, Pixels, Window,
+    App, Bounds, BoxShadow, Div, Element, ElementId, FocusHandle, GlobalElementId, Hitbox,
+    InspectorElementId, InteractiveElement, Interactivity, LayoutId, Pixels, Styled, Window,
+    accesskit, div, point, px,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -105,6 +110,20 @@ pub(crate) trait TestSupportExt:
         gpui_kit::TestSupportExt::test_support(Targeted {
             inner: self,
             focus: None,
+            pointer_only: false,
+            source: Location::caller(),
+        })
+    }
+
+    /// `test_support()` for an element whose click repeats what another control
+    /// or key does, such as a table row around its name button or a tree row's
+    /// chevron. It answers the pointer and stays out of the tab order.
+    #[track_caller]
+    fn pointer_target(self) -> ObservedElement<Self> {
+        gpui_kit::TestSupportExt::test_support(Targeted {
+            inner: self,
+            focus: None,
+            pointer_only: true,
             source: Location::caller(),
         })
     }
@@ -115,7 +134,36 @@ impl<E: Element<PrepaintState = Option<Hitbox>> + InteractiveElement> TestSuppor
 pub struct Targeted<E> {
     inner: E,
     focus: Option<FocusHandle>,
+    pointer_only: bool,
     source: &'static Location<'static>,
+}
+
+/// The focus handle of a control that brings none of its own.
+struct AutoStop(FocusHandle);
+
+/// Marks keyboard focus without moving the layout: the control's own border in
+/// the ring color, or a ring inside the edges of a control without a border.
+pub(crate) fn focus_ring<E: InteractiveElement>(element: E, bordered: bool) -> E {
+    element.focus_visible(|style| {
+        if bordered {
+            style.border_color(Tokens::ring())
+        } else {
+            style.shadow(vec![BoxShadow {
+                color: Tokens::ring(),
+                offset: point(px(0.), px(0.)),
+                blur_radius: px(0.),
+                spread_radius: px(2.),
+                inset: true,
+            }])
+        }
+    })
+}
+
+fn bordered(interactivity: &Interactivity) -> bool {
+    let widths = &interactivity.base_style.border_widths;
+    [widths.top, widths.right, widths.bottom, widths.left]
+        .iter()
+        .all(|width| width.is_some_and(|width| !width.is_zero()))
 }
 
 impl<E: Element<PrepaintState = Option<Hitbox>> + InteractiveElement> Element for Targeted<E> {
@@ -134,6 +182,9 @@ impl<E: Element<PrepaintState = Option<Hitbox>> + InteractiveElement> Element fo
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
+        if let Some(id) = id {
+            self.join_tab_order(id, window, cx);
+        }
         self.inner.request_layout(id, inspector, window, cx)
     }
     fn prepaint(
@@ -165,6 +216,9 @@ impl<E: Element<PrepaintState = Option<Hitbox>> + InteractiveElement> Element fo
         window: &mut Window,
         cx: &mut App,
     ) {
+        if let Some(focus) = self.focus.as_ref().filter(|focus| focus.is_focused(window)) {
+            crate::focus_reveal::reveal(focus, Element::id(&self.inner), bounds, window, cx);
+        }
         self.inner
             .paint(id, inspector, bounds, layout, prepaint, window, cx);
     }
@@ -184,6 +238,50 @@ impl<E: Element<PrepaintState = Option<Hitbox>> + InteractiveElement> Element fo
 }
 
 impl<E: Element<PrepaintState = Option<Hitbox>> + InteractiveElement> Targeted<E> {
+    /// Makes a control with a click handler a tab stop that shows its focus, as
+    /// the web's native buttons and links are. GPUI then turns Enter and Space
+    /// into its click. A control that manages its own focus is left alone.
+    ///
+    /// Disabled controls are dimmed or have no click handler, and Tab skips
+    /// them. One that is disabled while it holds focus keeps the focus, so Tab
+    /// goes on from its place and not from the top of the window.
+    fn join_tab_order(&mut self, id: &GlobalElementId, window: &mut Window, cx: &mut App) {
+        if self.pointer_only || self.focus.is_some() {
+            return;
+        }
+        // GPUI has no getter for click handlers or focus. The accessibility node reports both.
+        let mut node = accesskit::Node::new(accesskit::Role::Unknown);
+        self.inner.write_a11y_info(&mut node);
+        if node.supports_action(accesskit::Action::Focus) {
+            return;
+        }
+        let interactivity = self.inner.interactivity();
+        let dimmed = interactivity
+            .base_style
+            .opacity
+            .is_some_and(|opacity| opacity < 1.);
+        let clickable = node.supports_action(accesskit::Action::Click);
+        if !clickable && !dimmed {
+            return;
+        }
+        let enabled = clickable && !dimmed;
+        let focus = window.with_element_state(id, |stop: Option<AutoStop>, _| {
+            let stop = stop.unwrap_or_else(|| AutoStop(cx.focus_handle()));
+            (stop.0.clone(), stop)
+        });
+        if !enabled && !focus.is_focused(window) {
+            return;
+        }
+        let focus = focus.tab_stop(enabled);
+        // `track_focus` takes its element by value, so a `Div` carries the interactivity over.
+        let mut carrier: Div = div();
+        *carrier.interactivity() = std::mem::take(interactivity);
+        let bordered = bordered(carrier.interactivity());
+        let mut carrier = focus_ring(carrier.track_focus(&focus), bordered);
+        *interactivity = std::mem::take(carrier.interactivity());
+        self.focus = Some(focus);
+    }
+
     fn register(&self, global_id: &GlobalElementId, hitbox: Option<Hitbox>, window: &mut Window) {
         let role = self.inner.a11y_role();
         let focus = self.focus.clone();

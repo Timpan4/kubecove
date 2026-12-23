@@ -77,6 +77,8 @@ mod shell;
 mod sidebar_focus;
 #[path = "native/source_refresh.rs"]
 mod source_refresh;
+#[path = "native/tab_order.rs"]
+mod tab_order;
 #[path = "native/tauri_migration.rs"]
 mod tauri_migration;
 #[path = "native/tauri_migration_lifecycle.rs"]

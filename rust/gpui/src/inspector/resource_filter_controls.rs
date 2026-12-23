@@ -3,6 +3,7 @@
 use super::overlay_motion::{Overlay, Shown};
 use super::resource_filters::{HealthFilter, namespace_label, next_namespace_selection};
 use super::{Inspector, exec::LeaveIntent};
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::targets::TestSupportExt;
 use crate::{theme::Tokens, ui};
 use gpui_kit::component::input::Input;
@@ -190,7 +191,8 @@ impl Inspector {
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         this.toggle_namespace(name.clone(), !checked, window, cx);
                                     }))
-                            })),
+                            }))
+                            .reveal_focus(),
                     ),
             ),
         )

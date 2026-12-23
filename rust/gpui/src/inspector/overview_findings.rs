@@ -1,4 +1,5 @@
 use super::{Inspector, overview::titled_card, resource_filters::HealthFilter};
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::{
     motion::{Bezier, Timing},
     targets::TestSupportExt,
@@ -111,7 +112,8 @@ impl Inspector {
             .id("overview-problems")
             .test_support()
             .overflow_x_scroll()
-            .child(body);
+            .child(body)
+            .reveal_focus();
         div()
             .flex()
             .flex_col()

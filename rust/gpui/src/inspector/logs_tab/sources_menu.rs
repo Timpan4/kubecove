@@ -5,6 +5,7 @@ use super::super::launcher_form::check_row;
 use super::super::logs_state::LogsState;
 use super::super::overlay_motion::{Overlay, OverlayMotion, Tooltip};
 use super::super::settings_page::switch;
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::log_sources::{
     LogPod, SourceReport, set_follow, status_label, toggle_container, toggle_pod,
 };
@@ -187,7 +188,8 @@ fn sources_menu(
                         .children(pods.iter().map(|pod| pod_row(logs, pod, cx)))
                         .when(pods.is_empty(), |list| {
                             list.child(ui::muted(ui::xs("No matching Pods")))
-                        }),
+                        })
+                        .reveal_focus(),
                 ),
         )
 }

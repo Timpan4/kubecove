@@ -1,0 +1,44 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "keyboard-focus.buttons",
+      "title": "Tab reaches the health filters, and Space and Enter press them",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "tabToControl", "control": "Restart evidence" },
+        { "action": "pressFocusedControl", "key": "Space" },
+        { "action": "expectHealthFilter", "label": "Restart evidence", "pressed": true },
+        { "action": "tabToControl", "control": "Total" },
+        { "action": "pressFocusedControl", "key": "Enter" },
+        { "action": "expectHealthFilter", "label": "Total", "pressed": true }
+      ]
+    },
+    {
+      "id": "keyboard-focus.gitops-card",
+      "title": "Tab reaches a delivery card's Details button, and Enter opens the Application",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "tabToControl", "control": "Open details for Application platform-cilium in argocd" },
+        { "action": "pressFocusedControl", "key": "Enter" },
+        { "action": "expectDetail", "kind": "Application", "namespace": "argocd", "name": "platform-cilium" }
+      ]
+    },
+    {
+      "id": "keyboard-focus.popovers",
+      "title": "A popover opened from the keyboard keeps Tab inside and gives focus back on Escape",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "tabToControl", "control": "Edit namespace scope" },
+        { "action": "pressFocusedControl", "key": "Enter" },
+        { "action": "tabInsidePopover", "presses": 12 },
+        { "action": "escapePopover", "control": "Edit namespace scope" },
+        { "action": "tabToControl", "control": "Live updates and refresh options" },
+        { "action": "pressFocusedControl", "key": "Space" },
+        { "action": "tabInsidePopover", "presses": 6 },
+        { "action": "escapePopover", "control": "Live updates and refresh options" }
+      ]
+    }
+  ]
+}

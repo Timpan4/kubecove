@@ -358,6 +358,7 @@ fn argo_tab(
                 .child(
                     div()
                         .id("argo-evidence")
+                        .test_support()
                         .mt(px(8.))
                         .p(px(8.))
                         .rounded(px(8.))

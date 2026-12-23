@@ -2,6 +2,7 @@
 //! and `SidebarTreeNode.svelte`.
 
 use super::{Inspector, Page, overlay_motion::Overlay, sidebar_fold::Row};
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
@@ -149,7 +150,7 @@ impl Inspector {
             .child(
                 div()
                     .id(SharedString::from(toggle))
-                    .test_support()
+                    .pointer_target()
                     .flex()
                     .items_center()
                     .justify_center()
@@ -302,7 +303,7 @@ impl Inspector {
                     backdrop.surface(
                         div()
                             .id("navigation-backdrop")
-                            .test_support()
+                            .pointer_target()
                             .absolute()
                             .top_0()
                             .bottom_0()
@@ -451,7 +452,6 @@ impl Inspector {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .track_scroll(&self.sidebar_tree.scroll)
                     .py(px(8.))
                     .child(self.section_header("Workspace", None))
                     .children(self.nodes(WORKSPACE, cx))
@@ -486,7 +486,8 @@ impl Inspector {
                             ),
                         ),
                     )
-                    .child(namespaces),
+                    .child(namespaces)
+                    .reveal_focus_in(&self.sidebar_tree.scroll),
             )
     }
 }

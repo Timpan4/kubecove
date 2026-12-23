@@ -1,6 +1,7 @@
 //! Sidebar discovery search and resource-kind checkbox scope.
 use super::navigation_state::PickerSelection;
 use super::{Inspector, live_data};
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::targets::TestSupportExt;
 use crate::{theme::Tokens, ui};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -609,7 +610,8 @@ impl Inspector {
                                         });
                                     }))
                             }),
-                    ),
+                    )
+                    .reveal_focus(),
             )
             .into_any_element()
     }

@@ -4,6 +4,7 @@ use super::Inspector;
 use super::controls::{Variant, button};
 use super::loading::Phase;
 use super::request::Fetch;
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
@@ -376,7 +377,7 @@ fn check_list(
     height: f32,
     rows: Vec<Observed>,
     notice: Option<AnyElement>,
-) -> Observed {
+) -> impl IntoElement {
     div()
         .id(id)
         .test_support()
@@ -389,6 +390,7 @@ fn check_list(
         .bg(Tokens::background().opacity(0.4))
         .children(rows)
         .when_some(notice, |list, notice| list.child(notice))
+        .reveal_focus()
 }
 
 /// `h-7 gap-2 rounded-sm px-2 text-xs` with a `Checkbox`.

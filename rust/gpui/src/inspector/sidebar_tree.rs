@@ -472,7 +472,7 @@ impl Inspector {
             .child(
                 div()
                     .id(SharedString::from(format!("tree-toggle:{chevron}")))
-                    .test_support()
+                    .pointer_target()
                     .flex()
                     .items_center()
                     .justify_center()

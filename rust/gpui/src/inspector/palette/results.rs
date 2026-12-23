@@ -2,6 +2,7 @@ use super::{
     Filter, Hit, Inspector,
     view::{blue, dim},
 };
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::{targets::TestSupportExt, theme::Tokens, ui};
 use gpui_kit::{
     AnyElement, Context, FontWeight, HighlightStyle, Hsla, Role, SharedString, StyledText, div,
@@ -160,7 +161,7 @@ impl Inspector {
         let revision = state.revision;
         div()
             .id(SharedString::from(state.hit_id(hit)))
-            .test_support()
+            .pointer_target()
             .role(Role::ListBoxOption)
             .aria_label(state.hit_label(hit).to_owned())
             .aria_selected(active)
@@ -308,6 +309,7 @@ impl Inspector {
                         }
                     })),
             )
+            .reveal_focus()
             .into_any_element()
     }
 }

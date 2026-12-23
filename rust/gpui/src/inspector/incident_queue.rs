@@ -284,6 +284,7 @@ impl Inspector {
                 empty.child(
                     ui::outline_button()
                         .id("incidents-empty-open-resources")
+                        .test_support()
                         .h(px(28.))
                         .pl(px(6.))
                         .pr(px(8.))

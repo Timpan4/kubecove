@@ -51,6 +51,8 @@ mod gateway;
 mod gitops_controllers;
 #[path = "parity/incident_diagnostics.rs"]
 mod incident_diagnostics;
+#[path = "parity/keyboard_focus.rs"]
+mod keyboard_focus;
 #[path = "parity/lint_permissions.rs"]
 mod lint_permissions;
 #[path = "parity/live_data.rs"]
@@ -272,6 +274,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || topology_metrics::apply(window, cx, step)
         || resource_table::act(window, cx, step)
         || multi_context::act(window, cx, step)
+        || keyboard_focus::act(window, cx, step)
         || overlay_motion::act(window, cx, step)
         || detail::act(window, cx, step)
         || detail_status::act(window, cx, step)
@@ -304,6 +307,7 @@ fn finish(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
     if step["action"] == "coverageSelect" {
         coverage::finish(window, cx, step);
     }
+    keyboard_focus::finish(window, cx, step);
     terminal::finish(window, cx, step);
     workspace::finish_launcher(window, cx, step);
     workspace_editing::finish(window, cx, step);

@@ -18,6 +18,8 @@ Related: [Resource Details](https://github.com/Timpan4/kubecove/wiki/Resource-De
 3. Choose **YAML** or **KYAML** encoding if needed. **Edit YAML** always loads the selected resource as Apply clean.
 4. Select **Edit YAML**. The editor is scoped to the selected resource.
 
+In the desktop app, Tab indents while you edit. Press Escape to move focus out of the editor.
+
 Keep `apiVersion`, `kind`, `metadata.name`, and, for namespaced resources, `metadata.namespace` identical to the selected target. A cluster-scoped resource must not contain `metadata.namespace`.
 
 ```yaml

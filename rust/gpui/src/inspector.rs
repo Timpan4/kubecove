@@ -39,6 +39,7 @@ mod helm_page;
 mod incident_guide;
 mod incident_queue;
 mod incidents;
+mod keyboard_focus;
 mod kind_selection;
 mod kubeconfig_reads;
 mod launcher;
@@ -232,6 +233,8 @@ pub struct Inspector {
     detail_size: Option<f32>,
     detail_dragging: bool,
     detail_resize: gpui_kit::FocusHandle,
+    /// The last focused control outside popovers and dialogs (`keyboard_focus.rs`).
+    outside_focus: Option<gpui_kit::FocusHandle>,
     metrics: metrics::MetricsState,
     usage: usage::UsageState,
     gitops: gitops_section::GitOpsState,
@@ -295,6 +298,7 @@ impl Inspector {
         });
         let owner = cx.entity().downgrade();
         let subscriptions = vec![
+            cx.on_focus_lost(window, Self::recover_focus),
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.refresh_focused_page(cx);
@@ -373,7 +377,8 @@ impl Inspector {
             table_open: true,
             detail_size: None,
             detail_dragging: false,
-            detail_resize: cx.focus_handle(),
+            detail_resize: cx.focus_handle().tab_stop(true),
+            outside_focus: None,
             metrics: Default::default(),
             usage: Default::default(),
             gitops: Default::default(),

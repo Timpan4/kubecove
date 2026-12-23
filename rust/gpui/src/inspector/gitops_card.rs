@@ -95,6 +95,7 @@ fn name(selection: Selection, size: f32, line: f32, cx: &mut Context<Inspector>)
                     "gitops-copy:{}",
                     selection.key()
                 )))
+                .test_support()
                 .flex()
                 .flex_none()
                 .items_center()

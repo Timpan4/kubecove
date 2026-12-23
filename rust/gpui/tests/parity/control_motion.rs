@@ -34,6 +34,11 @@ thread_local! {
     static SEEN: RefCell<Option<Seen>> = const { RefCell::new(None) };
 }
 
+fn has_focus(window: &gpui_kit::Window, cx: &gpui_kit::App, id: &'static str) -> bool {
+    locate::focus_state(&window.find(id)) == Some(true)
+        || kubecove_gpui::focused_control(window, cx) == Some(id.into())
+}
+
 pub(super) fn handles(check: &str) -> bool {
     check.starts_with("motion:")
 }
@@ -122,16 +127,14 @@ pub(super) fn check(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, check
         };
         window.press("tab", cx);
         window.render_frame(cx);
-        assert_ne!(
-            window.find(first).focused(),
-            Some(true),
+        assert!(
+            !has_focus(window, cx, first),
             "Tab reached a row of {target} while it folds"
         );
         window.click(first, cx);
         window.render_frame(cx);
-        assert_ne!(
-            window.find(first).focused(),
-            Some(true),
+        assert!(
+            !has_focus(window, cx, first),
             "a click focused a row of {target} while it folds"
         );
         assert_ne!(

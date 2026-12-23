@@ -3,6 +3,7 @@
 use super::detail::Detail;
 use super::overlay_motion::Overlay;
 use super::{Inspector, Page, sidebar};
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
@@ -68,6 +69,8 @@ impl Render for Inspector {
         self.sync_draft_refusal(cx);
         let is_draft_notice = self.draft_refused();
         let can_discard = is_draft_notice && self.can_discard_open_drafts(cx);
+        self.track_outside_focus(window, cx);
+        crate::focus_reveal::begin_frame(window, cx);
         let probe = self.presentation_frame(started, cx.entity_id());
         let foreground_bar = self.foreground_bar(window, cx);
         let view = div()
@@ -90,6 +93,9 @@ impl Render for Inspector {
                     } else if this.sessions.popover || this.update_panel.open {
                         this.sessions.popover = false;
                         this.close_update_panel();
+                        cx.stop_propagation();
+                        cx.notify();
+                    } else if this.close_popovers() {
                         cx.stop_propagation();
                         cx.notify();
                     }
@@ -213,10 +219,10 @@ impl Render for Inspector {
                                     .min_w_0()
                                     .h_full()
                                     .overflow_y_scroll()
-                                    .track_scroll(&self.page_scroll)
                                     .when(!page_covered, |column| {
                                         column.child(crate::frame_profile::element("page", page))
-                                    }),
+                                    })
+                                    .reveal_focus_in(&self.page_scroll),
                             )
                             .when(detail_open, |row| {
                                 row.on_mouse_move(cx.listener(

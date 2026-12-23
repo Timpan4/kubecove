@@ -154,6 +154,15 @@ impl Inspector {
                     }
                     cx.notify();
                 }),
+            )
+            // The press above opens it for the pointer. Enter and Space arrive as a click.
+            .on_click(
+                cx.listener(move |this, event: &gpui_kit::ClickEvent, _, cx| {
+                    if event.is_keyboard() {
+                        this.update_panel.open = true;
+                        cx.notify();
+                    }
+                }),
             );
         let mut wrapper = div().relative().mr(px(4.)).child(trigger);
         // The dot marks an update to act on: offered, downloading, or waiting for its relaunch.

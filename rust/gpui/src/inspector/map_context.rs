@@ -176,7 +176,7 @@ impl Inspector {
                             let checked = context == current;
                             div()
                                 .id(SharedString::from(format!("map-context-option:{context}")))
-                                .test_support()
+                                .pointer_target()
                                 .role(gpui_kit::Role::ListBoxOption)
                                 .aria_label(context.clone())
                                 .aria_selected(checked)

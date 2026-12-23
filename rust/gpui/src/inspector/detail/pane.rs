@@ -1,5 +1,6 @@
 //! The detail pane: its resize separator, header, tab strip and open tab.
 use super::*;
+use crate::focus_reveal::RevealFocusExt as _;
 
 impl Inspector {
     /// Moves the pane's edge with the pointer while the separator is held.
@@ -442,13 +443,16 @@ impl Inspector {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .when_some(scroll, |body, scroll| body.track_scroll(scroll))
                     // The web capture shows content 8px from the panel's right
                     // edge despite `p-4`; the rest of the inset is the panel frame.
                     .pb(px(16.))
                     .pl(px(16.))
                     .pr(px(8.))
-                    .child(body),
+                    .child(body)
+                    .map(|body| match scroll {
+                        Some(scroll) => body.reveal_focus_in(scroll),
+                        None => body.reveal_focus(),
+                    }),
             )
             .into_any_element()
     }

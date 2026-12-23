@@ -6,10 +6,12 @@ use super::Inspector;
 use super::controls::{Variant, button};
 use super::overlay_motion::Overlay;
 use super::request::Fetch;
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::targets::TestSupportExt;
 use crate::theme::{Palette, Tokens};
 use crate::ui;
 use crate::workspaces::{self, Discovery, SavedWorkspace};
+use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
     AnyElement, Context, Div, Entity, SharedString, Stateful, Window, div, prelude::*, px,
@@ -27,6 +29,9 @@ pub(super) struct LauncherState {
     pub(super) context_override: Option<String>,
     /// Workspace awaiting delete confirmation in the launcher modal.
     pub(super) pending_delete: Option<u64>,
+    pub(super) focus: gpui_kit::FocusHandle,
+    /// Whether focus moved into the launcher since it opened.
+    entered: bool,
     pub(super) pending_delete_focus: gpui_kit::FocusHandle,
     pub(super) pending_delete_cancel_focus: gpui_kit::FocusHandle,
     pub(super) pending_delete_confirm_focus: gpui_kit::FocusHandle,
@@ -95,9 +100,11 @@ impl LauncherState {
             active: None,
             context_override: None,
             pending_delete: None,
+            focus: cx.focus_handle(),
+            entered: false,
             pending_delete_focus: cx.focus_handle(),
-            pending_delete_cancel_focus: cx.focus_handle(),
-            pending_delete_confirm_focus: cx.focus_handle(),
+            pending_delete_cancel_focus: cx.focus_handle().tab_stop(true),
+            pending_delete_confirm_focus: cx.focus_handle().tab_stop(true),
             delete_trigger_focus: std::collections::HashMap::new(),
             next: 1,
             name: cx.new(|cx| InputState::new(window, cx)),
@@ -462,13 +469,21 @@ impl Inspector {
                 self.launcher
                     .delete_trigger_focus
                     .entry(id)
-                    .or_insert_with(|| cx.focus_handle());
+                    .or_insert_with(|| cx.focus_handle().tab_stop(true));
             }
-            overlays.push(self.launcher_view(window, cx).into_any_element());
+            if !std::mem::replace(&mut self.launcher.entered, true) {
+                super::keyboard_focus::enter(self.launcher.focus.clone(), window, cx);
+            }
+            overlays.push(
+                self.launcher_view(window, cx)
+                    .focus_trap("launcher", &self.launcher.focus)
+                    .into_any_element(),
+            );
             if let Some(dialog) = self.workspace_delete_dialog(cx) {
                 overlays.push(dialog);
             }
         }
+        self.launcher.entered = self.launcher.open;
         if let Some(dialog) = self.named_views_dialog(cx) {
             overlays.push(dialog);
         }
@@ -555,7 +570,8 @@ impl Inspector {
                             .mx_auto()
                             .child(self.saved_workspaces(cx))
                             .child(self.workspace_form(cx)),
-                    ),
+                    )
+                    .reveal_focus(),
             )
     }
 
@@ -713,7 +729,10 @@ impl Inspector {
                                             .role(gpui_kit::Role::Button)
                                             .aria_label(format!("Delete {}", workspace.name))
                                             .when_some(trigger_focus, |el, focus| {
-                                                el.track_focus(&focus)
+                                                crate::targets::focus_ring(
+                                                    el.track_focus(&focus),
+                                                    false,
+                                                )
                                             })
                                             .tab_index(0)
                                             .cursor_pointer()

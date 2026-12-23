@@ -3,6 +3,7 @@
 use super::Inspector;
 use super::overlay_motion::Tooltip;
 use crate::gitops_surface::Selection;
+use crate::targets::TestSupportExt as _;
 use gpui_kit::{ClipboardItem, Context, Div, SharedString, Stateful, prelude::*};
 
 pub(super) fn source(selection: Selection) -> String {
@@ -94,10 +95,11 @@ pub(super) fn reveal(
     text: String,
     label: String,
     cx: &mut Context<Inspector>,
-) -> Stateful<Div> {
+) -> crate::targets::ObservedElement<Stateful<Div>> {
     let copy = text.clone();
     element
         .id(SharedString::from(id))
+        .test_support()
         .cursor_pointer()
         .tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
         .on_click(cx.listener(move |this, _, _, cx| {

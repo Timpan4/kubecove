@@ -9,6 +9,7 @@ use super::{
     logs_state::{LogStatus, LogsState},
     logs_tab::logs_panel,
 };
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::targets::TestSupportExt;
 use crate::{
     theme::{Palette, Tokens},
@@ -294,6 +295,7 @@ impl Inspector {
                     &self.overlay_motion,
                     cx,
                 ))
+                .reveal_focus()
                 .into_any_element(),
         )
     }
