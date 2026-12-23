@@ -127,7 +127,16 @@ summarize cluster data keep `opt-level = 3`. Measured on 2026-12-22 on Linux x64
   left 5 MB of symbols in the server. Set that crate's level through the profile instead.
 - The server crate instantiates the JSON serialization of every response. At
   `opt-level = "s"`, a cached list of 10,000 Pods took 10 ms instead of 6 ms.
+- The YAML crates keep `opt-level = 3`. On the backend benchmarks, measured 2026-12-23 with
+  the server profile, that made JSON and YAML output about 13% faster for 44 KB. Many of
+  those benchmarks varied by 10% or more between rounds. Parsing a Helm manifest with mixed
+  documents took 5% to 8% longer.
+- Profile-guided optimization changed the same benchmarks by about 1% overall. List decoding
+  took 3% to 8% less time, KYAML output took 77% longer, and the benchmark binary grew 14%.
+  `target-cpu=x86-64-v3` made no measurable difference. Neither is used. Frame drawing,
+  macOS and Windows were not measured.
 - `opt-level = "s"` for every crate gives a 50 MB desktop binary, so half of 0.17.9 is out
   of reach through the profile alone.
-- The desktop release also packs relocations, which needs glibc 2.36. The server does not,
+- The desktop release also packs relocations, which needs glibc 2.36. The AppImage already
+  needs up to 2.39 from its Ubuntu 24.04 build runner. The server does not pack them,
   because it runs on glibc 2.34.

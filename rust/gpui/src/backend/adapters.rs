@@ -42,8 +42,13 @@ pub(super) fn open_documentation(backend: &NativeBackend) -> Read<()> {
             let mut command = std::process::Command::new("open");
             #[cfg(target_os = "windows")]
             let mut command = {
+                use std::os::windows::process::CommandExt as _;
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
                 let mut command = std::process::Command::new("cmd");
                 command.args(["/C", "start", ""]);
+                // The app has no console, so Windows would open one for `cmd`.
+                command.creation_flags(CREATE_NO_WINDOW);
                 command
             };
             command.arg(DOCUMENTATION_URL).status()

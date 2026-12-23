@@ -11,6 +11,8 @@
 
 There is no Intel macOS build. Release 0.15.2 was the last with separate Tauri installers and the side-by-side **KubeCove GPUI** client. Those installs update to 0.15.2 and then to the current KubeCove like any other update. Release 0.15.1 was withdrawn: if you run 0.15.1, install the current release from the release page once. Tauri installs from a .deb or .rpm package also need the AppImage from the release page.
 
+The AppImage needs glibc 2.39 or newer: Ubuntu 24.04, Debian 13, Fedora 40 or a later release. Releases 0.16.0 through 0.18.0 needed glibc 2.43.
+
 KubeCove is tested against Kubernetes 1.34 through 1.37.
 
 Beta installers are not OS-signed. macOS may require **Open** from the contextual menu or approval in System Settings. Windows SmartScreen may require **More info** then **Run anyway**. An AppImage may need:
@@ -78,8 +80,10 @@ the plugin needs; shell variable expansion does not apply there.
 
 If authentication fails, check the same context in a terminal, resolve the plugin's
 error, then retry in KubeCove. App errors omit plugin arguments, environment values,
-and captured output. A plugin configured to inherit stderr can still write to the
-launching terminal. Workspace switching stops waiting on finite requests, but does
+and captured output. On macOS and Linux, a plugin configured to inherit stderr can still
+write to the launching terminal. The Windows app has no console, so it cannot show a
+login code or question that a plugin prints. Sign in once in a terminal, then retry in
+KubeCove. Plugins that open a browser are not affected. Workspace switching stops waiting on finite requests, but does
 not terminate an already running plugin or its browser window.
 
 For remote connections, operator-configured plugins execute on the server host

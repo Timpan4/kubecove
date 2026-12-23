@@ -278,6 +278,12 @@ opt-level = 3
 [profile.release.package.kubecove-live]
 opt-level = 3
 
+[profile.release.package.yaml_serde]
+opt-level = 3
+
+[profile.release.package.libyaml-rs]
+opt-level = 3
+
 [profile.release.package.naga]
 opt-level = "z"
 

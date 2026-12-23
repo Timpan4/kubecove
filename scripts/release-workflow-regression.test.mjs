@@ -451,7 +451,7 @@ test("a GPUI dry run starts only the GPUI job and can never write a release", ()
 test("GPUI bundles build on all three platforms and only the signing job holds the key", () => {
   const bundle = job("bundle", gpuiRelease);
   assert.deepEqual(bundle.strategy.matrix.include.map(({ platform, "bundle-target": target, format }) => `${platform}/${target}/${format}`), [
-    "ubuntu-latest/x86_64-unknown-linux-gnu/appimage",
+    "ubuntu-24.04/x86_64-unknown-linux-gnu/appimage",
     "macos-15/aarch64-apple-darwin/app,dmg",
     "windows-latest/x86_64-pc-windows-msvc/nsis",
   ]);
@@ -489,6 +489,16 @@ test("GPUI packages check out and bundle kubeconform for each installer target",
     const file = new URL(`../rust/bin/kubeconform-${target}${ending}`, import.meta.url);
     assert.ok(statSync(file).size > 0, target);
   }
+  const build = step(bundle, "Build GPUI client");
+  assert.match(build.env.CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS, /\+crt-static/);
+  const windowsExe = step(bundle, "Check the Windows build needs no console or Visual C++ runtime");
+  assert.match(windowsExe.run, /check-windows-exe\.mjs "rust\/gpui\/target\/\$BUNDLE_TARGET\/release\/kubecove-gpui\.exe"/);
+  assert.ok(bundle.steps.indexOf(build) < bundle.steps.indexOf(windowsExe));
+  assert.ok(bundle.steps.indexOf(windowsExe) < bundle.steps.indexOf(packaging));
+  const glibc = step(bundle, "Check the AppImage starts on glibc 2.39");
+  assert.match(glibc.run, /check-glibc-floor\.sh" 2\.39 /);
+  assert.ok(bundle.steps.indexOf(packaging) < bundle.steps.indexOf(glibc));
+  assert.ok(bundle.steps.indexOf(glibc) < bundle.steps.indexOf(step(bundle, "Upload unsigned GPUI bundle")));
   assert.match(packaging.run, /--appimage-extract usr\/bin\/kubeconform/);
   assert.match(packaging.run, /Contents\/MacOS\/kubeconform" -v/);
   const windowsInstall = step(bundle, "Verify the installed Windows kubeconform sidecar");

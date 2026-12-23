@@ -1,3 +1,6 @@
+// Without this, Windows opens a console window beside the app. Debug builds keep the console.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use gpui_kit::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
 #[cfg(not(feature = "e2e"))]
 use kubecove_gpui::backend::settings_integrations::config_directory;
@@ -14,6 +17,13 @@ const APP_ID: &str = "com.timpan.kubecove";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     kubecove_gpui::malloc::tune();
+    // The app has no console, so Windows would open one for each kubeconfig `exec` plugin.
+    // kube-rs hides it only when this is set: https://github.com/kube-rs/kube/issues/1901
+    #[cfg(windows)]
+    // SAFETY: no other thread has started.
+    unsafe {
+        std::env::set_var("KUBE_RS_UNSTABLE_CREATE_NO_WINDOW", "1");
+    }
     // The E2E checks come first, before any storage, network or window (ADR 0035).
     #[cfg(feature = "e2e")]
     let (automation, local) = {

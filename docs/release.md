@@ -6,7 +6,7 @@ KubeCove installers publish through [GitHub Releases](https://github.com/Timpan4
 
 - macOS Apple silicon: download the `.dmg`.
 - Windows x64: download the NSIS setup executable.
-- Linux x64: download the `.AppImage` and make it executable with `chmod +x` if needed.
+- Linux x64: download the `.AppImage` and make it executable with `chmod +x` if needed. It needs glibc 2.39 or newer, as on Ubuntu 24.04 and Debian 13.
 
 Installers contain the GPUI desktop app.
 
