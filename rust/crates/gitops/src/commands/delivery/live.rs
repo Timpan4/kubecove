@@ -255,13 +255,14 @@ pub(super) async fn observe(
     gaps: &mut Vec<DeliveryGap>,
 ) -> Result<DeliveryWorkload, AppError> {
     let mut truncated = false;
+    let mut held_back = false;
     let pods = if workload.kind == "Pod" {
         vec![DeliveryPod {
             revision: Some(DeliveryPodRevision::Current),
             ..pod(cluster, &workload.reference, &workload.data)
         }]
     } else {
-        match controlled_pods(client, cluster, workload, &mut truncated).await? {
+        match controlled_pods(client, cluster, workload, &mut truncated, &mut held_back).await? {
             Ok(pods) => pods,
             Err(gap) => {
                 gaps.push(gap);
@@ -277,7 +278,7 @@ pub(super) async fn observe(
     });
     Ok(DeliveryWorkload {
         object: workload.reference.clone(),
-        rollout: rollout(workload, &pods),
+        rollout: rollout(workload, &pods, held_back),
         template_images,
         pods,
         pods_truncated: truncated,
@@ -289,6 +290,7 @@ async fn controlled_pods(
     cluster: &str,
     workload: &LiveObject,
     truncated: &mut bool,
+    held_back: &mut bool,
 ) -> Result<Result<Vec<DeliveryPod>, DeliveryGap>, AppError> {
     let Some(uid) = workload.reference.uid.clone() else {
         return Ok(Ok(Vec::new()));
@@ -297,7 +299,9 @@ async fn controlled_pods(
     let owners = if workload.kind == "Deployment" {
         match controlled(client, cluster, workload, "ReplicaSet", &[uid], truncated).await? {
             Ok(sets) => {
-                current_set = current_replica_set(workload, &sets, *truncated);
+                let named = current_replica_set(workload, &sets, *truncated);
+                *held_back = named.is_some_and(|set| is_held_back(workload, set));
+                current_set = named.and_then(|set| set.reference.uid.clone());
                 sets.into_iter()
                     .filter_map(|set| set.reference.uid)
                     .collect()
@@ -320,7 +324,15 @@ async fn controlled_pods(
                         )
                     })
                     .map(|object| DeliveryPod {
-                        revision: pod_revision(workload, object, current_set.as_deref()),
+                        revision: pod_revision(workload, object, current_set.as_deref()).map(
+                            |revision| {
+                                if *held_back {
+                                    DeliveryPodRevision::Previous
+                                } else {
+                                    revision
+                                }
+                            },
+                        ),
                         ..pod(cluster, &object.reference, &object.data)
                     })
                     .collect()
@@ -328,13 +340,13 @@ async fn controlled_pods(
     )
 }
 
-/// The UID of the `ReplicaSet` for the Deployment's current template. The Deployment controller
-/// numbers both with the same revision.
-fn current_replica_set(
+/// The `ReplicaSet` for the Deployment's current template, unless the Deployment is held back.
+/// The Deployment controller numbers both with the same revision.
+fn current_replica_set<'a>(
     deployment: &LiveObject,
-    sets: &[LiveObject],
+    sets: &'a [LiveObject],
     truncated: bool,
-) -> Option<String> {
+) -> Option<&'a LiveObject> {
     let revision = |object: &LiveObject| {
         object
             .metadata
@@ -344,14 +356,31 @@ fn current_replica_set(
             .cloned()
     };
     let wanted = revision(deployment);
-    let current = match sets {
+    match sets {
         // The only ReplicaSet is the current one unless its number says otherwise.
         [only] if !truncated && (wanted.is_none() || revision(only).is_none()) => Some(only),
         _ => sets
             .iter()
             .find(|set| wanted.is_some() && revision(set) == wanted),
+    }
+}
+
+/// Whether the Deployment was paused before its latest template got a `ReplicaSet`. The
+/// controller then leaves the revision on `set`, which has the template from before.
+fn is_held_back(deployment: &LiveObject, set: &LiveObject) -> bool {
+    let template = |object: &LiveObject| {
+        let mut template = object.data.pointer("/spec/template")?.clone();
+        // The controller adds this label to the template of each `ReplicaSet`.
+        if let Some(labels) = template
+            .pointer_mut("/metadata/labels")
+            .and_then(Value::as_object_mut)
+        {
+            labels.remove("pod-template-hash");
+        }
+        Some(template)
     };
-    current?.reference.uid.clone()
+    deployment.data.pointer("/spec/paused") == Some(&Value::Bool(true))
+        && template(set).is_some_and(|before| Some(before) != template(deployment))
 }
 
 /// Whether `pod` runs the workload's current template. `None` when Kubernetes does not say.
@@ -616,7 +645,7 @@ fn failing(
         })
 }
 
-fn rollout(workload: &LiveObject, pods: &[DeliveryPod]) -> DeliveryRollout {
+fn rollout(workload: &LiveObject, pods: &[DeliveryPod], held_back: bool) -> DeliveryRollout {
     let count = |pointer: &str| workload.data.pointer(pointer).and_then(Value::as_i64);
     let observed = |pointer: &str| count(pointer).unwrap_or(0);
     if workload.kind == "Pod" {
@@ -663,7 +692,8 @@ fn rollout(workload: &LiveObject, pods: &[DeliveryPod]) -> DeliveryRollout {
     };
     let generation = workload.metadata.generation.unwrap_or(0);
     let current = workload.kind == "Pod" || observed("/status/observedGeneration") >= generation;
-    if !current {
+    // While it is held back, its counts and conditions describe the template from before.
+    if !current || held_back {
         return DeliveryRollout::Progressing;
     }
     if complete {

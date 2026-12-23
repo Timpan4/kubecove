@@ -8,7 +8,7 @@ use crate::models::{
 };
 use chrono::{DateTime, Utc};
 use k8s_openapi::api::core::v1::{
-    Container, ContainerStateTerminated, ContainerStatus, Pod, PodCondition,
+    Container, ContainerStateTerminated, ContainerStatus, Pod, PodCondition, Probe,
 };
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 
@@ -55,6 +55,8 @@ pub(super) fn failures_of(scope: &Scope, pods: &[Pod]) -> Vec<RolloutFailure> {
 pub(super) struct ReadinessDeadline {
     /// The Pod has run unready for this many seconds.
     pub(super) seconds: i32,
+    /// Kubernetes still waits for the rollout, so no unready Pod holds it back yet.
+    pub(super) in_progress: bool,
     /// When Kubernetes gave up on the rollout. It waited for a Pod that was unready by then.
     pub(super) gave_up: Option<DateTime<Utc>>,
     /// When the rollout finished. Every Pod was ready then, so one that ran by then lost that.
@@ -65,6 +67,7 @@ impl ReadinessDeadline {
     /// Kubernetes' default for `progressDeadlineSeconds`.
     pub(super) const DEFAULT: Self = Self {
         seconds: 600,
+        in_progress: false,
         gave_up: None,
         completed: None,
     };
@@ -77,6 +80,9 @@ pub(super) fn not_ready_failures(
     pods: &[Pod],
     deadline: ReadinessDeadline,
 ) -> Vec<RolloutFailure> {
+    if deadline.in_progress {
+        return Vec::new();
+    }
     let now = Utc::now();
     grouped(pods.iter().filter(|pod| is_active(pod)).filter_map(|pod| {
         let status = pod.status.as_ref()?;
@@ -102,13 +108,17 @@ pub(super) fn not_ready_failures(
         let unready = k8s_timestamp_to_datetime(&condition.last_transition_time.as_ref()?.0)?;
         // A Pod is also unready while it pulls images, so its wait starts with its containers.
         let since = started.map_or(unready, |started| started.max(unready));
-        // What the Deployment reports can be older than this run of the containers. A replacement
-        // can be recorded as unready a moment after it started, so that alone proves nothing.
+        // What the Deployment reports can be older than this run of the containers. These times
+        // have whole seconds, so two in the same second have no known order.
         let lost = deadline.completed.is_some_and(|completed| {
-            started.is_some_and(|started| started <= completed) && completed <= unready
+            started.is_some_and(|started| {
+                let ran_by_then = started < completed && completed <= unready;
+                ran_by_then || (started < unready && was_ready(pod, unready))
+            })
         });
-        let proven = lost || deadline.gave_up.is_some_and(|gave_up| since <= gave_up);
-        if !proven && now - since < chrono::Duration::seconds(deadline.seconds.into()) {
+        let proven = lost || deadline.gave_up.is_some_and(|gave_up| since < gave_up);
+        let allowed = i64::from(deadline.seconds).max(startup_seconds(pod));
+        if !proven && now - since < chrono::Duration::seconds(allowed) {
             return None;
         }
         let mut unready = statuses().filter(|(_, status)| !status.ready);
@@ -142,6 +152,59 @@ pub(super) fn not_ready_failures(
             pods: vec![object],
         })
     }))
+}
+
+/// Whether a Pod that is unready since `unready` was ready before. The kubelet writes `Ready` as
+/// False in its first status, no later than `Initialized`, and moves the time only on a change.
+fn was_ready(pod: &Pod, unready: DateTime<Utc>) -> bool {
+    pod_condition(pod, "Initialized")
+        .filter(|condition| condition.status == "True")
+        .and_then(|condition| {
+            k8s_timestamp_to_datetime(&condition.last_transition_time.as_ref()?.0)
+        })
+        .is_some_and(|initialized| initialized < unready)
+}
+
+/// How long the probes of the slowest container that is not ready let it take from its start.
+fn startup_seconds(pod: &Pod) -> i64 {
+    let status = pod.status.as_ref();
+    let statuses = status.into_iter().flat_map(|status| {
+        let init = status.init_container_statuses.iter().flatten();
+        init.chain(status.container_statuses.iter().flatten())
+    });
+    let unready: Vec<_> = statuses.filter(|status| !status.ready).collect();
+    let specs = pod.spec.iter().flat_map(|spec| {
+        let init = spec.init_containers.iter().flatten();
+        init.chain(&spec.containers)
+    });
+    specs
+        .filter_map(|container| {
+            let status = unready
+                .iter()
+                .find(|status| status.name == container.name)?;
+            // The kubelet runs no other probe until the startup probe succeeds.
+            let startup = container
+                .startup_probe
+                .as_ref()
+                .filter(|_| status.started != Some(true))
+                .map_or(0, |probe| {
+                    probe_seconds(probe, probe.failure_threshold.unwrap_or(3))
+                });
+            let readiness = container.readiness_probe.as_ref().map_or(0, |probe| {
+                probe_seconds(probe, probe.success_threshold.unwrap_or(1))
+            });
+            Some(startup.max(readiness))
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// The initial delay of a probe and `times` runs of it.
+fn probe_seconds(probe: &Probe, times: i32) -> i64 {
+    let period = i64::from(probe.period_seconds.unwrap_or(10));
+    i64::from(probe.initial_delay_seconds.unwrap_or(0))
+        + period * i64::from(times)
+        + i64::from(probe.timeout_seconds.unwrap_or(1))
 }
 
 /// The status of each init container that keeps running beside the Pod's

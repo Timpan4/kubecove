@@ -395,8 +395,9 @@ fn commit(found: &Evidence<'_>, selected: &Selected) -> FluxImageStep {
         },
     ];
     let commit = short(pushed);
+    // Both have whole seconds, so a push in the second of the selection can be an earlier one.
     match (time(pushed_at), time(selected_at.as_deref())) {
-        (Some(pushed_at), Some(selected_at)) if pushed_at >= selected_at => step(
+        (Some(pushed_at), Some(selected_at)) if pushed_at > selected_at => step(
             Commit,
             Done,
             format!(

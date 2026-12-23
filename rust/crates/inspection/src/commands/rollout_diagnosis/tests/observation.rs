@@ -314,8 +314,8 @@ async fn an_older_verdict_on_the_deployment_does_not_blame_a_pod_that_just_start
     let replacement = read(finished.clone(), recorded_late).await;
     assert_eq!(replacement.failures, []);
 
-    // Its containers have run since the rollout finished, so it was ready before.
-    let mut lost = running(false, LONG_AGO);
+    // Its containers have run since before the rollout finished, so it was ready before.
+    let mut lost = running(false, "2026-12-01T09:59:59Z");
     lost["conditions"][0]["lastTransitionTime"] = json!(now());
     let lost = read(finished, lost).await;
     assert_eq!(lost.failures[0].kind, RolloutFailureKind::NotReady);

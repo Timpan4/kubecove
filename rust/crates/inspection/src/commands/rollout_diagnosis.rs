@@ -226,6 +226,7 @@ impl Reader {
                 deployment: None,
                 deployment_ref: deployment,
                 new_set: None,
+                held_back: false,
                 owner_set: Some(set),
                 last_available: None,
                 waiting_pods: waiting(&self.scope, std::slice::from_ref(&pod)),
@@ -276,7 +277,17 @@ impl Reader {
                 &mut gaps,
             )
             .await;
-        let new_index = Self::new_set(&deployment, &sets, &mut gaps);
+        let named = Self::new_set(&deployment, &sets, &mut gaps);
+        let held_back = named.is_some_and(|index| assess::is_held_back(&deployment, &sets[index]));
+        if held_back {
+            gaps.push(RolloutGap {
+                kind: "ReplicaSet".to_owned(),
+                status: RolloutGapStatus::Missing,
+                message: "The Deployment is paused, so its latest change has no ReplicaSet yet."
+                    .to_owned(),
+            });
+        }
+        let new_index = named.filter(|_| !held_back);
         let last_available = sets
             .iter()
             .enumerate()
@@ -335,6 +346,7 @@ impl Reader {
                 deployment: Some(deployment),
                 deployment_ref: Some(deployment_ref),
                 new_set,
+                held_back,
                 owner_set: None,
                 last_available,
                 waiting_pods,

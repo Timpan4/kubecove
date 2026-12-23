@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 mod observation;
+mod waiting;
 
 const IMAGE: &str = "registry.example/api:2";
 const NAMESPACE: &str = "/namespaces/shop";

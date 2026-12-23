@@ -73,7 +73,7 @@ fn workload(part_of: &str, component: &str, namespace: &str, image: &str) -> Val
             }] } },
         },
         "status": {
-            "observedGeneration": 3, "replicas": 1, "readyReplicas": 1,
+            "observedGeneration": 3, "replicas": 1, "updatedReplicas": 1, "readyReplicas": 1,
             "conditions": [{
                 "type": "Available", "status": "True", "lastTransitionTime": "2026-12-01T10:00:00Z",
             }],
@@ -264,6 +264,22 @@ async fn a_failing_container_degrades_and_only_its_reason_is_reported() {
         controller.last_transition_source,
         Some(GitOpsTransitionSource::DeploymentAvailable)
     );
+}
+
+// Failure mode: ready Pods of the previous template vouch for the version of a paused change.
+#[tokio::test]
+async fn a_version_that_is_not_rolled_out_is_not_ready() {
+    let mut paused = argo("repo-server", "argocd");
+    paused["spec"]["paused"] = json!(true);
+    // Kubernetes leaves a count of zero out.
+    paused["status"]
+        .as_object_mut()
+        .expect("status")
+        .remove("updatedReplicas");
+    let health = read(&[APPLICATION], vec![(DEPLOYMENTS, list(vec![paused]))], &[]).await;
+    let controller = &providers(health).0.instances[0].controllers[0];
+    assert_eq!(controller.version.as_deref(), Some("v3.4.1"));
+    assert_eq!(controller.state, GitOpsControllerState::Unknown);
 }
 
 // Failure mode: a Pod left by an eviction, a node shutdown or a deletion keeps
