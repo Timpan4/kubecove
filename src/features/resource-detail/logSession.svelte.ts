@@ -43,6 +43,8 @@ export interface LogViewOptions {
 	filter: string;
 	wrapLines: boolean;
 	latestFirst: boolean;
+	/** Opens on the container's previous run. */
+	previous?: boolean;
 }
 
 /** Resolves to the reason the stream must not start, or null when it may. */
@@ -157,6 +159,7 @@ export class LogSession {
 		this.filter = options.filter;
 		this.wrapLines = options.wrapLines;
 		this.latestFirst = options.latestFirst;
+		this.previous = options.previous ?? false;
 		$effect(() => {
 			const options = this.source.containerOptions;
 			if (!this.isPod) this.container = "";

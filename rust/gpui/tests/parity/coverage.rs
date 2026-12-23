@@ -221,7 +221,7 @@ pub(super) fn finish(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step
     if window.find("log-container").value() != Some(target) {
         window.press(
             match target {
-                "app" => "up",
+                "app" | "uploader" => "up",
                 "sidecar" => "down",
                 other => panic!("unknown mock log container {other}"),
             },

@@ -134,6 +134,7 @@ pub(super) struct ResourceDetail {
     pub timeline_viewport: gpui_kit::Size<gpui_kit::Pixels>,
     pub timeline_source: Arc<[u8]>,
     pub scroll: ScrollHandle,
+    pub(super) sections: super::details_tab::SectionAnchors,
     pub editor: Entity<EditorState>,
     pub marks: YamlMarks,
     pub lenses: Vec<yaml::Lens>,
@@ -145,8 +146,8 @@ pub(super) struct ResourceDetail {
     pub events: EventsState,
     pub(super) storage: super::storage::StorageState,
     pub logs: Option<LogsState>,
-    /// The container the Logs tab opens on instead of the first one.
-    pub log_container: Option<String>,
+    /// The run the Logs tab opens on instead of the first container's current one.
+    pub log_target: Option<super::log_view::LogRun>,
     pub(super) diagnosis: DiagnosisState,
     pub revisions: Option<RevisionsState>,
     pub(super) rollout: Option<super::rollout::Rollout>,
@@ -212,6 +213,7 @@ impl ResourceDetail {
             window,
             cx,
         );
+        let scroll = ScrollHandle::default();
         Self {
             draft_refusal: None,
             compare: None,
@@ -234,7 +236,8 @@ impl ResourceDetail {
             summary_read: None,
             timeline_viewport: viewport,
             timeline_source,
-            scroll: ScrollHandle::default(),
+            sections: super::details_tab::SectionAnchors::new(&scroll, cx),
+            scroll,
             editor,
             marks,
             tab: DetailTab::Details,
@@ -243,7 +246,7 @@ impl ResourceDetail {
             events: EventsState::new(window, cx),
             storage: Default::default(),
             logs: None,
-            log_container: None,
+            log_target: None,
             diagnosis: Default::default(),
             revisions: None,
             rollout: None,

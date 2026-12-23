@@ -18,8 +18,8 @@ import {
 	solidOnlyResources,
 	source,
 } from "./tauri-dev-mock-data";
-import { diagnosisDetails, diagnosisRows, diagnosisStorage, workloadDiagnosis } from "./tauri-dev-mock-diagnosis";
 import { gitOpsControllerHealthMock, gitOpsControllerRow } from "./tauri-dev-mock-gitops-controllers";
+import { mockCase, mockCaseRows, workloadDiagnosis } from "./tauri-dev-mock-composition";
 import { fluxAutomationRow } from "./tauri-dev-mock-flux-automation";
 import { helmReleases, helmReleasesFor } from "./tauri-dev-mock-gitops-data";
 import { paymentsConfig, paymentsPodSpec, withDetailStatusFixture } from "./tauri-dev-mock-detail-status";
@@ -200,7 +200,7 @@ const handlers = {
 	list_present_custom_resource_kinds: (args) =>
 		args.clusterContext === "docker-desktop" ? [] : presentCustomResourceKinds(args?.namespaces, args?.clusterContext),
 	list_resources: (args) => filterResources(args?.kind, args?.namespace ?? undefined, args?.clusterContext),
-	get_request_path: requestPathMock,
+	get_request_path: (args) => mockCase(args)?.path ?? requestPathMock(args),
 	list_stateful_set_revisions: (args): StatefulSetRevisions => {
 		const forbidden = args.clusterContext !== "mock-dev";
 		if (args.name !== "ledger" || args.namespace !== "tenant-ledger") throw new Error("Unknown StatefulSet");
@@ -241,16 +241,16 @@ const handlers = {
         };
         return held ? held.then(read) : read();
     },
-	get_delivery_trace: (args) => coverageDelivery(deliveryTraceMock(args)),
+	get_delivery_trace: (args) => mockCase({ ...args.target, clusterContext: args.clusterContext })?.delivery ?? coverageDelivery(deliveryTraceMock(args)),
 	get_resource_profile: resourceProfileMock,
 	get_source_consumers: sourceConsumersMock,
 	get_resource_compare_side: (args) => mockCompareSide(args, mockContexts.some((context) => context.name === args.clusterContext)
 		? shellWithoutRemoved(filterResources(args.kind, args.namespace ?? undefined, args.clusterContext))
 		: []),
-	get_rollout_diagnosis: coverageRollout,
-	get_storage_diagnosis: (args) => diagnosisStorage(args) ?? mockStorageDiagnosis(args, filterResources(args.kind, args.namespace ?? undefined, args.clusterContext)),
+	get_rollout_diagnosis: (args) => mockCase(args)?.rollout ?? coverageRollout(args),
+	get_storage_diagnosis: (args) => mockCase(args)?.storage ?? mockStorageDiagnosis(args, filterResources(args.kind, args.namespace ?? undefined, args.clusterContext)),
 	get_resource_yaml: (args) => builtInYamlFor(args),
-	get_resource_details: (args) => diagnosisDetails(args) ?? coverageDetails(withDetailStatusFixture(detailsFor(args))),
+	get_resource_details: (args) => mockCase(args)?.details ?? coverageDetails(withDetailStatusFixture(detailsFor(args))),
 	get_workload_diagnosis: workloadDiagnosis,
 	get_dynamic_resource_details: (args) => withDetailStatusFixture(detailsFor(args)),
 	prepare_yaml_apply: (args) => coverageYamlPreview(args?.request?.forceConflicts, applyPreview(args)),
@@ -258,7 +258,7 @@ const handlers = {
 	lint_kubernetes_yaml: (args) => lintMockYaml(args.request),
 	get_gateway_inspection: gatewayInspectionFor,
 	list_workspace_events: workspaceEventsFor,
-	list_resource_events: (args) => (diagnosisDetails(args) ? [] : eventsFor(args)),
+	list_resource_events: (args) => { const item = mockCase(args); return item ? item.events ?? [] : eventsFor(args); },
 	list_resource_topology: (args) => coverageTopology(topologyFor(args)),
 	refresh_resource_cache: () => ({ clearedEntries: 1 }),
 	start_resource_watch: (args) => registerMockWatch({ channel: args.channel, context: args.clusterContext ?? "mock-dev", keys: args.keys, unavailable: failedWorkspaceContext !== undefined && (args.clusterContext ?? "mock-dev") === failedWorkspaceContext }),
@@ -308,7 +308,7 @@ function findMockHandler(command: string): MockHandler | undefined {
 
 function resourcesForCluster(cluster = "mock-dev"): ResourceSummary[] {
 	const rows = cluster === "docker-desktop" ? dockerResources : cluster === "admin@solid-k8s" ? [...resources, ...solidOnlyResources] : resources;
-	return [...rows, ...declaredColumnRows(cluster), ...diagnosisRows(cluster), ...gatewayRows(cluster)].map((row) => ({ ...row, cluster }));
+	return [...rows, ...declaredColumnRows(cluster), ...gatewayRows(cluster), ...mockCaseRows(cluster)].map((row) => ({ ...row, cluster }));
 }
 
 

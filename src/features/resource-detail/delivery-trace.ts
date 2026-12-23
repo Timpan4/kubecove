@@ -100,6 +100,8 @@ export interface DeliveryBlockerView {
 	/** A hold someone configured, or a blocker that stops nothing known. Not shown as an error. */
 	neutral: boolean;
 	message: string;
+	/** Another section states the cause that `message` names. */
+	elsewhere: boolean;
 	/** What the title cannot say: whose blocker it is, or that no change is known to wait. */
 	note?: string;
 	/** Names the object to inspect, also when it cannot be opened. */
@@ -201,7 +203,7 @@ export function deliverySummary({ summary, controllers }: DeliveryTrace): string
 }
 
 /** Everything the section shows below the summary, with each fact's exact object and field. */
-export function deliveryView(trace: DeliveryTrace, timezone: TimestampTimezone): DeliveryView {
+export function deliveryView(trace: DeliveryTrace, timezone: TimestampTimezone, elsewhere: (blocker: DeliveryBlocker) => boolean = () => false): DeliveryView {
 	const time = (value: string) => zonedTimestamp(value, timezone);
 	// An unverified destination's objects live in a cluster KubeCove cannot name, so a same-named
 	// object in this context would be the wrong one.
@@ -285,6 +287,7 @@ export function deliveryView(trace: DeliveryTrace, timezone: TimestampTimezone):
 			title: blockerTitle(blocker, idle),
 			neutral: blocker.intentional || idle,
 			message: blocker.message,
+			elsewhere: elsewhere(blocker),
 			note: notes.join(" ") || undefined,
 			inspectLabel: sameObject(blocker.inspect, trace.target) ? undefined : `Inspect ${objectLabel(blocker.inspect)}`,
 			inspect,

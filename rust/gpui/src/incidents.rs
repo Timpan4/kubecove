@@ -1,7 +1,7 @@
 //! Incident queue model, ported from `src/features/incidents/model.ts`.
 
 pub mod guidance;
-mod signals;
+pub(crate) mod signals;
 
 use crate::collate::collate;
 use crate::model::{WORKSPACE_KINDS, ownership_group};

@@ -1,7 +1,8 @@
 //! Incident timeline entries for the Details tab, ported from
 //! `src/features/resource-detail/incident-timeline.ts` and
-//! `incident-timeline-labels.ts`. Container and log entries are not ported:
-//! the native client does not parse container statuses or read logs yet.
+//! `incident-timeline-labels.ts`. The latest log line is not an entry here.
+
+mod containers;
 
 use crate::incident::{
     ConditionRow, SignalTone, completed_readiness, disruption_target, is_warning, millis, parse,
@@ -10,6 +11,7 @@ use crate::incident::{
 use crate::preferences::TimestampTimezone;
 use chrono::{DateTime, FixedOffset, Local, Utc};
 use kubecove_lib::models::{ResourceEventSummary, ResourceSummary};
+use serde_json::Value;
 
 /// `IncidentTimelineItem`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,6 +21,8 @@ pub struct TimelineItem {
     pub tone: SignalTone,
     pub title: String,
     pub detail: String,
+    /// The reported exit code of a container's current state.
+    pub exit_code: Option<i64>,
     pub timestamp: Option<String>,
 }
 
@@ -33,11 +37,12 @@ impl TimelineItem {
     }
 }
 
-/// `buildIncidentTimeline` for conditions and warning events, oldest first.
+/// `buildIncidentTimeline` for conditions, warning events and a Pod's containers, oldest first.
 pub fn incident_timeline(
     resource: &ResourceSummary,
     conditions: &[ConditionRow],
     events: &[ResourceEventSummary],
+    status: Option<&Value>,
 ) -> Vec<TimelineItem> {
     let mut items: Vec<TimelineItem> = Vec::new();
     let mut push = |item: TimelineItem| {
@@ -68,6 +73,7 @@ pub fn incident_timeline(
                 .filter(|part| !part.is_empty())
                 .collect::<Vec<_>>()
                 .join(" · "),
+            exit_code: None,
             timestamp: condition.last_transition.clone(),
         });
     }
@@ -88,8 +94,12 @@ pub fn incident_timeline(
             tone: SignalTone::Warning,
             title: format!("Warning {}", event.reason),
             detail: format!("{}{repeats}", event.message),
+            exit_code: None,
             timestamp: event.last_seen_at.clone(),
         });
+    }
+    if let Some(status) = status.filter(|_| resource.kind == "Pod") {
+        containers::entries(status).for_each(push);
     }
     let order = |item: &TimelineItem| millis(item.timestamp.as_deref()).unwrap_or(i64::MAX);
     items.sort_by(|a, b| order(a).cmp(&order(b)).then_with(|| a.id.cmp(&b.id)));
@@ -264,6 +274,17 @@ pub fn timeline_title(item: &TimelineItem, resource_kind: &str) -> String {
             "DisruptionTarget=True" => return "Pod marked for disruption".into(),
             _ => return item.title.clone(),
         }
+    }
+    if item.source == "restart" {
+        let count = detail.split(' ').next().unwrap_or_default();
+        let times = if count == "1" { "time" } else { "times" };
+        return format!("{} {count} {times}", item.title);
+    }
+    if item.source == "container" {
+        return match item.exit_code {
+            Some(code) => format!("{} with exit code {code}", item.title),
+            None => item.title.clone(),
+        };
     }
     if detail.is_empty() {
         item.title

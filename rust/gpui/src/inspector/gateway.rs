@@ -11,7 +11,7 @@ use super::detail::{Detail, ResourceDetail};
 use super::request::{Fetch, Query};
 use gpui_kit::{App, Context, FocusHandle, Window};
 use kubecove_lib::models::{
-    AppErrorKind, GatewayInspection, GatewayTarget, ResourceFields, ResourceSummary,
+    AppErrorKind, GatewayInspection, GatewayTarget, GatewayTone, ResourceFields, ResourceSummary,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -40,6 +40,17 @@ pub(super) struct GatewayState {
 }
 
 impl GatewayState {
+    /// Whether the evidence reports something that is wrong or could be.
+    pub(super) fn problem(&self) -> bool {
+        self.evidence.data().is_some_and(|evidence| {
+            evidence
+                .sections
+                .iter()
+                .flat_map(|section| &section.cards)
+                .any(|card| matches!(card.verdict.tone, GatewayTone::Error | GatewayTone::Warning))
+        })
+    }
+
     fn focus_handle(&self, id: &str, cx: &mut App) -> FocusHandle {
         self.focus
             .borrow_mut()

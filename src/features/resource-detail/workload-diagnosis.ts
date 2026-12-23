@@ -1,4 +1,5 @@
 import type { DeliveryGapReason, DeliveryObjectRef } from "@/lib/delivery-types";
+import type { LogTarget } from "@/lib/path-state";
 import type { JsonObject, ResourceSummary } from "@/lib/types";
 import type {
 	AutoscalerStatus,
@@ -22,8 +23,8 @@ export interface DiagnosisRow {
 	value: string;
 	/** The object the row names, which the user can open. */
 	open?: DeliveryObjectRef;
-	/** Container whose logs `open` shows. */
-	logs?: string;
+	/** The container run whose logs `open` shows. */
+	logs?: LogTarget;
 }
 
 export interface DiagnosisBlock {
@@ -250,7 +251,7 @@ function jobBlocks(job: JobOutcome, time: Time): DiagnosisBlock[] {
 					label: container.init ? `${container.name} (init)` : container.name,
 					value: containerText(container, time),
 					open: pod.object,
-					logs: container.name,
+					logs: { container: container.name, previous: container.previous },
 				})),
 				{ label: "Pod", value: pod.object.name, open: pod.object },
 			],

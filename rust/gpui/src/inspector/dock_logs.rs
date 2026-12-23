@@ -3,7 +3,7 @@
 use super::{
     Inspector,
     controls::{Variant, button},
-    detail::{Detail, DetailTab},
+    detail::{Detail, DetailTab, ResourceDetail},
     dock::{DockTab, dock_button},
     exec::{PodState, PodTarget},
     logs_state::{LogStatus, LogsState},
@@ -88,6 +88,19 @@ impl Inspector {
                 && resource.namespace == target.namespace
                 && resource.name == target.name
         })
+    }
+
+    /// The newest docked stream that answers for the open target: any of its streams, unless
+    /// another container's logs, or another run's, were asked for.
+    pub(super) fn docked_answer(&self, detail: &ResourceDetail) -> Option<&LogTab> {
+        self.docked_logs(&detail.data.summary)
+            .filter(|tab| {
+                detail.log_target.as_ref().is_none_or(|asked| {
+                    tab.logs.container.as_ref() == Some(&asked.container)
+                        && tab.logs.view.previous == asked.previous
+                })
+            })
+            .last()
     }
 
     pub(super) fn active_logs(&self) -> Option<&LogTab> {
@@ -288,11 +301,15 @@ impl Inspector {
     /// `ResourceLogsPane.svelte`'s panel for a target whose streams are in the dock.
     pub(super) fn docked_logs_notice(
         &self,
-        target: &ResourceSummary,
+        detail: &ResourceDetail,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let docked: Vec<_> = self.docked_logs(target).map(|tab| tab.logs.id).collect();
+        let docked: Vec<_> = self
+            .docked_logs(&detail.data.summary)
+            .map(|tab| tab.logs.id)
+            .collect();
         let last = *docked.last()?;
+        let shown = self.docked_answer(detail).map_or(last, |tab| tab.logs.id);
         let title = match docked.len() {
             1 => "1 log stream in the dock".to_owned(),
             count => format!("{count} log streams in the dock"),
@@ -328,7 +345,7 @@ impl Inspector {
                                 .test_support()
                                 .child(ui::xs("Show in dock"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.show_docked_logs(last, cx)
+                                    this.show_docked_logs(shown, cx)
                                 })),
                         )
                         .child(

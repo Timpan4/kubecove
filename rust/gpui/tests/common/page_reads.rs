@@ -23,8 +23,12 @@ impl Fixture {
                     && row.namespace == namespace
             })
             .cloned();
+        let read = self
+            .timing
+            .read("get_resource_details", &context, "", detail);
         Box::pin(async move {
-            detail.ok_or_else(|| AppError::new("Involved object missing", AppErrorKind::NotFound))
+            read.await?
+                .ok_or_else(|| AppError::new("Involved object missing", AppErrorKind::NotFound))
         })
     }
 

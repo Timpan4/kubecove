@@ -19,6 +19,10 @@ Pods and their controllers show **Related objects** when a ScaledObject targets 
 
 **No active incident signals** means none were found for this object from available evidence. It is not a complete forensic conclusion. Missing events, conditions, or fields can mean the API did not return them or the current identity cannot read them.
 
+When something is wrong, the section that explains it comes first: **Storage diagnosis**, **Image pull evidence**, **Diagnosis**, **Rollout diagnosis** or **Configured path**. Supporting sections follow, and sections without a problem come after **Incident summary**. **Profile** comes first only when it reports a failed condition or a related object that is missing or replaced. **Used by** always comes last. A cause is stated once. Other sections that report the same cause link to it, and sections that disagree both stay visible.
+
+**Delivery** and **Storage diagnosis** keep their supporting facts under **Evidence**. Reads that were denied, missing or truncated stay visible while it is closed.
+
 **Storage diagnosis**, **Diagnosis** and **Rollout diagnosis** show a badge beside their heading when they lack evidence. It names what was not read, such as **Partial · Nodes denied**, or says **Partial** when several reads are missing. The section explains each gap.
 
 ## Find out why a Pod is Pending or a Job failed
@@ -27,7 +31,7 @@ Pods and their controllers show **Related objects** when a ScaledObject targets 
 
 - **Pending Pod**: the scheduler's own message, the Pod's effective requests, its declared constraints and claims, and what each node has left.
 - **Workload without its Pods**: the refusal its controller reported and the ResourceQuota it names, with current use.
-- **Job**: the reason it failed, its attempts, and the exit code of each failed container that still exists, with **Logs**.
+- **Job**: the reason it failed, its attempts, and the exit code of each failed container that still exists, with **Logs**. If the container restarted, **Logs** opens the previous run, where the failure is.
 - **CronJob**: its last runs, matched to their Jobs by owner UID.
 
 Requests, measured use and allocatable are different amounts, and each is labelled with its source. Node room does not predict where a Pod can go, because taints, affinity and volumes are not part of that sum. It counts Pods in every namespace, so it needs permission to list nodes and all Pods. **Not known** lists what could not be read, including Pods that were already deleted. The diagnosis shows when it was read. Select **Refresh** to read it again.

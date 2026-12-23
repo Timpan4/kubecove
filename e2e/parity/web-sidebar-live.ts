@@ -74,7 +74,8 @@ export const sidebarLiveActions = {
 	async expectPageText(page, step) {
 		// Open the disclosure only while it is closed, so repeated checks do not toggle it shut.
 		if (step.text === "Scripted page refresh failure" && !(await page.getByText(step.text, { exact: true }).first().isVisible())) await page.getByText("Technical detail", { exact: true }).first().click();
-		await page.getByText(step.text, { exact: true }).first().waitFor();
+		// Closed evidence can hold the same words, so only shown text counts.
+		await page.getByText(step.text, { exact: true }).filter({ visible: true }).first().waitFor();
 	},
 	async searchCustomKinds(page, step) {
 		const input = page.getByRole("textbox", { name: "Search custom resources", exact: true });

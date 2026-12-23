@@ -1,15 +1,19 @@
 <script lang="ts">
-	import { createQuery } from "@tanstack/svelte-query";
+	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import { onDestroy } from "svelte";
 	import { Badge, Button, Spinner } from "@/components/ui/svelte";
 	import { builtinTarget } from "@/features/resources/targetCatalog";
 	import { messageFromError } from "@/lib/error-redaction";
+	import type { DeliveryObjectRef } from "@/lib/delivery-types";
 	import { createFiniteReadRequest, finiteRead } from "@/lib/finite-read-lifecycle";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import { workloadPartial } from "@/lib/partial-evidence";
 	import { queryKeys } from "@/lib/queryKeys";
 	import { cancelBackendRequests, getResourceDetails, getWorkloadDiagnosis, isAppError, type TauriClient } from "@/lib/tauri";
+	import type { LogTarget } from "@/lib/path-state";
+	import { getSettingsSnapshot } from "@/lib/settings-store";
 	import type { ResourceSummary } from "@/lib/types";
+	import { buildResourceDetailReadSpec } from "./resourceDetailReadSpec";
 	import { diagnosisBlocks, type DiagnosisRow } from "./workload-diagnosis";
 
 	let { client, resource, uid, kubeconfigSourceKey, formatTime, onInspect }: {
@@ -18,10 +22,11 @@
 		uid: string | undefined;
 		kubeconfigSourceKey?: string;
 		formatTime: (timestamp: string) => string;
-		/** Opens another object, on the logs of `container` when it is set. */
-		onInspect: (resource: ResourceSummary, container?: string) => void;
+		/** Opens another object, on `logs` when it is set. */
+		onInspect: (resource: ResourceSummary, logs?: LogTarget) => void;
 	} = $props();
 
+	const cache = useQueryClient();
 	const query = createQuery(() => ({
 		...finiteRead({
 			queryKey: queryKeys.workloadDiagnosis(resource, kubeconfigSourceKey, uid),
@@ -46,20 +51,34 @@
 		return Boolean(open?.apiVersion && builtinTarget({ kind: open.kind, apiVersion: open.apiVersion }));
 	}
 
+	function openLabel({ kind, name }: DeliveryObjectRef, logs: LogTarget | undefined): string {
+		return logs ? `Open ${logs.previous ? "previous " : ""}logs of ${logs.container} in ${name}` : `Open ${kind} ${name}`;
+	}
+
 	/** Reads the exact object first, so a replaced or deleted one is reported here instead of opened. */
 	async function openRow({ open: target, logs }: DiagnosisRow) {
 		if (!target || opening) return;
 		const request = createFiniteReadRequest("diagnosis", "diagnosis-target");
 		opening = request.requestId;
 		openError = "";
+		const source = kubeconfigSourceKey;
+		// Another source can hold another object with the same name.
+		const superseded = () => opening !== request.requestId || kubeconfigSourceKey !== source;
 		try {
-			const { summary } = await getResourceDetails(client, target.cluster, target.kind, target.name,
-				target.namespace, kubeconfigSourceKey, { ...request, cancelScope: request.requestId });
-			if (opening !== request.requestId) return;
-			if (target.uid && summary.uid !== target.uid) openError = `${target.kind} ${target.name} has been replaced.`;
-			else onInspect(summary, logs);
+			const details = await getResourceDetails(client, target.cluster, target.kind, target.name,
+				target.namespace, source, { ...request, cancelScope: request.requestId });
+			if (superseded()) return;
+			const { summary } = details;
+			if (target.uid && summary.uid !== target.uid) {
+				openError = `${target.kind} ${target.name} has been replaced.`;
+				return;
+			}
+			// The panel that opens shows this read instead of starting the same one again.
+			const { yamlViewModeDefault, yamlEncodingDefault } = getSettingsSnapshot();
+			cache.setQueryData(buildResourceDetailReadSpec(summary, source, yamlViewModeDefault, yamlEncodingDefault).detailsQueryKey, details);
+			onInspect(summary, logs);
 		} catch (cause) {
-			if (opening !== request.requestId) return;
+			if (superseded()) return;
 			const kind = isAppError(cause) ? cause.kind : undefined;
 			openError = kind === "notFound" ? `${target.kind} ${target.name} no longer exists.`
 				: kind === "forbidden" ? `Permission denied for ${target.kind} ${target.name}.`
@@ -103,8 +122,8 @@
 								<span class="min-w-0 break-words">{row.value}</span>
 								{#if row.open && canOpen(row)}
 									<Button variant="outline" size="xs" class="shrink-0" disabled={Boolean(opening)}
-										aria-label={row.logs ? `Open logs of ${row.logs} in ${row.open.name}` : `Open ${row.open.kind} ${row.open.name}`}
-										onclick={() => openRow(row)}>{row.logs ? "Logs" : "Open"}</Button>
+										aria-label={openLabel(row.open, row.logs)}
+										onclick={() => openRow(row)}>{row.logs ? row.logs.previous ? "Previous logs" : "Logs" : "Open"}</Button>
 								{/if}
 							</dd>
 						</div>

@@ -35,8 +35,14 @@ impl Fixture {
             is_target(&replaced.trace)
                 && (target.uid.as_ref()).is_some_and(|uid| *uid != replaced.live_uid)
         });
+        let namespace = target.namespace.as_deref();
+        let composed = self
+            .named_case(&context, &target.kind, namespace, &target.name)
+            .and_then(|case| case.delivery.as_ref());
         let found = replaced.map(|replaced| &replaced.trace).or_else(|| {
-            self.rollout_deliveries()
+            composed
+                .into_iter()
+                .chain(self.rollout_deliveries())
                 .chain(&traces.scripted)
                 .find(|trace| is_target(trace))
         });

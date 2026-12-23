@@ -5,7 +5,7 @@
 use super::Inspector;
 use super::detail::Detail;
 use super::exec::PodState;
-use super::log_view::LogView;
+use super::log_view::{LogRun, LogView};
 use crate::backend::{LogStream, LogTarget};
 use crate::{
     log_buffer::{LogBuffer, LogEntry},
@@ -104,11 +104,12 @@ impl LogsState {
     pub fn new(
         id: usize,
         data: &ResourceDetailsFull,
-        requested: Option<&str>,
+        requested: Option<&LogRun>,
         window: &mut Window,
         cx: &mut Context<Inspector>,
     ) -> Self {
         let summary = &data.summary;
+        let name = requested.map(|run| run.container.as_str());
         let is_pod = summary.kind == "Pod";
         let mut containers = if is_pod {
             crate::logs::container_options(data.status.as_ref())
@@ -116,12 +117,12 @@ impl LogsState {
             Vec::new()
         };
         // An init container is an option only when its logs were asked for.
-        if let Some(name) = requested.filter(|name| !containers.iter().any(|item| item == name)) {
+        if let Some(name) = name.filter(|name| !containers.iter().any(|item| item == name)) {
             containers.push(name.to_owned());
         }
         let selected = containers
             .iter()
-            .position(|name| Some(name.as_str()) == requested)
+            .position(|option| Some(option.as_str()) == name)
             .unwrap_or(0);
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter logs..."));
         let tail_input = cx.new(|cx| InputState::new(window, cx).default_value("200"));
@@ -195,6 +196,8 @@ impl LogsState {
             ));
             picker
         });
+        let mut view = LogView::new(window, cx);
+        view.previous = requested.is_some_and(|run| run.previous);
         Self {
             container: containers.get(selected).cloned(),
             containers,
@@ -204,13 +207,7 @@ impl LogsState {
                 "Deployment" | "StatefulSet" | "Service"
             ),
             _subscriptions: subscriptions,
-            ..Self::empty(
-                id,
-                summary.clone(),
-                filter,
-                tail_input,
-                LogView::new(window, cx),
-            )
+            ..Self::empty(id, summary.clone(), filter, tail_input, view)
         }
     }
 
@@ -646,12 +643,7 @@ impl Inspector {
         let Detail::Ready(detail) = &self.detail else {
             return;
         };
-        // The dock's stream answers for this target unless another container's logs were asked for.
-        let asked = &detail.log_container;
-        let docked = self
-            .docked_logs(&detail.data.summary)
-            .any(|tab| asked.is_none() || tab.logs.container == *asked);
-        if detail.logs.is_none() && docked {
+        if detail.logs.is_none() && self.docked_answer(detail).is_some() {
             return;
         }
         self.open_own_logs(window, cx);
@@ -663,7 +655,7 @@ impl Inspector {
             return;
         };
         let logs = detail.logs.get_or_insert_with(|| {
-            let requested = detail.log_container.as_deref();
+            let requested = detail.log_target.as_ref();
             LogsState::new(id, &detail.data, requested, window, cx)
         });
         if logs.task.is_none()

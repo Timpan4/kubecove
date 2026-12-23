@@ -21,6 +21,7 @@ use kubecove_lib::models::{
     AppErrorKind, ResourceDetailsFull, ResourceSummary, StorageDiagnosis, StorageObject,
     redact_sensitive_detail,
 };
+use std::collections::HashSet;
 
 const REPLACED: &str = "The original object is unavailable or has been replaced.";
 
@@ -29,6 +30,14 @@ pub(super) struct StorageState {
     query: Query<StorageDiagnosis>,
     /// The read of an object the user opens. It ends with this detail.
     opening: Fetch<()>,
+    /// The claims whose evidence is open, by name. A claim that is itself open always shows it.
+    evidence: HashSet<String>,
+}
+
+impl StorageState {
+    pub(super) fn data(&self) -> Option<&StorageDiagnosis> {
+        self.query.data()
+    }
 }
 
 fn supported(resource: &ResourceSummary) -> bool {
@@ -168,7 +177,11 @@ pub(super) fn section(
     if !supported(&detail.data.summary) {
         return None;
     }
-    let StorageState { query, opening } = &detail.storage;
+    let StorageState {
+        query,
+        opening,
+        evidence,
+    } = &detail.storage;
     match loading.phase("detail-storage", query.pending()) {
         Phase::Waiting => return None,
         Phase::Shown => {
@@ -260,7 +273,10 @@ pub(super) fn section(
                     .iter()
                     .enumerate()
                     .map(|(index, claim)| {
-                        claim::card(index, claim, &data.subject, opening.loading(), cx)
+                        let evidence = evidence.contains(&claim.claim.object.name);
+                        let controls = &detail.sections.controls;
+                        let busy = opening.loading();
+                        claim::card(index, claim, &data.subject, busy, evidence, controls, cx)
                     })
                     .collect::<Vec<_>>()
             }))

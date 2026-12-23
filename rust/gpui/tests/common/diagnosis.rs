@@ -1,10 +1,10 @@
-//! Objects and diagnoses of the `workload-diagnosis` shell read phase, exported from
-//! `src/lib/tauri-dev-mock-diagnosis.ts`.
+//! Objects of the `workload-diagnosis` shell read phase and every Details read about them,
+//! exported from `src/lib/tauri-dev-mock-composition.ts`.
 use super::Fixture;
 use kubecove_gpui::backend::Read;
 use kubecove_lib::models::{
-    AppError, AppErrorKind, ResourceDetailsFull, ResourceSummary, StorageDiagnosis,
-    WorkloadDiagnosis,
+    AppError, AppErrorKind, DeliveryTrace, RequestPath, ResourceDetailsFull, ResourceEventSummary,
+    ResourceSummary, RolloutDiagnosis, StorageDiagnosis, WorkloadDiagnosis,
 };
 use serde::Deserialize;
 
@@ -12,7 +12,11 @@ use serde::Deserialize;
 pub struct Case {
     details: ResourceDetailsFull,
     diagnosis: Option<WorkloadDiagnosis>,
+    pub(super) events: Option<Vec<ResourceEventSummary>>,
+    pub(super) rollout: Option<RolloutDiagnosis>,
     pub(super) storage: Option<StorageDiagnosis>,
+    pub(super) delivery: Option<DeliveryTrace>,
+    pub(super) path: Option<RequestPath>,
 }
 
 impl Fixture {
@@ -25,12 +29,23 @@ impl Fixture {
     }
 
     pub(super) fn diagnosis_case(&self, resource: &ResourceSummary) -> Option<&Case> {
+        let namespace = resource.namespace.as_deref();
+        self.named_case(&resource.cluster, &resource.kind, namespace, &resource.name)
+    }
+
+    pub(super) fn named_case(
+        &self,
+        cluster: &str,
+        kind: &str,
+        namespace: Option<&str>,
+        name: &str,
+    ) -> Option<&Case> {
         self.diagnosis_cases().iter().find(|case| {
             let summary = &case.details.summary;
-            summary.cluster == resource.cluster
-                && summary.kind == resource.kind
-                && summary.namespace == resource.namespace
-                && summary.name == resource.name
+            summary.cluster == cluster
+                && summary.kind == kind
+                && summary.namespace.as_deref() == namespace
+                && summary.name == name
         })
     }
 

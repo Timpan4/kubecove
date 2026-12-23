@@ -12,26 +12,37 @@ use gpui_kit::{Div, div, prelude::*, px};
 use serde_json::{Map, Value};
 
 const PULL_REASONS: [&str; 2] = ["ErrImagePull", "ImagePullBackOff"];
+const EPHEMERAL: &str = "Ephemeral container";
 const NOT_REPORTED: &str = "Not reported in Pod status";
 const NOTE: &str = "Pod status reports an image pull failure. Check the Events tab for any related Failed or BackOff entries.";
 
 /// One container whose current waiting reason is an image pull failure.
-struct PullEvidence {
+pub(super) struct PullEvidence {
     title: &'static str,
-    container: String,
+    pub(super) container: String,
     image: Option<String>,
-    reason: String,
-    message: Option<String>,
+    pub(super) reason: String,
+    pub(super) message: Option<String>,
     previous_state: Option<String>,
 }
 
-/// The section, or `None` when no Pod container is failing to pull an image.
-pub(super) fn image_pull_section(detail: &ResourceDetail) -> Option<Div> {
+impl PullEvidence {
+    pub(super) fn ephemeral(&self) -> bool {
+        self.title == EPHEMERAL
+    }
+}
+
+/// The containers of the open Pod that are failing to pull an image.
+pub(super) fn evidence(detail: &ResourceDetail) -> Vec<PullEvidence> {
     let summary = &detail.data.summary;
     if summary.dynamic == Some(true) || summary.api_version.as_deref() != Some("v1") {
-        return None;
+        return Vec::new();
     }
-    let evidence = pull_evidence(detail.data.status.as_ref(), &detail.data.summary.kind);
+    pull_evidence(detail.data.status.as_ref(), &summary.kind)
+}
+
+/// The section, or `None` when no container is failing to pull an image.
+pub(super) fn image_pull_section(evidence: &[PullEvidence]) -> Option<Div> {
     if evidence.is_empty() {
         return None;
     }
@@ -97,7 +108,7 @@ fn evidence_card(item: &PullEvidence) -> Div {
 }
 
 /// Init, regular and ephemeral containers, in that order, for a Pod only.
-fn pull_evidence(status: Option<&Value>, kind: &str) -> Vec<PullEvidence> {
+pub(super) fn pull_evidence(status: Option<&Value>, kind: &str) -> Vec<PullEvidence> {
     let Some(status) = status.filter(|_| kind == "Pod") else {
         return Vec::new();
     };
@@ -105,7 +116,7 @@ fn pull_evidence(status: Option<&Value>, kind: &str) -> Vec<PullEvidence> {
     for (key, title) in [
         ("initContainerStatuses", "Init container"),
         ("containerStatuses", "Container"),
-        ("ephemeralContainerStatuses", "Ephemeral container"),
+        ("ephemeralContainerStatuses", EPHEMERAL),
     ] {
         let Some(items) = status.get(key).and_then(Value::as_array) else {
             continue;

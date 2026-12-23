@@ -26,6 +26,8 @@ export interface IncidentTimelineItem {
 	tone: IncidentTimelineTone;
 	title: string;
 	detail?: string;
+	/** The reported exit code of a container's current state. */
+	exitCode?: number;
 	timestamp?: string;
 }
 
@@ -168,6 +170,7 @@ export function buildIncidentTimeline({
 				tone: containerStateTone(container),
 				title: `${container.name} ${container.state}`,
 				detail: detail || undefined,
+				exitCode: container.exitCode,
 				timestamp: containerStateTimestamp(container),
 			});
 		}

@@ -15,7 +15,7 @@
 
 <script lang="ts">
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-	import { onDestroy, untrack } from "svelte";
+	import { onDestroy, type Snippet, untrack } from "svelte";
 	import { ChevronLeft, ChevronRight } from "lucide-svelte";
 	import { SvelteSet } from "svelte/reactivity";
 	import { Button, Spinner, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/svelte";
@@ -37,8 +37,8 @@
 		YamlEncoding,
 		YamlViewMode,
 	} from "@/lib/types";
-	import { hasRollout, RolloutDiagnosis, useObservedHistory } from "@/features/rollout-diagnosis";
-	import type { PathStateDetailTab, PathStateResourceDetailState } from "@/lib/path-state";
+	import { hasRollout, useObservedHistory } from "@/features/rollout-diagnosis";
+	import type { LogTarget, PathStateDetailTab, PathStateResourceDetailState } from "@/lib/path-state";
 	import type { PaletteDetailTarget } from "@/features/command-palette/actions";
 	import { argoApplicationReads } from "@/lib/argo-application-inspection";
 	import { createReadRefresh } from "@/lib/live-view-refresh";
@@ -53,31 +53,21 @@
 		buildIncidentSignals,
 		getConditionRows,
 		getContainerStatusRows,
+		type IncidentSignal,
 	} from "./helpers";
 	import {
 		buildResourceDetailReadSpec,
 		resourceDetailsQuery,
 		resourceEventsQuery,
 	} from "./resourceDetailReadSpec";
-	import DeliveryTrace from "./DeliveryTrace.svelte";
 	import DeliveryPointer from "./DeliveryPointer.svelte";
 	import { deliveryTarget } from "./delivery-objects";
-	import { fluxAutomationTarget } from "./flux-automation";
-	import ResourceProfile from "./ResourceProfile.svelte";
 	import { profileTarget } from "./resource-profile";
-	import SourceConsumers from "./SourceConsumers.svelte";
 	import { consumersTarget } from "./source-consumers";
 	import ResourceCompare from "./ResourceCompare.svelte";
-	import GatewayInspection from "./GatewayInspection.svelte";
-	import { isGatewayResource } from "@/lib/gateway-inspection";
 	import { isBuiltinKind } from "@/lib/kind-identity";
-	import { hasStorageDiagnosis } from "@/lib/storage-diagnosis";
+	import DetailsSections from "./DetailsSections.svelte";
 	import DetailsTab from "./DetailsTab.svelte";
-	import StorageDiagnosis from "./StorageDiagnosis.svelte";
-	import WorkloadDiagnosis from "./WorkloadDiagnosis.svelte";
-	import { diagnosisApplies } from "./workload-diagnosis";
-	import RequestPath from "./RequestPath.svelte";
-	import { canFollowRequest } from "./request-path-model";
 	import DeploymentRevisionsTab from "./DeploymentRevisionsTab.svelte";
 	import EventsTab from "./EventsTab.svelte";
 	import PortForwardTab from "./PortForwardTab.svelte";
@@ -130,8 +120,8 @@
 		initialPathState?: PathStateResourceDetailState | null;
 		onPathStateChange?: (state: PathStateResourceDetailState) => void;
 		onPaletteTarget?: (target: PaletteDetailTarget | null) => void;
-		/** Opens another object in this panel. `container` picks whose logs the Logs tab opens on. */
-		onResourceInspect: (resource: ResourceSummary, tab?: PathStateDetailTab, container?: string) => void;
+		/** Opens another object in this panel. `logs` picks whose logs the Logs tab opens on. */
+		onResourceInspect: (resource: ResourceSummary, tab?: PathStateDetailTab, logs?: LogTarget) => void;
 	} = $props();
 
 	const queryClient = useQueryClient();
@@ -307,7 +297,6 @@
 	}));
 
 	const detailResource = $derived(detailsQuery.data?.summary ?? resource);
-	const automationTarget = $derived(fluxAutomationTarget(detailResource, resource.uid ?? liveUid));
 	let actionFilterRequest = $state.raw<{ filter: "restart" | "scale" }>();
 	$effect(() => {
 		if (!onPaletteTarget) return;
@@ -362,7 +351,6 @@
 			signalContainers,
 		),
 	);
-	const topIncidentSignals = $derived(incidentSignals.slice(0, 3));
 	const incidentTimeline = $derived(
 		activeTab === "details" ? buildIncidentTimeline({
 			resource: detailResource,
@@ -517,13 +505,10 @@
 	{/if}
 
 	{#if visitedTabs.has("details")}<DetailsTab
-		{client}
-		{kubeconfigSourceKey}
 		{resourceKey}
 		{detailsQuery}
 		{eventsQuery}
 		{detailResource}
-		{automationTarget}
 		{conditionRows}
 		{containerRows}
 		{metadataRows}
@@ -531,7 +516,6 @@
 		{curatedMetadata}
 		{visibleMetadataLabels}
 		{visibleMetadataAnnotations}
-		{topIncidentSignals}
 		{incidentTimeline}
 		{onOpenHelmRelease}
 		requiredPermission={detailReadPermission}
@@ -544,51 +528,15 @@
 				A different object now has this name. Opened UID {resource.uid}, live UID {replacedBy}.
 			</p>
 		{/if}
-		{#if activeTab === "details" && deliveryTraceTarget && workspaceReadContext.sourceReady}
-			<DeliveryTrace {client} {resource} target={deliveryTraceTarget} {kubeconfigSourceKey} replaced={replacedBy !== null} onInspect={onResourceInspect} />
-		{/if}
-		{#if activeTab === "details" && sourceConsumersTarget && workspaceReadContext.sourceReady}
-			<SourceConsumers {client} {resource} target={sourceConsumersTarget} workspace={workspaceReadContext} onInspect={onResourceInspect} />
-		{/if}
-		{#if activeTab === "details" && resourceProfileTarget && workspaceReadContext.sourceReady}
-			<ResourceProfile {client} {resource} target={resourceProfileTarget} {kubeconfigSourceKey} onInspect={onResourceInspect} />
-		{/if}
-		{#if activeTab === "details" && !resource.dynamic && isBuiltinKind(resource.kind) && resource.kind !== "Secret" && workspaceReadContext.sourceReady}
-			{#key JSON.stringify([workspaceReadContext.workspaceId, resourceKey, resource.uid, detailResource.uid, kubeconfigSourceKey])}
-				<ResourceCompare {client} resource={resource.uid ? resource : detailResource} candidates={compareRows} {kubeconfigSourceKey} onInspect={onResourceInspect} />
-			{/key}
-		{/if}
-		{#if activeTab === "details" && hasRollout(resource) && workspaceReadContext.sourceReady}
-			<RolloutDiagnosis {client} {resource} {kubeconfigSourceKey} onInspect={onResourceInspect} record onObservedChange={detailsRefresh.notify} />
-		{/if}
-		{#snippet storage()}
-			{#if detailsQuery.data && hasStorageDiagnosis(detailResource) && workspaceReadContext.sourceReady}
-				{@const uid = eventsUid ?? detailResource.uid ?? undefined}
-				{#key JSON.stringify([resourceKey, uid, kubeconfigSourceKey])}
-					<StorageDiagnosis {client} resource={detailResource} {uid} {kubeconfigSourceKey} {formatFullTimestamp} {onResourceInspect} />
-				{/key}
+		{#snippet sections(incident: Snippet<[IncidentSignal[], boolean]>)}
+			{#if activeTab === "details" && !resource.dynamic && isBuiltinKind(resource.kind) && resource.kind !== "Secret" && workspaceReadContext.sourceReady}
+				<div>{#key JSON.stringify([workspaceReadContext.workspaceId, resourceKey, resource.uid, detailResource.uid, kubeconfigSourceKey])}
+					<ResourceCompare {client} resource={resource.uid ? resource : detailResource} candidates={compareRows} {kubeconfigSourceKey} onInspect={onResourceInspect} />
+				{/key}</div>
 			{/if}
-		{/snippet}
-		{#snippet diagnosis()}
-			{#if activeTab === "details" && workspaceReadContext.sourceReady && diagnosisApplies(detailResource, detailsQuery.data?.status, Boolean(detailsQuery.data?.metadata?.deletionTimestamp))}
-				<WorkloadDiagnosis {client} resource={detailResource} uid={detailResource.uid ?? eventsUid} {kubeconfigSourceKey} formatTime={formatFullTimestamp} onInspect={(target, container) => onResourceInspect(target, container ? "logs" : undefined, container)} />
-			{/if}
-		{/snippet}
-		{#if activeTab === "details" && isGatewayResource(resource) && detailsQuery.data && workspaceReadContext.sourceReady}
-			<GatewayInspection
-				{client}
-				{resource}
-				uid={detailResource.uid}
-				resourceVersion={String(detailsQuery.data.metadata?.resourceVersion ?? "")}
-				{kubeconfigSourceKey}
-				{formatFullTimestamp}
-				onInspect={onResourceInspect}
-			/>
-		{/if}
-		{#snippet requestPath()}
-			{#if canFollowRequest(resource) && workspaceReadContext.sourceReady}
-				<RequestPath {client} {resource} {kubeconfigSourceKey} active={activeTab === "details"} {formatFullTimestamp} onOpenResource={onResourceInspect} />
-			{/if}
+			<DetailsSections {client} {resource} {detailResource} details={detailsQuery.data} {resourceKey} liveUid={eventsUid}
+				replaced={replacedBy !== null} deliveryTarget={deliveryTraceTarget} profileTarget={resourceProfileTarget} consumersTarget={sourceConsumersTarget}
+				workspace={workspaceReadContext} active={activeTab === "details"} signals={incidentSignals} {incident} {formatFullTimestamp} {onResourceInspect} onObservedChange={detailsRefresh.notify} />
 		{/snippet}
 	</DetailsTab>{/if}
 
@@ -628,6 +576,7 @@
 			podUid={detailsQuery.data?.summary.uid ?? eventsUid ?? resource.uid}
 			{kubeconfigSourceKey}
 			{containerOptions}
+			previousRun={initialDetailState?.logPrevious}
 			active={activeTab === "logs"}
 			bind:selectedContainer
 			bind:logFilter

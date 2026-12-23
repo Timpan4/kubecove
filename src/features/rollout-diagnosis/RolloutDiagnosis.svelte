@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from "svelte";
+	import { type Snippet, untrack } from "svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { ArrowRight, RotateCcw } from "lucide-svelte";
 	import TimestampText from "@/components/TimestampText.svelte";
@@ -27,6 +27,7 @@
 		evidenceText,
 		failureTitle,
 		imageText,
+		isSameObject,
 		isSettled,
 		repeatsImagePull,
 		missingRevisionText,
@@ -48,6 +49,7 @@
 		record = false,
 		onObservedChange,
 		onDiagnosis,
+		quote,
 	}: {
 		client: TauriClient;
 		resource: ResourceSummary;
@@ -59,6 +61,8 @@
 		onObservedChange?: () => void;
 		/** What the last read of `resource` found, so its owner can agree with it. */
 		onDiagnosis?: (resource: ResourceSummary, diagnosis: RolloutDiagnosis | undefined) => void;
+		/** Renders a reported message. The Details tab links to the section that already states it. */
+		quote?: Snippet<[string]>;
 	} = $props();
 
 	const query = createQuery<ObservedRead>(() => ({
@@ -104,7 +108,7 @@
 	});
 	/** The details already show this object, so a link to it leads nowhere. */
 	function isOpen(object: RolloutObjectRef): boolean {
-		return record && object.kind === resource.kind && object.name === resource.name;
+		return record && isSameObject(resource, object);
 	}
 	const nextSteps = $derived((diagnosis?.next ?? []).filter((step) => step.tab !== "details" || !isOpen(step.object)));
 	const observed = $derived(history?.view(resource) ?? null);
@@ -122,6 +126,10 @@
 	{:else}
 		<span title={objectIdentity(object)}>{objectLabel(object)}</span>
 	{/if}
+{/snippet}
+
+{#snippet message(text: string)}
+	{#if quote}{@render quote(text)}{:else}<p class="break-words">{text}</p>{/if}
 {/snippet}
 
 {#snippet source(evidence: RolloutEvidence)}
@@ -193,7 +201,7 @@
 					<Badge variant="destructive">{failure.reason}</Badge>
 					<span class="text-muted-foreground">{affectedText(failure)}</span>
 				</div>
-				{#if failure.message && !repeatsImagePull(failure)}<p class="break-words">{failure.message}</p>{/if}
+				{#if failure.message && !repeatsImagePull(failure)}{@render message(failure.message)}{/if}
 				{#if failure.image && !namesNewImage(diagnosis, failure)}<p class="break-all">{failure.image}</p>{/if}
 				{#if failure.lastExit}<p>Last exit: {failure.lastExit}</p>{/if}
 				{@render source(failure.evidence)}
@@ -208,7 +216,7 @@
 					{/if}
 				{/if}
 				<div class="flex flex-wrap gap-x-3 gap-y-1">
-					{#each failure.pods as pod (pod.uid)}{@render objectLink(pod)}{/each}
+					{#each failure.pods.filter((pod) => !isOpen(pod)) as pod (pod.uid)}{@render objectLink(pod)}{/each}
 				</div>
 			</div>
 		{/each}
@@ -238,7 +246,10 @@
 							<TimestampText value={event.lastSeenAt} class="text-muted-foreground" />
 							{#if event.count > 1}<span class="text-muted-foreground">{event.count} times</span>{/if}
 						</div>
-						<p class="break-words">{event.message}</p>
+						<!-- With several failures, "the failure above" would not say which one. -->
+						{#if diagnosis.failures.length === 1 && diagnosis.failures[0].message === event.message && !repeatsImagePull(diagnosis.failures[0])}
+							<p>Same message as the failure above.</p>
+						{:else}{@render message(event.message)}{/if}
 						{@render source(event.evidence)}
 					</div>
 				{/each}

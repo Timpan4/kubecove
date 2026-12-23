@@ -6,6 +6,7 @@ import {
 } from "../src/features/resource-detail/helpers";
 import { sortIncidentEvents } from "../src/features/resource-detail/incident-events";
 import { buildIncidentTimeline } from "../src/features/resource-detail/incident-timeline";
+import { incidentTimelineTitle } from "../src/features/resource-detail/incident-timeline-labels";
 import { parseLogLine } from "../src/features/resource-detail/log-helpers";
 import { buildResourceDetailReadSpec } from "../src/features/resource-detail/resourceDetailReadSpec";
 import { filterResourcesByHealth } from "../src/features/resources/helpers";
@@ -350,6 +351,15 @@ describe("incident workflow helpers", () => {
 			source: "container",
 			timestamp: "2026-05-19T09:45:00.000Z",
 		});
+	});
+
+	test("incident timeline titles name only a reported exit code, not one a message mentions", () => {
+		const container = { type: "container", ready: false, restartCount: 0, message: "hook ended with exit 1" } as const;
+		const timeline = buildIncidentTimeline({
+			resource: resource(), conditions: [], events: [],
+			containers: [{ ...container, name: "web", state: "waiting" }, { ...container, name: "job", state: "terminated", exitCode: 137 }],
+		});
+		expect(timeline.map((item) => incidentTimelineTitle(item, "Pod"))).toEqual(["job terminated with exit code 137", "web waiting"]);
 	});
 
 	test("incident timeline deduplicates repeated condition entries", () => {

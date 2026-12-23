@@ -1,5 +1,6 @@
 //! One claim of the storage diagnosis, mirroring `StorageClaim.svelte`.
 use super::super::controls::{Variant, button};
+use super::super::details_tab::{ControlFocus, evidence_disclosure};
 use super::super::surface::left_rule;
 use super::super::timeline::signal_accent;
 use super::{Inspector, label};
@@ -244,11 +245,52 @@ fn event_row(item: &StorageEvent) -> Div {
         ))))
 }
 
+fn unread_pods(claim: &StorageClaimDiagnosis) -> Option<Div> {
+    (claim.consumers_state != StorageReadState::Read).then(|| {
+        div().py(px(6.)).child(ui::muted(ui::xs(format!(
+            "{}. Other Pods may use this claim.",
+            read_label(claim.consumers_state)
+        ))))
+    })
+}
+
+/// What was read about the claim, below its findings.
+fn evidence(index: usize, claim: &StorageClaimDiagnosis, opener: &mut Opener) -> Div {
+    let mut pods: Vec<_> = claim
+        .consumers
+        .iter()
+        .map(|pod| consumer_row(pod, opener))
+        .collect();
+    if let Some(unread) = unread_pods(claim) {
+        pods.push(unread);
+    } else if pods.is_empty() {
+        pods.push(div().py(px(6.)).child(ui::muted(ui::xs(
+            "No Pod in this namespace uses the claim.",
+        ))));
+    }
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .children(facts(index, "Configured", &claim.configured))
+        .children(facts(index, "Observed", &claim.observed))
+        .children(related(claim, opener))
+        .child(group("Pods using the claim", pods))
+        .when(!claim.events.is_empty(), |card| {
+            card.child(group(
+                "Related Events",
+                claim.events.iter().map(event_row).collect(),
+            ))
+        })
+}
+
 pub(super) fn card(
     index: usize,
     claim: &StorageClaimDiagnosis,
     subject: &StorageObject,
     busy: bool,
+    evidence_open: bool,
+    controls: &ControlFocus,
     cx: &mut Context<Inspector>,
 ) -> impl IntoElement + use<> {
     let mut opener = Opener {
@@ -270,21 +312,30 @@ pub(super) fn card(
         .enumerate()
         .map(|(index, finding)| finding_card(index, finding, &mut opener).into_any_element())
         .collect();
-    let mut pods: Vec<_> = claim
-        .consumers
-        .iter()
-        .map(|pod| consumer_row(pod, &mut opener))
-        .collect();
-    if claim.consumers_state != StorageReadState::Read {
-        pods.push(div().py(px(6.)).child(ui::muted(ui::xs(format!(
-            "{}. Other Pods may use this claim.",
-            read_label(claim.consumers_state)
-        )))));
-    } else if pods.is_empty() {
-        pods.push(div().py(px(6.)).child(ui::muted(ui::xs(
-            "No Pod in this namespace uses the claim.",
-        ))));
-    }
+    let is_subject = opener.is_subject(&claim.claim.object);
+    // A closed disclosure must not hide that other Pods may use the claim.
+    let unread_pods = unread_pods(claim).filter(|_| !is_subject && !evidence_open);
+    let evidence = (is_subject || evidence_open).then(|| evidence(index, claim, &mut opener));
+    let evidence = if is_subject {
+        evidence
+    } else {
+        let name = claim.claim.object.name.clone();
+        let toggle = move |this: &mut Inspector| {
+            if let Some(storage) = this.storage_mut()
+                && !storage.evidence.remove(&name)
+            {
+                storage.evidence.insert(name.clone());
+            }
+        };
+        Some(evidence_disclosure(
+            format!("storage-evidence:{index}"),
+            &format!("claim {}", claim.claim.object.name),
+            evidence,
+            toggle,
+            controls,
+            opener.cx,
+        ))
+    };
     div()
         .id(SharedString::from(format!(
             "storage-claim:{}",
@@ -319,15 +370,7 @@ pub(super) fn card(
             })))
         })
         .children(findings)
-        .children(facts(index, "Configured", &claim.configured))
-        .children(facts(index, "Observed", &claim.observed))
         .children(facts(index, "Unknown", &claim.unknown))
-        .children(related(claim, &mut opener))
-        .child(group("Pods using the claim", pods))
-        .when(!claim.events.is_empty(), |card| {
-            card.child(group(
-                "Related Events",
-                claim.events.iter().map(event_row).collect(),
-            ))
-        })
+        .children(unread_pods)
+        .children(evidence)
 }

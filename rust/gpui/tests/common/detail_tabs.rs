@@ -79,6 +79,8 @@ struct Logs {
     /// The failed Job's container.
     #[serde(default)]
     export: Vec<StreamMessage>,
+    #[serde(default)]
+    previous: Vec<StreamMessage>,
     aggregate: Vec<StreamMessage>,
     #[serde(default)]
     cases: Vec<LogCase>,
@@ -232,6 +234,7 @@ impl DetailTabs {
             );
         }
         let messages = match target {
+            LogTarget::Pod(request) if request.previous => self.logs.previous.clone(),
             LogTarget::Pod(request) if request.container.as_deref() == Some("export") => {
                 self.logs.export.clone()
             }

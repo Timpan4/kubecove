@@ -8,6 +8,14 @@ use gpui_kit::{
 use kubecove_lib::models::LogTimeRange;
 use std::fmt::Write;
 
+/// The container run that the Logs tab opens on.
+#[derive(Clone)]
+pub(super) struct LogRun {
+    pub container: String,
+    /// The run before the last restart.
+    pub previous: bool,
+}
+
 pub(super) struct LogView {
     pub previous: bool,
     pub range: Option<LogTimeRange>,

@@ -299,17 +299,7 @@ impl Inspector {
                         .gap(px(12.))
                         .children(super::super::delivery_trace::replaced_notice(detail))
                         // `@xs:grid-cols-[7rem_minmax(0,1fr)]` inside the section's padding.
-                        .children(self.delivery_section(detail, width - 58. < 320., cx))
-                        .children(self.consumers_section(detail, cx))
-                        .children(self.profile_section(detail, width - 58. < 320., cx))
-                        .child(details_tab(
-                            detail,
-                            &self.timeline,
-                            self.persisted.preferences.timestamp_timezone,
-                            &self.loading,
-                            self.gateway_panel(detail, cx),
-                            cx,
-                        ))
+                        .child(details_tab(self, detail, width - 58. < 320., cx))
                         .into_any_element(),
                     DetailTab::Forward => self.forward_tab(cx).into_any_element(),
                     DetailTab::Exec => self.exec_view(cx),

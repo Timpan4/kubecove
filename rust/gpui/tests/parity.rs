@@ -35,6 +35,8 @@ mod detail;
 mod detail_scroll;
 #[path = "parity/detail_status.rs"]
 mod detail_status;
+#[path = "parity/details_composition.rs"]
+mod details_composition;
 #[path = "parity/details_metadata.rs"]
 mod details_metadata;
 #[path = "parity/diagnosis.rs"]
@@ -280,6 +282,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || workspace_editing::act(window, cx, step)
         || feedback::act(window, cx, step)
         || incident_diagnostics::act(window, cx, step)
+        || details_composition::act(window, cx, step)
         || diagnosis::act(window, cx, step)
         || diagnostics::act(window, cx, step)
         || topology_spike::act(window, cx, step)

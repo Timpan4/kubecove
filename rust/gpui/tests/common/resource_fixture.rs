@@ -422,6 +422,14 @@ impl Fixture {
         if let Some(events) = self.scripted_events(&resource) {
             return Box::pin(async move { events });
         }
+        let read = |events| {
+            let namespace = resource.namespace.as_deref().unwrap_or_default();
+            self.timing
+                .read("list_resource_events", &resource.cluster, namespace, events)
+        };
+        if let Some(case) = self.diagnosis_case(&resource) {
+            return read(case.events.clone().unwrap_or_default());
+        }
         let found = self
             .events
             .iter()
@@ -431,7 +439,7 @@ impl Fixture {
                     && row.namespace == resource.namespace
             })
             .map_or_else(Vec::new, |row| row.events.clone());
-        Box::pin(async move { Ok(found) })
+        read(found)
     }
 
     pub(super) fn reveal_secret_fixture(
