@@ -32,6 +32,7 @@ pub(super) fn signal_accent(tone: SignalTone) -> (Hsla, Hsla) {
 pub(super) fn incident_signals(
     detail: &ResourceDetail,
     evidence: &super::details_tab::Evidence,
+    timezone: TimestampTimezone,
     loading: &LoadingDelays,
 ) -> Div {
     let summary = &detail.data.summary;
@@ -41,6 +42,7 @@ pub(super) fn incident_signals(
         &conditions,
         detail.events.events(),
         detail.data.status.as_ref(),
+        timezone,
     );
     let active = signals.len();
     signals.retain(|signal| !evidence.states_signal(signal));

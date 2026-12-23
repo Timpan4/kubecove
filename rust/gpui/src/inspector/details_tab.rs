@@ -22,6 +22,7 @@ use super::detail::ResourceDetail;
 use super::loading::LoadingDelays;
 use super::timeline::{incident_signals, timeline};
 use crate::model::health_source;
+use crate::preferences::TimestampTimezone;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui::{self, Tone};
@@ -72,7 +73,12 @@ pub(super) fn metadata_card(title: &str, rows: Vec<Div>) -> Div {
 }
 
 /// Incident summary from `DetailsTab.svelte`; the signal cards are in `timeline`.
-fn incident_summary(detail: &ResourceDetail, evidence: &Evidence, loading: &LoadingDelays) -> Div {
+fn incident_summary(
+    detail: &ResourceDetail,
+    evidence: &Evidence,
+    timezone: TimestampTimezone,
+    loading: &LoadingDelays,
+) -> Div {
     let summary = &detail.data.summary;
     let resource_label = format!("{}/{}", summary.kind, summary.name);
     let inventory = super::table_status::inventory_status(summary);
@@ -130,7 +136,7 @@ fn incident_summary(detail: &ResourceDetail, evidence: &Evidence, loading: &Load
                         }),
                 ),
         )
-        .child(incident_signals(detail, evidence, loading))
+        .child(incident_signals(detail, evidence, timezone, loading))
 }
 
 fn evidence_card((index, section): (usize, &ResourceDetailSection)) -> Div {
@@ -194,7 +200,7 @@ fn section(
         SectionId::Rollout => {
             let rollout = detail.rollout.as_ref();
             let slot = super::rollout::RolloutSlot::Detail;
-            let card = Inspector::rollout_card(slot, rollout, Some(evidence), cx);
+            let card = Inspector::rollout_card(slot, rollout, Some(evidence), timezone, cx);
             let changes = Inspector::observed_changes(rollout, timezone, cx);
             if card.is_none() && changes.is_none() {
                 return None;
@@ -252,7 +258,7 @@ pub(super) fn details_tab(
         div()
             .id("details-section:Incident summary")
             .test_support()
-            .child(incident_summary(detail, &evidence, loading))
+            .child(incident_summary(detail, &evidence, timezone, loading))
             .into_any_element(),
     );
     for id in rest {

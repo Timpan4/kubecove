@@ -1,5 +1,13 @@
+import { localClock } from "./log-clock";
 import { escapeRegExp } from "./web-locators";
 import type { WebActions } from "./web-action";
+
+/** Where each time shows, and how many characters of `YYYY-MM-DD HH:MM:SS.mmm` its precision keeps. */
+const INCIDENT_TIMES = {
+	guide: { within: "[data-incident-guide]", length: 19 },
+	rollout: { within: "[data-incident-guide]", length: 16 },
+	summary: { within: '[data-details-section="incident"]', length: 23 },
+};
 
 /** Incident handoffs, the header update control, and latency report copy. */
 export const incidentDiagnosticsActions = {
@@ -35,6 +43,12 @@ export const incidentDiagnosticsActions = {
 	},
 	async filterIncidents(page, step) {
 		await page.locator('[aria-label="Filter incident signals"]').getByRole("button", { name: new RegExp(`^${escapeRegExp(step.filter)} \\d+$`) }).click();
+	},
+	async expectIncidentTime(page, step) {
+		const { within, length } = INCIDENT_TIMES[step.place];
+		const utc = new Date(step.utc).toISOString().replace("T", " ").slice(0, -1);
+		const shown = step.zone === "utc" ? `${utc.slice(0, length)} UTC` : localClock(step.utc).slice(0, length);
+		await page.locator(within).locator("time").filter({ hasText: new RegExp(`^\\s*${escapeRegExp(shown)}\\s*$`) }).first().waitFor();
 	},
 	async expectIncidentGuide(page, step) {
 		await page.getByRole("heading", { level: 3, name: step.title, exact: true }).waitFor();

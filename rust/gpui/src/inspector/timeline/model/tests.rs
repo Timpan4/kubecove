@@ -152,10 +152,67 @@ fn a_container_signal_keeps_the_times_its_message_quotes() {
     let message = format!("job finished {finished}");
     let status = json!({ "containerStatuses": [{ "name": "job", "ready": false, "restartCount": 0,
         "state": { "terminated": { "exitCode": 3, "message": message, "finishedAt": finished } } }] });
-    let signals = crate::incident::incident_signals(&pod(), &[], &[], Some(&status));
-    let shown = crate::incident::full_timestamp(finished);
+    let signals =
+        crate::incident::incident_signals(&pod(), &[], &[], Some(&status), TimestampTimezone::Utc);
     assert_eq!(
         signals[0].value,
-        format!("{message} · exit 3 · finished {shown}")
+        format!("{message} · exit 3 · finished 2026-11-01 14:00:00.000 UTC")
+    );
+}
+
+/// Condition and restart signals with one time in winter and one in summer.
+fn dated_signals(timezone: TimestampTimezone) -> Vec<String> {
+    let status = json!({
+        "conditions": [{ "type": "Ready", "status": "False", "lastTransitionTime": "2026-01-15T23:30:00Z" }],
+        "containerStatuses": [{ "name": "job", "ready": true, "restartCount": 1,
+            "lastState": { "terminated": { "exitCode": 1, "finishedAt": "2026-07-15T23:30:00Z" } } }],
+    });
+    let conditions = crate::incident::condition_rows(Some(&status));
+    crate::incident::incident_signals(&pod(), &conditions, &[], Some(&status), timezone)
+        .into_iter()
+        .map(|signal| signal.value)
+        .collect()
+}
+
+// Failure mode: the incident summary uses the machine's timezone while the setting is UTC.
+#[test]
+fn utc_setting_shows_signal_times_in_utc() {
+    assert_eq!(
+        dated_signals(TimestampTimezone::Utc),
+        [
+            "job restarted 1 time · exit 1 · finished 2026-07-15 23:30:00.000 UTC",
+            "Ready=False · since 2026-01-15 23:30:00.000 UTC",
+        ]
+    );
+}
+
+// Failure mode: one offset is used for every time, so times across a daylight saving change are an
+// hour off. chrono reads `TZ` once, so the check runs in a child process with its own.
+#[cfg(unix)]
+#[test]
+fn local_setting_follows_daylight_saving() {
+    const CHILD: &str = "KUBECOVE_TEST_DST_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        assert_eq!(
+            dated_signals(TimestampTimezone::Local),
+            [
+                "job restarted 1 time · exit 1 · finished 2026-07-16 01:30:00.000",
+                "Ready=False · since 2026-01-16 00:30:00.000",
+            ]
+        );
+        return;
+    }
+    let name = std::thread::current().name().unwrap().to_owned();
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &name])
+        .env(CHILD, "1")
+        // Central European rules, spelled out so the host needs no timezone database.
+        .env("TZ", "CET-1CEST,M3.5.0,M10.5.0/3")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && text.contains("1 passed"),
+        "{text}"
     );
 }
