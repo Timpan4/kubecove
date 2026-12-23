@@ -67,6 +67,7 @@ pub(super) fn metadata_card(title: &str, rows: Vec<Div>) -> Div {
 fn incident_summary(detail: &ResourceDetail, loading: &LoadingDelays) -> Div {
     let summary = &detail.data.summary;
     let resource_label = format!("{}/{}", summary.kind, summary.name);
+    let inventory = super::table_status::inventory_status(summary);
     div()
         .p(px(12.))
         .rounded(px(8.))
@@ -90,7 +91,14 @@ fn incident_summary(detail: &ResourceDetail, loading: &LoadingDelays) -> Div {
                                 .test_support()
                                 .aria_label(format!("Incident summary for {resource_label}"))
                                 .mt(px(4.)),
-                        ),
+                        )
+                        .children(inventory.map(|status| {
+                            ui::xs(status.to_owned())
+                                .id("detail-inventory-status")
+                                .test_support()
+                                .aria_label(status.to_owned())
+                                .mt(px(4.))
+                        })),
                 )
                 .child(
                     div()
@@ -98,9 +106,11 @@ fn incident_summary(detail: &ResourceDetail, loading: &LoadingDelays) -> Div {
                         .flex_wrap()
                         .justify_end()
                         .gap(px(6.))
-                        .when_some(summary.status.clone(), |row, status| {
-                            row.child(ui::status_badge(Tone::Neutral, status))
-                        })
+                        // Inventory facts are too long for a badge, which does not wrap.
+                        .when_some(
+                            summary.status.clone().filter(|_| inventory.is_none()),
+                            |row, status| row.child(ui::status_badge(Tone::Neutral, status)),
+                        )
                         .when_some(summary.ready.clone(), |row, ready| {
                             row.child(ui::status_badge(Tone::Neutral, format!("Ready {ready}")))
                         })

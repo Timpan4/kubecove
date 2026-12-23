@@ -3,6 +3,7 @@ mod cancellation;
 mod cluster;
 mod command_contract;
 mod credential;
+mod delivery;
 mod diagnostics;
 mod discovery;
 mod error;
@@ -39,6 +40,16 @@ pub use cancellation::{CancelBackendRequestsResult, CancelWorkspaceRequestsResul
 pub use cluster::ClusterContext;
 pub use command_contract::{CommandArgs, CommandTransport, DECLARED_COMMANDS, DeclaredCommand};
 pub use credential::{CredentialFailure, CredentialIdentity, CredentialPluginError};
+pub use delivery::{
+    DeliveryBasis, DeliveryBlocker, DeliveryBlockerKind, DeliveryClaim, DeliveryClaimConfirmation,
+    DeliveryContainer, DeliveryController, DeliveryDestination, DeliveryDestinationState,
+    DeliveryEvidence, DeliveryGap, DeliveryGapReason, DeliveryGenerator, DeliveryIdentity,
+    DeliveryLineage, DeliveryObjectRef, DeliveryOverwrite, DeliveryOverwriteEffect, DeliveryParent,
+    DeliveryParentRelation, DeliveryPod, DeliveryPodRevision, DeliveryProvider, DeliveryRevision,
+    DeliveryRevisionRole, DeliveryRollout, DeliverySource, DeliverySourceRole, DeliveryState,
+    DeliveryStatusFact, DeliveryTargetRole, DeliveryTrace, DeliveryTraceTarget, DeliveryValuesFile,
+    DeliveryWorkload,
+};
 pub use diagnostics::{
     BackendCacheDiagnosticSnapshot, BackendDiagnosticEvent, BackendDiagnosticField,
     BackendDiagnosticStatus,

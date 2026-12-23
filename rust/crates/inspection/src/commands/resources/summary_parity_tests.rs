@@ -73,6 +73,13 @@ fn cases() -> Vec<Case> {
         "Job without counts": job(json!({})) => Some("Pending"), Some("0/3"), None, NeedsAttention, Ownership;
         "active CronJob": cron_job(json!({"active": [{"name": "run-1"}, {"name": "run-2"}]})) => Some("2 active"), None, None, Unknown, Ownership;
         "HorizontalPodAutoscaler": hpa() => None, None, None, NotEvaluated, Absent;
+        "PodDisruptionBudget": namespaced("PodDisruptionBudget", "policy/v1", json!({
+            "spec": {"minAvailable": 2},
+            "status": {"observedGeneration": 1, "disruptionsAllowed": 0, "currentHealthy": 2, "desiredHealthy": 2, "expectedPods": 2}
+        })) => Some("0 allowed · 2/2 healthy · min available 2"), None, None, NotEvaluated, Absent;
+        "ResourceQuota": namespaced("ResourceQuota", "v1", json!({
+            "spec": {"hard": {"pods": "10"}}, "status": {"hard": {"pods": "10"}, "used": {"pods": "9"}}
+        })) => Some("90% pods, 9 of 10"), None, None, NotEvaluated, Absent;
         "idle CronJob": cron_job(json!({})) => None, None, None, NotEvaluated, Ownership;
         "NetworkPolicy": namespaced("NetworkPolicy", "networking.k8s.io/v1", json!({
             "spec": {"podSelector": {}, "policyTypes": ["Ingress", "Egress"]}

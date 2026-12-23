@@ -62,6 +62,7 @@ const SECTIONS: &[(&str, &str, &[&str])] = &[
             "Job",
             "CronJob",
             "HorizontalPodAutoscaler",
+            "PodDisruptionBudget",
         ],
     ),
     (
@@ -69,7 +70,11 @@ const SECTIONS: &[(&str, &str, &[&str])] = &[
         "Network",
         &["Service", "Ingress", "NetworkPolicy"],
     ),
-    ("config", "Config", &["ConfigMap", "Secret"]),
+    (
+        "config",
+        "Config",
+        &["ConfigMap", "Secret", "ResourceQuota"],
+    ),
     (
         "storage",
         "Storage",

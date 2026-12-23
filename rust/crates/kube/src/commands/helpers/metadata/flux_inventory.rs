@@ -122,7 +122,8 @@ impl FluxOwnershipIndex {
     }
 }
 
-pub(crate) fn parse_inventory_id(id: &str) -> Option<(Option<String>, String, String, String)> {
+/// Namespace, name, group and kind of a Flux inventory entry `<namespace>_<name>_<group>_<kind>`.
+pub fn parse_inventory_id(id: &str) -> Option<(Option<String>, String, String, String)> {
     let mut parts = id.split('_');
     let namespace = parts.next()?.trim();
     let name = parts.next()?.trim();

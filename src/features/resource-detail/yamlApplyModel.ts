@@ -23,6 +23,8 @@ export function isYamlDraftBlocking({
 
 export function isYamlApplyDisabled(resource: ResourceSummary): string | null {
 	if (resource.kind === "HorizontalPodAutoscaler" && resource.apiVersion?.startsWith("autoscaling/")) return "HorizontalPodAutoscaler is read-only.";
+	if (resource.kind === "PodDisruptionBudget" && resource.apiVersion?.startsWith("policy/")) return "PodDisruptionBudget is read-only.";
+	if (resource.kind === "ResourceQuota" && resource.apiVersion === "v1") return "ResourceQuota is read-only.";
 	if (resource.kind === "NetworkPolicy" && resource.apiVersion === "networking.k8s.io/v1") return "NetworkPolicy is read-only.";
 	return resource.kind === "Secret" && (resource.apiVersion ?? "v1") === "v1"
 		? "Secret YAML apply is disabled to avoid exposing sensitive data."

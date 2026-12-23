@@ -1,4 +1,7 @@
 mod apply;
+mod budget_inventory;
+#[cfg(test)]
+mod budget_inventory_tests;
 #[cfg(test)]
 mod builtin_kind_read_tests;
 mod builtin_summary;

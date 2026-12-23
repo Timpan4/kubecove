@@ -29,6 +29,8 @@ fn icon(name: &str) -> &'static str {
         "StorageClass" | "Storage" => "hard-drive",
         "PersistentVolume" | "PersistentVolumeClaim" => "database",
         "Secret" => "lock-keyhole",
+        "PodDisruptionBudget" => "shield",
+        "ResourceQuota" => "sliders-horizontal",
         "Config" | "ConfigMap" => "file-cog",
         "GitOps" => "git-branch",
         "Incidents" => "activity",

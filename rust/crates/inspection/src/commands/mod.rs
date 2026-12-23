@@ -5,6 +5,7 @@ pub mod incidents;
 pub mod metrics;
 pub mod namespaces;
 mod operations;
+mod quantity;
 pub mod rbac;
 mod rbac_review;
 mod resource_actions;

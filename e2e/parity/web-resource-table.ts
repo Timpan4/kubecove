@@ -80,7 +80,7 @@ export const resourceTableActions = {
 		});
 	},
 	async expectResourceCellFits(page, step) {
-		const value = (await cellFor(page, step)).locator("[title], .truncate");
+		const value = (await cellFor(page, step)).locator("[title], .truncate, .line-clamp-3");
 		if (await value.count() !== 1) throw new Error(`${step.column} value was not found in its cell`);
 		const fit = await value.evaluate((element) => {
 			const cellBox = element.closest("td")?.getBoundingClientRect();
@@ -89,7 +89,8 @@ export const resourceTableActions = {
 				title: element.getAttribute("title"),
 				text: element.textContent?.trim() ?? "",
 				inside: cellBox !== undefined && box.left >= cellBox.left - 0.5 && box.right <= cellBox.right + 0.5,
-				truncated: element.scrollWidth > element.clientWidth,
+				// A value on several lines is cut off below its last one.
+				truncated: element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight + 4,
 				ellipsis: getComputedStyle(element).textOverflow === "ellipsis",
 			};
 		});

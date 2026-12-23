@@ -74,7 +74,10 @@ impl Fixture {
             .filter(|row| {
                 !matches!(
                     row.kind.as_str(),
-                    "NetworkPolicy" | "HorizontalPodAutoscaler"
+                    "NetworkPolicy"
+                        | "HorizontalPodAutoscaler"
+                        | "PodDisruptionBudget"
+                        | "ResourceQuota"
                 )
             })
             .filter(|row| !CLUSTER_KINDS.contains(&row.kind.as_str()) && !forbidden(&row.kind))

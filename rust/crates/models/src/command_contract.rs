@@ -253,6 +253,13 @@ macro_rules! command_contract {
                 yamlViewMode: Option<YamlViewMode>,
                 yamlEncoding: Option<YamlEncoding>,
             );
+            both async fn get_delivery_trace(
+                clusterContext: String,
+                target: DeliveryTraceTarget,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
             both async fn list_helm_releases(clusterContext: String, kubeconfigEnvVar: Option<String>);
             both async fn get_helm_release_details(
                 clusterContext: String,

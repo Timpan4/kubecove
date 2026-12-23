@@ -1,0 +1,45 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "resources.disruption-budget-inventory",
+      "title": "A payments PodDisruptionBudget shows that it allows no disruptions",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "collapseSidebar" },
+        { "action": "sidebarToggle", "path": ["Workloads"] },
+        { "action": "sidebarSelect", "path": ["Workloads", "PodDisruptionBudget"] },
+        { "action": "expectResourceCell", "kind": "PodDisruptionBudget", "namespace": "payments", "name": "protect-api", "column": "Status", "text": "0 allowed · 2/2 healthy · min available 2" },
+        { "action": "expectResourceCellFits", "kind": "PodDisruptionBudget", "namespace": "payments", "name": "protect-api", "column": "Status", "text": "0 allowed · 2/2 healthy · min available 2", "truncated": false },
+        { "action": "openResource", "kind": "PodDisruptionBudget", "namespace": "payments", "name": "protect-api" },
+        { "action": "expectDetail", "kind": "PodDisruptionBudget", "namespace": "payments", "name": "protect-api" },
+        { "action": "expectPageText", "text": "Disruption budget" },
+        { "action": "expectPageText", "text": "Blocked. No healthy Pod can be evicted." },
+        { "action": "expectPageText", "text": "app=payments-api" },
+        { "action": "showYaml" },
+        { "action": "expectYaml", "contains": ["apiVersion: policy/v1", "name: protect-api", "minAvailable: 2", "disruptionsAllowed: 0"] },
+        { "action": "expectYamlNotice", "title": "YAML apply unavailable" }
+      ]
+    },
+    {
+      "id": "resources.quota-inventory",
+      "title": "A payments ResourceQuota names its highest usage in the row and lists every limit in Details",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "collapseSidebar" },
+        { "action": "sidebarToggle", "path": ["Config"] },
+        { "action": "sidebarSelect", "path": ["Config", "ResourceQuota"] },
+        { "action": "expectResourceCell", "kind": "ResourceQuota", "namespace": "payments", "name": "compute-limits", "column": "Status", "text": "90% requests.cpu, 1800m of 2 · 75% limits.memory, 1536Mi of 2Gi · 50% pods, 5 of 10 · +1 more · scopes NotTerminating" },
+        { "action": "openResource", "kind": "ResourceQuota", "namespace": "payments", "name": "compute-limits" },
+        { "action": "expectDetail", "kind": "ResourceQuota", "namespace": "payments", "name": "compute-limits" },
+        { "action": "expectPageText", "text": "requests.cpu 90%" },
+        { "action": "expectPageText", "text": "1536Mi of 2Gi · 75%" },
+        { "action": "expectPageText", "text": "1Gi of 4Gi · 25%" },
+        { "action": "showYaml" },
+        { "action": "expectYaml", "contains": ["apiVersion: v1", "kind: ResourceQuota", "name: compute-limits", "requests.cpu: 1800m", "NotTerminating"] },
+        { "action": "expectYamlNotice", "title": "YAML apply unavailable" }
+      ]
+    }
+  ]
+}

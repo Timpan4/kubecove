@@ -186,6 +186,8 @@ impl Default for KindLanes {
                 "Secret",
                 "PersistentVolumeClaim",
                 "HorizontalPodAutoscaler",
+                "PodDisruptionBudget",
+                "ResourceQuota",
                 "*",
             ]),
             last: strings(&["ReplicaSet", "Node", "PersistentVolume", "StorageClass"]),

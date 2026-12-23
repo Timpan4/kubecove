@@ -33,6 +33,7 @@ pub fn client(kinds: &[FixtureKind]) -> Client {
 
 /// Like [`client`], but a request whose path is a key of `lists` answers 200
 /// with that body, whatever its query string. Use it to serve list responses.
+/// A `Status` body answers with its own `code`, to serve denied reads.
 pub fn client_with_lists(kinds: &[FixtureKind], lists: BTreeMap<String, Value>) -> Client {
     serve(kinds, &[], true, lists)
 }
@@ -70,7 +71,11 @@ fn serve(
             .is_some_and(|accept| accept.contains("apidiscovery.k8s.io"));
         let path = request.uri().path();
         let (status, body) = if let Some(list) = lists.get(path) {
-            (200, list.clone())
+            let code = (list["kind"] == "Status")
+                .then(|| list["code"].as_u64())
+                .flatten()
+                .and_then(|code| u16::try_from(code).ok());
+            (code.unwrap_or(200), list.clone())
         } else if !group_list_available && matches!(path, "/api" | "/apis") {
             service_unavailable(path)
         } else {

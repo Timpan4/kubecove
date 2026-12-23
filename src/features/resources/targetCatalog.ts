@@ -17,6 +17,8 @@ const builtin = {
 	Job: ["batch", "jobs"],
 	CronJob: ["batch", "cronjobs"],
 	HorizontalPodAutoscaler: ["autoscaling", "horizontalpodautoscalers", "v2"],
+	PodDisruptionBudget: ["policy", "poddisruptionbudgets"],
+	ResourceQuota: ["", "resourcequotas"],
 	Node: ["", "nodes"],
 	StorageClass: ["storage.k8s.io", "storageclasses"],
 	PersistentVolume: ["", "persistentvolumes"],

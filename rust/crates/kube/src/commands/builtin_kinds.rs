@@ -33,7 +33,7 @@ const fn entry(
     }
 }
 
-pub const BUILTIN_KINDS: [BuiltinKind; 20] = [
+pub const BUILTIN_KINDS: [BuiltinKind; 22] = [
     entry("Pod", "", "v1", "pods", true, true, true),
     entry("Service", "", "v1", "services", true, true, true),
     entry("ConfigMap", "", "v1", "configmaps", true, true, true),
@@ -103,6 +103,24 @@ pub const BUILTIN_KINDS: [BuiltinKind; 20] = [
         "autoscaling",
         "v2",
         "horizontalpodautoscalers",
+        true,
+        true,
+        false,
+    ),
+    entry(
+        "PodDisruptionBudget",
+        "policy",
+        "v1",
+        "poddisruptionbudgets",
+        true,
+        true,
+        false,
+    ),
+    entry(
+        "ResourceQuota",
+        "",
+        "v1",
+        "resourcequotas",
         true,
         true,
         false,
@@ -200,9 +218,11 @@ mod tests {
         assert_matches::<batch::Job>();
         assert_matches::<batch::CronJob>();
         assert_matches::<k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler>();
+        assert_matches::<k8s_openapi::api::policy::v1::PodDisruptionBudget>();
+        assert_matches::<core::ResourceQuota>();
         assert_matches::<k8s_openapi::api::storage::v1::StorageClass>();
         assert_matches::<apiextensions::CustomResourceDefinition>();
         // One assertion per entry above; a new entry needs its API definition here.
-        assert_eq!(BUILTIN_KINDS.len(), 20);
+        assert_eq!(BUILTIN_KINDS.len(), 22);
     }
 }

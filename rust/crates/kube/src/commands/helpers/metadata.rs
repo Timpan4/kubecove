@@ -5,12 +5,14 @@ use crate::models::{
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use std::sync::Arc;
 
+mod claims;
 mod flux_inventory;
 mod ownership;
 
+pub use claims::{GitOpsClaim, git_ops_claims};
 pub use flux_inventory::{
     FluxOwnershipIndex, enrich_resource_summaries_with_flux_inventory, fetch_flux_ownership_index,
-    filter_flux_ownership_index, read_flux_ownership_index,
+    filter_flux_ownership_index, parse_inventory_id, read_flux_ownership_index,
 };
 #[cfg(feature = "bench-support")]
 pub use flux_inventory::{

@@ -29,6 +29,7 @@
 	import type { ResourceDetailSection } from "@/lib/types";
 	import PodImagePullEvidence from "./PodImagePullEvidence.svelte";
 	import { imagePullEvidence } from "./pod-image-pull-evidence";
+	import { inventoryStatus } from "@/features/resources/inventory-status";
 
 	let {
 		children,
@@ -53,6 +54,7 @@
 	} = $props();
 	const detailsLoading = loadingDelay(() => detailsQuery.isPending);
 	const signalsLoading = loadingDelay(() => eventsQuery.isPending);
+	const inventory = $derived(inventoryStatus(detailResource));
 	const detailSections: ResourceDetailSection[] = $derived(detailsQuery.data?.detailSections ?? []);
 	const imagePullRows = $derived(detailResource.dynamic || detailResource.apiVersion !== "v1" ? [] : imagePullEvidence(detailsQuery.data?.status, detailResource.kind));
 
@@ -129,9 +131,10 @@
 							<div class="mt-1 break-words text-sm font-semibold">
 								{detailResource.kind}/{detailResource.name}
 							</div>
+							{#if inventory}<p class="mt-1 break-words text-xs">{inventory}</p>{/if}
 						</div>
 						<div class="flex flex-wrap justify-end gap-1.5">
-							{#if detailResource.status}
+							{#if detailResource.status && !inventory}
 								<Badge
 									variant={toneBadgeVariant(resourceStatusTone(detailResource.status))}
 									class={compactToneBadgeClass(resourceStatusTone(detailResource.status))}
@@ -258,7 +261,7 @@
 						<dl>
 							{#each section.rows as row}
 								<div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-2 border-b py-1.5 last:border-b-0">
-									<dt class="break-all text-muted-foreground">{row.label}</dt>
+									<dt class="min-w-0 break-words text-muted-foreground">{row.label}</dt>
 									<dd class="break-words font-semibold">{row.value}</dd>
 								</div>
 							{/each}

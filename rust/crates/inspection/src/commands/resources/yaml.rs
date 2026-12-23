@@ -13,9 +13,10 @@ use k8s_openapi::api::apps::v1::{DaemonSet, Deployment, ReplicaSet, StatefulSet}
 use k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
 use k8s_openapi::api::batch::v1::{CronJob, Job};
 use k8s_openapi::api::core::v1::{
-    ConfigMap, Node, PersistentVolume, PersistentVolumeClaim, Pod, Secret, Service,
+    ConfigMap, Node, PersistentVolume, PersistentVolumeClaim, Pod, ResourceQuota, Secret, Service,
 };
 use k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
+use k8s_openapi::api::policy::v1::PodDisruptionBudget;
 use k8s_openapi::api::storage::v1::StorageClass;
 use k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
 use kube::Api;
@@ -80,6 +81,12 @@ pub async fn resource_yaml_from(
         "Job" => resource_json_value(&fetch_resource::<Job>(client, ns, name).await?),
         "HorizontalPodAutoscaler" => {
             resource_json_value(&fetch_resource::<HorizontalPodAutoscaler>(client, ns, name).await?)
+        }
+        "PodDisruptionBudget" => {
+            resource_json_value(&fetch_resource::<PodDisruptionBudget>(client, ns, name).await?)
+        }
+        "ResourceQuota" => {
+            resource_json_value(&fetch_resource::<ResourceQuota>(client, ns, name).await?)
         }
         "CronJob" => resource_json_value(&fetch_resource::<CronJob>(client, ns, name).await?),
         "Node" => resource_json_value(&fetch_cluster_resource::<Node>(client, name).await?),
