@@ -41,6 +41,33 @@ pub fn watch_signature(key: &WatchResourceKey) -> String {
     )
 }
 
+/// `key` in each of `namespaces`, or once when the kind is cluster-scoped or
+/// `namespaces` is empty, as the web's `kindFetchKeys` reads a selection.
+pub fn scoped_keys(namespaces: &[String], key: WatchResourceKey) -> Vec<WatchResourceKey> {
+    if namespaces.is_empty() || key.resource_kind.namespaced == Some(false) {
+        return vec![key];
+    }
+    namespaces
+        .iter()
+        .map(|namespace| WatchResourceKey {
+            namespace: Some(namespace.clone()),
+            ..key.clone()
+        })
+        .collect()
+}
+
+/// The warning for a list of `key` that failed, naming its namespace when the
+/// scope reads several.
+pub(super) fn list_warning(scope: &Scope, key: &WatchResourceKey, message: &str) -> String {
+    let kind = &key.resource_kind.kind;
+    match &key.namespace {
+        Some(namespace) if scope.namespaces.len() > 1 => {
+            format!("{kind} in {namespace}: {message}")
+        }
+        _ => format!("{kind}: {message}"),
+    }
+}
+
 /// The watch key of a discovered kind in `namespace`, or cluster-wide when the
 /// kind is cluster-scoped.
 pub fn discovered_key(
@@ -80,7 +107,7 @@ pub(super) fn namespace_custom_kinds(
     backend.read(async move {
         commands::list_present_custom_resource_kinds(
             scope.context,
-            scope.namespace.into_iter().collect(),
+            scope.namespaces,
             None,
             State::new(&store),
         )
@@ -314,16 +341,19 @@ pub(super) fn resources(backend: &NativeBackend, scope: Scope, refresh: bool) ->
 fn builtin_keys(scope: &Scope) -> Vec<WatchResourceKey> {
     INSPECTION_KINDS
         .iter()
-        .map(|kind| WatchResourceKey {
-            resource_kind: WatchResourceKind {
-                kind: (*kind).to_owned(),
-                group: None,
-                version: None,
-                api_version: None,
-                plural: None,
-                namespaced: Some(true),
-            },
-            namespace: scope.namespace.clone(),
+        .flat_map(|kind| {
+            let key = WatchResourceKey {
+                resource_kind: WatchResourceKind {
+                    kind: (*kind).to_owned(),
+                    group: None,
+                    version: None,
+                    api_version: None,
+                    plural: None,
+                    namespaced: Some(true),
+                },
+                namespace: None,
+            };
+            scoped_keys(&scope.namespaces, key)
         })
         .collect()
 }
@@ -332,12 +362,11 @@ fn builtin_keys(scope: &Scope) -> Vec<WatchResourceKey> {
 /// topologies and present custom kinds.
 fn refresh_view(store: &ClusterLiveStore, scope: &Scope) -> Result<(), AppError> {
     let access = ClusterAccess::resolve(None)?;
-    let namespaces: Vec<_> = scope.namespace.iter().cloned().collect();
     store.refresh_view(
         access.source_key(),
         &scope.context,
         &builtin_keys(scope),
-        &namespaces,
+        &scope.namespaces,
     );
     Ok(())
 }
@@ -349,22 +378,21 @@ pub(super) fn builtin_resources(
 ) -> Read<ScopeResult> {
     let store = backend.store.clone();
     backend.read(async move {
-        let kinds = INSPECTION_KINDS.to_vec();
         let keys = builtin_keys(&scope);
         if refresh {
             refresh_view(&store, &scope)?;
         }
         let mut warnings = Vec::new();
         // The web reads a scope in one `list_resource_scope` call, which lists
-        // up to MAX_LIST_CONCURRENCY kinds at once. The namespace list does not
+        // up to MAX_LIST_CONCURRENCY kinds and namespaces at once. The namespace list does not
         // feed those reads, so it runs beside them.
-        let reads: Vec<_> = kinds
+        let reads: Vec<_> = keys
             .iter()
-            .map(|kind| {
+            .map(|key| {
                 commands::list_resource_snapshot(
                     scope.context.clone(),
-                    (*kind).to_owned(),
-                    scope.namespace.clone(),
+                    key.resource_kind.kind.clone(),
+                    key.namespace.clone(),
                     None,
                     State::new(&store),
                 )
@@ -390,7 +418,7 @@ pub(super) fn builtin_resources(
         );
         let mut versions = ListVersions::new();
         let mut listed = Vec::new();
-        for ((kind, key), result) in kinds.into_iter().zip(&keys).zip(results) {
+        for (key, result) in keys.iter().zip(results) {
             match result {
                 Ok(snapshot) => {
                     extend_rows(&mut resources, snapshot.rows);
@@ -403,7 +431,7 @@ pub(super) fn builtin_resources(
                     });
                 }
                 Err(error) if error.kind == AppErrorKind::Forbidden => {
-                    warnings.push(format!("{kind}: {}", error.message))
+                    warnings.push(list_warning(&scope, key, &error.message))
                 }
                 Err(error) => return Err(error),
             }
@@ -439,7 +467,7 @@ pub(super) fn custom_resources(
                 Box::pin({
                     let store = store.clone();
                     let context = scope.context.clone();
-                    let namespaces = scope.namespace.iter().cloned().collect();
+                    let namespaces = scope.namespaces.clone();
                     async move {
                         commands::list_present_custom_resource_kinds(
                             context,
@@ -456,25 +484,26 @@ pub(super) fn custom_resources(
         .await;
         match discovered {
             Ok(discovered) => {
+                let lists: Vec<_> = discovered
+                    .iter()
+                    .flat_map(|kind| {
+                        scoped_keys(&scope.namespaces, discovered_key(kind, None))
+                            .into_iter()
+                            .map(move |key| (kind, key))
+                    })
+                    .collect();
                 if refresh {
                     let access = ClusterAccess::resolve(None)?;
-                    let keys: Vec<_> = discovered
-                        .iter()
-                        .map(|kind| discovered_key(kind, scope.namespace.clone()))
-                        .collect();
+                    let keys: Vec<_> = lists.iter().map(|(_, key)| key.clone()).collect();
                     store.refresh_resources(access.source_key(), &scope.context, &keys);
                 }
-                let reads: Vec<_> = discovered
+                let reads: Vec<_> = lists
                     .iter()
-                    .map(|kind| {
+                    .map(|(kind, key)| {
                         commands::list_dynamic_resource_snapshot(
                             scope.context.clone(),
-                            kind.clone(),
-                            if kind.namespaced {
-                                scope.namespace.clone()
-                            } else {
-                                None
-                            },
+                            (*kind).clone(),
+                            key.namespace.clone(),
                             None,
                             State::new(&store),
                         )
@@ -487,11 +516,10 @@ pub(super) fn custom_resources(
                         .filter_map(|result| Some(result.as_ref().ok()?.rows.len()))
                         .sum(),
                 );
-                for (kind, result) in discovered.iter().zip(results) {
+                for ((_, key), result) in lists.into_iter().zip(results) {
                     match result {
                         Ok(snapshot) => {
                             extend_rows(&mut resources, snapshot.rows);
-                            let key = discovered_key(kind, scope.namespace.clone());
                             if let Some(version) = snapshot.resource_version {
                                 versions.insert(watch_signature(&key), version);
                             }
@@ -500,7 +528,7 @@ pub(super) fn custom_resources(
                                 key,
                             });
                         }
-                        Err(error) => warnings.push(format!("{}: {}", kind.kind, error.message)),
+                        Err(error) => warnings.push(list_warning(&scope, &key, &error.message)),
                     }
                 }
             }

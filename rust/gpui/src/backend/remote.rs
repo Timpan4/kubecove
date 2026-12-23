@@ -78,7 +78,7 @@ fn resource_args(resource: &ResourceSummary) -> Value {
     json!({"clusterContext":resource.cluster,"kind":resource.kind,"name":resource.name,"namespace":resource.namespace})
 }
 fn scope_args(scope: Scope) -> Value {
-    json!({"clusterContext":scope.context,"namespaces":scope.namespace.into_iter().collect::<Vec<_>>()})
+    json!({"clusterContext":scope.context,"namespaces":scope.namespaces})
 }
 
 macro_rules! route {
@@ -258,7 +258,7 @@ impl Backend for DesktopBackend {
     route!(
         namespace_custom_kinds(scope: Scope) -> Vec<DiscoveredResourceKind>,
         "list_present_custom_resource_kinds",
-        json!({"clusterContext":scope.context,"namespaces":scope.namespace.into_iter().collect::<Vec<_>>()})
+        json!({"clusterContext":scope.context,"namespaces":scope.namespaces})
     );
     route!(
         action_state(request: ResourceActionStateRequest) -> ResourceActionState,
@@ -402,7 +402,7 @@ impl Backend for DesktopBackend {
             self.scope(
                 Scope {
                     context,
-                    namespace: None,
+                    namespaces: Vec::new(),
                 },
                 CLUSTER_KINDS,
                 refresh,
@@ -428,9 +428,12 @@ impl Backend for DesktopBackend {
             namespaces.sort();
             namespaces.dedup();
             let scopes: Vec<_> = if namespaces.is_empty() {
-                vec![None]
+                vec![Vec::new()]
             } else {
-                namespaces.into_iter().map(Some).collect()
+                namespaces
+                    .into_iter()
+                    .map(|namespace| vec![namespace])
+                    .collect()
             };
             let mut result = ScopeResult {
                 namespaces: vec![],
@@ -442,12 +445,12 @@ impl Backend for DesktopBackend {
             // Kind alone does not name a resource type: custom resources from two API
             // groups can share a kind and object names.
             let mut seen = std::collections::HashSet::new();
-            for namespace in scopes {
+            for namespaces in scopes {
                 let next = inventory(
                     remote.clone(),
                     Scope {
                         context: app.cluster.clone(),
-                        namespace,
+                        namespaces,
                     },
                     APPLICATION_KINDS,
                     refresh,

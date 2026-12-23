@@ -79,7 +79,7 @@ impl Inspector {
             let context = self.scope.context.clone();
             let scope = crate::backend::Scope {
                 context: context.clone(),
-                namespace: Some(namespace.clone()),
+                namespaces: vec![namespace.clone()],
             };
             let read = self.backend.namespace_custom_kinds(scope);
             let task = cx.spawn(async move |this, cx| {

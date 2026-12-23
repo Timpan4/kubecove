@@ -4,7 +4,7 @@ use super::Inspector;
 use super::load_trace::{LoadKind, LoadTrace};
 use super::resource_observation::{ScopeRows, union_namespaces};
 use super::scope_arrivals::prepare_arrival;
-use crate::backend::{Read, Scope, ScopeResult};
+use crate::backend::{Read, ScopeResult};
 use crate::model::PreparedRows;
 use crate::workspaces::reads::{ContextResults, Settled, settle};
 use futures_util::{
@@ -212,10 +212,11 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.observation.set_namespaces(self.chosen_namespaces());
         self.scope_trace = Some(LoadTrace::start(
             LoadKind::Scope,
             &self.scope.context,
-            self.scope.namespace.as_deref(),
+            self.observation.read_namespaces(),
         ));
         self.reset_rbac_target_scope(window, cx);
         self.reset_preset_scope();
@@ -224,8 +225,10 @@ impl Inspector {
         self.kind_selection.reads.clear();
         self.live.reset_scope();
         let contexts = self.resource_contexts();
-        self.observed
-            .set_scope(format!("{contexts:?} {:?}", self.scope.namespace));
+        self.observed.set_scope(format!(
+            "{contexts:?} {:?}",
+            self.observation.read_namespaces()
+        ));
         self.discover_kinds(contexts.clone(), cx);
         self.close_detail(cx);
         self.request = Rc::new(());
@@ -236,11 +239,9 @@ impl Inspector {
         self.load_workspace_overview(refresh, Some(reads.clone()), cx);
         // As the web's keepPreviousData does, rows of the same contexts stay
         // visible until each context's new read answers.
-        let kept = self.observation.prepare_scope(
-            &contexts,
-            self.scope.namespace.clone(),
-            self.named_views.active.is_some(),
-        );
+        let kept = self
+            .observation
+            .prepare_scope(&contexts, self.named_views.active.is_some());
         if !kept {
             self.namespaces.clear();
             self.warnings.clear();
@@ -328,7 +329,7 @@ impl Inspector {
             self.scope_trace = Some(LoadTrace::start(
                 LoadKind::Scope,
                 &self.scope.context,
-                self.scope.namespace.as_deref(),
+                self.observation.read_namespaces(),
             ));
             let contexts = self.resource_contexts();
             let scope_started = Instant::now();
@@ -426,10 +427,7 @@ impl Inspector {
         let mut builtin = Vec::with_capacity(contexts.len());
         let mut custom = Vec::new();
         for (context, start) in contexts.iter().zip(starts) {
-            let scope = Scope {
-                context: context.clone(),
-                namespace: self.scope.namespace.clone(),
-            };
+            let scope = self.read_scope(context.clone());
             let custom_started = Instant::now();
             if let Some(first) = self.backend.scope_custom_resources(scope.clone()) {
                 let backend = self.backend.clone();
@@ -489,10 +487,7 @@ impl Inspector {
             .iter()
             .map(|context| {
                 let backend = self.backend.clone();
-                let scope = Scope {
-                    context: context.clone(),
-                    namespace: self.scope.namespace.clone(),
-                };
+                let scope = self.read_scope(context.clone());
                 let mut refresh = true;
                 let read = crate::read_retry::read(cx.background_executor().clone(), move || {
                     backend.resources(scope.clone(), std::mem::take(&mut refresh))

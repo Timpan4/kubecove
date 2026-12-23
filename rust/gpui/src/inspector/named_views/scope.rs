@@ -7,8 +7,7 @@ use gpui_kit::Context;
 
 impl Inspector {
     /// Shows `selection` inside the workspace's namespaces, where empty means
-    /// all of them. One namespace to read is a server scope. Several filter
-    /// the rows of every namespace, as they do outside a view.
+    /// all of them. `chosen_namespaces` reads what is shown.
     pub(in crate::inspector) fn scope_named_view(&mut self, selection: Vec<String>) {
         let shown: Vec<_> = if selection.is_empty() {
             self.launcher.active_namespaces().to_vec()

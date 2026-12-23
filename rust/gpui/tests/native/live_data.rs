@@ -68,7 +68,7 @@ pub(super) struct LiveControls {
     /// Whether opening a watch fails.
     open_fails: AtomicBool,
     gate: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
-    streams: Mutex<Vec<(WatchTarget, mpsc::UnboundedSender<StreamMessage>)>>,
+    pub streams: Mutex<Vec<(WatchTarget, mpsc::UnboundedSender<StreamMessage>)>>,
     /// Whether the backend reads watch start versions, and whether the read fails.
     start_versions: Option<bool>,
     /// The order in which start-version reads settle and scope reads start.

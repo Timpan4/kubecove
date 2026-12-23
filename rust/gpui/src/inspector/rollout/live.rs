@@ -43,7 +43,10 @@ impl Inspector {
 
     /// The watch of the kind of `resource`. A page without one only has the timed reads.
     pub(super) fn rollout_link(&self, resource: &ResourceSummary) -> WatchState {
-        let key = live_data::key(&resource.kind, self.scope.namespace.clone());
+        let namespace = (!self.observation.read_namespaces().is_empty())
+            .then(|| resource.namespace.clone())
+            .flatten();
+        let key = live_data::key(&resource.kind, namespace);
         match self.live.link(&watch_id(&resource.cluster, &key)) {
             Some((WatchLink::Lost, _)) => WatchState::Lost,
             Some((WatchLink::Denied, message)) => {

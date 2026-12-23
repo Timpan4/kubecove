@@ -27,10 +27,11 @@ pub(super) struct ResourceObservation {
     /// What the table shows for the workspace contexts.
     status: Load,
     data: Rc<PreparedRows>,
-    namespace: Option<String>,
-    /// The namespace scope the rows on screen were read for. It lags behind `namespace` while
+    /// The namespaces the scope reads cover. Empty means every namespace.
+    namespaces: Vec<String>,
+    /// The namespaces the rows on screen were read for. They lag behind `namespaces` while
     /// earlier rows stay until the new ones arrive.
-    rows_namespace: Option<String>,
+    rows_namespaces: Vec<String>,
     starts: HashMap<String, Option<String>>,
     start_tasks: Vec<Task<()>>,
     pending: Vec<Patch>,
@@ -140,8 +141,8 @@ impl Default for ResourceObservation {
         Self {
             status: Load::Loading,
             data: Rc::default(),
-            namespace: None,
-            rows_namespace: None,
+            namespaces: Vec::new(),
+            rows_namespaces: Vec::new(),
             starts: HashMap::new(),
             start_tasks: Vec::new(),
             pending: Vec::new(),
@@ -433,6 +434,30 @@ impl ResourceObservation {
             }
         }
         applied
+    }
+
+    pub(super) fn read_namespaces(&self) -> &[String] {
+        &self.namespaces
+    }
+
+    pub(super) fn set_namespaces(&mut self, namespaces: Vec<String>) {
+        self.namespaces = namespaces;
+    }
+
+    /// The rows hold all of `namespaces` in every context, where empty means
+    /// every namespace, and no list was denied or failed. A selection of them
+    /// then needs no read of its own.
+    pub(super) fn holds_namespaces(&self, namespaces: &[String]) -> bool {
+        let wider = self.namespaces.is_empty()
+            || !namespaces.is_empty()
+                && namespaces.iter().all(|name| self.namespaces.contains(name));
+        wider
+            && matches!(self.status, Load::Ready)
+            && self.settled()
+            && !self.refreshing()
+            && self.parts.iter().all(|part| {
+                part.ready && part.warnings.is_empty() && part.read_error(|_| true).is_none()
+            })
     }
 
     fn position(&self, context: &str) -> Option<usize> {

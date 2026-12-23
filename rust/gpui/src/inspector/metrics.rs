@@ -145,10 +145,7 @@ impl Inspector {
             .iter()
             .filter(|_| !self.view_outside_workspace())
             .map(|context| {
-                let read = self.backend.metrics(crate::backend::Scope {
-                    context: context.clone(),
-                    namespace: self.scope.namespace.clone(),
-                });
+                let read = self.backend.metrics(self.read_scope(context.clone()));
                 (context.clone(), self.timings.measure("metrics", read))
             })
             .collect();

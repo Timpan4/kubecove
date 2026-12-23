@@ -17,7 +17,7 @@ pub(super) fn topology(
     backend.read(async move {
         commands::list_resource_topology(
             scope.context,
-            scope.namespace.into_iter().collect(),
+            scope.namespaces,
             Some(mode.into()),
             None,
             None,
@@ -35,7 +35,7 @@ pub(super) fn metrics(backend: &NativeBackend, scope: Scope) -> Read<ResourceMet
     backend.read(async move {
         commands::list_resource_metrics(
             scope.context,
-            scope.namespace.into_iter().collect(),
+            scope.namespaces,
             None,
             None,
             None,

@@ -12,7 +12,7 @@ pub(super) struct WatchOwner {
     /// The same contexts sorted, so the same contexts in another order keep
     /// their watches.
     sorted: Vec<String>,
-    pub(super) namespace: Option<String>,
+    pub(super) namespaces: Vec<String>,
 }
 
 /// How the current contexts compare with the ones a set of watches belongs to.
@@ -29,7 +29,7 @@ impl WatchOwner {
         launcher: Option<u64>,
         context: String,
         contexts: &[String],
-        namespace: Option<String>,
+        namespaces: Vec<String>,
     ) -> Self {
         let mut sorted = contexts.to_vec();
         sorted.sort_unstable();
@@ -39,7 +39,7 @@ impl WatchOwner {
             context,
             contexts: contexts.to_vec(),
             sorted,
-            namespace,
+            namespaces,
         }
     }
 

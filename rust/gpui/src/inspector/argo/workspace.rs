@@ -32,7 +32,7 @@ enum Snapshot {
 pub(in crate::inspector) struct ApplicationWorkspace {
     app: ArgoApplicationSummary,
     snapshot: Snapshot,
-    namespaces: Vec<String>,
+    pub(in crate::inspector) namespaces: Vec<String>,
     /// Each identity's filter memberships, rebuilt only after a read completes.
     identities: HashMap<String, [bool; 6]>,
     counts: [usize; 6],
@@ -176,7 +176,7 @@ impl Inspector {
     ) -> crate::backend::Read<crate::backend::ScopeResult> {
         let application = self.focused_application().cloned();
         let backend = self.backend.clone();
-        let scope = self.scope.clone();
+        let scope = self.read_scope(self.scope.context.clone());
         crate::read_retry::read(cx.background_executor().clone(), move || {
             let refresh = std::mem::take(&mut refresh);
             match &application {

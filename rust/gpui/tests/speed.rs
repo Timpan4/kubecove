@@ -143,11 +143,11 @@ fn backend_reads(context: &str) -> (Arc<dyn Backend>, Vec<Value>) {
         .unwrap();
     let all = Scope {
         context: context.to_owned(),
-        namespace: None,
+        namespaces: vec![],
     };
     let profile = Scope {
         context: context.to_owned(),
-        namespace: Some("profile".into()),
+        namespaces: vec!["profile".into()],
     };
     let mut results = Vec::new();
     let mut pod: Option<ResourceSummary> = None;

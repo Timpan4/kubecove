@@ -246,8 +246,9 @@ impl Inspector {
         self.filters.namespaces = next;
         self.close_detail(cx);
         self.table_page = 0;
-        if self.scope.namespace.take().is_some() {
-            // The toolbar filters namespaces client-side, so read them all.
+        self.scope.namespace = None;
+        // Loaded rows that already hold the selection are only filtered.
+        if !self.reads_cover_choice() {
             self.load_scope(false, window, cx);
         } else {
             self.filter(cx);

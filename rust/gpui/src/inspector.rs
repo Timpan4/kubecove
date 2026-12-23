@@ -80,6 +80,7 @@ mod preferences;
 mod presentation;
 mod preset_table;
 mod rbac;
+mod read_scope;
 mod remote_notice;
 mod request;
 mod resource_filter_controls;
@@ -134,7 +135,7 @@ mod workspace_entries;
 mod workspace_reads;
 mod yaml;
 
-use crate::backend::{Backend, Scope};
+use crate::backend::Backend;
 use crate::theme::Tokens;
 use detail::Detail;
 use gpui_kit::component::{
@@ -200,7 +201,7 @@ pub struct Inspector {
     overview_ui: overview_state::State,
     restore_inventory: Option<restore_inventory::RestoreInventory>,
     shortcut_owner: Option<(u64, String, String)>,
-    scope: Scope,
+    scope: read_scope::ChosenScope,
     page: Page,
     context_picker: Entity<Choices>,
     search: Entity<InputState>,
@@ -346,7 +347,7 @@ impl Inspector {
             overview_ui: Default::default(),
             restore_inventory: None,
             shortcut_owner: None,
-            scope: Scope::default(),
+            scope: read_scope::ChosenScope::default(),
             page: Page::Overview,
             page_scroll: Default::default(),
             context_picker,
@@ -528,8 +529,9 @@ impl Inspector {
             );
         }
         self.filter(cx);
-        if self.scope.namespace != namespace {
-            self.scope.namespace = namespace;
+        let moved = self.scope.namespace != namespace;
+        self.scope.namespace = namespace;
+        if moved || !self.reads_cover_choice() {
             self.load_scope(false, window, cx);
         } else {
             self.load_topology(cx);

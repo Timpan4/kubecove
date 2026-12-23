@@ -41,7 +41,7 @@ impl ResourceObservation {
     }
 
     pub(in crate::inspector) fn accepts(&self, scope: &Scope) -> bool {
-        scope.namespace == self.namespace && self.has_context(&scope.context)
+        scope.namespaces == self.namespaces && self.has_context(&scope.context)
     }
 
     pub(in crate::inspector) fn queue(&mut self, patch: Patch) {
@@ -136,10 +136,7 @@ impl Inspector {
                 if self.page == Page::ClusterOverview && *context != self.scope.context {
                     return None;
                 }
-                let scope = Scope {
-                    context: context.clone(),
-                    namespace: self.scope.namespace.clone(),
-                };
+                let scope = self.read_scope(context.clone());
                 let reads: Vec<_> = keys
                     .iter()
                     .filter_map(|key| {

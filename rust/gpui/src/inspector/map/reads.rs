@@ -62,7 +62,7 @@ impl Inspector {
     ) {
         if !matches!(self.page, Page::Resources | Page::ClusterOverview)
             || scope.context != self.map_context()
-            || scope.namespace != self.scope.namespace
+            || scope.namespaces != self.observation.read_namespaces()
         {
             return;
         }
@@ -76,10 +76,7 @@ impl Inspector {
         if self.view_outside_workspace() {
             return;
         }
-        let scope = Scope {
-            context: self.map_context().to_owned(),
-            namespace: self.scope.namespace.clone(),
-        };
+        let scope = self.read_scope(self.map_context().to_owned());
         let request = self.request.clone();
         let network = self.map.network;
         let backend = self.backend.clone();
@@ -98,7 +95,7 @@ impl Inspector {
                         this.map_trace = Some(LoadTrace::start(
                             LoadKind::Map,
                             &scope.context,
-                            scope.namespace.as_deref(),
+                            &scope.namespaces,
                         ));
                         true
                     })
@@ -172,6 +169,6 @@ impl Inspector {
             && self.map.network == network
             && matches!(self.page, Page::Resources | Page::ClusterOverview)
             && scope.context == self.map_context()
-            && scope.namespace == self.scope.namespace
+            && scope.namespaces == self.observation.read_namespaces()
     }
 }

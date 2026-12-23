@@ -257,7 +257,11 @@ impl Fixture {
             .map(|key| -> Read<()> {
                 let scope = Scope {
                     context: context.into(),
-                    namespace: (!key.is_empty()).then_some(key),
+                    namespaces: key
+                        .split(',')
+                        .filter(|name| !name.is_empty())
+                        .map(str::to_owned)
+                        .collect(),
                 };
                 match command {
                     "list_resource_topology" => {

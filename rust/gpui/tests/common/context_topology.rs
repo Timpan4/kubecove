@@ -12,33 +12,55 @@ pub(super) struct ContextTopology {
     namespaces: HashMap<String, ResourceTopology>,
 }
 
+/// The graphs of `namespaces` as one, or `all` when there are none or one has no graph.
+fn joined_graph<'a>(
+    all: &'a ResourceTopology,
+    namespaces: &[String],
+    graph: impl Fn(&str) -> Option<&'a ResourceTopology>,
+) -> ResourceTopology {
+    let graphs: Option<Vec<_>> = namespaces.iter().map(|name| graph(name)).collect();
+    let Some((first, rest)) = graphs.as_deref().and_then(<[_]>::split_first) else {
+        return all.clone();
+    };
+    let mut joined = (*first).clone();
+    for graph in rest {
+        for node in &graph.nodes {
+            if joined.nodes.iter().all(|known| known.id != node.id) {
+                joined.nodes.push(node.clone());
+            }
+        }
+        for edge in &graph.edges {
+            if joined.edges.iter().all(|known| known.id != edge.id) {
+                joined.edges.push(edge.clone());
+            }
+        }
+    }
+    joined
+}
+
 impl Fixture {
     /// The graph of a non-primary context for `scope`, or `None` for the
     /// primary context, whose graphs are `topology` and `namespace_topologies`.
     pub(super) fn context_topology(&self, scope: &Scope) -> Option<ResourceTopology> {
         let graphs = self.context_topologies.get(&scope.context)?;
-        let graph = match &scope.namespace {
-            Some(namespace) => graphs.namespaces.get(namespace).unwrap_or_else(|| {
+        Some(joined_graph(&graphs.all, &scope.namespaces, |namespace| {
+            Some(graphs.namespaces.get(namespace).unwrap_or_else(|| {
                 panic!(
                     "fixture has no {} graph for namespace {namespace}",
                     scope.context
                 )
-            }),
-            None => &graphs.all,
-        };
-        Some(graph.clone())
+            }))
+        }))
     }
 
     /// The all-namespaces graph, or a namespace's graph the fixture exported.
     pub(super) fn topology_fixture(&self, scope: Scope) -> Read<Arc<ResourceTopology>> {
         let context = scope.context.clone();
-        let key = scope.namespace.clone().unwrap_or_default();
+        let key = scope.namespaces.join(",");
         let mut topology = self.context_topology(&scope).unwrap_or_else(|| {
-            scope
-                .namespace
-                .and_then(|namespace| self.namespace_topologies.get(&namespace))
-                .unwrap_or(&self.topology)
-                .clone()
+            joined_graph(&self.topology, &scope.namespaces, |namespace| {
+                self.namespace_topologies.get(namespace)
+            })
         });
         self.add_live_topology(&mut topology);
         self.roll_live_topology(&mut topology);
@@ -127,10 +149,10 @@ impl Fixture {
 
     pub(super) fn network_topology_fixture(&self, scope: Scope) -> Read<Arc<ResourceTopology>> {
         let mut graph = self.network_topology.clone();
-        if let Some(namespace) = &scope.namespace {
-            graph
-                .nodes
-                .retain(|node| node.namespace.as_ref() == Some(namespace));
+        if !scope.namespaces.is_empty() {
+            graph.nodes.retain(|node| {
+                (node.namespace.as_ref()).is_some_and(|ns| scope.namespaces.contains(ns))
+            });
             let ids: std::collections::HashSet<_> =
                 graph.nodes.iter().map(|node| &node.id).collect();
             graph
