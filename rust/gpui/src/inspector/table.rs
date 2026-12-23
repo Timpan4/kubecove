@@ -1,6 +1,7 @@
 //! Resource table panel, mirroring the table in `ResourceBrowser.svelte`
 //! (`TABLE_CLASS`, sortable headers, group rows, `ResourceTableStatus` and the pager).
 
+mod declared;
 mod rows_view;
 mod sticky;
 
@@ -379,7 +380,11 @@ impl Inspector {
     /// Entry `index` of the page.
     fn table_entry(&self, prepared: &Prepared, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let Prepared {
-            page, columns, ids, ..
+            page,
+            columns,
+            declared,
+            ids,
+            ..
         } = prepared;
         let entry = &page.entries[index];
         match entry {
@@ -431,13 +436,19 @@ impl Inspector {
                 };
                 let selected = page.selected_row == Some(*index);
                 let tint = self.row_changes.tint(&handle.id);
-                let cells: Vec<AnyElement> = columns
-                    .iter()
-                    .map(|column| {
+                let mut cells = Vec::with_capacity(columns.len() + declared.items.len());
+                for column in columns {
+                    if *column == Column::Age {
+                        cells.extend((0..declared.items.len()).map(|index| {
+                            self.declared_cell(declared, index, row, &handle)
+                                .into_any_element()
+                        }));
+                    }
+                    cells.push(
                         self.table_cell(*column, row, &handle, cx)
-                            .into_any_element()
-                    })
-                    .collect();
+                            .into_any_element(),
+                    );
+                }
                 let row_id = SharedString::from(format!("row:{}", handle.id));
                 div()
                     .id(row_id)
@@ -471,15 +482,12 @@ impl Inspector {
 
     pub(super) fn with_table_order<T>(&self, read: impl FnOnce(&[usize]) -> T) -> T {
         let grouping = self.persisted.preferences.resource_grouping;
-        if self.table_sort == table_sort::Sort::default() && grouping != ResourceGrouping::Owner {
+        let sort = self.effective_sort();
+        if sort == table_sort::Sort::default() && grouping != ResourceGrouping::Owner {
             read(self.visible.order(grouping == ResourceGrouping::Flat))
         } else {
-            let order = self.visible.cached_order(
-                self.table_sort,
-                grouping,
-                self.metrics.revision,
-                |row| self.usage(row),
-            );
+            let order = (self.visible)
+                .cached_order(sort, grouping, self.metrics.revision, |row| self.usage(row));
             read(&order)
         }
     }
@@ -508,7 +516,7 @@ impl Inspector {
         Some(entry)
     }
 
-    fn empty_table(&self, columns: &[Column], cx: &mut Context<Self>) -> AnyElement {
+    fn empty_table(&self, prepared: &Prepared, cx: &mut Context<Self>) -> AnyElement {
         let message = div()
             .id("empty")
             .test_support()
@@ -519,7 +527,7 @@ impl Inspector {
                 "No resources match current scope and filters.",
             )));
         div()
-            .child(self.table_header(columns, cx))
+            .child(self.table_header(prepared, cx))
             .child(message)
             .into_any_element()
     }
@@ -537,7 +545,7 @@ impl Inspector {
         self.observe_row_changes(&page.rows, cx);
         let reveal = self.take_reveal(page);
         let body = if page.entries.is_empty() {
-            self.empty_table(&prepared.columns, cx)
+            self.empty_table(&prepared, cx)
         } else if let Some(tops) = self.table_rows.fixed_tops(0, &prepared.heights) {
             self.cached_rows(&prepared, tops, window, cx)
         } else {
@@ -551,10 +559,11 @@ impl Inspector {
             String::new()
         };
         let summary = format!(
-            "{} resources{context_count} · page {} of {}",
+            "{} resources{context_count} · page {} of {}{}",
             page.total,
             page_index + 1,
-            page_count
+            page_count,
+            prepared.declared.omitted_note()
         );
         let pager_button = |id: &'static str, label: &'static str, enabled: bool| {
             ui::outline_button()

@@ -6,6 +6,7 @@ import { resourceTypeGroupCollapseKey } from "./helpers";
 import {
 	buildResourceTableModel,
 	buildResourceTableProjection,
+	effectiveResourceSort,
 	type ResourceSortColumn,
 	type ResourceTableState,
 } from "./resourceTableModel";
@@ -171,4 +172,27 @@ test("without GitOps grouping, a kind group row counts and collapses the rows of
 	expect(collapsed.entries.some((entry) => entry.type === "resource")).toBe(
 		false,
 	);
+});
+
+// Failure mode: a declared integer column sorts as text, so 10 comes before 9.
+test("a declared integer column sorts by value in both directions", () => {
+	const widgets = [["w-a", "10"], ["w-b", "9"], ["w-c", null], ["w-d", "100"]].map(([name, text]): ResourceSummary => ({
+		cluster: "dev", kind: "Widget", name: name ?? "", namespace: "x", age: "1d", health: "unknown", dynamic: true,
+		printer: { columns: { items: [{ name: "Size", type: "integer" }] }, cells: [text ? { text } : null] },
+	}));
+	const order = (desc: boolean) => buildResourceTableModel(buildResourceTableProjection(widgets), { ...state, sort: { id: "printer:integer:Size", desc } }).displayRows.map((row) => row.name);
+	expect(order(false)).toEqual(["w-c", "w-b", "w-a", "w-d"]);
+	expect(order(true)).toEqual(["w-d", "w-a", "w-b", "w-c"]);
+});
+
+// Failure mode: a table of mixed kinds keeps the order of a declared column that it hides.
+test("a declared column sorts only a table that shows it", () => {
+	const widget: ResourceSummary = {
+		cluster: "dev", kind: "Widget", name: "w", namespace: "x", age: "1d", health: "unknown", dynamic: true,
+		printer: { columns: { items: [{ name: "Size", type: "integer" }] }, cells: [{ text: "1" }] },
+	};
+	const bySize = { id: "printer:integer:Size", desc: true } as const;
+	expect(effectiveResourceSort([widget], bySize)).toEqual(bySize);
+	expect(effectiveResourceSort([widget, rows[0]], bySize)).toEqual({ id: "name", desc: false });
+	expect(effectiveResourceSort([widget, rows[0]], { id: "age", desc: true })).toEqual({ id: "age", desc: true });
 });

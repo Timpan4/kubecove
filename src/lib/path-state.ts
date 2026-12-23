@@ -1,3 +1,4 @@
+import { isPrinterSortColumn, type PrinterSortColumn } from "./printer-columns";
 import type { TreeNodeId } from "./tree-nav";
 import { isBoolean, isRecord, isString } from "./type-guards";
 import { SUPPORTED_KINDS } from "./types";
@@ -50,7 +51,8 @@ export type PathStateResourceSortColumn =
 	| "restarts"
 	| "age"
 	| "cpu"
-	| "memory";
+	| "memory"
+	| PrinterSortColumn;
 export type PathStateDetailTab =
 	| "details"
 	| "yaml"
@@ -289,7 +291,7 @@ function sanitizeBrowserState<Value>(value: Value): PathStateResourceBrowserStat
 			PATH_STATE_HEALTH_FILTERS,
 			"all",
 		),
-		sortColumn: pickString(
+		sortColumn: isPrinterSortColumn(value.sortColumn) ? value.sortColumn : pickString(
 			value.sortColumn,
 			["name", "context", "namespace", "kind", "status", "ready", "restarts", "age", "cpu", "memory"] as const,
 			"name",

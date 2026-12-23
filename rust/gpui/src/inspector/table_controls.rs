@@ -7,7 +7,7 @@ use super::Inspector;
 use super::table::RowHandle;
 use super::table_columns::{Column, cell};
 use crate::preferences::ResourceGrouping;
-use crate::table_sort::Column as SortColumn;
+use crate::table_sort::{Column as SortColumn, Sort};
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
@@ -39,6 +39,17 @@ pub(super) fn group_row_id(key: &str) -> String {
 /// ends in the row's context, as the row's id does.
 pub(super) fn pin_id_of(id: &str) -> String {
     format!("pin:{}", id.strip_prefix("resource:").unwrap_or(id))
+}
+
+/// The header icon of a column: its direction while the table sorts by it.
+pub(super) fn sort_icon(sort: Sort, column: SortColumn) -> &'static str {
+    if sort.column != column {
+        "chevrons-up-down"
+    } else if sort.desc {
+        "arrow-down"
+    } else {
+        "arrow-up"
+    }
 }
 
 impl Inspector {
@@ -102,8 +113,8 @@ impl Inspector {
             }))
     }
 
-    fn toggle_sort(&mut self, column: SortColumn, cx: &mut Context<Self>) {
-        self.table_sort = self.table_sort.toggled(column);
+    pub(super) fn toggle_sort(&mut self, column: SortColumn, cx: &mut Context<Self>) {
+        self.table_sort = self.effective_sort().toggled(column);
         self.reveal_after_reorder();
         cx.notify();
     }
@@ -117,7 +128,7 @@ impl Inspector {
     }
 
     /// A header cell. Sortable columns are buttons that apply `toggleSort`.
-    pub(super) fn header_cell(&self, column: Column, cx: &mut Context<Self>) -> Div {
+    pub(super) fn header_cell(&self, column: Column, sort: Sort, cx: &mut Context<Self>) -> Div {
         let label = column.label();
         let Some(sort_column) = column.sort_column() else {
             return cell(
@@ -136,14 +147,7 @@ impl Inspector {
                     }),
             );
         };
-        let active = self.table_sort.column == sort_column;
-        let icon = if active && self.table_sort.desc {
-            "arrow-down"
-        } else if active {
-            "arrow-up"
-        } else {
-            "chevrons-up-down"
-        };
+        let icon = sort_icon(sort, sort_column);
         let aria = match sort_column.description() {
             Some(description) => format!("Sort by {label}. {description}"),
             None => format!("Sort by {label}"),

@@ -413,6 +413,7 @@ impl<'a> Selection<'a> {
             argo_app: None,
             helm_release: None,
             git_ops_ownership_partial: false,
+            printer: None,
             git_ops_owner: Some(GitOpsOwnerSummary {
                 provider: provider.to_owned(),
                 kind: self.kind().to_owned(),

@@ -18,7 +18,7 @@
 //! - reduced motion still fades.
 use super::interaction::advance_duration;
 use super::*;
-use kubecove_lib::models::StreamMessage;
+use kubecove_lib::models::{StreamMessage, StreamStatus};
 use std::time::Duration;
 
 const DEPLOYMENT: &str = "resource:Deployment:payments:payments-api:mock-dev";
@@ -80,6 +80,47 @@ fn setup(cx: &mut TestAppContext) -> (Arc<Controlled>, gpui_kit::AnyWindowHandle
     let handle = open(cx, backend.clone());
     frame(cx, handle);
     (backend, handle)
+}
+
+// Failure modes: a Pod or its Deployment turns ready without an Event, and the open object's trace
+// keeps the state from before; a change to another object or an unchanged catch-up list reads it.
+#[gpui_kit::test]
+fn a_live_patch_of_the_open_object_refreshes_its_delivery_trace(cx: &mut TestAppContext) {
+    let (backend, handle) = setup(cx);
+    cx.update_window(handle, |_, window, cx| window.click(DEPLOYMENT, cx))
+        .unwrap();
+    frame(cx, handle);
+    let reads = || backend.live.delivery_reads.load(Ordering::SeqCst);
+    let before = reads();
+    assert!(before > 0, "the Details tab reads the trace");
+    let mut settle = || {
+        frame(cx, handle);
+        advance_duration(cx, Duration::from_millis(250));
+        frame(cx, handle);
+    };
+
+    backend.live.change("ReplicaSet", "payments-api-rs");
+    settle();
+    assert_eq!(reads(), before, "another object changed");
+    backend.live.change("Deployment", "payments-api");
+    settle();
+    assert_eq!(reads(), before + 1, "a notice named the open object");
+
+    let mut reconnect = || {
+        for status in [StreamStatus::Reconnecting, StreamStatus::Connected] {
+            backend.live.send(StreamMessage::Status {
+                stream_id: "native".into(),
+                status,
+                message: String::new(),
+            });
+        }
+        settle();
+    };
+    reconnect();
+    assert_eq!(reads(), before + 1, "the catch-up list repeats the row");
+    backend.rows.show(Rows::After);
+    reconnect();
+    assert_eq!(reads(), before + 2, "the catch-up list shows a change");
 }
 
 /// A watch notice for the Deployment and the Pod, read and drawn. Each watch

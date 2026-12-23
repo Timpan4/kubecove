@@ -6,6 +6,7 @@ mod argo;
 mod context_topology;
 mod coverage;
 mod delivery;
+mod delivery_trace;
 mod detail_tabs;
 mod launcher_sources;
 mod live_data;
@@ -84,6 +85,9 @@ pub struct Fixture {
     resources: Vec<ResourceSummary>,
     #[serde(rename = "contextResources")]
     context_resources: Vec<ResourceSummary>,
+    /// The custom rows the `declared-columns` shell phase adds.
+    #[serde(rename = "declaredColumns", default)]
+    declared_columns: Vec<ResourceSummary>,
     #[serde(skip)]
     pub failed_workspace_context: Mutex<Option<String>>,
     /// A context whose scope reads wait until the sender sends `true`, as
@@ -97,6 +101,8 @@ pub struct Fixture {
     pub off_thread_reads:
         std::sync::OnceLock<(std::sync::Weak<Fixture>, gpui_kit::BackgroundExecutor)>,
     details: Vec<ResourceDetailsFull>,
+    #[serde(rename = "deliveryTraces")]
+    delivery_traces: delivery_trace::DeliveryTraces,
     events: Vec<ResourceEvents>,
     topology: ResourceTopology,
     #[serde(rename = "networkTopology")]
@@ -194,6 +200,13 @@ impl Backend for Fixture {
         }
     }
     mcp::fixture!();
+    fn delivery_trace(
+        &self,
+        context: String,
+        target: kubecove_lib::models::DeliveryTraceTarget,
+    ) -> Read<kubecove_lib::models::DeliveryTrace> {
+        self.delivery_trace_fixture(context, target)
+    }
     fn open_documentation(&self) -> Read<()> {
         self.documentation_requests
             .lock()

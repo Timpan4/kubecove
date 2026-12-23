@@ -18,6 +18,7 @@ use super::{
     CacheEntry, ClusterLiveStore, ListSnapshot, ScopeNamespace, SharedCache,
     namespace_key_for_namespaced, resource_cache_key, typed_kind_key, watch_kind_keys,
 };
+use crate::commands::printer_columns::PrinterDefinitions;
 use crate::models::{DiscoveredResourceKind, ResourceSummary, WatchResourceKind};
 use kube::api::{DynamicObject, WatchEvent};
 use std::sync::Arc;
@@ -49,7 +50,8 @@ enum Patch {
 
 enum Projection {
     Deferred,
-    Row(Option<ResourceSummary>),
+    /// The row, and the definitions its declared cells were read with.
+    Row(Option<ResourceSummary>, Option<Arc<PrinterDefinitions>>),
     Failed,
 }
 
@@ -113,6 +115,15 @@ fn ready_to_patch<'a>(
 }
 
 impl SharedCache<ListSnapshot> {
+    /// The definitions the rows of the cached list under `key` were read with.
+    fn printer_definitions(&self, key: &str) -> Option<Arc<PrinterDefinitions>> {
+        let entries = self.entries.lock().expect("live store cache lock");
+        match entries.get(key) {
+            Some(CacheEntry::Ready(ready)) => ready.value.printer.clone(),
+            _ => None,
+        }
+    }
+
     /// Updates a clean cached list when the watch covers it. Dirty values stay dirty,
     /// and a load in flight goes dirty because the event may predate the list.
     /// Returns true when a clean value can accept the event and still needs its projection.
@@ -148,7 +159,12 @@ impl SharedCache<ListSnapshot> {
                 ready.dirty = true;
                 return false;
             }
-            Projection::Row(row) => row.as_ref(),
+            // This list was read with other definitions than the row.
+            Projection::Row(Some(_), printer) if *printer != ready.value.printer => {
+                ready.dirty = true;
+                return false;
+            }
+            Projection::Row(row, _) => row.as_ref(),
         };
 
         if ready.slots.is_none() {
@@ -200,7 +216,10 @@ impl SharedCache<ListSnapshot> {
         if let Some(ready) = ready_to_patch(entries.get_mut(key), covers, change) {
             if Arc::ptr_eq(&ready.value, &base) {
                 ready.slots.as_mut().expect("indexed snapshot").apply(edit);
-                ready.value = Arc::new(ListSnapshot::new(rows, change.version.map(str::to_owned)));
+                ready.value = Arc::new(
+                    ListSnapshot::new(rows, change.version.map(str::to_owned))
+                        .with_printer(base.printer.clone()),
+                );
             } else {
                 ready.dirty = true;
             }
@@ -267,7 +286,7 @@ impl ClusterLiveStore {
         let typed_key = typed_kind_key(&resource_kind.kind);
         for kind_key in watch_kind_keys(resource_kind) {
             let mut projection = if deleted {
-                Projection::Row(None)
+                Projection::Row(None, None)
             } else {
                 Projection::Deferred
             };
@@ -283,19 +302,23 @@ impl ClusterLiveStore {
                     .resources
                     .patch_ready(&key, covers, &change, &projection)
                 {
+                    let mut printer = None;
                     let projected = if kind_key == typed_key {
                         typed(&resource_kind.kind, cluster_context, object)
                     } else {
+                        printer = self.resources.printer_definitions(&key);
                         discovered(resource_kind).map(|kind| {
-                            crate::commands::dynamic_projection::dynamic_resource_summary(
+                            crate::commands::dynamic_projection::dynamic_resource_row(
                                 cluster_context,
                                 &kind,
                                 object,
+                                printer.as_deref(),
                             )
                         })
                     };
-                    projection =
-                        projected.map_or(Projection::Failed, |row| Projection::Row(Some(row)));
+                    projection = projected.map_or(Projection::Failed, |row| {
+                        Projection::Row(Some(row), printer)
+                    });
                     // The cache may have changed while projection ran outside its lock.
                     self.resources
                         .patch_ready(&key, covers, &change, &projection);

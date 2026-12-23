@@ -14,6 +14,8 @@ pub mod kubeconfig;
 pub mod list_projection;
 pub mod live_store;
 mod parallel_list;
+pub mod printer_columns;
+mod printer_path;
 mod shared_list;
 
 pub use api_discovery::{DiscoveredResources, discover_resources};

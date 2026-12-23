@@ -7,6 +7,7 @@ import {
 	inheritGitOpsOwnership,
 } from "@/lib/gitops-ownership-evidence";
 import { collationRanks, numberRanks, numericGuess, orderByRank, type Ranks } from "@/lib/collation-ranks";
+import { declaredTableColumns, isPrinterSortColumn, printerSortCell, printerSortColumn, printerSortNumbers } from "@/lib/printer-columns";
 import { resourceHealthAssessment } from "@/lib/resource-health";
 import { looseResourceKey, resourceKey } from "@/lib/resource-identity";
 import {
@@ -66,7 +67,7 @@ function sortText(row: ResourceSummary, column: ResourceSortColumn): string {
 		case "age":
 			return row.createdAt ?? row.age;
 		default:
-			return row.name;
+			return isPrinterSortColumn(column) ? (printerSortCell(row, column)?.text ?? "") : row.name;
 	}
 }
 
@@ -105,7 +106,15 @@ function textRanks(rows: ResourceSummary[], column: ResourceSortColumn | "nameTi
 function columnRanks(rows: ResourceSummary[], column: ResourceSortColumn, metrics?: ResourceMetricIndex): Ranks {
 	if (column === "cpu" || column === "memory") return numberRanks(metricValues(rows, column, metrics));
 	if (column === "restarts") return numberRanks(Float64Array.from(rows, (row) => row.restarts ?? -1));
-	return textRanks(rows, column);
+	const declared = isPrinterSortColumn(column) ? printerSortNumbers(rows, column) : null;
+	return declared ? numberRanks(declared) : textRanks(rows, column);
+}
+
+/** The sort a table of `rows` applies: by name while the chosen declared column has no header there. */
+export function effectiveResourceSort(rows: ResourceSummary[], sort: ResourceSort): ResourceSort {
+	if (!isPrinterSortColumn(sort.id)) return sort;
+	const isShown = declaredTableColumns(rows).items.some((column) => printerSortColumn(column) === sort.id);
+	return isShown ? sort : { id: "name", desc: false };
 }
 
 // Sort tie rule, in both directions: name, then workspace context rank, then input

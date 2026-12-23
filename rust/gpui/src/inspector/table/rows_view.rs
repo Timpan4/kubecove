@@ -17,6 +17,7 @@ use super::super::table_columns::{Column, resource_id};
 use super::super::table_controls::{group_row_id, pin_id_of, sort_id};
 use super::super::table_status::row_height_key;
 use super::super::windowed::row_id;
+use super::declared::DeclaredColumns;
 use super::sticky;
 use crate::model::{Entry, RowsId, SelectionIdentity, TablePage, TableView, project_table_page};
 use crate::preferences::{ResourceGrouping, TimestampTimezone};
@@ -93,6 +94,8 @@ pub(super) struct Prepared {
     content_id: u64,
     pub page: TablePage<usize>,
     pub columns: Vec<Column>,
+    /// The columns the listed custom kind declares, before `Column::Age`.
+    pub declared: DeclaredColumns,
     /// Each page row's `resource_id`, in `page.rows` order, formatted once for
     /// the row's cells and controls.
     pub ids: Vec<SharedString>,
@@ -113,6 +116,7 @@ impl Prepared {
             && self.inputs.sort == next.inputs.sort
             && self.inputs.metrics_revision == next.inputs.metrics_revision
             && self.columns == next.columns
+            && self.declared == next.declared
             && self.page.rows == next.page.rows
             && self.page.selected_row == next.page.selected_row
             && self.page.entries == next.page.entries
@@ -190,7 +194,7 @@ impl Render for RowsView {
         };
         let Ok(header) = self
             .owner
-            .update(cx, |owner, cx| owner.table_header(&prepared.columns, cx))
+            .update(cx, |owner, cx| owner.table_header(&prepared, cx))
         else {
             return div().into_any_element();
         };
@@ -246,6 +250,7 @@ impl Inspector {
         self.table_page = self.table_page.min(page.page_count - 1);
 
         let columns = self.page_columns(&page, narrow, multi_context);
+        let declared = DeclaredColumns::of(self.visible.iter());
         let rows = self.visible.all_rows();
         let ids = page
             .rows
@@ -266,8 +271,9 @@ impl Inspector {
             content_id: 0,
             ids,
             heights,
-            min_width: columns.iter().map(|column| column.width()).sum(),
+            min_width: columns.iter().map(|column| column.width()).sum::<f32>() + declared.width(),
             columns,
+            declared,
             page,
         }
     }
@@ -315,13 +321,30 @@ impl Inspector {
                 }),
         );
         live_ids.extend(prepared.columns.iter().map(|column| sort_id(*column)));
+        live_ids.extend(
+            prepared
+                .declared
+                .items
+                .iter()
+                .map(|column| column.sort_id()),
+        );
 
         self.table_focus
             .get_mut()
             .retain(|id, _| id.starts_with("grouping:") || live_ids.contains(id));
     }
 
-    pub(super) fn table_header(&self, columns: &[Column], cx: &mut Context<Self>) -> Div {
+    pub(super) fn table_header(&self, prepared: &Prepared, cx: &mut Context<Self>) -> Div {
+        let mut cells = Vec::new();
+        let (declared, sort) = (&prepared.declared, self.effective_sort());
+        for column in &prepared.columns {
+            if *column == Column::Age {
+                for own in &declared.items {
+                    cells.push(self.declared_header(declared, own, sort, cx));
+                }
+            }
+            cells.push(self.header_cell(*column, sort, cx));
+        }
         div()
             .flex_none()
             .h(px(sticky::HEADER))
@@ -330,7 +353,7 @@ impl Inspector {
             .bg(Tokens::card())
             .border_b_2()
             .border_color(Tokens::border())
-            .children(columns.iter().map(|column| self.header_cell(*column, cx)))
+            .children(cells)
     }
 
     fn rows_view(&mut self, cx: &mut Context<Self>) -> Entity<RowsView> {
@@ -357,7 +380,7 @@ impl Inspector {
                 self.table_entry(prepared, index, cx)
             });
         div()
-            .child(self.table_header(&prepared.columns, cx))
+            .child(self.table_header(prepared, cx))
             .child(div().id(ElementId::View(view)).child(rows))
             .into_any_element()
     }

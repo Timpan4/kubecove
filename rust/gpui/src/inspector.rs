@@ -9,6 +9,7 @@ mod copyable;
 mod credential_panel;
 mod custom_resources;
 mod delivery_summary;
+mod delivery_trace;
 mod delivery_ui;
 mod detail;
 mod details_tab;
@@ -234,6 +235,8 @@ pub struct Inspector {
     launcher: launcher::LauncherState,
     palette: palette::PaletteState,
     live_menu_open: bool,
+    /// Kept here, because a compact detail pane takes the page out of the tree.
+    page_scroll: gpui_kit::ScrollHandle,
     /// The compact-width navigation drawer; only shown below `sidebar::COMPACT_WIDTH`.
     navigation_open: bool,
     namespace_list: namespace_list::NamespaceListState,
@@ -328,6 +331,7 @@ impl Inspector {
             shortcut_owner: None,
             scope: Scope::default(),
             page: Page::Overview,
+            page_scroll: Default::default(),
             context_picker,
             search,
             namespaces: vec![],

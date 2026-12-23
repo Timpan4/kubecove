@@ -96,6 +96,9 @@ impl ClusterLiveStore {
             + self
                 .flux_ownership_indexes
                 .evict_where(|key| key == context_key)
+            + self
+                .printer_definitions
+                .evict_where(|key| key.starts_with(&prefix))
             + self.resources.evict_where(covered_rows(&prefix, keys));
         let overlaps = |cached: &str| {
             cached.is_empty()

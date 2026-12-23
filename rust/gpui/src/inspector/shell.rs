@@ -1,6 +1,7 @@
 //! The window shell around the page: per-frame motion bookkeeping, the
 //! sidebar, the header, notices and the detail pane.
 use super::detail::Detail;
+use super::overlay_motion::Overlay;
 use super::{Inspector, Page, sidebar};
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
@@ -28,12 +29,16 @@ impl Render for Inspector {
         self.sync_live(window, cx);
         self.flush_live_patches(cx);
         // `xl` in the web shell: the sidebar is in flow only at this width or wider.
-        let compact = window.viewport_size().width < px(sidebar::COMPACT_WIDTH);
+        let compact = super::resources::compact(window);
         if !compact {
             self.navigation_open = false;
         }
         self.restore_remembered_detail(window, cx);
         let detail_open = !matches!(self.detail, Detail::Closed);
+        // The pane hides the whole page here, so the page leaves the tree and
+        // Tab cannot reach its controls. It stays while the pane fades in.
+        let page_covered =
+            compact && detail_open && self.overlay_motion.has_entered(Overlay::Detail);
         // Without an open workspace the web renders the launcher and settings only, so the shell's
         // sidebar, drawer and workspace pages stay out of the tree.
         let workspace = self.workspace_open();
@@ -186,6 +191,7 @@ impl Render for Inspector {
                     .children(self.session_cleanup_notice(cx))
                     .child(
                         div()
+                            .relative()
                             .flex()
                             .flex_1()
                             .min_h_0()
@@ -199,7 +205,10 @@ impl Render for Inspector {
                                     .min_w_0()
                                     .h_full()
                                     .overflow_y_scroll()
-                                    .child(crate::frame_profile::element("page", page)),
+                                    .track_scroll(&self.page_scroll)
+                                    .when(!page_covered, |column| {
+                                        column.child(crate::frame_profile::element("page", page))
+                                    }),
                             )
                             .when(detail_open, |row| {
                                 row.on_mouse_move(cx.listener(
@@ -211,7 +220,7 @@ impl Render for Inspector {
                                     MouseButton::Left,
                                     cx.listener(|this, _, _, _| this.detail_dragging = false),
                                 )
-                                .children(self.detail_pane(window, cx))
+                                .children(self.detail_pane(window, cx).into_iter().flatten())
                             }),
                     )
                     .children(self.usage_footer(cx)),

@@ -461,6 +461,11 @@ impl Backend for DesktopBackend {
         "get_resource_compare_side",
         resource_args(&resource)
     );
+    route!(
+        delivery_trace(context: String, target: DeliveryTraceTarget) -> DeliveryTrace,
+        "get_delivery_trace",
+        json!({"clusterContext":context,"target":target})
+    );
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
         if !self.selected() {
             return self.local.details(resource);

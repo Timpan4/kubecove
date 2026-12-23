@@ -24,6 +24,7 @@ export function resourceDetailWatches(
 		resource: ResourceWatch;
 		watchKey: ResourceDetailReadSpec["resourceWatchKey"];
 		detailsQueryKey: ResourceDetailReadSpec["detailsQueryKey"];
+		deliveryQueryKey: readonly unknown[];
 		argoReads: QueryMatch | null;
 		source: string | undefined;
 	} | null,
@@ -37,10 +38,11 @@ export function resourceDetailWatches(
 		const watch = resourceWatch();
 		if (!watch) return;
 		const client = getClient();
-		const { resource, watchKey, detailsQueryKey, argoReads, source } = watch;
+		const { resource, watchKey, detailsQueryKey, deliveryQueryKey, argoReads, source } = watch;
 		let needsCatchUp = false;
 		const details = queryMatchers.exact(detailsQueryKey);
-		const reads: QueryMatch = argoReads ? (query) => details(query) || argoReads(query) : details;
+		const delivery = queryMatchers.prefix(deliveryQueryKey);
+		const reads: QueryMatch = (query) => details(query) || delivery(query) || argoReads?.(query) === true;
 		const refresh = createLiveReadRefresh(queryClient, reads, onResourceRefresh);
 		const attempt = createWatchAttempt(client, (event) => {
 			if (event.type === "error") {

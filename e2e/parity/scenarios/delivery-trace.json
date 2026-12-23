@@ -1,0 +1,170 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "delivery-trace.argo-hold",
+      "title": "A healthy Pod leads through its Argo CD Application's sync window to the AppProject that holds the next version",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectDelivery", "state": "Held", "summary": "Deployment payments-api runs example/payments-api:4.2.0 and example/sidecar:1.8.3. Application shop last applied 3f2a9c1. 9b7e4d2 is available." },
+        { "action": "expectDeliveryBlocker", "title": "Held on purpose · sync window", "message": "The deny sync window \"0 6 * * 1-5\" in AppProject default is active for 12 hours", "evidence": "Declared · AppProject argocd/default · spec.syncWindows[0]", "inspect": "AppProject argocd/default", "eligibleAt": "2026-06-29T18:00:00Z" },
+        { "action": "expectDeliveryFact", "section": "Running on Deployment payments/payments-api", "label": "app", "value": "example/payments-api:4.2.0", "evidence": "Live observation · Pod payments/payments-api-7d9c9b7f8d-k2r9p, Pod payments/payments-api-7d9c9b7f8d-x4m8v · status.containerStatuses[app]" },
+        { "action": "expectDeliveryFact", "section": "Ownership claim", "label": "Argo CD", "value": "Application argocd/shop", "evidence": "Declared · Deployment payments/payments-api · metadata.annotations[argocd.argoproj.io/tracking-id]" },
+        { "action": "inspectDeliveryBlocker", "inspect": "AppProject argocd/default" },
+        { "action": "expectDetail", "kind": "AppProject", "name": "default", "namespace": "argocd" }
+      ]
+    },
+    {
+      "id": "delivery-trace.argo-application",
+      "title": "An Application's details show what it holds and open the workload it manages",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "openDeliveryObject", "object": "Application argocd/shop" },
+        { "action": "expectDetail", "kind": "Application", "name": "shop", "namespace": "argocd" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectDelivery", "state": "Held", "summary": "Deployment payments-api runs example/payments-api:4.2.0 and example/sidecar:1.8.3. Application shop last applied 3f2a9c1. 9b7e4d2 is available." },
+        { "action": "expectDeliveryBlocker", "title": "Held on purpose · sync window", "message": "The deny sync window \"0 6 * * 1-5\" in AppProject default is active for 12 hours", "evidence": "Declared · AppProject argocd/default · spec.syncWindows[0]", "inspect": "AppProject argocd/default", "eligibleAt": "2026-06-29T18:00:00Z" },
+        { "action": "expectDeliveryFact", "section": "Argo CD Application argocd/shop", "label": "Manages", "value": "Deployment payments/payments-api", "evidence": "Controller report · by name" },
+        { "action": "openDeliveryObject", "object": "Deployment payments/payments-api" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectDelivery", "state": "Held", "summary": "Deployment payments-api runs example/payments-api:4.2.0 and example/sidecar:1.8.3. Application shop last applied 3f2a9c1. 9b7e4d2 is available." }
+      ]
+    },
+    {
+      "id": "delivery-trace.flux-dependency",
+      "title": "A blocked Kustomization leads to the dependency that failed",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "expandNav", "page": "GitOps" },
+        { "action": "openPage", "page": "Flux" },
+        { "action": "openGitOpsDetails", "kind": "Kustomization", "name": "platform", "namespace": "flux-system" },
+        { "action": "expectDetail", "kind": "Kustomization", "name": "platform", "namespace": "flux-system" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectDelivery", "state": "Blocked", "summary": "Deployment metrics-gateway runs registry.example.test/platform/observability/metrics-gateway-with-a-long-repository-name:1.4.2. Kustomization platform last applied main@sha1:6f2d1c8. main@sha1:82ca371 is available." },
+        { "action": "expectDeliveryBlocker", "title": "Blocked by a dependency", "message": "Kustomization flux-system/infrastructure is not ready", "evidence": "Declared · Kustomization flux-system/platform · spec.dependsOn[0]", "inspect": "Kustomization flux-system/infrastructure" },
+        { "action": "inspectDeliveryBlocker", "inspect": "Kustomization flux-system/infrastructure" },
+        { "action": "expectDetail", "kind": "Kustomization", "name": "infrastructure", "namespace": "flux-system" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectDelivery", "state": "Failed", "summary": "Kustomization infrastructure last applied main@sha1:6f2d1c8. main@sha1:82ca371 is available." },
+        { "action": "expectDeliveryFact", "section": "Flux Kustomization flux-system/infrastructure", "label": "Source", "value": "https://git.example.test/platform/fleet.git, path ./clusters/production", "evidence": "Declared · GitRepository flux-system/platform" },
+        { "action": "openDeliveryObject", "object": "GitRepository flux-system/platform" },
+        { "action": "expectDetail", "kind": "GitRepository", "name": "platform", "namespace": "flux-system" }
+      ]
+    },
+    {
+      "id": "delivery-trace.rollout-failure",
+      "title": "An applied revision that cannot pull its image reads as failed, and a recreated ReplicaSet says so",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "openResource", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectDelivery", "state": "Failed", "summary": "Deployment operations has no ready containers. Kustomization operations last applied main@sha1:82ca371." },
+        { "action": "expectDeliveryFact", "section": "Running on Deployment operations/operations", "label": "Rollout", "value": "Failed", "evidence": "Live observation · Deployment operations/operations · status" },
+        { "action": "expectDeliveryFact", "section": "Running on Deployment operations/operations", "label": "app", "value": "registry.example.test/operations:2.4.0", "evidence": "Live observation · Pod operations/operations-5c9d7b6f4d-old01 (old revision) · status.containerStatuses[app]" },
+        { "action": "openDeliveryObject", "object": "ReplicaSet operations/operations-7f468cd8b8" },
+        { "action": "expectDetail", "kind": "ReplicaSet", "name": "operations-7f468cd8b8", "namespace": "operations" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectReplacedNotice", "opened": "mock-uid-operations-rs", "live": "mock-uid-operations-rs-recreated" },
+        { "action": "expectDelivery", "state": "Unverified", "summary": "ReplicaSet operations-7f468cd8b8 was replaced. Reopen it to trace the new object." },
+        { "action": "expectDeliveryGap", "text": "Not found · ReplicaSet operations/operations-7f468cd8b8 · The ReplicaSet you opened was replaced. operations-7f468cd8b8 now names a different object." }
+      ]
+    },
+    {
+      "id": "delivery-trace.conflicting-claims",
+      "title": "Argo CD and Flux claims on one workload keep its delivery unverified and fit a narrow panel",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "metrics-gateway-9f6d4f7c9-7j2p4" },
+        { "action": "openResource", "kind": "Pod", "name": "metrics-gateway-9f6d4f7c9-7j2p4", "namespace": "platform" },
+        { "action": "expectDetail", "kind": "Pod", "name": "metrics-gateway-9f6d4f7c9-7j2p4", "namespace": "platform" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectDelivery", "state": "Unverified", "summary": "Deployment metrics-gateway runs registry.example.test/platform/observability/metrics-gateway-with-a-long-repository-name:1.4.2. Application platform-metrics and Kustomization platform claim this workload, so its delivery is unverified." },
+        { "action": "expectDeliveryFact", "section": "Competing claims", "label": "Argo CD", "value": "Application argocd/platform-metrics", "evidence": "Declared · Deployment platform/metrics-gateway · metadata.annotations[argocd.argoproj.io/tracking-id]" },
+        { "action": "expectDeliveryFact", "section": "Competing claims", "label": "Flux", "value": "Kustomization flux-system/platform", "evidence": "Declared · Deployment platform/metrics-gateway · metadata.labels[kustomize.toolkit.fluxcd.io/name]" },
+        { "action": "expectDeliveryGap", "text": "Incomplete · Kustomization flux-system/platform · The Kustomization inventory is too large to check completely" },
+        { "action": "expectDeliveryFits" },
+        { "action": "resizeViewport", "width": 800, "height": 900 },
+        { "action": "expectDeliveryFits" },
+        { "action": "openDeliveryObject", "object": "Kustomization flux-system/platform" },
+        { "action": "expectDetail", "kind": "Kustomization", "name": "platform", "namespace": "flux-system" }
+      ]
+    },
+    {
+      "id": "delivery-trace.remote-destination",
+      "title": "An Application that deploys to an unknown cluster stays unverified and never opens a same-named local workload",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "platform-ingress", "namespace": "argocd" },
+        { "action": "expectDetail", "kind": "Application", "name": "platform-ingress", "namespace": "argocd" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectDelivery", "state": "Unverified", "summary": "Application platform-ingress last applied 3f2a9c1. The evidence does not show whether it was delivered." },
+        { "action": "expectDeliveryFact", "section": "Argo CD Application argocd/platform-ingress", "label": "Destination", "value": "https://staging.example.test:6443, namespace traefik", "evidence": "Declared · Application argocd/platform-ingress · spec.destination.server" },
+        { "action": "expectDeliveryGap", "text": "Unavailable · Running images are unverified because no context is known to be https://staging.example.test:6443" },
+        { "action": "expectDeliveryNotOpenable", "object": "Deployment traefik/traefik" }
+      ]
+    },
+    {
+      "id": "delivery-trace.retry",
+      "title": "A failed read offers a retry instead of claiming that nothing owns the object",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_delivery_trace", "context": "mock-dev" } },
+        { "action": "search", "value": "todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "openResource", "kind": "Pod", "name": "todo-web-54b7f7bdbc-5g7dz", "namespace": "todo" },
+        { "action": "expectDetail", "kind": "Pod", "name": "todo-web-54b7f7bdbc-5g7dz", "namespace": "todo" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_delivery_trace", "context": "mock-dev" } },
+        { "action": "mockTiming", "control": { "operation": "failOnce", "command": "get_delivery_trace", "context": "mock-dev", "kind": "cluster" } },
+        { "action": "expectDeliveryFailure", "title": "Failed to load delivery" },
+        { "action": "retryDelivery" },
+        { "action": "expectDelivery", "state": "Unverified", "summary": "Deployment todo-web runs example/web:1.4.0. No Argo CD or Flux claim was found on it." },
+        { "action": "mockTiming", "control": { "operation": "expectRequests", "command": "get_delivery_trace", "context": "mock-dev", "count": 2 } }
+      ]
+    },
+    {
+      "id": "delivery-trace.target-change",
+      "title": "Opening another resource while a trace loads shows only the new resource's trace",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_delivery_trace", "context": "mock-dev" } },
+        { "action": "search", "value": "todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "openResource", "kind": "Pod", "name": "todo-web-54b7f7bdbc-5g7dz", "namespace": "todo" },
+        { "action": "expectDetail", "kind": "Pod", "name": "todo-web-54b7f7bdbc-5g7dz", "namespace": "todo" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_delivery_trace", "context": "mock-dev" } },
+        { "action": "search", "value": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "mockTiming", "control": { "operation": "expectRequests", "command": "get_delivery_trace", "context": "mock-dev", "count": 2 } },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "get_delivery_trace", "context": "mock-dev" } },
+        { "action": "expectDelivery", "state": "Held", "summary": "Deployment payments-api runs example/payments-api:4.2.0 and example/sidecar:1.8.3. Application shop last applied 3f2a9c1. 9b7e4d2 is available." },
+        { "action": "expectDeliveryBlocker", "title": "Held on purpose · sync window", "message": "The deny sync window \"0 6 * * 1-5\" in AppProject default is active for 12 hours", "evidence": "Declared · AppProject argocd/default · spec.syncWindows[0]", "inspect": "AppProject argocd/default", "eligibleAt": "2026-06-29T18:00:00Z" }
+      ]
+    },
+    {
+      "id": "delivery-trace.denied-pods",
+      "title": "A denied Pod list keeps the running images unverified",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "catalog" },
+        { "action": "openResource", "kind": "Deployment", "name": "catalog", "namespace": "tenant-catalog" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "catalog", "namespace": "tenant-catalog" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectDelivery", "state": "Unverified", "summary": "What Deployment catalog runs is unverified. Application tenant-catalog last applied 3f2a9c1. The evidence does not show whether it was delivered." },
+        { "action": "expectDeliveryGap", "text": "Access denied · Deployment tenant-catalog/catalog · pods is forbidden: listing Pods in namespace tenant-catalog is not allowed" }
+      ]
+    }
+  ]
+}

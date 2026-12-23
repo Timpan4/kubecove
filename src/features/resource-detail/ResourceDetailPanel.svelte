@@ -40,6 +40,7 @@
 	import type { PathStateResourceDetailState } from "@/lib/path-state";
 	import type { PaletteDetailTarget } from "@/features/command-palette/actions";
 	import { argoApplicationReads } from "@/lib/argo-application-inspection";
+	import { queryKeys } from "@/lib/queryKeys";
 	import { RESOURCE_RECOVERY_INTERVAL } from "@/lib/resource-watch";
 	import type { WorkspaceReadContext } from "@/lib/workspaceReadContext";
 	import {
@@ -56,6 +57,8 @@
 		resourceDetailsQuery,
 		resourceEventsQuery,
 	} from "./resourceDetailReadSpec";
+	import DeliveryTrace from "./DeliveryTrace.svelte";
+	import { deliveryTarget } from "./delivery-trace";
 	import ResourceCompare from "./ResourceCompare.svelte";
 	import { isBuiltinKind } from "@/lib/kind-identity";
 	import DetailsTab from "./DetailsTab.svelte";
@@ -97,6 +100,7 @@
 		workspaceReadContext,
 		argoApplicationSummary = null,
 		onOpenHelmRelease,
+		onInspect,
 		initialPathState = null,
 		onPathStateChange = () => {},
 		onPaletteTarget,
@@ -107,6 +111,7 @@
 		workspaceReadContext: WorkspaceReadContext;
 		argoApplicationSummary?: ArgoApplicationSummary | null;
 		onOpenHelmRelease?: (releaseName: string, namespace: string | null, cluster: string) => void;
+		onInspect: (resource: ResourceSummary) => void;
 		initialPathState?: PathStateResourceDetailState | null;
 		onPathStateChange?: (state: PathStateResourceDetailState) => void;
 		onPaletteTarget?: (target: PaletteDetailTarget | null) => void;
@@ -204,6 +209,7 @@
 		queryClient,
 		() => detailsEnabled ? {
 			resource, watchKey: readSpec.resourceWatchKey, detailsQueryKey: readSpec.detailsQueryKey,
+			deliveryQueryKey: queryKeys.deliveryTraceScope(resource, kubeconfigSourceKey),
 			argoReads: argoApplicationReadsMatch, source: kubeconfigSourceKey,
 		} : null,
 		() => eventsEnabled ? {
@@ -234,6 +240,22 @@
 		const uid = detailsQuery.data?.metadata?.uid;
 		return String(uid) === uid ? uid : undefined;
 	});
+	const liveUid = $derived(detailsQuery.data?.summary.uid ?? eventsUid);
+	const openedUid = $derived(resource.uid);
+	const openedAt = $derived.by(() => (openedUid && resourceKey ? Date.now() : 0));
+	const otherUid = $derived(openedUid && liveUid && liveUid !== openedUid ? liveUid : null);
+	// The details are cached by name, so they can still be those of the object this one replaced.
+	const cachedOtherUid = $derived(otherUid !== null && detailsQuery.dataUpdatedAt < openedAt);
+	$effect(() => {
+		if (cachedOtherUid) untrack(() => void detailsQuery.refetch({ cancelRefetch: false }));
+	});
+	const replacedBy = $derived(cachedOtherUid ? null : otherUid);
+	// Traced by the opened UID, or by the details read's when the opened row has none.
+	const deliveryTraceTarget = $derived(
+		resource.uid || detailsQuery.isSuccess || detailsQuery.isError
+			? deliveryTarget(resource, resource.uid ?? liveUid)
+			: null,
+	);
 	// The query key names the Pod. A recreated Pod can have the same name.
 	const forwardIdentityMatches = $derived.by(() => {
 		const data = detailsQuery.data;
@@ -478,6 +500,14 @@
 		bind:metadataAnnotationsExpanded
 		{formatFullTimestamp}
 	>
+		{#if replacedBy}
+			<p role="status" class="mb-3 break-all rounded-md border border-amber-500/35 bg-amber-500/5 p-3 text-xs">
+				A different object now has this name. Opened UID {resource.uid}, live UID {replacedBy}.
+			</p>
+		{/if}
+		{#if activeTab === "details" && deliveryTraceTarget && workspaceReadContext.sourceReady}
+			<DeliveryTrace {client} {resource} target={deliveryTraceTarget} {kubeconfigSourceKey} {onInspect} />
+		{/if}
 		{#if activeTab === "details" && !resource.dynamic && isBuiltinKind(resource.kind) && resource.kind !== "Secret" && workspaceReadContext.sourceReady}
 			{#key JSON.stringify([workspaceReadContext.workspaceId, resourceKey, resource.uid, detailResource.uid, kubeconfigSourceKey])}
 				<ResourceCompare {client} resource={resource.uid ? resource : detailResource} candidates={compareRows} {kubeconfigSourceKey} />

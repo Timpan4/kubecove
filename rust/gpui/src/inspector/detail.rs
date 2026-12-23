@@ -122,6 +122,7 @@ pub(super) struct ResourceDetail {
     pub(super) draft_refusal: Option<super::draft_navigation::DraftRefusal>,
     pub(super) compare: Option<super::compare::Comparison>,
     pub(super) listed_uid: Option<String>,
+    pub(super) delivery: Option<super::delivery_trace::Delivery>,
     pub data: ResourceDetailsFull,
     pub timeline_viewport: gpui_kit::Size<gpui_kit::Pixels>,
     pub timeline_source: Arc<[u8]>,
@@ -195,6 +196,7 @@ impl ResourceDetail {
             draft_refusal: None,
             compare: None,
             listed_uid: None,
+            delivery: None,
             metadata: Default::default(),
             lenses: Vec::new(),
             lint: yaml::Lint::new(syntax),
@@ -263,6 +265,7 @@ impl Inspector {
             DetailTab::Argo => self.open_argo(window, cx),
             DetailTab::Actions => self.open_actions(window, cx),
             DetailTab::Yaml => self.reload_yaml_view(window, cx),
+            DetailTab::Details => self.load_delivery(cx),
             _ => {}
         }
         cx.notify();
@@ -348,6 +351,7 @@ impl Inspector {
             Ok(data) => {
                 let mut detail = ResourceDetail::new(data, window, cx);
                 detail.listed_uid = resource.uid.clone();
+                detail.delivery = super::delivery_trace::Delivery::new(&detail);
                 detail.opened_health = resource.health_assessment.clone();
                 detail.events.default_open = self.persisted.preferences.expand_timeline_by_default;
                 Detail::Ready(Box::new(detail))
@@ -367,5 +371,6 @@ impl Inspector {
                 self.set_tab(tab, window, cx);
             }
         }
+        self.load_delivery(cx);
     }
 }

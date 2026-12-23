@@ -93,6 +93,7 @@ pub fn application_owner(row: &ResourceSummary) -> Option<ResourceSummary> {
         argo_app: None,
         helm_release: None,
         git_ops_ownership_partial: false,
+        printer: None,
         git_ops_owner: Some(owner.clone()),
     }))
 }

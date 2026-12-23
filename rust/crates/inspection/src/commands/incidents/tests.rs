@@ -39,6 +39,7 @@ fn resource(name: &str) -> ResourceSummary {
         helm_release: None,
         git_ops_owner: None,
         git_ops_ownership_partial: false,
+        printer: None,
     });
     assess(&mut resource, Readiness::Condition("true"));
     resource

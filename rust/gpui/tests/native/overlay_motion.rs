@@ -242,3 +242,22 @@ fn the_detail_panel_enters_once(cx: &mut TestAppContext) {
     act(cx, handle, |window, cx| window.click("show-yaml", cx));
     assert_opacity(cx, handle, "detail", 1.);
 }
+
+// Failure mode: Tab reaches a control of the page that a compact detail pane hides.
+#[gpui_kit::test]
+fn a_compact_detail_pane_takes_the_page_out_of_reach(cx: &mut TestAppContext) {
+    let handle = open(cx, Arc::new(Controlled::default()));
+    cx.simulate_window_resize(handle, size(px(1000.), px(800.)));
+    cx.run_until_parked();
+    act(cx, handle, |window, cx| window.click(ROW, cx));
+    advance_ms(cx, 75);
+    assert!(
+        drawn(cx, handle, "kinds-picker"),
+        "it shows behind the enter"
+    );
+    advance_ms(cx, 75);
+    assert!(drawn(cx, handle, "close-detail"));
+    assert!(!drawn(cx, handle, "kinds-picker"));
+    act(cx, handle, |window, cx| window.click("close-detail", cx));
+    assert!(drawn(cx, handle, "kinds-picker"));
+}

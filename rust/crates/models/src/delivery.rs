@@ -398,6 +398,19 @@ pub struct DeliveryContainer {
     pub reason: Option<String>,
 }
 
+impl DeliveryContainer {
+    /// The field of its Pod that reports this container.
+    #[must_use]
+    pub fn status_field(&self) -> String {
+        let list = if self.init {
+            "initContainerStatuses"
+        } else {
+            "containerStatuses"
+        };
+        format!("status.{list}[{}]", self.name)
+    }
+}
+
 /// Which template of its workload a Pod runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

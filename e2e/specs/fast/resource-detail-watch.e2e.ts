@@ -4,6 +4,15 @@ import { browser, expect } from "@wdio/globals";
 import { describe, it } from "mocha";
 
 describe("resource detail watch refresh", () => {
+	it("reads details again before it reports that the opened object was replaced", async () => {
+		await browser.url("/");
+		const open = (liveUid: string) => browser.execute(async (uid) => {
+			const fixture = "/e2e/fixtures/resource-detail-watch-regression.ts";
+			return (await import(/* @vite-ignore */ fixture)).resourceDetailCachedUidRegression(uid);
+		}, liveUid);
+		expect(await open("opened-uid")).toEqual({ cached: null, read: null, detailReads: 1 });
+		expect(await open("another-uid")).toEqual({ cached: null, read: "Opened UID opened-uid, live UID another-uid", detailReads: 1 });
+	});
 	it("retries a failed reconnect read without another watch event", async () => {
 		await browser.url("/");
 		const result = await browser.execute(async () => {

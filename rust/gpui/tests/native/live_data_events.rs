@@ -85,6 +85,30 @@ fn initial_event_read_errors_recover_on_the_web_tick(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Failure mode: the read that recovers a failed one brings news of the object,
+// and the delivery trace above it keeps the state from before.
+#[gpui_kit::test]
+fn the_first_events_after_a_failed_read_refresh_the_delivery_trace(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend.live.events_fail.store(true, Ordering::SeqCst);
+    let handle = open(cx, backend.clone());
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("resource:Deployment:payments:payments-api:mock-dev", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let reads = || backend.live.delivery_reads.load(Ordering::SeqCst);
+    let before = reads();
+    backend.live.events_fail.store(false, Ordering::SeqCst);
+    advance_ms(cx, 250);
+    notify_events(cx, &backend, 1);
+    assert_eq!(reads(), before + 1);
+    advance_ms(cx, 250);
+    notify_events(cx, &backend, 1);
+    assert_eq!(reads(), before + 1, "the same events say nothing new");
+}
+
 #[gpui_kit::test]
 fn successful_event_snapshot_survives_refresh_failure(cx: &mut TestAppContext) {
     let backend = Arc::new(Controlled::default());

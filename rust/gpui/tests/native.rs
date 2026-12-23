@@ -461,6 +461,14 @@ impl Backend for Controlled {
             })
         })
     }
+    fn delivery_trace(
+        &self,
+        _: String,
+        _: kubecove_lib::models::DeliveryTraceTarget,
+    ) -> Read<kubecove_lib::models::DeliveryTrace> {
+        self.live.delivery_reads.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Err(AppError::new("No trace", AppErrorKind::Network)) })
+    }
     fn events(&self, _: ResourceSummary, _: Option<String>) -> Read<Vec<ResourceEventSummary>> {
         self.live.events()
     }

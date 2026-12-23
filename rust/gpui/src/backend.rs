@@ -308,6 +308,13 @@ pub trait Backend: Send + Sync + 'static {
     }
     fn compare_side(&self, resource: ResourceSummary) -> Read<ResourceCompareSide>;
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull>;
+    fn delivery_trace(
+        &self,
+        _context: String,
+        _target: kubecove_lib::models::DeliveryTraceTarget,
+    ) -> Read<kubecove_lib::models::DeliveryTrace> {
+        settings_integrations::unavailable("Delivery trace unavailable")
+    }
     /// The ownership graph for the scope's namespaces (all when unscoped). It is
     /// shared with the backend's topology cache rather than copied.
     fn topology(&self, scope: Scope) -> Read<Arc<ResourceTopology>>;

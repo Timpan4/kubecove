@@ -125,6 +125,19 @@ impl From<Client> for ListClient {
     }
 }
 
+/// A downloaded list.
+pub struct ListBody(Arc<String>);
+
+impl ListBody {
+    /// The list, with each item decoded as `P`.
+    pub fn decode<P>(&self) -> Result<ObjectList<P>, Arc<kube::Error>>
+    where
+        P: DeserializeOwned + Clone + Send,
+    {
+        parallel_list::decode(&self.0).map_err(|error| Arc::new(kube::Error::SerdeError(error)))
+    }
+}
+
 impl ListClient {
     /// `key_prefix` names everything but the request that decides what a list answers.
     pub(super) fn sharing(client: Client, reads: Arc<ListReads>, key_prefix: String) -> Self {
@@ -154,6 +167,15 @@ impl ListClient {
         let body = self.body(list_request(api, params)?).await?;
 
         parallel_list::decode(&body).map_err(|error| Arc::new(kube::Error::SerdeError(error)))
+    }
+
+    /// The body `list` decodes, for a caller that picks the item type while it loads.
+    pub async fn list_body<K: kube::Resource>(
+        &self,
+        api: &Api<K>,
+        params: &ListParams,
+    ) -> Result<ListBody, Arc<kube::Error>> {
+        self.body(list_request(api, params)?).await.map(ListBody)
     }
 
     /// `Api::list`, with a large body decoded on several threads.

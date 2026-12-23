@@ -124,6 +124,24 @@ impl Backend for NativeBackend {
             .await
         })
     }
+    fn delivery_trace(
+        &self,
+        context: String,
+        target: kubecove_lib::models::DeliveryTraceTarget,
+    ) -> Read<kubecove_lib::models::DeliveryTrace> {
+        let cancellations = self.cancellations.clone();
+        self.read(async move {
+            commands::get_delivery_trace(
+                context,
+                target,
+                None,
+                None,
+                None,
+                State::new(&cancellations),
+            )
+            .await
+        })
+    }
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
         let cancellations = self.cancellations.clone();
         if let Some(kind) =

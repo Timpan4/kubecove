@@ -102,6 +102,7 @@ mod watch_with_held_snapshot {
                         Ok(ListedResources {
                             rows: ROWS.clone(),
                             resource_version: Some("10".into()),
+                            printer: None,
                         })
                     },
                 ))

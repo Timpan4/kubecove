@@ -34,6 +34,7 @@ export interface MockArgs {
 	serverUrl?: string;
 	token?: string;
 	show?: boolean;
+	target?: import("./delivery-types").DeliveryTraceTarget;
 	storageName?: string;
     path?: string;
     paths?: string[];

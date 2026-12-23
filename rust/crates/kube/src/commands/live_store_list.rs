@@ -3,6 +3,7 @@
 //! the snapshot it shows. A watch that starts at "0" instead replays every
 //! existing object as an ADDED event.
 use super::cache_diagnostics::CachePayloadWeight;
+use crate::commands::printer_columns::PrinterDefinitions;
 use crate::commands::{MIN_RESOURCES_PER_THREAD, helpers::SharedAssessments};
 use crate::models::ResourceSummary;
 use kube::api::ObjectList;
@@ -13,6 +14,8 @@ use std::sync::Arc;
 pub struct ListedResources {
     pub rows: Vec<ResourceSummary>,
     pub resource_version: Option<String>,
+    /// The declared columns whose cells the rows of a custom kind carry.
+    pub printer: Option<Arc<PrinterDefinitions>>,
 }
 
 impl ListedResources {
@@ -38,6 +41,7 @@ impl ListedResources {
                 .resource_version
                 .filter(|version| !version.is_empty()),
             rows,
+            printer: None,
         }
     }
 }
@@ -49,6 +53,7 @@ impl From<Vec<ResourceSummary>> for ListedResources {
         Self {
             rows,
             resource_version: None,
+            printer: None,
         }
     }
 }
@@ -60,6 +65,8 @@ impl From<Vec<ResourceSummary>> for ListedResources {
 pub struct ListSnapshot {
     pub rows: Arc<Vec<ResourceSummary>>,
     pub resource_version: Option<String>,
+    /// What a watch event's row reads its declared columns with.
+    pub(super) printer: Option<Arc<PrinterDefinitions>>,
 }
 
 impl ListSnapshot {
@@ -67,7 +74,13 @@ impl ListSnapshot {
         Self {
             rows,
             resource_version,
+            printer: None,
         }
+    }
+
+    pub(super) fn with_printer(mut self, printer: Option<Arc<PrinterDefinitions>>) -> Self {
+        self.printer = printer;
+        self
     }
 
     /// Shares the rows when all of them are in `namespace`.
@@ -83,13 +96,13 @@ impl ListSnapshot {
             Arc::new(rows)
         };
 
-        Self::new(rows, self.resource_version.clone())
+        Self::new(rows, self.resource_version.clone()).with_printer(self.printer.clone())
     }
 }
 
 impl From<ListedResources> for ListSnapshot {
     fn from(listed: ListedResources) -> Self {
-        Self::new(Arc::new(listed.rows), listed.resource_version)
+        Self::new(Arc::new(listed.rows), listed.resource_version).with_printer(listed.printer)
     }
 }
 

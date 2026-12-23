@@ -89,6 +89,7 @@ fn resource(name: &str, namespace: &str) -> ResourceSummary {
         helm_release: None,
         git_ops_owner: None,
         git_ops_ownership_partial: false,
+        printer: None,
     })
 }
 

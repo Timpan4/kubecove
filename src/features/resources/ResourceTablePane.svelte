@@ -7,6 +7,7 @@
 	import { STATUS_BADGE_STYLES } from "@/components/status-badge-styles";
 	import type { ChipVariant } from "@/features/argo/status";
 	import { gitOpsOwnership } from "@/lib/gitops-ownership-evidence";
+	import { declaredTableColumns, printerCell, printerCellTitle, printerColumnLabel, printerSortColumn } from "@/lib/printer-columns";
 	import { resourceKey } from "@/lib/resource-identity";
 	import { formatCpuMillicores, formatMemoryBytes, resourceMetricFor, type ResourceMetricIndex } from "@/lib/resource-metrics";
 	import type { ResourceSummary } from "@/lib/types";
@@ -15,12 +16,12 @@
 	import { resourceReadyChip } from "./helpers";
 	import { CPU_USAGE_DESCRIPTION, MEMORY_USAGE_DESCRIPTION, READINESS_NOT_REPORTED, RESTART_COUNT_NOT_REPORTED } from "./operational-data";
 	import type { ResourceGrouping } from "@/lib/settings";
-	import type { ResourceSortColumn, ResourceTableModel, ResourceTablePage } from "./resourceTableTypes";
+	import type { ResourceSort, ResourceSortColumn, ResourceTableModel, ResourceTablePage } from "./resourceTableTypes";
 	import ResourceTableStatus from "./ResourceTableStatus.svelte";
 
 	let {
 		tableModel, setGrouping, revealSelectedPage, tablePanelOpen = $bindable(), tableHeadingElement = $bindable(),
-		pageIndex = $bindable(), sortColumn = $bindable(), sortDesc = $bindable(),
+		pageIndex = $bindable(), sort, onSortChange,
 		collapsedGroups = $bindable(), selectedResource, metricsIndex, contexts, title,
 		pinnedResourceKeys, updatesCurrent, selectResource, onResourcePinToggle,
 	}: {
@@ -30,8 +31,8 @@
 		tablePanelOpen: boolean;
 		tableHeadingElement: HTMLHeadingElement | undefined;
 		pageIndex: number;
-		sortColumn: ResourceSortColumn;
-		sortDesc: boolean;
+		sort: ResourceSort;
+		onSortChange: (sort: ResourceSort) => void;
 		collapsedGroups: Set<string>;
 		selectedResource: ResourceSummary | null;
 		metricsIndex: ResourceMetricIndex;
@@ -58,15 +59,18 @@
 	let tableWidth = $state(0);
 	// In the split view these values already appear in the pinned group rows.
 	const groupedLabels = $derived(tableWidth < 1100 && tableModel.groupedByGitOps && tableModel.grouping === "ownerKind");
-	const showKind = $derived(!groupedLabels || sortColumn === "kind");
+	const showKind = $derived(!groupedLabels || sort.id === "kind");
 	const showOwner = $derived(tableModel.columnVisibility.gitOps && !groupedLabels);
+	const declared = $derived(declaredTableColumns(tableModel.filteredRows));
+	const declaredWidth = (type: string) => (type === "string" ? 140 : 90);
 	const tableVisibleColumnCount = $derived(
 		5 + Number(showKind) + Number(multiContext) +
 			Number(tableModel.columnVisibility.ready) +
 			Number(tableModel.columnVisibility.restarts) +
 			Number(cpuVisible) +
 			Number(memoryVisible) +
-			Number(showOwner),
+			Number(showOwner) +
+			declared.items.length,
 	);
 	const tableMinWidth = $derived(
 		250 +
@@ -78,6 +82,7 @@
 			(cpuVisible ? 65 : 0) +
 			(memoryVisible ? 85 : 0) +
 			(showOwner ? 110 : 0) +
+			declared.items.reduce((width, column) => width + declaredWidth(column.type), 0) +
 			65 +
 			40,
 	);
@@ -92,7 +97,7 @@
 	// A watch update can move the selected row without a request to jump back.
 	let groupToggle = $state(0);
 	const selectedResourceKey = $derived(
-		selectedResource ? `${resourceKey(selectedResource)}:${tableModel.grouping}:${sortColumn}:${sortDesc}:${pageIndex}:${groupToggle}` : "",
+		selectedResource ? `${resourceKey(selectedResource)}:${tableModel.grouping}:${sort.id}:${sort.desc}:${pageIndex}:${groupToggle}` : "",
 	);
 	$effect(() => {
 		const measureKey = tableStickyMeasureKey;
@@ -125,12 +130,7 @@
 	});
 
 	function toggleSort(column: ResourceSortColumn) {
-		if (sortColumn === column) {
-			sortDesc = !sortDesc;
-		} else {
-			sortColumn = column;
-			sortDesc = false;
-		}
+		onSortChange({ id: column, desc: sort.id === column && !sort.desc });
 		revealSelectedPage();
 	}
 
@@ -195,7 +195,7 @@
 					<h2 class="truncate text-sm font-semibold" bind:this={tableHeadingElement} tabindex="-1">Resource Table</h2>
 				</div>
 				<p class="mt-0.5 text-xs text-muted-foreground">
-					{tableModel.totalRows} resources{multiContext ? ` · ${contexts.length} contexts` : ""} · page {tableModel.safePageIndex + 1} of {tableModel.pageCount}
+					{tableModel.totalRows} resources{multiContext ? ` · ${contexts.length} contexts` : ""} · page {tableModel.safePageIndex + 1} of {tableModel.pageCount}{declared.omitted ? ` · ${declared.omitted} more declared column${declared.omitted === 1 ? "" : "s"} not shown` : ""}
 				</p>
 			</div>
 			<div role="group" aria-label="Group resources" class="inline-flex items-center rounded-md border bg-background p-0.5">
@@ -236,6 +236,7 @@
 					{#if cpuVisible}<col style="width: 65px;" />{/if}
 					{#if memoryVisible}<col style="width: 85px;" />{/if}
 					{#if showOwner}<col style="width: 110px;" />{/if}
+					{#each declared.items as column (printerSortColumn(column))}<col style={`width: ${declaredWidth(column.type)}px;`} />{/each}
 					<col style="width: 65px;" />
 					<col style="width: 40px;" />
 				</colgroup>
@@ -251,6 +252,10 @@
 						{#if cpuVisible}<TableHead>{@render SortButton("cpu", "CPU", CPU_USAGE_DESCRIPTION)}</TableHead>{/if}
 						{#if memoryVisible}<TableHead>{@render SortButton("memory", "Memory", MEMORY_USAGE_DESCRIPTION)}</TableHead>{/if}
 						{#if showOwner}<TableHead>Owner</TableHead>{/if}
+						{#each declared.items as column (printerSortColumn(column))}
+							{@const label = printerColumnLabel(column, declared.items)}
+							<TableHead title={column.description ? `${label}: ${column.description}` : label}>{@render SortButton(printerSortColumn(column), column.name, undefined, label)}</TableHead>
+						{/each}
 						<TableHead>{@render SortButton("age", "Age")}</TableHead>
 						<TableHead><span class="sr-only">Pin</span></TableHead>
 					</TableRow>
@@ -401,6 +406,16 @@
 											<span class="block min-w-0 truncate" title={owner}>{owner}</span>
 										</TableCell>
 									{/if}
+									{#each declared.items as column (printerSortColumn(column))}
+										{@const cell = printerCell(row, column)}
+										<TableCell>
+											{#if cell?.time}
+												<TimestampText value={cell.time} relative={cell.text} />
+											{:else}
+												<span class="block min-w-0 truncate" title={printerCellTitle(row, column)}>{cell?.text ?? EMPTY_CELL}</span>
+											{/if}
+										</TableCell>
+									{/each}
 									<TableCell><TimestampText value={row.createdAt} relative={row.age} /></TableCell>
 									<TableCell>
 										<Button
@@ -483,17 +498,17 @@
 	</aside>
 {/if}
 
-{#snippet SortButton(column: ResourceSortColumn, label: string, description?: string)}
+{#snippet SortButton(column: ResourceSortColumn, label: string, description?: string, spokenLabel = label)}
 	<Button
 		type="button"
 		variant="ghost"
 		size="xs"
-		class="h-auto gap-1 border-0 bg-transparent p-0 text-left text-inherit hover:bg-transparent"
+		class="h-auto max-w-full gap-1 border-0 bg-transparent p-0 text-left text-inherit hover:bg-transparent"
 		onclick={() => toggleSort(column)}
-		aria-label={`Sort by ${label}${description ? `. ${description}` : ""}`}
+		aria-label={`Sort by ${spokenLabel}${description ? `. ${description}` : ""}`}
 		title={description}
 	>
-		{label}
-		{#if sortColumn === column && sortDesc}<ArrowDown class="size-3" aria-hidden="true" />{:else if sortColumn === column}<ArrowUp class="size-3" aria-hidden="true" />{:else}<ChevronsUpDown class="size-3" aria-hidden="true" />{/if}
+		{#if column.startsWith("printer:")}<span class="min-w-0 truncate">{label}</span>{:else}{label}{/if}
+		{#if sort.id === column && sort.desc}<ArrowDown class="size-3" aria-hidden="true" />{:else if sort.id === column}<ArrowUp class="size-3" aria-hidden="true" />{:else}<ChevronsUpDown class="size-3" aria-hidden="true" />{/if}
 	</Button>
 {/snippet}

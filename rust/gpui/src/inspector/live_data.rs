@@ -483,11 +483,13 @@ impl Inspector {
             return;
         }
         self.visible.release_source();
+        let mut open_changed = false;
         for patch in pending {
             if patch.superseded(&self.observation) {
                 continue;
             }
             self.row_changes.notice(&patch);
+            open_changed |= self.changes_open_delivery(&patch);
             let (rows, change) = self.patch_kind(
                 &patch.scope,
                 &patch.key,
@@ -504,6 +506,9 @@ impl Inspector {
                 );
             }
             crate::model::free_later(rows);
+        }
+        if open_changed {
+            self.refresh_delivery(cx);
         }
         self.update_saved_overview();
         self.filter_search(cx);

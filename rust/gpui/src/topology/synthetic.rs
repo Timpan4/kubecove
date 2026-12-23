@@ -66,6 +66,7 @@ fn node(app: usize, template: usize) -> TopologyNode {
             .is_multiple_of(7)
             .then(|| format!("release-{}", app % 30)),
         git_ops_ownership_partial: false,
+        printer: None,
         git_ops_owner: None,
     });
     TopologyNode {

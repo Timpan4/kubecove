@@ -26,7 +26,9 @@ import { operationMockHandlers } from "./tauri-dev-mock-operations";
 import { pageReadResult } from "./tauri-dev-mock-pages";
 import { rbacInspectionMock, rbacReviewMock } from "./tauri-dev-mock-rbac";
 import { cleanupMockSessions, listMockExecs, listMockForwards, mockExecInput, resizeMockExec, startMockExec, startMockForward, stopMockExec, stopMockForward } from "./tauri-dev-mock-session-controls";
+import { declaredColumnRows } from "./tauri-dev-mock-declared";
 import { shellKubeconfigSourcesRead, shellRead, shellScopeRequests, shellWithoutRemoved } from "./tauri-dev-mock-shell";
+import { deliveryObject, deliveryTraceMock } from "./tauri-dev-mock-delivery";
 import { mockCompareSide, withMockIdentity } from "./tauri-dev-mock-compare";
 import { mockTiming } from "./tauri-dev-mock-timing";
 import { networkTopology, ownershipTopology } from "./tauri-dev-mock-topology";
@@ -228,6 +230,7 @@ const handlers = {
         };
         return held ? held.then(read) : read();
     },
+	get_delivery_trace: deliveryTraceMock,
 	get_resource_compare_side: (args) => mockCompareSide(args, mockContexts.some((context) => context.name === args.clusterContext)
 		? shellWithoutRemoved(filterResources(args.kind, args.namespace ?? undefined, args.clusterContext))
 		: []),
@@ -284,7 +287,7 @@ function findMockHandler(command: string): MockHandler | undefined {
 
 function resourcesForCluster(cluster = "mock-dev"): ResourceSummary[] {
 	const rows = cluster === "docker-desktop" ? dockerResources : cluster === "admin@solid-k8s" ? [...resources, ...solidOnlyResources] : resources;
-	return rows.map((row) => ({ ...row, cluster }));
+	return [...rows, ...declaredColumnRows(cluster)].map((row) => ({ ...row, cluster }));
 }
 
 
@@ -320,7 +323,7 @@ function resourceFromArgs(args: MockArgs): ResourceSummary {
 		const summary = argoApplicationSummary(args.name, args.namespace);
 		if (summary) return summary;
 	}
-	return rows[0];
+	return deliveryObject(args.clusterContext, kind, args.namespace, args.name) ?? rows[0];
 }
 
 function detailsFor(args: MockArgs): ResourceDetailsFull {

@@ -15,6 +15,7 @@ import { workspaceEventsActions } from "./web-workspace-events";
 import { coverageActions } from "./web-coverage";
 import { deleteReviewActions } from "./web-delete-review";
 import { deliveryActions } from "./web-delivery";
+import { deliveryTraceActions } from "./web-delivery-trace";
 import { detailStatusActions } from "./web-detail-status";
 import { detailsActions } from "./web-details";
 import { diagnosticsActions } from "./web-diagnostics";
@@ -55,6 +56,7 @@ const handlers: WebActions = mergeActionMaps(
 	coverageActions,
 	deleteReviewActions,
 	deliveryActions,
+	deliveryTraceActions,
 	detailStatusActions,
 	detailsActions,
 	diagnosticsActions,

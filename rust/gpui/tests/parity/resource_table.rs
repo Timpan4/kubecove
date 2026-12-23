@@ -39,6 +39,31 @@ fn resolved_row(window: &mut gpui_kit::Window, step: &Value, cx: &mut gpui_kit::
         .unwrap_or_else(|| panic!("resource table did not render {target}"))
 }
 
+/// The column a step names as its element ids hold it: a generic column's
+/// label, or `printer:<type>:<name>` of one the listed custom kind declares.
+fn column_key(window: &mut gpui_kit::Window, step: &Value, cx: &mut gpui_kit::App) -> String {
+    let column = string(step, "column");
+    reveal(window, "resources", "resource-table", cx);
+    if window.try_find(format!("sort:{column}")).is_some() {
+        return column.to_owned();
+    }
+    window
+        .within("resource-table")
+        .elements()
+        .iter()
+        .find_map(|element| {
+            let id = locate::id(element).to_string();
+            let key = id.strip_prefix("sort:")?;
+            (declared_name(key) == Some(column)).then(|| key.to_owned())
+        })
+        .unwrap_or_else(|| column.to_owned())
+}
+
+/// The name in a declared column's `printer:<type>:<name>`.
+fn declared_name(key: &str) -> Option<&str> {
+    Some(key.strip_prefix("printer:")?.split_once(':')?.1)
+}
+
 /// Read the full virtualized page in display order. Row IDs are
 /// resource:kind:namespace:name:context, including a context for duplicate names.
 fn ordered_names(
@@ -143,7 +168,7 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             }
         }
         "sortResourceTable" => {
-            let id = format!("sort:{}", string(step, "column"));
+            let id = format!("sort:{}", column_key(window, step, cx));
             reveal_cell(window, &id, cx);
             activate(window, "resource-table", id.into(), step, cx);
         }
@@ -177,7 +202,7 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         "openResourceRow" => {
             let cell = format!(
                 "cell:{}:{}",
-                string(step, "column"),
+                column_key(window, step, cx),
                 resolved_row(window, step, cx)
             );
             reveal_cell(window, &cell, cx);
@@ -186,14 +211,14 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         "expectResourceCell" => {
             let cell = format!(
                 "cell:{}:{}",
-                string(step, "column"),
+                column_key(window, step, cx),
                 resolved_row(window, step, cx)
             );
             reveal_cell(window, &cell, cx);
             assert_eq!(window.find(cell).label(), Some(string(step, "text")));
         }
         "expectResourceCellFits" => {
-            let column = string(step, "column");
+            let column = column_key(window, step, cx);
             let row = resolved_row(window, step, cx);
             let cell = format!("cell:{column}:{row}");
             let value = format!("value:{column}:{row}");
@@ -228,6 +253,7 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                     let label = id
                         .strip_prefix("sort:")
                         .or_else(|| id.strip_prefix("head:"))?;
+                    let label = declared_name(label).unwrap_or(label);
                     (!label.is_empty()).then(|| (element.bounds().left(), label.to_owned()))
                 })
                 .collect();

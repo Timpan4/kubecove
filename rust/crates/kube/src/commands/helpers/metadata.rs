@@ -163,6 +163,7 @@ impl RowIdentity {
             helm_release: extract_helm_release(metadata),
             git_ops_owner,
             git_ops_ownership_partial: false,
+            printer: None,
         })
     }
 }

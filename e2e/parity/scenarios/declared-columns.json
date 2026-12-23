@@ -1,0 +1,53 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "resources.declared-columns",
+      "title": "One custom kind shows the columns its served version declares before Age, with empty cells for missing values, and mixed kinds show none",
+      "steps": [
+        { "action": "configureShellRead", "phase": "declared-columns" },
+        { "action": "openResources" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "openCustomKind", "kind": "Widget", "surface": "picker" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "expectResourceColumns", "columns": ["Name", "Status", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Owner", "Age"] },
+        { "action": "search", "value": "press-" },
+        { "action": "expectResourceColumns", "columns": ["Name", "Status", "Namespace", "Kind", "Replicas", "Load", "Phase", "Renewed", "Endpoint", "Age"] },
+        { "action": "expectResourceSummary", "text": "4 resources · page 1 of 1 · 2 more declared columns not shown" },
+        { "action": "expectResourceCell", "kind": "Widget", "name": "press-alpha", "namespace": "payments", "column": "Replicas", "text": "10" },
+        { "action": "expectResourceCell", "kind": "Widget", "name": "press-alpha", "namespace": "payments", "column": "Load", "text": "2.5" },
+        { "action": "expectResourceCell", "kind": "Widget", "name": "press-alpha", "namespace": "payments", "column": "Renewed", "text": "9d" },
+        { "action": "expectResourceCell", "kind": "Widget", "name": "press-alpha", "namespace": "payments", "column": "Endpoint", "text": "—" },
+        { "action": "expectResourceCell", "kind": "Widget", "name": "press-delta", "namespace": "payments", "column": "Phase", "text": "Pending…" },
+        { "action": "expectResourceCell", "kind": "Widget", "name": "press-gamma", "namespace": "payments", "column": "Replicas", "text": "—" },
+        { "action": "expectResourceCellFits", "kind": "Widget", "name": "press-beta", "namespace": "payments", "column": "Phase", "text": "WaitingForUpstreamCertificateApproval" },
+        { "action": "clearResourceFilters" }
+      ]
+    },
+    {
+      "id": "resources.declared-columns-sort",
+      "title": "Declared integer and number columns sort by value and date columns by time, with missing values lowest, and a table that hides the sorted column goes back to name order",
+      "steps": [
+        { "action": "configureShellRead", "phase": "declared-columns" },
+        { "action": "openResources" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "openCustomKind", "kind": "Widget", "surface": "picker" },
+        { "action": "search", "value": "press-" },
+        { "action": "sortResourceTable", "column": "Replicas" },
+        { "action": "expectResourceOrder", "names": ["press-gamma", "press-beta", "press-alpha", "press-delta"] },
+        { "action": "sortResourceTable", "column": "Replicas", "key": "Enter" },
+        { "action": "expectResourceOrder", "names": ["press-delta", "press-alpha", "press-beta", "press-gamma"] },
+        { "action": "sortResourceTable", "column": "Load" },
+        { "action": "expectResourceOrder", "names": ["press-gamma", "press-delta", "press-alpha", "press-beta"] },
+        { "action": "sortResourceTable", "column": "Renewed" },
+        { "action": "expectResourceOrder", "names": ["press-gamma", "press-beta", "press-alpha", "press-delta"] },
+        { "action": "sortResourceTable", "column": "Phase" },
+        { "action": "expectResourceOrder", "names": ["press-gamma", "press-delta", "press-alpha", "press-beta"] },
+        { "action": "clearResourceFilters" },
+        { "action": "expectResourceColumns", "columns": ["Name", "Status", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Owner", "Age"] },
+        { "action": "expectResourceOrder", "names": ["press-alpha", "press-beta"] }
+      ]
+    }
+  ]
+}

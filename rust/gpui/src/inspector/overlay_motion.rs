@@ -433,6 +433,17 @@ impl OverlayMotion {
         })
     }
 
+    /// Whether the open `overlay` has ended its enter in this frame. Unlike
+    /// `sample`, it leaves the run as it is.
+    pub(super) fn has_entered(&self, overlay: Overlay) -> bool {
+        let frame = self.frame.borrow();
+        let Some(now) = frame.now.filter(|_| !frame.reduce_motion) else {
+            return true;
+        };
+        frame.tracks[overlay as usize]
+            .is_some_and(|track| track.open && !track.at(now, overlay.spec()).1)
+    }
+
     /// Forgets overlays whose host did not render, and reports whether a run
     /// needs another frame.
     fn end_frame(&mut self) -> bool {
