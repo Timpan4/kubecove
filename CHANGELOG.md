@@ -3,6 +3,11 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.18.1 - 2026-12-23
+### Maintenance
+
+- 1 dependency update (#1004).
+
 ## 0.18.0 - 2026-12-22
 ### Improved
 
