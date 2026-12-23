@@ -13,8 +13,9 @@ use kubecove_lib::{
         RbacAccessReviewRequest, RbacAccessReviewResult, RbacInspectionSummary,
         ResourceActionConfirmation, ResourceActionPreview, ResourceActionRequest,
         ResourceActionState, ResourceActionStateRequest, ResourceCompareSide, ResourceDetailsFull,
-        ResourceEventSummary, ResourceSummary, ResourceTopology, StatefulSetRevisions,
-        WatchResourceKey, YamlApplyPreview, YamlApplyRequest, YamlApplyResult, YamlViewMode,
+        ResourceEventSummary, ResourceSummary, ResourceTopology, RolloutDiagnosis,
+        StatefulSetRevisions, WatchResourceKey, YamlApplyPreview, YamlApplyRequest,
+        YamlApplyResult, YamlViewMode,
     },
     runtime::State,
 };
@@ -307,6 +308,31 @@ pub trait Backend: Send + Sync + 'static {
         )
     }
     fn compare_side(&self, resource: ResourceSummary) -> Read<ResourceCompareSide>;
+    /// `get_storage_diagnosis` for a PersistentVolumeClaim or a Pod.
+    fn storage_diagnosis(
+        &self,
+        _resource: ResourceSummary,
+        _uid: Option<String>,
+    ) -> Read<kubecove_lib::models::StorageDiagnosis> {
+        Box::pin(async {
+            Err(AppError::new(
+                "Storage diagnosis unavailable",
+                AppErrorKind::UnsupportedOperation,
+            ))
+        })
+    }
+    /// Why the Pod is Pending, the controller has no Pods or the Job failed, for `resource.uid`.
+    fn workload_diagnosis(
+        &self,
+        _resource: ResourceSummary,
+    ) -> Read<kubecove_lib::models::WorkloadDiagnosis> {
+        Box::pin(async {
+            Err(AppError::new(
+                "Diagnosis unavailable",
+                AppErrorKind::UnsupportedOperation,
+            ))
+        })
+    }
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull>;
     fn delivery_trace(
         &self,
@@ -410,6 +436,8 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// Starts a log stream; dropping the returned stream stops it.
     fn log_stream(&self, target: LogTarget) -> Read<LogStream>;
+    /// `get_rollout_diagnosis`: why the rollout behind a Deployment or Pod is stuck.
+    fn rollout_diagnosis(&self, resource: ResourceSummary) -> Read<RolloutDiagnosis>;
     /// `list_deployment_revisions`: ReplicaSet pod templates a Deployment owns.
     fn deployment_revisions(&self, resource: ResourceSummary) -> Read<Vec<DeploymentRevision>>;
     fn stateful_set_revisions(&self, resource: ResourceSummary) -> Read<StatefulSetRevisions>;

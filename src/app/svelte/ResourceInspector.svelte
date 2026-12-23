@@ -8,7 +8,7 @@
 	import { Badge, Button } from "@/components/ui/svelte";
 	import type { ArgoApplicationSummary } from "@/lib/gitops-types";
 	import type { PaletteDetailTarget } from "@/features/command-palette/actions";
-	import type { PathStateResourceDetailState } from "@/lib/path-state";
+	import type { PathStateDetailTab, PathStateResourceDetailState } from "@/lib/path-state";
 	import { resourceKey } from "@/lib/resource-identity";
 	import type { TauriClient } from "@/lib/tauri";
 	import type { ResourceSummary } from "@/lib/types";
@@ -25,9 +25,9 @@
 		onPinToggle,
 		onClose,
 		onOpenHelmRelease,
-		onInspect,
 		onPathStateChange,
 		onPaletteTarget,
+		onResourceInspect,
 	}: {
 		client: TauriClient;
 		resource: ResourceSummary;
@@ -39,9 +39,9 @@
 		onPinToggle: () => void;
 		onClose: () => void;
 		onOpenHelmRelease: (releaseName: string, namespace: string | null, cluster: string) => void;
-		onInspect: (resource: ResourceSummary) => void;
 		onPathStateChange: (state: PathStateResourceDetailState) => void;
 		onPaletteTarget: (target: PaletteDetailTarget | null) => void;
+		onResourceInspect: (resource: ResourceSummary, tab?: PathStateDetailTab, container?: string) => void;
 	} = $props();
 </script>
 
@@ -88,10 +88,10 @@
 						{argoApplicationSummary}
 						{workspaceReadContext}
 						{onOpenHelmRelease}
-						{onInspect}
 						{initialPathState}
 						{onPathStateChange}
 						{onPaletteTarget}
+						{onResourceInspect}
 					/>
 				{/snippet}
 			</DeferredSurface>

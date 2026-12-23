@@ -33,6 +33,8 @@ mod detail_scroll;
 mod detail_status;
 #[path = "parity/details_metadata.rs"]
 mod details_metadata;
+#[path = "parity/diagnosis.rs"]
+mod diagnosis;
 #[path = "parity/diagnostics.rs"]
 mod diagnostics;
 #[path = "parity/feedback.rs"]
@@ -85,6 +87,8 @@ mod settings_integrations;
 mod shell;
 #[path = "parity/sidebar_live.rs"]
 mod sidebar_live;
+#[path = "parity/storage.rs"]
+mod storage;
 #[path = "parity/terminal.rs"]
 mod terminal;
 #[path = "parity/topology_metrics.rs"]
@@ -222,6 +226,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || overview::act(window, cx, step)
         || coverage_checks::act(window, cx, step)
         || compare::act(window, cx, step)
+        || storage::act(window, cx, step)
         || workspace_events::act(window, cx, step)
         || coverage::act(window, cx, step)
         || log_toolbar::act(window, cx, step)
@@ -251,6 +256,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || workspace_editing::act(window, cx, step)
         || feedback::act(window, cx, step)
         || incident_diagnostics::act(window, cx, step)
+        || diagnosis::act(window, cx, step)
         || diagnostics::act(window, cx, step)
         || topology_spike::act(window, cx, step)
         || delivery::act(window, cx, step)

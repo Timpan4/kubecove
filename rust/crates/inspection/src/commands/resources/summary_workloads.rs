@@ -122,9 +122,11 @@ impl BuiltinSummary for StatefulSet {
             return Some(KindStatus::default());
         };
         let ready = status.ready_replicas.unwrap_or(0);
+        // `status.replicas` counts created Pods, so it hides the ones that are missing.
+        let desired = self.spec.replicas.unwrap_or(status.replicas);
         Some(KindStatus {
-            ready: Some(format!("{ready}/{}", status.replicas)),
-            health: replica_health(ready, status.replicas),
+            ready: Some(format!("{ready}/{desired}")),
+            health: replica_health(ready, desired),
             ..KindStatus::default()
         })
     }

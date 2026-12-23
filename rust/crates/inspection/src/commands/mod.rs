@@ -10,6 +10,7 @@ pub mod rbac;
 mod rbac_review;
 mod resource_actions;
 pub mod resources;
+mod rollout_diagnosis;
 
 // Reuse the topology list fan-out budget across inspection commands and the
 // native client's scope reads.
@@ -36,10 +37,12 @@ pub use resource_actions::{
 pub use resources::{
     apply_yaml, deployment_revisions_from, dynamic_resource_details_from,
     dynamic_resources_summary_with_labels_from, get_dynamic_resource_details,
-    get_resource_compare_side, get_resource_details, get_resource_yaml, lint_kubernetes_yaml,
-    list_deployment_revisions, list_dynamic_resource_snapshot, list_dynamic_resources,
-    list_resource_scope, list_resource_snapshot, list_resource_topology, list_resources,
-    list_stateful_set_revisions, prepare_yaml_apply, resource_details_from, resource_scope_from,
-    resource_topology_from, resource_yaml_from, resources_summary_from,
-    resources_summary_with_labels_from, reveal_secret_data_value, watched_resource_summary,
+    get_resource_compare_side, get_resource_details, get_resource_yaml, get_storage_diagnosis,
+    get_workload_diagnosis, lint_kubernetes_yaml, list_deployment_revisions,
+    list_dynamic_resource_snapshot, list_dynamic_resources, list_resource_scope,
+    list_resource_snapshot, list_resource_topology, list_resources, list_stateful_set_revisions,
+    prepare_yaml_apply, resource_details_from, resource_scope_from, resource_topology_from,
+    resource_yaml_from, resources_summary_from, resources_summary_with_labels_from,
+    reveal_secret_data_value, watched_resource_summary,
 };
+pub use rollout_diagnosis::{get_rollout_diagnosis, rollout_diagnosis_from};

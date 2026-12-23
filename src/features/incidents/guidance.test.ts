@@ -225,6 +225,24 @@ describe("incident guidance", () => {
 			.toEqual(["Delete this Pod"]);
 	});
 
+	test("a rollout that verified the owner settles what an incomplete graph left open", () => {
+		const pod = resource("Pod", "api-123");
+		const deployment = resource("Deployment", "api");
+		const partial = resolveIncidentOwner(pod, topology([pod], [[9, 0]], ["partial topology"]));
+		const guide = (state: "ready" | "loading" | "error", owner?: ResourceSummary) =>
+			buildIncidentGuidance(incident(pod), undefined, partial, "ready", state, owner);
+
+		expect(guide("ready").summary).toContain("Controller ownership is not confirmed.");
+		for (const state of ["ready", "loading", "error"] as const) {
+			const guidance = guide(state, deployment);
+			expect(guidance.summary).toContain("Controller owner resolves to Deployment/api.");
+			expect(guidance.owner).toEqual(deployment);
+			expect(guidance.missing.some((line) => line.startsWith("Controller ownership"))).toBe(false);
+			expect(guidance.actions.map(({ label }) => label)).toEqual(["Recreate this Pod"]);
+			expect(guidance.actions[0]?.description).toContain("Deployment/api should replace the deleted Pod.");
+		}
+	});
+
 	test("keeps unknown root cause explicit when detail enrichment is unavailable", () => {
 		const guidance = buildIncidentGuidance(
 			incident(),

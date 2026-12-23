@@ -37,7 +37,8 @@
 		YamlEncoding,
 		YamlViewMode,
 	} from "@/lib/types";
-	import type { PathStateResourceDetailState } from "@/lib/path-state";
+	import { hasRollout, RolloutDiagnosis } from "@/features/rollout-diagnosis";
+	import type { PathStateDetailTab, PathStateResourceDetailState } from "@/lib/path-state";
 	import type { PaletteDetailTarget } from "@/features/command-palette/actions";
 	import { argoApplicationReads } from "@/lib/argo-application-inspection";
 	import { queryKeys } from "@/lib/queryKeys";
@@ -61,7 +62,11 @@
 	import { deliveryTarget } from "./delivery-trace";
 	import ResourceCompare from "./ResourceCompare.svelte";
 	import { isBuiltinKind } from "@/lib/kind-identity";
+	import { hasStorageDiagnosis } from "@/lib/storage-diagnosis";
 	import DetailsTab from "./DetailsTab.svelte";
+	import StorageDiagnosis from "./StorageDiagnosis.svelte";
+	import WorkloadDiagnosis from "./WorkloadDiagnosis.svelte";
+	import { diagnosisApplies } from "./workload-diagnosis";
 	import DeploymentRevisionsTab from "./DeploymentRevisionsTab.svelte";
 	import EventsTab from "./EventsTab.svelte";
 	import PortForwardTab from "./PortForwardTab.svelte";
@@ -100,10 +105,10 @@
 		workspaceReadContext,
 		argoApplicationSummary = null,
 		onOpenHelmRelease,
-		onInspect,
 		initialPathState = null,
 		onPathStateChange = () => {},
 		onPaletteTarget,
+		onResourceInspect,
 	}: {
 		client: TauriClient;
 		resource: ResourceSummary;
@@ -111,10 +116,11 @@
 		workspaceReadContext: WorkspaceReadContext;
 		argoApplicationSummary?: ArgoApplicationSummary | null;
 		onOpenHelmRelease?: (releaseName: string, namespace: string | null, cluster: string) => void;
-		onInspect: (resource: ResourceSummary) => void;
 		initialPathState?: PathStateResourceDetailState | null;
 		onPathStateChange?: (state: PathStateResourceDetailState) => void;
 		onPaletteTarget?: (target: PaletteDetailTarget | null) => void;
+		/** Opens another object in this panel. `container` picks whose logs the Logs tab opens on. */
+		onResourceInspect: (resource: ResourceSummary, tab?: PathStateDetailTab, container?: string) => void;
 	} = $props();
 
 	const queryClient = useQueryClient();
@@ -292,7 +298,9 @@
 	const conditionRows = $derived(getConditionRows(detailsQuery.data?.status));
 	const containerRows = $derived(getContainerStatusRows(detailsQuery.data?.status, detailResource.kind));
 	const containerOptions = $derived.by(() => {
-		const regularContainers = containerRows.filter((container) => container.type !== "init");
+		// An init container is an option only when its logs were asked for.
+		const requested = initialDetailState?.selectedContainer;
+		const regularContainers = containerRows.filter((container) => container.type !== "init" || container.name === requested);
 		return (regularContainers.length > 0 ? regularContainers : containerRows).map(
 			(container) => container.name,
 		);
@@ -506,13 +514,29 @@
 			</p>
 		{/if}
 		{#if activeTab === "details" && deliveryTraceTarget && workspaceReadContext.sourceReady}
-			<DeliveryTrace {client} {resource} target={deliveryTraceTarget} {kubeconfigSourceKey} {onInspect} />
+			<DeliveryTrace {client} {resource} target={deliveryTraceTarget} {kubeconfigSourceKey} onInspect={onResourceInspect} />
 		{/if}
 		{#if activeTab === "details" && !resource.dynamic && isBuiltinKind(resource.kind) && resource.kind !== "Secret" && workspaceReadContext.sourceReady}
 			{#key JSON.stringify([workspaceReadContext.workspaceId, resourceKey, resource.uid, detailResource.uid, kubeconfigSourceKey])}
 				<ResourceCompare {client} resource={resource.uid ? resource : detailResource} candidates={compareRows} {kubeconfigSourceKey} />
 			{/key}
 		{/if}
+		{#if activeTab === "details" && hasRollout(resource) && workspaceReadContext.sourceReady}
+			<RolloutDiagnosis {client} {resource} {kubeconfigSourceKey} onInspect={onResourceInspect} />
+		{/if}
+		{#snippet storage()}
+			{#if detailsQuery.data && hasStorageDiagnosis(detailResource) && workspaceReadContext.sourceReady}
+				{@const uid = eventsUid ?? detailResource.uid ?? undefined}
+				{#key JSON.stringify([resourceKey, uid, kubeconfigSourceKey])}
+					<StorageDiagnosis {client} resource={detailResource} {uid} {kubeconfigSourceKey} {formatFullTimestamp} {onResourceInspect} />
+				{/key}
+			{/if}
+		{/snippet}
+		{#snippet diagnosis()}
+			{#if activeTab === "details" && workspaceReadContext.sourceReady && diagnosisApplies(detailResource, detailsQuery.data?.status, Boolean(detailsQuery.data?.metadata?.deletionTimestamp))}
+				<WorkloadDiagnosis {client} resource={detailResource} uid={detailResource.uid ?? eventsUid} {kubeconfigSourceKey} formatTime={formatFullTimestamp} onInspect={(target, container) => onResourceInspect(target, container ? "logs" : undefined, container)} />
+			{/if}
+		{/snippet}
 	</DetailsTab>{/if}
 
 	{#if visitedTabs.has("yaml")}

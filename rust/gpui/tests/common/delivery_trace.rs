@@ -35,8 +35,11 @@ impl Fixture {
             is_target(&replaced.trace)
                 && (target.uid.as_ref()).is_some_and(|uid| *uid != replaced.live_uid)
         });
-        let found = (replaced.map(|replaced| &replaced.trace))
-            .or_else(|| traces.scripted.iter().find(|trace| is_target(trace)));
+        let found = replaced.map(|replaced| &replaced.trace).or_else(|| {
+            self.rollout_deliveries()
+                .chain(&traces.scripted)
+                .find(|trace| is_target(trace))
+        });
         let mut trace = found.unwrap_or(&self.delivery_traces.other).clone();
         let key = format!(
             "{}/{}/{}",

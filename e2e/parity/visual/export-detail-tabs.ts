@@ -5,7 +5,8 @@
 import { readResourceYaml } from "../../../src/features/resource-detail/resourceDetailReadSpec";
 import { buildYamlApplyRequest } from "../../../src/features/resource-detail/yamlApplyModel";
 import type { TauriClient } from "../../../src/lib/tauri";
-import { emptyTemplateRevisions } from "../../../src/lib/tauri-dev-mock-data";
+import { diagnosisCases } from "../../../src/lib/tauri-dev-mock-diagnosis";
+import { emptyTemplateRevisions, operationsRevisions } from "../../../src/lib/tauri-dev-mock-data";
 import type {
 	ClusterOperationResult,
 	DeploymentRevision,
@@ -29,7 +30,7 @@ const LINT_DRAFTS = [
 	"apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: payments-api\n  name: payments-api-v2\n  labels: !custom\n    app: payments\nspec: ]\n",
 ];
 
-export async function streamMessages(client: TauriClient, command: string, request: { batchLines: boolean }): Promise<StreamMessage[]> {
+export async function streamMessages(client: TauriClient, command: string, request: { batchLines: boolean; container?: string }): Promise<StreamMessage[]> {
 	const messages: StreamMessage[] = [];
 	if (!client.createChannel) throw new Error("The mock client has no stream channel");
 	const channel = client.createChannel<StreamMessage>((message) => messages.push(message));
@@ -48,6 +49,7 @@ export async function exportDetailTabs(client: TauriClient, resources: ResourceS
 	const clusterContext = focus.cluster;
 	const logs = {
 		pod: await streamMessages(client, "start_pod_log_stream", { batchLines: true }),
+		export: await streamMessages(client, "start_pod_log_stream", { batchLines: true, container: "export" }),
 		aggregate: await streamMessages(client, "start_aggregated_log_stream", { batchLines: true }),
 	};
 	const targets = resources.filter((row) =>
@@ -69,10 +71,8 @@ export async function exportDetailTabs(client: TauriClient, resources: ResourceS
 		}
 	}));
 	const revisions = await client.invoke<DeploymentRevision[]>("list_deployment_revisions", { clusterContext, name: focus.name, namespace: focus.namespace });
-	const { name, namespace } = emptyTemplateRevisions;
-	const revisionCases = [
-		{ name, namespace, revisions: await client.invoke<DeploymentRevision[]>("list_deployment_revisions", { clusterContext, name, namespace }) },
-	];
+	const revisionCases = await Promise.all([emptyTemplateRevisions, operationsRevisions].map(async ({ name, namespace }) =>
+		({ name, namespace, revisions: await client.invoke<DeploymentRevision[]>("list_deployment_revisions", { clusterContext, name, namespace }) })));
 	const target = (row: ResourceSummary) => ({ clusterContext: row.cluster, kind: row.kind, name: row.name, namespace: row.namespace ?? undefined, apiVersion: row.apiVersion });
 	const states: ResourceActionState[] = [];
 	for (const row of resources.filter((candidate) => ACTION_KINDS.has(candidate.kind) && !candidate.dynamic)) {
@@ -160,5 +160,5 @@ export async function exportDetailTabs(client: TauriClient, resources: ResourceS
 		const request = buildYamlApplyRequest({ resource: focus, yaml, yamlEncoding: "yaml", forceConflicts: false });
 		yamlLint.push({ request, result: await client.invoke<KubernetesYamlLintResult>("lint_kubernetes_yaml", { request }) });
 	}
-	return { logs, revisions, revisionCases, statefulSets, actions: { states, pausedState, previews, executions }, yamlApply, yamlLint, yamlReads, compareSides };
+	return { logs, revisions, revisionCases, statefulSets, actions: { states, pausedState, previews, executions }, yamlApply, yamlLint, yamlReads, compareSides, diagnoses: diagnosisCases };
 }

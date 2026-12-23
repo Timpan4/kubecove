@@ -23,6 +23,8 @@ struct PendingReview {
 pub struct DetailTabs {
     #[serde(rename = "compareSides")]
     pub(super) compare_sides: Vec<kubecove_lib::models::ResourceCompareSide>,
+    #[serde(default)]
+    pub(super) diagnoses: Vec<super::diagnosis::Case>,
     #[serde(skip)]
     log_sender: std::sync::Mutex<
         Option<(
@@ -72,6 +74,9 @@ struct YamlRead {
 #[derive(Deserialize)]
 struct Logs {
     pod: Vec<StreamMessage>,
+    /// The failed Job's container.
+    #[serde(default)]
+    export: Vec<StreamMessage>,
     aggregate: Vec<StreamMessage>,
     #[serde(default)]
     cases: Vec<LogCase>,
@@ -225,6 +230,9 @@ impl DetailTabs {
             );
         }
         let messages = match target {
+            LogTarget::Pod(request) if request.container.as_deref() == Some("export") => {
+                self.logs.export.clone()
+            }
             LogTarget::Pod(_) => self.logs.pod.clone(),
             LogTarget::Aggregate(request) if request.target_kind == "StatefulSet" => {
                 let Some(case) = self.stateful_sets.iter().find(|case| {

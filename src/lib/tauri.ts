@@ -46,7 +46,9 @@ export type { TauriClient } from "./tauri-runtime";
 export { kubeconfigArg } from "./tauri-args";
 export * from "./tauri-argo";
 export * from "./tauri-delivery";
+export * from "./tauri-workload-diagnosis";
 export * from "./tauri-streams";
+export * from "./storage-diagnosis";
 
 const inFlightInvokes = new WeakMap<TauriClient, Map<string, Promise<unknown>>>();
 const readGenerations = new Map<string, number>();
@@ -578,3 +580,4 @@ export function isAppError<Value>(value: Value): value is Value & AppError {
 
 export * from "./tauri-inspection";
 export * from "./tauri-diagnostics";
+export * from "./tauri-rollout";

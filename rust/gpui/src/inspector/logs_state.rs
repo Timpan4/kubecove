@@ -87,16 +87,25 @@ pub(super) struct LogsState {
 impl LogsState {
     pub fn new(
         data: &ResourceDetailsFull,
+        requested: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Inspector>,
     ) -> Self {
         let summary = &data.summary;
         let is_pod = summary.kind == "Pod";
-        let containers = if is_pod {
+        let mut containers = if is_pod {
             crate::logs::container_options(data.status.as_ref())
         } else {
             Vec::new()
         };
+        // An init container is an option only when its logs were asked for.
+        if let Some(name) = requested.filter(|name| !containers.iter().any(|item| item == name)) {
+            containers.push(name.to_owned());
+        }
+        let selected = containers
+            .iter()
+            .position(|name| Some(name.as_str()) == requested)
+            .unwrap_or(0);
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter logs..."));
         let tail_input = cx.new(|cx| InputState::new(window, cx).default_value("200"));
         let mut subscriptions = vec![
@@ -143,7 +152,7 @@ impl LogsState {
             let picker = cx.new(|cx| {
                 SelectState::new(
                     SearchableVec::new(items),
-                    Some(IndexPath::new(0)),
+                    Some(IndexPath::new(selected)),
                     window,
                     cx,
                 )
@@ -164,7 +173,7 @@ impl LogsState {
             picker
         });
         Self {
-            container: containers.first().cloned(),
+            container: containers.get(selected).cloned(),
             containers,
             container_picker,
             aggregate: matches!(
@@ -561,7 +570,12 @@ impl Inspector {
             return;
         };
         if detail.logs.is_none() {
-            detail.logs = Some(LogsState::new(&detail.data, window, cx));
+            detail.logs = Some(LogsState::new(
+                &detail.data,
+                detail.log_container.as_deref(),
+                window,
+                cx,
+            ));
         }
         let logs = detail.logs.as_ref().expect("logs state was just created");
         if logs.task.is_none()

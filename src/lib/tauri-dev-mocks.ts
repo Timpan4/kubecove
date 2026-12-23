@@ -4,7 +4,7 @@ import { cancelSignInRemoteMock, connectRemoteMock, disconnectRemoteMock, remote
 import { argoApplicationSummary, argoApplicationYaml, argoMockHandlers, customResourceKinds, inventoryApplication, presentCustomResourceKinds } from "./tauri-dev-mock-argo";
 import { budgetDocument } from "./tauri-dev-mock-budgets";
 import { type MockArgs, type MockHandler, type MockLogOptions, type MockResult, readMockArgs } from "./tauri-dev-mock-contract";
-import { beforeCoverageRead, coverageHelm, coverageIncidents, coverageLogs, coverageRbac, coverageSessions, coverageStopExec, coverageStopForward, coverageTopology, coverageYamlPreview, registerCoverageLogStream, stopCoverageLogStream } from "./tauri-dev-mock-coverage";
+import { beforeCoverageRead, coverageDelivery, coverageHelm, coverageIncidents, coverageLogs, coverageRbac, coverageRollout, coverageSessions, coverageStopExec, coverageStopForward, coverageTopology, coverageYamlPreview, registerCoverageLogStream, stopCoverageLogStream } from "./tauri-dev-mock-coverage";
 import {
 	deploymentRevisions,
 	emptyTemplateRevisions,
@@ -12,10 +12,12 @@ import {
 	mockContexts,
 	namespaces,
 	now,
+	operationsRevisions,
 	resources,
 	solidOnlyResources,
 	source,
 } from "./tauri-dev-mock-data";
+import { diagnosisDetails, diagnosisRows, diagnosisStorage, workloadDiagnosis } from "./tauri-dev-mock-diagnosis";
 import { helmReleases, helmReleasesFor } from "./tauri-dev-mock-gitops-data";
 import { paymentsConfig, paymentsPodSpec, withDetailStatusFixture } from "./tauri-dev-mock-detail-status";
 import { evictedWorkerName, evictedWorkerStatus } from "./tauri-dev-mock-incidents";
@@ -30,6 +32,7 @@ import { declaredColumnRows } from "./tauri-dev-mock-declared";
 import { shellKubeconfigSourcesRead, shellRead, shellScopeRequests, shellWithoutRemoved } from "./tauri-dev-mock-shell";
 import { deliveryObject, deliveryTraceMock } from "./tauri-dev-mock-delivery";
 import { mockCompareSide, withMockIdentity } from "./tauri-dev-mock-compare";
+import { mockStorageDiagnosis } from "./tauri-dev-mock-storage";
 import { mockTiming } from "./tauri-dev-mock-timing";
 import { networkTopology, ownershipTopology } from "./tauri-dev-mock-topology";
 import { workspaceEventsFor } from "./tauri-dev-mock-workspace-events";
@@ -206,9 +209,7 @@ const handlers = {
 		};
 	},
 	list_deployment_revisions: (args) =>
-		args?.name === emptyTemplateRevisions.name && args?.namespace === emptyTemplateRevisions.namespace
-			? emptyTemplateRevisions.revisions
-			: deploymentRevisions,
+		[emptyTemplateRevisions, operationsRevisions].find((item) => item.name === args?.name && item.namespace === args?.namespace)?.revisions ?? deploymentRevisions,
 	...operationMockHandlers,
 	list_dynamic_resources: (args) => filterResources(args?.resourceKind?.kind, args?.namespace ?? undefined, args?.clusterContext),
 	list_resource_scope: (args) => {
@@ -230,18 +231,21 @@ const handlers = {
         };
         return held ? held.then(read) : read();
     },
-	get_delivery_trace: deliveryTraceMock,
+	get_delivery_trace: (args) => coverageDelivery(deliveryTraceMock(args)),
 	get_resource_compare_side: (args) => mockCompareSide(args, mockContexts.some((context) => context.name === args.clusterContext)
 		? shellWithoutRemoved(filterResources(args.kind, args.namespace ?? undefined, args.clusterContext))
 		: []),
+	get_rollout_diagnosis: coverageRollout,
+	get_storage_diagnosis: (args) => diagnosisStorage(args) ?? mockStorageDiagnosis(args, filterResources(args.kind, args.namespace ?? undefined, args.clusterContext)),
 	get_resource_yaml: (args) => builtInYamlFor(args),
-	get_resource_details: (args) => withDetailStatusFixture(detailsFor(args)),
+	get_resource_details: (args) => diagnosisDetails(args) ?? withDetailStatusFixture(detailsFor(args)),
+	get_workload_diagnosis: workloadDiagnosis,
 	get_dynamic_resource_details: (args) => withDetailStatusFixture(detailsFor(args)),
 	prepare_yaml_apply: (args) => coverageYamlPreview(args?.request?.forceConflicts, applyPreview(args)),
 	apply_yaml: unavailable("YAML apply is unavailable in browser mock mode."),
 	lint_kubernetes_yaml: (args) => lintMockYaml(args.request),
 	list_workspace_events: workspaceEventsFor,
-	list_resource_events: (args) => eventsFor(args),
+	list_resource_events: (args) => (diagnosisDetails(args) ? [] : eventsFor(args)),
 	list_resource_topology: (args) => coverageTopology(topologyFor(args)),
 	refresh_resource_cache: () => ({ clearedEntries: 1 }),
 	start_resource_watch: (args) => registerMockWatch({ channel: args.channel, context: args.clusterContext ?? "mock-dev", keys: args.keys, unavailable: failedWorkspaceContext !== undefined && (args.clusterContext ?? "mock-dev") === failedWorkspaceContext }),
@@ -287,7 +291,7 @@ function findMockHandler(command: string): MockHandler | undefined {
 
 function resourcesForCluster(cluster = "mock-dev"): ResourceSummary[] {
 	const rows = cluster === "docker-desktop" ? dockerResources : cluster === "admin@solid-k8s" ? [...resources, ...solidOnlyResources] : resources;
-	return [...rows, ...declaredColumnRows(cluster)].map((row) => ({ ...row, cluster }));
+	return [...rows, ...declaredColumnRows(cluster), ...diagnosisRows(cluster)].map((row) => ({ ...row, cluster }));
 }
 
 
@@ -523,6 +527,8 @@ function startLogStream(
 		: [undefined];
 	const lines = request.previous
 		? ["2026-06-29T09:59:00Z previous instance started", "2026-06-29T09:59:58Z error previous instance terminated"]
+		: request.container === "export"
+		? ["2026-06-29T01:05:00Z export of the nightly report started", "2026-06-29T01:08:38Z warning memory use is close to the container limit"]
 		: ["2026-06-29T10:00:00Z boot payments-api", "2026-06-29T10:00:02Z handled GET /healthz 200", "2026-06-29T10:00:04Z warning downstream retry budget at 82%"];
 	const tail = request.tailLines ?? 200;
 	for (const [index, line] of lines.entries()) {

@@ -133,6 +133,36 @@ macro_rules! command_contract {
                 requestId: Option<String>,
                 cancelScope: Option<String>,
             ) with State<BackendCancellationRegistry>;
+            both async fn get_rollout_diagnosis(
+                clusterContext: String,
+                kind: String,
+                name: String,
+                namespace: String,
+                uid: Option<String>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_storage_diagnosis(
+                clusterContext: String,
+                kind: String,
+                name: String,
+                namespace: String,
+                uid: Option<String>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_workload_diagnosis(
+                clusterContext: String,
+                kind: String,
+                name: String,
+                namespace: String,
+                uid: Option<String>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
             both async fn get_dynamic_resource_details(
                 clusterContext: String,
                 resourceKind: DiscoveredResourceKind,

@@ -7,6 +7,7 @@ import { compareSteps } from "./contract-compare";
 import { coverageSteps } from "./contract-coverage";
 import { deliverySteps } from "./contract-delivery";
 import { deliveryTraceSteps } from "./contract-delivery-trace";
+import { diagnosisSteps } from "./contract-diagnosis";
 import { governanceSteps } from "./contract-governance";
 import { integrationsSteps } from "./contract-integrations";
 import { overlayMotionSteps } from "./contract-overlay-motion";
@@ -14,6 +15,7 @@ import { overviewSteps } from "./contract-overview";
 import { resourcesSteps } from "./contract-resources";
 import { sessionsSteps } from "./contract-sessions";
 import { settingsSteps } from "./contract-settings";
+import { storageSteps } from "./contract-storage";
 import { workspaceEventsSteps } from "./contract-workspace-events";
 import { yamlSteps } from "./contract-yaml";
 import { isString, object, string } from "./contract-values";
@@ -23,6 +25,7 @@ const parsers = mergeActionMaps(
 	coverageSteps,
 	deliverySteps,
 	deliveryTraceSteps,
+	diagnosisSteps,
 	governanceSteps,
 	integrationsSteps,
 	overlayMotionSteps,
@@ -30,6 +33,7 @@ const parsers = mergeActionMaps(
 	resourcesSteps,
 	sessionsSteps,
 	settingsSteps,
+	storageSteps,
 	workspaceEventsSteps,
 	yamlSteps,
 );

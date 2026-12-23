@@ -8,7 +8,7 @@ const NANO_DIGITS: i32 = 9;
 const MAX_NANOS: i128 = (i64::MAX as i128) * 1_000_000_000;
 
 /// A quantity in billionths. Kubernetes rounds finer fractions away from zero.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Quantity(i128);
 
 impl Quantity {
@@ -51,6 +51,11 @@ impl Quantity {
         (nanos <= MAX_NANOS).then_some(Self(if negative { -nanos } else { nanos }))
     }
 
+    /// The amount in billionths.
+    pub fn nanos(self) -> i128 {
+        self.0
+    }
+
     pub fn is_zero(self) -> bool {
         self.0 == 0
     }
@@ -58,6 +63,21 @@ impl Quantity {
     /// `self` as millionths of `limit`, rounded down. `None` without a positive limit.
     pub fn millionths_of(self, limit: Self) -> Option<i128> {
         (limit.0 > 0).then(|| (self.0 * 1_000_000).div_euclid(limit.0))
+    }
+}
+
+// Each value is at most 2^63 units, so sums stay far inside i128 for any cluster.
+impl std::ops::Add for Quantity {
+    type Output = Self;
+    fn add(self, other: Self) -> Self {
+        Self(self.0 + other.0)
+    }
+}
+
+impl std::ops::Sub for Quantity {
+    type Output = Self;
+    fn sub(self, other: Self) -> Self {
+        Self(self.0 - other.0)
     }
 }
 

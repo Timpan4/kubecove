@@ -1,3 +1,5 @@
+import { mockRolloutDiagnosis } from "./tauri-dev-mock-rollout";
+import type { DeliveryTrace } from "./delivery-types";
 import type { HelmReleaseList, IncidentCockpitSummary, PodLogStreamRequest, RbacInspectionSummary, ResourceTopology, StreamMessage, YamlApplyPreview } from "./types";
 
 declare global { var __kubecoveParityCoverage: string | undefined; }
@@ -120,4 +122,11 @@ export function coverageStopForward(id: string, sessions: { id: string }[]): voi
 export async function coverageStopExec(): Promise<void> {
 	if (script === "stop-failed") throw new Error("Controlled stop failure");
 	if (script === "stop-pending" || script === "stop-pending-empty") await new Promise<void>((resolve) => pending.push(resolve));
+}
+export const coverageRollout = (args: Parameters<typeof mockRolloutDiagnosis>[0]) => mockRolloutDiagnosis(args, script);
+
+/** `rollout-denied` stops on an image pull in `mockRolloutDiagnosis`, so the same rollout's delivery names that failure. */
+export function coverageDelivery(trace: DeliveryTrace): DeliveryTrace {
+	if (script !== "rollout-denied" || trace.target.namespace !== "operations") return trace;
+	return JSON.parse(JSON.stringify(trace).replaceAll("CrashLoopBackOff", "ImagePullBackOff"));
 }

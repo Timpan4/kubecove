@@ -151,7 +151,7 @@ fn health_evidence(
 impl Inspector {
     /// `onResourceSelect` / `onResourceInspect`: show the resource in the
     /// Resources page's detail pane.
-    fn inspect_resource(
+    pub(super) fn inspect_resource(
         &mut self,
         resource: ResourceSummary,
         tab: Option<DetailTab>,
@@ -422,7 +422,18 @@ impl Inspector {
         let topology_state = enrichment(&state.topology);
         let topology = state.topology.ready().map(|topology| &**topology);
         let owners = guidance::resolve_owner(&item.resource, topology);
-        let guide = guidance::build(item, details, &owners, details_state, topology_state);
+        let rollout_owner = state
+            .rollout
+            .as_ref()
+            .and_then(super::rollout::Rollout::verified_owner);
+        let guide = guidance::build(
+            item,
+            details,
+            owners,
+            details_state,
+            topology_state,
+            rollout_owner,
+        );
         let enriching = self
             .loading
             .phase(
@@ -484,7 +495,14 @@ impl Inspector {
                                     ),
                             ),
                     )
-                    .child(ui::text(guide.summary.clone(), 14., 22.75).mt(px(12.)).max_w(px(896.)))
+                    .child(
+                        ui::text(guide.summary.clone(), 14., 22.75)
+                            .mt(px(12.))
+                            .max_w(px(896.))
+                            .id("incident-guide-summary")
+                            .test_support()
+                            .aria_label(guide.summary.clone()),
+                    )
                     .child(surface::health_badge(&item.resource.health_assessment).mt(px(12.)))
                     .child(health_evidence(item, state.evidence_open.as_deref(), cx)),
             )
@@ -530,6 +548,11 @@ impl Inspector {
                         )
                     })
                     .child(div().flex().gap(px(8.)).children(facts))
+                    .children(Self::rollout_card(
+                        super::rollout::RolloutSlot::Incident,
+                        state.rollout.as_ref(),
+                        cx,
+                    ))
                     .child(
                         section()
                             .child(

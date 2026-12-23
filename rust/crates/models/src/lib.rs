@@ -22,10 +22,13 @@ mod redaction;
 mod resource;
 mod resource_actions;
 mod resource_compare;
+mod rollout_diagnosis;
 mod sessions;
+mod storage_diagnosis;
 mod streams;
 mod tunnel;
 mod usage;
+mod workload_diagnosis;
 
 pub use argo::normalize_service_tunnel_endpoint;
 pub use argo::{
@@ -113,11 +116,21 @@ pub use resource_actions::{
     ResourceActionStateRequest, ResourceContainerEdit, ResourceEnvEdit,
 };
 pub use resource_compare::ResourceCompareSide;
+pub use rollout_diagnosis::{
+    RolloutClaim, RolloutCondition, RolloutDiagnosis, RolloutEvent, RolloutEvidence,
+    RolloutEvidenceSource, RolloutFailure, RolloutFailureKind, RolloutGap, RolloutGapStatus,
+    RolloutImage, RolloutNextStep, RolloutNextTab, RolloutObjectRef, RolloutReplicas,
+    RolloutRevision, RolloutState,
+};
 pub use sessions::{
     LiveSessionCleanupRequest, LiveSessionCleanupResult, PodExecConfirmation,
     PodExecSessionMessage, PodExecSessionRequest, PodExecSessionStatus, PodExecSessionSummary,
     PodExecTerminalSize, PortForwardRequest, PortForwardScheme, PortForwardSessionStatus,
     PortForwardSessionSummary,
+};
+pub use storage_diagnosis::{
+    StorageBinding, StorageClaimDiagnosis, StorageConsumer, StorageDiagnosis, StorageEvent,
+    StorageFinding, StorageLink, StorageObject, StorageReadState, StorageSeverity,
 };
 pub use streams::{
     AggregatedLogStreamRequest, CHANNEL_MESSAGE_ENVELOPE_BYTES, LogLineSource, LogTimeRange,
@@ -130,6 +143,12 @@ pub use tunnel::{
     is_tunnel_connection_id,
 };
 pub use usage::{AppUsageMemory, AppUsageMetrics, AppUsageMetricsBreakdown};
+pub use workload_diagnosis::{
+    AutoscalerMetric, AutoscalerStatus, CreationRefusal, CronJobRuns, CronRun, DeclaredConstraint,
+    EffectiveRequest, FailedContainer, FailedPod, JobOutcome, JobState, NamedQuota, NodeAmount,
+    NodeCapacity, NodeRoom, PodClaim, PodScheduling, QuotaLimit, ReportedCondition, ReportedEvent,
+    SchedulerReason, SchedulerReasons, WorkloadDiagnosis,
+};
 
 /// Loopback redirect path for native OIDC sign-in.
 pub const OIDC_CALLBACK_PATH: &str = "/kubecove/callback";

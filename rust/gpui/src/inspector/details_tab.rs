@@ -3,10 +3,12 @@
 //! `details_tab` and the `MetadataDisclosure` state it keeps on the detail.
 
 mod containers;
+mod diagnosis;
 mod image_pull;
 mod metadata;
 mod status;
 
+pub(super) use diagnosis::DiagnosisState;
 pub(super) use metadata::MetadataDisclosure;
 
 use super::Inspector;
@@ -226,15 +228,22 @@ pub(super) fn details_tab(
                 }),
         )
         .children(super::compare::panel(detail, cx))
+        .children(Inspector::rollout_card(
+            super::rollout::RolloutSlot::Detail,
+            detail.rollout.as_ref(),
+            cx,
+        ))
         .when_some(image_pull::image_pull_section(detail), |column, section| {
             column.child(section)
         })
+        .children(diagnosis::section(detail, timezone, loading, cx))
         .child(incident_summary(detail, loading))
         .child(timeline.section);
     if !timeline.near_end {
         return column;
     }
     column
+        .children(super::storage::section(detail, loading, timezone, cx))
         .when_some(status::conditions(detail, timezone), |column, section| {
             column.child(section)
         })

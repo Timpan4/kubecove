@@ -33,6 +33,8 @@
 
 	let {
 		children,
+		storage,
+		diagnosis,
 		detailsQuery,
 		eventsQuery,
 		detailResource,
@@ -124,6 +126,7 @@
 					{/if}
 				</div>
 				<PodImagePullEvidence evidence={imagePullRows} />
+				{@render diagnosis?.()}
 				<section class="rounded-md border border-primary/30 bg-primary/5 p-3">
 					<div class="flex flex-wrap items-start justify-between gap-2">
 						<div class="min-w-0">
@@ -204,6 +207,7 @@
 				{#key resourceKey}
 					<ResourceTimeline items={incidentTimeline} resourceKind={detailResource.kind} />
 				{/key}
+				{@render storage?.()}
 				{#if conditionRows.length > 0}
 					<section class="flex flex-col gap-2">
 						<div class="text-xs font-semibold uppercase text-muted-foreground">Conditions</div>

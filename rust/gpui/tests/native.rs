@@ -543,6 +543,13 @@ impl Backend for Controlled {
             ))
         })
     }
+    // No native test covers the rollout card, so its read stays open.
+    fn rollout_diagnosis(
+        &self,
+        _: ResourceSummary,
+    ) -> Read<kubecove_lib::models::RolloutDiagnosis> {
+        Box::pin(std::future::pending())
+    }
     fn deployment_revisions(&self, _: ResourceSummary) -> Read<Vec<DeploymentRevision>> {
         self.detail.deployment_revisions()
     }

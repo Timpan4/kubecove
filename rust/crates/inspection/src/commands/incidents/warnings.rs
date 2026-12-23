@@ -1,6 +1,6 @@
 //! Matches warning events to the objects they are about.
 use super::{MAX_WARNING_EVENTS_TOTAL, ResourceEventMatch, resource_match_key};
-use crate::commands::events::{event_source, event_timestamp};
+use crate::commands::events::{event_count, event_source, event_timestamp};
 use crate::commands::helpers::resource_age_at;
 use crate::models::ResourceEventSummary;
 use chrono::{DateTime, Datelike, Utc};
@@ -59,7 +59,7 @@ impl<'a> WarningEvent<'a> {
     }
 
     fn count(&self) -> i32 {
-        self.event.count.unwrap_or(1)
+        event_count(self.event)
     }
 
     fn reason(&self) -> &'a str {

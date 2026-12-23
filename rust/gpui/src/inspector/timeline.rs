@@ -18,7 +18,7 @@ use crate::ui;
 use gpui_kit::{Context, Div, FontWeight, Hsla, div, prelude::*, px};
 
 /// `incidentToneClass`: the `border-l-4` color and background.
-fn signal_accent(tone: SignalTone) -> (Hsla, Hsla) {
+pub(super) fn signal_accent(tone: SignalTone) -> (Hsla, Hsla) {
     match tone {
         SignalTone::Error => (Palette::red500(1.), Palette::red500(0.05)),
         SignalTone::Warning => (Palette::amber500(1.), Palette::amber500(0.05)),

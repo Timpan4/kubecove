@@ -165,6 +165,8 @@ Common Kubernetes kinds remain typed or semi-typed when that produces clearer su
 
 Priority evidence surfaces include metadata, owner references, conditions, events, logs, metrics when available, deployment revisions, topology, normalized Argo CD and Flux ownership evidence, GitOps status, Helm reconciliation, and RBAC provenance. Resource Browser, Resource Detail, topology, and Incident Workbench consume the same GitOps ownership presentation rules.
 
+Storage diagnosis is one finite read for a PersistentVolumeClaim or a Pod that uses one. The backend verifies the claim's volume name against the volume's `claimRef` UID and returns configured rules, observed status and unknown facts as separate lists. A denied read is unknown, never missing. Both clients show those lists as they arrive, and opening a named object checks its UID again.
+
 Argo CD, Flux, and Helm keep distinct capability boundaries:
 
 - Argo Kubernetes transport reads CRDs and can submit only the reviewed Application operations supported by that transport.

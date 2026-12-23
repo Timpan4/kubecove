@@ -14,6 +14,7 @@ impl Fixture {
         let detail = self
             .details
             .iter()
+            .chain(self.diagnosis_all_details())
             .find(|detail| {
                 let row = &detail.summary;
                 row.cluster == context

@@ -8,15 +8,18 @@ mod coverage;
 mod delivery;
 mod delivery_trace;
 mod detail_tabs;
+mod diagnosis;
 mod launcher_sources;
 mod live_data;
 mod mcp;
 mod namespace_rbac;
 mod page_reads;
 mod resource_fixture;
+mod rollouts;
 mod session_controls;
 mod settings_integrations;
 mod settings_remote;
+mod storage;
 mod timing;
 mod unexpected;
 
@@ -49,6 +52,8 @@ pub struct Fixture {
     timing: timing::Timing,
     #[serde(default)]
     coverage: HashMap<String, HashMap<String, serde_json::Value>>,
+    #[serde(default)]
+    rollouts: Vec<rollouts::RolloutCase>,
     #[serde(skip)]
     coverage_state: std::sync::Arc<coverage::CoverageState>,
     #[serde(rename = "overflowEvents", default)]
@@ -103,6 +108,7 @@ pub struct Fixture {
     details: Vec<ResourceDetailsFull>,
     #[serde(rename = "deliveryTraces")]
     delivery_traces: delivery_trace::DeliveryTraces,
+    storage: Vec<kubecove_lib::models::StorageDiagnosis>,
     events: Vec<ResourceEvents>,
     topology: ResourceTopology,
     #[serde(rename = "networkTopology")]
@@ -435,6 +441,19 @@ impl Backend for Fixture {
     ) -> Read<kubecove_lib::models::ResourceCompareSide> {
         self.compare_side_fixture(resource)
     }
+    fn storage_diagnosis(
+        &self,
+        resource: ResourceSummary,
+        _uid: Option<String>,
+    ) -> Read<kubecove_lib::models::StorageDiagnosis> {
+        self.storage_fixture(resource)
+    }
+    fn workload_diagnosis(
+        &self,
+        resource: ResourceSummary,
+    ) -> Read<kubecove_lib::models::WorkloadDiagnosis> {
+        self.diagnosis_fixture(resource)
+    }
     fn event_target(
         &self,
         context: String,
@@ -521,6 +540,12 @@ impl Backend for Fixture {
         resource: ResourceSummary,
     ) -> Read<kubecove_lib::models::StatefulSetRevisions> {
         self.detail_tabs.stateful_set_revisions(resource)
+    }
+    fn rollout_diagnosis(
+        &self,
+        resource: ResourceSummary,
+    ) -> Read<kubecove_lib::models::RolloutDiagnosis> {
+        self.rollout_fixture(resource)
     }
     fn deployment_revisions(&self, resource: ResourceSummary) -> Read<Vec<DeploymentRevision>> {
         self.detail_tabs.deployment_revisions(resource)

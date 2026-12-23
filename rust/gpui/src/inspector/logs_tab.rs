@@ -326,6 +326,9 @@ fn toolbar(
                 div()
                     .flex_none()
                     .max_w(px(160.))
+                    .id("log-container-name")
+                    .test_support()
+                    .aria_label(logs.container.clone().unwrap_or_default())
                     .child(Select::new(picker).id("log-container").h(px(28.)).text_xs()),
             )
         })

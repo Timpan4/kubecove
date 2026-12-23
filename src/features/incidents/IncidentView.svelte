@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from "svelte";
 	import { AlertTriangle, ExternalLink, RotateCcw } from "lucide-svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
 	import SurfaceFrame from "@/components/SurfaceFrame.svelte";
@@ -57,6 +58,7 @@
 		onOpenResources,
 		onResourceInspect,
 		onResourceSelect,
+		rollout,
 	}: {
 		workspace: SavedWorkspace;
 		incidentsQuery: IncidentQuery;
@@ -80,6 +82,7 @@
 		) => void;
 		onResourceInspect: (resource: ResourceSummary, detailTab?: PathStateDetailTab) => void;
 		onResourceSelect: (resource: ResourceSummary) => void;
+		rollout?: Snippet;
 	} = $props();
 	const refreshing = loadingDelay(() => incidentsQuery.isFetching);
 
@@ -215,6 +218,7 @@
 					{topologyState}
 					{onResourceInspect}
 					{onResourceSelect}
+					{rollout}
 				/>
 			</div>
 		{/if}

@@ -10,33 +10,47 @@ use crate::runtime::State;
 use chrono::{DateTime, Utc};
 use kube::api::Api;
 
-pub(super) fn event_timestamp(event: &k8s_openapi::api::core::v1::Event) -> Option<DateTime<Utc>> {
-    event
-        .event_time
-        .as_ref()
-        .and_then(|t| k8s_timestamp_to_datetime(&t.0))
-        .or_else(|| {
-            event
-                .last_timestamp
-                .as_ref()
-                .and_then(|t| k8s_timestamp_to_datetime(&t.0))
-        })
-        .or_else(|| {
-            event
-                .first_timestamp
-                .as_ref()
-                .and_then(|t| k8s_timestamp_to_datetime(&t.0))
-        })
-        .or_else(|| {
-            event
-                .metadata
-                .creation_timestamp
-                .as_ref()
-                .and_then(|t| k8s_timestamp_to_datetime(&t.0))
-        })
+/// The last time the Event was seen. `eventTime` is only the first time of a series.
+pub(crate) fn event_timestamp(event: &k8s_openapi::api::core::v1::Event) -> Option<DateTime<Utc>> {
+    let series = event.series.as_ref();
+    let observed = series.and_then(|series| series.last_observed_time.as_ref());
+    let last = event.last_timestamp.as_ref();
+    [
+        observed.and_then(|t| k8s_timestamp_to_datetime(&t.0)),
+        last.and_then(|t| k8s_timestamp_to_datetime(&t.0)),
+        event
+            .event_time
+            .as_ref()
+            .and_then(|t| k8s_timestamp_to_datetime(&t.0)),
+    ]
+    .into_iter()
+    .flatten()
+    .max()
+    .or_else(|| {
+        event
+            .first_timestamp
+            .as_ref()
+            .and_then(|t| k8s_timestamp_to_datetime(&t.0))
+    })
+    .or_else(|| {
+        event
+            .metadata
+            .creation_timestamp
+            .as_ref()
+            .and_then(|t| k8s_timestamp_to_datetime(&t.0))
+    })
 }
 
-pub(super) fn event_source(event: &k8s_openapi::api::core::v1::Event) -> String {
+/// How often the Event occurred. The newer Events API counts in `series`.
+pub(crate) fn event_count(event: &k8s_openapi::api::core::v1::Event) -> i32 {
+    let series = event.series.as_ref();
+    series
+        .and_then(|series| series.count)
+        .or(event.count)
+        .unwrap_or(1)
+}
+
+pub(crate) fn event_source(event: &k8s_openapi::api::core::v1::Event) -> String {
     if let Some(component) = &event.reporting_component
         && !component.is_empty()
     {
@@ -76,7 +90,7 @@ fn summarize_event_at(
         event_type: event.type_.clone().unwrap_or_else(|| "Normal".to_string()),
         reason: event.reason.clone().unwrap_or_else(|| "Event".to_string()),
         message: event.message.clone().unwrap_or_default(),
-        count: event.count.unwrap_or(1),
+        count: event_count(event),
         last_seen: match (event_timestamp(event), now) {
             (Some(timestamp), Some(now)) => {
                 crate::commands::helpers::resource_age_at(timestamp, now)
@@ -324,5 +338,22 @@ mod tests {
         };
 
         assert_eq!(event_timestamp(&event).unwrap().timestamp(), 1_700_000_050);
+    }
+
+    #[test]
+    fn a_series_dates_and_counts_a_repeated_event_through_the_projection() {
+        let event: super::super::event_projection::EventProjection =
+            serde_json::from_value(serde_json::json!({
+                "metadata": {"name": "repeated"}, "involvedObject": {},
+                "eventTime": "2026-12-01T10:00:00.000000Z",
+                "series": {"count": 7, "lastObservedTime": "2026-12-01T12:00:00.000000Z"}
+            }))
+            .unwrap();
+        let summary = summarize_event_at(&event.0, None);
+        assert_eq!(summary.count, 7);
+        assert_eq!(
+            summary.last_seen_at.as_deref(),
+            Some("2026-12-01T12:00:00+00:00")
+        );
     }
 }

@@ -295,6 +295,11 @@ impl Backend for DesktopBackend {
         json!({"clusterContext":resource.cluster,"name":resource.name,"namespace":resource.namespace})
     );
     route!(
+        rollout_diagnosis(resource: ResourceSummary) -> RolloutDiagnosis,
+        "get_rollout_diagnosis",
+        json!({"clusterContext":resource.cluster,"kind":resource.kind,"name":resource.name,"namespace":resource.namespace,"uid":resource.uid})
+    );
+    route!(
         deployment_revisions(resource: ResourceSummary) -> Vec<DeploymentRevision>,
         "list_deployment_revisions",
         json!({"clusterContext":resource.cluster,"name":resource.name,"namespace":resource.namespace})
@@ -465,6 +470,19 @@ impl Backend for DesktopBackend {
         delivery_trace(context: String, target: DeliveryTraceTarget) -> DeliveryTrace,
         "get_delivery_trace",
         json!({"clusterContext":context,"target":target})
+    );
+    route!(
+        storage_diagnosis(
+            resource: ResourceSummary,
+            uid: Option<String>,
+        ) -> kubecove_lib::models::StorageDiagnosis,
+        "get_storage_diagnosis",
+        json!({"clusterContext":resource.cluster,"kind":resource.kind,"name":resource.name,"namespace":resource.namespace,"uid":uid})
+    );
+    route!(
+        workload_diagnosis(resource: ResourceSummary) -> WorkloadDiagnosis,
+        "get_workload_diagnosis",
+        json!({"clusterContext":resource.cluster,"kind":resource.kind,"name":resource.name,"namespace":resource.namespace,"uid":resource.uid})
     );
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
         if !self.selected() {

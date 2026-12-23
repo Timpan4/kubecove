@@ -60,6 +60,28 @@ export const deploymentRevisions: DeploymentRevision[] = [
 	},
 ];
 
+/** The revisions the rollout diagnosis of the operations Deployment compares. */
+export const operationsRevisions = {
+	name: "operations",
+	namespace: "operations",
+	revisions: [
+		{
+			name: "operations-7f468cd8b8",
+			revision: 7,
+			changeCause: "Update operations image to 2.4.0",
+			createdAt: "2026-06-18T09:00:00Z",
+			podTemplateYaml: "metadata:\n  labels:\n    app: operations\nspec:\n  containers:\n    - name: app\n      image: registry.example.test/operations:2.4.0\n",
+		},
+		{
+			name: "operations-5c9d7b6f44",
+			revision: 6,
+			changeCause: "Update operations image to 2.3.1",
+			createdAt: "2026-06-18T09:00:00Z",
+			podTemplateYaml: "metadata:\n  labels:\n    app: operations\nspec:\n  containers:\n    - name: app\n      image: registry.example.test/operations:2.3.1\n",
+		},
+	] satisfies DeploymentRevision[],
+};
+
 /**
  * Synthetic todo-web revisions. No real ReplicaSet has an empty pod template,
  * but one gives the revision diff a hunk with an empty side.
@@ -279,6 +301,7 @@ export const dockerResources: ResourceSummary[] = [
 	res("Service", "ingress-nginx-controller", "ingress-nginx", "healthy", undefined, "LoadBalancer", 0, "edge", { cluster: "docker-desktop" }),
 	res("ConfigMap", "ingress-nginx-controller", "ingress-nginx", "healthy", undefined, "Active", 0, "edge", { cluster: "docker-desktop" }),
 	res("Secret", "registry-pull-secret", "default", "unknown", undefined, "Redacted", 0, "local", { cluster: "docker-desktop" }),
+	res("PersistentVolumeClaim", "registry-data", "default", "attention", "Pending", "Pending", 0, "local", { cluster: "docker-desktop" }),
 	res("Node", "docker-desktop", null, "healthy", "Ready", "Ready", 0, "local", { cluster: "docker-desktop" }),
 ];
 

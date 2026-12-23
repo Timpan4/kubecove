@@ -35,6 +35,26 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 locate::click_in(window, "incident-guide", target, cx);
                 return true;
             }
+            let label = string(step, "label");
+            if label == "Refresh rollout diagnosis"
+                || [
+                    "Logs of ",
+                    "Events of ",
+                    "Details of ",
+                    "Compare revisions of ",
+                ]
+                .iter()
+                .any(|action| label.starts_with(action))
+            {
+                let target = locate::id(&window.find_by_label(label));
+                let pane = if window.try_find("incident-guide").is_some() {
+                    "incident-guide"
+                } else {
+                    "detail-body"
+                };
+                locate::click_in(window, pane, target, cx);
+                return true;
+            }
             let (id, anchor) = match string(step, "label") {
                 "Resources" => ("open-resources", "open-resources"),
                 "Expand all" => ("timeline-expand-all", "detail-body"),

@@ -142,6 +142,47 @@ impl Backend for NativeBackend {
             .await
         })
     }
+    fn storage_diagnosis(
+        &self,
+        resource: ResourceSummary,
+        uid: Option<String>,
+    ) -> Read<kubecove_lib::models::StorageDiagnosis> {
+        let cancellations = self.cancellations.clone();
+        self.read(async move {
+            commands::get_storage_diagnosis(
+                resource.cluster.clone(),
+                resource.kind.clone(),
+                resource.name.clone(),
+                resource.namespace.clone().unwrap_or_default(),
+                uid,
+                None,
+                None,
+                None,
+                State::new(&cancellations),
+            )
+            .await
+        })
+    }
+    fn workload_diagnosis(
+        &self,
+        resource: ResourceSummary,
+    ) -> Read<kubecove_lib::models::WorkloadDiagnosis> {
+        let cancellations = self.cancellations.clone();
+        self.read(async move {
+            commands::get_workload_diagnosis(
+                resource.cluster.clone(),
+                resource.kind.clone(),
+                resource.name.clone(),
+                resource.namespace.clone().unwrap_or_default(),
+                resource.uid.clone(),
+                None,
+                None,
+                None,
+                State::new(&cancellations),
+            )
+            .await
+        })
+    }
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
         let cancellations = self.cancellations.clone();
         if let Some(kind) =
@@ -305,6 +346,24 @@ impl Backend for NativeBackend {
             resource.namespace.clone().unwrap_or_default(),
             None,
         ))
+    }
+
+    fn rollout_diagnosis(&self, resource: ResourceSummary) -> Read<RolloutDiagnosis> {
+        let cancellations = self.cancellations.clone();
+        self.read(async move {
+            commands::get_rollout_diagnosis(
+                resource.cluster.clone(),
+                resource.kind.clone(),
+                resource.name.clone(),
+                resource.namespace.clone().unwrap_or_default(),
+                resource.uid.clone(),
+                None,
+                None,
+                None,
+                State::new(&cancellations),
+            )
+            .await
+        })
     }
 
     fn deployment_revisions(&self, resource: ResourceSummary) -> Read<Vec<DeploymentRevision>> {

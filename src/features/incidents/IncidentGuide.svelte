@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from "svelte";
 	import HealthAssessmentBadge from "@/components/HealthAssessmentBadge.svelte";
 	import OperationScopeCard from "@/components/OperationScopeCard.svelte";
 	import TimestampText from "@/components/TimestampText.svelte";
@@ -30,6 +31,7 @@
 		topologyState,
 		onResourceInspect,
 		onResourceSelect,
+		rollout,
 	}: {
 		selectedIncident: IncidentCockpitItem | null;
 		guidance: IncidentGuidance | null;
@@ -37,6 +39,8 @@
 		topologyState: IncidentEnrichmentState;
 		onResourceInspect: (resource: ResourceSummary, detailTab?: PathStateDetailTab) => void;
 		onResourceSelect: (resource: ResourceSummary) => void;
+		/** The rollout behind this signal, when it is a Deployment or a Pod. */
+		rollout?: Snippet;
 	} = $props();
 
 	const enriching = loadingDelay(() => detailsState === "loading" || topologyState === "loading");
@@ -111,6 +115,8 @@
 					</section>
 				{/each}
 			</div>
+
+			{@render rollout?.()}
 
 			<section class="rounded-md border bg-background/35">
 				<header class="border-b px-3 py-2.5">

@@ -321,13 +321,13 @@ export function workspaceNavigationController({
 			workspaceStore.recordRecentResource(getWorkspace().id, resource));
 	}
 
-	function detailPathStateForTab(activeTab: PathStateDetailTab): PathStateResourceDetailState {
+	function detailPathStateForTab(activeTab: PathStateDetailTab, container?: string): PathStateResourceDetailState {
 		const settings = getSettingsSnapshot();
 		return {
 			activeTab,
 			metadataLabelsExpanded: resourceDetailPathState?.metadataLabelsExpanded ?? false,
 			metadataAnnotationsExpanded: resourceDetailPathState?.metadataAnnotationsExpanded ?? false,
-			selectedContainer: resourceDetailPathState?.selectedContainer ?? "",
+			selectedContainer: container ?? resourceDetailPathState?.selectedContainer ?? "",
 			logFilter: resourceDetailPathState?.logFilter ?? "",
 			logWrapLines: resourceDetailPathState?.logWrapLines ?? true,
 			logLatestFirst: resourceDetailPathState?.logLatestFirst ?? false,
@@ -337,9 +337,9 @@ export function workspaceNavigationController({
 		};
 	}
 
-	function inspectResource(resource: ResourceSummary, detailTab?: PathStateDetailTab) {
+	function inspectResource(resource: ResourceSummary, detailTab?: PathStateDetailTab, container?: string) {
 		applyWorkspaceNavigation({ type: "inspectResource", resource }, true, () => {
-			resourceDetailPathState = detailTab ? detailPathStateForTab(detailTab) : null;
+			resourceDetailPathState = detailTab ? detailPathStateForTab(detailTab, container) : null;
 			workspaceStore.recordRecentResource(getWorkspace().id, resource);
 		});
 	}

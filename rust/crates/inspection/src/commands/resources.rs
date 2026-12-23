@@ -17,6 +17,8 @@ mod revisions;
 mod scope;
 mod stateful_revisions;
 pub use stateful_revisions::list_stateful_set_revisions;
+mod storage_diagnosis;
+pub use storage_diagnosis::get_storage_diagnosis;
 mod summary;
 mod summary_cluster;
 mod summary_core;
@@ -38,6 +40,7 @@ mod topology_references_tests;
 mod topology_rows;
 #[cfg(test)]
 mod topology_tests;
+mod workload_diagnosis;
 mod yaml;
 
 pub use apply::linting::lint_kubernetes_yaml;
@@ -92,6 +95,7 @@ pub use topology_collection::topology_inputs_with_flux_ownership;
 pub use topology_collection::{builtin_input, builtin_inputs, pod_input};
 #[cfg(feature = "bench-support")]
 pub use topology_dynamic::dynamic_topology_input_at;
+pub use workload_diagnosis::get_workload_diagnosis;
 #[cfg(feature = "bench-support")]
 pub use yaml::serialize_secret_resource_document;
 pub use yaml::{get_resource_yaml, resource_yaml_from, reveal_secret_data_value};
