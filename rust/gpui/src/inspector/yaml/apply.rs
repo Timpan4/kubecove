@@ -225,6 +225,17 @@ pub(super) fn disabled_reason(resource: &ResourceSummary) -> Option<&'static str
     {
         return Some("HorizontalPodAutoscaler is read-only.");
     }
+    if resource.kind == "PodDisruptionBudget"
+        && resource
+            .api_version
+            .as_deref()
+            .is_some_and(|api| api.starts_with("policy/"))
+    {
+        return Some("PodDisruptionBudget is read-only.");
+    }
+    if resource.kind == "ResourceQuota" && resource.api_version.as_deref() == Some("v1") {
+        return Some("ResourceQuota is read-only.");
+    }
     if resource.kind == "NetworkPolicy"
         && resource.api_version.as_deref() == Some("networking.k8s.io/v1")
     {

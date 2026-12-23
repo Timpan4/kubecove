@@ -37,9 +37,9 @@ export interface TreeNode {
 // ─── Kind Groupings ────────────────────────────────────────────────────────────
 
 export const KIND_GROUPS = {
-  Workloads: ["Pod", "Deployment", "ReplicaSet", "StatefulSet", "DaemonSet", "Job", "CronJob", "HorizontalPodAutoscaler"] as const,
+  Workloads: ["Pod", "Deployment", "ReplicaSet", "StatefulSet", "DaemonSet", "Job", "CronJob", "HorizontalPodAutoscaler", "PodDisruptionBudget"] as const,
   Network: ["Service", "Ingress", "NetworkPolicy"] as const,
-  Config: ["ConfigMap", "Secret"] as const,
+  Config: ["ConfigMap", "Secret", "ResourceQuota"] as const,
   Storage: ["PersistentVolumeClaim", "PersistentVolume", "StorageClass"] as const,
 } as const;
 
@@ -70,7 +70,7 @@ export const SECTIONS = {
     // SAFETY: namespaces are populated dynamically, so static child-name list is empty.
     children: [] as readonly string[], // populated dynamically
   },
-  /** Workloads: Pod, Deployment, ReplicaSet, StatefulSet, DaemonSet, Job, CronJob, HorizontalPodAutoscaler */
+  /** Workloads: Pod, Deployment, ReplicaSet, StatefulSet, DaemonSet, Job, CronJob, HorizontalPodAutoscaler, PodDisruptionBudget */
   workloads: {
     id: "workloads",
     label: "Workloads",
@@ -82,7 +82,7 @@ export const SECTIONS = {
     label: "Network",
     children: [...KIND_GROUPS.Network] as const,
   },
-  /** Config: ConfigMap, Secret */
+  /** Config: ConfigMap, Secret, ResourceQuota */
   config: {
     id: "config",
     label: "Config",

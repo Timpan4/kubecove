@@ -375,7 +375,7 @@ fn row_below(target: &str) -> Option<(&'static str, &'static str, &'static str)>
         "branch" => Some((
             "nav:Workloads",
             "nav:Network",
-            "tree:Workloads/HorizontalPodAutoscaler",
+            "tree:Workloads/PodDisruptionBudget",
         )),
         "custom-group" => Some((
             "custom-group:argoproj.io",

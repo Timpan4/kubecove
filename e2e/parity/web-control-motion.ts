@@ -154,7 +154,7 @@ const TARGETS = {
 		property: "rotate",
 		act: (page) => sidebarRow(page, ["Workloads"]).getByRole("button").click(),
 	},
-	branch: { ...fold(["Workloads"], ["Network"], "HorizontalPodAutoscaler"), inside: (page) => sidebarRow(page, ["Workloads", "Pod"]) },
+	branch: { ...fold(["Workloads"], ["Network"], "PodDisruptionBudget"), inside: (page) => sidebarRow(page, ["Workloads", "Pod"]) },
 	"custom-group": fold(["Custom Resources", "argoproj.io"], ["Custom Resources", "helm.toolkit.fluxcd.io"], "ApplicationSet"),
 } satisfies Record<string, Target>;
 

@@ -12,6 +12,34 @@ use gpui_kit::{
 use kubecove_lib::models::{HealthAssessmentCompleteness, ResourceSummary};
 use std::time::Duration;
 
+/// `inventoryStatus`: the facts shown in place of a health badge for built-in kinds
+/// that have no health state.
+pub(super) fn inventory_status(row: &ResourceSummary) -> Option<&str> {
+    let inventory = matches!(row.kind.as_str(), "PodDisruptionBudget" | "ResourceQuota");
+    (inventory && row.dynamic != Some(true))
+        .then_some(row.status.as_deref())
+        .flatten()
+        .filter(|status| !status.is_empty())
+}
+
+/// The [`inventory_status`] of a row on up to three lines, with its full text as the tooltip.
+pub(super) fn inventory_label(id: String, status: String) -> impl IntoElement {
+    let status = SharedString::from(status);
+    let tooltip = status.clone();
+    div()
+        .id(SharedString::from(id))
+        .test_support()
+        .aria_description(status.clone())
+        .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+        .min_w_0()
+        .child(
+            ui::xs(status)
+                .whitespace_normal()
+                .text_ellipsis()
+                .line_clamp(3),
+        )
+}
+
 /// `ResourceTableStatus` for resources without a lifecycle: the compact
 /// `HealthAssessmentBadge`. Its tooltip lists the state, source and raw status,
 /// and a partial assessment adds the dashed marker.

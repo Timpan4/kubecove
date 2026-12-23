@@ -337,6 +337,8 @@ pub fn kind_visual(kind: &str) -> (&'static str, Hsla) {
         "StatefulSet" => ("database", Tokens::storage()),
         "DaemonSet" => ("server", Tokens::workload()),
         "Job" => ("briefcase-business", Tokens::cluster()),
+        "PodDisruptionBudget" => ("shield", Tokens::workload()),
+        "ResourceQuota" => ("sliders-horizontal", Tokens::config()),
         "HorizontalPodAutoscaler" => ("layers", Tokens::workload()),
         "CronJob" => ("clock-3", Tokens::cluster()),
         "Service" => ("network", Tokens::network()),

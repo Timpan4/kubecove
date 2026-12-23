@@ -544,6 +544,8 @@ export const SUPPORTED_KINDS = [
 	"Job",
 	"CronJob",
 	"HorizontalPodAutoscaler",
+	"PodDisruptionBudget",
+	"ResourceQuota",
 ] as const;
 
 // Cluster-scoped kinds - have no namespace

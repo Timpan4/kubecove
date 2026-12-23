@@ -23,6 +23,8 @@ export function defaultResourceKindLanes(): ResourceKindLanes {
 			"Secret",
 			"PersistentVolumeClaim",
 			"HorizontalPodAutoscaler",
+			"PodDisruptionBudget",
+			"ResourceQuota",
 			OTHER_RESOURCE_KINDS,
 		],
 		last: ["ReplicaSet", "Node", "PersistentVolume", "StorageClass"],

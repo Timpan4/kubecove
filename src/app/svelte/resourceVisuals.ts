@@ -24,6 +24,7 @@ import {
 	Rocket,
 	Server,
 	Shield,
+	SlidersHorizontal,
 	Workflow,
 } from "lucide-svelte";
 import type { ComponentType, SvelteComponent } from "svelte";
@@ -128,6 +129,8 @@ const KIND_VISUALS = {
 	DaemonSet: resourceVisual(Server, "workload"),
 	Job: resourceVisual(BriefcaseBusiness, "cluster"),
 	HorizontalPodAutoscaler: resourceVisual(Layers, "workload"),
+	PodDisruptionBudget: resourceVisual(Shield, "workload"),
+	ResourceQuota: resourceVisual(SlidersHorizontal, "config"),
 	CronJob: resourceVisual(Clock3, "cluster"),
 	Service: resourceVisual(Network, "network"),
 	Ingress: resourceVisual(Globe2, "network"),

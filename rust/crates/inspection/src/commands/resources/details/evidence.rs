@@ -83,7 +83,9 @@ pub(super) fn project(kind: &str, document: &Value) -> Evidence {
                 });
             }
         }
-        _ => {}
+        _ => evidence
+            .sections
+            .extend(super::super::budget_inventory::sections(kind, document)),
     }
     evidence
 }

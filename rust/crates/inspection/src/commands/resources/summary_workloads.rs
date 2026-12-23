@@ -11,7 +11,9 @@ use k8s_openapi::api::apps::v1::{
 };
 use k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
 use k8s_openapi::api::batch::v1::{CronJob, Job};
+use k8s_openapi::api::core::v1::ResourceQuota;
 use k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
+use k8s_openapi::api::policy::v1::PodDisruptionBudget;
 use kube::api::ListParams;
 use kubecove_kube::commands::live_store::ListedResources;
 use serde_json::Value;
@@ -256,6 +258,26 @@ pub(super) async fn workload_resource_summaries(
         "Job" => job_summaries(client, cluster_context, namespace, params, now).await?,
         "HorizontalPodAutoscaler" => {
             list_namespaced_summaries::<HorizontalPodAutoscaler>(
+                client,
+                cluster_context,
+                namespace,
+                params,
+                now,
+            )
+            .await?
+        }
+        "PodDisruptionBudget" => {
+            list_namespaced_summaries::<PodDisruptionBudget>(
+                client,
+                cluster_context,
+                namespace,
+                params,
+                now,
+            )
+            .await?
+        }
+        "ResourceQuota" => {
+            list_namespaced_summaries::<ResourceQuota>(
                 client,
                 cluster_context,
                 namespace,

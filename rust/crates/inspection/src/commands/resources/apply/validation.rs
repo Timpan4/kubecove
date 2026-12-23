@@ -37,6 +37,23 @@ pub fn validate_yaml_apply(request: YamlApplyRequest) -> Result<ValidatedApply, 
             AppErrorKind::Validation,
         ));
     }
+    if expected_api_version.starts_with("policy/")
+        && (request.kind == "PodDisruptionBudget"
+            || request.plural.as_deref() == Some("poddisruptionbudgets"))
+    {
+        return Err(AppError::new(
+            "PodDisruptionBudget is read-only",
+            AppErrorKind::Validation,
+        ));
+    }
+    if expected_api_version == "v1"
+        && (request.kind == "ResourceQuota" || request.plural.as_deref() == Some("resourcequotas"))
+    {
+        return Err(AppError::new(
+            "ResourceQuota is read-only",
+            AppErrorKind::Validation,
+        ));
+    }
     if expected_api_version == "networking.k8s.io/v1"
         && (request.kind == "NetworkPolicy" || request.plural.as_deref() == Some("networkpolicies"))
     {
@@ -338,6 +355,36 @@ mod tests {
             let error = validate_yaml_apply(request).unwrap_err();
             assert_eq!(error.kind, AppErrorKind::Validation);
             assert!(error.message.contains("HorizontalPodAutoscaler"));
+        }
+    }
+
+    #[test]
+    fn budget_and_quota_cannot_be_applied_through_a_dynamic_plural() {
+        for (version, kind, plural) in [
+            ("policy/v1", "PodDisruptionBudget", "poddisruptionbudgets"),
+            (
+                "policy/v1beta1",
+                "PodDisruptionBudget",
+                "poddisruptionbudgets",
+            ),
+            ("v1", "ResourceQuota", "resourcequotas"),
+        ] {
+            // The last request names another kind, so only its plural leads to the protected one.
+            for (named, plural) in [
+                (kind, None),
+                (kind, Some(plural)),
+                ("Service", Some(plural)),
+            ] {
+                let mut request = base_request(&format!(
+                    "apiVersion: {version}\nkind: {named}\nmetadata:\n  name: api\n  namespace: default\nspec: {{}}\n"
+                ));
+                request.kind = named.into();
+                request.api_version = Some(version.into());
+                request.plural = plural.map(str::to_owned);
+                let error = validate_yaml_apply(request).unwrap_err();
+                assert_eq!(error.kind, AppErrorKind::Validation);
+                assert_eq!(error.message, format!("{kind} is read-only"));
+            }
         }
     }
 

@@ -1,13 +1,13 @@
 use crate::models::GitOpsOwnerSummary;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 
-const ANNOTATION_ARGOCD_APP_NAME: &str = "argocd.argoproj.io/name";
-const ANNOTATION_ARGOCD_TRACKING_ID: &str = "argocd.argoproj.io/tracking-id";
-const LABEL_ARGOCD_APP_NAME: &str = "argocd.argoproj.io/application";
-const LABEL_FLUX_KUSTOMIZE_NAME: &str = "kustomize.toolkit.fluxcd.io/name";
-const LABEL_FLUX_KUSTOMIZE_NAMESPACE: &str = "kustomize.toolkit.fluxcd.io/namespace";
-const LABEL_FLUX_HELM_NAME: &str = "helm.toolkit.fluxcd.io/name";
-const LABEL_FLUX_HELM_NAMESPACE: &str = "helm.toolkit.fluxcd.io/namespace";
+pub(super) const ANNOTATION_ARGOCD_APP_NAME: &str = "argocd.argoproj.io/name";
+pub(super) const ANNOTATION_ARGOCD_TRACKING_ID: &str = "argocd.argoproj.io/tracking-id";
+pub(super) const LABEL_ARGOCD_APP_NAME: &str = "argocd.argoproj.io/application";
+pub(super) const LABEL_FLUX_KUSTOMIZE_NAME: &str = "kustomize.toolkit.fluxcd.io/name";
+pub(super) const LABEL_FLUX_KUSTOMIZE_NAMESPACE: &str = "kustomize.toolkit.fluxcd.io/namespace";
+pub(super) const LABEL_FLUX_HELM_NAME: &str = "helm.toolkit.fluxcd.io/name";
+pub(super) const LABEL_FLUX_HELM_NAMESPACE: &str = "helm.toolkit.fluxcd.io/namespace";
 
 /// Whether [`extract_git_ops_owner`] reads the label or annotation `key`.
 pub(super) fn is_git_ops_key(key: &str) -> bool {

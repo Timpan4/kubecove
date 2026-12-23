@@ -9,8 +9,12 @@ use k8s_openapi::api::{
     apps::v1::{DaemonSet, Deployment, ReplicaSet, StatefulSet},
     autoscaling::v2::HorizontalPodAutoscaler,
     batch::v1::{CronJob, Job},
-    core::v1::{ConfigMap, Node, PersistentVolume, PersistentVolumeClaim, Pod, Secret, Service},
+    core::v1::{
+        ConfigMap, Node, PersistentVolume, PersistentVolumeClaim, Pod, ResourceQuota, Secret,
+        Service,
+    },
     networking::v1::{Ingress, NetworkPolicy},
+    policy::v1::PodDisruptionBudget,
     storage::v1::StorageClass,
 };
 use k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
@@ -94,6 +98,26 @@ pub fn watched_resource_summary(
                 return None;
             }
             typed::<NetworkPolicy>(cluster_context, object, now)
+        }
+        "PodDisruptionBudget" => {
+            let types = object.types.as_ref()?;
+            if types.api_version != <PodDisruptionBudget as k8s_openapi::Resource>::API_VERSION
+                || types.kind != kind
+                || object.metadata.namespace.is_none()
+            {
+                return None;
+            }
+            typed::<PodDisruptionBudget>(cluster_context, object, now)
+        }
+        "ResourceQuota" => {
+            let types = object.types.as_ref()?;
+            if types.api_version != <ResourceQuota as k8s_openapi::Resource>::API_VERSION
+                || types.kind != kind
+                || object.metadata.namespace.is_none()
+            {
+                return None;
+            }
+            typed::<ResourceQuota>(cluster_context, object, now)
         }
         "CronJob" => typed::<CronJob>(cluster_context, object, now),
         "Node" => typed::<Node>(cluster_context, object, now),

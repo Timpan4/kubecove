@@ -105,7 +105,7 @@ describe("command palette entries", () => {
 	test("filterNavigationEntries matches case-insensitively", () => {
 		const entries = buildNavigationEntries(true);
 		const hits = filterNavigationEntries(entries, "WORKLOADS › pod");
-		expect(hits.map((entry) => entry.id)).toEqual(["kind:workloads:Pod"]);
+		expect(hits.map((entry) => entry.id)).toEqual(["kind:workloads:Pod", "kind:workloads:PodDisruptionBudget"]);
 		expect(filterNavigationEntries(entries, "")).toHaveLength(entries.length);
 	});
 

@@ -1,3 +1,4 @@
+import { budgetResources } from "./tauri-dev-mock-budgets";
 import { evictedWorkerName } from "./tauri-dev-mock-incidents";
 import type {
 	ClusterContext,
@@ -265,6 +266,7 @@ export const resources: ResourceSummary[] = [
 		namespace: "payments", name: "autoscale-api", uid: "mock-payments-hpa", age: "4d",
 		health: "unknown", healthAssessment: mockHealthAssessment("notEvaluated", "No health assessment"),
 	},
+	...budgetResources,
 	res("Node", "dev-control-plane", null, "healthy", "Ready", "Ready"),
 ];
 

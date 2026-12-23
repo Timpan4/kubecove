@@ -10,7 +10,7 @@ use super::table_columns::{
     ready_text, restart_text, text_cell, value_cell,
 };
 use super::table_controls::GroupRow;
-use super::table_status::{health_badge, lifecycle_status};
+use super::table_status::{health_badge, inventory_label, inventory_status, lifecycle_status};
 use super::{Inspector, surface, timestamp_text};
 use crate::model::{
     Entry, OwnerRef, SelectionIdentity, TablePage, group_visual, kind_visual, owner_ref,
@@ -114,6 +114,9 @@ impl Inspector {
         match column {
             Column::Name => row.name.clone(),
             // The lifecycle label replaces the health badge in the cell, so it labels it too.
+            Column::Status if inventory_status(row).is_some() => {
+                inventory_status(row).unwrap_or_default().to_owned()
+            }
             Column::Status => crate::topology::node::lifecycle(&row.kind, row.status.as_deref())
                 .map_or_else(
                     || surface::health_state_label(row.health_assessment.state).into(),
@@ -245,6 +248,10 @@ impl Inspector {
     ) -> Div {
         match column {
             Column::Name => self.name_cell(row, handle, cx),
+            Column::Status if inventory_status(row).is_some() => {
+                let id = format!("value:{}:{}", column.label(), handle.id);
+                cell(column, inventory_label(id, text.to_owned()))
+            }
             Column::Status => {
                 let content: AnyElement =
                     match crate::topology::node::lifecycle(&row.kind, row.status.as_deref()) {

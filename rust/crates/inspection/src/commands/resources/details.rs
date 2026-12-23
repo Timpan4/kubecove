@@ -16,9 +16,10 @@ use k8s_openapi::api::apps::v1::{DaemonSet, Deployment, ReplicaSet, StatefulSet}
 use k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
 use k8s_openapi::api::batch::v1::{CronJob, Job};
 use k8s_openapi::api::core::v1::{
-    ConfigMap, Node, PersistentVolume, PersistentVolumeClaim, Pod, Secret, Service,
+    ConfigMap, Node, PersistentVolume, PersistentVolumeClaim, Pod, ResourceQuota, Secret, Service,
 };
 use k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
+use k8s_openapi::api::policy::v1::PodDisruptionBudget;
 use k8s_openapi::api::storage::v1::StorageClass;
 use k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
 
@@ -91,7 +92,10 @@ pub async fn resource_details_from(
     let mut prepared =
         read_builtin_details(access, &cluster_context, &kind, &name, namespace.as_deref()).await?;
     let evidence = match (&prepared.document, kind.as_str()) {
-        (BuiltinDocument::Normalized(document), "Pod" | "ConfigMap") => {
+        (
+            BuiltinDocument::Normalized(document),
+            "Pod" | "ConfigMap" | "PodDisruptionBudget" | "ResourceQuota",
+        ) => {
             // A last-applied annotation can duplicate the entire manifest in Advanced metadata.
             if let Some(value) = prepared
                 .metadata
@@ -151,6 +155,12 @@ async fn read_builtin_details(
         "Job" => namespaced_details::<Job>(client, cluster, name, namespace).await,
         "HorizontalPodAutoscaler" => {
             namespaced_details::<HorizontalPodAutoscaler>(client, cluster, name, namespace).await
+        }
+        "PodDisruptionBudget" => {
+            namespaced_details::<PodDisruptionBudget>(client, cluster, name, namespace).await
+        }
+        "ResourceQuota" => {
+            namespaced_details::<ResourceQuota>(client, cluster, name, namespace).await
         }
         "CronJob" => namespaced_details::<CronJob>(client, cluster, name, namespace).await,
         "Node" => cluster_details::<Node>(client, cluster, name).await,

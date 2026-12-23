@@ -181,6 +181,16 @@ impl Inspector {
                 {
                     false
                 }
+                None if row_kind == "PodDisruptionBudget"
+                    && api_version.is_some_and(|api| api != "policy/v1") =>
+                {
+                    false
+                }
+                None if row_kind == "ResourceQuota"
+                    && api_version.is_some_and(|api| api != "v1") =>
+                {
+                    false
+                }
                 None if row_kind == "NetworkPolicy"
                     && api_version.is_some_and(|api| api != "networking.k8s.io/v1") =>
                 {
@@ -232,6 +242,8 @@ impl Inspector {
             "Job",
             "CronJob",
             "HorizontalPodAutoscaler",
+            "PodDisruptionBudget",
+            "ResourceQuota",
             "Node",
             "StorageClass",
             "PersistentVolume",

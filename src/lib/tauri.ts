@@ -45,6 +45,7 @@ export {
 export type { TauriClient } from "./tauri-runtime";
 export { kubeconfigArg } from "./tauri-args";
 export * from "./tauri-argo";
+export * from "./tauri-delivery";
 export * from "./tauri-streams";
 
 const inFlightInvokes = new WeakMap<TauriClient, Map<string, Promise<unknown>>>();

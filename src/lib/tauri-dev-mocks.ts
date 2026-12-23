@@ -2,6 +2,7 @@ import type { StreamChannel } from "./stream-channel";
 import { stringify } from "yaml";
 import { cancelSignInRemoteMock, connectRemoteMock, disconnectRemoteMock, remoteMockStatus, saveWorkspaceMock, selectedDialogPath, selectedWorkspaceFile, signInLinkRemoteMock, signInRemoteMock, signOutRemoteMock, startNewSessionRemoteMock } from "./settings-integration-mocks";
 import { argoApplicationSummary, argoApplicationYaml, argoMockHandlers, customResourceKinds, inventoryApplication, presentCustomResourceKinds } from "./tauri-dev-mock-argo";
+import { budgetDocument } from "./tauri-dev-mock-budgets";
 import { type MockArgs, type MockHandler, type MockLogOptions, type MockResult, readMockArgs } from "./tauri-dev-mock-contract";
 import { beforeCoverageRead, coverageHelm, coverageIncidents, coverageLogs, coverageRbac, coverageSessions, coverageStopExec, coverageStopForward, coverageTopology, coverageYamlPreview, registerCoverageLogStream, stopCoverageLogStream } from "./tauri-dev-mock-coverage";
 import {
@@ -368,6 +369,8 @@ function yamlFor(args: MockArgs): string {
 			status: { currentReplicas: 2, desiredReplicas: catalog ? 2 : 4 },
 		});
 	}
+	const budget = budgetDocument(row, args?.yamlViewMode === "applyClean");
+	if (budget) return stringify(budget);
 	if (row.kind === "NetworkPolicy") return stringify({
 		apiVersion: row.apiVersion, kind: row.kind, metadata: { name: row.name, namespace: row.namespace, uid: row.uid },
 		spec: { podSelector: {}, policyTypes: ["Ingress", "Egress"] },

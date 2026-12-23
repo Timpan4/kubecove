@@ -1,3 +1,4 @@
+import { budgetDocument, budgetSections } from "./tauri-dev-mock-budgets";
 import { detailMetadataFor, detailStatusFor, detailSummaryFor } from "./tauri-dev-mock-details";
 import type { HealthAssessment, JsonObject, ResourceDetailsFull, ResourceSummary } from "./types";
 
@@ -44,6 +45,8 @@ function detailEvidence(summary: ResourceSummary): Pick<ResourceDetailsFull, "de
 		] };
 	}
 	if (summary.namespace !== "payments") return {};
+	const sections = budgetSections(summary);
+	if (sections) return { detailSections: sections };
 	if (summary.kind === "ConfigMap" && summary.name === "payments-api-config") {
 		return {
 			detailSections: [{
@@ -113,6 +116,8 @@ interface DetailStatusFixture {
 }
 
 export function withDetailStatusFixture(details: ResourceDetailsFull): ResourceDetailsFull {
+	const budget = budgetDocument(details.summary);
+	if (budget) return { ...details, ...detailEvidence(details.summary), metadata: budget.metadata, status: budget.status };
 	details = { ...details, ...detailEvidence(details.summary), summary: detailSummaryFor(details.summary), metadata: detailMetadataFor(details.summary), status: { ...details.status, ...detailStatusFor(details.summary) } };
 	const fixture = detailStatusFixture(details.summary);
 	if (!fixture) return details;

@@ -25,6 +25,8 @@ pub const APPLICATION_KINDS: &[&str] = &[
     "Job",
     "CronJob",
     "HorizontalPodAutoscaler",
+    "PodDisruptionBudget",
+    "ResourceQuota",
     "Node",
     "StorageClass",
     "PersistentVolume",
