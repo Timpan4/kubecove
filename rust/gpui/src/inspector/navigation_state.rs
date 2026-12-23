@@ -52,6 +52,8 @@ struct Snapshot {
     /// Whether the sidebar selected one kind. The web keeps the browser state,
     /// health and GitOps filters out of such a restore (`fixedResourceKindScope`).
     kind_node: bool,
+    /// The opened named view, whose filters `browser` holds.
+    named_view: Option<super::named_views::Opened>,
     health: HealthFilter,
     gitops_owner: Option<String>,
     /// The ownership filter a resource shortcut set, which applies only in its workspace.
@@ -180,7 +182,7 @@ impl Inspector {
             search: self.search.read(cx).value().to_string(),
             namespaces: self.filters.namespaces.clone(),
             contexts: self.filters.contexts.clone(),
-            sort: self.table_sort,
+            sort: self.table_sort.clone(),
             page: self.table_page,
             collapsed: self.collapsed_groups.clone(),
             map_open: self.map_is_open(),
@@ -196,6 +198,7 @@ impl Inspector {
             kinds: self.kind_selection.chosen.clone(),
             picker: self.kind_selection.picker.clone(),
             kind_node: self.sidebar_kind_node(),
+            named_view: self.named_views.active.clone(),
             health: self.filters.health,
             gitops_owner: self.filters.gitops_owner.clone(),
             shortcut_owner: self.shortcut_owner.clone(),
@@ -245,6 +248,7 @@ impl Inspector {
         self.filters.health = restored.map_or(HealthFilter::All, |saved| saved.health);
         self.filters.gitops_owner = restored.and_then(|saved| saved.gitops_owner.clone());
         self.shortcut_owner = restored.and_then(|saved| saved.shortcut_owner.clone());
+        self.named_views.active = restored.and_then(|saved| saved.named_view.clone());
         let browser = restored.map(|saved| saved.browser.clone());
         self.sidebar_tree.selected = saved.as_ref().and_then(|saved| saved.sidebar_node.clone());
         self.live.selected = saved.as_ref().and_then(|saved| saved.custom_kind.clone());
@@ -265,10 +269,16 @@ impl Inspector {
         self.filters.namespaces = browser
             .as_ref()
             .map_or_else(Vec::new, |b| b.namespaces.clone());
+        if self.named_views.active.is_some() {
+            // The workspace's namespaces can have changed since the view was left.
+            self.scope_named_view(self.selected_namespaces());
+        }
         self.filters.contexts = browser
             .as_ref()
             .map_or_else(Vec::new, |b| b.contexts.clone());
-        self.table_sort = browser.as_ref().map_or_else(Sort::default, |b| b.sort);
+        self.table_sort = browser
+            .as_ref()
+            .map_or_else(Sort::default, |b| b.sort.clone());
         self.table_page = browser.as_ref().map_or(0, |b| b.page);
         self.collapsed_groups = browser
             .as_ref()
@@ -316,7 +326,8 @@ impl Inspector {
             .find(|row| same_resource(row, &target))
             .cloned();
         if let Some(row) = listed {
-            self.load_closed_detail(row, Some(tab), window, cx);
+            let opened = self.opened_from(&row);
+            self.load_closed_detail(row, Some(tab), opened, window, cx);
         }
     }
 }

@@ -234,9 +234,11 @@ impl Inspector {
         self.load_workspace_overview(refresh, Some(reads.clone()), cx);
         // As the web's keepPreviousData does, rows of the same contexts stay
         // visible until each context's new read answers.
-        let kept = self
-            .observation
-            .prepare_scope(&contexts, self.scope.namespace.clone());
+        let kept = self.observation.prepare_scope(
+            &contexts,
+            self.scope.namespace.clone(),
+            self.named_views.active.is_some(),
+        );
         if !kept {
             self.namespaces.clear();
             self.warnings.clear();
@@ -407,6 +409,18 @@ impl Inspector {
                 custom: Vec::new(),
             };
         }
+        if self.view_outside_workspace() {
+            let started = Instant::now();
+            let names = contexts.iter().map(|context| {
+                let read = started_read(self.namespace_names_read(context, cx), started);
+                (context.clone(), read.shared())
+            });
+            return SharedScopeReads {
+                contexts: contexts.to_vec(),
+                builtin: names.collect(),
+                custom: Vec::new(),
+            };
+        }
         let mut builtin = Vec::with_capacity(contexts.len());
         let mut custom = Vec::new();
         for (context, start) in contexts.iter().zip(starts) {
@@ -462,6 +476,12 @@ impl Inspector {
             let read = self.application_resources_read(true, cx);
             let read = self.timings.measure("list_resource_scope", read);
             return settle(vec![(self.scope.context.clone(), read)]);
+        }
+        if self.view_outside_workspace() {
+            let names = contexts
+                .iter()
+                .map(|context| (context.clone(), self.namespace_names_read(context, cx)));
+            return settle(names.collect());
         }
         let reads = contexts
             .iter()

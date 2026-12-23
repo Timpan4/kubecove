@@ -113,7 +113,7 @@ impl LauncherState {
         }
     }
 
-    fn active_namespaces(&self) -> &[String] {
+    pub(super) fn active_namespaces(&self) -> &[String] {
         if self.context_override.is_some() {
             return &[];
         }
@@ -463,6 +463,9 @@ impl Inspector {
             if let Some(dialog) = self.workspace_delete_dialog(cx) {
                 overlays.push(dialog);
             }
+        }
+        if let Some(dialog) = self.named_views_dialog(cx) {
+            overlays.push(dialog);
         }
         if let Some(shown) = self
             .overlay_motion

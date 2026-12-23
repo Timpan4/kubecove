@@ -1,5 +1,6 @@
 import { escapeRegExp } from "./web-locators";
 import type { WebActions } from "./web-action";
+import { frames } from "./web-terminal";
 import type { Page } from "playwright-core";
 
 function forwardRows(page: Page, target: string) {
@@ -175,6 +176,7 @@ export const liveSessionActions = {
 		else {
 			await page.getByRole("button", { name: new RegExp(`${escapeRegExp(step.command ?? "")} · ${escapeRegExp(step.container)}, ${escapeRegExp(step.status)}$`) }).waitFor();
 			await page.locator(".xterm:visible .xterm-rows").getByText(step.contains, { exact: false }).first().waitFor();
+			if (step.absent) await frames(page);
 			if (step.absent && (await page.locator(".xterm:visible .xterm-rows").textContent())?.includes(step.absent)) throw new Error("Output leaked from another session");
 		}
 	},

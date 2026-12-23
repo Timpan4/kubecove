@@ -1,13 +1,12 @@
 import { isPrinterSortColumn, type PrinterSortColumn } from "./printer-columns";
+import { parseDiscoveredResourceKind, parseResourceKindSelection, RESOURCE_HEALTH_FILTERS, RESOURCE_SORT_COLUMNS } from "./browser-state-values";
+import { type NamedView, parseNamedView } from "./named-views";
 import type { TreeNodeId } from "./tree-nav";
 import { isBoolean, isRecord, isString } from "./type-guards";
-import { SUPPORTED_KINDS } from "./types";
 import type {
-	DiscoveredResourceKind,
 	JsonValue,
 	ResourceKindSelection,
 	ResourceSummary,
-	SupportedKind,
 	TopologyMode,
 	YamlEncoding,
 	YamlViewMode,
@@ -27,32 +26,13 @@ export const PATH_STATE_WORKSPACE_VIEW_MODES = [
 	"rbac",
 	"settings",
 ] as const;
-export const PATH_STATE_HEALTH_FILTERS = [
-	"all",
-	"healthy",
-	"attention",
-	"degraded",
-	"unknown",
-	"notEvaluated",
-	"restarted",
-] as const;
+export const PATH_STATE_HEALTH_FILTERS = RESOURCE_HEALTH_FILTERS;
 
 export type PathStateLauncherView = "workspaces" | "settings";
 export type PathStateWorkspaceViewMode =
 	(typeof PATH_STATE_WORKSPACE_VIEW_MODES)[number];
 export type PathStateHealthFilter = (typeof PATH_STATE_HEALTH_FILTERS)[number];
-export type PathStateResourceSortColumn =
-	| "name"
-	| "context"
-	| "namespace"
-	| "kind"
-	| "status"
-	| "ready"
-	| "restarts"
-	| "age"
-	| "cpu"
-	| "memory"
-	| PrinterSortColumn;
+export type PathStateResourceSortColumn = (typeof RESOURCE_SORT_COLUMNS)[number] | PrinterSortColumn;
 export type PathStateDetailTab =
 	| "details"
 	| "yaml"
@@ -104,6 +84,8 @@ export interface PathStateResourceRef {
 export interface PathStateResourceBrowserState {
 	selectedNamespaces: string[];
 	selectedKinds: ResourceKindSelection[];
+	/** Contexts whose rows show; empty shows every context. */
+	contextFilter: string[];
 	search: string;
 	gitOpsFilter: string;
 	healthFilter: PathStateHealthFilter;
@@ -151,6 +133,8 @@ export interface PathStateWorkspaceSnapshot {
 	resourceInitialGitOpsFilter: string;
 	resourceInitialHealthFilter: PathStateHealthFilter;
 	resourceNamespaceOverride: string[] | null;
+	/** The named view the browser was opened from. */
+	namedView: NamedView | null;
 	focusedResource: PathStateResourceRef | null;
 	restoreTargetResource: PathStateResourceRef | null;
 	targetHelmRelease: PathStateTargetRef | null;
@@ -201,33 +185,10 @@ function pickString<T extends string, Value>(value: Value, values: readonly T[],
 	return values.find((candidate) => Object.is(candidate, value)) ?? fallback;
 }
 
-function sanitizeDiscoveredResourceKind<Value>(value: Value): DiscoveredResourceKind | null {
-	if (!isRecord(value)) return null;
-	const group = stringValue(value.group);
-	const version = stringValue(value.version);
-	const apiVersion = stringValue(value.apiVersion);
-	const kind = stringValue(value.kind);
-	const plural = stringValue(value.plural);
-	const shortNames = sanitizePathStateStringArray(value.shortNames);
-	const namespaced = isBoolean(value.namespaced) ? value.namespaced : null;
-	if (!version || !apiVersion || !kind || !plural || namespaced === null) return null;
-	return { group, version, apiVersion, kind, plural, shortNames, namespaced };
-}
-
-function sanitizeResourceKindSelection<Value>(value: Value): ResourceKindSelection | null {
-	const kind = stringValue(value);
-	if (isSupportedKind(kind)) return kind;
-	return sanitizeDiscoveredResourceKind(value);
-}
-
-function isSupportedKind(value: string): value is SupportedKind {
-	return SUPPORTED_KINDS.some((kind) => kind === value);
-}
-
 function sanitizeResourceKinds<Value>(value: Value): ResourceKindSelection[] {
 	if (!Array.isArray(value)) return [];
 	return value.flatMap((item) => {
-		const kind = sanitizeResourceKindSelection(item);
+		const kind = parseResourceKindSelection(item);
 		return kind ? [kind] : [];
 	});
 }
@@ -237,7 +198,7 @@ export function sanitizePathStateTreeNode<Value>(value: Value): TreeNodeId | nul
 	const type = pickString(value.type, ["section", "namespace", "group", "kind"] as const, "section");
 	const section = stringValue(value.section);
 	if (!section) return null;
-	const resourceKind = sanitizeDiscoveredResourceKind(value.resourceKind);
+	const resourceKind = parseDiscoveredResourceKind(value.resourceKind);
 	const node: TreeNodeId = {
 		type,
 		section,
@@ -284,6 +245,7 @@ function sanitizeBrowserState<Value>(value: Value): PathStateResourceBrowserStat
 	return {
 		selectedNamespaces: sanitizePathStateStringArray(value.selectedNamespaces),
 		selectedKinds: sanitizeResourceKinds(value.selectedKinds),
+		contextFilter: sanitizePathStateStringArray(value.contextFilter),
 		search: stringValue(value.search),
 		gitOpsFilter: stringValue(value.gitOpsFilter),
 		healthFilter: pickString(
@@ -293,7 +255,7 @@ function sanitizeBrowserState<Value>(value: Value): PathStateResourceBrowserStat
 		),
 		sortColumn: isPrinterSortColumn(value.sortColumn) ? value.sortColumn : pickString(
 			value.sortColumn,
-			["name", "context", "namespace", "kind", "status", "ready", "restarts", "age", "cpu", "memory"] as const,
+			RESOURCE_SORT_COLUMNS,
 			"name",
 		),
 		sortDesc: booleanValue(value.sortDesc, false),
@@ -387,6 +349,7 @@ function sanitizeWorkspaceSnapshot<Value>(value: Value): PathStateWorkspaceSnaps
 		resourceNamespaceOverride: Array.isArray(value.resourceNamespaceOverride)
 			? sanitizePathStateStringArray(value.resourceNamespaceOverride)
 			: null,
+		namedView: parseNamedView(value.namedView),
 		focusedResource,
 		restoreTargetResource,
 		targetHelmRelease: sanitizeTargetRef(value.targetHelmRelease),
@@ -547,6 +510,7 @@ export function defaultWorkspaceSnapshot(workspaceId: string): PathStateWorkspac
 		resourceInitialGitOpsFilter: "",
 		resourceInitialHealthFilter: "all",
 		resourceNamespaceOverride: null,
+		namedView: null,
 		focusedResource: null,
 		restoreTargetResource: null,
 		targetHelmRelease: null,

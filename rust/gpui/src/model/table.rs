@@ -353,7 +353,7 @@ pub fn indexed_table_page(
     let order = if view.sort == Sort::default() {
         visible.order(false)
     } else {
-        alternate = visible.sorted_order(view.sort, ResourceGrouping::OwnerKind, usage);
+        alternate = visible.sorted_order(&view.sort, ResourceGrouping::OwnerKind, usage);
         &alternate
     };
     let page = project_table_page(visible, view, order, ResourceGrouping::OwnerKind);
@@ -419,7 +419,7 @@ pub(super) fn display_order(rows: &[ResourceSummary], contexts: &[String]) -> (V
         };
         let refs: Vec<&ResourceSummary> = rows.iter().collect();
         let order =
-            table_sort::reference::order(&refs, contexts, view.sort, |_| Default::default());
+            table_sort::reference::order(&refs, contexts, &view.sort, |_| Default::default());
         let output = grouped_page(
             order.into_iter().map(|index| refs[index]).collect(),
             &view,

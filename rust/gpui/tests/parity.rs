@@ -67,6 +67,8 @@ mod map_panels;
 mod mcp;
 #[path = "parity/multi_context.rs"]
 mod multi_context;
+#[path = "parity/named_views.rs"]
+mod named_views;
 #[path = "parity/navigation.rs"]
 mod navigation;
 #[path = "parity/overlay_motion.rs"]
@@ -246,6 +248,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || settings_integrations::act(window, cx, step)
         || live_data::apply(window, cx, step)
         || sidebar_live::apply(window, cx, step)
+        || named_views::act(window, cx, step)
         || navigation::apply(window, cx, step)
         || resource_filters::act(window, cx, step)
         || map_panels::apply(window, cx, step)

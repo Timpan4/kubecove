@@ -78,6 +78,7 @@ function workspaceSnapshot(
 		resourceInitialGitOpsFilter: "",
 		resourceInitialHealthFilter: "all",
 		resourceNamespaceOverride: null,
+		namedView: null,
 		focusedResource: null,
 		restoreTargetResource: null,
 		targetHelmRelease: null,
@@ -108,6 +109,7 @@ describe("path state", () => {
 				resources: {
 					selectedNamespaces: ["prod"],
 					selectedKinds: ["Pod"],
+					contextFilter: [],
 					search: "api",
 					gitOpsFilter: "argo:Application::checkout",
 					healthFilter: "degraded",
@@ -240,6 +242,7 @@ describe("path state", () => {
 				resources: {
 					selectedNamespaces: ["prod"],
 					selectedKinds: ["Pod"],
+					contextFilter: [],
 					error: "boom",
 					fetchedRows: [{ name: "api-0" }],
 				},

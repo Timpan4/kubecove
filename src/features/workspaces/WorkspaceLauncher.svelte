@@ -225,7 +225,9 @@
 		if (submitted) resetForm();
 	}
 
+	/** Kept after the dialog closes, so its title and text stay while it fades out. */
 	let pendingDeleteWorkspace = $state<SavedWorkspace | null>(null);
+	let deleteDialogOpen = $state(false);
 	let deleteTriggerElement: HTMLButtonElement | null = null;
 
 	function requestDeleteWorkspace(
@@ -234,20 +236,21 @@
 	) {
 		deleteTriggerElement = event.currentTarget;
 		pendingDeleteWorkspace = workspace;
+		deleteDialogOpen = true;
 	}
 
 	function cancelDeleteWorkspace() {
 		const trigger = deleteTriggerElement;
 		deleteTriggerElement = null;
-		pendingDeleteWorkspace = null;
+		deleteDialogOpen = false;
 		queueMicrotask(() => trigger?.focus());
 	}
 
 	function confirmDeleteWorkspace() {
 		const workspace = pendingDeleteWorkspace;
-		if (!workspace) return;
+		if (!workspace || !deleteDialogOpen) return;
 		deleteTriggerElement = null;
-		pendingDeleteWorkspace = null;
+		deleteDialogOpen = false;
 		workspaceStore.deleteWorkspace(workspace.id);
 		if (editingId === workspace.id) resetForm();
 		queueMicrotask(() => document.getElementById("workspace-name")?.focus());
@@ -579,9 +582,9 @@
 </section>
 
 <Dialog
-	open={pendingDeleteWorkspace !== null}
+	open={deleteDialogOpen}
 	onOpenChange={(open: boolean) => {
-		if (!open && pendingDeleteWorkspace !== null) cancelDeleteWorkspace();
+		if (!open && deleteDialogOpen) cancelDeleteWorkspace();
 	}}
 >
 	<DialogContent class="max-w-sm">

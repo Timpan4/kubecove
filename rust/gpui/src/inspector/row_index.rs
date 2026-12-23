@@ -3,8 +3,13 @@
 use super::resource_filters::HealthFilter;
 use super::{Inspector, Page};
 use crate::model::{KindFilter, PreparedRows, RowsChange, RowsId};
+use crate::resource_query::Query;
 use gpui_kit::Context;
 use std::rc::Rc;
+use std::time::Duration;
+
+/// How often an age filter checks the rows again without a new read.
+const AGE_TICK: Duration = Duration::from_secs(15);
 
 type Revision = (RowsId, u64);
 
@@ -198,7 +203,9 @@ impl Eligibility {
 impl Inspector {
     pub(super) fn filter_rows(&mut self, cx: &mut Context<Self>) {
         let _profile = crate::frame_profile::scope("rows", "filter");
-        let query = self.search.read(cx).value().trim().to_lowercase();
+        let query = Query::parse(&self.search.read(cx).value());
+        let text = query.text.to_lowercase();
+        let now = chrono::Utc::now();
         let cluster = self.wants_cluster_rows().then_some(&self.cluster.rows);
         let source = self.row_index.source(
             self.observation.rows(),
@@ -223,8 +230,10 @@ impl Inspector {
         let health = self.filters.health;
         self.visible.refilter_prepared(
             source.clone(),
-            &query,
-            |index, row| eligibility.included[index] && health.matches(row),
+            &text,
+            |index, row| {
+                eligibility.included[index] && health.matches(row) && query.matches(row, now)
+            },
             |index, _| eligibility.preferred[index],
             &self.persisted.preferences.resource_kind_lanes,
         );
@@ -234,11 +243,25 @@ impl Inspector {
             self.visible.health()
         } else {
             let matches = self.visible.search_matches();
-            source.health_of(
-                (0..source.len())
-                    .filter(|&index| eligibility.included[index] && matches.contains(index)),
-            )
+            source.health_of((0..source.len()).filter(|&index| {
+                eligibility.included[index]
+                    && matches.contains(index)
+                    && query.matches(&source[index], now)
+            }))
         };
+        self.filters.age_tick = query.filters_age().then(|| {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(AGE_TICK).await;
+                let _ = this.update(cx, |this, cx| this.filter_search(cx));
+            })
+        });
+        self.filters.query = query;
+        let included = std::mem::take(&mut self.row_index.eligibility);
+        if let Some(eligibility) = &included {
+            let rows = source.iter().zip(&eligibility.included);
+            self.check_view_sort(rows.filter_map(|(row, included)| included.then_some(row)));
+        }
+        self.row_index.eligibility = included;
         cx.notify();
     }
 }

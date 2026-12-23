@@ -26,6 +26,7 @@ mod palette;
 pub mod preferences;
 mod rbac;
 mod read_retry;
+mod resource_query;
 mod settings;
 mod table_sort;
 mod targets;

@@ -3,7 +3,7 @@
 // Usage: bun e2e/parity/visual/export-fixture.ts <output.json>
 import { writeFile } from "node:fs/promises";
 import { mcpMockStatus } from "../../../src/lib/mcp-dev-mocks";
-import { DECLARED_COLUMN_ROWS } from "../../../src/lib/tauri-dev-mock-declared";
+import { DECLARED_COLUMN_ROWS, RENAMED_COLUMN_ROWS } from "../../../src/lib/tauri-dev-mock-declared";
 import { LIVE_EVENTS } from "../../../src/lib/tauri-dev-mock-live";
 import { OVERFLOW_EVENTS } from "../../../src/lib/tauri-dev-mock-scroll";
 import { workspaceEvents } from "../../../src/lib/tauri-dev-mock-workspace-events";
@@ -196,6 +196,7 @@ await writeFile(output, JSON.stringify({
 	rbacReviews,
 	kubeconfig: sources,
 	declaredColumns: DECLARED_COLUMN_ROWS,
+	renamedColumns: RENAMED_COLUMN_ROWS,
 	rollouts,
 	storage,
 	gitopsControllers,

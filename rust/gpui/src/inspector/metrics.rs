@@ -103,6 +103,7 @@ impl Inspector {
             Some((_, Some(issue))) if contexts.iter().all(|(_, issue)| issue.is_some()) => {
                 issue.as_str()
             }
+            _ if self.view_outside_workspace() => "metrics not read",
             _ => "metrics available",
         };
         let listed = if contexts.len() > 1 {
@@ -142,6 +143,7 @@ impl Inspector {
             .observation
             .contexts()
             .iter()
+            .filter(|_| !self.view_outside_workspace())
             .map(|context| {
                 let read = self.backend.metrics(crate::backend::Scope {
                     context: context.clone(),

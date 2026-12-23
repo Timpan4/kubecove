@@ -109,6 +109,7 @@ describe("workspace sharing", () => {
 	test("lets import choose skip, replace, or copy for collisions", () => {
 		const existing = {
 			...workspace("Ops"),
+			namedViews: [{ id: "view-1", name: "Restarts", from: "a newer version" }],
 			rbacReviews: [
 				{
 					clusterContext: "kind-dev",
@@ -155,6 +156,7 @@ describe("workspace sharing", () => {
 		expect(replaced.name).toBe("Ops from Git");
 		expect(replaced.scope.namespaces).toEqual(["platform"]);
 		expect(replaced.rbacReviews).toEqual([existing.rbacReviews[0]]);
+		expect(replaced.namedViews).toEqual(existing.namedViews);
 
 		const copied = applyWorkspaceImport(
 			[existing],
@@ -165,6 +167,8 @@ describe("workspace sharing", () => {
 		expect(copied.workspaces).toHaveLength(2);
 		expect(copied.workspaces[0].name).toBe("Ops from Git");
 		expect(copied.workspaces[0].sharedKey).toBe("ops-workspace-2");
+		expect(copied.workspaces[0].namedViews).toBeUndefined();
+		expect(serializeWorkspaceExport([existing])).not.toContain("a newer version");
 	});
 
 	test("accepts WorkspaceList and rejects duplicate Git keys", () => {

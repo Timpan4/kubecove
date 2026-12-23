@@ -181,8 +181,13 @@ impl Inspector {
                             .id("close-detail")
                             .test_support()
                             .aria_label("Close resource details")
+                            .role(gpui_kit::Role::Button)
+                            .tab_index(0)
+                            .focus_visible(|style| style.bg(Tokens::muted()))
                             .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| this.close_detail(cx))),
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.close_detail_to_table(window, cx);
+                            })),
                     ),
             );
         // `TabsTrigger.svelte`: one line under the row slides to the active tab.

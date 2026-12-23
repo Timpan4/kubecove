@@ -309,19 +309,24 @@ impl Inspector {
         if !self.can_leave(cx) {
             return;
         }
+        let opened = self.opened_from(&resource);
         self.close_detail(cx);
-        self.load_closed_detail(resource, tab, window, cx);
+        self.load_closed_detail(resource, tab, opened, window, cx);
     }
 
     /// Passive restoration fills an empty pane without cancelling a pending workspace review.
+    /// `opened` is where closing these details goes back to.
     pub(super) fn load_closed_detail(
         &mut self,
         resource: ResourceSummary,
         tab: Option<DetailTab>,
+        opened: super::table_return::TableReturn,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         debug_assert!(matches!(self.detail, Detail::Closed));
+        self.table_scroll.opened = Some(opened);
+        self.table_scroll.returned = None;
         self.visit_resource(&resource, cx);
         let read = self.backend.details(resource.clone());
         let read = self.timings.measure("get_resource_details", read);

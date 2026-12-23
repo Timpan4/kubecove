@@ -3,7 +3,7 @@
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import ArgoAutoReconnect from "@/features/gitops/ArgoAutoReconnect.svelte";
 	import ArgoOperationMonitor from "@/features/gitops/ArgoOperationMonitor.svelte";
-	import { createQuery } from "@tanstack/svelte-query";
+	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import {
 		Button,
 		Alert,
@@ -25,13 +25,14 @@
 	import {
 		summarizeWorkspaceScope,
 		type SavedWorkspace,
+		workspaceScopeContexts,
 	} from "@/lib/workspace-model";
 	import { buildWorkspaceReadContext } from "@/lib/workspaceReadContext";
 	import {
 		type DiscoveredResourceKind,
 		type ResourceKindSelection,
 	} from "@/lib/types";
-	import { queryKeys } from "@/lib/queryKeys";
+	import { queryKeys, queryMatchers } from "@/lib/queryKeys";
 	import {
 		entryPointFromResource,
 		isPinnedEntry,
@@ -63,6 +64,10 @@
 	import type { PaletteDetailTarget } from "@/features/command-palette/actions";
 	import DetailPanelFrame from "./DetailPanelFrame.svelte";
 	import ResourceInspector from "./ResourceInspector.svelte";
+	import { namespacesInWorkspace } from "@/lib/named-views";
+	import { currentQuestion } from "@/features/named-views/current-question";
+	import NamedViewsDialog from "@/features/named-views/NamedViewsDialog.svelte";
+	import { namedViewsController } from "@/features/named-views/namedViews.svelte";
 	import WorkspaceHeader from "./WorkspaceHeader.svelte";
 	import WorkspaceSidebar from "./WorkspaceSidebar.svelte";
 	import { settingsStore } from "@/lib/settings-store";
@@ -135,6 +140,20 @@
 	const resourceInitialHealthFilter = $derived(controller.navigation.resourceInitialHealthFilter);
 	const resourceNamespaceOverride = $derived(controller.navigation.resourceNamespaceOverride);
 	const initialIncidentFilter = $derived(controller.navigation.initialIncidentFilter);
+	const openedView = $derived(controller.navigation.namedView);
+	const queryClient = useQueryClient();
+	const { selectedWorkspace } = workspaceStore;
+	const temporaryContext = $derived(isEphemeralContextOverride && $selectedWorkspace
+		? { context: workspace.scope.clusterContext, savedContexts: workspaceScopeContexts($selectedWorkspace.scope) }
+		: null);
+	const namedViews = namedViewsController(() => workspace, () => workspaceReadContext.clusterContexts, () => temporaryContext, (view) =>
+		applyWorkspaceNavigation({ type: "openNamedView", view }, true, () => {
+			// A view stores no rows, so opening one reads them again, even when an earlier visit cached its scope.
+			for (const context of workspaceReadContext.clusterContexts) {
+				void queryClient.invalidateQueries({ predicate: queryMatchers.resourceLists(context, workspaceReadContext.kubeconfigSourceKey) });
+			}
+		}), (id, name) => applyWorkspaceNavigation({ type: "namedViewStored", id, name }));
+	let kindsIncomplete = $state(false);
 	let commandOpen = $state(false);
 	let detailTarget = $state.raw<PaletteDetailTarget | null>(null);
 	const kubeconfigSourceKey = $derived($settingsStore.kubeconfigSourceKey);
@@ -167,6 +186,14 @@
 			showCustomResources ? (workspaceCustomResourcePrewarmQuery.data ?? []) : [],
 		),
 	);
+	const viewQuestion = $derived(currentQuestion({
+		browser: navigationModel.resourceBrowserScope.canQuery ? controller.navigation.resourceBrowserPathState : null,
+		contexts: workspaceReadContext.clusterContexts,
+		namespaceLimits: openedView ? workspace.scope.namespaces : [],
+		applicationFocused: resourceGitOpsFocusApplication !== null,
+		temporaryContext: isEphemeralContextOverride,
+		kindsIncomplete,
+	}));
 	const title = $derived(navigationModel.title);
 	const placeholder = $derived(navigationModel.placeholder);
 	const scopeSummary = $derived(summarizeWorkspaceScope(workspace.scope));
@@ -175,6 +202,10 @@
 	const isNamespaceList = $derived(navigationModel.isNamespaceList);
 	const resourceBrowserScope = $derived(navigationModel.resourceBrowserScope);
 	const resourceBrowserNamespaces = $derived(resourceBrowserScope.namespaces);
+	// What the browser first reads. An opened view stays inside the workspace's namespaces.
+	const shownNamespaces = $derived(openedView
+		? namespacesInWorkspace(resourceBrowserNamespaces, workspace.scope.namespaces)
+		: resourceBrowserNamespaces);
 	const fixedResourceKindScope = $derived(
 		selectedNode?.type === "kind",
 	);
@@ -183,10 +214,11 @@
 		return namespaces;
 	}
 	const useWorkspaceKinds = $derived(
-		!resourceGitOpsFocusApplication && (selectedNode === null || selectedNode.type === "namespace"),
+		!resourceGitOpsFocusApplication && !openedView && (selectedNode === null || selectedNode.type === "namespace"),
 	);
 	const includePresentCustomResources = $derived(
 		resourceBrowserScope.canQuery &&
+			shownNamespaces !== null &&
 			(resourceGitOpsFocusApplication !== null ||
 				resourceNamespaceOverride !== null ||
 				selectedNode?.type === "namespace"),
@@ -194,14 +226,14 @@
 	const presentCustomResourceKindsQuery = createQuery<DiscoveredResourceKind[]>(() => ({
 		queryKey: queryKeys.presentCustomResourceKinds(
 			workspace.scope.clusterContext,
-			resourceBrowserNamespaces,
+			shownNamespaces ?? [],
 			kubeconfigSourceKey,
 		),
 		queryFn: () =>
 			listPresentCustomResourceKinds(
 				client,
 				workspace.scope.clusterContext,
-				resourceBrowserNamespaces,
+				shownNamespaces ?? [],
 				kubeconfigSourceKey,
 		),
 		enabled:
@@ -410,6 +442,11 @@
 							selectedResource={focusedResource}
 							{title}
 							initialPathState={controller.navigation.resourceBrowserPathState}
+							namedView={openedView}
+							{temporaryContext}
+							onManageViews={namedViews.show}
+							onKindsIncomplete={(incomplete) => (kindsIncomplete = incomplete)}
+							onRestoreView={namedViews.openView}
 							{pinnedResourceKeys}
 							onPathStateChange={(pathState) =>
 								applyWorkspaceNavigation({ type: "updateResourceBrowserPath", pathState })}
@@ -463,6 +500,7 @@
 	</SidebarInset>
 </SidebarProvider>
 
+<NamedViewsDialog controller={namedViews} current={viewQuestion} />
 <CommandPalette
 	bind:open={commandOpen}
 	{workspace}
@@ -470,6 +508,7 @@
 	{presentCustomResourceKinds}
 	{detailTarget}
 	inSettings={viewMode === "settings"}
+	{namedViews}
 	onClusterChange={changeClusterContext}
 	onNodeSelect={selectNode}
 	onResourceSelect={selectResource}

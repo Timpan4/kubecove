@@ -383,6 +383,7 @@ impl Inspector {
                 row.child(owners)
             })
             .child(filters)
+            .child(self.named_views_button(cx))
             .child(self.live_control(cx));
         let stats = vec![
             self.health_stat(HealthFilter::All, "Total", health.total, None, cx),
@@ -459,9 +460,11 @@ impl Inspector {
             .bg(Tokens::card())
             .shadow_sm()
             .child(controls)
+            .children(self.query_status(cx))
             .child(summary)
             .when(self.filters.extras_open, |bar| {
                 bar.child(extras)
+                    .child(self.query_presets(cx))
                     .children(self.application_resource_filters(cx))
             })
     }
@@ -514,10 +517,33 @@ impl Inspector {
                 .min_h_0()
                 .gap(px(12.))
                 .child(self.top_bar(width, cx))
+                .children(self.named_view_notice(cx))
                 .child(empty_state(
                     "No resource scope",
                     "Select at least one kind.",
                 ))
+                .into_any_element()
+        } else if self.view_outside_workspace() {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .gap(px(12.))
+                .child(self.top_bar(width, cx))
+                .children(self.named_view_notice(cx))
+                .child(
+                    div()
+                        .id("empty")
+                        .test_support()
+                        .flex()
+                        .flex_1()
+                        .flex_col()
+                        .child(empty_state(
+                            "No resource scope",
+                            "No resources match current scope and filters.",
+                        )),
+                )
                 .into_any_element()
         } else {
             match self.page_load() {
@@ -544,6 +570,7 @@ impl Inspector {
                     .flex_col()
                     .gap(px(12.))
                     .child(self.top_bar(width, cx))
+                    .children(self.named_view_notice(cx))
                     .child(self.friendly_failure(
                         "load-error",
                         None,
@@ -567,6 +594,7 @@ impl Inspector {
                         .gap(px(12.))
                         .when_some(reveal, |body, opacity| body.opacity(opacity))
                         .child(self.top_bar(width, cx))
+                        .children(self.named_view_notice(cx))
                         .children(self.live_notice(freshness, cx))
                         .children(self.contexts_waiting_notice())
                         .children(self.page_warnings().enumerate().map(|(index, warning)| {

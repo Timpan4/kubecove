@@ -4,6 +4,7 @@ import {
 	CLUSTER_SCOPED_KINDS,
 	type ClusterContext,
 	type DiscoveredResourceKind,
+	type JsonValue,
 	type PortForwardSessionStatus,
 	type ResourceKindSelection,
 	type ResourceSummary,
@@ -120,6 +121,8 @@ export interface SavedWorkspace {
 	portForwards: SavedPortForward[];
 	rbacReviews?: WorkspaceRbacReview[];
 	entryPoints?: WorkspaceEntryPoints;
+	/** Stored as read, so views saved by a newer version survive. Read them with `readNamedViews`. */
+	namedViews?: JsonValue[];
 }
 
 export interface WorkspaceRestoreStatus {

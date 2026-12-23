@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import { Search, SlidersHorizontal, X } from "lucide-svelte";
+	import { Bookmark, Search, SlidersHorizontal, X } from "lucide-svelte";
 	import {
 		Badge,
 		Button,
@@ -23,6 +23,9 @@
 	import type { MetricsCard } from "@/lib/resource-metrics";
 	import type { NamespaceSummary, ResourceKindSelection } from "@/lib/types";
 	import type { HealthFilter, HealthSummary } from "./helpers";
+	import ResourceQueryControls from "./ResourceQueryControls.svelte";
+	import ResourceQueryStatus from "./ResourceQueryStatus.svelte";
+	import type { ResourceQuery } from "./resourceQuery";
 	import ResourceScopeSelector from "./ResourceScopeSelector.svelte";
 	import { kindKey, kindLabel } from "@/lib/kind-identity";
 
@@ -41,6 +44,9 @@
 		argoFilter = "none",
 		hideHistoricalReplicaSets = false,
 		search = $bindable(""),
+		query,
+		queryHints,
+		onManageViews,
 		gitOpsFilter,
 		gitOpsFilters,
 		metricsCard,
@@ -73,10 +79,14 @@
 		argoFilter?: ArgoResourceFilter;
 		hideHistoricalReplicaSets?: boolean;
 		search?: string;
+		query: ResourceQuery;
+		/** Filters that name something outside the scope that was read. */
+		queryHints: readonly string[];
+		onManageViews?: () => void;
 		gitOpsFilter: string;
 		gitOpsFilters: GitOpsOwnershipFilter[];
 		metricsCard: MetricsCard;
-		/** Workspace contexts in rank order. The Context filter shows only for more than one. */
+		/** The contexts read, in rank order. The Context filter shows only for more than one. */
 		contexts?: readonly string[];
 		/** Contexts whose rows show; empty shows every context. */
 		contextFilter?: string[];
@@ -95,8 +105,12 @@
 	} = $props();
 
 	let filtersOpen = $state(false);
+	const id = $props.id();
+	const queryErrorId = `${id}-query-error`;
+	const searchId = `${id}-search`;
 	const extraCount = $derived(Number(argoFilter !== "none") + Number(hideHistoricalReplicaSets));
-	const hasFilters = $derived(Boolean(search || gitOpsFilter || healthFilter !== "all" || argoFilter !== "none" || contextFilter.length));
+	const contextNarrowed = $derived(contextFilter.length > 0 && contexts.some((context) => !contextFilter.includes(context)));
+	const hasFilters = $derived(Boolean(search || gitOpsFilter || healthFilter !== "all" || argoFilter !== "none" || contextNarrowed));
 	const contextScopeOptions = $derived(contexts.map((context) => ({ key: context, label: context })));
 	// Rank order is kept; selecting every context, or none, clears the filter.
 	function toggleContext(context: string, checked: boolean) {
@@ -184,7 +198,7 @@
 			{#if contexts.length > 1}
 				<ResourceScopeSelector
 					triggerLabel="Context"
-					triggerValue={contextFilter.length === 0 ? "All" : contextFilter.join(", ")}
+					triggerValue={!contextNarrowed ? "All" : contextFilter.join(", ")}
 					triggerAriaLabel="Edit context filter"
 					heading="Contexts"
 					selectAllLabel="Select all contexts"
@@ -194,7 +208,7 @@
 					noMatchesLabel="No matching contexts"
 					options={contextScopeOptions}
 					selectedKeys={new Set(contextFilter)}
-					allSelected={contextFilter.length === 0}
+					allSelected={!contextNarrowed}
 					onSelectAll={() => onContextFilterChange([])}
 					onToggle={toggleContext}
 				/>
@@ -231,10 +245,13 @@
 				<InputGroupText><Search class="size-4" /></InputGroupText>
 			</InputGroupAddon>
 			<InputGroupInput
+				id={searchId}
 				aria-label="Search resources"
 				class="h-7 text-xs"
 				bind:value={search}
 				placeholder="Search resources..."
+				aria-invalid={query.error ? "true" : undefined}
+				aria-describedby={query.error ? queryErrorId : undefined}
 			/>
 		</InputGroup>
 
@@ -275,8 +292,14 @@
 			<SlidersHorizontal data-icon="inline-start" /> Filters
 			{#if extraCount}<span class="text-primary">{extraCount}</span>{/if}
 		</Button>
+		{#if onManageViews}
+			<Button type="button" size="sm" variant="outline" aria-label="Named views" onclick={onManageViews}>
+				<Bookmark data-icon="inline-start" /> Views
+			</Button>
+		{/if}
 		{@render refreshControls()}
 	</div>
+	<ResourceQueryStatus {query} hints={queryHints} errorId={queryErrorId} {searchId} bind:search />
 
 	<div class="mt-2.5 flex flex-wrap gap-2" aria-label="Resource health summary">
 		<Button
@@ -388,6 +411,7 @@
 				/>
 				Hide historical ReplicaSets
 			</label>
+			<ResourceQueryControls {query} bind:search />
 		</div>
 	{/if}
 

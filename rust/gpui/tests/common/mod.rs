@@ -94,6 +94,9 @@ pub struct Fixture {
     /// The custom rows the `declared-columns` shell phase adds.
     #[serde(rename = "declaredColumns", default)]
     declared_columns: Vec<ResourceSummary>,
+    /// The same rows after the definition renamed their first column.
+    #[serde(rename = "renamedColumns", default)]
+    renamed_columns: Vec<ResourceSummary>,
     #[serde(skip)]
     pub failed_workspace_context: Mutex<Option<String>>,
     /// A context whose scope reads wait until the sender sends `true`, as
@@ -514,8 +517,8 @@ impl Backend for Fixture {
     ) -> Read<kubecove_lib::models::GitOpsControllerHealth> {
         self.gitops_controllers_fixture(&context)
     }
-    fn cluster_resources(&self, _: String, _: bool) -> Read<ScopeResult> {
-        self.cluster_resources_fixture()
+    fn cluster_resources(&self, context: String, _: bool) -> Read<ScopeResult> {
+        self.cluster_resources_fixture(&context)
     }
     fn events(
         &self,

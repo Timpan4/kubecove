@@ -180,6 +180,8 @@ function sharedToSavedWorkspace(
 		// Shared files carry no pins or visits, so a replaced workspace keeps its own;
 		// reconciliation drops entries that the next Overview read no longer finds.
 		entryPoints: replace?.entryPoints ?? base.entryPoints,
+		// Named views stay local too. A view whose context is gone says so when it opens.
+		namedViews: replace?.namedViews,
 		portForwards: reconcileSavedPortForwardsForScope(
 			workspace.portForwards
 				.filter(

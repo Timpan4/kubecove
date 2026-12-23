@@ -15,6 +15,9 @@ impl Inspector {
         {
             return None;
         }
+        if self.view_outside_workspace() {
+            return Some(Vec::new());
+        }
         if let Some(kind) = &self.live.selected {
             return Some(vec![crate::backend::discovered_key(
                 kind,

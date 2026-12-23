@@ -6,9 +6,9 @@
 use kubecove_lib::models::{
     HealthAssessmentState, PrinterColumn, PrinterColumnType, PrinterColumns, ResourceSummary,
 };
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Column {
     Name,
     Status,
@@ -25,30 +25,64 @@ pub enum Column {
     Printer(PrinterSort),
 }
 
-/// A declared column by its type and the hash of its name, so a sort stays `Copy`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// A declared column by its type and name, which tell it from the kind's other columns.
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct PrinterSort {
     pub column_type: PrinterColumnType,
-    name: u64,
+    pub name: Arc<str>,
 }
+
+const PRINTER_TYPES: [(PrinterColumnType, &str); 5] = [
+    (PrinterColumnType::Integer, "integer"),
+    (PrinterColumnType::Number, "number"),
+    (PrinterColumnType::String, "string"),
+    (PrinterColumnType::Boolean, "boolean"),
+    (PrinterColumnType::Date, "date"),
+];
+/// The longest stored form `isPrinterSortColumn` reads, in UTF-16 units:
+/// `printer:boolean:` and the longest name the backend keeps, which is 64
+/// characters of two units each and an ellipsis.
+const STORED_LIMIT: usize = 145;
 
 impl PrinterSort {
     pub fn of(column: &PrinterColumn) -> Self {
-        let mut name = DefaultHasher::new();
-        column.name.hash(&mut name);
         Self {
             column_type: column.column_type,
-            name: name.finish(),
+            name: column.name.as_str().into(),
         }
     }
 
+    /// `printer:<type>:<name>`, as `printerSortColumn` in `src/lib/printer-columns.ts` writes it.
+    pub fn stored(&self) -> String {
+        let (_, column_type) = PRINTER_TYPES
+            .iter()
+            .find(|(column_type, _)| *column_type == self.column_type)
+            .expect("every type is listed");
+        format!("printer:{column_type}:{}", self.name)
+    }
+
+    pub fn parse(stored: &str) -> Option<Self> {
+        if stored.encode_utf16().count() > STORED_LIMIT {
+            return None;
+        }
+        let (saved_type, name) = stored.strip_prefix("printer:")?.split_once(':')?;
+        let (column_type, _) = PRINTER_TYPES
+            .iter()
+            .find(|(_, stored)| *stored == saved_type)?;
+        (!name.is_empty()).then(|| Self {
+            column_type: *column_type,
+            name: name.into(),
+        })
+    }
+
     /// Where `columns` declares this column.
-    pub fn position(self, columns: &PrinterColumns) -> Option<usize> {
-        columns.items.iter().position(|own| Self::of(own) == self)
+    pub fn position(&self, columns: &PrinterColumns) -> Option<usize> {
+        (columns.items.iter())
+            .position(|own| own.column_type == self.column_type && own.name == *self.name)
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Sort {
     pub column: Column,
     pub desc: bool,
@@ -71,8 +105,21 @@ pub struct Usage {
 }
 
 impl Column {
+    pub const ALL: [Self; 10] = [
+        Self::Name,
+        Self::Status,
+        Self::Namespace,
+        Self::Kind,
+        Self::Ready,
+        Self::Restarts,
+        Self::Cpu,
+        Self::Memory,
+        Self::Age,
+        Self::Context,
+    ];
+
     /// The header label in `ResourceBrowser.svelte`'s `SortButton` calls.
-    pub fn label(self) -> &'static str {
+    pub fn label(&self) -> &'static str {
         match self {
             Column::Name => "Name",
             Column::Status => "Status",
@@ -88,8 +135,23 @@ impl Column {
         }
     }
 
+    /// The column as a named view stores it.
+    pub fn stored(&self) -> String {
+        match self {
+            Column::Printer(sort) => sort.stored(),
+            generic => generic.label().to_lowercase(),
+        }
+    }
+
+    pub fn parse(stored: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|column| column.stored() == stored)
+            .or_else(|| PrinterSort::parse(stored).map(Self::Printer))
+    }
+
     /// `CPU_USAGE_DESCRIPTION` and `MEMORY_USAGE_DESCRIPTION` in `operational-data.ts`.
-    pub fn description(self) -> Option<&'static str> {
+    pub fn description(&self) -> Option<&'static str> {
         match self {
             Column::Cpu => Some("CPU usage in millicores; 1000m equals one CPU core."),
             Column::Memory => Some("Memory usage in binary units such as Ki, Mi, and Gi."),
@@ -100,7 +162,7 @@ impl Column {
 
 impl Sort {
     /// `toggleSort`: the active column flips direction, and a new column sorts ascending.
-    pub fn toggled(self, column: Column) -> Self {
+    pub fn toggled(&self, column: Column) -> Self {
         if self.column == column {
             Self {
                 column,
@@ -143,7 +205,7 @@ pub(crate) mod reference {
         Value::Text(Key::new(value, true))
     }
 
-    fn value(row: &ResourceSummary, column: Column, usage: Usage) -> Value<'_> {
+    fn value<'a>(row: &'a ResourceSummary, column: &Column, usage: Usage) -> Value<'a> {
         match column {
             Column::Name => text(&row.name),
             Column::Status => text(health_state(row)),
@@ -196,12 +258,12 @@ pub(crate) mod reference {
     pub(crate) fn order(
         rows: &[&ResourceSummary],
         contexts: &[String],
-        sort: Sort,
+        sort: &Sort,
         usage: impl Fn(&ResourceSummary) -> Usage,
     ) -> Vec<usize> {
         let values: Vec<Value<'_>> = rows
             .iter()
-            .map(|row| value(row, sort.column, usage(row)))
+            .map(|row| value(row, &sort.column, usage(row)))
             .collect();
         let names: Vec<Key<'_>> = rows.iter().map(|row| Key::new(&row.name, false)).collect();
         let ranks: Vec<usize> = rows

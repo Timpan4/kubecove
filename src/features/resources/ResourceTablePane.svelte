@@ -18,6 +18,7 @@
 	import type { ResourceGrouping } from "@/lib/settings";
 	import type { ResourceSort, ResourceSortColumn, ResourceTableModel, ResourceTablePage } from "./resourceTableTypes";
 	import ResourceTableStatus from "./ResourceTableStatus.svelte";
+	import { focusWasLost, tableReturns } from "./table-return";
 
 	let {
 		tableModel, setGrouping, revealSelectedPage, tablePanelOpen = $bindable(), tableHeadingElement = $bindable(),
@@ -129,6 +130,50 @@
 		};
 	});
 
+	const returns = tableReturns();
+	/** The row whose details closed last, marked so the reader finds it again. */
+	let lastOpenedKey = $state<string | null>(null);
+	let detailWasOpen = false;
+	function openRow(row: ResourceSummary) {
+		returns.open(
+			{ key: resourceKey(row), page: tableModel.safePageIndex, scrollTop: tableViewportElement?.scrollTop ?? 0 },
+			selectedResource !== null,
+		);
+		selectResource(row);
+	}
+	$effect(() => {
+		const viewport = tableViewportElement;
+		if (selectedResource) {
+			detailWasOpen = true;
+			returns.shown(resourceKey(selectedResource));
+			lastOpenedKey = null;
+			return;
+		}
+		if (!detailWasOpen) return;
+		detailWasOpen = false;
+		const target = returns.closed();
+		if (!target || !viewport) return;
+		lastOpenedKey = target.key;
+		// The table gets its full size back over two frames, as it does when a row opens.
+		let secondFrame: number | null = null;
+		const restore = () => {
+			const row = viewport.querySelector<HTMLElement>("tr[data-resource-returned]");
+			// The scroll position belongs to the page that has the row.
+			if (!row) return;
+			viewport.scrollTop = target.scrollTop;
+			scrollTableRowIntoView(viewport, row);
+			if (focusWasLost(document.activeElement)) row.querySelector("button")?.focus({ preventScroll: true });
+		};
+		const firstFrame = window.requestAnimationFrame(() => {
+			restore();
+			secondFrame = window.requestAnimationFrame(restore);
+		});
+		return () => {
+			window.cancelAnimationFrame(firstFrame);
+			if (secondFrame !== null) window.cancelAnimationFrame(secondFrame);
+		};
+	});
+
 	function toggleSort(column: ResourceSortColumn) {
 		onSortChange({ id: column, desc: sort.id === column && !sort.desc });
 		revealSelectedPage();
@@ -146,7 +191,10 @@
 		const selectedRow = viewport.querySelector<HTMLElement>(
 			"tr[data-resource-selected='true']",
 		);
-		if (!selectedRow) return;
+		if (selectedRow) scrollTableRowIntoView(viewport, selectedRow);
+	}
+
+	function scrollTableRowIntoView(viewport: HTMLDivElement, selectedRow: HTMLElement) {
 		const row = selectedRow.getBoundingClientRect();
 		const top = viewport.getBoundingClientRect().top;
 		const bottom = top + viewport.clientHeight;
@@ -334,13 +382,16 @@
 								{@const row = entry.resource}
 								{@const metric = resourceMetricFor(metricsIndex, row, row.metrics)}
 								{@const rowSelected = row === selectedPageRow}
+								{@const rowReturned = lastOpenedKey !== null && resourceKey(row) === lastOpenedKey}
 								<TableRow
 									data-resource-kind={row.kind}
 									data-resource-selected={rowSelected ? "true" : undefined}
-									class={cnfast(ROW_CLASS, "cursor-pointer", rowSelected && SELECTED_ROW_CLASS)}
+									data-resource-returned={rowReturned ? "" : undefined}
+									aria-current={rowReturned ? "true" : undefined}
+									class={cnfast(ROW_CLASS, "cursor-pointer", rowSelected && SELECTED_ROW_CLASS, rowReturned && "bg-muted/40")}
 									onclick={(event: MouseEvent) => {
 										if (event.target instanceof Element && event.target.closest("button")) return;
-										selectResource(row);
+										openRow(row);
 									}}
 								>
 									<TableCell class="font-medium">
@@ -349,7 +400,7 @@
 											value={row.name}
 											keepSuffix={row.kind === "Pod" ? row.name.match(/-[a-z0-9]{4,6}$/i)?.[0].length : 0}
 											label="resource name"
-											onActivate={() => selectResource(row)}
+											onActivate={() => openRow(row)}
 											actionLabel={`Open resource ${row.name}`}
 											active={rowSelected}
 										/>

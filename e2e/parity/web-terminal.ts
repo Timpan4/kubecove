@@ -2,7 +2,8 @@ import type { WebActions } from "./web-action";
 import type { Locator, Page } from "playwright-core";
 import { tabTo } from "./web-keyboard";
 
-const frames = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+/** Waits until what changed before this call has been painted. xterm draws its buffer on the next frame. */
+export const frames = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
 /** The rows' box and one cell's size, as xterm's DOM renderer lays them out. */
 async function geometry(terminal: Locator) {

@@ -25,6 +25,7 @@ import {
 	filterResourceSearchIndex,
 	filterResourcesByHealth,
 } from "./helpers";
+import { matchesResourceQuery, parseResourceQuery } from "./resourceQuery";
 import type {
 	ResourceSort,
 	ResourceSortColumn,
@@ -264,12 +265,13 @@ export function buildResourceTableProjection(
 export function buildResourceTableMembership(
 	projection: ResourceTableProjection,
 	state: Pick<ResourceTableState, "search" | "gitOpsFilter" | "healthFilter" | "contextFilter">,
+	now = Date.now(),
 ): ResourceTableMembership {
-	const searchedRows = filterResourceSearchIndex(
-		projection.searchIndex,
-		state.search,
-		state.gitOpsFilter,
-	);
+	const query = parseResourceQuery(state.search);
+	let searchedRows = query.error === null
+		? filterResourceSearchIndex(projection.searchIndex, query.text, state.gitOpsFilter)
+		: [];
+	if (query.terms.length) searchedRows = searchedRows.filter((row) => matchesResourceQuery(row, query, now));
 	// The Context filter narrows display only; every context is still read.
 	const contextFilter = state.contextFilter;
 	const scopedRows = contextFilter?.size

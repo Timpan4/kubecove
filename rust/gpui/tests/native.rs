@@ -39,6 +39,8 @@ mod map_live;
 mod map_motion;
 #[path = "native/motion.rs"]
 mod motion;
+#[path = "native/named_views.rs"]
+mod named_views;
 #[path = "native/overlay_motion.rs"]
 mod overlay_motion;
 #[path = "native/overview.rs"]
@@ -123,6 +125,7 @@ struct Controlled {
     detail: detail_tabs::DetailControls,
     flux: flux_automation::FluxControls,
     workspace: workspaces::WorkspaceControls,
+    views: named_views::ViewControls,
     kubeconfig: source_refresh::KubeconfigControls,
 }
 
@@ -461,14 +464,42 @@ impl Backend for Controlled {
         self.pages
             .read("GitOps", Box::pin(async move { Ok(inventory) }))
     }
-    fn cluster_resources(&self, context: String, _: bool) -> Read<ScopeResult> {
+    fn kind_resources(
+        &self,
+        scope: Scope,
+        key: kubecove_lib::models::WatchResourceKey,
+    ) -> Read<kubecove_gpui::backend::KindRows> {
+        let read = (scope.context.clone(), key.resource_kind.kind.clone());
+        self.views.kind_reads.lock().unwrap().push(read);
+        let read = self.resources(scope, false);
         Box::pin(async move {
+            let mut result = read.await?;
+            let resource_version = result
+                .versions
+                .remove(&kubecove_gpui::backend::watch_signature(&key));
+            let kind = key.resource_kind.kind;
+            result.resources.retain(|row| row.kind == kind);
+            Ok(kubecove_gpui::backend::KindRows {
+                rows: result.resources,
+                resource_version,
+            })
+        })
+    }
+    fn resource_kinds(&self, _: String) -> Read<Vec<kubecove_lib::models::DiscoveredResourceKind>> {
+        self.views.kinds()
+    }
+    fn cluster_resources(&self, context: String, _: bool) -> Read<ScopeResult> {
+        if let Some(denied) = self.views.denied_nodes(&context) {
+            return denied;
+        }
+        Box::pin(async move {
+            let listed = named_views::cluster_lists(&context);
             Ok(ScopeResult {
                 namespaces: vec![],
                 resources: vec![serde_json::from_value(json!({"kind":"Node","cluster":context,"name":"dev-control-plane","namespace":null,"age":"9d"})).unwrap()],
                 warnings: vec![],
                 versions: Default::default(),
-                listed: vec![],
+                listed,
             })
         })
     }

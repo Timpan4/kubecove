@@ -29,6 +29,8 @@ export interface ResourceBrowserReadInput {
 	tablePanelOpen: boolean;
 	customResourcesEnabled: boolean;
 	focusedApplication: ArgoApplicationTarget | null;
+	/** Identifies the named view's opening, or null outside a view. */
+	openedView: string | null;
 }
 
 /**
@@ -56,7 +58,8 @@ export function resourceBrowserReads(client: TauriClient, input: () => ResourceB
 		fetchKeys,
 		namespaces: current.namespaces,
 		topologyMode: current.topologyMode,
-		mapPanelOpen: current.mapPanelOpen,
+		// Without kinds or namespaces to read, the map and metrics would read every namespace.
+		mapPanelOpen: current.mapPanelOpen && current.fetchKeys.length > 0,
 		sourceReady,
 		customResourcesEnabled: current.customResourcesEnabled,
 	});
@@ -83,14 +86,21 @@ export function resourceBrowserReads(client: TauriClient, input: () => ResourceB
 	// Each context keeps its own last settled rows, shown while its next read loads.
 	// New query keys get new observers, so TanStack's previous data would be empty.
 	const settledRows = new Map<string, ResourceScopeResult>();
-	const scopeQueries = createQueries(() => ({
-		queries: specs.map(({ clusterContext, specs: spec, fetchKeys }) => ({
-			...spec.resources,
-			// A disabled query must not retain the previous selection's rows.
-			initialData: !fetchKeys.length && current.fetchKeys.length ? { resources: [], completedRequests: [], resourceVersions: [], failures: [] } : undefined,
-			placeholderData: (previous: ResourceScopeResult | undefined) => previous ?? settledRows.get(clusterContext),
-		})),
-	}));
+	// An opened view names its scope, so rows of the scope before it are never shown under its name.
+	let settledView: string | null = null;
+	const keptRows = (openedView: string | null, clusterContext: string) =>
+		openedView === null || openedView === settledView ? settledRows.get(clusterContext) : undefined;
+	const scopeQueries = createQueries(() => {
+		const { openedView } = current;
+		return {
+			queries: specs.map(({ clusterContext, specs: spec, fetchKeys }) => ({
+				...spec.resources,
+				// A disabled query must not retain the previous selection's rows.
+				initialData: !fetchKeys.length && current.fetchKeys.length ? { resources: [], completedRequests: [], resourceVersions: [], failures: [] } : undefined,
+				placeholderData: (previous: ResourceScopeResult | undefined) => previous ?? keptRows(openedView, clusterContext),
+			})),
+		};
+	});
 	const scope = $derived(mergeContextResults(scopeQueries.map((query, index) => ({
 		clusterContext: specs[index]?.clusterContext ?? "",
 		data: query.data,
@@ -100,6 +110,10 @@ export function resourceBrowserReads(client: TauriClient, input: () => ResourceB
 		isPlaceholderData: query.isPlaceholderData,
 	}))));
 	$effect(() => {
+		if (settledView !== current.openedView) {
+			if (current.openedView) settledRows.clear();
+			settledView = current.openedView;
+		}
 		const settled = new Map<string, ResourceScopeResult>();
 		scopeQueries.forEach((query, index) => {
 			const clusterContext = specs[index]?.clusterContext;
@@ -108,6 +122,19 @@ export function resourceBrowserReads(client: TauriClient, input: () => ResourceB
 		for (const clusterContext of settledRows.keys()) if (!contexts.includes(clusterContext)) settledRows.delete(clusterContext);
 		for (const [clusterContext, data] of settled) settledRows.set(clusterContext, data);
 	});
+
+	/**
+	 * Each context's row read: whether it is complete, so that a column no row
+	 * declares is really absent, and whether a newer read runs.
+	 */
+	const rowReads = $derived(new Map(specs.map(({ clusterContext }, index) => {
+		const query = scopeQueries[index];
+		// With several contexts, custom kinds are read only after the context's own catalog names them.
+		const kindsKnown = contexts.length === 1 || Boolean(kindQueries[index]?.isSuccess);
+		const complete = kindsKnown && Boolean(query?.isSuccess) && !query.isPlaceholderData
+			&& !query.data?.failures.some(({ request }) => request.resourceKind !== undefined);
+		return [clusterContext, { complete, idle: query?.fetchStatus === "idle" }];
+	})));
 
 	const namespaceQueries = createQueries(() => ({
 		queries: specs.map(({ clusterContext, specs: spec }) => ({
@@ -119,6 +146,10 @@ export function resourceBrowserReads(client: TauriClient, input: () => ResourceB
 		})),
 	}));
 	const namespaces = $derived(unionBy(namespaceQueries.map((query) => query.data ?? []), (namespace: NamespaceSummary) => namespace.name));
+	const namespaceNames = $derived(new Map(namespaceQueries.map((query, index) => [
+		specs[index]?.clusterContext ?? "",
+		{ failed: query.isError, names: query.data ? new Set(query.data.map(({ name }) => name)) : null },
+	])));
 	const kinds = $derived(unionBy(kindQueries.map((query) => query.data ?? []), (kind: DiscoveredResourceKind) =>
 		`${kind.group}/${kind.version}/${kind.plural}/${kind.kind}`));
 
@@ -156,7 +187,7 @@ export function resourceBrowserReads(client: TauriClient, input: () => ResourceB
 		return () => window.clearTimeout(timer);
 	});
 	const metricsQueries = createQueries(() => ({
-		queries: specs.map(({ specs: spec }) => ({ ...spec.metrics, enabled: metricsReady })),
+		queries: specs.map(({ specs: spec }) => ({ ...spec.metrics, enabled: metricsReady && current.fetchKeys.length > 0 })),
 	}));
 	const metricsIndex = $derived(resourceMetricIndex(metricsQueries.map((query, index) => ({
 		clusterContext: specs[index]?.clusterContext ?? "",
@@ -165,6 +196,8 @@ export function resourceBrowserReads(client: TauriClient, input: () => ResourceB
 	// Like the native client, the card shows its loading state until every context's read settles,
 	// so one settled context never stands in for the whole workspace.
 	const metricsCardState = $derived.by(() => {
+		// Results kept from an earlier scope say nothing about a view that reads nothing.
+		if (!current.fetchKeys.length) return { message: "metrics not read", contexts: [] };
 		const reads: ContextMetricsRead[] = [];
 		for (const [index, query] of metricsQueries.entries()) {
 			const clusterContext = specs[index]?.clusterContext ?? "";
@@ -254,8 +287,11 @@ export function resourceBrowserReads(client: TauriClient, input: () => ResourceB
 		get mapContext() { return mapContext; },
 		selectMapContext(clusterContext: string) { chosenMapContext = clusterContext; },
 		get scope() { return scope; },
+		get rowReads() { return rowReads; },
 		get namespaces() { return namespaces; },
 		get namespacesReady() { return namespaceQueries.length > 0 && namespaceQueries.every((query) => query.isSuccess); },
+		/** Each context's namespace names, or null where the list was not read. */
+		get namespaceNames() { return namespaceNames; },
 		get kinds() { return kinds; },
 		get kindsReady() { return kindQueries.length > 0 && kindQueries.every((query) => query.isSuccess); },
 		get topology() { return topology; },

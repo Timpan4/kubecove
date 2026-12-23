@@ -30,6 +30,7 @@ import { liveSessionActions } from "./web-live-sessions";
 import { logRowAndRestoreActions } from "./web-logs-restore";
 import { mcpActions } from "./web-mcp";
 import { multiContextActions } from "./web-multi-context";
+import { namedViewActions } from "./web-named-views";
 import { navigationActions } from "./web-navigation";
 import { overlayMotionActions } from "./web-overlay-motion";
 import { overviewActions } from "./web-overview";
@@ -75,6 +76,7 @@ const handlers: WebActions = mergeActionMaps(
 	logRowAndRestoreActions,
 	mcpActions,
 	multiContextActions,
+	namedViewActions,
 	navigationActions,
 	overlayMotionActions,
 	overviewActions,

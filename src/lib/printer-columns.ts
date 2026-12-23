@@ -87,6 +87,13 @@ export function isPrinterSortColumn<Value>(value: Value): value is Value & Print
 	return isString(value) && /^printer:(integer|number|string|boolean|date):.{1,65}$/su.test(value);
 }
 
+/** Whether custom resources were read and none of them declares `id`. */
+export function printerSortMissing(rows: readonly ResourceSummary[], id: PrinterSortColumn): boolean {
+	return rows.some((row) => row.dynamic) && !rows.some((row) => row.printer?.columns.items.some((column) => printerSortColumn(column) === id));
+}
+
+export const printerSortName = (id: PrinterSortColumn): string => id.split(":").slice(2).join(":");
+
 /** One value per row for a numeric or date column, or null for a column that sorts as text. A missing value sorts lowest. */
 export function printerSortNumbers(rows: readonly ResourceSummary[], id: PrinterSortColumn): Float64Array | null {
 	const [, type] = id.split(":", 2);

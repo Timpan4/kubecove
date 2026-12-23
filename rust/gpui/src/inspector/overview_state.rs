@@ -99,6 +99,9 @@ impl Inspector {
         if self.page != Page::Resources {
             return;
         }
+        // The pressed button leaves with the Overview. Tab does nothing while the
+        // focus is on an element that is no longer shown.
+        self.focus.focus(window, cx);
         self.search
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.filters.health = health;

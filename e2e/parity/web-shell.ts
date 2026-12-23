@@ -5,6 +5,7 @@ import type { Page } from "playwright-core";
 import { STARTUP_HOLDS_KEY, type TimingControl } from "../../src/lib/tauri-dev-mock-timing";
 import type { Scenario, Step } from "./contract";
 import { tabTo } from "./web-keyboard";
+import { frames } from "./web-terminal";
 
 /** The web driver creates its workspace through the launcher unless a scenario starts without one. */
 export function seedsWorkspace(scenario: Scenario): boolean {
@@ -72,6 +73,7 @@ export const shellActions = {
 	},
 	async expectPaletteUnavailable(page) {
 		await page.keyboard.press("ControlOrMeta+K");
+		await frames(page);
 		if (await page.getByRole("dialog").count()) throw new Error("Palette opened without an open workspace");
 	},
 	openLauncher,

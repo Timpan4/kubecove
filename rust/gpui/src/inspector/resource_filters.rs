@@ -27,6 +27,30 @@ pub(super) enum HealthFilter {
 }
 
 impl HealthFilter {
+    /// The names `RESOURCE_HEALTH_FILTERS` stores on the web, which named views keep.
+    const NAMES: [(Self, &'static str); 7] = [
+        (Self::All, "all"),
+        (Self::Healthy, "healthy"),
+        (Self::Unknown, "unknown"),
+        (Self::NotEvaluated, "notEvaluated"),
+        (Self::Attention, "attention"),
+        (Self::Degraded, "degraded"),
+        (Self::Restarted, "restarted"),
+    ];
+
+    pub(super) fn stored_name(self) -> &'static str {
+        Self::NAMES
+            .into_iter()
+            .find_map(|(filter, name)| (filter == self).then_some(name))
+            .unwrap_or("all")
+    }
+
+    pub(super) fn from_stored_name(stored: &str) -> Option<Self> {
+        Self::NAMES
+            .into_iter()
+            .find_map(|(filter, name)| (name == stored).then_some(filter))
+    }
+
     /// `filterResourcesByHealth` in `src/features/resources/helpers.ts`.
     pub(super) fn matches(self, row: &ResourceSummary) -> bool {
         let state = row.health_assessment.state;
@@ -84,6 +108,10 @@ pub(super) struct ResourceFilters {
     /// Selected workspace contexts (`context_filter.rs`). Empty means every context.
     pub contexts: Vec<String>,
     pub health: HealthFilter,
+    /// The search box's typed filters and text, as last applied.
+    pub query: crate::resource_query::Query,
+    /// Checks an age filter again while no read arrives. Rows grow older on their own.
+    pub age_tick: Option<gpui_kit::Task<()>>,
     /// The selected GitOps owner's `filterKey`.
     pub gitops_owner: Option<String>,
     /// The web's toggle. It hides historical ReplicaSets from the map, the
@@ -115,6 +143,8 @@ impl ResourceFilters {
             namespaces: Vec::new(),
             contexts: Vec::new(),
             health: HealthFilter::All,
+            query: Default::default(),
+            age_tick: None,
             gitops_owner: None,
             hide_historical_replicasets: false,
             summary: HealthSummary::default(),

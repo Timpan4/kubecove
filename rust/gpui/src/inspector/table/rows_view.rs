@@ -53,7 +53,7 @@ impl PageInputs {
             visible_generation: inspector.visible.generation(),
             order_generation: inspector.visible.order_generation(),
             page: inspector.table_page,
-            sort: inspector.table_sort,
+            sort: inspector.table_sort.clone(),
             grouping: inspector.persisted.preferences.resource_grouping,
             metrics_revision: inspector.metrics.revision,
             narrow,
@@ -105,6 +105,12 @@ pub(super) struct Prepared {
 }
 
 impl Prepared {
+    /// Whether the page draws the row with this `resource_id`. A collapsed group hides its rows.
+    fn draws(&self, id: &SharedString) -> bool {
+        let row = self.ids.iter().position(|own| own == id);
+        row.is_some_and(|row| self.page.entries.contains(&Entry::Row(row)))
+    }
+
     /// Whether `next` shows what this page shows: the same header, entries and
     /// rows, none of which a patch has replaced since.
     fn shows_same_as(&self, next: &Self, inspector: &Inspector) -> bool {
@@ -134,6 +140,7 @@ struct Appearance {
     content_id: u64,
     tops: Rc<[f32]>,
     pinned: Vec<bool>,
+    returned: Option<SharedString>,
     exact_timestamps: bool,
     timezone: TimestampTimezone,
     updates_current: bool,
@@ -210,6 +217,15 @@ impl Render for RowsView {
 }
 
 impl Inspector {
+    /// Whether the table's page, as it is now, has the row with this `resource_id`.
+    pub(in crate::inspector) fn table_draws(&mut self, id: &SharedString) -> bool {
+        let Some(drawn) = &self.table_scroll.rows.prepared else {
+            return false;
+        };
+        let (narrow, multi_context) = (drawn.inputs.narrow, drawn.inputs.multi_context);
+        self.prepared_table(narrow, multi_context).draws(id)
+    }
+
     /// The page the table shows. `narrow` drops the columns that the group rows
     /// repeat.
     pub(super) fn prepared_table(&mut self, narrow: bool, multi_context: bool) -> Rc<Prepared> {
@@ -241,7 +257,7 @@ impl Inspector {
         let grouping = self.persisted.preferences.resource_grouping;
         let view = TableView {
             page: self.table_page,
-            sort: self.table_sort,
+            sort: self.table_sort.clone(),
             collapsed: &self.collapsed_groups,
             selected: self.detail.resource(),
         };
@@ -340,10 +356,10 @@ impl Inspector {
         for column in &prepared.columns {
             if *column == Column::Age {
                 for own in &declared.items {
-                    cells.push(self.declared_header(declared, own, sort, cx));
+                    cells.push(self.declared_header(declared, own, &sort, cx));
                 }
             }
-            cells.push(self.header_cell(*column, sort, cx));
+            cells.push(self.header_cell(*column, &sort, cx));
         }
         div()
             .flex_none()
@@ -445,6 +461,7 @@ impl Inspector {
                 .iter()
                 .map(|&index| self.resource_pinned(&rows[index]))
                 .collect(),
+            returned: self.table_scroll.returned.clone(),
             exact_timestamps: preferences.show_exact_timestamps,
             timezone: preferences.timestamp_timezone,
             updates_current: self.table_updates_current(),

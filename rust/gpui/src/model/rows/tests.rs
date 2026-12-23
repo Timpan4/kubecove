@@ -387,9 +387,12 @@ fn packed_sort_matches_the_web_comparison_sort() {
                     preferred,
                     &lanes,
                 );
-                for column in columns {
+                for column in &columns {
                     for desc in [false, true] {
-                        let sort = Sort { column, desc };
+                        let sort = &Sort {
+                            column: column.clone(),
+                            desc,
+                        };
                         let actual: Vec<_> = visible
                             .sorted_order(
                                 sort,
@@ -402,7 +405,7 @@ fn packed_sort_matches_the_web_comparison_sort() {
                         let refs: Vec<&ResourceSummary> = visible.iter().collect();
                         let view = TableView {
                             page: 0,
-                            sort,
+                            sort: sort.clone(),
                             collapsed: &collapsed,
                             selected: None,
                         };
@@ -463,7 +466,7 @@ fn integers_beyond_double_precision_keep_their_order() {
         desc: false,
     };
     let order = visible.sorted_order(
-        sort,
+        &sort,
         crate::preferences::ResourceGrouping::OwnerKind,
         |_| Usage {
             cpu_millicores: None,
@@ -530,7 +533,7 @@ fn same_names_in_two_contexts_order_by_context_rank() {
     let sorted = |column: Column, desc: bool| -> Vec<String> {
         visible
             .sorted_order(
-                Sort { column, desc },
+                &Sort { column, desc },
                 crate::preferences::ResourceGrouping::OwnerKind,
                 |_| Default::default(),
             )
@@ -550,7 +553,11 @@ fn same_names_in_two_contexts_order_by_context_rank() {
         Column::Age,
     ] {
         for desc in [false, true] {
-            assert_eq!(sorted(column, desc), by_rank, "{column:?}, desc {desc}");
+            assert_eq!(
+                sorted(column.clone(), desc),
+                by_rank,
+                "{column:?}, desc {desc}"
+            );
         }
     }
     assert_eq!(

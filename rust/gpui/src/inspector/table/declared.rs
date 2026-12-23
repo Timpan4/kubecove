@@ -41,7 +41,7 @@ impl DeclaredColumn {
     fn new(definition: &PrinterColumn) -> Self {
         Self {
             sort: PrinterSort::of(definition),
-            key: format!("printer:{:?}:{}", definition.column_type, definition.name),
+            key: PrinterSort::of(definition).stored(),
             definition: definition.clone(),
         }
     }
@@ -158,12 +158,12 @@ impl DeclaredColumns {
 
     /// The sort a table with these columns applies: by name while the chosen
     /// declared column has no header there. `effectiveResourceSort` on the web.
-    fn effective_sort(&self, sort: Sort) -> Sort {
-        match sort.column {
-            SortColumn::Printer(chosen) if !self.items.iter().any(|own| own.sort == chosen) => {
+    fn effective_sort(&self, sort: &Sort) -> Sort {
+        match &sort.column {
+            SortColumn::Printer(chosen) if !self.items.iter().any(|own| own.sort == *chosen) => {
                 Sort::default()
             }
-            _ => sort,
+            _ => sort.clone(),
         }
     }
 
@@ -182,9 +182,9 @@ impl Inspector {
     pub(in crate::inspector) fn effective_sort(&self) -> Sort {
         match self.table_sort.column {
             SortColumn::Printer(_) => {
-                DeclaredColumns::of(self.visible.iter()).effective_sort(self.table_sort)
+                DeclaredColumns::of(self.visible.iter()).effective_sort(&self.table_sort)
             }
-            _ => self.table_sort,
+            _ => self.table_sort.clone(),
         }
     }
 
@@ -192,10 +192,11 @@ impl Inspector {
         &self,
         columns: &DeclaredColumns,
         column: &DeclaredColumn,
-        sort: Sort,
+        sort: &Sort,
         cx: &mut Context<Self>,
     ) -> Div {
-        let sort_column = SortColumn::Printer(column.sort);
+        let sort_column = SortColumn::Printer(column.sort.clone());
+        let icon = sort_icon(sort, &sort_column);
         let id = column.sort_id();
         let focus = self.table_tab_stop(&id, cx);
         let name: SharedString = column.definition.name.clone().into();
@@ -220,7 +221,9 @@ impl Inspector {
                 .rounded(px(4.))
                 .focus_visible(|style| style.bg(Tokens::muted()))
                 .cursor_pointer()
-                .on_click(cx.listener(move |this, _, _, cx| this.toggle_sort(sort_column, cx)))
+                .on_click(
+                    cx.listener(move |this, _, _, cx| this.toggle_sort(sort_column.clone(), cx)),
+                )
                 .child(
                     ui::muted(ui::text(name, 11., 16.))
                         .font_weight(FontWeight::MEDIUM)
@@ -228,14 +231,7 @@ impl Inspector {
                         .whitespace_nowrap()
                         .truncate(),
                 )
-                .child(
-                    ui::icon(
-                        sort_icon(sort, sort_column),
-                        12.,
-                        Tokens::muted_foreground(),
-                    )
-                    .flex_none(),
-                ),
+                .child(ui::icon(icon, 12., Tokens::muted_foreground()).flex_none()),
         )
     }
 
@@ -346,12 +342,12 @@ mod tests {
 
         // A table that hides the sorted column goes back to name order.
         let by_size = Sort {
-            column: SortColumn::Printer(declared.items[0].sort),
+            column: SortColumn::Printer(declared.items[0].sort.clone()),
             desc: true,
         };
-        assert_eq!(declared.effective_sort(by_size), by_size);
+        assert_eq!(declared.effective_sort(&by_size), by_size);
         assert_eq!(
-            DeclaredColumns::default().effective_sort(by_size),
+            DeclaredColumns::default().effective_sort(&by_size),
             Sort::default()
         );
 

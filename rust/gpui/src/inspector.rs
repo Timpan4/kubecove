@@ -58,6 +58,7 @@ mod logs_tab;
 mod map;
 mod map_context;
 mod metrics;
+mod named_views;
 mod namespace_list;
 mod navigation_state;
 mod overlay_motion;
@@ -82,6 +83,7 @@ mod resource_filter_controls;
 mod resource_filters;
 mod resource_observation;
 mod resource_order;
+mod resource_query_controls;
 mod resources;
 mod restore_inventory;
 mod restore_prompt;
@@ -112,6 +114,7 @@ mod surface;
 mod table;
 mod table_columns;
 mod table_controls;
+mod table_return;
 mod table_status;
 mod tauri_import_notice;
 mod timeline;
@@ -252,6 +255,7 @@ pub struct Inspector {
     filters: resource_filters::ResourceFilters,
     sidebar_tree: sidebar_tree::TreeState,
     navigation: navigation_state::Memory,
+    named_views: named_views::NamedViews,
     page_refresh: page_refresh::PageRefresh,
     notice: Option<String>,
     feedback: feedback::Feedback,
@@ -386,6 +390,7 @@ impl Inspector {
             filters: resource_filters::ResourceFilters::new(window, cx),
             sidebar_tree: Default::default(),
             navigation: Default::default(),
+            named_views: named_views::NamedViews::new(window, cx),
             page_refresh: Default::default(),
             notice: None,
             feedback: Default::default(),
@@ -490,6 +495,7 @@ impl Inspector {
         if !self.can_leave(cx) {
             return;
         }
+        self.leave_named_view(window, cx);
         // Resource navigation starts unfiltered, as `openResources` does on the web.
         self.filters.health = resource_filters::HealthFilter::All;
         self.gitops_page.workspace = None;

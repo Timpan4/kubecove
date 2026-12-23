@@ -57,6 +57,7 @@ impl PaletteState {
             Hit::Namespace(index) => format!("palette-namespace:{}", self.namespace_hits[index]),
             Hit::Header(index) | Hit::Nav(index) => format!("palette-entry:{}", self.nav[index].id),
             Hit::Command(index) => self.commands[index].id.clone(),
+            Hit::View(index) => format!("palette-view:{}", self.view_hits[index].0.id),
         }
     }
 
@@ -66,6 +67,7 @@ impl PaletteState {
             Hit::Namespace(index) => &self.namespace_hits[index],
             Hit::Header(index) | Hit::Nav(index) => &self.nav[index].label,
             Hit::Command(index) => &self.commands[index].label,
+            Hit::View(index) => &self.view_hits[index].1,
         }
     }
 }
@@ -85,6 +87,11 @@ impl Inspector {
                 (label, icon(&row.kind), meta)
             }
             Hit::Namespace(_) => (label, "folder", context.clone()),
+            Hit::View(index) => (
+                state.view_hits[index].0.name.as_str(),
+                "bookmark",
+                "Named view".to_owned(),
+            ),
             Hit::Nav(_) | Hit::Header(_) => {
                 let (parent, title) = label.split_once(" › ").unwrap_or(("", label));
                 (title, icon(title), parent.to_owned())
@@ -92,6 +99,7 @@ impl Inspector {
             Hit::Command(index) => match &state.commands[index].action {
                 Action::Context(name) => ("Switch context", "arrow-right-left", name.clone()),
                 Action::CompareContexts => (label, "git-compare-arrows", String::new()),
+                Action::SaveView | Action::ManageViews => (label, "bookmark", String::new()),
                 action => {
                     let (title, icon) = match action {
                         Action::Logs => ("Open logs", "file-code-corner"),
@@ -145,6 +153,11 @@ impl Inspector {
                 open = "Open namespace";
                 "Browse resources in this namespace.".into()
             }
+            Hit::View(index) => {
+                fields.push(("Scope", state.view_hits[index].0.question.summary()));
+                open = "Open view";
+                "Open this saved view. It reads the cluster again.".into()
+            }
             Hit::Nav(_) => {
                 fields.push(("Context", context.clone()));
                 if let Some((section, kind)) = label.split_once(" › ") {
@@ -170,6 +183,8 @@ impl Inspector {
                     fields.push(("To", name.clone()));
                     "Change the active cluster for this workspace.".into()
                 }
+                Action::SaveView => "Save the resource browser's search, filters and scope.".into(),
+                Action::ManageViews => "Open, rename or delete saved views.".into(),
                 Action::CompareContexts => {
                     fields.push(("Contexts", self.workspace_contexts().join(", ")));
                     "Compare resources across workspace contexts.".into()

@@ -4,10 +4,10 @@
 //! `workspaceShellModel.ts`, present custom resource kinds join the scope.
 
 use super::{Inspector, Load, Page};
-use crate::backend::CLUSTER_KINDS;
+use crate::backend::{CLUSTER_KINDS, ScopeResult};
 use crate::model::PreparedRows;
 use gpui_kit::{Context, Task, Window};
-use kubecove_lib::models::WatchResourceKey;
+use kubecove_lib::models::{AppError, WatchResourceKey};
 use std::time::Instant;
 
 #[derive(Default)]
@@ -33,6 +33,7 @@ impl Inspector {
 
     fn show_cluster_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_detail(cx);
+        self.leave_named_view(window, cx);
         self.set_page(Page::ClusterOverview);
         self.table_page = 0;
         // The palette and section links arrive without `select_namespace`, so
@@ -100,6 +101,7 @@ impl Inspector {
                 Err(error) => Err(error),
             };
             let _ = this.update(cx, |this, cx| {
+                this.record_unlisted_cluster_kinds(&result, started);
                 match result {
                     Ok((result, rows)) => {
                         this.observation
@@ -118,6 +120,38 @@ impl Inspector {
                 this.filter(cx);
             });
         }));
+    }
+
+    /// An opened view reads its cluster kinds of the selected context only here,
+    /// so a kind this read did not list is reported and retried as a failed
+    /// kind list is.
+    fn record_unlisted_cluster_kinds(
+        &mut self,
+        result: &Result<(ScopeResult, PreparedRows), AppError>,
+        started: Instant,
+    ) {
+        if self.page != Page::Resources || self.named_views.active.is_none() {
+            return;
+        }
+        let context = self.cluster.context.clone();
+        for &kind in CLUSTER_KINDS {
+            let key = super::live_data::key(kind, None);
+            let listed = result.as_ref().is_ok_and(|(result, _)| {
+                (result.listed.iter()).any(|list| list.key.resource_kind.kind == kind)
+            });
+            if listed || !self.kind_selected(kind) {
+                continue;
+            }
+            let reason = match result {
+                Ok((result, _)) => (result.warnings.iter())
+                    .find_map(|warning| warning.strip_prefix(kind)?.strip_prefix(": "))
+                    .unwrap_or("The list failed."),
+                Err(error) => &error.message,
+            };
+            let message = format!("{kind} in {context}, all namespaces: {reason}");
+            self.observation
+                .record_kind_error(&context, &key, message, started);
+        }
     }
 
     /// Kinds the page lists before present custom kinds are added.
@@ -154,11 +188,12 @@ impl Inspector {
 
     pub(super) fn wants_cluster_rows(&self) -> bool {
         self.page == Page::ClusterOverview
-            || self
-                .kind_selection
-                .chosen
-                .as_ref()
-                .is_some_and(|chosen| CLUSTER_KINDS.iter().any(|kind| chosen.contains(*kind)))
+            || (!self.view_outside_workspace()
+                && self
+                    .kind_selection
+                    .chosen
+                    .as_ref()
+                    .is_some_and(|chosen| CLUSTER_KINDS.iter().any(|kind| chosen.contains(*kind))))
     }
 
     /// The resource browser's load state: the workspace read, then the
