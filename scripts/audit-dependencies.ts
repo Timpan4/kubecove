@@ -17,6 +17,16 @@ const ignoredAdvisories = new Map([
 	["GHSA-gcqx-w48m-w2h4", "deepmerge"],
 	// TODO(Timpan4): Remove once picomatch ships a patch; WebdriverIO and expect pull in 4.0.7.
 	["GHSA-fc5q-39xc-vjpf", "picomatch"],
+	// TODO(Timpan4): Remove these once cheerio accepts domutils 4.1.0+ or WebdriverIO drops cheerio.
+	// All six are fixed in 4.1.0, but cheerio 1.2.0 needs domutils 3 and its selectors fail on 4.
+	// WebdriverIO only gives it our own test pages. The last four are moderate, which
+	// `bun audit --json --audit-level=high` still lists for a package that also has a high one.
+	["GHSA-42h4-gpjh-8xhf", "domutils"],
+	["GHSA-67qx-9g9r-35qr", "domutils"],
+	["GHSA-qx47-vpjg-465w", "domutils"],
+	["GHSA-f3vc-4w2g-4762", "domutils"],
+	["GHSA-5pwf-qwq7-cwxj", "domutils"],
+	["GHSA-pvqx-4ghw-x6gp", "domutils"],
 ]);
 
 function advisoryId(advisory: AuditAdvisory): string {

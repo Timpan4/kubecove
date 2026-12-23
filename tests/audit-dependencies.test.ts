@@ -49,3 +49,16 @@ test("dependency audit restores an ignored production advisory", () => {
 		),
 	).toEqual({ "extract-zip": [extractZipAdvisory] });
 });
+
+test("dependency audit ignores only the known domutils advisories of the test tooling", () => {
+	const advisory = (id: string) => ({ severity: "high", title: id, url: `https://github.com/advisories/${id}` });
+	const known = [
+		"GHSA-42h4-gpjh-8xhf", "GHSA-67qx-9g9r-35qr", "GHSA-qx47-vpjg-465w",
+		"GHSA-f3vc-4w2g-4762", "GHSA-5pwf-qwq7-cwxj", "GHSA-pvqx-4ghw-x6gp",
+	].map(advisory);
+	const other = advisory("GHSA-example");
+
+	expect(filterAuditReport({ domutils: [...known, other] }, {})).toEqual({ domutils: [other] });
+	expect(filterAuditReport({ domutils: known }, { domutils: known })).toEqual({ domutils: known });
+	expect(filterAuditReport({ cheerio: known }, {})).toEqual({ cheerio: known });
+});
