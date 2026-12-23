@@ -7,6 +7,7 @@ import { compareSteps } from "./contract-compare";
 import { coverageSteps } from "./contract-coverage";
 import { deliverySteps } from "./contract-delivery";
 import { deliveryTraceSteps } from "./contract-delivery-trace";
+import { gatewaySteps } from "./contract-gateway";
 import { diagnosisSteps } from "./contract-diagnosis";
 import { governanceSteps } from "./contract-governance";
 import { integrationsSteps } from "./contract-integrations";
@@ -26,6 +27,7 @@ const parsers = mergeActionMaps(
 	coverageSteps,
 	deliverySteps,
 	deliveryTraceSteps,
+	gatewaySteps,
 	diagnosisSteps,
 	governanceSteps,
 	integrationsSteps,

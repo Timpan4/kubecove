@@ -239,7 +239,7 @@ export const resources: ResourceSummary[] = [
 	res("ConfigMap", "kube-root-ca.crt", "todo", "unknown", undefined, "Active", 0, "todo"),
 	res("ConfigMap", "kube-root-ca.crt", "jobs-lab", "unknown", undefined, "Active", 0, "jobs"),
 	res("Deployment", "metrics-gateway", "platform", "healthy", "2/2", "Synced", 0, "platform"),
-	res("Service", "metrics-gateway", "platform", "healthy", undefined, "ClusterIP", 0, "platform"),
+	res("Service", "metrics-gateway", "platform", "healthy", undefined, "ExternalName", 0, "platform"),
 	res("Pod", "metrics-gateway-9f6d4f7c9-7j2p4", "platform", "healthy", "1/1", "Running", 0, "platform"),
 	res("PersistentVolumeClaim", "metrics-gateway-cache", "platform", "healthy", "Bound", "Bound", 0, "platform"),
 	res("PersistentVolume", "pv-metrics-gateway-cache", null, "healthy", "Bound", "Bound", 0, "platform", { apiVersion: "v1", namespaced: false }),
@@ -359,7 +359,6 @@ export const networkServicePodMap: NetworkServicePods = {
 	"traefik:traefik": ["traefik-6d89b8d6f8-mk7r5"],
 	"payments:payments-api": ["payments-api-7d9c9b7f8d-k2r9p", "payments-api-7d9c9b7f8d-x4m8v"],
 	"todo:todo-web": ["todo-web-54b7f7bdbc-5g7dz"],
-	"platform:metrics-gateway": ["metrics-gateway-9f6d4f7c9-7j2p4"],
 };
 
 interface NetworkServiceSelectors {
@@ -374,7 +373,6 @@ export const networkServiceFallbackSelectors: NetworkServiceSelectors = {
 	"traefik:traefik": "app.kubernetes.io/name=traefik",
 	"payments:payments-api": "app.kubernetes.io/name=payments-api",
 	"todo:todo-web": "app.kubernetes.io/name=todo-web",
-	"platform:metrics-gateway": "app.kubernetes.io/name=metrics-gateway",
 };
 
 export const networkIngressTargets: Array<{

@@ -39,6 +39,8 @@ mod diagnosis;
 mod diagnostics;
 #[path = "parity/feedback.rs"]
 mod feedback;
+#[path = "parity/gateway.rs"]
+mod gateway;
 #[path = "parity/gitops_controllers.rs"]
 mod gitops_controllers;
 #[path = "parity/incident_diagnostics.rs"]
@@ -229,6 +231,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || coverage_checks::act(window, cx, step)
         || compare::act(window, cx, step)
         || storage::act(window, cx, step)
+        || gateway::act(window, cx, step)
         || workspace_events::act(window, cx, step)
         || gitops_controllers::act(window, cx, step)
         || coverage::act(window, cx, step)

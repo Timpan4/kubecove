@@ -32,8 +32,10 @@ import { exportCoverage, exportCoverageLogs } from "./export-coverage";
 import { exportDelivery } from "./export-delivery";
 import { exportRollouts } from "./export-rollouts";
 import { exportDetailTabs } from "./export-detail-tabs";
+import { exportGateway } from "./export-gateway";
 import { exportFluxAutomation, exportGitOpsControllers, exportGitOpsPage, exportHelm } from "./export-gitops-helm";
 import { exportPageReads } from "./export-page-reads";
+import { exportPathSlices } from "./export-request-path";
 import { exportSessionControls } from "./export-session-controls";
 import { exportStorage } from "./export-storage";
 
@@ -154,6 +156,8 @@ const rollouts = await exportRollouts(client);
 const pageReads = exportPageReads({ list_flux_resources: { items: gitops.flux ?? [] }, list_argocd_appsets: { items: gitops.appSets }, list_helm_releases: helm.list, list_rbac_inspection: rbac[clusterContext ?? "mock-dev"], list_incident_cockpit: incidents });
 const delivery = await exportDelivery(client);
 details.push(...delivery.details.map((detail) => ({ ...detail, summary: withRustOwnerFields(detail.summary) })));
+const gateway = await exportGateway(client);
+details.push(...await exportPathSlices(client, detailTabs.requestPaths));
 const secretReveals = [];
 for (const row of resources.filter((row) => row.kind === "Secret")) {
     const request = { clusterContext: row.cluster, name: row.name, namespace: row.namespace, key: "token" };
@@ -195,5 +199,6 @@ await writeFile(output, JSON.stringify({
 	rollouts,
 	storage,
 	gitopsControllers,
+	gateway,
 }, null, "\t"));
 console.log(`fixture: ${resources.length} resources, ${details.length} details -> ${output}`);

@@ -28,6 +28,7 @@ import { lintMockYaml } from "./tauri-dev-mock-lint";
 import { liveEvents, liveResources, mockListVersion, registerMockWatch, stopMockWatch } from "./tauri-dev-mock-live";
 import { operationMockHandlers } from "./tauri-dev-mock-operations";
 import { pageReadResult } from "./tauri-dev-mock-pages";
+import { endpointSliceDocument, endpointSliceRow, requestPathMock } from "./tauri-dev-mock-request-path";
 import { rbacInspectionMock, rbacReviewMock } from "./tauri-dev-mock-rbac";
 import { cleanupMockSessions, listMockExecs, listMockForwards, mockExecInput, resizeMockExec, startMockExec, startMockForward, stopMockExec, stopMockForward } from "./tauri-dev-mock-session-controls";
 import { declaredColumnRows } from "./tauri-dev-mock-declared";
@@ -37,6 +38,7 @@ import { mockCompareSide, withMockIdentity } from "./tauri-dev-mock-compare";
 import { mockStorageDiagnosis } from "./tauri-dev-mock-storage";
 import { mockTiming } from "./tauri-dev-mock-timing";
 import { networkTopology, ownershipTopology } from "./tauri-dev-mock-topology";
+import { gatewayInspectionFor, gatewayRows } from "./tauri-dev-mock-gateway";
 import { workspaceEventsFor } from "./tauri-dev-mock-workspace-events";
 import { createMockChannel, type TauriClient } from "./tauri-runtime";
 import type {
@@ -189,10 +191,11 @@ const handlers = {
 	},
 	list_kube_contexts: () => shellRead("contexts", kubeContextsMock(mockContexts, kubeconfigSource)),
 	list_namespaces: () => shellRead("namespaces", namespaces),
-	list_resource_kinds: (args) => shellRead("kinds", args.clusterContext === "docker-desktop" ? [] : customResourceKinds()),
+	list_resource_kinds: (args) => shellRead("kinds", args.clusterContext === "docker-desktop" ? [] : customResourceKinds(args.clusterContext)),
 	list_present_custom_resource_kinds: (args) =>
-		args.clusterContext === "docker-desktop" ? [] : presentCustomResourceKinds(args?.namespaces),
+		args.clusterContext === "docker-desktop" ? [] : presentCustomResourceKinds(args?.namespaces, args?.clusterContext),
 	list_resources: (args) => filterResources(args?.kind, args?.namespace ?? undefined, args?.clusterContext),
+	get_request_path: requestPathMock,
 	list_stateful_set_revisions: (args): StatefulSetRevisions => {
 		const forbidden = args.clusterContext !== "mock-dev";
 		if (args.name !== "ledger" || args.namespace !== "tenant-ledger") throw new Error("Unknown StatefulSet");
@@ -246,6 +249,7 @@ const handlers = {
 	prepare_yaml_apply: (args) => coverageYamlPreview(args?.request?.forceConflicts, applyPreview(args)),
 	apply_yaml: unavailable("YAML apply is unavailable in browser mock mode."),
 	lint_kubernetes_yaml: (args) => lintMockYaml(args.request),
+	get_gateway_inspection: gatewayInspectionFor,
 	list_workspace_events: workspaceEventsFor,
 	list_resource_events: (args) => (diagnosisDetails(args) ? [] : eventsFor(args)),
 	list_resource_topology: (args) => coverageTopology(topologyFor(args)),
@@ -294,7 +298,7 @@ function findMockHandler(command: string): MockHandler | undefined {
 
 function resourcesForCluster(cluster = "mock-dev"): ResourceSummary[] {
 	const rows = cluster === "docker-desktop" ? dockerResources : cluster === "admin@solid-k8s" ? [...resources, ...solidOnlyResources] : resources;
-	return [...rows, ...declaredColumnRows(cluster), ...diagnosisRows(cluster)].map((row) => ({ ...row, cluster }));
+	return [...rows, ...declaredColumnRows(cluster), ...diagnosisRows(cluster), ...gatewayRows(cluster)].map((row) => ({ ...row, cluster }));
 }
 
 
@@ -326,6 +330,7 @@ function resourceFromArgs(args: MockArgs): ResourceSummary {
 	const kind = args?.kind ?? dynamicKind;
 	const match = rows.find((row) => row.kind === kind && row.name === args?.name && (args?.namespace === undefined || row.namespace === args.namespace));
 	if (match) return match;
+	if (kind === "EndpointSlice") return endpointSliceRow(args, rows);
 	if (kind === "Application" && args?.name !== undefined) {
 		const summary = argoApplicationSummary(args.name, args.namespace);
 		if (summary) return summary;
@@ -379,6 +384,7 @@ function yamlFor(args: MockArgs): string {
 			status: { currentReplicas: 2, desiredReplicas: catalog ? 2 : 4 },
 		});
 	}
+	if (row.kind === "EndpointSlice") return stringify(endpointSliceDocument(row));
 	const budget = budgetDocument(row, args?.yamlViewMode === "applyClean");
 	if (budget) return stringify(budget);
 	if (row.kind === "NetworkPolicy") return stringify({
@@ -389,6 +395,7 @@ function yamlFor(args: MockArgs): string {
     if (row.namespace === "payments" && row.kind === "Pod" && row.name.startsWith("payments-api-")) return stringify({ apiVersion: "v1", kind: "Pod", metadata: { name: row.name, namespace: row.namespace, labels: { app: "payments-api" } }, spec: paymentsPodSpec });
     if (row.namespace === "payments" && row.kind === "ConfigMap" && row.name === "payments-api-config") return stringify({ apiVersion: "v1", kind: "ConfigMap", metadata: { name: row.name, namespace: row.namespace }, ...paymentsConfig });
     if (row.namespace === "payments" && row.kind === "Service" && row.name === "payments-api") return stringify({ apiVersion: "v1", kind: "Service", metadata: { name: row.name, namespace: row.namespace }, spec: { selector: { app: "payments-api" }, ports: [{ name: "http", port: 80, targetPort: 8080, protocol: "TCP" }] } });
+    if (row.namespace === "platform" && row.kind === "Service" && row.name === "metrics-gateway") return stringify({ apiVersion: "v1", kind: "Service", metadata: { name: row.name, namespace: row.namespace }, spec: { type: "ExternalName", externalName: "metrics.example.com" } });
 	const app = row.kind === "Application" ? inventoryApplication(row.name, row.namespace) : undefined;
 	if (app) return argoApplicationYaml(app);
 	if (row.name === evictedWorkerName) return `${genericYaml(row.kind, row.name, row.namespace, row.apiVersion)}${stringify({ status: evictedWorkerStatus })}`;
@@ -416,7 +423,7 @@ function eventsFor(args: MockArgs): ResourceEventSummary[] {
     const scripted = liveEvents(args.kind, args.name);
     if (scripted) return scripted;
 	const row = resourceFromArgs(args);
-	if (row.name === evictedWorkerName) return [];
+	if (row.name === evictedWorkerName || row.kind === "EndpointSlice") return [];
 	return [
 		{ eventType: "Warning", reason: "Unhealthy", message: `${row.kind}/${row.name} failed a readiness probe in mock data.`, count: row.health === "healthy" ? 0 : 3, lastSeen: "2m ago", lastSeenAt: now, source: "kubelet", namespace: row.namespace },
 		{ eventType: "Normal", reason: "Pulled", message: "Container image already present on machine.", count: 5, lastSeen: "8m ago", lastSeenAt: now, source: "kubelet", namespace: row.namespace },

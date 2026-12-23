@@ -360,6 +360,12 @@ impl Backend for Controlled {
             })
         })
     }
+    fn gateway_inspection(
+        &self,
+        _: ResourceSummary,
+    ) -> Read<kubecove_lib::models::GatewayInspection> {
+        Box::pin(async { Err(AppError::new("No fixture", AppErrorKind::NotFound)) })
+    }
     fn compare_side(
         &self,
         row: ResourceSummary,
@@ -561,6 +567,9 @@ impl Backend for Controlled {
         _: ResourceSummary,
     ) -> Read<kubecove_lib::models::RolloutDiagnosis> {
         Box::pin(std::future::pending())
+    }
+    fn request_path(&self, _: ResourceSummary) -> Read<kubecove_lib::models::RequestPath> {
+        Box::pin(async { Err(AppError::new("No path fixture", AppErrorKind::NotFound)) })
     }
     fn deployment_revisions(&self, _: ResourceSummary) -> Read<Vec<DeploymentRevision>> {
         self.detail.deployment_revisions()

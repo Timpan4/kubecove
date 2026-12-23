@@ -34,6 +34,7 @@ export interface MockArgs {
 	serverUrl?: string;
 	target?: import("./delivery-types").DeliveryTraceTarget | import("./flux-automation-types").FluxAutomationTarget;
 	token?: string;
+	uid?: string;
 	show?: boolean;
 	storageName?: string;
     path?: string;

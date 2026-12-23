@@ -10,9 +10,12 @@ pub use builtin_summary::{BuiltinSummary, KindStatus, builtin_summary, metadata_
 mod compare;
 mod details;
 mod dynamic;
+mod gateway;
 mod ingress_status;
 mod kubeconform;
 mod printer;
+mod request_path;
+pub use request_path::get_request_path;
 mod revisions;
 mod scope;
 mod stateful_revisions;
@@ -68,6 +71,7 @@ pub use dynamic::{
     dynamic_resources_summary_with_labels_from, get_dynamic_resource_details,
     list_dynamic_resource_snapshot, list_dynamic_resources,
 };
+pub use gateway::get_gateway_inspection;
 #[cfg(feature = "bench-support")]
 pub use kubeconform::collect_kubeconform_bytes;
 #[cfg(feature = "bench-support")]

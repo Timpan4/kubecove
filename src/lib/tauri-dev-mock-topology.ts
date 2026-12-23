@@ -106,6 +106,8 @@ export function networkTopology(cluster: string, namespaces: ReadonlySet<string>
 			})
 			.filter((edge): edge is Exclude<ReturnType<typeof topologyEdge>, null> => edge !== null),
 		...services.flatMap((service) => {
+			// An ExternalName Service has no selector, Pods or EndpointSlices.
+			if (service.status === "ExternalName") return [];
 			const key = serviceNamespaceKey(service);
 			const configuredPodNames = networkServicePodMap[key] ?? [];
 			const configuredPods = pods.filter((pod) => configuredPodNames.includes(pod.name) && pod.namespace === service.namespace);

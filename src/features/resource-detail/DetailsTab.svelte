@@ -38,6 +38,7 @@
 		diagnosis,
 		client,
 		kubeconfigSourceKey,
+		requestPath,
 		detailsQuery,
 		eventsQuery,
 		detailResource,
@@ -209,6 +210,7 @@
 						{/if}
 					</div>
 				</section>
+				{@render requestPath()}
 				{#key resourceKey}
 					<ResourceTimeline items={incidentTimeline} resourceKind={detailResource.kind} />
 				{/key}

@@ -121,6 +121,7 @@ pub(super) struct ResourceDetail {
     /// Dropped with this detail so a replacement can never resume its navigation.
     pub(super) draft_refusal: Option<super::draft_navigation::DraftRefusal>,
     pub(super) compare: Option<super::compare::Comparison>,
+    pub(super) gateway: super::gateway::GatewayState,
     pub(super) listed_uid: Option<String>,
     pub(super) delivery: Option<super::delivery_trace::Delivery>,
     pub data: ResourceDetailsFull,
@@ -143,6 +144,8 @@ pub(super) struct ResourceDetail {
     pub(super) diagnosis: DiagnosisState,
     pub revisions: Option<RevisionsState>,
     pub(super) rollout: Option<super::rollout::Rollout>,
+    /// The configured path of a Service or Ingress.
+    pub request_path: super::request::Query<kubecove_lib::models::RequestPath>,
     /// The Details tab's Flux image or notification path.
     pub flux_automation: super::request::Query<kubecove_lib::models::FluxAutomationTrace>,
     /// The health assessment of the summary the panel opened for. The web's
@@ -202,6 +205,7 @@ impl ResourceDetail {
         Self {
             draft_refusal: None,
             compare: None,
+            gateway: Default::default(),
             listed_uid: None,
             delivery: None,
             metadata: Default::default(),
@@ -229,6 +233,7 @@ impl ResourceDetail {
             diagnosis: Default::default(),
             revisions: None,
             rollout: None,
+            request_path: Default::default(),
             flux_automation: Default::default(),
             argo: None,
             actions: None,
@@ -376,6 +381,8 @@ impl Inspector {
         self.apply_yaml_defaults(cx, window);
         self.load_events(window, cx);
         self.load_storage(cx);
+        self.read_gateway(cx);
+        self.load_request_path(cx);
         self.load_diagnosis(window, cx);
         self.load_flux_automation(cx);
         if let Some(tab) = tab

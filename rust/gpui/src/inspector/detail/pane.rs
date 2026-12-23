@@ -300,6 +300,7 @@ impl Inspector {
                             &self.timeline,
                             self.persisted.preferences.timestamp_timezone,
                             &self.loading,
+                            self.gateway_panel(detail, cx),
                             cx,
                         ))
                         .into_any_element(),

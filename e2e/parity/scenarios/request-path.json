@@ -1,0 +1,66 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "request-path.ready-pod-misconfigured-target-port",
+      "title": "A Service with a ready Pod breaks at a target port the Pod does not declare, and offers that Pod",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "grafana" },
+        { "action": "openResource", "kind": "Service", "namespace": "monitoring", "name": "grafana" },
+        { "action": "expectDetail", "kind": "Service", "namespace": "monitoring", "name": "grafana" },
+        { "action": "expectPageText", "text": "The path to Service monitoring/grafana breaks." },
+        { "action": "expectPageText", "text": "1 matched, 1 ready" },
+        { "action": "expectPageText", "text": "Port service targets container port \"web\", which 1 of 1 Pod does not declare." },
+        { "action": "clickDetailControl", "label": "Open Pod grafana-5d7864bb9c-4twqz" },
+        { "action": "expectDetail", "kind": "Pod", "namespace": "monitoring", "name": "grafana-5d7864bb9c-4twqz" }
+      ]
+    },
+    {
+      "id": "request-path.selector-mismatch",
+      "title": "A Service whose selector matches no Pod names the closest Pod and the label that differs",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "todo-web" },
+        { "action": "openResource", "kind": "Service", "namespace": "todo", "name": "todo-web" },
+        { "action": "expectPageText", "text": "0 matched" },
+        { "action": "expectPageText", "text": "Selector app.kubernetes.io/name=todo-web, release=2026-06 matches no Pod in namespace todo. The closest Pod is todo-web-54b7f7bdbc-5g7dz: release is 2026-05, not 2026-06." },
+        { "action": "clickDetailControl", "label": "Open Pod todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "expectDetail", "kind": "Pod", "namespace": "todo", "name": "todo-web-54b7f7bdbc-5g7dz" }
+      ]
+    },
+    {
+      "id": "request-path.ingress-missing-backend",
+      "title": "An Ingress shows an outcome for each route that names its backend, including the Service that is missing, and the policies that may restrict its Pods",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Ingress", "namespace": "payments", "name": "payments-api" },
+        { "action": "expectRouteOutcome", "route": "payments-api.example.com/ (Prefix)", "text": "No break found on the path to Service payments/payments-api." },
+        { "action": "expectRouteOutcome", "route": "payments-api.example.com/refunds (Prefix)", "text": "Service refunds-api does not exist in namespace payments." },
+        { "action": "expectPageText", "text": "Service payments/payments-api" },
+        { "action": "expectPageText", "text": "2 ready, 2 serving, 0 terminating" },
+        { "action": "expectPageText", "text": "1 selects these Pods and may restrict traffic. Not evaluated." },
+        { "action": "clickDetailControl", "label": "Open Service payments-api" },
+        { "action": "expectDetail", "kind": "Service", "namespace": "payments", "name": "payments-api" }
+      ]
+    },
+    {
+      "id": "request-path.denied-and-external",
+      "title": "Denied Pod reads leave the endpoints visible, and an ExternalName Service is not a failure",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "opensearch-dashboards" },
+        { "action": "openResource", "kind": "Service", "namespace": "opensearch", "name": "opensearch-dashboards" },
+        { "action": "expectPageText", "text": "No break found in the parts of the path to Service opensearch/opensearch-dashboards that could be read." },
+        { "action": "expectPageText", "text": "Unverified: permission denied" },
+        { "action": "expectPageText", "text": "1 ready, 1 serving, 0 terminating" },
+        { "action": "closeDetail" },
+        { "action": "search", "value": "metrics-gateway" },
+        { "action": "openResource", "kind": "Service", "namespace": "platform", "name": "metrics-gateway" },
+        { "action": "expectPageText", "text": "Service platform/metrics-gateway is an ExternalName: there is nothing to follow inside the cluster." }
+      ]
+    }
+  ]
+}

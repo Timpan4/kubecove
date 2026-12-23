@@ -22,6 +22,7 @@ mod feedback;
 mod foreground_bar;
 mod forward_tab;
 mod friendly_error;
+mod gateway;
 mod gitops_card;
 mod gitops_controllers;
 mod gitops_nav;

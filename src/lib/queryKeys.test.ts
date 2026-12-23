@@ -41,6 +41,8 @@ const finiteKeys = [
 	queryKeys.resources("dev", [{ kind: "Pod", namespace: "shop" }]),
 	queryKeys.workloadRevisions(deployment),
 	queryKeys.rolloutDiagnosis(deployment),
+	queryKeys.requestPath(deployment),
+	queryKeys.gatewayInspection(deployment),
 	queryKeys.resourceTopology("dev", ["shop"], "ownership"),
 	queryKeys.resourceMetrics("dev", ["shop"]),
 	queryKeys.resourceDetails(deployment),
@@ -155,6 +157,7 @@ describe("query catalog matchers", () => {
 			queryKeys.resourceDetails(deployment),
 			queryKeys.resourceYaml(deployment),
 			queryKeys.resourceEvents(deployment),
+			queryKeys.gatewayInspection(deployment),
 			queryKeys.argoApps("dev"),
 		];
 		const outside = [
@@ -202,6 +205,8 @@ describe("query catalog matchers", () => {
 			queryKeys.resourceDetails(deployment, undefined, { yamlViewMode: "applyClean" }),
 			queryKeys.resourceYaml(deployment, undefined, { redactSecrets: false }, 2),
 			queryKeys.workloadRevisions(deployment),
+			queryKeys.requestPath(deployment),
+			queryKeys.gatewayInspection(deployment),
 			queryKeys.resources("dev", [{ kind: "Deployment", namespace: "shop" }]),
 			queryKeys.resourceTopology("dev", ["shop"], "networkFlow"),
 		]);

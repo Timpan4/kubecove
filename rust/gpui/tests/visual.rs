@@ -127,7 +127,15 @@ mod visual {
         } else {
             return;
         };
-        let position = viewport.origin + point(px(4.), px(4.));
+        scroll_detail(window, delta, cx);
+    }
+
+    fn scroll_detail(
+        window: &mut gpui_kit::Window,
+        delta: gpui_kit::Pixels,
+        cx: &mut gpui_kit::App,
+    ) {
+        let position = window.find("detail-body").bounds().origin + point(px(4.), px(4.));
         window.pointer_move(position, None, cx);
         window.dispatch_event(
             ScrollEvent {
@@ -157,7 +165,11 @@ mod visual {
             .map(str::to_owned)
             .collect();
         for view in views {
-            let backend = Arc::new(Fixture::load(Path::new(&fixture)));
+            let mut fixture = Fixture::load(Path::new(&fixture));
+            if view == "gateway" {
+                fixture.add_gateway_api();
+            }
+            let backend = Arc::new(fixture);
             // The web capture sets this phase and reloads before it opens the launcher.
             if view == "launcher-errors" {
                 *backend.shell_read_phase.lock().unwrap() = "contexts-failed".into();
@@ -402,6 +414,42 @@ mod visual {
                     act(&mut cx, handle, |window, cx| {
                         window.click("custom-resource-search", cx);
                         window.input("kustom", cx);
+                    });
+                }
+                "gateway" => {
+                    act(&mut cx, handle, |window, cx| {
+                        window.click("nav-toggle:Custom Resources", cx)
+                    });
+                    act(&mut cx, handle, |window, cx| {
+                        window.click("custom-group:gateway.networking.k8s.io", cx)
+                    });
+                    act(&mut cx, handle, |window, cx| {
+                        window.click("custom-kind:gateway.networking.k8s.io/v1:HTTPRoute", cx)
+                    });
+                    act(&mut cx, handle, |window, cx| {
+                        window.click("resource:HTTPRoute:payments:checkout:mock-dev", cx)
+                    });
+                    act(&mut cx, handle, |window, cx| {
+                        parity_scroll::reveal(window, "detail-body", "gateway-card:2:1", cx);
+                    });
+                }
+                "request-path" => {
+                    act(&mut cx, handle, |window, cx| {
+                        window.click("open-resources", cx)
+                    });
+                    act(&mut cx, handle, |window, cx| {
+                        window.click("search", cx);
+                        window.input("payments-api", cx);
+                    });
+                    act(&mut cx, handle, |window, cx| {
+                        window.click("resource:Ingress:payments:payments-api:mock-dev", cx)
+                    });
+                    // The web capture scrolls the section to the top of the pane.
+                    act(&mut cx, handle, |window, cx| {
+                        let top = window.find("detail-body").bounds().top();
+                        // The section's border and padding sit above its title.
+                        let section = window.find("request-path-title").bounds().top() - px(16.);
+                        scroll_detail(window, top - section, cx);
                     });
                 }
                 "custom-resources" => {

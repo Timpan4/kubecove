@@ -1,3 +1,4 @@
+import { gatewayKinds, gatewayRows } from "./tauri-dev-mock-gateway";
 import type { ArgoConnectionProfile, ArgoServerEndpoint } from "./gitops-types";
 import { PAGE_SIZE } from "@/features/resources/constants";
 import type { MockArgs, MockHandler } from "./tauri-dev-mock-contract";
@@ -9,9 +10,10 @@ import { mockListVersion } from "./tauri-dev-mock-live";
 import type { ArgoApplicationDetails, ArgoApplicationSetDetails, ArgoApplicationSetSummary, ArgoAppProjectDetails, ArgoAppProjectSummary, ArgoManagedResource, DiscoveredResourceKind, FluxDetectionSummary, FluxResourceDetails, ResourceSummary, VersionedList } from "./types";
 
 type YamlFactory = (kind: string, name: string, namespace?: string | null, apiVersion?: string) => string;
-export function customResourceKinds(): DiscoveredResourceKind[] {
-	return kinds.filter((kind) =>
+export function customResourceKinds(cluster?: string): DiscoveredResourceKind[] {
+	return [...kinds, ...gatewayKinds(cluster)].filter((kind) =>
 		[
+			"gateway.networking.k8s.io",
 			"argoproj.io",
 			"kustomize.toolkit.fluxcd.io",
 			"helm.toolkit.fluxcd.io",
@@ -20,10 +22,10 @@ export function customResourceKinds(): DiscoveredResourceKind[] {
 	);
 }
 
-export function presentCustomResourceKinds(namespaces: string[] = []): DiscoveredResourceKind[] {
+export function presentCustomResourceKinds(namespaces: string[] = [], cluster?: string): DiscoveredResourceKind[] {
 	const namespaceSet = new Set(namespaces);
-	return customResourceKinds().filter((kind) =>
-		resources.some(
+	return customResourceKinds(cluster).filter((kind) =>
+		[...resources, ...gatewayRows(cluster)].some(
 			(row) =>
 				row.kind === kind.kind &&
 				row.dynamic === true &&

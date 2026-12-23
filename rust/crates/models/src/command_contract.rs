@@ -50,6 +50,16 @@ macro_rules! command_contract {
                 namespace: String,
                 kubeconfigEnvVar: Option<String>,
             );
+            both async fn get_request_path(
+                clusterContext: String,
+                kind: String,
+                name: String,
+                namespace: String,
+                uid: Option<String>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
             both async fn list_dynamic_resources(
                 clusterContext: String,
                 resourceKind: DiscoveredResourceKind,
@@ -78,6 +88,15 @@ macro_rules! command_contract {
                 requestId: Option<String>,
                 cancelScope: Option<String>,
             ) with State<ClusterLiveStore>, State<BackendCancellationRegistry>;
+            both async fn get_gateway_inspection(
+                clusterContext: String,
+                kind: String,
+                name: String,
+                namespace: String,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
             both async fn list_workspace_events(
                 clusterContext: String,
                 namespace: Option<String>,

@@ -57,8 +57,12 @@ pub(super) fn run_scenario(
     cx.update(|cx| kubecove_gpui::control_motion::Moving::set_instant_layout(true, cx));
     // A fresh fixture per scenario, as the web driver reloads the page and its
     // in-memory mock state.
-    let backend = Arc::new(Fixture::load(Path::new(fixture)));
+    let mut fixture = Fixture::load(Path::new(fixture));
     let steps = scenario["steps"].as_array().unwrap();
+    if steps.iter().any(|step| step["phase"] == "gateway-api") {
+        fixture.add_gateway_api();
+    }
+    let backend = Arc::new(fixture);
     // A scenario that starts without a workspace leaves the launcher as the startup view.
     let seeded = steps
         .first()
