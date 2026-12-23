@@ -102,6 +102,7 @@ impl Inspector {
             return;
         };
         self.remember_workspace(cx);
+        self.clear_dock();
         let saved_primary = self.active_saved_context();
         self.launcher.context_override =
             (saved_primary.as_deref() != Some(context.as_str())).then_some(context.clone());

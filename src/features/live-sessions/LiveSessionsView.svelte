@@ -25,8 +25,10 @@
 		TableRow,
 	} from "@/components/ui/svelte";
 	import {
+		execControlName,
 		findSavedPortForwardSession,
 		liveSessionBadgeVariant,
+		portForwardControlName,
 		portForwardLocalUrl,
 		savedPortForwardLabel,
 	} from "@/features/live-sessions/helpers";
@@ -210,7 +212,7 @@
 							{#each visiblePortForwardSessions as session}
 								<TableRow>
 									<TableCell class="truncate px-3 py-2">
-										<div class="truncate font-medium">{portForwardSessionTitle(session)}</div>
+										<div class="truncate font-medium" title={portForwardSessionTitle(session)}>{portForwardSessionTitle(session)}</div>
 										<div class="truncate text-xs text-muted-foreground" title={session.clusterContext}>Context: {session.clusterContext}</div>
 										{#if showKubeconfigSourceLabels && session.kubeconfigSourceLabel}
 											<div class="truncate text-xs text-muted-foreground">{session.kubeconfigSourceLabel}</div>
@@ -218,7 +220,7 @@
 									</TableCell>
 									<TableCell class="truncate px-3 py-2">{session.namespace}</TableCell>
 									<TableCell class="truncate px-3 py-2">{portForwardLocalUrl(session)}</TableCell>
-									<TableCell class="truncate px-3 py-2">{portForwardSessionResolution(session)}</TableCell>
+									<TableCell class="truncate px-3 py-2" title={portForwardSessionResolution(session)}>{portForwardSessionResolution(session)}</TableCell>
 									<TableCell class="truncate px-3 py-2">
 										<Badge variant={liveSessionBadgeVariant(session.status)}>{session.status}</Badge>
 										{#if session.lastError}
@@ -239,6 +241,7 @@
 												type="button"
 												variant="outline"
 												size="xs"
+												aria-label={portForwardControlName("Reconnect", session)}
 												disabled={rows.pending(session.id) !== undefined}
 												onclick={() => reconnectPortForward(session)}
 											>
@@ -249,6 +252,7 @@
 												type="button"
 												variant="outline"
 												size="xs"
+												aria-label={portForwardControlName("Copy", session)}
 												disabled={rows.pending(session.id) !== undefined}
 												onclick={() => copyPortForwardUrl(session)}
 											>
@@ -259,6 +263,7 @@
 												type="button"
 												variant="destructive"
 												size="xs"
+												aria-label={portForwardControlName("Stop", session)}
 												disabled={rows.pending(session.id) !== undefined}
 												onclick={() => stopPortForwardSession(session.id)}
 											>
@@ -404,7 +409,7 @@
 							{#each visibleExecSessions as session}
 								<TableRow>
 								<TableCell class="truncate px-3 py-2">
-									<div class="truncate font-medium">{session.podName}</div>
+									<div class="truncate font-medium" title={session.podName}>{session.podName}</div>
 									<div class="truncate text-xs text-muted-foreground" title={session.clusterContext}>Context: {session.clusterContext}</div>
 									{#if showKubeconfigSourceLabels && session.kubeconfigSourceLabel}
 										<div class="truncate text-xs text-muted-foreground">{session.kubeconfigSourceLabel}</div>
@@ -419,6 +424,7 @@
 											type="button"
 											variant="destructive"
 											size="xs"
+											aria-label={execControlName("Stop", session)}
 											disabled={rows.pending(session.id) !== undefined}
 											onclick={() => stopExecSession(session.id)}
 										>

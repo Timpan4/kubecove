@@ -36,6 +36,7 @@
 	} from "@/lib/tauri";
 	import type { KubeconfigSourcesSummary } from "@/lib/types";
 	import { confirmStoppingExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
+	import { sessionDock } from "@/features/session-dock/dock.svelte";
 	import SettingsRow from "./SettingsRow.svelte";
 	import { getSettingsSnapshot, settingsStore } from "@/lib/settings-store";
 	import { KUBECONFIG_SOURCES_QUERY_KEY, kubeconfigSourcesQueryOptions } from "@/lib/kubeconfig-sources-query";
@@ -89,12 +90,12 @@
 		if (sourceActionBusy) return false;
 		sourceActionBusy = true;
 		try {
-			if (
-				changesSource &&
-				!settings.keepLiveSessionsOnWorkspaceSwitch &&
-				!(await confirmStoppingExecSessions())
-			) return false;
-			applySources(await action());
+			// The dock closes terminals of an earlier source, even when other sessions are kept.
+			if (changesSource && !(await confirmStoppingExecSessions(undefined, (error) => (sourceActionError = error)))) return false;
+			const next = await action();
+			// Without the earlier source, nothing tells whether the dock's tabs still belong.
+			if (changesSource && !sources) sessionDock.clear();
+			applySources(next);
 			return true;
 		} catch (error) {
 			sourceActionError = error;

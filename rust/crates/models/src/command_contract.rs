@@ -393,6 +393,8 @@ macro_rules! command_contract {
                 with Channel, State<StreamRegistry>;
             both async fn start_aggregated_log_stream(request: AggregatedLogStreamRequest)
                 with Channel, State<StreamRegistry>;
+            both async fn select_log_sources(streamId: String, selection: LogSourceSelection)
+                with State<StreamRegistry>;
             both async fn stop_stream(streamId: String) with State<StreamRegistry>;
             remote_intercepted async fn start_pod_port_forward(request: PortForwardRequest)
                 with State<PortForwardRegistry>;

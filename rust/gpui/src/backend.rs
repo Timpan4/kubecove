@@ -9,7 +9,7 @@ use kubecove_lib::{
         AppError, AppErrorKind, ArgoApplicationInspector, ArgoApplicationRef,
         ArgoApplicationSummary, ClusterContext, ClusterOperationResult, DeploymentRevision,
         HelmReleaseDetails, HelmReleaseList, HelmReleaseReconciliation, HelmReleaseSummary,
-        IncidentCockpitSummary, KubernetesYamlLintResult, NamespaceSummary,
+        IncidentCockpitSummary, KubernetesYamlLintResult, LogSourceSelection, NamespaceSummary,
         RbacAccessReviewRequest, RbacAccessReviewResult, RbacInspectionSummary,
         ResourceActionConfirmation, ResourceActionPreview, ResourceActionRequest,
         ResourceActionState, ResourceActionStateRequest, ResourceCompareSide, ResourceDetailsFull,
@@ -171,7 +171,8 @@ pub trait Backend: Send + Sync + 'static {
     fn disconnect_remote(&self) -> Read<()> {
         Box::pin(async { Ok(()) })
     }
-    fn pick_kubeconfig_paths(&self) -> Read<KubeconfigSourcesSummary> {
+    /// Opens the file dialog and saves nothing. A cancelled dialog returns no paths.
+    fn pick_kubeconfig_paths(&self) -> Read<Vec<String>> {
         settings_integrations::unavailable("File dialog unavailable")
     }
     fn add_kubeconfig_paths(&self, _paths: Vec<String>) -> Read<KubeconfigSourcesSummary> {
@@ -492,6 +493,8 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// Starts a log stream; dropping the returned stream stops it.
     fn log_stream(&self, target: LogTarget) -> Read<LogStream>;
+    /// `select_log_sources`: false when the stream no longer runs.
+    fn select_log_sources(&self, stream_id: String, selection: LogSourceSelection) -> Read<bool>;
     /// `get_rollout_diagnosis`: why the rollout behind a Deployment or Pod is stuck.
     fn rollout_diagnosis(&self, resource: ResourceSummary) -> Read<RolloutDiagnosis>;
     /// `list_deployment_revisions`: ReplicaSet pod templates a Deployment owns.

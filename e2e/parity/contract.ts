@@ -13,6 +13,7 @@ import { gatewaySteps } from "./contract-gateway";
 import { diagnosisSteps } from "./contract-diagnosis";
 import { governanceSteps } from "./contract-governance";
 import { integrationsSteps } from "./contract-integrations";
+import { logSourcesSteps } from "./contract-log-sources";
 import { namedViewsSteps } from "./contract-named-views";
 import { overlayMotionSteps } from "./contract-overlay-motion";
 import { overviewSteps } from "./contract-overview";
@@ -38,6 +39,7 @@ const parsers = mergeActionMaps(
 	diagnosisSteps,
 	governanceSteps,
 	integrationsSteps,
+	logSourcesSteps,
 	namedViewsSteps,
 	overlayMotionSteps,
 	overviewSteps,

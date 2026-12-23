@@ -5,7 +5,7 @@
 use super::NativeBackend;
 use kubecove_lib::{
     commands::{self, StreamRegistry},
-    models::{AggregatedLogStreamRequest, PodLogStreamRequest, StreamMessage},
+    models::{AggregatedLogStreamRequest, LogSourceSelection, PodLogStreamRequest, StreamMessage},
     runtime::{Channel, ChannelClosed, State},
 };
 use std::sync::Arc;
@@ -61,6 +61,17 @@ impl Drop for StopStream {
             let _ = commands::stop_stream(id, State::new(&registry)).await;
         });
     }
+}
+
+pub(super) fn select_log_sources(
+    backend: &NativeBackend,
+    stream_id: String,
+    selection: LogSourceSelection,
+) -> super::Read<bool> {
+    let registry = backend.streams.clone();
+    backend.read(async move {
+        commands::select_log_sources(stream_id, selection, State::new(&registry)).await
+    })
 }
 
 pub(super) fn log_stream(backend: &NativeBackend, target: LogTarget) -> super::Read<LogStream> {

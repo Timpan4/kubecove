@@ -14,6 +14,9 @@ pub(super) struct KubeconfigControls {
     /// Holds the next context read until the test releases it.
     pub contexts_pending: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     pub fail_contexts: AtomicBool,
+    pub fail_sources: AtomicBool,
+    /// What the file dialog returns. Empty when it is cancelled.
+    pub picked: Mutex<Vec<String>>,
 }
 
 impl KubeconfigControls {
@@ -24,7 +27,14 @@ impl KubeconfigControls {
     /// The added file changes the source key, as the backend's key hashes the added paths.
     pub fn sources(&self, read: Read<KubeconfigSourcesSummary>) -> Read<KubeconfigSourcesSummary> {
         let added = self.added.load(Ordering::SeqCst);
+        let fail = self.fail_sources.load(Ordering::SeqCst);
         Box::pin(async move {
+            if fail {
+                return Err(AppError::new(
+                    "Scripted source read failure",
+                    AppErrorKind::Kubeconfig,
+                ));
+            }
             let mut sources = read.await?;
             if added {
                 sources.source_key = format!("{}|{ADDED_CONTEXT}", sources.source_key);
@@ -32,6 +42,11 @@ impl KubeconfigControls {
             }
             Ok(sources)
         })
+    }
+
+    pub fn pick(&self) -> Read<Vec<String>> {
+        let picked = self.picked.lock().unwrap().clone();
+        Box::pin(async move { Ok(picked) })
     }
 
     pub fn add(&self, read: Read<KubeconfigSourcesSummary>) -> Read<KubeconfigSourcesSummary> {
@@ -209,4 +224,73 @@ fn a_source_change_replaces_a_gitops_read_in_flight(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     assert!(shown(cx, "gitops-unavailable"));
+}
+
+fn click(cx: &mut TestAppContext, handle: gpui_kit::AnyWindowHandle, id: &str) {
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click(id.to_owned(), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+fn shown(cx: &mut TestAppContext, handle: gpui_kit::AnyWindowHandle, id: &str) -> bool {
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.try_find(id.to_owned()).is_some()
+    })
+    .unwrap()
+}
+
+/// A workspace with a running terminal, on the Kubeconfig settings.
+fn terminal_and_settings(
+    cx: &mut TestAppContext,
+    backend: &Arc<Controlled>,
+) -> gpui_kit::AnyWindowHandle {
+    backend.kubeconfig.writable.store(true, Ordering::SeqCst);
+    *backend.sessions.exec_output.lock().unwrap() = Some("ready".into());
+    let handle = session_controls::pod(cx, backend.clone());
+    backend
+        .kubeconfig
+        .fail_sources
+        .store(false, Ordering::SeqCst);
+    click(cx, handle, "open-settings");
+    click(cx, handle, "settings-section:Kubeconfig");
+    assert!(shown(cx, handle, "exec-tab:0"), "no terminal started");
+    handle
+}
+
+/// Failure mode: the launcher's source read failed, so a change that keeps the source counts
+/// as another source and ends the terminals without asking.
+#[gpui_kit::test]
+fn labels_keep_the_dock_when_the_first_source_read_failed(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend
+        .kubeconfig
+        .fail_sources
+        .store(true, Ordering::SeqCst);
+    let handle = terminal_and_settings(cx, &backend);
+    click(cx, handle, "setting:Show kubeconfig source labels");
+    assert!(shown(cx, handle, "exec-tab:0"), "labels ended the terminal");
+    // Another source still ends it, after asking.
+    *backend.kubeconfig.picked.lock().unwrap() = vec![ADDED_PATH.into()];
+    click(cx, handle, "settings-button:Choose files");
+    click(cx, handle, "exec-leave-confirm");
+    assert!(!shown(cx, handle, "exec-tab:0"));
+}
+
+/// Failure mode: the sessions end before the file dialog opens, so cancelling it costs them.
+#[gpui_kit::test]
+fn a_cancelled_file_dialog_asks_nothing_and_keeps_the_dock(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    let handle = terminal_and_settings(cx, &backend);
+    click(cx, handle, "settings-button:Choose files");
+    assert!(!shown(cx, handle, "exec-leave-dialog"));
+    *backend.kubeconfig.picked.lock().unwrap() = vec![ADDED_PATH.into()];
+    click(cx, handle, "settings-button:Choose files");
+    assert!(shown(cx, handle, "exec-leave-dialog"));
+    click(cx, handle, "exec-leave-cancel");
+    assert!(shown(cx, handle, "exec-tab:0"));
+    assert!(!backend.kubeconfig.added.load(Ordering::SeqCst));
 }

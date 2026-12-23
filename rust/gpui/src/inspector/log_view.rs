@@ -17,6 +17,10 @@ pub(super) struct LogView {
     pub invalid: bool,
     pub notice: Option<String>,
     pub saving: bool,
+    /// Names what the shown lines were read from.
+    origin: String,
+    /// Shown while the lines are older than the selected options.
+    pub kept: Option<String>,
 }
 
 fn range_input(instant: &str, zone: TimestampTimezone) -> Option<String> {
@@ -41,6 +45,8 @@ impl LogView {
             invalid: false,
             notice: None,
             saving: false,
+            origin: String::new(),
+            kept: None,
         }
     }
 
@@ -123,6 +129,28 @@ impl LogView {
 }
 
 impl LogsState {
+    /// Empties the view for a stream that reads the selected options.
+    pub(super) fn begin_lines(&mut self) {
+        self.clear();
+        self.view.origin = format!(
+            "Lines from the earlier read of container {}{}.",
+            self.container.as_deref().unwrap_or_default(),
+            if self.view.previous {
+                " (previous instance)"
+            } else {
+                ""
+            }
+        );
+    }
+
+    /// Keeps the lines while a start is checked, and says where they came from.
+    pub(super) fn keep_lines(&mut self) {
+        if self.paused {
+            self.toggle_pause();
+        }
+        self.view.kept = (!self.buffer.is_empty()).then(|| self.view.origin.clone());
+    }
+
     fn visible_text(&self) -> String {
         let mut text = String::new();
         for (position, index) in self.visible.iter().enumerate() {
@@ -133,7 +161,7 @@ impl LogsState {
                 text.push('\n');
             }
             if self.is_aggregate() && !line.source_label.is_empty() {
-                let _ = write!(text, "[{}] ", line.source_label);
+                let _ = write!(text, "[{}] ", self.line_source(line));
             }
             text.push_str(&line.raw);
         }
@@ -158,18 +186,28 @@ impl Inspector {
         cx.notify();
     }
 
-    pub(super) fn toggle_previous(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(logs) = self.logs_state() else {
+    pub(super) fn toggle_previous(
+        &mut self,
+        id: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(logs) = self.logs_state(id) else {
             return;
         };
         logs.view.previous = !logs.view.previous;
         logs.ensure_tail(window, cx);
-        self.restart_logs(window, cx);
+        self.restart_logs(id, window, cx);
     }
 
-    pub(super) fn apply_log_range(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn apply_log_range(
+        &mut self,
+        id: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let zone = self.persisted.preferences.timestamp_timezone;
-        let Some(logs) = self.logs_state() else {
+        let Some(logs) = self.logs_state(id) else {
             return;
         };
         let Some(range) = logs.view.parse(logs.view.edit_zone(zone), cx) else {
@@ -182,17 +220,18 @@ impl Inspector {
         logs.since = None;
         logs.tail_menu_open = false;
         logs.ensure_tail(window, cx);
-        self.restart_logs(window, cx);
+        self.restart_logs(id, window, cx);
     }
 
     pub(super) fn export_log_view(
         &mut self,
+        id: usize,
         copy: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let backend = self.backend.clone();
-        let Some(logs) = self.logs_state() else {
+        let Some(logs) = self.logs_state(id) else {
             return;
         };
         if logs.visible.is_empty() {
@@ -212,7 +251,7 @@ impl Inspector {
                 let result = read.await;
                 let _ = this.update(cx, |this, cx| {
                     if let Some(logs) = this
-                        .logs_state()
+                        .logs_state(id)
                         .filter(|logs| logs.filter.entity_id() == origin)
                     {
                         logs.view.saving = false;

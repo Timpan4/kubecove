@@ -156,7 +156,7 @@ fn terminal_menu_closes_on_escape_and_outside_click(cx: &mut TestAppContext) {
     cx.update_window(handle, |_, w, cx| {
         w.click_with_options(
             "exec-terminal",
-            ClickOptions::new().with_offset(point(px(400.), px(200.))),
+            ClickOptions::new().with_offset(point(px(400.), px(100.))),
             cx,
         );
     })

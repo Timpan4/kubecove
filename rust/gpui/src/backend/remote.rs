@@ -627,6 +627,9 @@ impl Backend for DesktopBackend {
     fn log_stream(&self, target: LogTarget) -> Read<LogStream> {
         self.logs(target)
     }
+    fn select_log_sources(&self, stream_id: String, selection: LogSourceSelection) -> Read<bool> {
+        self.select_sources(stream_id, selection)
+    }
     fn live_sessions(&self, mode: SessionRead) -> Read<LiveSessions> {
         if !self.selected() {
             return self.local.live_sessions(mode);
@@ -745,7 +748,7 @@ impl Backend for DesktopBackend {
         }
         self.local.set_show_kubeconfig_source_labels(show)
     }
-    fn pick_kubeconfig_paths(&self) -> Read<KubeconfigSourcesSummary> {
+    fn pick_kubeconfig_paths(&self) -> Read<Vec<String>> {
         if self.selected() {
             return settings_integrations::unavailable(KUBECONFIG_PICKS_REMOTE);
         }

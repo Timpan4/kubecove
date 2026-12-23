@@ -1,6 +1,7 @@
 //! `ExecSessionTerminal.svelte`: each terminal owns its stream, identity and task.
 use super::super::{Inspector, detail::Detail, request::InFlight};
 use super::leave::LeaveDialog;
+use super::pod_state::{PodState, PodTarget, details_uid};
 use gpui_kit::{Context, FocusHandle, SharedString, Task, Window};
 use kubecove_lib::models::*;
 use std::num::NonZeroU16;
@@ -13,6 +14,13 @@ const SCROLLBACK: usize = 1000;
 
 pub(super) struct ExecTab {
     pub key: usize,
+    pub target: PodTarget,
+    /// Checked once the session ended. `None` means not checked yet.
+    pub pod_state: Option<PodState>,
+    pub pod_check: Option<InFlight>,
+    pub restarting: bool,
+    /// The dock tab's own focus, apart from the terminal's.
+    pub focus: FocusHandle,
     pub container: String,
     pub command: Vec<String>,
     pub phase: ExecPhase,
@@ -162,6 +170,28 @@ impl ExecState {
     }
     pub(super) fn active(&self) -> Option<&ExecTab> {
         self.tabs.iter().find(|t| Some(t.key) == self.active)
+    }
+    pub(in crate::inspector) fn show(&mut self, key: usize) {
+        if self.tabs.iter().any(|tab| tab.key == key) {
+            self.active = Some(key);
+        }
+    }
+    /// The dock moves here when its last log tab closes.
+    pub(in crate::inspector) fn show_last(&mut self) {
+        self.active = self.tabs.last().map(|tab| tab.key);
+    }
+    pub(in crate::inspector) fn active_focus(&self) -> Option<FocusHandle> {
+        self.active().map(|tab| tab.focus.clone())
+    }
+    pub(in crate::inspector) fn focus_terminal(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Inspector>,
+    ) {
+        window.focus(&self.focus, cx);
+    }
+    pub(in crate::inspector) fn terminal_focused(&self, window: &Window) -> bool {
+        self.focus.is_focused(window)
     }
     fn session_tab(&self, session_id: &str) -> Option<usize> {
         self.tabs
@@ -365,10 +395,63 @@ impl Inspector {
         let Detail::Ready(detail) = &self.detail else {
             return;
         };
-        let resource = &detail.data.summary;
+        let resource = detail.data.summary.clone();
         if resource.kind != "Pod" || resource.namespace.is_none() || command.is_empty() {
             return;
         }
+        let uid = details_uid(&detail.data)
+            .map(str::to_owned)
+            .or_else(|| detail.listed_uid.clone());
+        let tab = self.exec_tab_for(PodTarget { resource, uid }, container, command, window, cx);
+        self.exec.menu = false;
+        self.exec.active = Some(tab.key);
+        self.exec.tabs.push(tab);
+        self.dock.active_logs = None;
+        self.dock.collapsed = false;
+        self.start_cursor_blink(cx);
+        window.focus(&self.exec.focus, cx);
+        cx.notify();
+    }
+
+    /// Replaces an ended session's tab in place. The caller checked that its Pod is current.
+    pub(super) fn reopen_exec(&mut self, key: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.exec.tabs.iter().position(|tab| tab.key == key) else {
+            return;
+        };
+        if self.exec.tabs[index].blocks_leave() {
+            return;
+        }
+        let ended = &self.exec.tabs[index];
+        let (target, container, command) = (
+            ended.target.clone(),
+            ended.container.clone(),
+            ended.command.clone(),
+        );
+        // Every start has its own key, so an earlier approval never covers this one.
+        let tab = self.exec_tab_for(target, container, command, window, cx);
+        let restarted = tab.key;
+        self.exec.tabs[index] = tab;
+        if self.exec.active == Some(key) {
+            self.exec.active = Some(restarted);
+        }
+        if self.exec.active != Some(restarted)
+            || self.dock.collapsed
+            || self.dock.active_logs.is_some()
+        {
+            // Only the visible terminal gets a layout, which otherwise starts the stream.
+            self.begin_exec_stream(restarted, cx);
+        }
+    }
+
+    fn exec_tab_for(
+        &mut self,
+        pod: PodTarget,
+        container: String,
+        command: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> ExecTab {
+        let resource = &pod.resource;
         let target = format!(
             "{}/{}/Pod/{}/container/{}",
             resource.cluster,
@@ -400,15 +483,17 @@ impl Inspector {
             },
         };
         let key = self.exec.next;
-        // The detail has a 1px divider, p-4 content, and a 1px terminal border.
         // Fit before printing the start notice so a subsequent shrink cannot truncate it.
-        let width = super::super::resources::detail_width(self, window) - 1. - 2. * 16. - 2.;
+        let width = super::super::resources::main_width(window);
         let cols = super::resize::terminal_columns(width, window).unwrap_or(COLS);
         self.exec.next += 1;
-        self.exec.active = Some(key);
-        self.exec.menu = false;
         let mut tab = ExecTab {
             key,
+            target: pod,
+            pod_state: None,
+            pod_check: None,
+            restarting: false,
+            focus: cx.focus_handle().tab_stop(true),
             container,
             command,
             phase: ExecPhase::Ended(ExecEnd::Stopped),
@@ -432,7 +517,10 @@ impl Inspector {
             request.confirmation.target
         ));
         tab.phase = ExecPhase::Pending(Box::new(request));
-        self.exec.tabs.push(tab);
+        tab
+    }
+
+    fn start_cursor_blink(&mut self, cx: &mut Context<Self>) {
         if self.exec.blink_task.is_none() {
             self.exec.blink_task = Some(cx.spawn(async move |this, cx| {
                 loop {
@@ -463,8 +551,6 @@ impl Inspector {
                 }
             }));
         }
-        window.focus(&self.exec.focus, cx);
-        cx.notify();
     }
 
     pub(super) fn begin_exec_stream(&mut self, key: usize, cx: &mut Context<Self>) {
@@ -621,7 +707,7 @@ impl Inspector {
         })
         .detach();
     }
-    pub(super) fn close_exec(&mut self, key: usize, cx: &mut Context<Self>) {
+    pub(in crate::inspector) fn close_exec(&mut self, key: usize, cx: &mut Context<Self>) {
         if !self.exec.can_control_tab(key) {
             return;
         }
@@ -633,6 +719,9 @@ impl Inspector {
             self.exec.blink_task = None;
         }
         if self.exec.active == Some(key) {
+            if self.dock.active_logs.is_none() && index == self.exec.tabs.len() {
+                self.dock.active_logs = self.dock.logs.first().map(|tab| tab.logs.id);
+            }
             self.exec.active = self
                 .exec
                 .tabs

@@ -1,6 +1,6 @@
-//! The Exec tab: the terminal sessions of the open resource, their buffer,
-//! input, selection, resize and the prompt that guards leaving a running
-//! session. The rest of the inspector uses the two types exported here and
+//! The Exec tab, which starts terminal sessions, and the sessions themselves in the
+//! session dock: their buffer, input, selection, resize and the prompt that guards
+//! leaving the workspace with one running. The rest of the inspector uses the two types exported here and
 //! the `Inspector` methods the family marks `pub(in crate::inspector)`.
 
 mod buffer;
@@ -11,6 +11,7 @@ mod input;
 mod keys;
 mod leave;
 mod menu;
+mod pod_state;
 mod reflow;
 mod resize;
 mod selection;
@@ -22,6 +23,7 @@ mod view;
 mod workspace_leave;
 
 pub(super) use leave::LeaveIntent;
+pub(super) use pod_state::{PodState, PodTarget, details_uid};
 pub(super) use state::ExecState;
 
 fn container_names(

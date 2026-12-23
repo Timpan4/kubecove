@@ -109,7 +109,7 @@ export const liveSessionActions = {
 		else {
 			const rows = forwardRows(page, step.target ?? "");
 			const row = step.local ? rows.filter({ has: forwardAtPort(page, step.local) }) : rows;
-			await row.getByRole("button", { name: step.operation === "stop" ? "Stop" : "Reconnect", exact: true }).click();
+			await row.getByRole("button", { name: step.operation === "stop" ? /^Stop / : /^Reconnect / }).click();
 		}
 	},
 	async expectForwardNotice(page, step) {
@@ -145,15 +145,13 @@ export const liveSessionActions = {
 		else if (step.operation === "run") await page.getByRole("button", { name: `Run ${step.command} in ${step.container}`, exact: true }).click();
 		else if (step.operation === "start") {
 			const start = page.getByRole("button", { name: `Open ${step.command} in ${step.container}`, exact: true }).last();
-			if (!(await start.isVisible())) {
-				const menu = page.getByRole("button", { name: "New exec session", exact: true });
-				if (await menu.isVisible()) await menu.click();
-				else await page.getByRole("button", { name: "Other", exact: true }).click();
-			}
+			if (!(await start.isVisible())) await page.getByRole("button", { name: "Other", exact: true }).click();
 			await start.click();
+			// The menu fades out, and the next start must not take it for an open one.
+			await page.getByRole("button", { name: "Custom command…", exact: true }).waitFor({ state: "hidden" });
 		}
 		else if (step.operation === "select") {
-			const tab = page.getByRole("group", { name: "Exec sessions", exact: true }).locator("button[aria-pressed]").nth(step.tab ?? 0);
+			const tab = page.getByRole("group", { name: "Dock tabs", exact: true }).locator("button[aria-pressed]").nth(step.tab ?? 0);
 			const label = new RegExp(` · ${escapeRegExp(step.container ?? "")}, (?:running|stopped)$`);
 			await tab.and(page.getByRole("button", { name: label })).click();
 		}
@@ -163,7 +161,7 @@ export const liveSessionActions = {
 			else await close.click();
 		}
 		else {
-			await page.locator(".xterm-helper-textarea").focus();
+			await page.locator(".xterm:visible .xterm-helper-textarea").focus();
 			const parts = (step.data ?? "").split("\r");
 			for (const [index, part] of parts.entries()) {
 				if (part) await page.keyboard.type(part);
@@ -172,9 +170,9 @@ export const liveSessionActions = {
 		}
 	},
 	async expectExecState(page, step) {
-		if (step.status === "closed") await page.getByText("No exec sessions", { exact: true }).waitFor();
+		if (step.status === "closed") await page.getByRole("region", { name: "Session dock", exact: true }).waitFor({ state: "detached" });
 		else {
-			await page.getByRole("button", { name: new RegExp(`${escapeRegExp(step.command ?? "")} · ${escapeRegExp(step.container)}, ${escapeRegExp(step.status)}$`) }).waitFor();
+			await page.getByRole("button", { name: new RegExp(`${escapeRegExp(step.command ?? "")} · ${escapeRegExp(step.container)}, ${escapeRegExp(step.status)}$`) }).first().waitFor();
 			await page.locator(".xterm:visible .xterm-rows").getByText(step.contains, { exact: false }).first().waitFor();
 			if (step.absent) await frames(page);
 			if (step.absent && (await page.locator(".xterm:visible .xterm-rows").textContent())?.includes(step.absent)) throw new Error("Output leaked from another session");

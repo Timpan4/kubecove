@@ -6,9 +6,9 @@
 //! where it was shown, and `returned` expects it at rest. `instant`, run under
 //! reduced motion, changes the state and expects it there in the same frame.
 //! `ended`, after reduced motion turned on mid-run, expects what `settled` does
-//! without moving the clock. `collapsed`, after another action closed a fold
-//! mid-run, expects the fold over and the branch closed without moving the clock.
-//! `inert`, mid-fold, expects Tab and a click to pass over the branch's rows.
+//! without moving the clock. `collapsed` clicks Collapse all mid-run and expects
+//! the fold over and the branch closed without moving the clock. `inert`,
+//! mid-fold, expects Tab and a click to pass over the branch's first tab stop.
 //! Mirrors `e2e/parity/web-control-motion.ts`.
 use super::*;
 use gpui_kit::ElementId;
@@ -94,9 +94,9 @@ pub(super) fn check(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, check
         }));
         return;
     }
-    // A fold another action closed, such as Collapse all, shows the branch
-    // closed at once, without the clock moving.
+    // Collapse all shows a folding branch closed at once, without the clock moving.
     if phase == "collapsed" {
+        window.click("collapse-sidebar", cx);
         window.render_frame(cx);
         let moving = transition(window, cx, target);
         assert_eq!(
@@ -116,6 +116,8 @@ pub(super) fn check(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, check
     if phase == "inert" {
         let first = match target {
             "branch" => "tree:Workloads/Pod",
+            "gitops" => "nav:Argo CD",
+            "custom-section" => "custom-resource-search",
             other => panic!("{other} has no inert check"),
         };
         window.press("tab", cx);
@@ -127,6 +129,11 @@ pub(super) fn check(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, check
         );
         window.click(first, cx);
         window.render_frame(cx);
+        assert_ne!(
+            window.find(first).focused(),
+            Some(true),
+            "a click focused a row of {target} while it folds"
+        );
         assert_ne!(
             window.find(first).selected(),
             Some(true),
@@ -353,9 +360,11 @@ fn change(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, target: &str) -
             reveal(window, "sidebar-tree", "tree-toggle:Workloads", cx);
             sidebar_live::click_sidebar(window, cx, "tree-toggle:Workloads".into());
         }
-        "branch" | "custom-group" => {
+        "branch" | "gitops" | "custom-section" | "custom-group" => {
             let toggle = match target {
                 "branch" => "tree-toggle:Workloads",
+                "gitops" => "nav-toggle:GitOps",
+                "custom-section" => "nav-toggle:Custom Resources",
                 _ => "custom-group:argoproj.io",
             };
             // The runner opens branches at once in every other scenario.
@@ -376,6 +385,12 @@ fn row_below(target: &str) -> Option<(&'static str, &'static str, &'static str)>
             "nav:Workloads",
             "nav:Network",
             "tree:Workloads/PodDisruptionBudget",
+        )),
+        "gitops" => Some(("nav:GitOps", "nav:Helm", "nav:All deliveries")),
+        "custom-section" => Some((
+            "nav:Custom Resources",
+            "namespace:argocd",
+            "custom-group:source.toolkit.fluxcd.io",
         )),
         "custom-group" => Some((
             "custom-group:argoproj.io",
@@ -401,6 +416,8 @@ fn transition(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, target: &st
         "button" => "edit-draft".into(),
         "chevron" => "chevron:Workloads".into(),
         "branch" => "fold:Workloads".into(),
+        "gitops" => "fold:gitops:GitOps".into(),
+        "custom-section" => "fold:section:Custom Resources".into(),
         "custom-group" => "fold:custom-group:argoproj.io".into(),
         other => panic!("unknown motion target {other}"),
     };

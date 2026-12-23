@@ -68,6 +68,7 @@ const ICONS: &[(&str, &[u8])] = embedded![
     "network",
     "package",
     "palette",
+    "panel-bottom-open",
     "panel-left-close",
     "panel-right-close",
     "panels-top-left",

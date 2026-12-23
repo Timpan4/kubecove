@@ -26,7 +26,7 @@
     },
     {
       "id": "multi-context-navigation.helm-release-draft-refused",
-      "title": "Stay cancels pending Helm destinations and a new Helm request uses the primary context",
+      "title": "Stay on a draft cancels the Helm destination and a new Helm request uses the primary context",
       "steps": [
         { "action": "openLauncher" },
         { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
@@ -36,12 +36,6 @@
         { "action": "openResources" },
         { "action": "search", "value": "metrics-gateway-9f6d4f7c9-7j2p4" },
         { "action": "openResource", "kind": "Pod", "namespace": "platform", "name": "metrics-gateway-9f6d4f7c9-7j2p4", "context": "admin@solid-k8s" },
-        { "action": "showTab", "tab": "Exec" },
-        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
-        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
-        { "action": "coverageScript", "script": "stop-pending" },
-        { "action": "openPage", "page": "Helm" },
-        { "action": "confirmExecLeave", "choice": "stop" },
         { "action": "showYaml" },
         { "action": "editYaml" },
         { "action": "replaceYamlDraft", "value": "apiVersion: v1\nkind: Pod\nmetadata:\n  name: metrics-gateway-9f6d4f7c9-7j2p4\n  namespace: platform\n  labels:\n    draft: kept\n" },
@@ -49,9 +43,6 @@
         { "action": "clickDetailControl", "label": "Open Helm release" },
         { "action": "expectYamlNotice", "title": "This local draft has unsaved changes. Discard the local draft before changing target or closing." },
         { "action": "draftNoticeAction", "choice": "Stay" },
-        { "action": "coverageScript", "script": "base" },
-        { "action": "showTab", "tab": "Exec" },
-        { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[session stopped]" },
         { "action": "expectDetailContext", "context": "admin@solid-k8s" },
         { "action": "showYaml" },
         { "action": "cancelYamlEdit" },
@@ -63,7 +54,7 @@
     },
     {
       "id": "multi-context-navigation.helm-release-exec-leave",
-      "title": "Stay and a failed exec stop keep the Pod open, and a successful stop opens the exact Helm release",
+      "title": "A running terminal stays open while its Pod opens the exact Helm release",
       "steps": [
         { "action": "openLauncher" },
         { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
@@ -78,24 +69,9 @@
         { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
         { "action": "showTab", "tab": "Details" },
         { "action": "clickDetailControl", "label": "Open Helm release" },
-        { "action": "confirmExecLeave", "choice": "stay" },
-        { "action": "showTab", "tab": "Exec" },
-        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
-        { "action": "coverageScript", "script": "stop-failed" },
-        { "action": "showTab", "tab": "Details" },
-        { "action": "clickDetailControl", "label": "Open Helm release" },
-        { "action": "confirmExecLeave", "choice": "stop" },
-        { "action": "showTab", "tab": "Exec" },
-        { "action": "expectExecState", "container": "app", "status": "error", "contains": "stop failed" },
-        { "action": "expectDetailContext", "context": "admin@solid-k8s" },
-        { "action": "coverageScript", "script": "stop-pending" },
-        { "action": "showTab", "tab": "Details" },
-        { "action": "clickDetailControl", "label": "Open Helm release" },
-        { "action": "confirmExecLeave", "choice": "stop" },
-        { "action": "expectDetailContext", "context": "admin@solid-k8s" },
-        { "action": "coverageScript", "script": "base" },
         { "action": "expectHelmContext", "context": "admin@solid-k8s" },
-        { "action": "expectHelmDetails", "title": "metrics-gateway", "description": "platform / Secret:sh.helm.release.v1.metrics-gateway.v9", "totals": "4 tracked, 1 missing, 0 label-only" }
+        { "action": "expectHelmDetails", "title": "metrics-gateway", "description": "platform / Secret:sh.helm.release.v1.metrics-gateway.v9", "totals": "4 tracked, 1 missing, 0 label-only" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" }
       ]
     },
     {

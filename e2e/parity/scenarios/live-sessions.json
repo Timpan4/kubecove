@@ -17,7 +17,7 @@
         {"action":"forwardControl","operation":"start"},
         {"action":"expectForwardState","target":"Pod/todo-web-54b7f7bdbc-5g7dz:8181","local":"18181","status":"listening","count":1},
         {"action":"expectForwardBrowser","url":"https://127.0.0.1:18181"},
-        {"action":"coverageCopy","label":"Copy","text":"https://127.0.0.1:18181","match":"exact"},
+        {"action":"coverageCopy","label":"Copy todo/Pod/todo-web-54b7f7bdbc-5g7dz:8181 at https://127.0.0.1:18181","text":"https://127.0.0.1:18181","match":"exact"},
         {"action":"closeDetail"},
         {"action":"openLiveSessionPopover"},
         {"action":"expectLiveSessionRow","target":"todo/Pod/todo-web-54b7f7bdbc-5g7dz:8181","status":"listening","controls":["Reconnect","Copy","Stop"],"url":"https://127.0.0.1:18181"},
@@ -272,7 +272,7 @@
     },
     {
       "id": "exec-session.confirm-leave",
-      "title": "Leaving a running terminal requires confirmation and stops only its session",
+      "title": "A running terminal survives closing its Pod, selecting another resource and changing page, and closing its tab stops only its session",
       "steps": [
         { "action": "openResources" },
         { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
@@ -280,18 +280,21 @@
         { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
         { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
         { "action": "closeDetail" },
-        { "action": "confirmExecLeave", "choice": "stay" },
-        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
-        { "action": "closeDetail" },
-        { "action": "confirmExecLeave", "choice": "stop" },
         { "action": "expectDetailClosed" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "openResource", "kind": "Service", "namespace": "payments", "name": "payments-api" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
         { "action": "openPage", "page": "Port Forwards" },
+        { "action": "expectLiveSessionCount", "count": 4 },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "execControl", "operation": "close" },
+        { "action": "expectDock", "tabs": [] },
         { "action": "expectLiveSessionCount", "count": 3 }
       ]
     },
     {
       "id": "exec-session.leave-owns-both-stops",
-      "title": "A pending leave owns the stops for both terminals until they finish",
+      "title": "A kubeconfig source change asks for both terminals, owns their stops until they finish, then closes them",
       "steps": [
         { "action": "openResources" },
         { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
@@ -300,39 +303,46 @@
         { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
         { "action": "execControl", "operation": "start", "container": "sidecar", "command": "/bin/sh" },
         { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" },
+        { "action": "openSettings" },
+        { "action": "showSettingsSection", "section": "Kubeconfig" },
+        { "action": "addPastedKubeconfigPaths", "value": "/fixtures/mock-added.kubeconfig" },
+        { "action": "confirmExecLeave", "choice": "stay" },
+        { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" },
+        { "action": "expectNoPageText", "text": "/fixtures/mock-added.kubeconfig" },
         { "action": "coverageScript", "script": "stop-pending" },
-        { "action": "closeDetail" },
+        { "action": "addPastedKubeconfigPaths", "value": "/fixtures/mock-added.kubeconfig" },
         { "action": "confirmExecLeave", "choice": "stop" },
         { "action": "expectNoPageText", "text": "Stop session" },
         { "action": "execControl", "operation": "select", "container": "app", "tab": 0 },
         { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[stopping session]", "absent": "[session stopped]" },
         { "action": "coverageScript", "script": "base" },
-        { "action": "expectDetailClosed" }
+        { "action": "expectSettingsText", "value": "/fixtures/mock-added.kubeconfig" },
+        { "action": "expectDock", "tabs": [] }
       ]
     },
     {
       "id": "exec-session.new-during-leave",
-      "title": "A terminal opened during a confirmed stop stays on the Pod and requires its own approval",
+      "title": "A terminal opened during a confirmed stop keeps the workspace open and requires its own approval",
       "steps": [
         { "action": "openResources" },
         { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
         { "action": "showTab", "tab": "Exec" },
         { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
         { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
-        { "action": "coverageScript", "script": "stop-pending" },
-        { "action": "openPage", "page": "Helm" },
-        { "action": "confirmExecLeave", "choice": "stop" },
+        { "action": "coverageScript", "script": "stop-pending-empty" },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 1 exec session?", "choice": "stop" },
         { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[stopping session]", "absent": "[session stopped]" },
         { "action": "execControl", "operation": "start", "container": "sidecar", "command": "/bin/sh" },
         { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" },
         { "action": "expectAccessibleName", "name": "Stop session" },
-        { "action": "coverageScript", "script": "base" },
+        { "action": "coverageScript", "script": "empty" },
         { "action": "execControl", "operation": "select", "container": "app", "tab": 0 },
         { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[session stopped]" },
         { "action": "execControl", "operation": "select", "container": "sidecar", "tab": 1 },
         { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" },
-        { "action": "openPage", "page": "Helm" },
-        { "action": "confirmExecLeave", "choice": "stay" },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 1 exec session?", "choice": "stay" },
         { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" }
       ]
     },
@@ -362,22 +372,25 @@
     },
     {
       "id": "exec-session.leave-stop-failure",
-      "title": "A failed stop closes the leave dialog and keeps the Pod open with the error in its terminal, and the next leave stops it",
+      "title": "A failed stop keeps the kubeconfig source and shows the error in its terminal, and the next change stops it",
       "steps": [
         { "action": "openResources" },
         { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
         { "action": "showTab", "tab": "Exec" },
         { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
         { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "openSettings" },
+        { "action": "showSettingsSection", "section": "Kubeconfig" },
         { "action": "coverageScript", "script": "stop-failed" },
-        { "action": "closeDetail" },
+        { "action": "addPastedKubeconfigPaths", "value": "/fixtures/mock-added.kubeconfig" },
         { "action": "confirmExecLeave", "choice": "stop" },
         { "action": "expectNoPageText", "text": "Stop 1 exec session?" },
         { "action": "expectExecState", "container": "app", "status": "error", "contains": "stop failed" },
         { "action": "coverageScript", "script": "base" },
-        { "action": "closeDetail" },
+        { "action": "addPastedKubeconfigPaths", "value": "/fixtures/mock-added.kubeconfig" },
         { "action": "confirmExecLeave", "choice": "stop" },
-        { "action": "expectDetailClosed" }
+        { "action": "expectSettingsText", "value": "/fixtures/mock-added.kubeconfig" },
+        { "action": "expectDock", "tabs": [] }
       ]
     },
     {
@@ -508,19 +521,20 @@
     },
     {
       "id": "exec-session.leave-during-stop",
-      "title": "Stop and leave closes the dialog while the stops run, and leaves once they finish",
+      "title": "Stop and leave closes the dialog while the stops run, and opens the launcher once they finish",
       "steps": [
         { "action": "openResources" },
         { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
         { "action": "showTab", "tab": "Exec" },
         { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
         { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
-        { "action": "coverageScript", "script": "stop-pending" },
-        { "action": "closeDetail" },
-        { "action": "confirmExecLeave", "choice": "stop" },
-        { "action": "expectNoPageText", "text": "Stop 1 exec session?" },
-        { "action": "coverageScript", "script": "base" },
-        { "action": "expectDetailClosed" }
+        { "action": "coverageScript", "script": "stop-pending-empty" },
+        { "action": "requestLauncher" },
+        { "action": "confirmSessionLeave", "title": "Stop 1 exec session?", "choice": "stop" },
+        { "action": "expectExecState", "container": "app", "status": "stopped", "contains": "[stopping session]", "absent": "[session stopped]" },
+        { "action": "coverageScript", "script": "empty" },
+        { "action": "expectNoWorkspaceShell" },
+        { "action": "expectDock", "tabs": [] }
       ]
     },
     {

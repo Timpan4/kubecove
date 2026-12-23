@@ -82,9 +82,21 @@ fn alternate_screen_does_not_enter_normal_scrollback() {
     assert_eq!(terminal.screen().scrollback_len(), 0);
 }
 
-fn tab() -> super::state::ExecTab {
+fn tab(cx: &mut gpui_kit::TestAppContext) -> super::state::ExecTab {
     super::state::ExecTab {
         key: 0,
+        target: super::pod_state::PodTarget {
+            resource: serde_json::from_value(serde_json::json!({
+                "cluster": "mock-dev", "kind": "Pod", "name": "api", "namespace": "payments",
+                "health": "healthy", "age": "1d"
+            }))
+            .unwrap(),
+            uid: None,
+        },
+        pod_state: None,
+        pod_check: None,
+        restarting: false,
+        focus: cx.update(|cx| cx.focus_handle()),
         container: "app".into(),
         command: vec!["/bin/sh".into()],
         phase: super::state::ExecPhase::Ended(super::state::ExecEnd::Stopped),
@@ -98,9 +110,11 @@ fn tab() -> super::state::ExecTab {
         cursor_visible: true,
     }
 }
-#[test]
-fn eviction_clears_selection_instead_of_copying_replacement_rows() {
-    let mut tab = tab();
+#[gpui_kit::test]
+fn eviction_clears_selection_instead_of_copying_replacement_rows(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut tab = tab(cx);
     tab.parser.process(b"selected\r\n");
     tab.selection = Some(super::selection::Selection {
         end: (0, 8),
@@ -115,9 +129,9 @@ fn eviction_clears_selection_instead_of_copying_replacement_rows() {
     assert!(tab.selection.is_none());
     assert!(tab.selected_text().is_none());
 }
-#[test]
-fn copy_keeps_explicit_spaces_and_complete_unicode_cells() {
-    let mut tab = tab();
+#[gpui_kit::test]
+fn copy_keeps_explicit_spaces_and_complete_unicode_cells(cx: &mut gpui_kit::TestAppContext) {
+    let mut tab = tab(cx);
     tab.parser.process("界e\u{301}   x\r\nhard\r\n".as_bytes());
     tab.selection = Some(super::selection::Selection {
         end: (1, 4),
@@ -133,9 +147,9 @@ fn copy_keeps_explicit_spaces_and_complete_unicode_cells() {
     );
 }
 
-#[test]
-fn erasing_a_wide_wrap_cannot_join_new_hard_lines() {
-    let mut tab = tab();
+#[gpui_kit::test]
+fn erasing_a_wide_wrap_cannot_join_new_hard_lines(cx: &mut gpui_kit::TestAppContext) {
+    let mut tab = tab(cx);
     tab.parser.process("1234567界\r\n".as_bytes());
     tab.parser.process(b"\x1b[2");
     tab.parser.process(b"J\x1b[Hfirst\r\nsecond\r\n");
@@ -155,9 +169,9 @@ fn erasing_a_wide_wrap_cannot_join_new_hard_lines() {
 
 // Failure mode: the gap a wide character leaves before its wrap is past the wrap
 // end, so the forward scan never stops and overflows its column counter.
-#[test]
-fn double_click_in_a_wide_character_wrap_gap_stays_in_bounds() {
-    let mut tab = tab();
+#[gpui_kit::test]
+fn double_click_in_a_wide_character_wrap_gap_stays_in_bounds(cx: &mut gpui_kit::TestAppContext) {
+    let mut tab = tab(cx);
     tab.parser.process("abcdefg界\r\n".as_bytes());
     assert_eq!(tab.word((0, 7)).end, (1, 0));
 }
@@ -172,9 +186,9 @@ fn bracketed_paste_cannot_be_ended_by_pasted_text() {
     assert!(payload.ends_with("rm -rf ~\r\x1b[201~"));
 }
 
-#[test]
-fn double_click_joins_a_word_across_a_wide_character_wrap() {
-    let mut tab = tab();
+#[gpui_kit::test]
+fn double_click_joins_a_word_across_a_wide_character_wrap(cx: &mut gpui_kit::TestAppContext) {
+    let mut tab = tab(cx);
     tab.parser.process("abcdefg界e\u{301}-x\r\n".as_bytes());
     tab.selection = Some(tab.word((1, 1)));
     assert_eq!(tab.selected_text().unwrap(), "abcdefg界e\u{301}-x");
@@ -352,9 +366,9 @@ fn clear_places_a_pending_wrap_without_stray_cells() {
 // A blank pending wrap can come from erasing a just-printed wide glyph.
 // Clear must retain the erased cells' attributes and let the live decoder
 // finish a split character without consuming the application's saved cursor.
-#[test]
-fn clear_preserves_decoder_attributes_and_saved_cursor() {
-    let mut tab = tab();
+#[gpui_kit::test]
+fn clear_preserves_decoder_attributes_and_saved_cursor(cx: &mut gpui_kit::TestAppContext) {
+    let mut tab = tab(cx);
     tab.parser = parser(5, 8);
     tab.parser
         .process(b"\x1b[2;4r\x1b[?6h\x1b[31m\x1b[3;4H\x1b7\x1b[0m\x1b[H");
@@ -386,9 +400,9 @@ fn newline() -> &'static str {
     }
 }
 // xterm `Terminal.clear()`: history goes and the cursor's row becomes row 0.
-#[test]
-fn clear_drops_history_and_keeps_the_prompt_row() {
-    let mut tab = tab();
+#[gpui_kit::test]
+fn clear_drops_history_and_keeps_the_prompt_row(cx: &mut gpui_kit::TestAppContext) {
+    let mut tab = tab(cx);
     for index in 0..5 {
         tab.parser.process(format!("out {index}\r\n").as_bytes());
     }
@@ -408,9 +422,9 @@ fn clear_drops_history_and_keeps_the_prompt_row() {
 }
 // Failure mode: the kept row still wraps into the blank row below, so the next
 // hard line is copied as part of it.
-#[test]
-fn clear_on_a_wrapped_row_does_not_join_the_next_hard_line() {
-    let mut tab = tab();
+#[gpui_kit::test]
+fn clear_on_a_wrapped_row_does_not_join_the_next_hard_line(cx: &mut gpui_kit::TestAppContext) {
+    let mut tab = tab(cx);
     tab.parser.process(b"out\r\n$ abcdefghij\x1b[A");
     // Scrolled into history, viewport row 1 is not the cursor's row.
     tab.parser.process(b"\r\n\r\n\x1b[2A");

@@ -30,12 +30,8 @@ pub(super) struct WorkspaceReview {
 }
 
 impl WorkspaceReview {
-    pub(super) fn description(&self) -> &'static str {
-        if self.scope.keep {
-            "Leaving this view stops the open exec sessions."
-        } else {
-            "Leaving this view stops live sessions outside the new scope and closes open terminals."
-        }
+    pub(super) fn changes_scope(&self) -> bool {
+        !self.scope.keep
     }
 
     pub(super) fn title(&self) -> String {

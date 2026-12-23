@@ -10,7 +10,7 @@ App shell, surfaces, settings, navigation, and cross-feature wiring. Keep produc
 
 ### `src/features/<area>/`
 
-Feature folders own product-area Svelte components, helpers, tests, and types. Import another feature only through its public entry point. Current areas include `argo`, `app-updates`, `command-palette`, `gitops`, `helm`, `incidents`, `live-sessions`, `rbac`, `remote-connection`, `resource-detail`, `resources`, and `workspaces`.
+Feature folders own product-area Svelte components, helpers, tests, and types. Import another feature only through its public entry point. Current areas include `argo`, `app-updates`, `command-palette`, `gitops`, `helm`, `incidents`, `live-sessions`, `rbac`, `remote-connection`, `resource-detail`, `resources`, `session-dock`, and `workspaces`.
 
 Create a feature folder when a product area has several components or helpers that are not reusable elsewhere.
 

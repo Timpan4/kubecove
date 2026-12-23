@@ -217,6 +217,7 @@ impl Inspector {
             self.remember_workspace(cx);
             self.store_active_reviews();
             self.close_detail(cx);
+            self.clear_dock();
             self.launcher.active = None;
             self.settings.return_page = None;
         }
@@ -358,6 +359,7 @@ impl Inspector {
         self.launcher.open = false;
         self.settings.return_page = None;
         self.close_detail(cx);
+        self.clear_dock();
         self.restore_workspace_memory(id, &context, window, cx);
         self.context_picker.update(cx, |picker, cx| {
             picker.set_selected_value(&SharedString::from(context), window, cx)
@@ -386,6 +388,9 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.launcher.active == Some(id) {
+            self.clear_dock();
+        }
         let state = &mut self.launcher;
         state.saved.retain(|saved| saved.id != id);
         if state.pending_delete == Some(id) {

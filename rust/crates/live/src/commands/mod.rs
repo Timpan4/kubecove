@@ -19,6 +19,6 @@ pub use sessions::{
 };
 pub use streams::{
     MAX_LOG_READ_BYTES, StreamRegistry, read_pod_logs, refresh_resource_cache,
-    resource_watch_start_version, start_aggregated_log_stream, start_pod_log_stream,
-    start_resource_event_watch, start_resource_watch, stop_stream,
+    resource_watch_start_version, select_log_sources, start_aggregated_log_stream,
+    start_pod_log_stream, start_resource_event_watch, start_resource_watch, stop_stream,
 };

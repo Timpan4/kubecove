@@ -254,6 +254,7 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
         "execControl" => match string(step, "operation") {
             "stop" => window.click("exec-stop", cx),
             "custom" => {
+                reveal(window, "detail-body", "exec-other", cx);
                 window.click("exec-other", cx);
                 window.render_frame(cx);
                 window.click("exec-custom", cx);
@@ -305,17 +306,11 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
             }
             "start" => {
                 let container = string(step, "container");
-                if container == "app" && window.try_find("exec-start").is_some() {
+                reveal(window, "detail-body", "exec-start", cx);
+                if container == "app" && string(step, "command") == "/bin/sh" {
                     window.click("exec-start", cx);
                 } else {
-                    window.click(
-                        if window.try_find("exec-other").is_some() {
-                            "exec-other"
-                        } else {
-                            "exec-new"
-                        },
-                        cx,
-                    );
+                    window.click("exec-other", cx);
                     window.render_frame(cx);
                     window.click(
                         format!("exec-open:{container}:{}", string(step, "command")),
@@ -341,18 +336,19 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
         },
         "expectExecState" => {
             if string(step, "status") == "closed" {
-                assert!(window.try_find("exec-terminal").is_none());
+                assert!(window.try_find("session-dock").is_none());
             } else {
-                assert_eq!(
+                let suffix = format!(
+                    " · {} · {}, {}",
+                    step["command"].as_str().unwrap_or("sh"),
+                    string(step, "container"),
+                    string(step, "status")
+                );
+                assert!(
                     window
-                        .find_all_by_label(&format!(
-                            "{} · {}, {}",
-                            step["command"].as_str().unwrap_or("sh"),
-                            string(step, "container"),
-                            string(step, "status")
-                        ))
-                        .len(),
-                    1,
+                        .elements()
+                        .iter()
+                        .any(|node| node.label().is_some_and(|label| label.ends_with(&suffix))),
                     "exec terminal: {:?}",
                     window
                         .try_find("exec-terminal")

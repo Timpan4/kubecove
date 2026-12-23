@@ -1,5 +1,6 @@
 //! `LiveSessionsView.svelte`: table cells, row controls, and small cards.
 use super::Inspector;
+use super::overlay_motion::Tooltip;
 use super::windowed::row_id;
 use crate::targets::TestSupportExt;
 use crate::{
@@ -98,6 +99,16 @@ pub(super) fn table(headers: &[&str], rows: Option<Div>, empty: &str) -> Div {
 
 pub(super) fn text(content: impl Into<SharedString>) -> AnyElement {
     ui::sm(content).truncate().into_any_element()
+}
+
+/// Truncated `content` whose tooltip shows all of it, like the web's `title`.
+fn titled(id: String, content: String, line: Div) -> AnyElement {
+    div()
+        .id(SharedString::from(id))
+        .min_w_0()
+        .tooltip(move |window, cx| Tooltip::new(content.clone()).build(window, cx))
+        .child(line.truncate())
+        .into_any_element()
 }
 
 pub(super) fn stat(label: &str, value: usize) -> Div {
@@ -201,7 +212,11 @@ impl Inspector {
                     session.resolved_pod_port
                 ))
                 .min_w_0()
-                .child(ui::medium(ui::sm(forward_title(session))).truncate())
+                .child(titled(
+                    format!("forward-target:{}", session.id),
+                    forward_title(session),
+                    ui::medium(ui::sm(forward_title(session))),
+                ))
                 .child(
                     ui::muted(ui::xs(format!("Context: {}", session.cluster_context))).truncate(),
                 )
@@ -215,7 +230,11 @@ impl Inspector {
                 .into_any_element(),
             text(session.namespace.clone()),
             text(url.clone()),
-            text(forward_resolution(session)),
+            titled(
+                format!("forward-resolution:{}", session.id),
+                forward_resolution(session),
+                ui::sm(forward_resolution(session)),
+            ),
             div()
                 .min_w_0()
                 .child(if destructive {
@@ -250,6 +269,7 @@ impl Inspector {
                             session.id
                         )))
                         .test_support()
+                        .aria_label(forward_control_name("Reconnect", session))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.reconnect_forward(reconnect.clone(), window, cx)
                         })),
@@ -258,6 +278,7 @@ impl Inspector {
                     xs_button("copy", "Copy", false)
                         .id(SharedString::from(format!("copy-forward:{}", session.id)))
                         .test_support()
+                        .aria_label(forward_control_name("Copy", session))
                         .cursor_pointer()
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.write_to_clipboard(ClipboardItem::new_string(url.clone()))
@@ -267,6 +288,7 @@ impl Inspector {
                     xs_button("square", "Stop", true)
                         .id(SharedString::from(format!("stop-forward:{}", session.id)))
                         .test_support()
+                        .aria_label(forward_control_name("Stop", session))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.stop_forward_id(stop_id.clone(), cx)
                         })),
@@ -285,7 +307,11 @@ impl Inspector {
         vec![
             div()
                 .min_w_0()
-                .child(ui::medium(ui::sm(session.pod_name.clone())).truncate())
+                .child(titled(
+                    format!("exec-pod:{id}"),
+                    session.pod_name.clone(),
+                    ui::medium(ui::sm(session.pod_name.clone())),
+                ))
                 .child(
                     ui::muted(ui::xs(format!("Context: {}", session.cluster_context))).truncate(),
                 )
@@ -311,6 +337,7 @@ impl Inspector {
                 xs_button("square", "Stop", true)
                     .id(SharedString::from(format!("stop-exec:{id}")))
                     .test_support()
+                    .aria_label(exec_control_name("Stop", session))
                     .on_click(cx.listener(move |this, _, _, cx| this.stop_exec_id(id.clone(), cx)))
                     .into_any_element()
             },

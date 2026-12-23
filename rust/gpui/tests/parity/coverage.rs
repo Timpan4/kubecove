@@ -61,9 +61,16 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 "Resources" => ("open-resources", "open-resources"),
                 "Expand all" => ("timeline-expand-all", "detail-body"),
                 "Collapse all" => ("timeline-collapse-all", "detail-body"),
+                "Previous container" if window.try_find("session-dock-logs").is_some() => {
+                    ("log-previous", "session-dock-logs")
+                }
                 "Previous container" => ("log-previous", "detail-body"),
                 "Apply range" => ("log-apply-range", "detail-body"),
+                "Reload" if window.try_find("session-dock-logs").is_some() => {
+                    ("log-reload", "session-dock-logs")
+                }
                 "Reload" => ("log-reload", "detail-body"),
+                "Review Pods" => ("log-review-pods", "detail-body"),
                 "Pause" | "Resume" => ("log-pause", "detail-body"),
                 "Clear" => ("log-clear", "detail-body"),
                 "Latest first" | "Oldest first" => ("log-order", "detail-body"),
@@ -75,9 +82,9 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 "Clear filters" => ("helm-clear-filters", "helm-list"),
                 "Clear Helm search" => ("helm-clear", "helm-list"),
                 "Show context" | "Hide context" => ("incident-step-context", "incident-guide"),
-                "Clear terminal" => ("exec-clear", "detail-body"),
-                "Stop session" => ("exec-stop", "detail-body"),
-                "Restart session" => ("exec-restart", "detail-body"),
+                "Clear terminal" => ("exec-clear", "session-dock"),
+                "Stop session" => ("exec-stop", "session-dock"),
+                "Restart session" => ("exec-restart", "session-dock"),
                 "Discard" => ("action-discard", "actions-scroll"),
                 "Done" => ("action-replicas", "actions-scroll"),
                 "Revert" => ("action-revert-replicas", "actions-scroll"),
@@ -93,6 +100,11 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 "Open in Resources" => ("incident-open-resource", "incident-guide"),
                 "Next" => ("next-page", "resource-table"),
                 "Previous" => ("previous-page", "resource-table"),
+                // A dock tab's own close button, named by its Pod, command and container.
+                close if close.starts_with("Close ") || close.starts_with("Stop and close ") => {
+                    super::locate::click_label(window, "session-dock", close, cx);
+                    return true;
+                }
                 other => panic!("unmapped coverage control {other}"),
             };
             reveal(window, anchor, id, cx);

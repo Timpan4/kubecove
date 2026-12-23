@@ -23,23 +23,22 @@ pub fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) 
                     Some(url)
                 );
             }
-            let scope = window.within(row.clone());
             assert!(
-                scope.try_find_by_label(status).is_some(),
+                window
+                    .within(row.clone())
+                    .try_find_by_label(status)
+                    .is_some(),
                 "{row:?} is not {status}"
             );
             for control in strings(step, "controls") {
-                assert!(
-                    scope.try_find_by_label(&control).is_some(),
-                    "{row:?} has no {control}"
-                );
+                session_control(window, &row, step, &control);
             }
         }
         "liveSessionControl" => match string(step, "operation") {
             "Manage" => window.click("live-sessions-manage", cx),
             operation => {
                 let row = session_row(window, step);
-                let control = locate::id(&window.within(row).find_by_label(operation));
+                let control = session_control(window, &row, step, operation);
                 locate::click_in(window, "live-session-list", control, cx)
             }
         },
@@ -108,12 +107,42 @@ fn session_row(window: &mut gpui_kit::Window, step: &Value) -> ElementId {
             target.contains(':')
                 || window
                     .within(row.clone())
-                    .try_find_by_label("Show")
+                    .try_find(control_id(row, "Show"))
                     .is_some()
         })
         .collect();
     assert_eq!(rows.len(), 1, "live-session rows for {target} {local:?}");
     rows.into_iter().next().expect("one row")
+}
+
+fn control_id(row: &ElementId, operation: &str) -> String {
+    let row = row.to_string();
+    let session = row
+        .strip_prefix("live-session-row:")
+        .expect("live-session row id");
+    format!("live-session:{session}:{}", operation.to_lowercase())
+}
+
+/// A row's button. Its name must say which session it acts on: the target, and
+/// the local port when the step gives one.
+fn session_control(
+    window: &mut gpui_kit::Window,
+    row: &ElementId,
+    step: &Value,
+    operation: &str,
+) -> ElementId {
+    let control = window.within(row.clone()).find(control_id(row, operation));
+    let name = control.label().unwrap_or_default();
+    let port = step["local"]
+        .as_str()
+        .map_or_default(|port| format!(":{port}"));
+    assert!(
+        name.starts_with(&format!("{operation} "))
+            && name.contains(string(step, "target"))
+            && name.ends_with(&port),
+        "{operation} is named {name:?}"
+    );
+    locate::id(&control)
 }
 
 /// Scroll the virtualized page to the resource before reading its tooltip.

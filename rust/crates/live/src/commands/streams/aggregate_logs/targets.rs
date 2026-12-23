@@ -1,6 +1,9 @@
-use super::{LogSourceKey, MAX_AGGREGATED_LOG_SOURCES};
+use super::{LogSourceKey, MAX_AGGREGATED_LOG_SOURCES, owner::PodOwner};
 use crate::commands::helpers::StatefulSetTarget;
-use crate::models::{AggregatedLogStreamRequest, AppError, AppErrorKind};
+use crate::models::{
+    AggregatedLogStreamRequest, AppError, AppErrorKind, LogPodSelection, LogSourceSelection,
+    LogSourceStatus,
+};
 use k8s_openapi::{
     api::{
         apps::v1::{Deployment, StatefulSet},
@@ -12,12 +15,12 @@ use kube::{
     Client,
     api::{Api, WatchEvent},
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 pub(super) async fn resolve_target_selector(
     client: Client,
     request: &AggregatedLogStreamRequest,
-) -> Result<(String, Option<StatefulSetTarget>), AppError> {
+) -> Result<(String, PodOwner), AppError> {
     match request.target_kind.as_str() {
         "Deployment" => {
             let deployments: Api<Deployment> = Api::namespaced(client, &request.namespace);
@@ -25,9 +28,16 @@ pub(super) async fn resolve_target_selector(
                 .get(&request.target_name)
                 .await
                 .map_err(AppError::from)?;
+            let uid = deployment
+                .metadata
+                .uid
+                .filter(|uid| !uid.trim().is_empty())
+                .ok_or_else(|| {
+                    AppError::new("Deployment is missing its UID", AppErrorKind::Cluster)
+                })?;
             Ok((
                 selector_from_label_selector(&deployment.spec.selector)?,
-                None,
+                PodOwner::deployment(uid),
             ))
         }
         "StatefulSet" => {
@@ -37,7 +47,7 @@ pub(super) async fn resolve_target_selector(
                 .await
                 .map_err(AppError::from)?;
             let target = StatefulSetTarget::from_set(&set)?;
-            Ok((target.selector.clone(), Some(target)))
+            Ok((target.selector.clone(), PodOwner::StatefulSet(target)))
         }
         "Service" => {
             let services: Api<Service> = Api::namespaced(client, &request.namespace);
@@ -45,7 +55,7 @@ pub(super) async fn resolve_target_selector(
                 .get(&request.target_name)
                 .await
                 .map_err(AppError::from)?;
-            Ok((service_label_selector(&service)?, None))
+            Ok((service_label_selector(&service)?, PodOwner::Selector))
         }
         _ => Err(AppError::new(
             "aggregated logs support Deployment, StatefulSet and selector-backed Service targets",
@@ -136,29 +146,50 @@ fn map_label_selector(selector: &BTreeMap<String, String>) -> String {
 struct PodContainers {
     uid: Option<String>,
     names: Vec<String>,
+    /// Its containers may still run and log until the Pod is deleted.
+    terminating: bool,
 }
 
 #[derive(Default)]
 pub(super) struct PodSources {
-    target: Option<StatefulSetTarget>,
+    owner: PodOwner,
     containers: BTreeMap<String, PodContainers>,
     total: usize,
 }
 
+/// The sources to read, and those left out with the reason.
+pub(super) struct Selected {
+    /// Sorted, at most `MAX_AGGREGATED_LOG_SOURCES`.
+    pub(super) active: Vec<LogSourceKey>,
+    pub(super) left_out: Vec<(LogSourceKey, LogSourceStatus)>,
+    /// Selected sources, those over the limit included.
+    pub(super) wanted: usize,
+}
+
 impl PodSources {
-    pub(super) fn uid(&self, name: &str) -> Option<&str> {
+    fn uid(&self, name: &str) -> Option<&str> {
         self.containers.get(name)?.uid.as_deref()
     }
 
+    #[cfg(test)]
     pub(super) fn total(&self) -> usize {
         self.total
     }
 
-    pub(super) fn for_target(target: Option<StatefulSetTarget>) -> Self {
+    pub(super) fn for_owner(owner: PodOwner) -> Self {
         Self {
-            target,
+            owner,
             ..Self::default()
         }
+    }
+
+    /// Reads who owns `pods`, so `replace` and `apply` can tell the workload's own.
+    pub(super) async fn verify(&mut self, client: &Client, namespace: &str, pods: &[Pod]) {
+        self.owner.verify(client, namespace, pods).await;
+    }
+
+    pub(super) fn unverified(&self) -> Option<&str> {
+        self.owner.unverified()
     }
 
     #[cfg(any(test, feature = "bench-support"))]
@@ -168,9 +199,14 @@ impl PodSources {
         sources
     }
 
+    /// Drops the Pods the list omits. A known Pod that is terminating stays.
     pub(super) fn replace(&mut self, pods: &[Pod]) {
-        self.containers.clear();
-        self.total = 0;
+        if !self.containers.is_empty() {
+            let listed: HashSet<&str> = pods.iter().filter_map(pod_name).collect();
+            self.containers
+                .retain(|name, _| listed.contains(name.as_str()));
+            self.total = self.containers.values().map(|pod| pod.names.len()).sum();
+        }
         for pod in pods {
             self.update(pod);
         }
@@ -190,18 +226,18 @@ impl PodSources {
         let Some(name) = pod_name(pod) else {
             return false;
         };
-        if self
-            .target
-            .as_ref()
-            .is_some_and(|target| !target.owns(&pod.metadata))
-        {
+        if !self.owner.owns(&pod.metadata) {
             return self.remove(name);
         }
-        let Some(spec) = pod
-            .spec
-            .as_ref()
-            .filter(|_| pod.metadata.deletion_timestamp.is_none())
-        else {
+        if pod.metadata.deletion_timestamp.is_some() {
+            return match self.containers.get_mut(name) {
+                Some(known) if known.uid == pod.metadata.uid => {
+                    !std::mem::replace(&mut known.terminating, true)
+                }
+                _ => self.remove(name),
+            };
+        }
+        let Some(spec) = pod.spec.as_ref() else {
             return self.remove(name);
         };
         let containers = spec
@@ -229,6 +265,7 @@ impl PodSources {
                 PodContainers {
                     uid: pod.metadata.uid.clone(),
                     names: containers,
+                    terminating: false,
                 },
             );
         }
@@ -244,21 +281,66 @@ impl PodSources {
         }
     }
 
+    /// Whether the source's Pod is shutting down. Its log is read on, but never opened.
+    pub(super) fn terminating(&self, source: &LogSourceKey) -> bool {
+        self.containers.get(&source.pod_name).is_some_and(|pod| {
+            pod.terminating && pod.uid.as_deref().unwrap_or_default() == source.pod_uid
+        })
+    }
+
+    /// Sources in `current` keep their place at the limit, so a Pod that joins
+    /// never stops the stream of one already read. A terminating Pod keeps only those.
+    pub(super) fn select(
+        &self,
+        selection: &LogSourceSelection,
+        current: &[LogSourceKey],
+    ) -> Selected {
+        let (uids, listed) = match &selection.pods {
+            LogPodSelection::Follow { excluded } => (excluded, LogSourceStatus::Excluded),
+            LogPodSelection::Pinned { uids } => (uids, LogSourceStatus::NotFollowed),
+        };
+        let uids: HashSet<&str> = uids.iter().map(String::as_str).collect();
+        let mut selected = Selected {
+            active: Vec::new(),
+            left_out: Vec::new(),
+            wanted: 0,
+        };
+        let mut added = Vec::new();
+        for (pod, containers) in &self.containers {
+            let uid = containers.uid.as_deref().unwrap_or_default();
+            let pod_left_out = uids.contains(uid) == (listed == LogSourceStatus::Excluded);
+            for container in &containers.names {
+                let key = LogSourceKey {
+                    pod_name: pod.clone(),
+                    pod_uid: uid.to_owned(),
+                    container: container.clone(),
+                };
+                if pod_left_out {
+                    selected.left_out.push((key, listed));
+                } else if selection.excluded_containers.contains(container) {
+                    selected.left_out.push((key, LogSourceStatus::Excluded));
+                } else if current.binary_search(&key).is_ok() {
+                    selected.active.push(key);
+                } else if !containers.terminating {
+                    added.push(key);
+                }
+            }
+        }
+        selected.wanted = selected.active.len() + added.len();
+        let room = MAX_AGGREGATED_LOG_SOURCES.saturating_sub(selected.active.len());
+        let over = added.split_off(room.min(added.len()));
+        selected.left_out.extend(
+            over.into_iter()
+                .map(|key| (key, LogSourceStatus::OverLimit)),
+        );
+        selected.active.append(&mut added);
+        selected.active.sort_unstable();
+        selected
+    }
+
+    #[cfg(any(test, feature = "bench-support"))]
     pub(super) fn selected(&self) -> Vec<LogSourceKey> {
-        self.containers
-            .iter()
-            .flat_map(|(pod, containers)| {
-                containers
-                    .names
-                    .iter()
-                    .map(move |container| (pod, container))
-            })
-            .take(MAX_AGGREGATED_LOG_SOURCES)
-            .map(|(pod, container)| LogSourceKey {
-                pod_name: pod.clone(),
-                container: container.clone(),
-            })
-            .collect()
+        self.select(&LogSourceSelection::default(), &[]).active
     }
 }
 

@@ -3,6 +3,7 @@ import { kubeconfigArg, sanitizeKubeconfigRequest } from "./tauri-args";
 import type { TauriClient } from "./tauri-runtime";
 import type {
 	AggregatedLogStreamRequest,
+	LogSourceSelection,
 	LiveSessionCleanupRequest,
 	LiveSessionCleanupResult,
 	PodExecSessionMessage,
@@ -97,6 +98,15 @@ export async function startAggregatedLogStream(
 		request: sanitizeKubeconfigRequest({ ...request, batchLines: true }),
 		channel,
 	});
+}
+
+/** Changes what a running aggregate stream reads. False when the stream no longer runs. */
+export async function selectLogSources(
+	client: TauriClient,
+	streamId: string,
+	selection: LogSourceSelection,
+): Promise<boolean> {
+	return client.invoke<boolean>("select_log_sources", { streamId, selection });
 }
 
 export async function stopStream(

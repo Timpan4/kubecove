@@ -63,7 +63,7 @@
     },
     {
       "id": "kind-picker.guarded-return",
-      "title": "Back to kinds waits for local drafts and running terminals before changing scope",
+      "title": "Back to kinds waits for local drafts and keeps running terminals open",
       "steps": [
         { "action": "openResources" },
         { "action": "collapseSidebar" },
@@ -89,12 +89,8 @@
         { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
         { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
         { "action": "backToKinds" },
-        { "action": "confirmExecLeave", "choice": "stay" },
-        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
-        { "action": "expectPageText", "text": "Kind Pod" },
-        { "action": "backToKinds" },
-        { "action": "confirmExecLeave", "choice": "stop" },
         { "action": "expectDetailClosed" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
         { "action": "openKindPicker" },
         { "action": "expectKindChecked", "kind": "Deployment", "checked": true },
         { "action": "closeKindPicker" }

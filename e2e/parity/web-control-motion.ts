@@ -28,7 +28,7 @@ type Target = {
 	between?: boolean;
 	/** The element under which Svelte runs the motion as a Web Animation, where it is no CSS transition. */
 	animated?(page: Page): Locator;
-	/** A fold's first row under its branch, which an `inert` check tries to reach. */
+	/** The first tab stop under a fold's branch, which an `inert` check tries to reach. */
 	inside?(page: Page): Locator;
 	/** Throws unless the control rests as it should once it has settled, such as an indicator covering the chosen option exactly. */
 	fits?(page: Page): Promise<void>;
@@ -155,6 +155,10 @@ const TARGETS = {
 		act: (page) => sidebarRow(page, ["Workloads"]).getByRole("button").click(),
 	},
 	branch: { ...fold(["Workloads"], ["Network"], "PodDisruptionBudget"), inside: (page) => sidebarRow(page, ["Workloads", "Pod"]) },
+	// Under Custom Resources comes the search input, before its groups.
+	"custom-section": { ...fold(["Custom Resources"], ["argocd"], "source.toolkit.fluxcd.io"), inside: (page) => page.getByRole("textbox", { name: "Search custom resources", exact: true, includeHidden: true }) },
+	// GitOps rows fold through the same wrapper on the web and a row type of their own in GPUI.
+	gitops: { ...fold(["GitOps"], ["Helm"], "All deliveries"), inside: (page) => sidebarRow(page, ["GitOps", "Argo CD"]) },
 	"custom-group": fold(["Custom Resources", "argoproj.io"], ["Custom Resources", "helm.toolkit.fluxcd.io"], "ApplicationSet"),
 } satisfies Record<string, Target>;
 
@@ -297,9 +301,9 @@ async function follow(page: Page, moving: Locator, target: Target, act: (page: P
  * `instant`, run under reduced motion, changes the state and expects no transition of the
  * followed property and the indicator at rest on the new state. `ended`, after reduced motion
  * turned on mid-run, expects what `settled` does without moving the transition to its end.
- * `collapsed`, after another action closed a fold mid-run, expects nothing under the branch to
- * move and the value at rest, without moving the transition. `inert`, mid-fold, expects Tab from
- * the chevron that started the fold and a click on the branch's first row to pass over that row.
+ * `collapsed` clicks Collapse all mid-run and expects nothing under the branch to move and the
+ * value at rest, without moving the transition. `inert`, mid-fold, expects Tab from the chevron
+ * that started the fold and a click on the branch's first tab stop to pass over it.
  *
  * A CSS transition runs on the document timeline, which the page clock does not move. So `start`
  * pauses the control's transitions in their `transitionrun` event, and the later phases seek
@@ -379,11 +383,15 @@ export async function checkControlMotion(page: Page, check: string) {
 		const box = await row.boundingBox();
 		if (!box) throw new Error(`${name} shows no first row midway`);
 		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		if (await row.evaluate((item) => item === document.activeElement)) throw new Error(`A click focused a row of ${name} while it folds`);
 		if ((await row.getAttribute("aria-selected")) === "true") throw new Error(`A click selected a row of ${name} while it folds`);
 		return;
 	}
 	if (phase === "collapsed") {
 		if (!target.animated) throw new Error(`${check} needs a fold target`);
+		// Svelte turns the running slide back. Pausing that slide as it starts keeps one that is
+		// not ended at once from finishing on its own before this looks, however busy the page is.
+		await follow(page, target.moving(page), target, (at) => at.getByRole("button", { name: "Collapse all sidebar sections", exact: true }).click());
 		// Without moving the clock: the page answers the action with the next frame.
 		await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 		// Only the branch's own slide: the row's hover and the chevron's turn transition with it.

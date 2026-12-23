@@ -50,8 +50,9 @@ export async function checkLogCoverage(page: Page, check: string): Promise<void>
 		const source = row.locator("[data-log-source]");
 		const message = row.locator("[data-log-headline]");
 		if (await message.textContent() !== "boot payments-api") throw new Error("Missing aggregate log headline");
-		if (!await source.evaluate(clipsHorizontalOverflow))
-			throw new Error("Long log source should overflow and clip inside its column");
+		// The fixture's container alone is wider than the column, so it ends in an ellipsis after the start of the Pod name.
+		if (!await source.locator("span").first().evaluate(clipsHorizontalOverflow) || await source.evaluate(clipsHorizontalOverflow))
+			throw new Error("A long log source should shorten its Pod name before its container");
 		const summary = row.locator("[data-log-summary]");
 		const [summaryBox, sourceBox, headline] = await Promise.all([
 			summary.boundingBox(), source.boundingBox(), message.evaluate((element) => {

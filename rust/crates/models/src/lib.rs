@@ -169,10 +169,10 @@ pub use storage_diagnosis::{
     StorageFinding, StorageLink, StorageObject, StorageReadState, StorageSeverity,
 };
 pub use streams::{
-    AggregatedLogStreamRequest, CHANNEL_MESSAGE_ENVELOPE_BYTES, LogLineSource, LogTimeRange,
-    MAX_WEBSOCKET_MESSAGE_BYTES, PodLogStreamRequest, ResourceCacheRefreshResult,
-    ResourceWatchStart, StreamMessage, StreamStatus, WatchResourceKey, WatchResourceKind,
-    WatchResourceTarget,
+    AggregatedLogStreamRequest, CHANNEL_MESSAGE_ENVELOPE_BYTES, LogLineSource, LogPodSelection,
+    LogSourceSelection, LogSourceState, LogSourceStatus, LogTimeRange, MAX_WEBSOCKET_MESSAGE_BYTES,
+    PodLogStreamRequest, ResourceCacheRefreshResult, ResourceWatchStart, StreamMessage,
+    StreamStatus, WatchResourceKey, WatchResourceKind, WatchResourceTarget,
 };
 pub use tunnel::{
     MAX_TUNNEL_FRAME_BYTES, MAX_TUNNEL_PAYLOAD_BYTES, decode_tunnel_frame, encode_tunnel_frame,

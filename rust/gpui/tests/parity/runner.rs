@@ -274,6 +274,17 @@ pub(super) fn run_scenario(
         if step["action"] == "coverageCheck" && step["check"] == "emit-log" {
             backend.emit_coverage_log();
         }
+        if step["action"] == "logPodsEvent" {
+            backend.log_pods_event(string(step, "event"));
+            cx.run_until_parked();
+        }
+        if step["action"] == "expectLogPodStreams" {
+            assert_eq!(
+                backend.open_log_pod_streams() as u64,
+                number(step, "count"),
+                "open Pod log streams"
+            );
+        }
         if step["action"] == "failWorkspaceContext" {
             *backend.failed_workspace_context.lock().unwrap() =
                 Some(string(step, "context").to_owned());

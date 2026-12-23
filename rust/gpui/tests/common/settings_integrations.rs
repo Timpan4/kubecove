@@ -149,21 +149,10 @@ impl Fixture {
     pub fn settings_script(&self, script: &str) {
         *self.settings.script.lock().unwrap() = script.to_owned();
     }
-    pub(super) fn pick_kubeconfig_read(&self) -> Read<KubeconfigSourcesSummary> {
-        let mut sources = self.kubeconfig.lock().unwrap();
-        if *self.settings.script.lock().unwrap() == "choose-kubeconfig"
-            && !sources
-                .paths
-                .iter()
-                .any(|entry| entry.path == "/controlled/parity.config")
-        {
-            sources
-                .paths
-                .push(kubecove_lib::commands::kubeconfig::KubeconfigPathEntry {
-                    path: "/controlled/parity.config".into(),
-                });
-        }
-        self.saved_sources_read(sources.clone())
+    pub(super) fn pick_kubeconfig_read(&self) -> Read<Vec<String>> {
+        let chosen = *self.settings.script.lock().unwrap() == "choose-kubeconfig";
+        let paths = chosen.then(|| "/controlled/parity.config".to_owned());
+        Box::pin(async move { Ok(paths.into_iter().collect()) })
     }
     pub(super) fn updates_enabled_read(&self) -> bool {
         matches!(

@@ -62,6 +62,7 @@ pub(super) async fn run_pod_log_stream(
 
     let source = LogLineSource {
         pod_name: request.pod_name,
+        pod_uid: None,
         container: request.container,
     };
     let result = read_source(

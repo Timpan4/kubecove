@@ -58,6 +58,8 @@ export async function expectLogToolbarFit(page: Page, state: keyof typeof action
 		});
 	});
 	if (clipped || !/· \d+ lines?/.test(await status.textContent() ?? "")) throw new Error("Missing or clipped log status");
+	// "Apply range" closes its popover, which covers the toolbar until its exit animation ends.
+	await page.locator('[data-slot="popover-content"][data-state="closed"]').waitFor({ state: "detached" });
 	for (const [name, control] of Object.entries(controls)) {
 		if (!await control.evaluate(el => {
 			const rect = el.getBoundingClientRect();

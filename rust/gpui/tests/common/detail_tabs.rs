@@ -139,7 +139,7 @@ struct YamlApply {
     apply_error: String,
 }
 
-fn ready<T: Send + 'static>(result: Result<T, AppError>) -> Read<T> {
+pub(super) fn ready<T: Send + 'static>(result: Result<T, AppError>) -> Read<T> {
     Box::pin(async move { result })
 }
 

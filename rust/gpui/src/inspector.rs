@@ -14,6 +14,8 @@ mod delivery_ui;
 mod detail;
 mod details_tab;
 mod diagnostics;
+mod dock;
+mod dock_logs;
 mod draft_navigation;
 mod events;
 mod events_tab;
@@ -243,6 +245,7 @@ pub struct Inspector {
     observed: rollout::ObservedHistory,
     sessions: port_forwards::SessionsState,
     exec: exec::ExecState,
+    dock: dock::DockState,
     rbac: rbac::RbacState,
     settings: settings_page::SettingsState,
     launcher: launcher::LauncherState,
@@ -382,6 +385,7 @@ impl Inspector {
             observed: Default::default(),
             sessions: port_forwards::SessionsState::new(),
             exec: exec::ExecState::new(window, cx),
+            dock: dock::DockState::new(cx),
             rbac: rbac::RbacState::new(window, cx),
             settings: settings_page::SettingsState::new(window, cx),
             launcher: launcher::LauncherState::new(window, cx),
@@ -460,7 +464,7 @@ impl Inspector {
             PageDestination::HelmRelease(_) => Page::Helm,
         };
         let Some(exec::LeaveIntent::Page(destination)) =
-            self.guard_exec_leave(exec::LeaveIntent::Page(destination), cx)
+            self.guard_draft_leave(exec::LeaveIntent::Page(destination), cx)
         else {
             return;
         };
@@ -495,7 +499,7 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.defer_exec_leave(exec::LeaveIntent::Namespace(namespace.clone()), cx) {
+        if self.defer_leave(exec::LeaveIntent::Namespace(namespace.clone()), cx) {
             return;
         }
         if !self.can_leave(cx) {
@@ -534,13 +538,12 @@ impl Inspector {
     }
 
     fn close_detail(&mut self, cx: &mut Context<Self>) {
-        if self.defer_exec_leave(exec::LeaveIntent::Close, cx) {
+        if self.defer_leave(exec::LeaveIntent::Close, cx) {
             return;
         }
         if !self.can_leave(cx) {
             return;
         }
-        self.exec.clear();
         self.keep_argo_submission();
         self.keep_action_execution();
         self.detail = Detail::Closed;

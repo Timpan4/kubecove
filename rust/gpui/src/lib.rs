@@ -18,6 +18,7 @@ pub mod inspector;
 mod interactions;
 mod live_sessions;
 mod log_buffer;
+mod log_sources;
 mod logs;
 pub mod malloc;
 mod metrics;

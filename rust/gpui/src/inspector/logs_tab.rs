@@ -2,16 +2,16 @@
 //! virtualized: the list renders only the rows in view, and `log_row` builds
 //! each one from precomputed line text.
 
+mod sources_menu;
+mod tail_menu;
+
 use super::Inspector;
-use super::controls::{
-    RADIUS, Variant, button, button_frame, icon_button, segment as segment_text, segment_pill,
-};
+use super::controls::{RADIUS, Variant, button, button_frame, icon_button};
 use super::detail::ResourceDetail;
 use super::events_tab::empty;
 use super::log_row::{chip_colors, log_row};
-use super::logs_state::{LogStatus, LogsState, SINCE};
+use super::logs_state::{LogStatus, LogsState};
 use super::overlay_motion::{Overlay, OverlayMotion, Tooltip};
-use crate::control_motion;
 use crate::logs::LogLevel;
 use crate::preferences::{LogLayout, Preferences, TimestampTimezone};
 use crate::targets::TestSupportExt;
@@ -19,187 +19,21 @@ use crate::theme::{MONO, Palette, Tokens};
 use crate::ui;
 use gpui_kit::component::{input::Input, select::Select};
 use gpui_kit::{
-    AnyElement, Context, Div, FontWeight, Hsla, SharedString, Stateful, deferred, div, list,
-    prelude::*, px,
+    AnyElement, Context, Div, FontWeight, Hsla, SharedString, deferred, div, list, prelude::*, px,
 };
+use sources_menu::sources_picker;
+use tail_menu::tail_menu;
 
 fn status_dot(logs: &LogsState) -> Hsla {
     if logs.paused {
         Palette::amber500(1.)
     } else {
         match logs.status {
-            LogStatus::Connected => Palette::emerald500(1.),
+            LogStatus::Connected if !logs.nothing_selected() => Palette::emerald500(1.),
             LogStatus::Error => Palette::red500(1.),
             _ => Tokens::muted_foreground().opacity(0.5),
         }
     }
-}
-
-fn tail_menu(
-    logs: &LogsState,
-    timezone: TimestampTimezone,
-    cx: &mut Context<Inspector>,
-) -> Stateful<Div> {
-    let timezone = logs.view.edit_zone(timezone);
-    let zone = match timezone {
-        TimestampTimezone::Utc => "UTC",
-        TimestampTimezone::Local => "local time",
-    };
-    let label = |text: &str| ui::muted(ui::xs(text.to_owned()));
-    let slide = control_motion::Slide::new();
-    let segments = div()
-        .relative()
-        .flex()
-        .items_center()
-        .p(px(2.))
-        .rounded(px(8.))
-        .bg(Tokens::background())
-        .border_1()
-        .border_color(Tokens::border().opacity(0.6))
-        .when(logs.view.range.is_none(), |row| {
-            row.child(
-                segment_pill(
-                    &slide,
-                    "segment-pill:log-since",
-                    SINCE
-                        .iter()
-                        .position(|(seconds, ..)| logs.since == *seconds)
-                        .unwrap_or_default(),
-                )
-                .rounded(px(6.)),
-            )
-        })
-        .children(SINCE.iter().map(|(seconds, _, short)| {
-            let active = logs.view.range.is_none() && logs.since == *seconds;
-            let seconds = *seconds;
-            let segment = div()
-                .id(SharedString::from(format!("log-since-{short}")))
-                .test_support()
-                .cursor_pointer()
-                .flex()
-                .items_center()
-                .h(px(24.))
-                .px(px(8.))
-                .rounded(px(6.))
-                .child(ui::medium(ui::xs(*short)))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    if let Some(logs) = this.logs_state() {
-                        let restart = logs.view.range.take().is_some() || logs.since != seconds;
-                        for field in [&logs.view.from, &logs.view.until] {
-                            field.update(cx, |input, cx| input.set_value("", window, cx));
-                        }
-                        logs.view.invalid = false;
-                        logs.since = seconds;
-                        if restart {
-                            this.restart_logs(window, cx);
-                        } else {
-                            cx.notify();
-                        }
-                    }
-                }));
-            let segment = control_motion::eased(
-                SharedString::from(format!("segment:log-since-{short}")),
-                active,
-                move |on| segment_text(segment, on),
-            );
-            slide.option(active, segment)
-        }));
-    div()
-        .id("log-tail-menu")
-        .occlude()
-        .absolute()
-        .top(gpui_kit::relative(1.))
-        .mt(px(4.))
-        .right_0()
-        .w(px(288.))
-        .flex()
-        .flex_col()
-        .gap(px(10.))
-        .p(px(12.))
-        .rounded(px(10.))
-        .border_1()
-        .border_color(Tokens::border())
-        .bg(Tokens::card())
-        .shadow_md()
-        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-            if let Some(logs) = this.logs_state() {
-                logs.tail_menu_open = false;
-            }
-            cx.notify();
-        }))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(12.))
-                .child(label("Tail lines"))
-                .child(
-                    Input::new(&logs.tail_input)
-                        .id("log-tail-lines")
-                        .aria_label("Tail log lines")
-                        .text_xs()
-                        .max_h(px(28.))
-                        .w(px(96.)),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(12.))
-                .child(label("Since"))
-                .child(segments),
-        )
-        .child(label(&format!(
-            "Custom range ({zone}) within tail · end excluded"
-        )))
-        .children(
-            [
-                ("From", "log-start", "start", &logs.view.from),
-                ("Until", "log-end", "end", &logs.view.until),
-            ]
-            .into_iter()
-            .map(|(name, id, aria, input)| {
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(label(name))
-                    .child(
-                        Input::new(input)
-                            .id(id)
-                            .aria_label(format!("Log {aria} {zone}"))
-                            .text_xs()
-                            .max_h(px(28.))
-                            .w(px(192.)),
-                    )
-            }),
-        )
-        .when(logs.view.invalid, |menu| {
-            let error = match timezone {
-                TimestampTimezone::Utc => "Enter valid UTC times with start before end.",
-                TimestampTimezone::Local => {
-                    "Enter valid, unambiguous local times with start before end."
-                }
-            };
-            menu.child(
-                ui::xs(error)
-                    .text_color(Tokens::destructive())
-                    .id("log-range-error")
-                    .test_support()
-                    .aria_label(error),
-            )
-        })
-        .child(
-            button(Variant::Outline, 28., false)
-                .id("log-apply-range")
-                .test_support()
-                .aria_label("Apply range")
-                .child("Apply range")
-                .on_click(cx.listener(|this, _, window, cx| this.apply_log_range(window, cx))),
-        )
 }
 
 fn status_part(text: Div, id: &'static str, label: String) -> impl IntoElement {
@@ -208,11 +42,13 @@ fn status_part(text: Div, id: &'static str, label: String) -> impl IntoElement {
 
 fn toolbar(
     logs: &LogsState,
+    panel: bool,
     timezone: TimestampTimezone,
     connecting: bool,
     motion: &OverlayMotion,
     cx: &mut Context<Inspector>,
 ) -> Div {
+    let id = logs.id;
     let status_label = logs.status_label();
     let lines = logs.buffer.len();
     let count = format!("· {lines} line{}", if lines == 1 { "" } else { "s" });
@@ -284,7 +120,7 @@ fn toolbar(
                 .child(div().min_w_0().whitespace_normal().child(logs.tail_label()))
                 .child(ui::icon("chevron-down", 14., Tokens::foreground()))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if let Some(logs) = this.logs_state() {
+                    if let Some(logs) = this.logs_state(id) {
                         logs.tail_menu_open = !logs.tail_menu_open;
                         if logs.tail_menu_open {
                             logs.view.edit_range(timezone, window, cx);
@@ -294,7 +130,14 @@ fn toolbar(
                 })),
         )
         .when_some(
-            motion.sample(Overlay::LogTail, logs.tail_menu_open),
+            motion.sample(
+                if panel {
+                    Overlay::LogTail
+                } else {
+                    Overlay::DockLogTail
+                },
+                logs.tail_menu_open,
+            ),
             |wrapper, shown| {
                 wrapper
                     .child(deferred(shown.surface(tail_menu(logs, timezone, cx))).with_priority(1))
@@ -343,6 +186,7 @@ fn toolbar(
                 .flex_none()
                 .items_center()
                 .gap(px(6.))
+                .children(sources_picker(logs, panel, motion, cx))
                 .child(tail)
                 .child(
                     button(variant, 28., false)
@@ -356,10 +200,10 @@ fn toolbar(
                         .pl(px(6.))
                         .child(ui::icon(icon, 14., icon_color))
                         .child(text)
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            if let Some(logs) = this.logs_state() {
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if let Some(logs) = this.logs_state(id) {
                                 if logs.view.snapshot() {
-                                    this.restart_logs(window, cx);
+                                    this.restart_logs(id, window, cx);
                                     return;
                                 }
                                 logs.toggle_pause();
@@ -370,7 +214,8 @@ fn toolbar(
         )
 }
 
-fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> Div {
+fn filters(logs: &LogsState, panel: bool, layout: LogLayout, cx: &mut Context<Inspector>) -> Div {
+    let id = logs.id;
     let counts = logs.buffer.counts();
     let toggle = |shown: bool| {
         if shown {
@@ -415,7 +260,7 @@ fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> 
                             .child(counts[level.index()].to_string()),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(logs) = this.logs_state() {
+                        if let Some(logs) = this.logs_state(id) {
                             logs.hidden[level.index()] = !logs.hidden[level.index()];
                             logs.refilter();
                         }
@@ -454,7 +299,11 @@ fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> 
                         Tooltip::new("Read the last terminated instance of this container")
                             .build(window, cx)
                     })
-                    .on_click(cx.listener(|this, _, window, cx| this.toggle_previous(window, cx))),
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| {
+                            this.toggle_previous(id, window, cx)
+                        }),
+                    ),
             )
         })
         .child(
@@ -488,17 +337,17 @@ fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> 
                         ("log-download", "download", "Download visible logs", false),
                     ]
                     .into_iter()
-                    .map(|(id, icon, label, copy)| {
+                    .map(|(control_id, icon, label, copy)| {
                         let enabled = !logs.visible.is_empty() && (copy || !logs.view.saving);
                         icon_button(icon, Tokens::muted_foreground())
-                            .id(id)
+                            .id(control_id)
                             .test_support()
                             .aria_label(label)
                             .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
                             .when(!enabled, |control| control.opacity(0.5).cursor_default())
                             .when(enabled, |control| {
                                 control.on_click(cx.listener(move |this, _, window, cx| {
-                                    this.export_log_view(copy, window, cx);
+                                    this.export_log_view(id, copy, window, cx);
                                 }))
                             })
                     }),
@@ -514,8 +363,8 @@ fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> 
                         } else {
                             "Expand all"
                         })
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(logs) = this.logs_state() {
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(logs) = this.logs_state(id) {
                                 logs.toggle_expand_all();
                                 logs.list.remeasure();
                             }
@@ -529,8 +378,8 @@ fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> 
                             .id("log-wrap")
                             .test_support()
                             .aria_label("Wrap lines")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(logs) = this.logs_state() {
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if let Some(logs) = this.logs_state(id) {
                                     logs.wrap = !logs.wrap;
                                     logs.list.reset(logs.visible.len());
                                 }
@@ -547,8 +396,8 @@ fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> 
                         } else {
                             "Oldest first"
                         })
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(logs) = this.logs_state() {
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(logs) = this.logs_state(id) {
                                 let latest_first = !logs.latest_first;
                                 logs.set_latest_first(latest_first);
                             }
@@ -560,17 +409,30 @@ fn filters(logs: &LogsState, layout: LogLayout, cx: &mut Context<Inspector>) -> 
                         .id("log-clear")
                         .test_support()
                         .aria_label("Clear")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(logs) = this.logs_state() {
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(logs) = this.logs_state(id) {
                                 logs.clear();
                             }
                             cx.notify();
                         })),
-                ),
+                )
+                .when(panel, |row| {
+                    row.child(
+                        icon_button("panel-bottom-open", Tokens::muted_foreground())
+                            .id("log-dock")
+                            .test_support()
+                            .aria_label("Open in dock")
+                            .tooltip(|window, cx| Tooltip::new("Open in dock").build(window, cx))
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.dock_own_logs(window, cx)),
+                            ),
+                    )
+                }),
         )
 }
 
 fn viewport(logs: &LogsState, connecting: bool, cx: &mut Context<Inspector>) -> impl IntoElement {
+    let id = logs.id;
     let before_scroll = std::rc::Rc::new(std::cell::Cell::new(None));
     let capture = before_scroll.clone();
     let list_state = logs.list.clone();
@@ -605,7 +467,7 @@ fn viewport(logs: &LogsState, connecting: bool, cx: &mut Context<Inspector>) -> 
         // The list handles the wheel first. Let the outer inspector scroll
         // only at the list boundary, so it cannot hide rows as they move.
         .on_scroll(cx.listener(move |this, _: &gpui_kit::ScrollEvent, _, cx| {
-            let Some(logs) = this.logs_state() else {
+            let Some(logs) = this.logs_state(id) else {
                 return;
             };
             if before_scroll
@@ -650,10 +512,10 @@ fn viewport(logs: &LogsState, connecting: bool, cx: &mut Context<Inspector>) -> 
     } else {
         list(
             logs.list.clone(),
-            cx.processor(|this: &mut Inspector, position: usize, _, cx| {
+            cx.processor(move |this: &mut Inspector, position: usize, _, cx| {
                 let layout = this.persisted.preferences.log_layout;
                 let timezone = this.persisted.preferences.timestamp_timezone;
-                let Some(logs) = this.logs_state() else {
+                let Some(logs) = this.logs_state(id) else {
                     return div().into_any_element();
                 };
                 let line = logs
@@ -702,8 +564,8 @@ fn viewport(logs: &LogsState, connecting: bool, cx: &mut Context<Inspector>) -> 
                         Tokens::primary_foreground(),
                     ))
                     .child(text)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(logs) = this.logs_state() {
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(logs) = this.logs_state(id) {
                             logs.jump_to_latest();
                         }
                         cx.notify();
@@ -713,18 +575,48 @@ fn viewport(logs: &LogsState, connecting: bool, cx: &mut Context<Inspector>) -> 
     frame.child(body).children(jump)
 }
 
-pub(super) fn logs_tab(
-    detail: &ResourceDetail,
+fn nothing_selected(id: usize, cx: &mut Context<Inspector>) -> Div {
+    let text = "No selected containers on current Pods.";
+    div()
+        .flex()
+        .flex_none()
+        .flex_wrap()
+        .items_center()
+        .gap(px(8.))
+        .child(
+            ui::medium(ui::xs(text))
+                .id("log-nothing-selected")
+                .test_support()
+                .role(gpui_kit::Role::Status)
+                .aria_label(text),
+        )
+        .child(
+            button(Variant::Outline, 24., false)
+                .id("log-review-pods")
+                .test_support()
+                .aria_label("Review Pods")
+                .px(px(8.))
+                .child(ui::xs("Review Pods"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(logs) = this.logs_state(id) {
+                        logs.sources.menu_open = true;
+                    }
+                    cx.notify();
+                })),
+        )
+}
+
+/// One stream's controls and lines. `panel` offers to hand the stream to the dock.
+pub(super) fn logs_panel(
+    logs: &LogsState,
+    panel: bool,
     preferences: &Preferences,
     loading: &super::loading::LoadingDelays,
     motion: &OverlayMotion,
     cx: &mut Context<Inspector>,
 ) -> AnyElement {
-    let Some(logs) = detail.logs.as_ref() else {
-        return div().into_any_element();
-    };
     let connecting = loading.phase("logs-connecting", logs.connecting()).shown();
-    if detail.data.summary.kind == "Pod" && logs.containers.is_empty() {
+    if logs.is_pod() && logs.containers.is_empty() {
         return empty(
             "No containers found",
             "Container status has not loaded for this Pod yet.",
@@ -735,6 +627,7 @@ pub(super) fn logs_tab(
         .aria_label("No containers found")
         .into_any_element();
     }
+    let (problems, notes) = logs.notices();
     let error = logs.error.as_ref().map(|error| {
         div()
             .id("log-error")
@@ -759,16 +652,70 @@ pub(super) fn logs_tab(
         .gap(px(6.))
         .child(toolbar(
             logs,
+            panel,
             preferences.timestamp_timezone,
             connecting,
             motion,
             cx,
         ))
-        .child(filters(logs, preferences.log_layout, cx))
+        .child(filters(logs, panel, preferences.log_layout, cx))
+        .when(logs.nothing_selected(), |view| {
+            view.child(nothing_selected(logs.id, cx))
+        })
+        .children(
+            [("log-problems", problems), ("log-notes", notes)]
+                .map(|(id, text)| {
+                    (!text.is_empty()).then(|| {
+                        let line = ui::xs(text.clone());
+                        let line = if id == "log-problems" {
+                            line.text_color(chip_colors(LogLevel::Warn).2)
+                        } else {
+                            ui::muted(line)
+                        };
+                        line.id(id).test_support().aria_label(text)
+                    })
+                })
+                .into_iter()
+                .flatten(),
+        )
+        // A check that finishes at once would only flash the line.
+        .when_some(
+            logs.view
+                .kept
+                .clone()
+                .filter(|_| connecting || !logs.connecting()),
+            |panel, kept| {
+                panel.child(
+                    ui::muted(ui::xs(kept.clone()))
+                        .id("log-kept")
+                        .test_support()
+                        .role(gpui_kit::Role::Status)
+                        .aria_label(kept),
+                )
+            },
+        )
         .when_some(logs.view.notice.as_ref(), |panel, notice| {
             panel.child(ui::muted(ui::xs(notice.clone())))
         })
         .children(error)
         .child(viewport(logs, connecting, cx))
         .into_any_element()
+}
+
+impl Inspector {
+    pub(super) fn logs_tab(&self, detail: &ResourceDetail, cx: &mut Context<Self>) -> AnyElement {
+        match detail.logs.as_ref() {
+            Some(logs) => logs_panel(
+                logs,
+                true,
+                &self.persisted.preferences,
+                &self.loading,
+                &self.overlay_motion,
+                cx,
+            ),
+            None => self
+                .docked_logs_notice(&detail.data.summary, cx)
+                .unwrap_or_else(|| div().into_any_element()),
+        }
+    }
 }

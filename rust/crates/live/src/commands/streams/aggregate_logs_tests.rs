@@ -7,6 +7,8 @@ use k8s_openapi::{
 use kube::{client::Body, core::ObjectMeta};
 use serde_json::json;
 
+#[path = "aggregate_logs/selection_tests.rs"]
+mod selection_tests;
 #[path = "aggregate_logs/source_tests.rs"]
 mod source_tests;
 
@@ -39,7 +41,9 @@ fn stateful_sources_recheck_controller_on_watch_and_relist() {
     set.metadata.name = Some("ledger".into());
     set.metadata.uid = Some("live".into());
     set.spec.selector.match_labels = Some([("app".into(), "ledger".into())].into());
-    let mut sources = PodSources::for_target(Some(StatefulSetTarget::from_set(&set).unwrap()));
+    let mut sources = PodSources::for_owner(super::owner::PodOwner::StatefulSet(
+        StatefulSetTarget::from_set(&set).unwrap(),
+    ));
     let mut owned = pod("ledger-0", &["app"]);
     owned.metadata.owner_references = Some(serde_json::from_value(json!([{
         "apiVersion":"apps/v1", "kind":"StatefulSet", "uid":"live", "name":"ledger", "controller":true
@@ -78,21 +82,7 @@ async fn pod_updates_keep_the_watch_open_and_expiration_relists() {
     let (service, mut requests) = tower_test::mock::pair::<Request<Body>, Response<Body>>();
     let client = Client::new(service, "default");
     let pods = Api::namespaced(client.clone(), "default");
-    let mut logs = AggregateLogs {
-        client,
-        namespace: "default".into(),
-        options: LogStreamOptions {
-            batch_lines: false,
-            tail_lines: Some(10),
-            since_seconds: None,
-            range: None,
-        },
-        channel: Channel::new(|_| Ok(())),
-        stream_id: "logs".into(),
-        streams: SourceStreams::default(),
-        pods: PodSources::default(),
-        selected: Vec::new(),
-    };
+    let mut logs = aggregate_logs(client);
 
     let mock = async {
         let (list, reply) = requests.next_request().await.unwrap();
@@ -279,6 +269,13 @@ fn aggregate_logs(client: Client) -> AggregateLogs {
         streams: SourceStreams::default(),
         pods: PodSources::default(),
         selected: Vec::new(),
+        wanted: 0,
+        selection: LogSourceSelection::default(),
+        selections: mpsc::unbounded_channel().1,
+        updates: mpsc::unbounded_channel(),
+        board: SourceBoard::default(),
+        report: false,
+        empty_message: WATCHING_FOR_PODS,
     }
 }
 

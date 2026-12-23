@@ -7,10 +7,10 @@ use super::argo::ArgoTab;
 use super::details_tab::{DiagnosisState, MetadataDisclosure, details_tab};
 use super::events::EventsState;
 use super::events_tab::events_tab;
+use super::exec::details_uid;
 use super::feedback;
 use super::friendly_error;
 use super::logs_state::LogsState;
-use super::logs_tab::logs_tab;
 use super::revisions_tab::{RevisionsState, revisions_tab};
 use super::yaml::{self, YamlApply, YamlMarks, yaml_tab};
 use crate::control_motion;
@@ -170,14 +170,6 @@ pub(super) struct ResourceDetail {
     _editor_changed: Subscription,
 }
 
-fn details_uid(details: &ResourceDetailsFull) -> Option<&str> {
-    details
-        .summary
-        .uid
-        .as_deref()
-        .or_else(|| details.metadata["uid"].as_str())
-}
-
 /// The timeline projects only the summary and the status conditions, so they
 /// alone key it, not the whole document with its YAML.
 fn timeline_source(data: &ResourceDetailsFull) -> Arc<[u8]> {
@@ -329,7 +321,7 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.defer_exec_leave(
+        if self.defer_leave(
             super::exec::LeaveIntent::Resource(Box::new(resource.clone()), tab),
             cx,
         ) {

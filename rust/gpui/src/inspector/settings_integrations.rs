@@ -103,6 +103,10 @@ impl Inspector {
     }
 
     fn connect_settings_remote(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sessions_block_leave() {
+            self.end_sessions(window, cx, Self::connect_settings_remote);
+            return;
+        }
         if self.settings.integrations.remote_call.is_some() || !self.can_leave(cx) {
             return;
         }
@@ -140,6 +144,10 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.sessions_block_leave() {
+            self.end_sessions(window, cx, Self::disconnect_settings_remote);
+            return;
+        }
         if self.settings.integrations.remote_call.is_some() || !self.can_leave(cx) {
             return;
         }
@@ -175,6 +183,7 @@ impl Inspector {
         self.request = std::rc::Rc::new(());
         self.close_detail(cx);
         self.observed.forget();
+        self.clear_dock();
         self.forget_gitops();
         for page in [Page::GitOps, Page::Helm, Page::Rbac, Page::Incidents] {
             self.invalidate_page_read(page);

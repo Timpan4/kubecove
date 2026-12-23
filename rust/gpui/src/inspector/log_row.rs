@@ -27,6 +27,69 @@ fn yellow300(alpha: f32) -> Hsla {
     oklch(0.905, 0.182, 98.111, alpha)
 }
 
+/// The exact Pod behind a source label.
+fn source_title(line: &ParsedLogLine, label: &SharedString) -> SharedString {
+    match line
+        .source
+        .as_ref()
+        .and_then(|source| source.pod_uid.as_ref())
+    {
+        Some(uid) => format!("{label} · Pod UID {uid}").into(),
+        None => label.clone(),
+    }
+}
+
+/// The Pod and container a line came from. A narrow row shortens the Pod's name to its first
+/// characters before it cuts the UID and container.
+fn source_label(
+    line: &ParsedLogLine,
+    logs: &LogsState,
+    position: usize,
+    line_height: f32,
+) -> Option<ObservedElement<Stateful<Div>>> {
+    if !logs.is_aggregate() || line.source_label.is_empty() {
+        return None;
+    }
+    let label = logs.line_source(line);
+    let title = source_title(line, &label);
+    let name = line
+        .source
+        .as_ref()
+        .map(|source| source.pod_name.as_str())
+        .filter(|name| label.starts_with(*name))
+        .unwrap_or(&label);
+    let (name, suffix) = label.split_at(name.len());
+    // The UID needs more room beside the container than a plain name does.
+    let width = if suffix.starts_with(" (") { 0.5 } else { 0.3 };
+    let mut name = div().min_w(px(25.)).truncate().child(name.to_owned());
+    name.style().flex_shrink = Some(1000.);
+    Some(
+        div()
+            .id(("log-source", position))
+            .test_support()
+            .aria_label(label.clone())
+            .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
+            .flex()
+            .flex_none()
+            .max_w(relative(width))
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .font_family(MONO)
+            .text_size(px(10.5))
+            .line_height(px(line_height))
+            .text_color(Tokens::muted_foreground())
+            .child(name)
+            .child(
+                div()
+                    .id(("log-source-suffix", position))
+                    .test_support()
+                    .min_w_0()
+                    .truncate()
+                    .child(suffix.to_owned()),
+            ),
+    )
+}
+
 /// `levelChips` active classes: (border, background, foreground).
 pub(super) fn chip_colors(level: LogLevel) -> (Hsla, Hsla, Hsla) {
     match level {
@@ -282,6 +345,7 @@ fn one_line_row(
 ) -> ObservedElement<Stateful<Div>> {
     let structure = &line.structure;
     let index = line.index;
+    let id = logs.id;
     let open = logs.row_open(index);
     let headline = if open {
         structure.headline.clone()
@@ -300,22 +364,7 @@ fn one_line_row(
         .or_insert_with(|| cx.focus_handle().tab_stop(true))
         .clone();
     let term = logs.term.as_str();
-    let source = (logs.is_aggregate() && !line.source_label.is_empty()).then(|| {
-        let label = line.source_label.clone();
-        div()
-            .id(("log-source", position))
-            .test_support()
-            .aria_label(label.clone())
-            .flex_none()
-            .max_w(relative(0.3))
-            .truncate()
-            .font_family(MONO)
-            .text_size(px(10.5))
-            .line_height(px(18.))
-            .text_color(Tokens::muted_foreground())
-            .child(label.clone())
-            .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
-    });
+    let source = source_label(line, logs, position, 18.);
     let summary = div()
         .id(("log-summary", position))
         .test_support()
@@ -358,7 +407,7 @@ fn one_line_row(
         .aria_expanded(open)
         .track_focus(&focus)
         .on_click(cx.listener(move |this, _, _, cx| {
-            if let Some(logs) = this.logs_state() {
+            if let Some(logs) = this.logs_state(id) {
                 logs.toggle_row(index);
                 logs.list.remeasure_items(position..position + 1);
             }
@@ -408,6 +457,7 @@ fn copy_line(
     cx: &mut Context<Inspector>,
 ) -> impl IntoElement {
     let index = line.index;
+    let id = logs.id;
     let raw = line.raw.to_string();
     let copied = logs.copied_line == Some(index);
     div()
@@ -424,7 +474,7 @@ fn copy_line(
                 .child(ui::xs(if copied { "Copied" } else { "Copy line" }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(raw.clone()));
-                    if let Some(logs) = this.logs_state() {
+                    if let Some(logs) = this.logs_state(id) {
                         logs.copied_line = Some(index);
                     }
                     cx.notify();
@@ -458,18 +508,7 @@ pub(super) fn log_row(
             .text_color(Tokens::foreground())
             .child(highlighted(&structure.headline, term)),
     );
-    let source = (logs.is_aggregate() && !line.source_label.is_empty()).then(|| {
-        div()
-            .ml_auto()
-            .flex_none()
-            .max_w(relative(0.3))
-            .truncate()
-            .font_family(MONO)
-            .text_size(px(10.5))
-            .line_height(px(17.))
-            .text_color(Tokens::muted_foreground())
-            .child(line.source_label.clone())
-    });
+    let source = source_label(line, logs, position, 17.).map(|source| source.ml_auto());
     let error = structure.error.as_ref().map(|error| {
         clip(
             div()

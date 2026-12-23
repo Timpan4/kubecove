@@ -2,6 +2,8 @@
 	import { onMount } from "svelte";
 	import { Button, Input, Label } from "@/components/ui/svelte";
 	import RemoteSessionNotice from "@/features/remote-connection/RemoteSessionNotice.svelte";
+	import { confirmStoppingExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
+	import { sessionDock } from "@/features/session-dock/dock.svelte";
 	import { messageFromError } from "@/lib/error-redaction";
 	import { isRemoteLive, remoteNotice, signInNotes } from "@/lib/remote-notice";
 	import {
@@ -44,10 +46,22 @@
 		}
 	}
 
+	// Open terminals belong to the server they started on, so changing it ends them.
+	async function changeServer<Result>(action: () => Promise<Result>) {
+		pending = true;
+		const stopped = await confirmStoppingExecSessions(undefined, (reason) => (error = messageFromError(reason)));
+		pending = false;
+		if (!stopped) return;
+		await run(async () => {
+			await action();
+			sessionDock.clear();
+		});
+	}
+
 	// An empty token selects the server by its sign-in mode (ADR 0031).
-	const connect = () => run(() => connectDesktopRemote(serverUrl, token));
-	const disconnect = () => run(disconnectDesktopRemote);
-	const signOut = () => run(signOutDesktopRemote);
+	const connect = () => changeServer(() => connectDesktopRemote(serverUrl, token));
+	const disconnect = () => changeServer(disconnectDesktopRemote);
+	const signOut = () => changeServer(signOutDesktopRemote);
 </script>
 
 {#if $desktopRemoteConnection}

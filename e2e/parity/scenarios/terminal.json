@@ -589,7 +589,7 @@
         },
         {
           "action": "terminalRelease",
-          "ms": 2000
+          "ms": 4000
         },
         {
           "action": "terminalCopy",

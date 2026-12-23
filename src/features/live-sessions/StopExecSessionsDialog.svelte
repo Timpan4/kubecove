@@ -30,7 +30,7 @@
 					Leaving this view stops live sessions outside the new scope.
 				{/if}
 				{#if count}
-					Leaving <span class="font-mono">{podNames}</span> stops {count === 1 ? "this session" : "these sessions"}. Terminal output is not kept.
+					This stops {count === 1 ? "the terminal" : "the terminals"} in <span class="font-mono">{podNames}</span>. Terminal output is not kept.
 				{/if}
 			</DialogDescription>
 		</DialogHeader>

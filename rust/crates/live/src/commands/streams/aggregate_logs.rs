@@ -1,11 +1,9 @@
-use super::{
-    log_batches::emit_log_batch,
-    log_window::{LogRange, log_params},
-    logs::read_source,
-    send,
-};
+use super::{log_batches::emit_log_batch, log_window::LogRange, send};
 use crate::commands::ClusterAccess;
-use crate::models::{AggregatedLogStreamRequest, LogLineSource, StreamMessage, StreamStatus};
+use crate::models::{
+    AggregatedLogStreamRequest, LogPodSelection, LogSourceSelection, LogSourceStatus,
+    StreamMessage, StreamStatus,
+};
 use crate::runtime::Channel;
 use futures_util::StreamExt;
 use k8s_openapi::api::core::v1::Pod;
@@ -19,18 +17,26 @@ use std::{
     time::Duration,
 };
 
-use tokio::task::{AbortHandle, Id, JoinError, JoinSet};
+use tokio::{
+    sync::mpsc,
+    task::{AbortHandle, Id, JoinError, JoinSet},
+};
 
+mod board;
+mod owner;
+mod source;
 mod targets;
+use board::SourceBoard;
+use source::{SourceReporter, bound_message, stream_log_source};
 #[cfg(feature = "bench-support")]
 pub use targets::benchmark_log_sources_from_pods;
 use targets::{PodSources, resolve_target_selector};
 
 const MAX_AGGREGATED_LOG_SOURCES: usize = 50;
-// All failed sources share one terminal frame, including JSON escaping.
-const MAX_SOURCE_ERROR_BYTES: usize = super::logs::MAX_LOG_LINE_BYTES / MAX_AGGREGATED_LOG_SOURCES;
 const RECONNECT_DELAY: Duration = Duration::from_secs(1);
 const LIST_RETRY_DELAY: Duration = Duration::from_secs(2);
+/// Bounds a selection sent by a client.
+const MAX_SELECTION_ENTRIES: usize = 1_000;
 const WATCHING_FOR_PODS: &str = "Watching for matching Pods";
 const POLLING_FOR_PODS: &str = "Polling for matching Pods";
 
@@ -45,7 +51,16 @@ struct LogStreamOptions {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct LogSourceKey {
     pub pod_name: String,
+    /// The API addresses Pods by name, but a source lives and dies with one UID.
+    /// Empty when the API returned none.
+    pub pod_uid: String,
     pub container: String,
+}
+
+impl LogSourceKey {
+    fn uid(&self) -> Option<String> {
+        Some(self.pod_uid.clone()).filter(|uid| !uid.is_empty())
+    }
 }
 
 enum SourceOutcome {
@@ -53,14 +68,28 @@ enum SourceOutcome {
     Failed(String),
 }
 
+/// Sent by a source task before its cooldown, so the client hears of it at once.
+struct SourceUpdate {
+    /// Tells a replaced task's late update from its successor's.
+    task: Id,
+    source: LogSourceKey,
+    event: SourceEvent,
+}
+
+enum SourceEvent {
+    Opened,
+    Closed(LogSourceStatus, Option<String>),
+}
+
 #[derive(Default)]
 struct SourceStreams {
     tasks: JoinSet<SourceOutcome>,
     handles: HashMap<LogSourceKey, AbortHandle>,
-    /// A source only replays its tail when it first enters the selected set.
+    /// Sources whose log opened. Only the first open replays the tail, so a container that
+    /// had not started yet loses nothing.
     attached: BTreeSet<LogSourceKey>,
-    /// The API addresses Pods by name, but attachment lifetime follows the UID.
-    attached_uids: HashMap<String, String>,
+    /// Sources read before. By the next read the name may belong to a replacement.
+    tried: BTreeSet<LogSourceKey>,
     /// Sources that a pod event or watch renewal asked to retry while their task still
     /// ran or cooled down. They reconnect when that task finishes.
     retry: BTreeSet<LogSourceKey>,
@@ -88,6 +117,28 @@ struct AggregateLogs {
     streams: SourceStreams,
     pods: PodSources,
     selected: Vec<LogSourceKey>,
+    /// Selected sources, those over the limit included.
+    wanted: usize,
+    selection: LogSourceSelection,
+    selections: mpsc::UnboundedReceiver<LogSourceSelection>,
+    updates: (
+        mpsc::UnboundedSender<SourceUpdate>,
+        mpsc::UnboundedReceiver<SourceUpdate>,
+    ),
+    board: SourceBoard,
+    /// Whether the client asked for the state of each source.
+    report: bool,
+    /// The status text while no Pod matches.
+    empty_message: &'static str,
+}
+
+pub(super) fn valid_selection(selection: &LogSourceSelection) -> bool {
+    let uids = match &selection.pods {
+        LogPodSelection::Follow { excluded } => excluded,
+        LogPodSelection::Pinned { uids } => uids,
+    };
+    uids.len() <= MAX_SELECTION_ENTRIES
+        && selection.excluded_containers.len() <= MAX_SELECTION_ENTRIES
 }
 
 pub(super) async fn run_aggregated_log_stream(
@@ -96,6 +147,7 @@ pub(super) async fn run_aggregated_log_stream(
     request: AggregatedLogStreamRequest,
     range: Option<LogRange>,
     channel: Channel<StreamMessage>,
+    selections: mpsc::UnboundedReceiver<LogSourceSelection>,
 ) {
     let client = if range.is_some() {
         access.read_client(&request.cluster_context).await
@@ -110,7 +162,7 @@ pub(super) async fn run_aggregated_log_stream(
         }
     };
 
-    let (selector, target) = match resolve_target_selector(client.clone(), &request).await {
+    let (selector, owner) = match resolve_target_selector(client.clone(), &request).await {
         Ok(selector) => selector,
         Err(err) => {
             send_error(&channel, stream_id, err.message);
@@ -130,8 +182,15 @@ pub(super) async fn run_aggregated_log_stream(
         channel,
         stream_id,
         streams: SourceStreams::default(),
-        pods: PodSources::for_target(target),
+        pods: PodSources::for_owner(owner),
         selected: Vec::new(),
+        wanted: 0,
+        report: request.selection.is_some(),
+        selection: request.selection.unwrap_or_default(),
+        selections,
+        updates: mpsc::unbounded_channel(),
+        board: SourceBoard::default(),
+        empty_message: WATCHING_FOR_PODS,
     };
     if range.is_some() {
         logs.snapshot(&pods, &selector).await;
@@ -167,8 +226,8 @@ impl AggregateLogs {
                     return;
                 }
             };
-        self.pods.replace(&list.items);
-        if !self.sync_sources(None, "No matching Pods") {
+        self.empty_message = "No matching Pods";
+        if !self.relist(&list.items, false).await {
             return;
         }
         let mut failures = Vec::new();
@@ -176,15 +235,14 @@ impl AggregateLogs {
             match result {
                 Ok(SourceOutcome::Finished) => {}
                 Ok(SourceOutcome::Failed(mut message)) => {
-                    if message.len() > MAX_SOURCE_ERROR_BYTES {
-                        message.truncate(message.floor_char_boundary(MAX_SOURCE_ERROR_BYTES));
-                        message.push('…');
-                    }
+                    bound_message(&mut message);
                     failures.push(message);
                 }
                 Err(error) => failures.push(error.to_string()),
             }
         }
+        self.apply_updates();
+        self.send_report();
         if !failures.is_empty() {
             send_error(
                 &self.channel,
@@ -218,8 +276,7 @@ impl AggregateLogs {
                 match pods.list(&list_params).await {
                     Ok(list) => {
                         cursor = usable_version(list.metadata.resource_version);
-                        self.pods.replace(&list.items);
-                        if !self.sync_sources(None, WATCHING_FOR_PODS) {
+                        if !self.relist(&list.items, false).await {
                             return;
                         }
                     }
@@ -241,7 +298,7 @@ impl AggregateLogs {
                     if !needs_list {
                         // A renewed watch retries finished sources, as a relist does.
                         self.reconcile_sources();
-                        if !self.connected(WATCHING_FOR_PODS) {
+                        if !self.connected() {
                             return;
                         }
                     }
@@ -249,16 +306,7 @@ impl AggregateLogs {
                     loop {
                         let event = tokio::select! {
                             event = stream.next() => event,
-                            finished = self.streams.tasks.join_next_with_id(), if !self.streams.tasks.is_empty() => {
-                                // A finished source waits for a pod event or the watch
-                                // renewal before it reconnects. Reconnecting here would
-                                // request a waiting or completed container's log every second.
-                                // A retry asked for while the task ran is honored now.
-                                if let Some(finished) = finished {
-                                    self.source_finished(finished);
-                                }
-                                continue;
-                            }
+                            () = self.source_change() => continue,
                         };
                         match event {
                             Some(Ok(WatchEvent::Error(status))) => {
@@ -272,10 +320,12 @@ impl AggregateLogs {
                             Some(Ok(event)) => {
                                 cursor =
                                     usable_version(super::watch::watch_resource_version(&event));
-                                let previous_total = self.pods.total();
                                 let pod_event = !matches!(event, WatchEvent::Bookmark(_));
+                                if let WatchEvent::Added(pod) | WatchEvent::Modified(pod) = &event {
+                                    self.verify_owners(std::slice::from_ref(pod)).await;
+                                }
                                 if self.pods.apply(event) {
-                                    if !self.sync_sources(Some(previous_total), WATCHING_FOR_PODS) {
+                                    if !self.sync_sources(true) {
                                         return;
                                     }
                                 } else if pod_event {
@@ -306,6 +356,7 @@ impl AggregateLogs {
     }
 
     async fn poll_pods(&mut self, pods: &Api<Pod>, params: &ListParams) {
+        self.empty_message = POLLING_FOR_PODS;
         // Both clients replace the status text as logs arrive. Put the one-time warning
         // in the log output so it remains visible alongside container logs.
         if !emit_log_batch(
@@ -316,7 +367,7 @@ impl AggregateLogs {
                 "WARN Pod watch permission denied. {POLLING_FOR_PODS}."
             )],
             |message| send(&self.channel, message),
-        ) || !self.connected(POLLING_FOR_PODS)
+        ) || !self.connected()
         {
             return;
         }
@@ -331,9 +382,7 @@ impl AggregateLogs {
             self.wait_joining_sources(delay).await;
             match pods.list(params).await {
                 Ok(list) => {
-                    let previous_total = (!list_failed).then_some(self.pods.total());
-                    self.pods.replace(&list.items);
-                    if !self.sync_sources(previous_total, POLLING_FOR_PODS) {
+                    if !self.relist(&list.items, !list_failed).await {
                         return;
                     }
                     list_failed = false;
@@ -348,6 +397,79 @@ impl AggregateLogs {
         }
     }
 
+    /// Waits for one change in the sources and handles it. Cancel safe: nothing changes
+    /// before an await completes.
+    ///
+    /// A finished source waits for a pod event or the watch renewal before it reconnects.
+    /// Reconnecting here would request a waiting or completed container's log every second.
+    /// A retry asked for while the task ran is honored now.
+    async fn source_change(&mut self) {
+        let due = self.board.due().filter(|_| self.report);
+        tokio::select! {
+            Some(finished) = self.streams.tasks.join_next_with_id(), if !self.streams.tasks.is_empty() => {
+                self.source_finished(finished);
+            }
+            Some(update) = self.updates.1.recv() => self.source_updated(update),
+            Some(selection) = self.selections.recv() => {
+                self.selection = selection;
+                // Before the first list there is nothing to select from.
+                if self.board.listed() {
+                    self.sync_sources(true);
+                }
+            }
+            () = tokio::time::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)), if due.is_some() => {
+                self.send_report();
+            }
+            else => std::future::pending().await,
+        }
+    }
+
+    fn send_report(&mut self) {
+        if self.report {
+            let report = self.board.report(&self.stream_id, self.pods.unverified());
+            send(&self.channel, report);
+        }
+    }
+
+    fn apply_updates(&mut self) {
+        while let Ok(update) = self.updates.1.try_recv() {
+            self.source_updated(update);
+        }
+    }
+
+    fn source_updated(&mut self, update: SourceUpdate) {
+        let SourceUpdate {
+            task,
+            source,
+            event,
+        } = update;
+        if self.streams.handles.get(&source).map(AbortHandle::id) != Some(task) {
+            return;
+        }
+        match event {
+            SourceEvent::Opened => {
+                let gap = !self.streams.attached.insert(source.clone());
+                self.board
+                    .set(&source, LogSourceStatus::Streaming, None, gap);
+            }
+            SourceEvent::Closed(status, message) => self.board.set(&source, status, message, false),
+        }
+    }
+
+    async fn verify_owners(&mut self, pods: &[Pod]) {
+        let before = self.pods.unverified().map(str::to_owned);
+        self.pods.verify(&self.client, &self.namespace, pods).await;
+        if self.pods.unverified() != before.as_deref() {
+            self.board.changed();
+        }
+    }
+
+    async fn relist(&mut self, pods: &[Pod], quiet: bool) -> bool {
+        self.verify_owners(pods).await;
+        self.pods.replace(pods);
+        self.sync_sources(quiet)
+    }
+
     /// Retires tasks during retry delays and between polls, when there is no watch
     /// stream to join them. The next list can then reconnect a finished source.
     async fn wait_joining_sources(&mut self, delay: Duration) {
@@ -356,9 +478,7 @@ impl AggregateLogs {
         loop {
             tokio::select! {
                 () = &mut wait => return,
-                Some(finished) = self.streams.tasks.join_next_with_id(), if !self.streams.tasks.is_empty() => {
-                    self.source_finished(finished);
-                }
+                () = self.source_change() => {}
             }
         }
     }
@@ -372,45 +492,25 @@ impl AggregateLogs {
         )
     }
 
-    fn connected(&self, empty_message: &str) -> bool {
+    fn connected(&self) -> bool {
         send_status(
             &self.channel,
             &self.stream_id,
             StreamStatus::Connected,
-            aggregate_status_message(self.pods.total(), self.streams.handles.len(), empty_message),
+            aggregate_status_message(self.wanted, self.selected.len(), self.empty_message),
         )
     }
 
-    fn sync_sources(&mut self, previous_total: Option<usize>, empty_message: &str) -> bool {
-        let desired = self.pods.selected();
-        let mut changed = desired != self.selected;
-        // A relist can replace a Pod without an intervening delete event.
-        // Forget every container of the old Pod, including finished tasks.
-        for source in &desired {
-            let name = &source.pod_name;
-            if self.streams.attached_uids.get(name).map(String::as_str) != self.pods.uid(name) {
-                changed = true;
-                self.streams.attached.remove(source);
-                self.streams.retry.remove(source);
-                if let Some(handle) = self.streams.handles.remove(source) {
-                    handle.abort();
-                }
-            }
-        }
-        if changed {
-            self.streams.attached_uids.clear();
-            for source in &desired {
-                let name = &source.pod_name;
-                if let Some(uid) = self.pods.uid(name) {
-                    self.streams
-                        .attached_uids
-                        .insert(name.clone(), uid.to_owned());
-                }
-            }
-        }
-        self.selected = desired;
+    /// `quiet` sends a status only when the sources changed.
+    fn sync_sources(&mut self, quiet: bool) -> bool {
+        // A replaced Pod has another UID, so its containers are other sources.
+        let selected = self.pods.select(&self.selection, &self.selected);
+        self.board.sync(&selected.active, &selected.left_out);
+        let changed = selected.active != self.selected || selected.wanted != self.wanted;
+        self.selected = selected.active;
+        self.wanted = selected.wanted;
         self.reconcile_sources();
-        (!changed && previous_total == Some(self.pods.total())) || self.connected(empty_message)
+        (quiet && !changed) || self.connected()
     }
 
     /// Retries every selected source: a source whose task still runs or cools down is marked
@@ -419,6 +519,9 @@ impl AggregateLogs {
         let desired = std::mem::take(&mut self.selected);
         self.streams
             .attached
+            .retain(|source| desired.binary_search(source).is_ok());
+        self.streams
+            .tried
             .retain(|source| desired.binary_search(source).is_ok());
         self.streams
             .retry
@@ -445,6 +548,8 @@ impl AggregateLogs {
     /// Reconciling every source here would mark the others still cooling down for retry, and
     /// sources that finish at different times would then keep re-arming each other.
     fn source_finished(&mut self, finished: Result<(Id, SourceOutcome), JoinError>) {
+        // The task's own updates decide whether a retry replays the tail.
+        self.apply_updates();
         let id = finished.map_or_else(|error| error.id(), |(id, _)| id);
         if let Some(source) = self.streams.retire(id)
             && self.streams.retry.remove(&source)
@@ -454,10 +559,15 @@ impl AggregateLogs {
     }
 
     fn spawn_source(&mut self, source: LogSourceKey) {
+        // Its log ended with the container. Another read could only add a false gap.
+        if self.pods.terminating(&source) {
+            return;
+        }
         let mut options = self.options.clone();
-        if !self.streams.attached.insert(source.clone()) {
+        if self.streams.attached.contains(&source) {
             options.tail_lines = Some(0);
         }
+        let retried = !self.streams.tried.insert(source.clone());
         let follow = options.range.is_none();
         let stream = stream_log_source(
             self.client.clone(),
@@ -466,6 +576,11 @@ impl AggregateLogs {
             options,
             self.channel.clone(),
             self.stream_id.clone(),
+            SourceReporter {
+                updates: self.updates.0.clone(),
+                verify: retried && self.report,
+                inline_errors: !self.report,
+            },
         );
         let scope = SessionScope::current();
         let handle = self.streams.tasks.spawn(async move {
@@ -494,65 +609,6 @@ fn watch_failure(error: &kube::Error) -> (Option<u16>, String) {
         _ => None,
     };
     (code, format!("Log pod watch failed: {error}"))
-}
-
-async fn stream_log_source(
-    client: Client,
-    namespace: String,
-    source: LogSourceKey,
-    options: LogStreamOptions,
-    channel: Channel<StreamMessage>,
-    stream_id: String,
-) -> SourceOutcome {
-    let pods: Api<Pod> = Api::namespaced(client, &namespace);
-    let params = log_params(
-        Some(source.container.clone()),
-        options.tail_lines,
-        options.since_seconds,
-        false,
-        options.range,
-    );
-    let result = read_source(
-        &pods,
-        &params,
-        &log_line_source(&source),
-        options.range,
-        options.batch_lines,
-        &stream_id,
-        &channel,
-    )
-    .await;
-    match result {
-        Ok(()) => SourceOutcome::Finished,
-        Err(message) if params.follow => {
-            send_source_error(&channel, &stream_id, &source, options.batch_lines, message);
-            SourceOutcome::Finished
-        }
-        Err(message) => SourceOutcome::Failed(message),
-    }
-}
-
-fn log_line_source(source: &LogSourceKey) -> LogLineSource {
-    LogLineSource {
-        pod_name: source.pod_name.clone(),
-        container: Some(source.container.clone()),
-    }
-}
-
-fn send_source_error(
-    channel: &Channel<StreamMessage>,
-    stream_id: &str,
-    source: &LogSourceKey,
-    batch_lines: bool,
-    message: String,
-) {
-    emit_log_batch(
-        stream_id,
-        Some(&log_line_source(source)),
-        batch_lines,
-        vec![format!("log stream error: {message}")],
-        |message| send(channel, message),
-    );
 }
 
 fn send_error(channel: &Channel<StreamMessage>, stream_id: String, message: String) {

@@ -421,6 +421,9 @@ impl Backend for NativeBackend {
     fn log_stream(&self, target: LogTarget) -> Read<LogStream> {
         detail_reads::log_stream(self, target)
     }
+    fn select_log_sources(&self, stream_id: String, selection: LogSourceSelection) -> Read<bool> {
+        detail_reads::select_log_sources(self, stream_id, selection)
+    }
 
     fn stateful_set_revisions(&self, resource: ResourceSummary) -> Read<StatefulSetRevisions> {
         self.read(commands::list_stateful_set_revisions(
@@ -573,7 +576,7 @@ impl Backend for NativeBackend {
         self.read(async move { commands::set_show_kubeconfig_source_labels(show) })
     }
 
-    fn pick_kubeconfig_paths(&self) -> Read<KubeconfigSourcesSummary> {
+    fn pick_kubeconfig_paths(&self) -> Read<Vec<String>> {
         if !self.settings_initialized {
             return self.read(security::unsaved());
         }

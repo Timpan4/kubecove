@@ -190,7 +190,6 @@
         { "action": "coverageCheck", "check": "motion:branch:start" },
         { "action": "advanceClock", "ms": 75 },
         { "action": "coverageCheck", "check": "motion:branch:midway" },
-        { "action": "collapseSidebar" },
         { "action": "coverageCheck", "check": "motion:branch:collapsed" },
         { "action": "expectSidebarRow", "path": ["Workloads", "Pod"], "visible": false, "selected": false }
       ]
@@ -226,6 +225,37 @@
         { "action": "advanceClock", "ms": 75 },
         { "action": "coverageCheck", "check": "motion:branch:midway" },
         { "action": "coverageCheck", "check": "motion:branch:inert" }
+      ]
+    },
+    {
+      "id": "control-motion.sidebar-unfold-gitops",
+      "title": "The GitOps branch unfolds its providers over 150 ms, and they take no focus or clicks until it has",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "expandNav", "page": "GitOps" },
+        { "action": "expandNav", "page": "Argo CD" },
+        { "action": "collapseSidebar" },
+        { "action": "expectSidebarBranch", "page": "GitOps", "expanded": false },
+        { "action": "coverageCheck", "check": "motion:gitops:start" },
+        { "action": "advanceClock", "ms": 75 },
+        { "action": "coverageCheck", "check": "motion:gitops:midway" },
+        { "action": "coverageCheck", "check": "motion:gitops:inert" },
+        { "action": "advanceClock", "ms": 75 },
+        { "action": "coverageCheck", "check": "motion:gitops:settled" },
+        { "action": "openPage", "page": "Argo CD" },
+        { "action": "expectSidebarBranch", "page": "Argo CD", "expanded": false }
+      ]
+    },
+    {
+      "id": "control-motion.sidebar-unfold-custom-search",
+      "title": "The Custom Resources search takes no focus or clicks while its section unfolds",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "expectSidebarRow", "path": ["Custom Resources"], "visible": true, "selected": false },
+        { "action": "coverageCheck", "check": "motion:custom-section:start" },
+        { "action": "advanceClock", "ms": 75 },
+        { "action": "coverageCheck", "check": "motion:custom-section:midway" },
+        { "action": "coverageCheck", "check": "motion:custom-section:inert" }
       ]
     },
     {

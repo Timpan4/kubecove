@@ -116,6 +116,32 @@ export const sessionsSteps = {
 			command: item.command !== undefined ? string(item.command) : undefined,
 		});
 	},
+	dockControl: (item) => {
+		return withOptional({
+			operation: oneOf(["collapse", "expand", "switchFocus", "key", "drag", "openLogs", "showLogs", "anotherLogs", "reconnectLogs", "scrollTabs"], item.operation, "a dock control"),
+		}, {
+			key: item.key !== undefined ? oneOf(["ArrowUp", "ArrowDown", "Home", "End"], item.key, "a dock resize key") : undefined,
+			// `scrollTabs` turns a plain vertical wheel over the tab strip until this end.
+			to: item.to !== undefined ? oneOf(["start", "end"], item.to, "an end of the tab strip") : undefined,
+			size: item.size !== undefined ? count(item.size) : undefined,
+		});
+	},
+	// The visible docked stream's line count and one rendered line.
+	expectDockLogs: (item) => {
+		return withOptional({ lines: count(item.lines) }, { contains: item.contains !== undefined ? string(item.contains) : undefined });
+	},
+	// `tabs` lists each tab's exact accessible name in order. `visibleTab` is the index of a tab
+	// that fits in the strip with its close button.
+	expectDock: (item) => {
+		return withOptional({ tabs: strings(item.tabs, true) }, {
+			collapsed: item.collapsed !== undefined ? boolean(item.collapsed) : undefined,
+			size: item.size !== undefined ? count(item.size) : undefined,
+			note: item.note !== undefined ? string(item.note) : undefined,
+			restart: item.restart !== undefined ? boolean(item.restart) : undefined,
+			visibleTab: item.visibleTab !== undefined ? count(item.visibleTab) : undefined,
+			focus: item.focus !== undefined ? oneOf(["terminal", "tab"], item.focus, "a dock focus target") : undefined,
+		});
+	},
 	expectLiveState: (item) => {
 		return withOptional({
 			label: string(item.label),

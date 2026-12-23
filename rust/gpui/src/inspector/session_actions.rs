@@ -7,7 +7,9 @@ use super::{
 use crate::targets::TestSupportExt;
 use crate::{
     backend::Read,
-    live_sessions::{forward_status, forward_title, matches_preset, reusable_saved_forward},
+    live_sessions::{
+        forward_control_name, forward_status, forward_title, matches_preset, reusable_saved_forward,
+    },
     theme::Tokens,
     ui,
 };
@@ -280,7 +282,7 @@ impl Inspector {
                         button(Variant::Outline, 24., false)
                             .id(SharedString::from(format!("copy-forward:{}", session.id)))
                             .test_support()
-                            .aria_label("Copy")
+                            .aria_label(forward_control_name("Copy", session))
                             .child(ui::icon("copy", 14., Tokens::foreground()))
                             .child(ui::xs("Copy"))
                             .on_click(cx.listener(move |_, _, _, cx| {
@@ -293,6 +295,7 @@ impl Inspector {
                         button(Variant::Outline, 24., self.sessions.action.running())
                             .id(SharedString::from(format!("stop-forward:{id}")))
                             .test_support()
+                            .aria_label(forward_control_name("Stop", session))
                             .child(ui::icon("square", 14., Tokens::foreground()))
                             .child(ui::xs("Stop"))
                             .on_click(cx.listener(move |this, _, _, cx| {

@@ -154,6 +154,7 @@ pub fn log_messages(cases: &[Result<Vec<String>, std::io::ErrorKind>]) -> Vec<St
                     lines: vec![line.clone()],
                     source: Some(LogLineSource {
                         pod_name: "api-17".to_string(),
+                        pod_uid: None,
                         container: Some("app".to_string()),
                     }),
                 })

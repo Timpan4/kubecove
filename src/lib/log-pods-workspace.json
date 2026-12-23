@@ -1,0 +1,32 @@
+{
+	"limit": 50,
+	"sources": [
+		{
+			"podName": "ledger-0", "podUid": "0a1b2c3d-0000-4000-8000-000000000001", "container": "ledger", "status": "streaming",
+			"lines": ["2026-06-29T10:00:01.5Z ledger-0 replays journal", "2026-06-29T10:00:05Z ledger-0 ready"]
+		},
+		{
+			"podName": "ledger-0", "podUid": "0a1b2c3d-0000-4000-8000-000000000001", "container": "audit", "status": "waiting",
+			"message": "container \"audit\" in pod \"ledger-0\" is waiting to start: PodInitializing", "lines": []
+		},
+		{
+			"podName": "ledger-1", "podUid": "1b2c3d4e-0000-4000-8000-000000000002", "container": "ledger", "status": "streaming",
+			"lines": ["2026-06-29T10:00:01Z ledger-1 boots", "2026-06-29T10:00:03.25Z {\"level\":\"info\",\"msg\":\"cut"]
+		},
+		{
+			"podName": "ledger-2", "podUid": "2c3d4e5f-0000-4000-8000-000000000003", "container": "ledger", "status": "denied",
+			"message": "pods \"ledger-2\" is forbidden: cannot get resource \"pods/log\"", "lines": []
+		}
+	],
+	"replacement": {
+		"podName": "ledger-0", "podUid": "9f8e7d6c-0000-4000-8000-000000000004", "container": "ledger", "status": "streaming", "joined": true,
+		"lines": ["2026-06-29T10:00:10Z ledger-0 replacement ready"]
+	},
+	"sidecar": {
+		"podName": "ledger-4", "podUid": "4e5f6071-0000-4000-8000-000000000006", "container": "exporter", "status": "streaming", "joined": true,
+		"lines": ["2026-06-29T10:00:20Z ledger-4 exporter ready"]
+	},
+	"steady": "2026-06-29T10:00:12Z ledger-1 keeps running",
+	"crowded": { "podName": "ledger-3", "podUid": "3d4e5f60-0000-4000-8000-000000000005", "container": "ledger", "status": "overLimit", "lines": [] },
+	"flood": 1100
+}

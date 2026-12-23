@@ -161,9 +161,9 @@ impl Inspector {
                                 self.live.custom_open,
                                 |open| ui::chevron(12., Tokens::muted_foreground(), open),
                             ))
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_click(cx.listener(|this, _, window, cx| {
                                 cx.stop_propagation();
-                                this.toggle_custom_resources(!this.live.custom_open, cx);
+                                this.toggle_custom_resources(!this.live.custom_open, window, cx);
                             }))
                     }),
             )
@@ -210,6 +210,7 @@ impl Inspector {
                         selected,
                         cx,
                     )
+                    .test_support()
                     .track_focus(&focus)
                     .tab_index(0)
                     .on_key_down(cx.listener(
@@ -217,7 +218,7 @@ impl Inspector {
                             match event.keystroke.key.as_str() {
                                 "left" | "right" if custom => {
                                     let open = event.keystroke.key == "right";
-                                    this.toggle_custom_resources(open, cx);
+                                    this.toggle_custom_resources(open, window, cx);
                                 }
                                 "enter" | "space" => {
                                     cx.stop_propagation();
@@ -230,7 +231,6 @@ impl Inspector {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.activate_navigation(target, custom, window, cx);
                     }))
-                    .test_support()
                     .role(gpui_kit::Role::TreeItem)
                     .aria_selected(selected)
                     .when(custom, |row| row.aria_expanded(self.live.custom_open))
@@ -428,13 +428,15 @@ impl Inspector {
                                     .id("collapse-sidebar")
                                     .test_support()
                                     .aria_label("Collapse all sidebar sections")
-                                    .on_click(cx.listener(|this, _, _, cx| {
+                                    .on_click(cx.listener(|this, _, window, cx| {
                                         // Clicking this inside the drawer must not close it.
                                         cx.stop_propagation();
                                         this.gitops_page.nav_open.clear();
                                         this.live.custom_open = false;
                                         this.live.groups.clear();
                                         this.sidebar_tree.open.clear();
+                                        this.sidebar_tree.leave_closed_branches(window, cx);
+                                        this.leave_closed_custom_section(window, cx);
                                         cx.notify();
                                     })),
                             ),

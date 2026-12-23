@@ -31,6 +31,7 @@ async fn source_errors_honor_batch_lines_opt_in() {
             "default".into(),
             LogSourceKey {
                 pod_name: "api".into(),
+                pod_uid: String::new(),
                 container: "app".into(),
             },
             LogStreamOptions {
@@ -41,6 +42,11 @@ async fn source_errors_honor_batch_lines_opt_in() {
             },
             channel,
             "logs".into(),
+            SourceReporter {
+                updates: mpsc::unbounded_channel().0,
+                verify: false,
+                inline_errors: true,
+            },
         );
         let respond = async {
             let (_, send) = handle.next_request().await.unwrap();
@@ -74,26 +80,14 @@ async fn source_errors_honor_batch_lines_opt_in() {
 async fn departed_log_sources_release_replay_bookkeeping() {
     let source = LogSourceKey {
         pod_name: "old-pod".into(),
+        pod_uid: String::new(),
         container: "app".into(),
     };
     let mut streams = SourceStreams::default();
     streams.attached.insert(source);
     let (service, _handle) = tower_test::mock::pair::<Request<Body>, Response<Body>>();
-    let mut logs = AggregateLogs {
-        client: Client::new(service, "default"),
-        namespace: "default".into(),
-        options: LogStreamOptions {
-            batch_lines: false,
-            tail_lines: Some(10),
-            since_seconds: None,
-            range: None,
-        },
-        channel: Channel::new(|_| Ok(())),
-        stream_id: "logs".into(),
-        streams,
-        pods: PodSources::default(),
-        selected: Vec::new(),
-    };
+    let mut logs = aggregate_logs(Client::new(service, "default"));
+    logs.streams = streams;
     logs.reconcile_sources();
     assert!(logs.streams.attached.is_empty());
 }
@@ -117,21 +111,7 @@ async fn finished_sources_wait_for_a_pod_event_before_reconnecting() {
     let (service, mut requests) = tower_test::mock::pair::<Request<Body>, Response<MockBody>>();
     let client = Client::new(service, "default");
     let pods = Api::namespaced(client.clone(), "default");
-    let mut logs = AggregateLogs {
-        client,
-        namespace: "default".into(),
-        options: LogStreamOptions {
-            batch_lines: false,
-            tail_lines: Some(10),
-            since_seconds: None,
-            range: None,
-        },
-        channel: Channel::new(|_| Ok(())),
-        stream_id: "logs".into(),
-        streams: SourceStreams::default(),
-        pods: PodSources::default(),
-        selected: Vec::new(),
-    };
+    let mut logs = aggregate_logs(client);
 
     let mut waiting = pod("api-a", &["app"]);
     waiting.metadata.resource_version = Some("10".into());

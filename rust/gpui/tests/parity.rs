@@ -61,6 +61,8 @@ mod locate;
 mod log_coverage;
 #[path = "parity/log_restore.rs"]
 mod log_restore;
+#[path = "parity/log_sources.rs"]
+mod log_sources;
 #[path = "parity/log_toolbar.rs"]
 mod log_toolbar;
 #[path = "parity/map_gestures.rs"]
@@ -91,6 +93,8 @@ mod runner;
 mod scroll;
 #[path = "parity/selection.rs"]
 mod selection;
+#[path = "parity/session_dock.rs"]
+mod session_dock;
 #[path = "parity/session_health.rs"]
 mod session_health;
 #[path = "parity/settings_integrations.rs"]
@@ -247,10 +251,12 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || delivery_list::act(window, cx, step)
         || coverage::act(window, cx, step)
         || log_toolbar::act(window, cx, step)
+        || log_sources::apply(window, cx, step)
         || argo::act(window, cx, step)
         || adapters::act(window, cx, step)
         || mcp::act(window, cx, step)
         || live_sessions::apply(window, cx, step)
+        || session_dock::apply(window, cx, step)
         || log_restore::apply(window, cx, step)
         || session_health::act(window, cx, step)
         || terminal::apply(window, cx, step)

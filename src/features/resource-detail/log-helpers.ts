@@ -17,6 +17,8 @@ export interface ParsedLogLine {
 	raw: string;
 	source?: LogLineSource;
 	timestamp?: string;
+	/** Sort key of an aggregate stream's line. */
+	order?: string;
 	structure: LogStructure;
 }
 
