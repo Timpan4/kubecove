@@ -4,6 +4,7 @@ mod generator;
 
 mod inventory;
 mod outdated;
+mod suspended;
 mod waiting;
 
 use super::*;

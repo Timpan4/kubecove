@@ -1,6 +1,7 @@
 // The GitOps lists of the workspace contexts other than mock-dev, and the delivery facts of every
 // mocked list row. mock-dev keeps the rows other scenarios count.
 import type { DeliveryListFacts } from "./delivery-list-types";
+import type { HealthAssessment } from "./health-types";
 import type { MockArgs, MockHandler } from "./tauri-dev-mock-contract";
 import { mockHealthAssessment } from "./tauri-dev-mock-data";
 import { argoApps, fluxHelmKind, fluxKind } from "./tauri-dev-mock-gitops-data";
@@ -41,10 +42,23 @@ function application(name: string, project: string, facts: Partial<DeliveryListF
 		healthAssessment: mockHealthAssessment(healthStatus === "Healthy" ? "healthy" : "degraded", healthStatus, "argoHealth"),
 	};
 }
+/** A suspended object's Ready condition is the last one Flux reported, so it classifies nothing. */
+function suspendedAssessment(readyStatus: string): HealthAssessment {
+	const reason = "Suspended, so Flux is not reconciling it and its conditions are the last it reported";
+	return {
+		state: "unknown", completeness: "complete", winningSources: ["kubernetes"], reasons: [reason],
+		evidence: [
+			{ source: "kubernetes", raw: readyStatus, state: readyStatus === "True" ? "healthy" : "degraded", current: false, reason: `Flux Ready condition is ${readyStatus}` },
+			{ source: "kubernetes", raw: { suspend: true }, state: "unknown", current: true, reason },
+		],
+	};
+}
 function fluxObject(resourceKind: FluxResourceKind, name: string, readyStatus: string, facts: Partial<DeliveryListFacts>): FluxResourceSummary {
 	return {
 		cluster: SOLID, name, namespace: "flux-system", age: "12d", resourceKind, inventory: [], readyStatus,
-		healthAssessment: mockHealthAssessment(readyStatus === "True" ? "healthy" : "degraded", readyStatus),
+		healthAssessment: facts.suspension === "Suspended"
+			? suspendedAssessment(readyStatus)
+			: mockHealthAssessment(readyStatus === "True" ? "healthy" : "degraded", readyStatus),
 		uid: `mock-uid-solid-${name}`, delivery: { ...reconciled, ...facts },
 	};
 }
@@ -81,7 +95,7 @@ const solidFlux = [
 	}),
 	fluxObject(fluxKind, "databases", "True", {
 		problem: "held",
-		reason: "Kustomization flux-system/databases is suspended",
+		reason: "Kustomization flux-system/databases is suspended. Last attempted revision: main@sha1:82ca371. Its last report: ReconciliationSucceeded: Applied revision: main@sha1:82ca371",
 		suspension: "Suspended",
 		owner: { kind: "Kustomization", namespace: "flux-system", name: "flux-system" },
 	}),

@@ -28,6 +28,8 @@ pub(super) struct Sources {
     pub(super) gaps: Vec<DeliveryGap>,
     /// Inputs exist that were not read.
     partial: bool,
+    /// Flux may not use the reference.
+    pub(super) refused: bool,
 }
 
 /// A reference a spec or status holds, with its default namespace applied.
@@ -47,6 +49,10 @@ pub(super) async fn resolve(
     // The chart template names the repository the chart will come from.
     let template = named(reader, object, "/spec/chart/spec/sourceRef");
     let first = direct(reader, object);
+    let refused = refused.filter(|message| {
+        let reference = template.as_ref().or(first.as_ref());
+        reference.is_none_or(|named| still_refused(object, &named.reference, message))
+    });
     if let Some(message) = refused {
         // A refused template is why a HelmRelease has no chart, or still names an earlier one.
         if let Some(reference) = template.or(first) {
@@ -97,6 +103,16 @@ pub(super) async fn resolve(
     Ok(sources)
 }
 
+/// Whether a refusal is about `reference`. A suspended object keeps the refusal of the reference it
+/// had, so there it counts only for another namespace, and not when it names another object.
+fn still_refused(object: &FluxObject, reference: &DeliveryObjectRef, message: &str) -> bool {
+    let namespace = reference.namespace.as_deref().unwrap_or_default();
+    !object.suspended()
+        || (namespace != object.namespace()
+            && (!message.contains('/')
+                || message.contains(&format!("/{namespace}/{}'", reference.name))))
+}
+
 fn direct(reader: &Reader<'_>, object: &FluxObject) -> Option<Named> {
     if object.reference.kind == "Kustomization" {
         return named(reader, object, "/spec/sourceRef");
@@ -132,6 +148,7 @@ fn named(reader: &Reader<'_>, object: &FluxObject, pointer: &str) -> Option<Name
 
 impl Sources {
     fn refuse(&mut self, named: Named, message: &str) {
+        self.refused = true;
         self.gaps.push(DeliveryGap {
             reason: DeliveryGapReason::Denied,
             message: format!(

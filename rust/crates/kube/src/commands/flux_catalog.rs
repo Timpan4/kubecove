@@ -1,6 +1,7 @@
 //! Provider-kind metadata shared by Flux inspection and resource ownership indexing.
 
-use serde_json::Value;
+use crate::models::{HealthAssessmentEvidence, HealthAssessmentSource, HealthAssessmentState};
+use serde_json::{Value, json};
 use std::borrow::Cow;
 
 pub const FLUX_KINDS: &[(&str, &str, &str, &str, bool, &str)] = &[
@@ -109,6 +110,25 @@ pub const FLUX_KINDS: &[(&str, &str, &str, &str, bool, &str)] = &[
         "Image Automation",
     ),
 ];
+
+/// Why the conditions of an object with `spec.suspend` set say nothing about its health now.
+pub fn suspension_evidence() -> HealthAssessmentEvidence {
+    HealthAssessmentEvidence {
+        source: HealthAssessmentSource::Kubernetes,
+        raw: json!({ "suspend": true }),
+        state: Some(HealthAssessmentState::Unknown),
+        current: true,
+        reason:
+            "Suspended, so Flux is not reconciling it and its conditions are the last it reported"
+                .to_string(),
+    }
+}
+
+/// Whether Flux is told not to reconcile an object of `group`.
+pub(crate) fn is_suspended(group: &str, object: &Value) -> bool {
+    group.ends_with(".toolkit.fluxcd.io")
+        && object.pointer("/spec/suspend") == Some(&Value::Bool(true))
+}
 
 const HIDDEN: &str = "(hidden)";
 const NOTIFICATION_GROUP: &str = "notification.toolkit.fluxcd.io";
@@ -226,7 +246,6 @@ pub(crate) fn without_notification_secrets<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn a_receiver_webhook_path_is_hidden_everywhere_in_its_status() {

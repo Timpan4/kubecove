@@ -132,6 +132,8 @@ enum Report<'a> {
     Source(Condition<'a>),
     /// It tried and failed.
     Failed(Condition<'a>),
+    /// A suspended object's last report, about another revision or an unchecked source.
+    Earlier,
     /// It is working, or has not looked at this spec yet.
     Working,
     None,
@@ -161,7 +163,7 @@ async fn deliver(
     object: &FluxObject<'_>,
     controller: &mut DeliveryController,
 ) -> Result<(), AppError> {
-    let report = report(object.ready());
+    let mut report = report(object.ready());
     let refused = match &report {
         Report::Source(ready) if ready.reason == "AccessDenied" => Some(ready.message.to_string()),
         _ => None,
@@ -195,6 +197,24 @@ async fn deliver(
         });
     }
     let mut source_blockers = sources.blockers();
+    let attempted = reported
+        .iter()
+        .find(|revision| revision.role == DeliveryRevisionRole::Attempted);
+    if let Some(message) = earlier(
+        object,
+        &report,
+        &sources,
+        source_blockers.is_empty(),
+        available.as_ref().map(|revision| revision.value.as_str()),
+        attempted.map(|revision| revision.value.as_str()),
+    ) {
+        report = Report::Earlier;
+        controller.gaps.push(DeliveryGap {
+            reason: DeliveryGapReason::NotReported,
+            message,
+            object: Some(object.reference.clone()),
+        });
+    }
     if let Report::Source(ready) = &report
         && source_blockers.is_empty()
     {
@@ -247,6 +267,40 @@ async fn deliver(
         });
     }
     Ok(())
+}
+
+/// Why the last report of a suspended object does not describe what it would deliver now.
+fn earlier(
+    object: &FluxObject,
+    report: &Report<'_>,
+    sources: &Sources,
+    source_usable: bool,
+    available: Option<&str>,
+    attempted: Option<&str>,
+) -> Option<String> {
+    if !object.suspended() {
+        return None;
+    }
+    let title = object.title();
+    let unchecked = |ready: &Condition| {
+        format!(
+            "{title} is suspended, and Flux has not checked its last report against the current source: {}",
+            ready.text()
+        )
+    };
+    match report {
+        Report::Failed(ready) => match (available, attempted) {
+            (Some(available), Some(attempted)) if available != attempted => Some(format!(
+                "{title} is suspended, and its last report is about {attempted}, not the available {available}: {}",
+                ready.text()
+            )),
+            // The chart it is about was made from another template.
+            _ if !sources.consumes_any() => Some(unchecked(ready)),
+            _ => None,
+        },
+        Report::Source(ready) if source_usable && !sources.refused => Some(unchecked(ready)),
+        _ => None,
+    }
 }
 
 /// Whether something is known to wait for delivery. `None` when the evidence does not say.

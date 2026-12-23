@@ -229,6 +229,21 @@ fn flux_problems_follow_the_report() {
     );
     assert_eq!(held.suspension, "Suspended");
     assert_eq!(held.readiness, "Not ready: BuildFailed");
+    assert_eq!(
+        held.reason,
+        "Kustomization apps/shop is suspended. Last attempted revision: main@sha1:aaaa. Its last report: BuildFailed: bad"
+    );
+    // A last success is a last report too, and says which revision it was about.
+    let applied = flux(
+        json!({ "suspend": true }),
+        (2, 2),
+        ready("True", "ReconciliationSucceeded", ""),
+    );
+    assert_eq!(applied.problem, Held);
+    assert_eq!(
+        applied.reason,
+        "Kustomization apps/shop is suspended. Last attempted revision: main@sha1:aaaa. Its last report: ReconciliationSucceeded"
+    );
 }
 
 #[test]

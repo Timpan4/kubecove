@@ -106,11 +106,16 @@ export async function exportDeliveryLists(client: TauriClient, contexts: string[
 					details.push({ ...read, summary: withRustOwnerFields(read.summary) });
 				}
 			}
+			const fluxRows = (await Promise.all(flux.kinds.map((resourceKind) => client.invoke<VersionedList<FluxResourceSummary>>("list_flux_resources", { clusterContext, resourceKind })))).flatMap((list) => list.items);
+			for (const { resourceKind, name, namespace } of mode === "base" ? fluxRows : []) {
+				const read = await client.invoke<ResourceDetailsFull>("get_dynamic_resource_details", { clusterContext, resourceKind, name, namespace });
+				details.push({ ...read, summary: withRustOwnerFields(read.summary) });
+			}
 			lists[clusterContext] = {
 				argoDetected: await client.invoke<boolean>("detect_argocd", { clusterContext }),
 				applications,
 				fluxDetected: flux.detected,
-				flux: (await Promise.all(flux.kinds.map((resourceKind) => client.invoke<VersionedList<FluxResourceSummary>>("list_flux_resources", { clusterContext, resourceKind })))).flatMap((list) => list.items),
+				flux: fluxRows,
 			};
 		}
 		modes[mode] = lists;
