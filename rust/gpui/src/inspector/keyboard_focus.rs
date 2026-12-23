@@ -99,7 +99,11 @@ impl Inspector {
             open.push(&mut logs.tail_menu_open);
             open.push(&mut logs.sources.menu_open);
         }
-        open.into_iter()
-            .fold(false, |closed, open| std::mem::take(open) || closed)
+        // Every flag must be cleared, so this cannot stop at the first open menu.
+        let mut closed = false;
+        for open in open {
+            closed |= std::mem::take(open);
+        }
+        closed
     }
 }
