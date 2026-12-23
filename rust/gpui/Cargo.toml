@@ -114,7 +114,7 @@ futures = { version = "=0.3.34", default-features = false, features = ["std"] }
 
 # The frames harness reads the UI thread's CPU clock; already in the lockfile.
 [target.'cfg(unix)'.dev-dependencies]
-libc = "=0.2.191"
+libc = "=0.2.192"
 
 [[test]]
 name = "visual"
