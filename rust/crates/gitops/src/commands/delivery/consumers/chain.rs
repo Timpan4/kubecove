@@ -54,18 +54,25 @@ impl<'a> Index<'a> {
         }
     }
 
-    /// A release reaches its repository through the chart generated for it, when that was read.
-    fn through_chart(&self, node: &Node, position: usize) -> bool {
-        node.object.kind == "HelmRelease"
-            && node.inputs[..position].iter().any(|earlier| {
-                earlier.key.0 == "HelmChart"
-                    && self.names.get(&earlier.key).is_some_and(|chart| {
-                        self.nodes[*chart]
-                            .inputs
-                            .iter()
-                            .any(|input| input.key == node.inputs[position].key)
-                    })
-            })
+    /// Whether the input at `position` is not how a release takes its chart. It reaches its
+    /// repository through the chart generated for it, when that was read. A chart still made from
+    /// another repository than the template names is of an earlier template.
+    fn bypassed(&self, node: &Node, position: usize) -> bool {
+        let [generated, template] = node.inputs.as_slice() else {
+            return false;
+        };
+        if node.object.kind != "HelmRelease" {
+            return false;
+        }
+        let Some(chart) = self.names.get(&generated.key) else {
+            return false;
+        };
+        let current = self.nodes[*chart]
+            .inputs
+            .iter()
+            .any(|input| input.key == template.key);
+        // The generated chart comes first.
+        current == (position == 1)
     }
 }
 
@@ -175,9 +182,7 @@ fn expand<'a>(
     let users = index.users.get(&key(step.object)).cloned();
     for (user, position) in users.unwrap_or_default() {
         let node = &nodes[user];
-        if Some(user) == this
-            || index.placed.contains_key(&user)
-            || index.through_chart(node, position)
+        if Some(user) == this || index.placed.contains_key(&user) || index.bypassed(node, position)
         {
             continue;
         }
@@ -231,7 +236,7 @@ fn referring(node: &Node, position: usize, step: &Step<'_>, parent: Option<&Plac
             }
         }
         _ => {
-            let (state, remark) = compare(step.object, input.received.as_ref(), offers);
+            let (state, remark) = compare(step.object, input.received.as_ref(), offers, node.doubt);
             inherit(parent, state, remark)
         }
     };
@@ -308,18 +313,27 @@ fn compare(
     source: &DeliveryObjectRef,
     applied: Option<&DeliveryRevision>,
     available: Option<&DeliveryRevision>,
+    doubt: Option<&str>,
 ) -> (SourceRevisionState, Option<String>) {
     let unknown = |note: String| (SourceRevisionState::Unknown, Some(note));
     let Some(available) = available else {
         return unknown(format!("{} reports no available revision.", title(source)));
     };
     let Some(applied) = applied else {
-        return unknown("It reports no revision of this source.".into());
+        return unknown(
+            doubt
+                .unwrap_or("It reports no revision of this source.")
+                .into(),
+        );
     };
-    match same(&applied.value, &available.value) {
-        Some(true) => (SourceRevisionState::Has, None),
-        Some(false) => (SourceRevisionState::Lacks, None),
-        None => unknown("The two revisions are written in forms that cannot be compared.".into()),
+    match (same(&applied.value, &available.value), doubt) {
+        // Another source can have the same version, but not the same digest.
+        (Some(true), Some(doubt)) if digest(&available.value).is_none() => unknown(doubt.into()),
+        (Some(true), _) => (SourceRevisionState::Has, None),
+        (Some(false), _) => (SourceRevisionState::Lacks, doubt.map(str::to_string)),
+        (None, _) => {
+            unknown("The two revisions are written in forms that cannot be compared.".into())
+        }
     }
 }
 
@@ -391,6 +405,7 @@ fn matched(source: &Node, node: &Node) -> Option<Placed> {
             &source.object,
             location.applied.as_ref(),
             origin.origin.available.as_ref(),
+            node.doubt,
         )
     };
     Some(Placed {
@@ -407,7 +422,10 @@ fn matched(source: &Node, node: &Node) -> Option<Placed> {
                 .map(|repository| repository.display().to_string()),
             differs: differs(&origin.origin, &location.origin),
             generated_by: node.owner.as_ref().map(|owner| owner.object.clone()),
-            applied: location.applied.clone(),
+            applied: location
+                .applied
+                .clone()
+                .or_else(|| node.applied.clone().filter(|_| node.doubt.is_some())),
             revision_state: state,
             revision_note: remark,
         },

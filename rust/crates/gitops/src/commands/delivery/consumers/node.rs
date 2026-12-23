@@ -53,6 +53,8 @@ pub(super) struct Node {
     pub(super) offers: Option<DeliveryRevision>,
     /// Shown when the input that links it reports no revision of its own.
     pub(super) applied: Option<DeliveryRevision>,
+    /// Why `applied` may be of another source than the one its spec names.
+    pub(super) doubt: Option<&'static str>,
     /// Path it reads from its source.
     pub(super) path: Option<String>,
     /// The `ApplicationSet` that owns it.
@@ -89,6 +91,10 @@ fn revision(
     }
 }
 
+const SUSPENDED: &str = "It is suspended, and its last report is from before its current spec, so the revision may be of an earlier source.";
+const NOT_MADE_BY_LAST_ATTEMPT: &str =
+    "Its last attempt did not make the deployed release, which may be of an earlier source.";
+
 pub(super) fn flux(object: &FluxObject) -> Node {
     let reported = |pointer: &str, field: &str, role| {
         object
@@ -107,17 +113,24 @@ pub(super) fn flux(object: &FluxObject) -> Node {
         offers
     });
     // Until Flux reconciles a new spec, its reports can be of the source that the old one named.
-    let reconciled = object.reconciled();
+    let release = object.reference.kind == "HelmRelease";
+    let reconciled = object.reconciled() && (!release || revisions::attempted_spec(object));
+    // A hold can last, so what it last reported is still shown, but compared with nothing.
+    let held = object.suspended() && !reconciled;
     let mut applied = None;
     let mut inputs = Vec::new();
     match object.reference.kind.as_str() {
         "Kustomization" => {
-            applied = last_applied(object).filter(|_| reconciled);
-            inputs.extend(input(object, "/spec/sourceRef", applied.clone()));
+            applied = last_applied(object).filter(|_| reconciled || held);
+            inputs.extend(input(
+                object,
+                "/spec/sourceRef",
+                applied.clone().filter(|_| reconciled),
+            ));
         }
         "HelmRelease" => {
-            applied = last_applied(object).filter(|_| reconciled);
-            inputs = release_inputs(object, applied.as_ref());
+            applied = last_applied(object).filter(|_| reconciled || held);
+            inputs = release_inputs(object, applied.as_ref().filter(|_| reconciled));
         }
         "HelmChart" => {
             applied = reported(
@@ -125,8 +138,12 @@ pub(super) fn flux(object: &FluxObject) -> Node {
                 "status.observedSourceArtifactRevision",
                 DeliveryRevisionRole::Applied,
             )
-            .filter(|_| reconciled);
-            inputs.extend(input(object, "/spec/sourceRef", applied.clone()));
+            .filter(|_| reconciled || held);
+            inputs.extend(input(
+                object,
+                "/spec/sourceRef",
+                applied.clone().filter(|_| reconciled),
+            ));
         }
         "ArtifactGenerator" => {
             let count = array(&object.data, "/spec/sources").len();
@@ -172,8 +189,16 @@ pub(super) fn flux(object: &FluxObject) -> Node {
         }
         _ => applied.clone_from(&offers),
     }
+    let doubt = if applied.is_none() {
+        None
+    } else if held {
+        Some(SUSPENDED)
+    } else {
+        (release && !revisions::made_by_last_attempt(object)).then_some(NOT_MADE_BY_LAST_ATTEMPT)
+    };
     Node {
         provider: DeliveryProvider::Flux,
+        doubt,
         inputs,
         locations: flux_location(object, offers.as_ref().filter(|_| reconciled))
             .into_iter()
@@ -222,10 +247,12 @@ fn release_inputs(object: &FluxObject, applied: Option<&DeliveryRevision>) -> Ve
         return Vec::new();
     };
     // `<namespace>/<name>`: any other kind has three parts and comes from `chartRef`.
+    // Flux makes the chart in the namespace of the repository, so one elsewhere is from an earlier
+    // template.
     let generated = object
         .text("/status/helmChart")
         .and_then(|chart| chart.split_once('/'))
-        .filter(|(_, name)| !name.contains('/'))
+        .filter(|(namespace, name)| !name.contains('/') && *namespace == template.key.1)
         .map(|(namespace, name)| Input {
             key: ("HelmChart".into(), namespace.to_string(), name.to_string()),
             links: std::iter::once(object.reported("status.helmChart"))
@@ -333,6 +360,7 @@ fn application(reference: DeliveryObjectRef, object: &DynamicObject) -> Node {
         locations,
         offers: None,
         applied: None,
+        doubt: None,
         path: None,
         owner,
         object: reference,
@@ -362,6 +390,7 @@ fn application_set(reference: DeliveryObjectRef, object: &DynamicObject) -> Node
         locations,
         offers: None,
         applied: None,
+        doubt: None,
         path: None,
         owner: None,
         object: reference,

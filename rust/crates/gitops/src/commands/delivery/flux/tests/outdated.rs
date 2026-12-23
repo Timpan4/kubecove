@@ -127,3 +127,38 @@ async fn a_suspended_source_with_another_pin_is_not_delivered() {
         assert_eq!(controller.state, expected, "{artifact} {commit:?}");
     }
 }
+
+#[tokio::test]
+async fn a_release_that_the_last_attempt_did_not_make_is_of_no_known_source() {
+    let status = |released: &str, attempted: i64| {
+        json!({
+            "observedGeneration": 2, "helmChart": "charts/shop-web",
+            "lastAttemptedGeneration": attempted, "lastAttemptedRevision": "1.1.0",
+            "conditions": [
+                condition("Ready", released, "UpgradeFailed", ""),
+                condition("Released", released, "UpgradeFailed", ""),
+            ],
+            "history": [
+                { "version": 2, "status": if released == "True" { "deployed" } else { "failed" }, "chartVersion": "1.1.0" },
+                { "version": 1, "status": if released == "True" { "superseded" } else { "deployed" }, "chartVersion": "1.1.0" },
+            ],
+        })
+    };
+    // The index of the source that the attempted and the applied revision are from.
+    for (status, attempted, applied) in [
+        (status("True", 2), Some(0), Some(0)),
+        // The same version can come from a repository that the spec named before.
+        (status("False", 2), Some(0), None),
+        (status("True", 1), None, None),
+    ] {
+        let controller = chart_release(status).release().await;
+        for (role, expected) in [
+            (DeliveryRevisionRole::Attempted, attempted),
+            (DeliveryRevisionRole::Applied, applied),
+        ] {
+            let revision = revision(&controller, role).unwrap();
+            assert_eq!(revision.value, "1.1.0");
+            assert_eq!(revision.source_index, expected, "{role:?}");
+        }
+    }
+}
