@@ -488,6 +488,36 @@ async fn a_section_of_a_service_parent_is_a_port_name() {
     assert_eq!(labels, ["Port name", "Listener"]);
 }
 
+// Failure mode: the controller that accepts a route hides the one that rejects it.
+#[tokio::test]
+async fn the_least_favorable_controller_report_on_a_parent_wins() {
+    let parent = json!({"name": "edge", "namespace": "infra"});
+    let accepted = |generation| condition("Accepted", "True", "Accepted", Some(generation));
+    for (other, tone) in [
+        (accepted(4), GatewayTone::Success),
+        (accepted(3), GatewayTone::Warning),
+        (
+            condition("Accepted", "False", "NotAllowed", Some(4)),
+            GatewayTone::Error,
+        ),
+    ] {
+        let statuses: Vec<_> = [("one", accepted(4)), ("two", other)]
+            .into_iter()
+            .map(|(name, accepted)| {
+                let resolved = condition("ResolvedRefs", "True", "ResolvedRefs", Some(4));
+                json!({"parentRef": parent, "controllerName": format!("example.com/{name}"),
+                    "conditions": [accepted, resolved]})
+            })
+            .collect();
+        let read = Cluster::installed()
+            .with(ROUTE, route(json!([parent]), json!([]), json!(statuses)))
+            .denied(GATEWAY)
+            .route()
+            .await;
+        assert_eq!(read.0.route.unwrap().parents[0].verdict.tone, tone);
+    }
+}
+
 #[tokio::test]
 async fn cross_namespace_backends_need_a_matching_grant() {
     let grant = |from_namespace: &str, from_kind: &str, to_name: Option<&str>| {
@@ -526,6 +556,11 @@ async fn cross_namespace_backends_need_a_matching_grant() {
             GatewayGrantState::NotGranted,
         ),
         (json!([]), GatewayGrantState::NotGranted),
+        // A grant that cannot be read may be the one that allows it.
+        (
+            json!([{"metadata": {"name": "odd"}, "spec": {"from": "x"}}]),
+            GatewayGrantState::Unknown,
+        ),
     ] {
         let read = base().list(GRANTS, grants.clone()).route().await;
         assert_eq!(read.backend().grant, expected, "{grants}");

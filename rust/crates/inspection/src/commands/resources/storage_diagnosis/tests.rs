@@ -568,3 +568,27 @@ async fn a_partial_pod_list_never_proves_that_no_pod_uses_the_claim() {
     assert_eq!(result.consumers_state, StorageReadState::Truncated);
     assert!(result.findings[0].detail.contains("unknown"));
 }
+
+#[tokio::test]
+async fn credentials_in_claim_and_volume_messages_are_redacted() {
+    let leak = |source: &str| {
+        format!("{source}: Post \"https://csi:fake-pass@array.example\": token=fake-token")
+    };
+    let mut resizing = bound();
+    resizing["status"]["conditions"] = json!([
+        {"type": "ControllerResizeError", "status": "True", "message": leak("claim")}
+    ]);
+    let mut failed = volume(own_ref("claim-uid"));
+    failed["status"]["message"] = json!(leak("volume"));
+    let result = Cluster::default()
+        .with(CLAIM, resizing)
+        .with(VOLUME, failed)
+        .with(CLASS, class("Immediate", "csi.example"))
+        .claim()
+        .await;
+    assert!(result.findings[0].detail.contains("claim: Post"));
+    assert!(value(&result.observed, "Condition ControllerResizeError").contains("claim: Post"));
+    assert!(value(&result.observed, "Volume message").contains("volume: Post"));
+    let shown = serde_json::to_string(&result).unwrap();
+    assert!(!shown.contains("fake-"), "{shown}");
+}

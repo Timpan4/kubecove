@@ -568,3 +568,58 @@ async fn an_unobserved_change_does_not_blame_the_previous_revision() {
     );
     assert_eq!(result.gaps[0].status, RolloutGapStatus::Missing);
 }
+
+// Failure mode: full counts from before the last change, or beside old replicas, read as healthy.
+#[tokio::test]
+async fn full_counts_are_not_healthy_until_they_describe_only_the_current_revision() {
+    for (observed, total, expected) in [
+        (2, 3, RolloutState::Healthy),
+        (1, 3, RolloutState::Progressing),
+        (2, 4, RolloutState::Progressing),
+    ] {
+        let mut deployment = stuck_deployment();
+        deployment["status"] = json!({"observedGeneration":observed,"replicas":total,
+            "updatedReplicas":3,"readyReplicas":3,"availableReplicas":3});
+        let result = stuck()
+            .deployment(deployment)
+            .pods(vec![])
+            .deployment_read()
+            .await;
+        assert_eq!(result.state, expected, "{observed} {total}");
+        assert_eq!(
+            result.health.state == HealthAssessmentState::Healthy,
+            expected == RolloutState::Healthy
+        );
+    }
+}
+
+#[tokio::test]
+async fn credentials_in_conditions_events_and_errors_are_redacted() {
+    let leak = |source: &str| {
+        format!("{source}: Get \"https://bot:fake-pass@hook.example\": refused, token=fake-token")
+    };
+    let mut deployment = stuck_deployment();
+    deployment["status"]["conditions"] = json!([{"type":"ReplicaFailure","status":"True",
+        "reason":"FailedCreate","message":leak("condition")}]);
+    let mut cluster = stuck()
+        .deployment(deployment)
+        .pods(vec![pod(
+            "api-2-a",
+            "rs2",
+            waiting_on("ErrImagePull", &leak("registry")),
+        )])
+        .events(
+            "api-2-a-uid",
+            vec![event("e", "api-2-a-uid", "FailedMount", &leak("event"))],
+        );
+    let error = json!({"kind":"Status","apiVersion":"v1","metadata":{},"status":"Failure",
+        "message":leak("read error"),"reason":"BadRequest","code":400});
+    cluster
+        .replies
+        .insert(events_of("dep"), (StatusCode::BAD_REQUEST, error));
+    let shown = serde_json::to_string(&cluster.deployment_read().await).unwrap();
+    for source in ["condition", "registry", "event", "read error"] {
+        assert!(shown.contains(&format!("{source}: Get")), "{source}");
+    }
+    assert!(!shown.contains("fake-"), "{shown}");
+}

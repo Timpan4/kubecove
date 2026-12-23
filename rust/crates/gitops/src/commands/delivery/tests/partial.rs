@@ -143,3 +143,51 @@ async fn a_replaced_controller_keeps_the_identity_that_was_opened() {
     let found = trace.gaps[0].object.as_ref().expect("object");
     assert_eq!(found.uid.as_deref(), Some("new-uid"));
 }
+
+#[tokio::test]
+async fn a_daemon_set_is_complete_only_when_every_pod_is_updated_and_available() {
+    for (updated, available, expected) in [
+        (2, 2, DeliveryRollout::Complete),
+        (1, 2, DeliveryRollout::Progressing),
+        (2, 1, DeliveryRollout::Progressing),
+    ] {
+        let set = json!({ "status": {
+            "desiredNumberScheduled": 2,
+            "updatedNumberScheduled": updated,
+            "numberAvailable": available,
+        }});
+        let trace = trace_pod(standalone("DaemonSet", &set, None), None).await;
+        assert_eq!(
+            trace.workloads[0].rollout, expected,
+            "{updated} {available}"
+        );
+    }
+}
+
+// Failure mode: a controller opened itself is delivered on the word of the workloads that were read.
+#[tokio::test]
+async fn a_controller_is_not_delivered_while_a_workload_is_unread_or_elsewhere() {
+    let mut trace = trace_pod(cluster(), None).await;
+    trace.target.kind = "Kustomization".into();
+    let here = DeliveryDestinationState::SameCluster;
+    for (managed, destination, expected) in [
+        (&["api"][..], here, DeliveryState::Delivered),
+        (&["api", "worker"], here, DeliveryState::Unverified),
+        (
+            &["api"],
+            DeliveryDestinationState::Unverified,
+            DeliveryState::Unverified,
+        ),
+    ] {
+        let mut read = controller(DeliveryState::Delivered, B, B);
+        read.managed_workloads = managed
+            .iter()
+            .map(|name| reference("Deployment", name))
+            .collect();
+        read.destination.state = destination;
+        trace.controllers = vec![read];
+        trace.state = DeliveryState::Unverified;
+        verdict::conclude(&mut trace);
+        assert_eq!(trace.state, expected, "{managed:?}");
+    }
+}

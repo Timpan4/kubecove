@@ -378,6 +378,21 @@ fn a_relist_keeps_a_known_terminating_pod_until_it_is_omitted() {
     assert_eq!(sources.total(), 0);
 }
 
+// Failure mode: the lines of a recreated Pod are labelled with the old one, or stop when the
+// late deletion of the old one arrives.
+#[test]
+fn a_recreated_pod_replaces_its_namesake_and_survives_its_late_deletion() {
+    let [old, new] = ["old", "new"].map(|uid| pod_uid("api", uid, &["app"]));
+    let recreated = PodSources::from_pods(std::slice::from_ref(&new)).selected();
+    let mut sources = PodSources::from_pods(std::slice::from_ref(&old));
+    assert!(sources.apply(WatchEvent::Modified(new.clone())));
+    assert_eq!(sources.selected(), recreated);
+    assert!(!sources.apply(WatchEvent::Deleted(old)));
+    assert_eq!(sources.selected(), recreated);
+    assert!(sources.apply(WatchEvent::Deleted(new)));
+    assert_eq!(sources.total(), 0);
+}
+
 // Failure mode: a container that had not started counts as attached, so its retry asks for no
 // tail and the first lines of a joining Pod are lost.
 #[tokio::test(start_paused = true)]

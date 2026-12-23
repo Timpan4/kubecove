@@ -143,7 +143,6 @@ describe("observed history", () => {
 		const late = readTicket();
 		history.setScope("prod/shop");
 		history.observe({ ticket: late, diagnosis: diagnosis([seen("Pod", "a", { restarts: "3" })]) }, now);
-		history.setScope("dev/shop");
 		read([seen("Pod", "a", { restarts: "4" })]);
 		expect(history.view(row("a"))).toBeNull();
 		read([seen("Pod", "a", { restarts: "5" })]);
