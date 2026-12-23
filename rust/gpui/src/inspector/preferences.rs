@@ -99,15 +99,24 @@ impl Inspector {
     /// `formatExactTimestamp` at the web's default minute precision: local
     /// time has no suffix, UTC is marked.
     pub(super) fn exact_timestamp(&self, value: &str) -> Option<String> {
+        self.format_timestamp(value, "%Y-%m-%d %H:%M")
+    }
+
+    /// `formatExactTimestamp` at second precision.
+    pub(super) fn exact_timestamp_seconds(&self, value: &str) -> Option<String> {
+        self.format_timestamp(value, "%Y-%m-%d %H:%M:%S")
+    }
+
+    fn format_timestamp(&self, value: &str, format: &str) -> Option<String> {
         let time = chrono::DateTime::parse_from_rfc3339(value).ok()?;
         Some(match self.persisted.preferences.timestamp_timezone {
             crate::preferences::TimestampTimezone::Utc => time
                 .with_timezone(&chrono::Utc)
-                .format("%Y-%m-%d %H:%M UTC")
+                .format(&format!("{format} UTC"))
                 .to_string(),
             crate::preferences::TimestampTimezone::Local => time
                 .with_timezone(&chrono::Local)
-                .format("%Y-%m-%d %H:%M")
+                .format(format)
                 .to_string(),
         })
     }

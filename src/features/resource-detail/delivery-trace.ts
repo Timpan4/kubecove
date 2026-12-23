@@ -14,93 +14,19 @@ import type {
 	DeliveryRollout,
 	DeliveryState,
 	DeliveryTrace,
-	DeliveryTraceTarget,
 	DeliveryWorkload,
 } from "@/lib/delivery-types";
 import type { ResourceSummary } from "@/lib/types";
 import type { TimestampTimezone } from "@/lib/settings";
 import { formatExactTimestamp } from "@/components/timestamp-format";
 import type { ChipVariant } from "./constants";
+import { lineageSection, otherClaims, sourceRole, statusLabel } from "./delivery-lineage";
+import { deliveryObjectResource, isGitOpsObject, objectLabel, sameObject } from "./delivery-objects";
 
 // The text of the Delivery section. `rust/gpui/src/inspector/delivery_trace/model.rs` says the same.
 
-const WORKLOAD_VERSIONS = new Map([
-	["Pod", "v1"],
-	["ReplicaSet", "apps/v1"],
-	["Deployment", "apps/v1"],
-	["StatefulSet", "apps/v1"],
-	["DaemonSet", "apps/v1"],
-]);
-const CONTROLLERS = new Set([
-	"argoproj.io/Application",
-	"kustomize.toolkit.fluxcd.io/Kustomization",
-	"helm.toolkit.fluxcd.io/HelmRelease",
-]);
-/** GitOps kinds a trace can point to, by API group and kind, with their plural. All are namespaced. */
-const GITOPS_PLURALS = new Map([
-	["argoproj.io/Application", "applications"],
-	["argoproj.io/ApplicationSet", "applicationsets"],
-	["argoproj.io/AppProject", "appprojects"],
-	["kustomize.toolkit.fluxcd.io/Kustomization", "kustomizations"],
-	["helm.toolkit.fluxcd.io/HelmRelease", "helmreleases"],
-	["source.toolkit.fluxcd.io/GitRepository", "gitrepositories"],
-	["source.toolkit.fluxcd.io/OCIRepository", "ocirepositories"],
-	["source.toolkit.fluxcd.io/HelmRepository", "helmrepositories"],
-	["source.toolkit.fluxcd.io/HelmChart", "helmcharts"],
-	["source.toolkit.fluxcd.io/Bucket", "buckets"],
-	["source.toolkit.fluxcd.io/ExternalArtifact", "externalartifacts"],
-]);
 const MANAGED_WORKLOAD_LIMIT = 10;
 const EVIDENCE_POD_LIMIT = 3;
-
-function groupKind(apiVersion: string, kind: string): string {
-	return `${apiVersion.split("/", 1)[0]}/${kind}`;
-}
-
-/** What to trace for an open resource, or null when it has no Delivery section. */
-export function deliveryTarget(resource: ResourceSummary, uid: string | undefined): DeliveryTraceTarget | null {
-	const { apiVersion, kind, name, namespace } = resource;
-	if (!namespace) return null;
-	const target = { kind, namespace, name, ...(uid && { uid }) };
-	if (!resource.dynamic) {
-		const version = WORKLOAD_VERSIONS.get(kind);
-		if (!version || (apiVersion && apiVersion !== version)) return null;
-		return { role: "workload", apiVersion: version, ...target };
-	}
-	return apiVersion && CONTROLLERS.has(groupKind(apiVersion, kind)) ? { role: "controller", apiVersion, ...target } : null;
-}
-
-/** The detail to open for a reference, or null when KubeCove has no page for its kind. */
-export function deliveryObjectResource(ref: DeliveryObjectRef): ResourceSummary | null {
-	if (!ref.namespace) return null;
-	const identity = {
-		cluster: ref.cluster,
-		kind: ref.kind,
-		name: ref.name,
-		namespace: ref.namespace,
-		...(ref.uid && { uid: ref.uid }),
-		age: "",
-		health: "unknown",
-	} satisfies Partial<ResourceSummary>;
-	const workloadVersion = WORKLOAD_VERSIONS.get(ref.kind);
-	if (workloadVersion && (!ref.apiVersion || ref.apiVersion === workloadVersion)) {
-		return { ...identity, apiVersion: workloadVersion };
-	}
-	const [group, version] = (ref.apiVersion ?? "").split("/");
-	const plural = GITOPS_PLURALS.get(`${group}/${ref.kind}`);
-	if (!plural || !version) return null;
-	return { ...identity, apiVersion: `${group}/${version}`, group, version, plural, namespaced: true, dynamic: true };
-}
-
-/** Whether two references name one object. A UID is compared only when both have one. */
-function sameObject(a: DeliveryObjectRef, b: DeliveryObjectRef): boolean {
-	return a.cluster === b.cluster && a.kind === b.kind && a.namespace === b.namespace && a.name === b.name
-		&& groupKind(a.apiVersion ?? b.apiVersion ?? "", a.kind) === groupKind(b.apiVersion ?? a.apiVersion ?? "", b.kind);
-}
-
-export function objectLabel(ref: Pick<DeliveryObjectRef, "kind" | "namespace" | "name">): string {
-	return `${ref.kind} ${ref.namespace ? `${ref.namespace}/` : ""}${ref.name}`;
-}
 
 /** A timestamp that always names its zone, because a hold's end is read by people in several. */
 export function zonedTimestamp(value: string, timezone: TimestampTimezone): string {
@@ -152,27 +78,51 @@ const BLOCKERS = {
 	rollout: "Rollout failed",
 } satisfies Record<DeliveryBlockerKind, string>;
 
-function blockerTitle({ kind, intentional }: DeliveryBlocker): string {
-	const label = BLOCKERS[kind];
-	if (intentional) return `Held on purpose · ${label.toLowerCase()}`;
+/** The same blockers on a controller with no change known to wait. None of them is the reason for its state. */
+const IDLE_BLOCKERS = new Map<DeliveryBlockerKind, string>([
+	["dependency", "Dependency"],
+	["source", "Source"],
+]);
+
+/** Whether a blocker stops nothing known. A failed rollout is live evidence, so it always counts. */
+function isIdle({ kind }: DeliveryBlocker, { state }: DeliveryController): boolean {
+	return kind !== "rollout" && (state === "unverified" || state === "delivered");
+}
+
+function blockerTitle({ kind, intentional }: DeliveryBlocker, idle: boolean): string {
+	const label = (idle && IDLE_BLOCKERS.get(kind)) || BLOCKERS[kind];
+	if (intentional && !idle) return `Held on purpose · ${label.toLowerCase()}`;
 	return `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
 }
 
 export interface DeliveryBlockerView {
 	title: string;
-	intentional: boolean;
+	/** A hold someone configured, or a blocker that stops nothing known. Not shown as an error. */
+	neutral: boolean;
 	message: string;
-	inspectLabel: string;
+	/** What the title cannot say: whose blocker it is, or that no change is known to wait. */
+	note?: string;
+	/** Names the object to inspect, also when it cannot be opened. */
+	inspectLabel?: string;
 	/** Null when the object is already open, has no page, or lives in an unverified cluster. */
 	inspect: ResourceSummary | null;
 	nextEligibleAt?: string;
 	evidence: string[];
 }
 
+/** The full text behind a short form, for the copy button beside it. */
+export interface DeliveryCopy {
+	label: string;
+	value: string;
+}
+
 export interface DeliveryFact {
 	label: string;
 	value: string;
 	note?: string;
+	/** Set when `value` or `note` is a short form. */
+	copyValue?: DeliveryCopy;
+	copyNote?: DeliveryCopy;
 	evidence: string[];
 	/** The object `value` names, when it can be opened. */
 	open?: { label: string; resource: ResourceSummary };
@@ -222,6 +172,20 @@ const REVISIONS = {
 
 const PROVIDERS = { argo: "Argo CD", flux: "Flux" } as const;
 
+/** Commit hashes and digests cut to a length that still tells them apart. The full text is copied. */
+export function shortHashes(text: string): string {
+	// A whole word, so a name that only contains hex digits stays as it is. A full stop can end it.
+	return text.replace(/[\w.-]+/g, (word) => {
+		const [, hash, end] = /^([0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{128})(\.*)$/i.exec(word) ?? [];
+		return hash ? `${hash.slice(0, hash.length === 40 ? 8 : 12)}${end}` : word;
+	});
+}
+
+/** `copy` only when the short form left something out. */
+function copyOf(label: string, value: string): DeliveryCopy | undefined {
+	return shortHashes(value) === value ? undefined : { label, value };
+}
+
 export interface DeliveryView {
 	blockers: DeliveryBlockerView[];
 	/** Competing claims come first, because a conflict explains the state. */
@@ -239,25 +203,26 @@ export function deliverySummary({ summary, controllers }: DeliveryTrace): string
 /** Everything the section shows below the summary, with each fact's exact object and field. */
 export function deliveryView(trace: DeliveryTrace, timezone: TimestampTimezone): DeliveryView {
 	const time = (value: string) => zonedTimestamp(value, timezone);
-	// An unverified destination's workloads live in a cluster KubeCove cannot name, so a same-named
+	// An unverified destination's objects live in a cluster KubeCove cannot name, so a same-named
 	// object in this context would be the wrong one.
 	const resourceFor = (ref: DeliveryObjectRef, controller?: DeliveryController) =>
-		sameObject(ref, trace.target) || (controller?.destination.state === "unverified" && WORKLOAD_VERSIONS.has(ref.kind))
+		sameObject(ref, trace.target) || (controller?.destination.state === "unverified" && !isGitOpsObject(ref))
 			? null
 			: deliveryObjectResource(ref);
 	const openFor = (ref: DeliveryObjectRef, controller?: DeliveryController): Pick<DeliveryFact, "open"> => {
 		const resource = resourceFor(ref, controller);
 		return resource ? { open: { label: `Open ${objectLabel(ref)}`, resource } } : {};
 	};
+	const line = (evidence: DeliveryEvidence) => evidenceLine(evidence, time);
 	const claimFact = (label: string, claim: DeliveryClaim): DeliveryFact => ({
 		label,
 		value: objectLabel(claim),
 		note: CONFIRMATIONS[claim.confirmation],
-		evidence: [evidenceLine(claim.evidence, time)],
+		evidence: [line(claim.evidence)],
 	});
 
 	function controllerSection(controller: DeliveryController): DeliverySection {
-		const { destination, sources, managedWorkloads } = controller;
+		const { destination, sources, managedWorkloads, lineage } = controller;
 		const several = sources.length > 1;
 		const shown = managedWorkloads.slice(0, MANAGED_WORKLOAD_LIMIT);
 		const hidden = managedWorkloads.length - shown.length;
@@ -268,30 +233,36 @@ export function deliveryView(trace: DeliveryTrace, timezone: TimestampTimezone):
 			facts: [
 				...controller.revisions.map((revision) => ({
 					label: `${REVISIONS[revision.role]}${several && revision.sourceIndex !== undefined ? `, source ${revision.sourceIndex + 1}` : ""}`,
-					value: revision.value,
-					evidence: [evidenceLine(revision.evidence, time)],
+					value: shortHashes(revision.value),
+					copyValue: copyOf("revision", revision.value),
+					evidence: [line(revision.evidence)],
 				})),
 				{
 					label: "Destination",
 					value: `${destination.label}${destination.namespace ? `, namespace ${destination.namespace}` : ""}`,
 					note: destination.state === "unverified"
 						? "Unverified. No context is known to be this cluster, so its live objects are not read or opened."
-						: "The cluster this controller runs in.",
-					evidence: [evidenceLine(destination.evidence, time)],
+						: controller.provider === "argo" ? "The cluster this controller runs in." : undefined,
+					evidence: [line(destination.evidence)],
 				},
-				...sources.map((source, index) => ({
-					label: several ? `Source ${index + 1}` : "Source",
-					value: `${source.label}${source.path ? `, path ${source.path}` : ""}`,
-					evidence: [`${BASES.declared} · ${objectLabel(source.object ?? controller.object)}`],
-					...(source.object && openFor(source.object)),
-				})),
+				...sources.map((source, index) => {
+					const role = sourceRole(lineage?.sourceRoles.find(({ sourceIndex }) => sourceIndex === index), line);
+					return {
+						label: several ? `Source ${index + 1}` : "Source",
+						value: `${source.label}${source.path ? `, path ${source.path}` : ""}`,
+						note: role.note,
+						evidence: [`${BASES.declared} · ${objectLabel(source.object ?? controller.object)}`, ...role.evidence],
+						...(source.object && openFor(source.object)),
+					};
+				}),
 				...controller.statuses.map((status) => ({
-					label: status.label,
+					label: statusLabel(status),
 					value: status.value,
-					note: status.message,
-					evidence: [evidenceLine(status.evidence, time)],
+					note: status.message && shortHashes(status.message),
+					copyNote: status.message ? copyOf("message", status.message) : undefined,
+					evidence: [line(status.evidence)],
 				})),
-				...controller.managedBy.map((claim) => claimFact("Managed by", claim)),
+				...otherClaims(controller).map((claim) => claimFact("Managed by", claim)),
 				...shown.map((workload) => ({
 					label: "Manages",
 					value: objectLabel(workload),
@@ -303,9 +274,28 @@ export function deliveryView(trace: DeliveryTrace, timezone: TimestampTimezone):
 		};
 	}
 
-	const sections = [
+	function blockerView(controller: DeliveryController, blocker: DeliveryBlocker): DeliveryBlockerView {
+		const idle = isIdle(blocker, controller);
+		const inspect = resourceFor(blocker.inspect, controller);
+		const notes = [
+			...(trace.controllers.length > 1 ? [`${PROVIDERS[controller.provider]} ${objectLabel(controller.object)}.`] : []),
+			...(idle ? ["No change is known to wait for this."] : []),
+		];
+		return {
+			title: blockerTitle(blocker, idle),
+			neutral: blocker.intentional || idle,
+			message: blocker.message,
+			note: notes.join(" ") || undefined,
+			inspectLabel: sameObject(blocker.inspect, trace.target) ? undefined : `Inspect ${objectLabel(blocker.inspect)}`,
+			inspect,
+			nextEligibleAt: blocker.nextEligibleAt && time(blocker.nextEligibleAt),
+			evidence: blocker.evidence.map(line),
+		};
+	}
+
+	const sections: DeliverySection[] = [
 		...trace.workloads.map((workload) => ({ ...workloadSection(workload), ...openFor(workload.object) })),
-		...trace.controllers.map(controllerSection),
+		...trace.controllers.flatMap((controller) => [controllerSection(controller), ...lineageSection(controller, { line, openFor })]),
 	];
 	if (trace.claims.length > 0) {
 		// A conflict explains the state, so it comes before what each controller reports.
@@ -331,27 +321,19 @@ export function deliveryView(trace: DeliveryTrace, timezone: TimestampTimezone):
 		});
 	}
 	return {
-		blockers: trace.controllers.flatMap((controller) => controller.blockers.map((blocker) => ({
-			title: blockerTitle(blocker),
-			intentional: blocker.intentional,
-			message: blocker.message,
-			inspectLabel: `Inspect ${objectLabel(blocker.inspect)}`,
-			inspect: resourceFor(blocker.inspect, controller),
-			nextEligibleAt: blocker.nextEligibleAt && time(blocker.nextEligibleAt),
-			evidence: blocker.evidence.map((evidence) => evidenceLine(evidence, time)),
-		}))),
+		blockers: trace.controllers.flatMap((controller) => controller.blockers.map((blocker) => blockerView(controller, blocker))),
 		sections,
 		gaps: [...trace.gaps, ...trace.controllers.flatMap((controller) => controller.gaps)].map(gapView),
 	};
 }
 
-function gapView({ reason, message, object }: DeliveryGap): DeliveryGapView {
-	return { reason: GAPS[reason], message, object: object && objectLabel(object) };
-}
-
 /** A controller that finished says so in its own words while the trace as a whole did not deliver. */
 function controllerBadge(state: DeliveryState, traced: DeliveryState): DeliveryBadge {
 	return state === "delivered" && traced !== "delivered" ? { label: "Reports delivered", tone: "neutral" } : deliveryState(state);
+}
+
+function gapView({ reason, message, object }: DeliveryGap): DeliveryGapView {
+	return { reason: GAPS[reason], message, object: object && objectLabel(object) };
 }
 
 /**
@@ -376,12 +358,14 @@ function workloadSection(workload: DeliveryWorkload): DeliverySection {
 		const count = `${pods.length} ${pods.length === 1 ? "Pod" : "Pods"}`;
 		const state = `${init ? "Init container" : "Container"} ${ready ? "ready" : "not ready"} in ${count}${reason ? `, ${reason}` : ""}.`;
 		const named = pods.slice(0, EVIDENCE_POD_LIMIT).join(", ");
+		const digest = imageId?.slice(imageId.lastIndexOf("@") + 1);
 		const more = pods.length > EVIDENCE_POD_LIMIT ? ` and ${pods.length - EVIDENCE_POD_LIMIT} more` : "";
 		const status = `${BASES.liveObservation} · ${named}${more} · status.${init ? "initContainerStatuses" : "containerStatuses"}[${name}]`;
 		return {
 			label: name,
 			value: reportedImage ?? image,
-			note: `${state} ${reportedImage ? "" : "Image name declared, not reported. "}${imageId ? `Digest ${imageId.slice(imageId.lastIndexOf("@") + 1)}` : "Digest not reported."}`,
+			note: `${state} ${reportedImage ? "" : "Image name declared, not reported. "}${digest ? `Digest ${shortHashes(digest)}` : "Digest not reported."}`,
+			copyNote: digest ? copyOf("digest", digest) : undefined,
 			evidence: reportedImage ? [status] : [`${BASES.declared} · ${named}${more} · spec.${init ? "initContainers" : "containers"}[${name}]`, status],
 		};
 	});

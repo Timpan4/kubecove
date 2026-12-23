@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Link2 } from "lucide-svelte";
+	import { Layers, Link2 } from "lucide-svelte";
 	import ResourceLiveStatusMenu from "@/components/ResourceLiveStatusMenu.svelte";
 	import { Button } from "@/components/ui/svelte";
 	import { ARGO_APPLICATION_API_VERSION, argoApplicationWatchKey } from "@/lib/argo-application-inspection";
@@ -30,6 +30,7 @@
 	import type { SavedWorkspace } from "@/lib/workspace-model";
 	import { argoTrackingKey, getArgoOperationTracker } from "./argo-operation-tracker";
 	import ArgoConnectionDialog from "./ArgoConnectionDialog.svelte";
+	import { DELIVERIES_LABEL } from "./gitops-nav";
 	import GitOpsControllerHealth from "./GitOpsControllerHealth.svelte";
 	import GitOpsView from "./GitOpsView.svelte";
 	import {
@@ -58,6 +59,7 @@
 		onTargetGitOpsApplicationResolved = () => {},
 		onOpenResources,
 		onResourceInspect,
+		onOpenDeliveries,
 	}: {
 		workspace: SavedWorkspace;
 		sourceReady: boolean;
@@ -74,6 +76,7 @@
 			gitOpsFocusApplication?: ArgoApplicationSummary | null,
 		) => void;
 		onResourceInspect: (resource: ResourceSummary, detailTab?: PathStateDetailTab) => void;
+		onOpenDeliveries: () => void;
 	} = $props();
 
 	const client = createTauriClient();
@@ -245,6 +248,9 @@
 </script>
 
 {#snippet refreshControls()}
+	<Button type="button" variant="outline" size="sm" onclick={onOpenDeliveries}>
+		<Layers data-icon="inline-start" />{DELIVERIES_LABEL}
+	</Button>
 	{#key live.key}
 		<ResourceLiveStatusMenu {live} disabled={!sourceReady} />
 	{/key}

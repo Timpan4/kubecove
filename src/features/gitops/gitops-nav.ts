@@ -1,7 +1,12 @@
+import type { TreeNodeId } from "@/lib/tree-nav";
 import type { FluxResourceKind } from "@/lib/types";
 
 export const ARGO_PROVIDER_GROUP_ID = "gitops:argo";
 export const FLUX_PROVIDER_GROUP_ID = "gitops:flux";
+
+/** The list of every workspace context's deliveries. */
+export const DELIVERIES_LABEL = "All deliveries";
+export const DELIVERIES_NODE: TreeNodeId = { type: "kind", section: "argo", group: "gitops:deliveries", kind: DELIVERIES_LABEL };
 
 export type ArgoKindKey = "applications" | "applicationSets" | "appProjects";
 

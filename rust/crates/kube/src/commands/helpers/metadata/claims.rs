@@ -14,8 +14,16 @@ pub struct GitOpsClaim {
     pub kind: &'static str,
     pub name: String,
     pub namespace: Option<String>,
+    /// `labels` or `annotations`, and the key in it.
+    set_by: (&'static str, &'static str),
+}
+
+impl GitOpsClaim {
     /// The label or annotation, as `metadata.annotations["..."]`.
-    pub field: String,
+    pub fn field(&self) -> String {
+        let (map, key) = self.set_by;
+        format!("metadata.{map}[\"{key}\"]")
+    }
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -38,7 +46,7 @@ pub fn git_ops_claims(metadata: &ObjectMeta, group: &str, kind: &str) -> GitOpsC
             .cloned()
     };
     let mut result = GitOpsClaims::default();
-    let mut add = |provider, claim_kind, name: String, namespace: Option<String>, field| {
+    let mut add = |provider, claim_kind, name: String, namespace: Option<String>, set_by| {
         let known = result.claims.iter().any(|claim: &GitOpsClaim| {
             claim.provider == provider
                 && claim.kind == claim_kind
@@ -51,7 +59,7 @@ pub fn git_ops_claims(metadata: &ObjectMeta, group: &str, kind: &str) -> GitOpsC
                 kind: claim_kind,
                 name,
                 namespace,
-                field,
+                set_by,
             });
         }
     };
@@ -66,7 +74,7 @@ pub fn git_ops_claims(metadata: &ObjectMeta, group: &str, kind: &str) -> GitOpsC
                 "Application",
                 app,
                 None,
-                annotation(ANNOTATION_ARGOCD_TRACKING_ID),
+                ("annotations", ANNOTATION_ARGOCD_TRACKING_ID),
             );
         } else {
             foreign = Some(id);
@@ -78,7 +86,7 @@ pub fn git_ops_claims(metadata: &ObjectMeta, group: &str, kind: &str) -> GitOpsC
             "Application",
             app,
             None,
-            annotation(ANNOTATION_ARGOCD_APP_NAME),
+            ("annotations", ANNOTATION_ARGOCD_APP_NAME),
         );
     }
     if let Some(app) = value(true, LABEL_ARGOCD_APP_NAME) {
@@ -87,7 +95,7 @@ pub fn git_ops_claims(metadata: &ObjectMeta, group: &str, kind: &str) -> GitOpsC
             "Application",
             app,
             None,
-            label(LABEL_ARGOCD_APP_NAME),
+            ("labels", LABEL_ARGOCD_APP_NAME),
         );
     }
     for (claim_kind, name_key, namespace_key) in [
@@ -108,20 +116,12 @@ pub fn git_ops_claims(metadata: &ObjectMeta, group: &str, kind: &str) -> GitOpsC
                 claim_kind,
                 name,
                 value(true, namespace_key),
-                label(name_key),
+                ("labels", name_key),
             );
         }
     }
     result.foreign_tracking_id = foreign;
     result
-}
-
-fn annotation(key: &str) -> String {
-    format!("metadata.annotations[\"{key}\"]")
-}
-
-fn label(key: &str) -> String {
-    format!("metadata.labels[\"{key}\"]")
 }
 
 /// Whether `<app>:<group>/<kind>:<namespace>/<name>` names this object, as Argo CD requires

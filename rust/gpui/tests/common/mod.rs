@@ -6,6 +6,7 @@ mod argo;
 mod context_topology;
 mod coverage;
 mod delivery;
+mod delivery_list;
 mod delivery_trace;
 mod detail_tabs;
 mod diagnosis;
@@ -20,6 +21,7 @@ mod rollouts;
 mod session_controls;
 mod settings_integrations;
 mod settings_remote;
+mod source_consumers;
 mod storage;
 mod timing;
 mod unexpected;
@@ -112,6 +114,8 @@ pub struct Fixture {
     details: Vec<ResourceDetailsFull>,
     #[serde(rename = "deliveryTraces")]
     delivery_traces: delivery_trace::DeliveryTraces,
+    #[serde(rename = "sourceConsumers")]
+    source_consumers: source_consumers::SourceConsumersFixture,
     storage: Vec<kubecove_lib::models::StorageDiagnosis>,
     #[serde(default)]
     gateway: gateway::GatewayFixture,
@@ -130,6 +134,10 @@ pub struct Fixture {
     /// The scripted controller mode; empty means healthy.
     #[serde(skip)]
     pub gitops_controller_mode: Mutex<String>,
+    #[serde(rename = "deliveryLists", default)]
+    delivery_lists: delivery_list::Modes,
+    #[serde(skip)]
+    pub delivery_list_mode: Mutex<String>,
     helm: delivery::Helm,
     /// Per-namespace graphs, which the incident guide reads for Pods.
     #[serde(rename = "namespaceTopologies")]
@@ -223,6 +231,15 @@ impl Backend for Fixture {
         target: kubecove_lib::models::DeliveryTraceTarget,
     ) -> Read<kubecove_lib::models::DeliveryTrace> {
         self.delivery_trace_fixture(context, target)
+    }
+
+    fn source_consumers(
+        &self,
+        context: String,
+        target: kubecove_lib::models::SourceConsumersTarget,
+        scope: kubecove_lib::models::SourceConsumersScope,
+    ) -> Read<kubecove_lib::models::SourceConsumers> {
+        self.source_consumers_fixture(context, target, scope)
     }
     fn open_documentation(&self) -> Read<()> {
         self.documentation_requests
@@ -506,6 +523,9 @@ impl Backend for Fixture {
     }
     fn metrics(&self, scope: Scope) -> Read<kubecove_lib::models::ResourceMetricsSummary> {
         self.metrics_fixture(scope)
+    }
+    fn deliveries(&self, context: String) -> Read<kubecove_gpui::deliveries::ContextDeliveries> {
+        self.deliveries_fixture(context)
     }
     fn gitops(&self, context: String) -> Read<GitOpsInventory> {
         self.gitops_fixture(context)

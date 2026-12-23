@@ -36,6 +36,7 @@ export interface MockArgs {
 	token?: string;
 	uid?: string;
 	show?: boolean;
+	scope?: import("./source-consumers-types").SourceConsumersScope;
 	storageName?: string;
     path?: string;
     paths?: string[];

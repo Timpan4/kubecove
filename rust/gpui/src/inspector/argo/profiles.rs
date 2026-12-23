@@ -1,5 +1,5 @@
 //! Only endpoint metadata and the inspection choice enter ADR 0030 storage.
-use super::super::Inspector;
+use super::super::{Inspector, detail::Detail};
 use super::connection::{ConnectStep, Preference, Reconnect, connected};
 use crate::backend::ArgoConnect;
 use crate::preferences::{ArgoProfile, ConnectionPreference, Endpoint};
@@ -366,6 +366,20 @@ impl Inspector {
                     }
             })
             .map(|p| p.id.clone())
+    }
+    /// Whether the open detail is in the primary context, which connected profiles belong to
+    /// (ADR 0013). An Application of another context uses that context's Kubernetes API.
+    pub(super) fn argo_detail_in_primary(&self) -> bool {
+        match &self.detail {
+            Detail::Ready(detail) => detail.data.summary.cluster == self.scope.context,
+            _ => true,
+        }
+    }
+    /// The connection for the open detail.
+    pub(super) fn argo_detail_connection_id(&self) -> Option<String> {
+        self.argo_detail_in_primary()
+            .then(|| self.argo_connection_id())
+            .flatten()
     }
     /// Why the selected connection cannot serve operations, as the web's
     /// `argoOperationAvailability`. Only a saved preference for one profile can be unavailable.

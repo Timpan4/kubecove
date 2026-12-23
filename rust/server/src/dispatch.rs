@@ -3,6 +3,7 @@
 //! `remote_intercepted` commands and rejects `desktop_only` commands before reading arguments.
 
 use crate::{backend::BackendState, channels::ChannelHub};
+use kubecove_lib::models::{SourceConsumersScope, SourceConsumersTarget};
 use kubecove_lib::{
     commands::{
         self, AppUsageMonitor, ArgoConnectionStore, BackendCancellationRegistry, ClusterLiveStore,

@@ -20,7 +20,7 @@ fn summary_with_status(kind: &str, status: Option<Value>) -> FluxResourceSummary
         body["status"] = status;
     }
     let object: DynamicObject = serde_json::from_value(body).expect("dynamic object");
-    flux_summary("test-cluster", &catalog, &object)
+    flux_summary("test-cluster", &Arc::new(catalog), &object)
 }
 
 #[test]

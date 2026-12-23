@@ -8,8 +8,10 @@ mod outcome;
 
 use super::Inspector;
 use super::controls::{Variant, button, diff_pre};
+use super::delivery_trace::compare::DeliveryComparison;
 use super::detail::{Detail, ResourceDetail};
 use super::request::Fetch;
+use crate::preferences::TimestampTimezone;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
@@ -65,6 +67,8 @@ pub(super) struct Comparison {
     more: bool,
     chosen: Option<usize>,
     reads: Fetch<Box<Pair>>,
+    /// Both copies' delivery, which settles apart from their documents.
+    delivery: Option<DeliveryComparison>,
 }
 
 /// Accepts `side` only when it is the requested object: the same context, API
@@ -169,6 +173,10 @@ impl Inspector {
         detail.compare.as_mut()
     }
 
+    pub(super) fn delivery_comparison_mut(&mut self) -> Option<&mut DeliveryComparison> {
+        self.comparison_mut()?.delivery.as_mut()
+    }
+
     fn open_comparison(&mut self, offset: usize, cx: &mut Context<Self>) {
         let Detail::Ready(detail) = &self.detail else {
             return;
@@ -218,6 +226,7 @@ impl Inspector {
             more,
             chosen: None,
             reads: Fetch::Idle,
+            delivery: None,
         });
         cx.notify();
     }
@@ -233,6 +242,7 @@ impl Inspector {
         }
         state.chosen = Some(index);
         state.reads = Fetch::Idle;
+        state.delivery = None;
         cx.notify();
     }
 
@@ -254,6 +264,7 @@ impl Inspector {
             return;
         }
         let focus = state.focus.clone();
+        let delivery = self.read_delivery_comparison(&focus, &candidate, cx);
         let focus_read = backend.compare_side(focus.clone());
         let candidate_read = backend.compare_side(candidate.clone());
         let task = cx.spawn(async move |this, cx| {
@@ -268,12 +279,19 @@ impl Inspector {
                 };
                 state.reads = match prepared {
                     Some(pair) => Fetch::Ready(Box::new(pair)),
-                    None => Fetch::Idle,
+                    None => {
+                        state.delivery = None;
+                        Fetch::Idle
+                    }
                 };
                 cx.notify();
             });
         });
+        let Some(state) = self.comparison_mut() else {
+            return;
+        };
         state.reads = Fetch::start(task);
+        state.delivery = delivery;
         cx.notify();
     }
 
@@ -286,7 +304,11 @@ impl Inspector {
     }
 }
 
-pub(super) fn panel(detail: &ResourceDetail, cx: &mut Context<Inspector>) -> Option<Div> {
+pub(super) fn panel(
+    detail: &ResourceDetail,
+    timezone: TimestampTimezone,
+    cx: &mut Context<Inspector>,
+) -> Option<Div> {
     if !eligible(&detail.data.summary) {
         return None;
     }
@@ -315,6 +337,12 @@ pub(super) fn panel(detail: &ResourceDetail, cx: &mut Context<Inspector>) -> Opt
             .child(ui::medium(ui::sm("Compare with")))
             .child(candidate_list(state, cx))
             .child(actions(state, compare_enabled, cx))
+            .children(
+                state
+                    .delivery
+                    .as_ref()
+                    .map(|delivery| delivery.section(timezone, cx)),
+            )
             .child(outcome::body(state))
             .child(ui::muted(ui::xs(NORMALIZATION_NOTE))),
     )
@@ -331,6 +359,8 @@ fn candidate_list(state: &Comparison, cx: &mut Context<Inspector>) -> Div {
             .child(
                 button(Variant::Outline, 24., false)
                     .id("compare-change")
+                    .test_support()
+                    .aria_label("Change")
                     .child("Change")
                     .on_click(cx.listener(|this, _, _, cx| this.open_comparison(0, cx))),
             );

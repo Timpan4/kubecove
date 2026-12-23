@@ -5,12 +5,15 @@
 import type { FluxAutomationTrace } from "../../../src/lib/flux-automation-types";
 import type { TauriClient } from "../../../src/lib/tauri";
 import { configureArgoInventory } from "../../../src/lib/tauri-dev-mock-argo";
+import { DELIVERY_LIST_MODES, configureDeliveryList } from "../../../src/lib/tauri-dev-mock-delivery-list";
 import { GITOPS_CONTROLLER_MODES, configureGitOpsControllers } from "../../../src/lib/tauri-dev-mock-gitops-controllers";
 import type { GitOpsControllerHealth } from "../../../src/lib/gitops-controllers";
 import type {
+	AppError,
 	ArgoApplicationSetSummary,
 	ArgoApplicationSummary,
 	ArgoAppProjectSummary,
+	FluxDetectionSummary,
 	FluxResourceSummary,
 	HealthAssessment,
 	HelmReleaseDetails,
@@ -77,6 +80,43 @@ export async function exportFluxAutomation(client: TauriClient, clusterContext: 
 		exported.push({ details: { ...details, summary: withRustOwnerFields(details.summary) }, trace: await client.invoke<FluxAutomationTrace>("get_flux_automation_trace", { clusterContext, target }) });
 	}
 	return exported;
+}
+
+interface DeliveryListReads {
+	argoDetected: boolean;
+	applications: { Ok: VersionedList<ArgoApplicationSummary> } | { Err: AppError };
+	fluxDetected: boolean;
+	flux: FluxResourceSummary[];
+}
+
+/** The delivery list reads of each context besides the primary one, for each mock mode. */
+export async function exportDeliveryLists(client: TauriClient, contexts: string[]) {
+	const settled = async <T>(read: Promise<T>) => read.then((value) => ({ Ok: value }), (error) => ({ Err: error }));
+	const modes: Record<string, Record<string, DeliveryListReads>> = {};
+	const details: ResourceDetailsFull[] = [];
+	for (const mode of DELIVERY_LIST_MODES) {
+		configureDeliveryList(mode);
+		const lists: Record<string, DeliveryListReads> = {};
+		for (const clusterContext of contexts) {
+			const flux = await client.invoke<FluxDetectionSummary>("detect_flux", { clusterContext });
+			const applications = await settled(client.invoke<VersionedList<ArgoApplicationSummary>>("list_argocd_applications", { clusterContext }));
+			if (mode === "base" && "Ok" in applications) {
+				for (const { name, namespace } of applications.Ok.items) {
+					const read = await client.invoke<ResourceDetailsFull>("get_dynamic_resource_details", { clusterContext, resourceKind: APPLICATION_KIND, name, namespace });
+					details.push({ ...read, summary: withRustOwnerFields(read.summary) });
+				}
+			}
+			lists[clusterContext] = {
+				argoDetected: await client.invoke<boolean>("detect_argocd", { clusterContext }),
+				applications,
+				fluxDetected: flux.detected,
+				flux: (await Promise.all(flux.kinds.map((resourceKind) => client.invoke<VersionedList<FluxResourceSummary>>("list_flux_resources", { clusterContext, resourceKind })))).flatMap((list) => list.items),
+			};
+		}
+		modes[mode] = lists;
+	}
+	configureDeliveryList("base");
+	return { modes, details };
 }
 
 async function exportApplications(client: TauriClient, clusterContext: string | undefined) {

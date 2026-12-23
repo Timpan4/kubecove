@@ -10,6 +10,12 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 string(step, "namespace"),
                 string(step, "name")
             );
+            // A chosen copy hides the list until the user changes it.
+            if window.try_find("compare-change").is_some() {
+                reveal(window, "detail-body", "compare-change", cx);
+                window.click("compare-change", cx);
+                window.render_frame(cx);
+            }
             for _ in 0..10 {
                 if window
                     .within("detail-body")

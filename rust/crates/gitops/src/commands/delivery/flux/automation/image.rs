@@ -21,12 +21,15 @@ const MAX_PATHS: usize = 8;
 const MAX_SHOWN_PODS: usize = 20;
 
 /// One path to follow. Either side is absent when nothing was found for it.
-type PolicyAndAutomation = (Option<Arc<FluxObject>>, Option<Arc<FluxObject>>);
+type PolicyAndAutomation = (
+    Option<Arc<FluxObject<'static>>>,
+    Option<Arc<FluxObject<'static>>>,
+);
 
 pub(super) async fn follow(
     client: &Client,
     reader: &Reader<'_>,
-    opened: FluxObject,
+    opened: FluxObject<'static>,
     trace: &mut FluxAutomationTrace,
 ) -> Result<(), AppError> {
     let namespace = opened.namespace().to_string();
@@ -61,7 +64,7 @@ pub(super) async fn follow(
         }
     };
 
-    let mut covers: Vec<(Arc<FluxObject>, Option<Selector>)> = Vec::new();
+    let mut covers: Vec<(Arc<FluxObject<'static>>, Option<Selector>)> = Vec::new();
     for automation in &automations.objects {
         let selector = selector(automation);
         if selector.is_none() {
@@ -232,13 +235,13 @@ fn path(
 }
 
 struct Listed {
-    objects: Vec<Arc<FluxObject>>,
+    objects: Vec<Arc<FluxObject<'static>>>,
     complete: bool,
     not_installed: bool,
 }
 
 impl Listed {
-    fn only(object: &Arc<FluxObject>) -> Self {
+    fn only(object: &Arc<FluxObject<'static>>) -> Self {
         Self {
             objects: vec![object.clone()],
             complete: true,
@@ -302,18 +305,18 @@ async fn list(
 /// Objects already read for this trace, so paths that share one read it once.
 struct Lookup<'a> {
     reader: &'a Reader<'a>,
-    known: Vec<(String, Option<Arc<FluxObject>>)>,
+    known: Vec<(String, Option<Arc<FluxObject<'static>>>)>,
 }
 
 impl Lookup<'_> {
     async fn follow(
         &mut self,
-        from: &FluxObject,
+        from: &FluxObject<'_>,
         kind: &str,
         namespace: &str,
         name: Option<&str>,
         gaps: &mut Vec<DeliveryGap>,
-    ) -> Result<Option<Arc<FluxObject>>, AppError> {
+    ) -> Result<Option<Arc<FluxObject<'static>>>, AppError> {
         let Some(name) = name else {
             return Ok(None);
         };

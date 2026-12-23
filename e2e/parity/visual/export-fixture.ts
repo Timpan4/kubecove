@@ -33,10 +33,11 @@ import { exportDelivery } from "./export-delivery";
 import { exportRollouts } from "./export-rollouts";
 import { exportDetailTabs } from "./export-detail-tabs";
 import { exportGateway } from "./export-gateway";
-import { exportFluxAutomation, exportGitOpsControllers, exportGitOpsPage, exportHelm } from "./export-gitops-helm";
+import { exportDeliveryLists, exportFluxAutomation, exportGitOpsControllers, exportGitOpsPage, exportHelm } from "./export-gitops-helm";
 import { exportPageReads } from "./export-page-reads";
 import { exportPathSlices } from "./export-request-path";
 import { exportSessionControls } from "./export-session-controls";
+import { exportSourceConsumers } from "./export-source-consumers";
 import { exportStorage } from "./export-storage";
 
 // Browser mocks omit owner fields the Rust model requires; fill them with the
@@ -98,6 +99,9 @@ const fluxDetection = await client.invoke<FluxDetectionSummary>("detect_flux", {
 const flux = fluxDetection.detected ? (await Promise.all(fluxDetection.kinds.map(async (resourceKind) => (await client.invoke<VersionedList<FluxResourceSummary>>("list_flux_resources", { clusterContext, resourceKind })).items))).flat() : null;
 const gitops = { argo, flux, fluxAutomation: await exportFluxAutomation(client, clusterContext, flux ?? []), ...(await exportGitOpsPage(client, clusterContext, argo !== null)) };
 const gitopsControllers = await exportGitOpsControllers(client, clusterContext);
+const others = contexts.map((context) => context.name).filter((name) => name !== clusterContext);
+const deliveryLists = await exportDeliveryLists(client, others);
+details.push(...deliveryLists.details);
 const helm = await exportHelm(client, clusterContext, contexts.map((context) => context.name));
 // Mock incidents omit the states the Rust model requires; fill them as `incidentState` infers.
 const cockpit = await client.invoke<IncidentCockpitSummary>("list_incident_cockpit", { clusterContext, requests: [] });
@@ -148,15 +152,19 @@ for (const verb of ["get", "list", "watch", "create", "update", "patch", "delete
 }
 const sessionControls = await exportSessionControls(client, contextResources);
 const storage = await exportStorage(client, contextResources);
-const argoConnected = await exportArgo(client, { base: gitops.applications, many: gitops.manyApplications, "same-name": gitops.sameNameApplications });
+const delivery = await exportDelivery(client);
+// The Argo CD tab also opens for an Application that only a delivery trace leads to.
+const tracedApplications = delivery.details.filter((details) => details.summary.kind === "Application").map((details) => ({ details }));
+const argoConnected = await exportArgo(client, { base: [...gitops.applications, ...tracedApplications], many: gitops.manyApplications, "same-name": gitops.sameNameApplications });
 const coverage = await exportCoverage(client, { helm: helm.list, rbac: rbac[clusterContext ?? "mock-dev"], incidents, topology: rustTopology, sessions: liveSessions });
 const logCases = await exportCoverageLogs(client);
 const rollouts = await exportRollouts(client);
 // Page reads keep each command's response shape; GitOps lists are versioned lists.
 const pageReads = exportPageReads({ list_flux_resources: { items: gitops.flux ?? [] }, list_argocd_appsets: { items: gitops.appSets }, list_helm_releases: helm.list, list_rbac_inspection: rbac[clusterContext ?? "mock-dev"], list_incident_cockpit: incidents });
-const delivery = await exportDelivery(client);
 details.push(...delivery.details.map((detail) => ({ ...detail, summary: withRustOwnerFields(detail.summary) })));
 const gateway = await exportGateway(client);
+const consumers = await exportSourceConsumers(client, contexts.map((context) => context.name));
+details.push(...consumers.details.map((detail) => ({ ...detail, summary: withRustOwnerFields(detail.summary) })));
 details.push(...await exportPathSlices(client, detailTabs.requestPaths));
 const secretReveals = [];
 for (const row of resources.filter((row) => row.kind === "Secret")) {
@@ -165,6 +173,7 @@ for (const row of resources.filter((row) => row.kind === "Secret")) {
 }
 await writeFile(output, JSON.stringify({
 	deliveryTraces: delivery.traces,
+	sourceConsumers: consumers.consumers,
 	coverage,
 	pageReads,
 	mcp: mcpMockStatus(),
@@ -200,6 +209,7 @@ await writeFile(output, JSON.stringify({
 	rollouts,
 	storage,
 	gitopsControllers,
+	deliveryLists: deliveryLists.modes,
 	gateway,
 }, null, "\t"));
 console.log(`fixture: ${resources.length} resources, ${details.length} details -> ${output}`);

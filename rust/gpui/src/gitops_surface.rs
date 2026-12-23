@@ -69,6 +69,8 @@ pub enum Focus {
     /// The GitOps section row itself.
     #[default]
     Section,
+    /// The delivery list of every workspace context.
+    Deliveries,
     /// The Argo CD provider group, or one of its kinds.
     Argo(Option<ArgoKind>),
     /// The Flux provider group (no family or kind), a family by its label, or

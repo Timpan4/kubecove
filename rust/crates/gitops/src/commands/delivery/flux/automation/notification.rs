@@ -14,7 +14,7 @@ const NO_DELIVERY_PROOF: &str = "A Ready Provider, or a Provider without conditi
 
 pub(super) async fn follow(
     reader: &Reader<'_>,
-    opened: FluxObject,
+    opened: FluxObject<'static>,
     trace: &mut FluxAutomationTrace,
 ) -> Result<(), AppError> {
     match opened.reference.kind.as_str() {
@@ -90,7 +90,7 @@ pub(super) async fn follow(
 /// Follows a list of `kind`, `name` and `namespace` references.
 async fn references(
     reader: &Reader<'_>,
-    from: &FluxObject,
+    from: &FluxObject<'_>,
     pointer: &str,
     role: FluxTraceRole,
     trace: &mut FluxAutomationTrace,

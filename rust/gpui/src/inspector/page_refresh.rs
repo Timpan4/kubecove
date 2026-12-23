@@ -85,6 +85,7 @@ impl Inspector {
         }
         if self.page == Page::GitOps {
             self.gitops_page.controllers.invalidate_stale();
+            self.gitops_page.deliveries.invalidate_stale();
             cx.notify();
         }
         if self.page_read_stale(self.page, cx) {
@@ -121,7 +122,10 @@ impl Inspector {
         }
         if let Some((page, _)) = old {
             match page {
-                Page::GitOps => self.cancel_gitops_read(),
+                Page::GitOps => {
+                    self.cancel_gitops_read();
+                    self.gitops_page.deliveries.cancel();
+                }
                 Page::Helm => self.cancel_helm_reads(),
                 Page::Rbac => self.cancel_rbac_read(),
                 Page::Incidents => self.cancel_incident_reads(),

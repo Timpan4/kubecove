@@ -43,7 +43,7 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let connection_id = self.argo_connection_id();
+        let connection_id = self.argo_detail_connection_id();
         let source = self.argo_source_key().map(str::to_owned);
         let Some(state) = self.argo_tab_state() else {
             return;

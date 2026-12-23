@@ -2,6 +2,7 @@
 use super::super::{
     Inspector,
     controls::{Variant, button},
+    detail::Detail,
 };
 use super::connection::{ConnectStep, Preference};
 use crate::targets::TestSupportExt;
@@ -56,6 +57,22 @@ impl Inspector {
         let state = &self.argo.connections;
         if state.dialog {
             return div();
+        }
+        if let Detail::Ready(detail) = &self.detail
+            && !self.argo_detail_in_primary()
+        {
+            let text = format!(
+                "Uses the Kubernetes API of {}. A connected Argo CD profile works only in the primary context, {}.",
+                detail.data.summary.cluster, self.scope.context
+            );
+            return super::panels::panel().child(
+                ui::muted(ui::xs(text.clone()))
+                    .w_full()
+                    .min_w_0()
+                    .id("argo-other-context")
+                    .test_support()
+                    .aria_label(text),
+            );
         }
         super::panels::panel().flex().flex_col().gap(px(8.))
             .child(gpui_kit::component::select::Select::new(&state.picker).id("argo-inspection-preference").w_full())

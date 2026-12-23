@@ -72,7 +72,7 @@
 		resourceSummary,
 		applicationSummary = null,
 		applicationDetails = null,
-		workspaceReadContext,
+		workspaceReadContext: workspace,
 		active,
 	}: {
 		resourceSummary: ResourceSummary;
@@ -86,7 +86,11 @@
 	const queryClient = useQueryClient();
 	const tracker = getArgoOperationTracker(queryClient);
 
-	const clusterContext = $derived(workspaceReadContext.clusterContext);
+	// A delivery list or resource table can open an Application of another workspace context. Reads
+	// and operations go to the cluster it is in, never to one with the same name in the primary.
+	const clusterContext = $derived(resourceSummary.cluster);
+	const inPrimaryContext = $derived(clusterContext === workspace.clusterContext);
+	const workspaceReadContext = $derived(inPrimaryContext ? workspace : { ...workspace, clusterContext });
 	const workspaceId = $derived(workspaceReadContext.workspaceId);
 	const kubeconfigEnvVar = $derived(workspaceReadContext.kubeconfigSourceKey);
 	const matchingSummary = $derived(
@@ -132,6 +136,7 @@
 		readContext: workspaceReadContext,
 		application: applicationRequest,
 		enabled: active,
+		kubernetesOnly: !inPrimaryContext,
 	}));
 	const snapshot = $derived(inspection.current.data);
 	const connectionPolicy = $derived(inspection.current.choice);
@@ -455,7 +460,11 @@
 		</section>
 	{/if}
 
-	<ArgoApplicationConnection {inspection} {workspaceReadContext} />
+	{#if inPrimaryContext}
+		<ArgoApplicationConnection {inspection} {workspaceReadContext} />
+	{:else}
+		<p class="rounded-lg border bg-surface-1 p-3 text-xs text-muted-foreground">Uses the Kubernetes API of {clusterContext}. A connected Argo CD profile works only in the primary context, {workspace.clusterContext}.</p>
+	{/if}
 
 	{#if snapshot}<ArgoOperationProgress inspector={snapshot} />{/if}
 	{#if operationMessage}

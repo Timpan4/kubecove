@@ -142,6 +142,28 @@ impl Backend for NativeBackend {
             .await
         })
     }
+    fn source_consumers(
+        &self,
+        context: String,
+        target: kubecove_lib::models::SourceConsumersTarget,
+        scope: kubecove_lib::models::SourceConsumersScope,
+    ) -> Read<kubecove_lib::models::SourceConsumers> {
+        let store = self.store.clone();
+        let cancellations = self.cancellations.clone();
+        self.read(async move {
+            commands::get_source_consumers(
+                context,
+                target,
+                scope,
+                None,
+                None,
+                None,
+                State::new(&store),
+                State::new(&cancellations),
+            )
+            .await
+        })
+    }
     fn storage_diagnosis(
         &self,
         resource: ResourceSummary,
@@ -255,6 +277,11 @@ impl Backend for NativeBackend {
 
     fn gitops(&self, context: String) -> Read<GitOpsInventory> {
         self.read(inventory::gitops(context))
+    }
+
+    fn deliveries(&self, context: String) -> Read<crate::deliveries::ContextDeliveries> {
+        let source = super::delivery_list::Native(context.clone());
+        self.read(super::delivery_list::read(context, source))
     }
 
     fn gitops_controllers(

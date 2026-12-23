@@ -238,6 +238,19 @@ pub fn argo_health_assessment(
     health_status: Option<&str>,
     sync_status: Option<&str>,
 ) -> HealthAssessment {
+    // Most Applications report one of these two, so their rows share two allocations.
+    static DELIVERED: LazyLock<HealthAssessment> =
+        LazyLock::new(|| assess_argo(Some("Healthy"), Some("Synced")));
+    static OUT_OF_SYNC: LazyLock<HealthAssessment> =
+        LazyLock::new(|| assess_argo(Some("Healthy"), Some("OutOfSync")));
+    match (health_status, sync_status) {
+        (Some("Healthy"), Some("Synced")) => DELIVERED.clone(),
+        (Some("Healthy"), Some("OutOfSync")) => OUT_OF_SYNC.clone(),
+        other => assess_argo(other.0, other.1),
+    }
+}
+
+fn assess_argo(health_status: Option<&str>, sync_status: Option<&str>) -> HealthAssessment {
     let mut evidence = vec![];
     let fully_healthy = health_status == Some("Healthy") && sync_status == Some("Synced");
     if let Some(status) = health_status {

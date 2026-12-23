@@ -1,6 +1,7 @@
 use kube::{api::ApiResource, core::DynamicObject};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::sync::Arc;
 
 use crate::{
     commands::{bench_support::sample_custom_resource_kinds, flux},
@@ -164,10 +165,11 @@ pub fn project_list(discovery: &[ApiResource], batches: &[FluxObjectBatch]) -> F
                 .iter()
                 .find(|kind| kind.kind == batch.kind.kind && kind.group == batch.kind.group)
                 .expect("fixture Flux kind installed");
+            let kind = Arc::new(kind.clone());
             batch
                 .objects
                 .iter()
-                .map(|object| flux::benchmark_flux_summary("benchmark", kind, object))
+                .map(|object| flux::benchmark_flux_summary("benchmark", &kind, object))
                 .collect::<Vec<_>>()
         })
         .collect();

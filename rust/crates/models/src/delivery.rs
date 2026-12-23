@@ -140,7 +140,8 @@ pub enum DeliveryRevisionRole {
 pub struct DeliveryRevision {
     pub role: DeliveryRevisionRole,
     pub value: String,
-    /// Index into the controller's `sources` when it has several.
+    /// Index into the controller's `sources`. Absent when the report is not known to be of them,
+    /// such as one from before the spec named another repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_index: Option<usize>,
     pub evidence: DeliveryEvidence,

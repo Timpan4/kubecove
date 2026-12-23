@@ -202,6 +202,7 @@ describe("svelte workspace shell model", () => {
 		expect(findNode(nodes, "GitOps").children?.map((node) => node.label)).toEqual([
 			"Argo CD",
 			"Flux",
+			"All deliveries",
 		]);
 	});
 
@@ -304,8 +305,9 @@ describe("svelte workspace shell model", () => {
 		expect(findNode(failedTree, "GitOps").children?.map((node) => node.label)).toEqual([
 			"Argo CD",
 			"Flux",
+			"All deliveries",
 		]);
-		expect(findNode(failedTree, "GitOps").children?.every((node) => node.disabled)).toBe(
+		expect(findNode(failedTree, "GitOps").children?.slice(0, 2).every((node) => node.disabled)).toBe(
 			true,
 		);
 	});

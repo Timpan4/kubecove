@@ -1,6 +1,7 @@
 //! Where a Flux object gets its content: each source by exact reference, what it is configured to
 //! fetch, the artifact it offers and why it cannot offer a newer one.
 use super::object::{FluxObject, GENERATOR_GROUP, Reader, text, title, without_credentials};
+use crate::commands::delivery::argo::report::repository;
 use crate::commands::delivery::evidence;
 use crate::models::{
     AppError, DeliveryBasis, DeliveryBlocker, DeliveryBlockerKind, DeliveryEvidence, DeliveryGap,
@@ -16,7 +17,7 @@ pub(super) struct Source {
     /// The field that names this source.
     named_by: DeliveryEvidence,
     /// `None` when it could not be read. The reason is in the gaps.
-    pub(super) object: Option<FluxObject>,
+    pub(super) object: Option<FluxObject<'static>>,
     missing: bool,
 }
 
@@ -39,7 +40,7 @@ struct Named {
 /// the reference, so what that source offers is not available to it and is not read.
 pub(super) async fn resolve(
     reader: &Reader<'_>,
-    object: &FluxObject,
+    object: &FluxObject<'_>,
     refused: Option<String>,
 ) -> Result<Sources, AppError> {
     let mut sources = Sources::default();
@@ -412,7 +413,10 @@ fn configured_revision(value: &str, index: usize, evidence: DeliveryEvidence) ->
 
 /// The ref of a repository, in the order Flux resolves its fields, or what it uses when none is
 /// set.
-fn configured_ref(index: usize, source: &FluxObject) -> Option<DeliveryRevision> {
+pub(in crate::commands::delivery) fn configured_ref(
+    index: usize,
+    source: &FluxObject,
+) -> Option<DeliveryRevision> {
     let (fields, default): (&[&str], _) = match source.reference.kind.as_str() {
         "GitRepository" => (&["commit", "name", "semver", "tag", "branch"], "master"),
         "OCIRepository" => (&["digest", "semver", "tag"], "latest"),
@@ -454,11 +458,11 @@ fn label(source: &FluxObject) -> Option<String> {
         "Bucket" => {
             let bucket = source.text("/spec/bucketName")?;
             Some(match source.text("/spec/endpoint") {
-                Some(endpoint) => format!("{}/{bucket}", without_credentials(endpoint)),
+                Some(endpoint) => format!("{}/{bucket}", repository(endpoint)),
                 None => bucket.to_string(),
             })
         }
-        _ => source.text("/spec/url").map(without_credentials),
+        _ => source.text("/spec/url").map(repository),
     }
 }
 
@@ -507,7 +511,7 @@ fn blocker(source: &Source, consumed: bool) -> Option<DeliveryBlocker> {
                 .filter(|ready| ready.is("False") && ready.current)
         });
     if let Some(failed) = failed {
-        let mut facts = vec![failed.evidence.clone()];
+        let mut facts = vec![failed.evidence()];
         let kept = artifact.map_or("It has no artifact".to_string(), |revision| {
             facts.push(object.reported("status.artifact.revision"));
             format!("Its last artifact {revision} is still available")

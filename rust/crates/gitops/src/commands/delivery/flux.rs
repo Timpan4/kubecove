@@ -2,9 +2,10 @@
 //! dependencies that hold it, from the objects themselves.
 mod automation;
 mod dependency;
-mod object;
-mod revisions;
-mod source;
+mod list_facts;
+pub(super) mod object;
+pub(super) mod revisions;
+pub(super) mod source;
 
 #[cfg(test)]
 mod tests;
@@ -17,11 +18,12 @@ use crate::commands::flux::{MAX_FLUX_INVENTORY_ENTRIES, inventory};
 use crate::models::{
     AppError, DeliveryBasis, DeliveryBlocker, DeliveryBlockerKind, DeliveryClaim,
     DeliveryClaimConfirmation, DeliveryController, DeliveryDestination, DeliveryDestinationState,
-    DeliveryGap, DeliveryGapReason, DeliveryIdentity, DeliveryObjectRef, DeliveryProvider,
-    DeliveryRevisionRole, DeliveryState, DeliveryStatusFact,
+    DeliveryGap, DeliveryGapReason, DeliveryIdentity, DeliveryListFacts, DeliveryObjectRef,
+    DeliveryProvider, DeliveryRevisionRole, DeliveryState, DeliveryStatusFact,
 };
 use dependency::Dependencies;
-use kubecove_kube::commands::helpers::{git_ops_claims, parse_inventory_id};
+use kube::api::DynamicObject;
+use kubecove_kube::commands::helpers::{GitOpsClaim, git_ops_claims, parse_inventory_id};
 use object::{Condition, FluxObject, Reader};
 use serde_json::Value;
 use source::Sources;
@@ -36,6 +38,14 @@ const CONDITIONS: &[&str] = &[
     "TestSuccess",
     "Remediated",
 ];
+
+/// What a Kustomization or `HelmRelease` in a list says about its delivery. Gives `reference` back.
+pub(super) fn list_facts(
+    reference: DeliveryObjectRef,
+    object: &DynamicObject,
+) -> (DeliveryListFacts, DeliveryObjectRef) {
+    list_facts::facts(reference, object)
+}
 
 pub(super) async fn read(
     query: &ControllerQuery<'_>,
@@ -114,27 +124,27 @@ pub(super) async fn read(
 }
 
 /// What the controller's Ready condition says about the current spec.
-enum Report {
+enum Report<'a> {
     Ready,
     /// It waits for a dependency.
     Dependency,
     /// It has no usable artifact.
-    Source(Condition),
+    Source(Condition<'a>),
     /// It tried and failed.
-    Failed(Condition),
+    Failed(Condition<'a>),
     /// It is working, or has not looked at this spec yet.
     Working,
     None,
 }
 
-fn report(object: &FluxObject) -> Report {
-    let Some(ready) = object.ready() else {
+fn report(ready: Option<Condition<'_>>) -> Report<'_> {
+    let Some(ready) = ready else {
         return Report::None;
     };
     if !ready.current {
         return Report::Working;
     }
-    match (ready.status.as_str(), ready.reason.as_str()) {
+    match (&*ready.status, &*ready.reason) {
         ("True", _) => Report::Ready,
         ("False", "DependencyNotReady") => Report::Dependency,
         ("False", "ArtifactFailed" | "SourceNotReady" | "AccessDenied") => Report::Source(ready),
@@ -148,12 +158,12 @@ fn report(object: &FluxObject) -> Report {
 /// Fills the sources, revisions, blockers and state.
 async fn deliver(
     reader: &Reader<'_>,
-    object: &FluxObject,
+    object: &FluxObject<'_>,
     controller: &mut DeliveryController,
 ) -> Result<(), AppError> {
-    let report = report(object);
+    let report = report(object.ready());
     let refused = match &report {
-        Report::Source(ready) if ready.reason == "AccessDenied" => Some(ready.message.clone()),
+        Report::Source(ready) if ready.reason == "AccessDenied" => Some(ready.message.to_string()),
         _ => None,
     };
     let sources = source::resolve(reader, object, refused).await?;
@@ -193,7 +203,7 @@ async fn deliver(
             kind: DeliveryBlockerKind::Source,
             intentional: false,
             message: format!("{} cannot use its source: {}", object.title(), ready.text()),
-            evidence: vec![ready.evidence.clone()],
+            evidence: vec![ready.evidence()],
             inspect: sources
                 .chain
                 .first()
@@ -213,7 +223,7 @@ async fn deliver(
     let unread_dependencies = !dependencies.gaps.is_empty();
     controller.blockers.extend(dependencies.blockers);
     if let Report::Failed(ready) = &report {
-        controller.blockers.push(failure(object, ready));
+        controller.blockers.push(failure(object, ready.clone()));
     }
 
     controller.state = state(&Facts {
@@ -262,8 +272,8 @@ fn pending(object: &FluxObject, available: Option<&str>, applied: Option<&str>) 
 }
 
 struct Facts<'a> {
-    object: &'a FluxObject,
-    report: &'a Report,
+    object: &'a FluxObject<'a>,
+    report: &'a Report<'a>,
     blockers: &'a [DeliveryBlocker],
     pending: Option<bool>,
     has_artifact: bool,
@@ -316,28 +326,38 @@ fn state(facts: &Facts<'_>) -> DeliveryState {
 
 /// A failed build, apply, health check, or Helm action. For Helm, Ready repeats the remediation,
 /// so the action that failed is the reason and the rest is evidence.
-fn failure(object: &FluxObject, ready: &Condition) -> DeliveryBlocker {
-    let failed: Vec<_> = ["TestSuccess", "Released"]
+fn failure(object: &FluxObject, ready: Condition<'_>) -> DeliveryBlocker {
+    let (message, reports) = failed(object, ready);
+    DeliveryBlocker {
+        kind: DeliveryBlockerKind::Reconcile,
+        intentional: false,
+        message,
+        evidence: reports.iter().map(Condition::evidence).collect(),
+        inspect: object.reference.clone(),
+        next_eligible_at: None,
+    }
+}
+
+/// What failed, and the conditions that say so.
+fn failed<'a>(object: &'a FluxObject, ready: Condition<'a>) -> (String, Vec<Condition<'a>>) {
+    let mut failed = ["TestSuccess", "Released"]
         .into_iter()
         .filter_map(|kind| object.condition(kind))
-        .filter(|condition| condition.is("False") && condition.current)
-        .collect();
-    let cause = failed.first().unwrap_or(ready);
-    let mut message = format!("{} failed: {}", object.title(), cause.text());
-    let mut facts = vec![cause.evidence.clone()];
-    if cause.kind != ready.kind {
-        facts.push(ready.evidence.clone());
-    }
+        .filter(|condition| condition.is("False") && condition.current);
+    let mut reports = Vec::from_iter(failed.next());
+    let released = !reports.is_empty();
+    reports.push(ready);
+    let mut message = reports[0].after(&(object.title() + " failed"));
     if let Some(remediated) = object
         .condition("Remediated")
-        .filter(|condition| condition.is("True") && condition.current && !failed.is_empty())
+        .filter(|condition| condition.is("True") && condition.current && released)
     {
         message = format!(
             "{}. Remediation: {}",
             message.trim_end_matches('.'),
             remediated.text()
         );
-        facts.push(remediated.evidence);
+        reports.push(remediated);
     }
     if let Some(stalled) = object
         .condition("Stalled")
@@ -348,16 +368,9 @@ fn failure(object: &FluxObject, ready: &Condition) -> DeliveryBlocker {
             message.trim_end_matches('.'),
             stalled.text()
         );
-        facts.push(stalled.evidence);
+        reports.push(stalled);
     }
-    DeliveryBlocker {
-        kind: DeliveryBlockerKind::Reconcile,
-        intentional: false,
-        message,
-        evidence: facts,
-        inspect: object.reference.clone(),
-        next_eligible_at: None,
-    }
+    (message, reports)
 }
 
 fn statuses(object: &FluxObject) -> Vec<DeliveryStatusFact> {
@@ -367,8 +380,8 @@ fn statuses(object: &FluxObject) -> Vec<DeliveryStatusFact> {
         .map(|condition| DeliveryStatusFact {
             label: condition.kind.to_string(),
             message: Some(condition.text()).filter(|text| !text.is_empty()),
-            value: condition.status,
-            evidence: condition.evidence,
+            value: condition.status.to_string(),
+            evidence: condition.evidence(),
         })
         .collect();
     statuses.push(DeliveryStatusFact {
@@ -427,14 +440,7 @@ fn destination(object: &FluxObject) -> DeliveryDestination {
 /// Claims on the Flux object itself. Nested ownership is valid, such as an Argo CD Application
 /// that manages a `HelmRelease`.
 fn managed_by(object: &FluxObject) -> Vec<DeliveryClaim> {
-    let group = object
-        .reference
-        .api_version
-        .as_deref()
-        .and_then(|version| version.split_once('/'))
-        .map_or("", |(group, _)| group);
-    git_ops_claims(&object.metadata, group, &object.reference.kind)
-        .claims
+    claims(object)
         .into_iter()
         .map(|claim| DeliveryClaim {
             provider: if claim.provider == "argo" {
@@ -443,12 +449,22 @@ fn managed_by(object: &FluxObject) -> Vec<DeliveryClaim> {
                 DeliveryProvider::Flux
             },
             kind: claim.kind.to_string(),
+            evidence: object.declared(&claim.field()),
             name: claim.name,
             namespace: claim.namespace,
-            evidence: object.declared(&claim.field),
             confirmation: DeliveryClaimConfirmation::Unknown,
         })
         .collect()
+}
+
+fn claims(object: &FluxObject) -> Vec<GitOpsClaim> {
+    let group = object
+        .reference
+        .api_version
+        .as_deref()
+        .and_then(|version| version.split_once('/'))
+        .map_or("", |(group, _)| group);
+    git_ops_claims(&object.metadata, group, &object.reference.kind).claims
 }
 
 /// The workloads Flux reports it applied, within the bound the Flux views use.

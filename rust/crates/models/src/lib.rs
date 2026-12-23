@@ -4,6 +4,7 @@ mod cluster;
 mod command_contract;
 mod credential;
 mod delivery;
+mod delivery_list;
 mod diagnostics;
 mod discovery;
 mod error;
@@ -28,6 +29,7 @@ mod resource_actions;
 mod resource_compare;
 mod rollout_diagnosis;
 mod sessions;
+mod source_consumers;
 mod storage_diagnosis;
 mod streams;
 mod tunnel;
@@ -58,6 +60,7 @@ pub use delivery::{
     DeliveryStatusFact, DeliveryTargetRole, DeliveryTrace, DeliveryTraceTarget, DeliveryValuesFile,
     DeliveryWorkload,
 };
+pub use delivery_list::{DeliveryListFacts, DeliveryListOwner, DeliveryProblem};
 pub use diagnostics::{
     BackendCacheDiagnosticSnapshot, BackendDiagnosticEvent, BackendDiagnosticField,
     BackendDiagnosticStatus,
@@ -151,6 +154,10 @@ pub use sessions::{
     PodExecSessionMessage, PodExecSessionRequest, PodExecSessionStatus, PodExecSessionSummary,
     PodExecTerminalSize, PortForwardRequest, PortForwardScheme, PortForwardSessionStatus,
     PortForwardSessionSummary,
+};
+pub use source_consumers::{
+    SourceConsumer, SourceConsumers, SourceConsumersScope, SourceConsumersTarget,
+    SourceContextCoverage, SourceCoverageState, SourceOrigin, SourceRevisionState,
 };
 pub use storage_diagnosis::{
     StorageBinding, StorageClaimDiagnosis, StorageConsumer, StorageDiagnosis, StorageEvent,

@@ -55,6 +55,7 @@ pub(super) struct GitOpsPage {
     pub workspace: Option<super::argo::ApplicationWorkspace>,
     pub x_scroll: ScrollHandle,
     pub controllers: super::gitops_controllers::Controllers,
+    pub deliveries: super::gitops_deliveries::Deliveries,
     pub focus: Focus,
     pub mode: ViewMode,
     /// The height of the rail for the inventory `rows` came from.
@@ -88,6 +89,7 @@ impl GitOpsPage {
             workspace: None,
             x_scroll: ScrollHandle::new(),
             controllers: Default::default(),
+            deliveries: Default::default(),
             focus: Focus::Section,
             mode: ViewMode::Cards,
             rail_height: 0.,
@@ -186,6 +188,7 @@ impl Inspector {
             }
         }
         self.gitops_page.focus = focus;
+        self.gitops_page.deliveries.reopen();
         self.gitops_page.list.scroll_to(Default::default());
         cx.notify();
     }
@@ -290,6 +293,9 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if self.gitops_page.focus == Focus::Deliveries {
+            return self.deliveries_view(window, cx);
+        }
         self.gitops_page.status = self.loading.phase(
             "surface-gitops",
             self.gitops.inventory().is_none() && self.gitops.error().is_none(),
@@ -383,7 +389,15 @@ impl Inspector {
             .gitops
             .inventory()
             .is_some_and(|data| data.argo.is_some());
-        let mut actions = vec![self.live_control(cx).into_any_element()];
+        let deliveries = super::surface::small_button(Some("layers"), "All deliveries")
+            .id("open-deliveries")
+            .test_support()
+            .on_click(cx.listener(|this, _, _, cx| this.open_gitops(Focus::Deliveries, cx)))
+            .h(px(28.));
+        let mut actions = vec![
+            deliveries.into_any_element(),
+            self.live_control(cx).into_any_element(),
+        ];
         if argo {
             actions.push(
                 super::surface::small_button(Some("link-2"), "Argo CD connection")

@@ -4,6 +4,7 @@ pub mod delivery;
 pub mod flux;
 mod gitops_crd;
 pub mod helm;
+mod json;
 
 pub(crate) use kubecove_kube::commands::{
     BackendCancellationRegistry, ClusterAccess, FiniteRead, diagnostic_field, helpers,
@@ -26,7 +27,7 @@ pub use argo::{
     initialize_server_credential_store,
 };
 pub use controllers::get_gitops_controller_health;
-pub use delivery::{get_delivery_trace, get_flux_automation_trace};
+pub use delivery::{get_delivery_trace, get_flux_automation_trace, get_source_consumers};
 pub use flux::{detect_flux, get_flux_resource_details, list_flux_resources};
 pub use helm::{
     get_helm_release_details, get_helm_release_reconciliation, helm_release_details_from,

@@ -105,6 +105,8 @@ export interface ArgoInspectionTarget {
 	application: ArgoApplicationTarget | null;
 	/** False while the view is hidden; nothing is read then. */
 	enabled?: boolean;
+	/** Ignores the workspace's connected profiles, which belong to its primary context (ADR 0013). */
+	kubernetesOnly?: boolean;
 }
 
 export interface ArgoInspectionInput extends ArgoInspectionTarget {
@@ -203,10 +205,10 @@ export function createArgoApplicationInspection(
 	let syncing = false;
 	let resync = false;
 
-	function step({ readContext, application, settings, enabled = true }: ArgoInspectionInput): ArgoApplicationInspection {
+	function step({ readContext, application, settings, enabled = true, kubernetesOnly = false }: ArgoInspectionInput): ArgoApplicationInspection {
 		const { clusterContext, workspaceId, kubeconfigSourceKey } = readContext;
 		const reading = enabled && readContext.sourceReady && application !== null;
-		const profiles = eligibleArgoProfiles(settings.argoProfiles, clusterContext, workspaceId, kubeconfigSourceKey ?? "");
+		const profiles = kubernetesOnly ? [] : eligibleArgoProfiles(settings.argoProfiles, clusterContext, workspaceId, kubeconfigSourceKey ?? "");
 		const statusesEnabled = reading && profiles.length > 0;
 		statuses.setOptions(argoConnectionStatusQueryOptions(client, {
 			profiles,
@@ -220,7 +222,7 @@ export function createArgoApplicationInspection(
 			clusterContext,
 			workspaceId,
 			kubeconfigSourceKey: kubeconfigSourceKey ?? "",
-			preference: settings.argoConnectionPreferences[workspaceId],
+			preference: kubernetesOnly ? { kind: "kubernetes" } : settings.argoConnectionPreferences[workspaceId],
 		});
 		const checkingProfiles = choice.preference.kind !== "kubernetes" && profiles.length > 0 && statusResult.isPending;
 		const ready = reading && !checkingProfiles && (choice.transport === "kubernetes" || !choice.unavailable);

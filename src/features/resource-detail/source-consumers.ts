@@ -1,0 +1,154 @@
+import type { DeliveryBasis, DeliveryEvidence, DeliveryGapReason, DeliveryObjectRef } from "@/lib/delivery-types";
+import type { SourceConsumer, SourceConsumers, SourceConsumersTarget, SourceOrigin, SourceRevisionState } from "@/lib/source-consumers-types";
+import type { ResourceSummary } from "@/lib/types";
+import type { ChipVariant } from "./constants";
+import { deliveryObjectResource, objectLabel } from "./delivery-objects";
+
+// The text of the "Used by" section. `rust/gpui/src/inspector/source_consumers/model.rs` says the same.
+
+const FLUX_SOURCES = new Set(["GitRepository", "OCIRepository", "HelmRepository", "HelmChart", "Bucket", "ExternalArtifact"]);
+const ARGO_SOURCES = new Set(["Application", "ApplicationSet"]);
+
+export interface ConsumersTarget extends SourceConsumersTarget {
+	/**
+	 * True for an Argo CD object, which declares its sources instead of being one. People open those
+	 * for other reasons, so the contexts are read on request.
+	 */
+	onRequest: boolean;
+}
+
+/** What to look up for an open resource, or null when it is not a source. */
+export function consumersTarget(resource: ResourceSummary, uid: string | undefined): ConsumersTarget | null {
+	const { apiVersion, kind, name, namespace } = resource;
+	if (!resource.dynamic || !namespace) return null;
+	const group = (apiVersion ?? "").split("/", 1)[0];
+	const argo = group === "argoproj.io" && ARGO_SOURCES.has(kind);
+	if (!argo && !(group === "source.toolkit.fluxcd.io" && FLUX_SOURCES.has(kind))) return null;
+	return { kind, namespace, name, ...(uid && { uid }), onRequest: argo };
+}
+
+const STATES = {
+	has: ["Has this revision", "success"],
+	lacks: ["Other revision", "warning"],
+	unknown: ["Cannot tell", "neutral"],
+} satisfies Record<SourceRevisionState, [string, ChipVariant]>;
+
+const BASES = {
+	controllerReport: "Controller report",
+	liveObservation: "Live observation",
+	declared: "Declared",
+	inferred: "Inferred by KubeCove",
+} satisfies Record<DeliveryBasis, string>;
+
+const CHAINS = {
+	controllerReport: "Reported",
+	liveObservation: "Observed",
+	declared: "Declared",
+	inferred: "Inferred",
+} satisfies Record<DeliveryBasis, string>;
+
+const GAPS = {
+	denied: "Access denied",
+	missing: "Not found",
+	unavailable: "Unavailable",
+	truncated: "Incomplete",
+	notReported: "Not reported",
+} satisfies Record<DeliveryGapReason, string>;
+
+export interface ConsumerRow {
+	title: string;
+	/** Steps from the source, from 1. */
+	depth: number;
+	state: { label: string; tone: ChipVariant };
+	/** How sure the whole chain to it is. Each evidence line says so for its own field. */
+	basis: string;
+	/** The consumer it takes content from, when that is not the source itself. */
+	through: string | null;
+	notes: string[];
+	evidence: string[];
+	/** Null when KubeCove has no page for the kind. */
+	open: { label: string; resource: ResourceSummary } | null;
+}
+
+export interface ConsumersView {
+	/** What the source fetches, and the revision its consumers are compared with. */
+	origins: string[];
+	gaps: string[];
+	notSearched: string | null;
+	contexts: { name: string; rows: ConsumerRow[] }[];
+}
+
+function originLine({ label, path, chart, configured, available }: SourceOrigin): string {
+	return [
+		label,
+		...(chart ? [`chart ${chart}`] : []),
+		...(path ? [`path ${path}`] : []),
+		...(configured ? [`follows ${configured.value}`] : []),
+		available ? `available ${available.value}` : "no available revision reported",
+	].join(" · ");
+}
+
+function evidenceLine({ basis, object, field }: DeliveryEvidence, consumer: DeliveryObjectRef): string {
+	const same = object.kind === consumer.kind && object.namespace === consumer.namespace && object.name === consumer.name;
+	return [BASES[basis], ...(same ? [] : [objectLabel(object)]), field].join(" · ");
+}
+
+/** What the reported revision proves. A source or chart fetched or included it; only a controller applied it. */
+function revisionLabel(field: string): string {
+	if (field === "status.artifact.revision") return "Fetched";
+	if (field.startsWith("status.includedArtifacts[")) return "Included";
+	return field === "status.observedSourceArtifactRevision" ? "Observed source revision" : "Applied";
+}
+
+function consumerRow(consumer: SourceConsumer): ConsumerRow {
+	const { object, via, depth, basis, links, repository, differs, generatedBy, applied, revisionState, revisionNote } = consumer;
+	const [label, tone] = STATES[revisionState];
+	const title = objectLabel(object);
+	const resource = consumerResource(object);
+	return {
+		title,
+		depth,
+		state: { label, tone },
+		basis: CHAINS[basis],
+		through: depth > 1 ? `Through ${objectLabel(via)}` : null,
+		notes: [differs, revisionNote].filter((note) => note !== undefined),
+		evidence: [
+			...links.map((link) => evidenceLine(link, object)),
+			...(repository ? [`Same repository · ${repository}`] : []),
+			...(applied ? [`${revisionLabel(applied.evidence.field)} ${applied.value} · ${applied.evidence.field}`] : []),
+			...(generatedBy ? [`Generated by ${objectLabel(generatedBy)}`] : []),
+			`UID ${object.uid ?? "not reported"}`,
+		],
+		open: resource && { label: `Open ${title} in ${object.cluster}`, resource },
+	};
+}
+
+/** The delivery trace opens every kind a consumer can have except an ArtifactGenerator. */
+function consumerResource(object: DeliveryObjectRef): ResourceSummary | null {
+	const [group, version] = (object.apiVersion ?? "").split("/");
+	if (group !== "source.extensions.fluxcd.io" || object.kind !== "ArtifactGenerator" || !version || !object.namespace) {
+		return deliveryObjectResource(object);
+	}
+	const { cluster, kind, namespace, name, uid, apiVersion } = object;
+	return {
+		cluster, kind, namespace, name, apiVersion, group, version, ...(uid && { uid }),
+		plural: "artifactgenerators", namespaced: true, dynamic: true, age: "", health: "unknown",
+	};
+}
+
+/** Everything the section shows below the summary. */
+export function consumersView(found: SourceConsumers): ConsumersView {
+	const contexts = new Map<string, ConsumerRow[]>();
+	for (const consumer of found.consumers) {
+		const rows = contexts.get(consumer.object.cluster) ?? [];
+		rows.push(consumerRow(consumer));
+		contexts.set(consumer.object.cluster, rows);
+	}
+	const skipped = found.coverage.filter(({ state }) => state === "notSearched").map(({ cluster }) => cluster);
+	return {
+		origins: found.origins.map(originLine),
+		gaps: [...found.gaps, ...found.coverage.flatMap(({ gaps }) => gaps)].map(({ reason, message }) => `${GAPS[reason]} · ${message}`),
+		notSearched: skipped.length > 0 ? `Not searched: ${skipped.join(", ")}. A reference to this kind stays in its own cluster.` : null,
+		contexts: Array.from(contexts, ([name, rows]) => ({ name, rows })),
+	};
+}

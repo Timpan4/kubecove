@@ -1,7 +1,8 @@
 //! What holds an Application's next change and the state that leaves it in.
 use super::report::{Report, first_failure, text};
 use super::sync_windows::{self, Access, Attempt, Evaluation, Selected, WindowFact};
-use crate::commands::delivery::redact::without_credentials;
+use crate::commands::delivery::redact::safe;
+use crate::commands::json::at;
 use crate::models::{
     DeliveryBasis, DeliveryBlocker, DeliveryBlockerKind, DeliveryDestinationState,
     DeliveryEvidence, DeliveryGap, DeliveryGapReason, DeliveryObjectRef, DeliveryRevisionRole,
@@ -13,7 +14,7 @@ use serde_json::Value;
 use std::fmt::Write as _;
 
 /// What Argo CD writes on a running sync that a window stops.
-const REPORTED_WINDOW: &str = "Sync operation blocked by sync window";
+pub(super) const REPORTED_WINDOW: &str = "Sync operation blocked by sync window";
 const MAX_MESSAGE: usize = 300;
 
 /// The Application's `AppProject`, or the gap its failed read left.
@@ -42,28 +43,34 @@ impl Progress {
     fn of(report: &Report<'_>) -> Self {
         let phase = report.text("/status/operationState/phase");
         let running = report.requested() || matches!(phase, Some("Running" | "Terminating"));
-        let available = report.slots(DeliveryRevisionRole::Available);
-        let attempted = report.slots(DeliveryRevisionRole::Attempted);
         let stale = report.compared_to_older_spec();
-        // A failed sync of an earlier revision, source or spec does not stop the one available now.
-        let current = !stale
-            && !report.other_sources(DeliveryRevisionRole::Attempted)
-            && (available.is_empty()
-                || attempted.is_empty()
-                || available.len() == attempted.len()
-                    && available
-                        .iter()
-                        .zip(&attempted)
-                        .all(|(available, attempted)| {
-                            available.is_none() || attempted.is_none() || available == attempted
-                        }));
         let out_of_sync = report.text("/status/sync/status") == Some("OutOfSync");
         Self {
             running,
-            failed: !running && current && matches!(phase, Some("Failed" | "Error")),
+            failed: !running
+                && matches!(phase, Some("Failed" | "Error"))
+                && !stale
+                && attempted_available(report),
             pending: !running && out_of_sync && !stale && !report.deleting(),
         }
     }
+}
+
+/// Whether the latest sync was of the revisions and sources available now. A failed sync of
+/// earlier ones does not stop these.
+fn attempted_available(report: &Report<'_>) -> bool {
+    let available = report.slots(DeliveryRevisionRole::Available);
+    let attempted = report.slots(DeliveryRevisionRole::Attempted);
+    !report.other_sources(DeliveryRevisionRole::Attempted)
+        && (available.is_empty()
+            || attempted.is_empty()
+            || available.len() == attempted.len()
+                && available
+                    .iter()
+                    .zip(&attempted)
+                    .all(|(available, attempted)| {
+                        available.is_none() || attempted.is_none() || available == attempted
+                    }))
 }
 
 /// Whether sync windows can decide anything about the Application now, so its project is needed.
@@ -173,8 +180,10 @@ fn undelivered(report: &Report<'_>, windows_known: bool) -> Option<String> {
             sync.unwrap_or("nothing")
         ));
     }
-    let applied = report.every_revision(DeliveryRevisionRole::Applied);
-    if report.slots(DeliveryRevisionRole::Applied).is_empty() {
+    let slots = report.slots(DeliveryRevisionRole::Applied);
+    let none = slots.is_empty();
+    let applied = report.of_every_source(slots);
+    if none {
         Some("Argo CD reports no completed sync in its history.".into())
     } else if available.is_none() {
         Some("Argo CD does not report which revision it compared for every source.".into())
@@ -190,12 +199,8 @@ fn undelivered(report: &Report<'_>, windows_known: bool) -> Option<String> {
 }
 
 /// Whether automated sync is on. The error is the field that turns it off.
-fn automated(report: &Report<'_>) -> Result<(), &'static str> {
-    match report
-        .data()
-        .pointer("/spec/syncPolicy/automated")
-        .filter(|value| value.is_object())
-    {
+pub(super) fn automated(report: &Report<'_>) -> Result<(), &'static str> {
+    match at(report.data(), "/spec/syncPolicy/automated").filter(|value| value.is_object()) {
         None => Err("spec.syncPolicy.automated"),
         Some(policy) if policy.get("enabled") == Some(&Value::Bool(false)) => {
             Err("spec.syncPolicy.automated.enabled")
@@ -207,7 +212,7 @@ fn automated(report: &Report<'_>) -> Result<(), &'static str> {
 /// The sync that the windows decide about: the running one, or else the next one.
 fn attempt(report: &Report<'_>, progress: &Progress, automated: bool) -> Attempt {
     let by_controller =
-        |pointer: &str| report.data().pointer(pointer).and_then(Value::as_bool) == Some(true);
+        |pointer: &str| at(report.data(), pointer).and_then(Value::as_bool) == Some(true);
     if report.requested() {
         return Attempt {
             manual: !by_controller("/operation/initiatedBy/automated"),
@@ -428,13 +433,13 @@ fn failure(report: &Report<'_>) -> DeliveryBlocker {
     }
 }
 
-fn with_reason(what: &str, reason: Option<&str>) -> String {
+pub(super) fn with_reason(what: &str, reason: Option<&str>) -> String {
     let Some(reason) = reason else {
         return what.to_string();
     };
-    let reason = without_credentials(reason.trim());
+    let reason = safe(reason.trim());
     match reason.char_indices().nth(MAX_MESSAGE) {
-        Some((end, _)) => format!("{what}: {}…", &reason[..end]),
-        None => format!("{what}: {reason}"),
+        Some((end, _)) => [what, ": ", &reason[..end], "…"].concat(),
+        None => [what, ": ", &*reason].concat(),
     }
 }

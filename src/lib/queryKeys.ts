@@ -52,6 +52,7 @@ const F = {
 	resourceYaml: finite("resource-yaml"),
 	resourceEvents: finite("resource-events"),
 	deliveryTrace: finite("delivery-trace"),
+	sourceConsumers: finite("source-consumers"),
 	storageDiagnosis: finite("storage-diagnosis"),
 	workloadDiagnosis: finite("workload-diagnosis"),
 	argoConnectionStatuses: nonFinite("argo-connection-status"),
@@ -202,6 +203,8 @@ export const queryKeys = {
 		resourceKey(F.deliveryTrace, resource, source),
 	deliveryTrace: (resource: ResourceSummary, source?: string, uid?: string) =>
 		resourceKey(F.deliveryTrace, resource, source, uid ?? ""),
+	sourceConsumers: (resource: ResourceSummary, source?: string, uid?: string, scope?: { contexts: string[]; namespaces: string[] }) =>
+		resourceKey(F.sourceConsumers, resource, source, uid ?? "", scope),
 	/** `status` reads again when the claim or Pod changes phase. */
 	storageDiagnosis: (resource: ResourceSummary, source?: string, uid?: string, status?: string) =>
 		resourceKey(F.storageDiagnosis, resource, source, uid ?? "", status ?? ""),

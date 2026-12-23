@@ -12,9 +12,9 @@
         { "action": "expectDetail", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-k2r9p", "namespace": "payments" },
         { "action": "showTab", "tab": "Details" },
         { "action": "expectDelivery", "state": "Held", "summary": "Deployment payments-api runs example/payments-api:4.2.0 and example/sidecar:1.8.3. Application shop last applied 3f2a9c1. 9b7e4d2 is available." },
-        { "action": "expectDeliveryBlocker", "title": "Held on purpose · sync window", "message": "The deny sync window \"0 6 * * 1-5\" in AppProject default is active for 12 hours", "evidence": "Declared · AppProject argocd/default · spec.syncWindows[0]", "inspect": "AppProject argocd/default", "eligibleAt": "2026-06-29T18:00:00Z" },
+        { "action": "expectDeliveryBlocker", "title": "Held on purpose · sync window", "message": "Project default denies automated sync: deny window 0 (0 6 * * 1-5, lasts 12h, UTC) is active. A manual sync is allowed", "evidence": "Inferred by KubeCove · AppProject argocd/default · spec.syncWindows[0]", "inspect": "AppProject argocd/default", "eligibleAt": "2026-06-29T18:00:00Z" },
         { "action": "expectDeliveryFact", "section": "Running on Deployment payments/payments-api", "label": "app", "value": "example/payments-api:4.2.0", "evidence": "Live observation · Pod payments/payments-api-7d9c9b7f8d-k2r9p, Pod payments/payments-api-7d9c9b7f8d-x4m8v · status.containerStatuses[app]" },
-        { "action": "expectDeliveryFact", "section": "Ownership claim", "label": "Argo CD", "value": "Application argocd/shop", "evidence": "Declared · Deployment payments/payments-api · metadata.annotations[argocd.argoproj.io/tracking-id]" },
+        { "action": "expectDeliveryFact", "section": "Ownership claim", "label": "Argo CD", "value": "Application argocd/shop", "evidence": "Declared · Deployment payments/payments-api · metadata.annotations[\"argocd.argoproj.io/tracking-id\"]" },
         { "action": "inspectDeliveryBlocker", "inspect": "AppProject argocd/default" },
         { "action": "expectDetail", "kind": "AppProject", "name": "default", "namespace": "argocd" }
       ]
@@ -31,7 +31,7 @@
         { "action": "expectDetail", "kind": "Application", "name": "shop", "namespace": "argocd" },
         { "action": "showTab", "tab": "Details" },
         { "action": "expectDelivery", "state": "Held", "summary": "Deployment payments-api runs example/payments-api:4.2.0 and example/sidecar:1.8.3. Application shop last applied 3f2a9c1. 9b7e4d2 is available." },
-        { "action": "expectDeliveryBlocker", "title": "Held on purpose · sync window", "message": "The deny sync window \"0 6 * * 1-5\" in AppProject default is active for 12 hours", "evidence": "Declared · AppProject argocd/default · spec.syncWindows[0]", "inspect": "AppProject argocd/default", "eligibleAt": "2026-06-29T18:00:00Z" },
+        { "action": "expectDeliveryBlocker", "title": "Held on purpose · sync window", "message": "Project default denies automated sync: deny window 0 (0 6 * * 1-5, lasts 12h, UTC) is active. A manual sync is allowed", "evidence": "Inferred by KubeCove · AppProject argocd/default · spec.syncWindows[0]", "inspect": "AppProject argocd/default", "eligibleAt": "2026-06-29T18:00:00Z" },
         { "action": "expectDeliveryFact", "section": "Argo CD Application argocd/shop", "label": "Manages", "value": "Deployment payments/payments-api", "evidence": "Controller report · by name" },
         { "action": "openDeliveryObject", "object": "Deployment payments/payments-api" },
         { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
@@ -50,12 +50,13 @@
         { "action": "expectDetail", "kind": "Kustomization", "name": "platform", "namespace": "flux-system" },
         { "action": "showTab", "tab": "Details" },
         { "action": "expectDelivery", "state": "Blocked", "summary": "Deployment metrics-gateway runs registry.example.test/platform/observability/metrics-gateway-with-a-long-repository-name:1.4.2. Kustomization platform last applied main@sha1:6f2d1c8. main@sha1:82ca371 is available." },
-        { "action": "expectDeliveryBlocker", "title": "Blocked by a dependency", "message": "Kustomization flux-system/infrastructure is not ready", "evidence": "Declared · Kustomization flux-system/platform · spec.dependsOn[0]", "inspect": "Kustomization flux-system/infrastructure" },
+        { "action": "expectDeliveryBlocker", "title": "Blocked by a dependency", "message": "Dependency Kustomization flux-system/infrastructure is not ready: ReconciliationFailed: namespaces \"platform-storage\" is forbidden", "evidence": "Declared · Kustomization flux-system/platform · spec.dependsOn[0]", "inspect": "Kustomization flux-system/infrastructure" },
         { "action": "inspectDeliveryBlocker", "inspect": "Kustomization flux-system/infrastructure" },
         { "action": "expectDetail", "kind": "Kustomization", "name": "infrastructure", "namespace": "flux-system" },
         { "action": "showTab", "tab": "Details" },
         { "action": "expectDelivery", "state": "Failed", "summary": "Kustomization infrastructure last applied main@sha1:6f2d1c8. main@sha1:82ca371 is available." },
         { "action": "expectDeliveryFact", "section": "Flux Kustomization flux-system/infrastructure", "label": "Source", "value": "https://git.example.test/platform/fleet.git, path ./clusters/production", "evidence": "Declared · GitRepository flux-system/platform" },
+        { "action": "expectDeliveryCopy", "label": "revision", "value": "main@sha1:82ca371d5e6f70819a2b3c4d5e6f708192a3b4c5" },
         { "action": "openDeliveryObject", "object": "GitRepository flux-system/platform" },
         { "action": "expectDetail", "kind": "GitRepository", "name": "platform", "namespace": "flux-system" }
       ]
@@ -77,7 +78,8 @@
         { "action": "showTab", "tab": "Details" },
         { "action": "expectReplacedNotice", "opened": "mock-uid-operations-rs", "live": "mock-uid-operations-rs-recreated" },
         { "action": "expectDelivery", "state": "Unverified", "summary": "ReplicaSet operations-7f468cd8b8 was replaced. Reopen it to trace the new object." },
-        { "action": "expectDeliveryGap", "text": "Not found · ReplicaSet operations/operations-7f468cd8b8 · The ReplicaSet you opened was replaced. operations-7f468cd8b8 now names a different object." }
+        { "action": "expectDeliveryGap", "text": "Not found · ReplicaSet operations/operations-7f468cd8b8 · The ReplicaSet you opened was replaced. operations-7f468cd8b8 now names a different object." },
+        { "action": "expectDeliveryDescribes", "uid": "mock-uid-operations-rs" }
       ]
     },
     {
@@ -90,9 +92,9 @@
         { "action": "expectDetail", "kind": "Pod", "name": "metrics-gateway-9f6d4f7c9-7j2p4", "namespace": "platform" },
         { "action": "showTab", "tab": "Details" },
         { "action": "expectDelivery", "state": "Unverified", "summary": "Deployment metrics-gateway runs registry.example.test/platform/observability/metrics-gateway-with-a-long-repository-name:1.4.2. Application platform-metrics and Kustomization platform claim this workload, so its delivery is unverified." },
-        { "action": "expectDeliveryFact", "section": "Competing claims", "label": "Argo CD", "value": "Application argocd/platform-metrics", "evidence": "Declared · Deployment platform/metrics-gateway · metadata.annotations[argocd.argoproj.io/tracking-id]" },
-        { "action": "expectDeliveryFact", "section": "Competing claims", "label": "Flux", "value": "Kustomization flux-system/platform", "evidence": "Declared · Deployment platform/metrics-gateway · metadata.labels[kustomize.toolkit.fluxcd.io/name]" },
-        { "action": "expectDeliveryGap", "text": "Incomplete · Kustomization flux-system/platform · The Kustomization inventory is too large to check completely" },
+        { "action": "expectDeliveryFact", "section": "Competing claims", "label": "Argo CD", "value": "Application argocd/platform-metrics", "evidence": "Declared · Deployment platform/metrics-gateway · metadata.annotations[\"argocd.argoproj.io/tracking-id\"]" },
+        { "action": "expectDeliveryFact", "section": "Competing claims", "label": "Flux", "value": "Kustomization flux-system/platform", "evidence": "Declared · Deployment platform/metrics-gateway · metadata.labels[\"kustomize.toolkit.fluxcd.io/name\"]" },
+        { "action": "expectDeliveryGap", "text": "Incomplete · Kustomization flux-system/platform · Read 2048 of 2310 inventory entries. The rest are unverified." },
         { "action": "expectDeliveryFits" },
         { "action": "resizeViewport", "width": 800, "height": 900 },
         { "action": "expectDeliveryFits" },
@@ -110,7 +112,7 @@
         { "action": "showTab", "tab": "Details" },
         { "action": "expectDelivery", "state": "Unverified", "summary": "Application platform-ingress last applied 3f2a9c1. The evidence does not show whether it was delivered." },
         { "action": "expectDeliveryFact", "section": "Argo CD Application argocd/platform-ingress", "label": "Destination", "value": "https://staging.example.test:6443, namespace traefik", "evidence": "Declared · Application argocd/platform-ingress · spec.destination.server" },
-        { "action": "expectDeliveryGap", "text": "Unavailable · Running images are unverified because no context is known to be https://staging.example.test:6443" },
+        { "action": "expectDeliveryGap", "text": "Not reported · Application argocd/platform-ingress · The Application deploys to https://staging.example.test:6443, which no verified context maps to. Objects with the same name here are not its workloads." },
         { "action": "expectDeliveryNotOpenable", "object": "Deployment traefik/traefik" }
       ]
     },
@@ -150,7 +152,7 @@
         { "action": "mockTiming", "control": { "operation": "expectRequests", "command": "get_delivery_trace", "context": "mock-dev", "count": 2 } },
         { "action": "mockTiming", "control": { "operation": "release", "command": "get_delivery_trace", "context": "mock-dev" } },
         { "action": "expectDelivery", "state": "Held", "summary": "Deployment payments-api runs example/payments-api:4.2.0 and example/sidecar:1.8.3. Application shop last applied 3f2a9c1. 9b7e4d2 is available." },
-        { "action": "expectDeliveryBlocker", "title": "Held on purpose · sync window", "message": "The deny sync window \"0 6 * * 1-5\" in AppProject default is active for 12 hours", "evidence": "Declared · AppProject argocd/default · spec.syncWindows[0]", "inspect": "AppProject argocd/default", "eligibleAt": "2026-06-29T18:00:00Z" }
+        { "action": "expectDeliveryBlocker", "title": "Held on purpose · sync window", "message": "Project default denies automated sync: deny window 0 (0 6 * * 1-5, lasts 12h, UTC) is active. A manual sync is allowed", "evidence": "Inferred by KubeCove · AppProject argocd/default · spec.syncWindows[0]", "inspect": "AppProject argocd/default", "eligibleAt": "2026-06-29T18:00:00Z" }
       ]
     },
     {
@@ -163,7 +165,92 @@
         { "action": "expectDetail", "kind": "Deployment", "name": "catalog", "namespace": "tenant-catalog" },
         { "action": "showTab", "tab": "Details" },
         { "action": "expectDelivery", "state": "Unverified", "summary": "What Deployment catalog runs is unverified. Application tenant-catalog last applied 3f2a9c1. The evidence does not show whether it was delivered." },
-        { "action": "expectDeliveryGap", "text": "Access denied · Deployment tenant-catalog/catalog · pods is forbidden: listing Pods in namespace tenant-catalog is not allowed" }
+        { "action": "expectDeliveryGap", "text": "Access denied · Deployment tenant-catalog/catalog · You have no permission to list Pods in tenant-catalog. What runs is unverified." }
+      ]
+    },
+    {
+      "id": "delivery-trace.replaced-pod",
+      "title": "A Pod that was replaced under the same name is not traced as the one that was opened",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "checkout-worker-6bfbd7d5dd-9qj2f" },
+        { "action": "openResource", "kind": "Pod", "name": "checkout-worker-6bfbd7d5dd-9qj2f", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Pod", "name": "checkout-worker-6bfbd7d5dd-9qj2f", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectDelivery", "state": "Unverified", "summary": "Pod checkout-worker-6bfbd7d5dd-9qj2f was replaced. Reopen it to trace the new object." },
+        { "action": "expectDeliveryDescribes", "uid": "mock-uid-checkout-worker" },
+        { "action": "expectDeliveryGap", "text": "Not found · Pod payments/checkout-worker-6bfbd7d5dd-9qj2f · The Pod you opened was replaced. checkout-worker-6bfbd7d5dd-9qj2f now names a different object." }
+      ]
+    },
+    {
+      "id": "delivery-trace.generated-tenant",
+      "title": "A tenant's workload leads to the ApplicationSet that generated its Application and to what resets a direct edit",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "catalog" },
+        { "action": "openResource", "kind": "Deployment", "name": "catalog", "namespace": "tenant-catalog" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "catalog", "namespace": "tenant-catalog" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectDeliveryFact", "section": "Parents of Application argocd/tenant-catalog", "label": "Generated by", "value": "ApplicationSet argocd/tenants", "evidence": "Live observation · Application argocd/tenant-catalog · metadata.ownerReferences[0]" },
+        { "action": "expectDeliveryFact", "section": "Parents of Application argocd/tenant-catalog", "label": "Generators", "value": "matrix, list, git", "evidence": "Declared · ApplicationSet argocd/tenants · spec.generators[0].matrix, spec.generators[0].matrix.generators[0].list, spec.generators[0].matrix.generators[1].git" },
+        { "action": "expectDeliveryFact", "section": "Parents of Application argocd/tenant-catalog", "label": "Exempt fields", "value": "/spec/source/targetRevision, metadata.annotations[\"example.test/owner\"]", "evidence": "ApplicationSet argocd/tenants declares these." },
+        { "action": "expectDeliveryFact", "section": "Parents of Application argocd/tenant-catalog", "label": "Managed by", "value": "Application argocd/root-application", "evidence": "Parent of ApplicationSet argocd/tenants. The parent reports it by name." },
+        { "action": "expectDeliveryFits" },
+        { "action": "openDeliveryObject", "object": "ApplicationSet argocd/tenants" },
+        { "action": "expectDetail", "kind": "ApplicationSet", "name": "tenants", "namespace": "argocd" }
+      ]
+    },
+    {
+      "id": "delivery-trace.argo-tab-hold",
+      "title": "An Application's Argo CD tab names its hold, leads to Delivery without a second read, and shows which source supplies values",
+      "steps": [
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_delivery_trace", "context": "mock-dev" } },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "platform-storage", "namespace": "argocd" },
+        { "action": "expectDetail", "kind": "Application", "name": "platform-storage", "namespace": "argocd" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_delivery_trace", "context": "mock-dev" } },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "get_delivery_trace", "context": "mock-dev" } },
+        { "action": "expectDeliveryPointer", "state": "Held", "title": "Held on purpose · manual sync", "message": "Automated sync is off, so a person has to start the sync" },
+        { "action": "showDelivery" },
+        { "action": "expectDeliveryFact", "section": "Argo CD Application argocd/platform-storage", "label": "Source 1", "value": "https://charts.example.test/storage (chart local-path-provisioner)", "evidence": "Declared · Application argocd/platform-storage · spec.sources[0].helm.valueFiles[0]" },
+        { "action": "expectDeliveryFact", "section": "Argo CD Application argocd/platform-storage", "label": "Source 1", "value": "https://charts.example.test/storage (chart local-path-provisioner)", "evidence": "Renders manifests. Reads $values/storage/production.yaml from source 2." },
+        { "action": "expectDeliveryFact", "section": "Argo CD Application argocd/platform-storage", "label": "Source 2", "value": "https://git.example.test/platform/values.git (values only)", "evidence": "Renders nothing. Only holds files for other sources as $values." },
+        { "action": "expectDeliveryFact", "section": "Argo CD Application argocd/platform-storage", "label": "Configured, source 2", "value": "main", "evidence": "Declared · Application argocd/platform-storage · spec.sources[1].targetRevision" },
+        { "action": "expectDeliveryCopy", "label": "revision", "value": "9b7e4d2c81f05a3e6d9c2b1a0f8e7d6c5b4a3921" },
+        { "action": "expectDeliveryFact", "section": "Argo CD Application argocd/platform-storage", "label": "Repeated resource", "value": "RepeatedResourceWarning", "evidence": "Resource /ConfigMap/local-path-storage/local-path-config appeared 2 times among application resources." },
+        { "action": "showTab", "tab": "Argo CD" },
+        { "action": "expectDeliveryPointer", "state": "Held", "title": "Held on purpose · manual sync", "message": "Automated sync is off, so a person has to start the sync" },
+        { "action": "mockTiming", "control": { "operation": "expectRequests", "command": "get_delivery_trace", "context": "mock-dev", "count": 1 } }
+      ]
+    },
+    {
+      "id": "delivery-trace.argo-tab-inspect",
+      "title": "The Argo CD tab opens the AppProject whose sync window holds the Application",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "openDeliveryObject", "object": "Application argocd/shop" },
+        { "action": "expectDetail", "kind": "Application", "name": "shop", "namespace": "argocd" },
+        { "action": "showTab", "tab": "Argo CD" },
+        { "action": "expectDeliveryPointer", "state": "Held", "title": "Held on purpose · sync window", "message": "Project default denies automated sync: deny window 0 (0 6 * * 1-5, lasts 12h, UTC) is active. A manual sync is allowed", "inspect": "AppProject argocd/default" },
+        { "action": "inspectDeliveryPointer" },
+        { "action": "expectDetail", "kind": "AppProject", "name": "default", "namespace": "argocd" }
+      ]
+    },
+    {
+      "id": "delivery-trace.idle-suspension",
+      "title": "A suspended HelmRelease with nothing newer lists its suspension without claiming a hold",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "expandNav", "page": "GitOps" },
+        { "action": "openPage", "page": "Flux" },
+        { "action": "openGitOpsDetails", "kind": "HelmRelease", "name": "metrics-gateway", "namespace": "flux-system" },
+        { "action": "expectDetail", "kind": "HelmRelease", "name": "metrics-gateway", "namespace": "flux-system" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectDelivery", "state": "Delivered", "summary": "Deployment metrics-gateway runs registry.example.test/platform/observability/metrics-gateway-with-a-long-repository-name:1.4.2. HelmRelease metrics-gateway last applied 1.4.2." },
+        { "action": "expectDeliveryIdleBlocker", "title": "Suspended", "message": "HelmRelease flux-system/metrics-gateway is suspended" }
       ]
     }
   ]

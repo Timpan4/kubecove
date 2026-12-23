@@ -1,5 +1,6 @@
 <script module lang="ts">
 	const loadGitOps = () => import("@/features/gitops/GitOpsSurface.svelte");
+	const loadDeliveries = () => import("@/features/gitops/DeliveryListSurface.svelte");
 	const loadHelm = () => import("@/features/helm/HelmSurface.svelte");
 	const loadRbac = () => import("@/features/rbac/RbacSurface.svelte");
 	const loadIncidents = () => import("@/features/incidents/IncidentSurface.svelte");
@@ -12,6 +13,7 @@
 		selectedGitOpsApplicationRef,
 		type GitOpsSelection,
 	} from "@/features/gitops/surfaceSelection";
+	import { DELIVERIES_LABEL, DELIVERIES_NODE } from "@/features/gitops/gitops-nav";
 	import { selectedHelmReleasePath } from "@/features/helm/surfaceState";
 	import type { IncidentFilter } from "@/features/incidents/model";
 	import type { RbacCockpitState } from "@/features/rbac/cockpitModel";
@@ -49,6 +51,7 @@
 		rbacVerifierHandoff,
 		onRbacVerifierHandoffConsumed,
 		onRbacViewChange,
+		onNodeSelect = () => {},
 		onRbacVerifierReturn,
 		rbacVerifierReturnLabel,
 		onCloseSettings = () => {},
@@ -77,6 +80,7 @@
 		rbacVerifierHandoff?: RbacVerifierHandoff;
 		onRbacVerifierHandoffConsumed?: () => void;
 		onRbacViewChange?: (view: RbacView) => void;
+		onNodeSelect?: (node: TreeNodeId) => void;
 		onRbacVerifierReturn?: () => void;
 		rbacVerifierReturnLabel?: string;
 		onCloseSettings?: () => void;
@@ -138,7 +142,19 @@
 
 </script>
 
-{#if viewMode === "argo"}
+{#if viewMode === "argo" && selectedNode?.type === "kind" && selectedNode.kind === DELIVERIES_LABEL}
+	{#key workspace.id}
+		<DeferredSurface load={loadDeliveries} label="deliveries">
+			{#snippet children(DeliveryListSurface)}
+				<DeliveryListSurface
+					readContext={workspaceReadContext}
+					onBack={() => onNodeSelect({ type: "section", section: "argo" })}
+					{onResourceInspect}
+				/>
+			{/snippet}
+		</DeferredSurface>
+	{/key}
+{:else if viewMode === "argo"}
 	{#key workspace.id}
 		<DeferredSurface load={loadGitOps} label="GitOps">
 			{#snippet children(GitOpsSurface)}
@@ -152,6 +168,7 @@
 					{onTargetGitOpsApplicationResolved}
 					{onOpenResources}
 					{onResourceInspect}
+					onOpenDeliveries={() => onNodeSelect(DELIVERIES_NODE)}
 				/>
 			{/snippet}
 		</DeferredSurface>

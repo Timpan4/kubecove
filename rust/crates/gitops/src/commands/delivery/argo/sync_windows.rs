@@ -47,7 +47,7 @@ pub(super) enum Access {
 pub(super) struct WindowFact {
     /// Position in `spec.syncWindows`.
     pub(super) index: usize,
-    /// `deny window 0 (0 8 * * * for 10h, UTC)`
+    /// `deny window 0 (0 8 * * *, lasts 10h, UTC)`. "Lasts" is the window's length, not what is left.
     pub(super) label: String,
     /// What it does to the sync, or why it could not be evaluated.
     pub(super) reason: String,
@@ -302,7 +302,7 @@ fn parse(index: usize, window: &Value, now: NaiveDateTime) -> Option<Window> {
         index,
         kind,
         label: format!(
-            "{} window {index} ({} for {}, {zone})",
+            "{} window {index} ({}, lasts {}, {zone})",
             text("kind"),
             text("schedule"),
             text("duration"),

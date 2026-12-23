@@ -230,7 +230,7 @@ pub(super) fn details_tab(
                     row.child(button)
                 }),
         )
-        .children(super::compare::panel(detail, cx))
+        .children(super::compare::panel(detail, timezone, cx))
         .children(Inspector::rollout_card(
             super::rollout::RolloutSlot::Detail,
             detail.rollout.as_ref(),

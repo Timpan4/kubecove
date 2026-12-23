@@ -124,6 +124,7 @@ pub(super) struct ResourceDetail {
     pub(super) gateway: super::gateway::GatewayState,
     pub(super) listed_uid: Option<String>,
     pub(super) delivery: Option<super::delivery_trace::Delivery>,
+    pub(super) consumers: Option<super::source_consumers::Consumers>,
     pub data: ResourceDetailsFull,
     pub timeline_viewport: gpui_kit::Size<gpui_kit::Pixels>,
     pub timeline_source: Arc<[u8]>,
@@ -208,6 +209,7 @@ impl ResourceDetail {
             gateway: Default::default(),
             listed_uid: None,
             delivery: None,
+            consumers: None,
             metadata: Default::default(),
             lenses: Vec::new(),
             lint: yaml::Lint::new(syntax),
@@ -279,10 +281,16 @@ impl Inspector {
             DetailTab::Forward if changed => self.refresh_pod_ports(cx),
             DetailTab::Logs => self.open_logs(window, cx),
             DetailTab::Revisions => self.open_revisions(window, cx),
-            DetailTab::Argo => self.open_argo(window, cx),
+            DetailTab::Argo => {
+                self.open_argo(window, cx);
+                self.load_delivery(cx);
+            }
             DetailTab::Actions => self.open_actions(window, cx),
             DetailTab::Yaml => self.reload_yaml_view(window, cx),
-            DetailTab::Details => self.load_delivery(cx),
+            DetailTab::Details => {
+                self.load_delivery(cx);
+                self.load_consumers(cx);
+            }
             _ => {}
         }
         if changed {
@@ -377,6 +385,7 @@ impl Inspector {
                 let mut detail = ResourceDetail::new(data, window, cx);
                 detail.listed_uid = resource.uid.clone();
                 detail.delivery = super::delivery_trace::Delivery::new(&detail);
+                detail.consumers = super::source_consumers::Consumers::new(&detail);
                 detail.opened_health = resource.health_assessment.clone();
                 detail.events.default_open = self.persisted.preferences.expand_timeline_by_default;
                 Detail::Ready(Box::new(detail))
@@ -402,6 +411,7 @@ impl Inspector {
             }
         }
         self.load_delivery(cx);
+        self.load_consumers(cx);
         self.sync_detail_rollout(cx);
     }
 }

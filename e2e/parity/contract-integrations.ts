@@ -1,6 +1,6 @@
 import type { ArgoInventoryMode, ArgoMockScript } from "../../src/lib/tauri-dev-mock-argo";
 import type { JsonObject } from "../../src/lib/types";
-import { type StepParsers, boolean, count, isBoolean, oneOf, optionalBoolean, plainString, string, strings, noPayload } from "./contract-values";
+import { type StepParsers, boolean, count, isBoolean, oneOf, optionalBoolean, plainString, string, strings, noPayload, withOptional } from "./contract-values";
 
 const ARGO_MOCK_SCRIPTS = ["base", "discovery-error", "target-mismatch", "preview-error", "snapshot-error", "operation-error", "lazy", "full-diff", "connect-pending", "disconnect-pending", "credential-error", "preview-pending"] as const satisfies readonly ArgoMockScript[];
 const ARGO_INVENTORY_MODES = ["base", "absent", "empty", "partial", "unavailable", "many", "same-name"] as const satisfies readonly ArgoInventoryMode[];
@@ -67,7 +67,8 @@ export const integrationsSteps = {
 	configureArgoInventory: (item) => ({ mode: oneOf(ARGO_INVENTORY_MODES, item.mode, "an Argo inventory mode") }),
 	copyArgoValue: (item) => ({ control: oneOf(["source", "revision", "repository value", "release value", "cluster target value"], item.control, "an Argo copy control"), contains: string(item.contains) }),
 	reviewArgoOperation: (item) => ({ operation: oneOf(["Refresh", "Hard refresh", "Sync", "Rollback"], item.operation, "an Argo operation") }),
-	expectArgoReview: (item) => ({ operation: string(item.operation), name: string(item.name), namespace: string(item.namespace), transport: string(item.transport) }),
+	/** `context` defaults to the primary one, mock-dev. */
+	expectArgoReview: (item) => withOptional({ operation: string(item.operation), name: string(item.name), namespace: string(item.namespace), transport: string(item.transport) }, { context: item.context === undefined ? undefined : string(item.context) }),
 	expectArgoText: (item) => ({ text: string(item.text) }),
 	expectArgoPolicy: (item) => ({ text: string(item.text) }),
 	expectArgoPopover: (item) => ({ control: oneOf(["Sync options", "Refresh options"], item.control, "an Argo options popover"), open: boolean(item.open) }),

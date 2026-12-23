@@ -56,7 +56,7 @@ fn a_deny_window_holds_across_midnight_until_it_ends() {
     assert_eq!(held.next_allowed.as_deref(), Some("2026-12-23T02:00:00Z"));
     assert_eq!(
         held.denying[0].label,
-        "deny window 0 (0 22 * * * for 4h, UTC)"
+        "deny window 0 (0 22 * * *, lasts 4h, UTC)"
     );
 }
 
@@ -260,7 +260,7 @@ fn an_unknown_zone_is_read_in_utc_and_said_so() {
         assert_eq!(held.next_allowed.as_deref(), Some("2026-12-22T18:00:00Z"));
         assert_eq!(
             held.uncertain[0].label,
-            format!("deny window 0 (0 8 * * * for 10h, {zone})")
+            format!("deny window 0 (0 8 * * *, lasts 10h, {zone})")
         );
     }
 }

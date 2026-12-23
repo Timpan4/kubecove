@@ -273,7 +273,7 @@ function shortGitSha(revision: string): string {
 	return /^[0-9a-f]{8,}$/i.test(revision) ? revision.slice(0, 7) : revision;
 }
 
-function shortRepositoryName(repoUrl: string | null): string | null {
+function shortRepositoryName(repoUrl: string | null | undefined): string | null {
 	if (!repoUrl) return null;
 	const trimmed = repoUrl.replace(/\/$/, "");
 	const lastPart = trimmed.split("/").pop();

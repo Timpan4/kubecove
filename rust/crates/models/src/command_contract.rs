@@ -323,6 +323,14 @@ macro_rules! command_contract {
                 requestId: Option<String>,
                 cancelScope: Option<String>,
             ) with State<BackendCancellationRegistry>;
+            both async fn get_source_consumers(
+                clusterContext: String,
+                target: SourceConsumersTarget,
+                scope: SourceConsumersScope,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<ClusterLiveStore>, State<BackendCancellationRegistry>;
             both async fn list_helm_releases(clusterContext: String, kubeconfigEnvVar: Option<String>);
             both async fn get_helm_release_details(
                 clusterContext: String,

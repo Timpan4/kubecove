@@ -29,6 +29,8 @@ A workspace may display **Context unavailable** when its primary saved context i
 
 For example, an operations workspace can use primary context `prod-eu`, group `prod-us`, and namespaces `payments` and `platform`. Resources then lists the matching objects from both `prod-eu` and `prod-us` in one table, each row marked with its context. Resource health and comparisons use the saved multi-context scope.
 
+To compare one workload across contexts, open it, select **Compare resources** and pick the other copy. Above the YAML diff, KubeCove shows the images each side runs, its delivery state, what holds it and its applied and available revisions. It calls a side behind only when both follow the same source and the other side has applied a revision this side has available but not applied.
+
 ## Import and export
 
 Use **Export** for one workspace or **Export all** for the saved set. The JSON contains workspace scope, shortcuts, and saved Service port-forward definitions. It deliberately excludes local runtime state and credentials: kubeconfig data, tokens, certificates, timestamps, active session IDs, last-started values, and port-forward errors are not exported.

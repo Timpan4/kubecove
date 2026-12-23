@@ -13,14 +13,14 @@ use std::fmt::Write as _;
 
 /// What a complete, partial or impossible lookup of a related object gave.
 pub(super) enum Found<'a> {
-    One(&'a FluxObject),
+    One(&'a FluxObject<'a>),
     /// The lookup was complete and nothing matches. The text says what was searched.
     None(String),
     Unknown,
 }
 
 impl<'a> Found<'a> {
-    fn object(&self) -> Option<&'a FluxObject> {
+    fn object(&self) -> Option<&'a FluxObject<'a>> {
         match self {
             Self::One(object) => Some(object),
             _ => None,
@@ -30,9 +30,9 @@ impl<'a> Found<'a> {
 
 pub(super) struct Evidence<'a> {
     pub(super) policy: Found<'a>,
-    pub(super) repository: Option<&'a FluxObject>,
+    pub(super) repository: Option<&'a FluxObject<'a>>,
     pub(super) automation: Found<'a>,
-    pub(super) source: Option<&'a FluxObject>,
+    pub(super) source: Option<&'a FluxObject<'a>>,
     pub(super) pods: &'a PodRead,
 }
 
@@ -101,7 +101,7 @@ pub(super) struct Branch<'a> {
     pub(super) evidence: DeliveryEvidence,
 }
 
-fn declared_branch<'a>(object: &'a FluxObject, field: &str) -> Option<Branch<'a>> {
+fn declared_branch<'a>(object: &'a FluxObject<'_>, field: &str) -> Option<Branch<'a>> {
     Some(Branch {
         name: object.text(&format!("/{}", field.replace('.', "/")))?,
         evidence: object.declared(field),
@@ -109,7 +109,7 @@ fn declared_branch<'a>(object: &'a FluxObject, field: &str) -> Option<Branch<'a>
 }
 
 /// The branch the source follows, unless another kind of reference takes precedence.
-pub(super) fn tracked_branch(source: &FluxObject) -> Option<Branch<'_>> {
+pub(super) fn tracked_branch<'a>(source: &'a FluxObject<'_>) -> Option<Branch<'a>> {
     if ["commit", "name", "semver", "tag"]
         .iter()
         .any(|field| source.text(&format!("/spec/ref/{field}")).is_some())
@@ -126,8 +126,8 @@ pub(super) fn tracked_branch(source: &FluxObject) -> Option<Branch<'_>> {
 
 /// The branch the automation reads: its own checkout, or else what its source follows.
 pub(super) fn checkout_branch<'a>(
-    automation: &'a FluxObject,
-    source: Option<&'a FluxObject>,
+    automation: &'a FluxObject<'a>,
+    source: Option<&'a FluxObject<'a>>,
 ) -> Option<Branch<'a>> {
     if automation.data.pointer("/spec/git/checkout/ref").is_some() {
         declared_branch(automation, "spec.git.checkout.ref.branch")
@@ -138,8 +138,8 @@ pub(super) fn checkout_branch<'a>(
 
 /// The branch the automation pushes to.
 pub(super) fn push_branch<'a>(
-    automation: &'a FluxObject,
-    source: Option<&'a FluxObject>,
+    automation: &'a FluxObject<'a>,
+    source: Option<&'a FluxObject<'a>>,
 ) -> Option<Branch<'a>> {
     declared_branch(automation, "spec.git.push.branch")
         .or_else(|| checkout_branch(automation, source))
@@ -299,8 +299,9 @@ fn selected_at(policy: &FluxObject, selected: &Selected) -> Option<String> {
         .message
         .split_whitespace()
         .any(|word| word == selected.tag)
-        .then_some(ready.evidence.recorded_at)
+        .then_some(ready.recorded_at)
         .flatten()
+        .map(str::to_string)
 }
 
 fn commit(found: &Evidence<'_>, selected: &Selected) -> FluxImageStep {

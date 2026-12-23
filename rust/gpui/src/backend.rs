@@ -346,6 +346,14 @@ pub trait Backend: Send + Sync + 'static {
         &self,
         resource: ResourceSummary,
     ) -> Read<kubecove_lib::models::GatewayInspection>;
+    fn source_consumers(
+        &self,
+        _context: String,
+        _target: kubecove_lib::models::SourceConsumersTarget,
+        _scope: kubecove_lib::models::SourceConsumersScope,
+    ) -> Read<kubecove_lib::models::SourceConsumers> {
+        settings_integrations::unavailable("Source consumers unavailable")
+    }
     /// The ownership graph for the scope's namespaces (all when unscoped). It is
     /// shared with the backend's topology cache rather than copied.
     fn topology(&self, scope: Scope) -> Read<Arc<ResourceTopology>>;
@@ -389,6 +397,15 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// Argo CD and Flux inventory from Kubernetes CRDs.
     fn gitops(&self, context: String) -> Read<GitOpsInventory>;
+    /// One context's lists for the delivery list. A failed list is a gap in the result.
+    fn deliveries(&self, _context: String) -> Read<crate::deliveries::ContextDeliveries> {
+        Box::pin(async {
+            Err(AppError::new(
+                "Delivery list unavailable",
+                AppErrorKind::UnsupportedOperation,
+            ))
+        })
+    }
     /// `get_gitops_controller_health`; `namespaces` are searched when the cluster-wide list is denied.
     fn gitops_controllers(
         &self,
@@ -551,6 +568,7 @@ mod live_data;
 pub use argo::{ArgoConnect, ArgoInspection, ArgoTarget};
 pub use live_data::{WatchTarget, discovered_key, watch_signature};
 mod delivery;
+mod delivery_list;
 mod delivery_workspace;
 pub use delivery_workspace::APPLICATION_KINDS;
 mod detail_reads;
