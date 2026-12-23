@@ -7,6 +7,7 @@ mod diagnosis;
 mod flux_automation;
 mod image_pull;
 mod metadata;
+mod request_path;
 mod status;
 
 pub(super) use diagnosis::DiagnosisState;
@@ -172,6 +173,7 @@ pub(super) fn details_tab(
     timeline_rows: &super::timeline::State,
     timezone: crate::preferences::TimestampTimezone,
     loading: &LoadingDelays,
+    gateway: Option<Div>,
     cx: &mut Context<Inspector>,
 ) -> Div {
     let summary = &detail.data.summary;
@@ -234,12 +236,14 @@ pub(super) fn details_tab(
             detail.rollout.as_ref(),
             cx,
         ))
+        .children(gateway)
         .when_some(image_pull::image_pull_section(detail), |column, section| {
             column.child(section)
         })
         .children(diagnosis::section(detail, timezone, loading, cx))
         .children(flux_automation::section(detail, timezone, loading, cx))
         .child(incident_summary(detail, loading))
+        .children(request_path::section(detail, timezone, loading, cx))
         .child(timeline.section);
     if !timeline.near_end {
         return column;

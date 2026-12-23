@@ -341,6 +341,11 @@ pub trait Backend: Send + Sync + 'static {
     ) -> Read<kubecove_lib::models::DeliveryTrace> {
         settings_integrations::unavailable("Delivery trace unavailable")
     }
+    /// `get_gateway_inspection` for a Gateway, HTTPRoute or GRPCRoute.
+    fn gateway_inspection(
+        &self,
+        resource: ResourceSummary,
+    ) -> Read<kubecove_lib::models::GatewayInspection>;
     /// The ownership graph for the scope's namespaces (all when unscoped). It is
     /// shared with the backend's topology cache rather than copied.
     fn topology(&self, scope: Scope) -> Read<Arc<ResourceTopology>>;
@@ -467,6 +472,8 @@ pub trait Backend: Send + Sync + 'static {
     /// `list_deployment_revisions`: ReplicaSet pod templates a Deployment owns.
     fn deployment_revisions(&self, resource: ResourceSummary) -> Read<Vec<DeploymentRevision>>;
     fn stateful_set_revisions(&self, resource: ResourceSummary) -> Read<StatefulSetRevisions>;
+    /// `get_request_path`: the configured path from a Service or Ingress to its Pods.
+    fn request_path(&self, resource: ResourceSummary) -> Read<kubecove_lib::models::RequestPath>;
     /// `get_resource_action_state`: the action baseline and its permission checks.
     fn action_state(&self, request: ResourceActionStateRequest) -> Read<ResourceActionState>;
     /// `preview_resource_action`: an API-server dry run that changes nothing.

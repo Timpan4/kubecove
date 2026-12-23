@@ -567,4 +567,5 @@ export type * from "./health-types";
 export type * from "./helm-types";
 export type * from "./log-types";
 export type * from "./rbac-types";
+export type * from "./request-path-types";
 export type * from "./yaml-types";

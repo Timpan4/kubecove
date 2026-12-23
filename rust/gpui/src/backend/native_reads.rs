@@ -163,6 +163,25 @@ impl Backend for NativeBackend {
             .await
         })
     }
+    fn gateway_inspection(
+        &self,
+        resource: ResourceSummary,
+    ) -> Read<kubecove_lib::models::GatewayInspection> {
+        let cancellations = self.cancellations.clone();
+        self.read(async move {
+            commands::get_gateway_inspection(
+                resource.cluster.clone(),
+                resource.kind.clone(),
+                resource.name.clone(),
+                resource.namespace.clone().unwrap_or_default(),
+                None,
+                None,
+                None,
+                State::new(&cancellations),
+            )
+            .await
+        })
+    }
     fn workload_diagnosis(
         &self,
         resource: ResourceSummary,
@@ -371,6 +390,24 @@ impl Backend for NativeBackend {
         let cancellations = self.cancellations.clone();
         self.read(async move {
             commands::get_rollout_diagnosis(
+                resource.cluster.clone(),
+                resource.kind.clone(),
+                resource.name.clone(),
+                resource.namespace.clone().unwrap_or_default(),
+                resource.uid.clone(),
+                None,
+                None,
+                None,
+                State::new(&cancellations),
+            )
+            .await
+        })
+    }
+
+    fn request_path(&self, resource: ResourceSummary) -> Read<kubecove_lib::models::RequestPath> {
+        let cancellations = self.cancellations.clone();
+        self.read(async move {
+            commands::get_request_path(
                 resource.cluster.clone(),
                 resource.kind.clone(),
                 resource.name.clone(),

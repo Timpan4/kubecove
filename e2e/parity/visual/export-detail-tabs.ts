@@ -4,7 +4,8 @@
 // clients send them, so the GPUI fixture can refuse any other request.
 import { readResourceYaml } from "../../../src/features/resource-detail/resourceDetailReadSpec";
 import { buildYamlApplyRequest } from "../../../src/features/resource-detail/yamlApplyModel";
-import type { TauriClient } from "../../../src/lib/tauri";
+import { canFollowRequest } from "../../../src/features/resource-detail/request-path-model";
+import { getRequestPath, type TauriClient } from "../../../src/lib/tauri";
 import { diagnosisCases } from "../../../src/lib/tauri-dev-mock-diagnosis";
 import { emptyTemplateRevisions, operationsRevisions } from "../../../src/lib/tauri-dev-mock-data";
 import type {
@@ -151,6 +152,7 @@ export async function exportDetailTabs(client: TauriClient, resources: ResourceS
 		    yamlReads.push({ target: target(row), mode, encoding, yaml: await readResourceYaml(client, row, { kubeconfigSourceKey: undefined, yamlViewMode: mode, yamlEncoding: encoding }) });
 		}
 	}
+	const requestPaths = await Promise.all(resources.filter(canFollowRequest).map((row) => getRequestPath(client, row)));
 	const yamlApply = [{ request: yamlRequest, preview, applyError }];
 	const forcedRequest = { ...yamlRequest, forceConflicts: true };
 	yamlApply.push({ request: forcedRequest, preview: await client.invoke<YamlApplyPreview>("prepare_yaml_apply", { request: forcedRequest }), applyError });
@@ -160,5 +162,5 @@ export async function exportDetailTabs(client: TauriClient, resources: ResourceS
 		const request = buildYamlApplyRequest({ resource: focus, yaml, yamlEncoding: "yaml", forceConflicts: false });
 		yamlLint.push({ request, result: await client.invoke<KubernetesYamlLintResult>("lint_kubernetes_yaml", { request }) });
 	}
-	return { logs, revisions, revisionCases, statefulSets, actions: { states, pausedState, previews, executions }, yamlApply, yamlLint, yamlReads, compareSides, diagnoses: diagnosisCases };
+	return { logs, revisions, revisionCases, statefulSets, actions: { states, pausedState, previews, executions }, yamlApply, yamlLint, yamlReads, compareSides, requestPaths, diagnoses: diagnosisCases };
 }

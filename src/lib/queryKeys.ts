@@ -44,6 +44,8 @@ const F = {
 	workspaceResources: finite("workspace-resources", "large"),
 	workloadRevisions: finite("workload-revisions"),
 	rolloutDiagnosis: finite("rollout-diagnosis"),
+	requestPath: finite("request-path"),
+	gatewayInspection: finite("gateway-inspection"),
 	resourceTopology: finite("resource-topology", "large"),
 	resourceMetrics: finite("resource-metrics", "large"),
 	resourceDetails: finite("resource-details"),
@@ -170,6 +172,11 @@ export const queryKeys = {
 	/** Keyed by UID, so a replaced resource never shows its predecessor's rollout. */
 	rolloutDiagnosis: (resource: ResourceSummary, source?: string) =>
 		resourceKey(F.rolloutDiagnosis, resource, source, resource.uid ?? ""),
+	requestPath: (resource: ResourceSummary, source?: string) =>
+		resourceKey(F.requestPath, resource, source, resource.uid ?? ""),
+	/** Not keyed by UID: the view compares UIDs to report a replaced object. */
+	gatewayInspection: (resource: ResourceSummary, source?: string) =>
+		resourceKey(F.gatewayInspection, resource, source),
 	/** `customResourceKinds` refetches the map when the browsed custom kinds change. */
 	resourceTopology: (
 		context: string,
@@ -417,7 +424,7 @@ export const queryMatchers = {
 		return (query) =>
 			dependsOnResource(
 				query,
-				[F.resourceDetails, F.resourceYaml, F.workloadRevisions, F.rolloutDiagnosis],
+				[F.resourceDetails, F.resourceYaml, F.workloadRevisions, F.rolloutDiagnosis, F.requestPath, F.gatewayInspection],
 				resource,
 				source,
 			) ||

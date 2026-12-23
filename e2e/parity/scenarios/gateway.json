@@ -1,0 +1,89 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "gateway.route-evidence",
+      "title": "An HTTPRoute shows stale and rejected parents, its backends and an unknown grant, and opens a similar Service with its configured path for a missing backend",
+      "steps": [
+        {"action": "configureShellRead", "phase": "gateway-api"},
+        {"action": "openResources"},
+        {"action": "openCustomKind", "kind": "HTTPRoute", "surface": "picker"},
+        {"action": "search", "value": "checkout"},
+        {"action": "openResource", "kind": "HTTPRoute", "namespace": "payments", "name": "checkout"},
+        {"action": "expectDetail", "kind": "HTTPRoute", "namespace": "payments", "name": "checkout"},
+        {"action": "expectGatewayText", "text": "checkout.example.com"},
+        {"action": "expectGatewayCard", "card": "Gateway traefik/public-gateway · web", "texts": ["Accepted, stale status", "Accepted: True · Accepted", "Generation 3 of 4 · Stale · traefik.io/gateway-controller"]},
+        {"action": "expectGatewayCard", "card": "Gateway traefik/public-gateway · websecure", "texts": ["Not accepted: NoMatchingListenerHostname", "Generation 4 of 4 · traefik.io/gateway-controller"]},
+        {"action": "expectGatewayText", "text": "PathPrefix /api · Method GET"},
+        {"action": "expectGatewayCard", "card": "Service payments/payments-api:80", "texts": ["2 ready endpoints", "80 · Exposed by the Service"]},
+        {"action": "expectGatewayCard", "card": "Service monitoring/grafana:80", "texts": ["ReferenceGrant unknown", "Unknown. Permission denied"]},
+        {"action": "expectGatewayCard", "card": "Service payments/payments-ledger:80", "texts": ["Service not found", "Not found", "80 · Not checked"]},
+        {"action": "expectGatewayText", "text": "Reachability is not tested. Accepted status and ready endpoints do not prove that requests reach a backend."},
+        {"action": "openGatewayTarget", "card": "Service payments/payments-ledger:80", "target": "Service payments/payments-api"},
+        {"action": "expectDetail", "kind": "Service", "namespace": "payments", "name": "payments-api"},
+        {"action": "expectPageText", "text": "No break found on the path to Service payments/payments-api."},
+        {"action": "expectPageText", "text": "2 ready, 2 serving, 0 terminating"}
+      ]
+    },
+    {
+      "id": "gateway.listener-next",
+      "title": "A Gateway shows its class, listeners and an incomplete route list, then opens the certificate Secret and an attached route",
+      "steps": [
+        {"action": "configureShellRead", "phase": "gateway-api"},
+        {"action": "openResources"},
+        {"action": "openCustomKind", "kind": "Gateway", "surface": "picker"},
+        {"action": "search", "value": "public-gateway"},
+        {"action": "openResource", "kind": "Gateway", "namespace": "traefik", "name": "public-gateway"},
+        {"action": "expectDetail", "kind": "Gateway", "namespace": "traefik", "name": "public-gateway"},
+        {"action": "expectGatewayCard", "card": "Gateway", "texts": ["Programmed", "No address requested", "IPAddress 192.0.2.10"]},
+        {"action": "expectGatewayCard", "card": "GatewayClass traefik", "texts": ["Accepted", "traefik.io/gateway-controller", "Generation 1 of 1"]},
+        {"action": "expectGatewayCard", "card": "Listener web", "texts": ["Programmed", "80 · HTTP"]},
+        {"action": "expectGatewayCard", "card": "Listener websecure", "texts": ["Not programmed: Invalid", "ResolvedRefs: False · InvalidCertificateRef", "Generation 2 of 2"]},
+        {"action": "expectGatewayText", "text": "Incomplete. GRPCRoute: listing all namespaces is denied, so only traefik was checked"},
+        {"action": "expectGatewayCard", "card": "HTTPRoute payments/checkout · web", "texts": ["Accepted, stale status", "Generation 3 of 4 · Stale · traefik.io/gateway-controller"]},
+        {"action": "openGatewayTarget", "card": "HTTPRoute payments/checkout · web", "target": "HTTPRoute payments/checkout"},
+        {"action": "expectDetail", "kind": "HTTPRoute", "namespace": "payments", "name": "checkout"},
+        {"action": "openGatewayTarget", "card": "Gateway traefik/public-gateway · web", "target": "Gateway traefik/public-gateway"},
+        {"action": "expectDetail", "kind": "Gateway", "namespace": "traefik", "name": "public-gateway"},
+        {"action": "openGatewayTarget", "card": "Listener websecure", "target": "Secret traefik/traefik-gateway-tls"},
+        {"action": "expectDetail", "kind": "Secret", "namespace": "traefik", "name": "traefik-gateway-tls"}
+      ]
+    },
+    {
+      "id": "gateway.denied-and-not-installed",
+      "title": "Denied evidence, a failed refresh, a denied next object beside its button and a missing CRD each say so",
+      "steps": [
+        {"action": "configureShellRead", "phase": "gateway-api"},
+        {"action": "openResources"},
+        {"action": "openCustomKind", "kind": "HTTPRoute", "surface": "picker"},
+        {"action": "mockTiming", "control": {"operation": "hold", "command": "get_gateway_inspection", "context": "mock-dev"}},
+        {"action": "search", "value": "checkout"},
+        {"action": "openResource", "kind": "HTTPRoute", "namespace": "payments", "name": "checkout"},
+        {"action": "expectDetail", "kind": "HTTPRoute", "namespace": "payments", "name": "checkout"},
+        {"action": "mockTiming", "control": {"operation": "expectPending", "command": "get_gateway_inspection", "context": "mock-dev"}},
+        {"action": "mockTiming", "control": {"operation": "failOnce", "command": "get_gateway_inspection", "context": "mock-dev", "kind": "forbidden"}},
+        {"action": "expectGatewayText", "text": "KubeCove does not have permission for this"},
+        {"action": "refreshGateway"},
+        {"action": "expectGatewayCard", "card": "Service payments/payments-api:80", "texts": ["2 ready endpoints"]},
+        {"action": "expectNoGatewayText", "text": "KubeCove does not have permission for this"},
+        {"action": "mockTiming", "control": {"operation": "hold", "command": "get_gateway_inspection", "context": "mock-dev"}},
+        {"action": "refreshGateway"},
+        {"action": "mockTiming", "control": {"operation": "expectPending", "command": "get_gateway_inspection", "context": "mock-dev"}},
+        {"action": "mockTiming", "control": {"operation": "failOnce", "command": "get_gateway_inspection", "context": "mock-dev", "kind": "forbidden"}},
+        {"action": "expectGatewayText", "text": "Could not refresh this evidence. Showing the last successful read."},
+        {"action": "expectGatewayCard", "card": "Service payments/payments-api:80", "texts": ["2 ready endpoints"]},
+        {"action": "mockTiming", "control": {"operation": "hold", "command": "get_resource_details", "context": "mock-dev"}},
+        {"action": "openGatewayTarget", "card": "Service payments/payments-api:80", "target": "Service payments/payments-api"},
+        {"action": "mockTiming", "control": {"operation": "expectPending", "command": "get_resource_details", "context": "mock-dev"}},
+        {"action": "mockTiming", "control": {"operation": "failOnce", "command": "get_resource_details", "context": "mock-dev", "kind": "forbidden"}},
+        {"action": "expectGatewayOpenError", "card": "Service payments/payments-api:80", "text": "Permission denied for Service payments/payments-api."},
+        {"action": "expectDetail", "kind": "HTTPRoute", "namespace": "payments", "name": "checkout"},
+        {"action": "search", "value": "retired"},
+        {"action": "openResource", "kind": "HTTPRoute", "namespace": "payments", "name": "retired"},
+        {"action": "expectDetail", "kind": "HTTPRoute", "namespace": "payments", "name": "retired"},
+        {"action": "expectGatewayText", "text": "Not installed. This cluster does not serve HTTPRoute in gateway.networking.k8s.io."}
+      ]
+    }
+  ]
+}

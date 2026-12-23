@@ -62,12 +62,16 @@
 	import { deliveryTarget } from "./delivery-trace";
 	import { fluxAutomationTarget } from "./flux-automation";
 	import ResourceCompare from "./ResourceCompare.svelte";
+	import GatewayInspection from "./GatewayInspection.svelte";
+	import { isGatewayResource } from "@/lib/gateway-inspection";
 	import { isBuiltinKind } from "@/lib/kind-identity";
 	import { hasStorageDiagnosis } from "@/lib/storage-diagnosis";
 	import DetailsTab from "./DetailsTab.svelte";
 	import StorageDiagnosis from "./StorageDiagnosis.svelte";
 	import WorkloadDiagnosis from "./WorkloadDiagnosis.svelte";
 	import { diagnosisApplies } from "./workload-diagnosis";
+	import RequestPath from "./RequestPath.svelte";
+	import { canFollowRequest } from "./request-path-model";
 	import DeploymentRevisionsTab from "./DeploymentRevisionsTab.svelte";
 	import EventsTab from "./EventsTab.svelte";
 	import PortForwardTab from "./PortForwardTab.svelte";
@@ -540,6 +544,22 @@
 		{#snippet diagnosis()}
 			{#if activeTab === "details" && workspaceReadContext.sourceReady && diagnosisApplies(detailResource, detailsQuery.data?.status, Boolean(detailsQuery.data?.metadata?.deletionTimestamp))}
 				<WorkloadDiagnosis {client} resource={detailResource} uid={detailResource.uid ?? eventsUid} {kubeconfigSourceKey} formatTime={formatFullTimestamp} onInspect={(target, container) => onResourceInspect(target, container ? "logs" : undefined, container)} />
+			{/if}
+		{/snippet}
+		{#if activeTab === "details" && isGatewayResource(resource) && detailsQuery.data && workspaceReadContext.sourceReady}
+			<GatewayInspection
+				{client}
+				{resource}
+				uid={detailResource.uid}
+				resourceVersion={String(detailsQuery.data.metadata?.resourceVersion ?? "")}
+				{kubeconfigSourceKey}
+				{formatFullTimestamp}
+				onInspect={onResourceInspect}
+			/>
+		{/if}
+		{#snippet requestPath()}
+			{#if canFollowRequest(resource) && workspaceReadContext.sourceReady}
+				<RequestPath {client} {resource} {kubeconfigSourceKey} active={activeTab === "details"} {formatFullTimestamp} onOpenResource={onResourceInspect} />
 			{/if}
 		{/snippet}
 	</DetailsTab>{/if}

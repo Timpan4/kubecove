@@ -300,6 +300,15 @@ impl Backend for DesktopBackend {
         json!({"clusterContext":resource.cluster,"kind":resource.kind,"name":resource.name,"namespace":resource.namespace,"uid":resource.uid})
     );
     route!(
+        request_path(resource: ResourceSummary) -> RequestPath,
+        "get_request_path",
+        {
+            let mut args = resource_args(&resource);
+            args["uid"] = json!(resource.uid);
+            args
+        }
+    );
+    route!(
         deployment_revisions(resource: ResourceSummary) -> Vec<DeploymentRevision>,
         "list_deployment_revisions",
         json!({"clusterContext":resource.cluster,"name":resource.name,"namespace":resource.namespace})
@@ -483,6 +492,11 @@ impl Backend for DesktopBackend {
         ) -> kubecove_lib::models::StorageDiagnosis,
         "get_storage_diagnosis",
         json!({"clusterContext":resource.cluster,"kind":resource.kind,"name":resource.name,"namespace":resource.namespace,"uid":uid})
+    );
+    route!(
+        gateway_inspection(resource: ResourceSummary) -> GatewayInspection,
+        "get_gateway_inspection",
+        resource_args(&resource)
     );
     route!(
         workload_diagnosis(resource: ResourceSummary) -> WorkloadDiagnosis,

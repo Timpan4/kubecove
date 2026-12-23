@@ -9,6 +9,7 @@ mod delivery;
 mod delivery_trace;
 mod detail_tabs;
 mod diagnosis;
+mod gateway;
 mod launcher_sources;
 mod live_data;
 mod mcp;
@@ -109,6 +110,8 @@ pub struct Fixture {
     #[serde(rename = "deliveryTraces")]
     delivery_traces: delivery_trace::DeliveryTraces,
     storage: Vec<kubecove_lib::models::StorageDiagnosis>,
+    #[serde(default)]
+    gateway: gateway::GatewayFixture,
     events: Vec<ResourceEvents>,
     topology: ResourceTopology,
     #[serde(rename = "networkTopology")]
@@ -440,6 +443,12 @@ impl Backend for Fixture {
     fn resources(&self, scope: Scope, _: bool) -> Read<ScopeResult> {
         self.resource_fixture(scope)
     }
+    fn gateway_inspection(
+        &self,
+        resource: ResourceSummary,
+    ) -> Read<kubecove_lib::models::GatewayInspection> {
+        self.gateway_inspection_fixture(resource)
+    }
     fn compare_side(
         &self,
         resource: ResourceSummary,
@@ -558,6 +567,9 @@ impl Backend for Fixture {
         resource: ResourceSummary,
     ) -> Read<kubecove_lib::models::RolloutDiagnosis> {
         self.rollout_fixture(resource)
+    }
+    fn request_path(&self, resource: ResourceSummary) -> Read<kubecove_lib::models::RequestPath> {
+        self.detail_tabs.request_path(&resource)
     }
     fn deployment_revisions(&self, resource: ResourceSummary) -> Read<Vec<DeploymentRevision>> {
         self.detail_tabs.deployment_revisions(resource)

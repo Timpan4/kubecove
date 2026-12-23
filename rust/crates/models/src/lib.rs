@@ -10,6 +10,7 @@ mod error;
 mod events;
 mod flux;
 mod flux_automation;
+mod gateway;
 mod gitops_controllers;
 mod health;
 mod helm;
@@ -21,6 +22,7 @@ mod operations;
 mod printer_columns;
 mod rbac;
 mod redaction;
+mod request_path;
 mod resource;
 mod resource_actions;
 mod resource_compare;
@@ -72,6 +74,12 @@ pub use flux_automation::{
     FluxAutomationSupport, FluxAutomationTarget, FluxAutomationTrace, FluxImagePath, FluxImageStep,
     FluxImageStepKind, FluxImageStepState, FluxTraceObject, FluxTraceRole,
 };
+pub use gateway::{
+    GatewayAttachedRoute, GatewayBackend, GatewayClassDetail, GatewayCondition, GatewayDetail,
+    GatewayEndpointState, GatewayFreshness, GatewayGrantState, GatewayInspection, GatewayListener,
+    GatewayObject, GatewayObjectState, GatewayPortState, GatewayRouteDetail, GatewayRouteParent,
+    GatewayRouteRule, GatewayTarget, GatewayTone, GatewayVerdict,
+};
 pub use gitops_controllers::{
     GitOpsAbsentController, GitOpsController, GitOpsControllerHealth, GitOpsControllerInstance,
     GitOpsControllerState, GitOpsFailingContainer, GitOpsProvider, GitOpsProviderHealth,
@@ -111,6 +119,10 @@ pub use rbac::{
     RbacSubjectSummary, ServiceAccountSummary,
 };
 pub use redaction::redact_sensitive_detail;
+pub use request_path::{
+    PathFinding, PathFindingCode, PathFindingSeverity, PathObject, PathStep, RequestPath,
+    RequestRoute, ServicePath,
+};
 pub use resource::{
     DeploymentRevision, GitOpsOwnerSummary, KubernetesYamlLintDiagnostic, KubernetesYamlLintResult,
     KubernetesYamlLintSeverity, KubernetesYamlLintStatusNote, OwnerReferenceSummary,

@@ -42,6 +42,8 @@ pub struct DetailTabs {
     logs: Logs,
     #[serde(rename = "statefulSets", default)]
     stateful_sets: Vec<StatefulSetCase>,
+    #[serde(rename = "requestPaths", default)]
+    request_paths: Vec<kubecove_lib::models::RequestPath>,
     #[serde(rename = "yamlReads")]
     yaml_reads: Vec<YamlRead>,
     revisions: Vec<DeploymentRevision>,
@@ -268,6 +270,19 @@ impl DetailTabs {
             || missing("StatefulSet revisions"),
             |case| Ok(case.revisions.clone()),
         ))
+    }
+
+    pub fn request_path(
+        &self,
+        resource: &ResourceSummary,
+    ) -> Read<kubecove_lib::models::RequestPath> {
+        let path = self.request_paths.iter().find(|path| {
+            path.cluster_context == resource.cluster
+                && path.kind == resource.kind
+                && Some(&path.namespace) == resource.namespace.as_ref()
+                && path.name == resource.name
+        });
+        ready(path.map_or_else(|| missing("request path"), |path| Ok(path.clone())))
     }
 
     pub fn deployment_revisions(&self, resource: ResourceSummary) -> Read<Vec<DeploymentRevision>> {

@@ -97,6 +97,23 @@ async function show(page: Page, view: View) {
             await page.getByText("No resource scope", { exact: true }).waitFor();
             return;
         }
+        case "gateway":
+            await action(page, { action: "configureShellRead", phase: "gateway-api" });
+            await page.getByRole("button", { name: "Expand Custom Resources", exact: true }).click();
+            await page.getByRole("button", { name: "Expand gateway.networking.k8s.io", exact: true }).click();
+            await page.getByRole("treeitem").filter({ has: page.getByText("HTTPRoute", { exact: true }) }).last().click();
+            await page.getByRole("button", { name: "Open resource checkout", exact: true }).click();
+            await page.getByRole("group", { name: "Service payments/payments-ledger:80", exact: true }).evaluate((card) => card.scrollIntoView({ block: "center" }));
+            return;
+        case "request-path": {
+            await page.getByRole("button", { name: "Resources", exact: true }).first().click();
+            await page.getByRole("textbox", { name: "Search resources" }).fill("payments-api");
+            await page.locator("tr").filter({ has: page.getByText("Ingress", { exact: true }) }).getByRole("button", { name: "Open resource payments-api", exact: true }).click();
+            const section = page.getByRole("region", { name: "Configured path", exact: true });
+            await section.getByText(/^Read at /).waitFor();
+            await section.evaluate((element) => element.scrollIntoView({ block: "start" }));
+            return;
+        }
         case "custom-resources":
             await page.getByRole("button", { name: "Expand Custom Resources", exact: true }).click();
             await page.getByRole("button", { name: "Expand kustomize.toolkit.fluxcd.io", exact: true }).click();
