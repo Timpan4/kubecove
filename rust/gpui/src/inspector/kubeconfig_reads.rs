@@ -50,6 +50,12 @@ impl KubeconfigReads {
         changed
     }
 
+    /// Whether a saved change moves to another source. `shown` is the key Settings read, which
+    /// decides when the launcher's own read failed. An unknown source counts as another one.
+    fn changes_source(&self, shown: Option<&str>, saved: &str) -> bool {
+        self.source_key().or(shown) != Some(saved)
+    }
+
     /// Changes with every saved source, so a read can tell that a newer source replaced the
     /// one it read.
     pub(super) fn generation(&self) -> u64 {
@@ -86,11 +92,21 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.launcher.kubeconfig.replace_source(source) {
+        let shown = match &self.settings.sources {
+            Some(Ok(shown)) => Some(shown.source_key.as_str()),
+            _ => None,
+        };
+        let reads = &mut self.launcher.kubeconfig;
+        let changes_source = reads.changes_source(shown, &source.source_key);
+        if !reads.replace_source(source) {
             return;
         }
         self.observed.forget();
         self.update_observed_changes();
+        // Sessions belong to the kubeconfig source that opened them.
+        if changes_source {
+            self.clear_dock();
+        }
         self.reset_rbac_source(window, cx);
         self.forget_gitops();
         for page in [Page::GitOps, Page::Helm, Page::Rbac, Page::Incidents] {

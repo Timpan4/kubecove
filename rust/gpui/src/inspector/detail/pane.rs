@@ -319,13 +319,7 @@ impl Inspector {
                         &self.loading,
                         cx,
                     ),
-                    DetailTab::Logs => logs_tab(
-                        detail,
-                        &self.persisted.preferences,
-                        &self.loading,
-                        &self.overlay_motion,
-                        cx,
-                    ),
+                    DetailTab::Logs => self.logs_tab(detail, cx),
                     DetailTab::Revisions => revisions_tab(detail, width - 25., &self.loading, cx),
                     DetailTab::Argo => div()
                         .flex()

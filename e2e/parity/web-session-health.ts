@@ -1,3 +1,4 @@
+import { escapeRegExp } from "./web-locators";
 import type { WebActions } from "./web-action";
 import type { Page } from "playwright-core";
 
@@ -10,11 +11,11 @@ function sessionRow(page: Page, target: string, local?: string) {
 	return target.includes(":") ? rows : rows.filter({ has: page.getByRole("button", { name: /^Show exec session in / }) });
 }
 
+/** A row's button. Its name must say which session it acts on. */
 function sessionControl(page: Page, target: string, operation: string, local?: string) {
 	const row = sessionRow(page, target, local);
-	return operation === "Show"
-		? row.getByRole("button", { name: /^Show exec session in / })
-		: row.getByRole("button", { name: operation, exact: true });
+	const port = local ? `.*:${local}$` : "";
+	return row.getByRole("button", { name: new RegExp(`^${operation} .*${escapeRegExp(target)}${port}`) });
 }
 
 function resourceRow(page: Page, step: Identity) {

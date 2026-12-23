@@ -93,6 +93,9 @@ pub struct ParsedLogLine {
     pub timestamp: Option<SharedString>,
     /// `LogEntry`'s `sourceLabel`: `pod/container`, the Pod alone, or empty.
     pub source_label: SharedString,
+    pub source: Option<LogLineSource>,
+    /// Nanoseconds since the epoch of an aggregate stream's line, which sort it.
+    pub order: i64,
     /// `logLineSearchText`: raw text and source, lowercased.
     pub search: String,
 }
@@ -390,6 +393,14 @@ pub fn time_label(
     }
 }
 
+/// `logOrderKey`: the instant of the Kubernetes timestamp that starts the line.
+pub fn order_key(line: &str) -> Option<i64> {
+    let (stamp, _) = line.split_once(char::is_whitespace)?;
+    chrono::DateTime::parse_from_rfc3339(stamp)
+        .ok()?
+        .timestamp_nanos_opt()
+}
+
 /// `parseLogLine`.
 pub fn parse_line(line: &str, source: Option<&LogLineSource>, index: u64) -> ParsedLogLine {
     let (timestamp, structure) = match LINE_TIMESTAMP.captures(line) {
@@ -429,6 +440,8 @@ pub fn parse_line(line: &str, source: Option<&LogLineSource>, index: u64) -> Par
         raw: line.into(),
         timestamp: timestamp.map(SharedString::from),
         source_label,
+        source: source.cloned(),
+        order: 0,
         structure,
         search,
     }

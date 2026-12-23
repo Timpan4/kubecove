@@ -67,6 +67,8 @@ mod session_controls;
 mod settings_integrations;
 #[path = "native/shell.rs"]
 mod shell;
+#[path = "native/sidebar_focus.rs"]
+mod sidebar_focus;
 #[path = "native/source_refresh.rs"]
 mod source_refresh;
 #[path = "native/tauri_migration.rs"]
@@ -267,6 +269,9 @@ impl Backend for Controlled {
     }
     fn stop_forward(&self, id: String) -> Read<bool> {
         self.sessions.stop_forward(id)
+    }
+    fn stop_exec(&self, _: String) -> Read<bool> {
+        Box::pin(async { Ok(true) })
     }
     fn exec(
         &self,
@@ -581,6 +586,13 @@ impl Backend for Controlled {
     fn log_stream(&self, target: LogTarget) -> Read<LogStream> {
         self.detail.log_stream(target)
     }
+    fn select_log_sources(
+        &self,
+        _: String,
+        _: kubecove_lib::models::LogSourceSelection,
+    ) -> Read<bool> {
+        Box::pin(async { Ok(false) })
+    }
     fn stateful_set_revisions(
         &self,
         _: ResourceSummary,
@@ -647,7 +659,7 @@ impl Backend for Controlled {
     /// Like the production backend, which cannot persist kubeconfig settings, unless a test
     /// makes source edits writable.
     fn kubeconfig_writes_unavailable(&self) -> Option<&'static str> {
-        Some(KUBECONFIG_WRITES)
+        self.kubeconfig.writes_unavailable()
     }
     fn kubeconfig_source_edits_unavailable(&self) -> Option<&'static str> {
         self.kubeconfig.writes_unavailable()
@@ -655,11 +667,15 @@ impl Backend for Controlled {
     fn add_kubeconfig_paths(&self, _: Vec<String>) -> Read<KubeconfigSourcesSummary> {
         self.kubeconfig.add(self.shell.kubeconfig_sources())
     }
+    fn pick_kubeconfig_paths(&self) -> Read<Vec<String>> {
+        self.kubeconfig.pick()
+    }
     fn set_kubeconfig_env_var(&self, _: String) -> Read<KubeconfigSourcesSummary> {
         unreachable!("the settings page must not write when writes are unavailable")
     }
     fn set_show_kubeconfig_source_labels(&self, _: bool) -> Read<KubeconfigSourcesSummary> {
-        unreachable!("the settings page must not write when writes are unavailable")
+        assert!(self.kubeconfig.writes_unavailable().is_none());
+        self.kubeconfig.sources(self.shell.kubeconfig_sources())
     }
 
     fn helm_releases(&self, _: String) -> Read<HelmReleaseList> {

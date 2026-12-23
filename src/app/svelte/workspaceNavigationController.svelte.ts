@@ -8,7 +8,7 @@ import type { SavedWorkspace } from "@/lib/workspace-model";
 import { getSettingsSnapshot } from "@/lib/settings-store";
 import { schedulePathStateWrite, flushPathStateWrite, type PathStateDetailTab, type PathStateResourceDetailState, type PathStateSurfacesState, type PathStateWorkspaceSnapshot } from "@/lib/path-state";
 import { pendingWorkspaceStop } from "@/features/live-sessions/workspaceSessionGuard";
-import { confirmStoppingExecSessions, getSessionStopErrorReporter, hasOpenExecSessions } from "@/features/live-sessions/openExecSessions.svelte";
+import { getSessionStopErrorReporter } from "@/features/live-sessions/openExecSessions.svelte";
 import { canLeaveYamlDraft, clearYamlDraftNotice, hasBlockingDraft } from "@/features/resource-detail/yamlDraftGuard.svelte";
 import { installYamlDraftCloseGuard } from "@/features/resource-detail/yamlDraftCloseGuard";
 import { workspaceStore } from "@/features/workspaces/workspaceStore";
@@ -174,10 +174,8 @@ export function workspaceNavigationController({
 			}, (error) => failed(error instanceof Error ? error : new Error(String(error))));
 			return;
 		}
-		if (!leavesFocusedResource || !hasOpenExecSessions()) return commit();
-		void confirmStoppingExecSessions(canLeave, failed).then((stop) => {
-			if (stop && canLeave() && !hasOpenExecSessions()) commit();
-		});
+		// Open sessions live in the dock, so moving inside the workspace keeps them.
+		commit();
 	}
 
 	function commitWorkspaceNavigation(intent: WorkspaceNavigationIntent, revealSidebar: boolean) {

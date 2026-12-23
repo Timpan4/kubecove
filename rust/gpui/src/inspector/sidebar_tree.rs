@@ -110,6 +110,30 @@ impl TreeState {
             .then_some(focused)
     }
 
+    /// The outermost closed branch above the row at `path`.
+    pub(super) fn closed_ancestor<'a>(&self, path: &'a str) -> Option<&'a str> {
+        path.match_indices('/')
+            .map(|(at, _)| &path[..at])
+            .find(|branch| !self.open.contains(*branch))
+    }
+
+    /// Moves focus from a row that a closed branch hides to that branch's row.
+    /// A folding branch still draws its rows, so focus would otherwise stay on
+    /// a row that is about to go, and Tab would start over from the window's top.
+    pub(super) fn leave_closed_branches(&self, window: &mut Window, cx: &mut App) {
+        let Some(focused) = window.focused(cx) else {
+            return;
+        };
+        let branch = self.focus.borrow().iter().find_map(|(path, handle)| {
+            (*handle == focused)
+                .then(|| self.closed_ancestor(path).map(str::to_owned))
+                .flatten()
+        });
+        if let Some(branch) = branch {
+            self.focus_handle(&branch, cx).focus(window, cx);
+        }
+    }
+
     /// The handle is the tab stop: an element's `tab_index` applies only to a
     /// handle the element creates, not to one it tracks.
     pub(super) fn focus_handle(&self, path: &str, cx: &mut App) -> FocusHandle {
@@ -245,12 +269,13 @@ impl Inspector {
         }
     }
 
-    fn toggle_tree_row(&mut self, path: &str, cx: &mut Context<Self>) {
+    fn toggle_tree_row(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
         let open = !self.sidebar_tree.open.remove(path);
         if open {
             self.sidebar_tree.open.insert(path.to_owned());
         }
         self.sidebar_tree.folds.start(path, open, cx);
+        self.sidebar_tree.leave_closed_branches(window, cx);
         cx.notify();
     }
 
@@ -459,9 +484,9 @@ impl Inspector {
                             |open| ui::chevron(12., Tokens::muted_foreground(), open),
                         ))
                         .on_click(cx.listener(
-                            move |this, _: &ClickEvent, _, cx| {
+                            move |this, _: &ClickEvent, window, cx| {
                                 cx.stop_propagation();
-                                this.toggle_tree_row(&chevron, cx);
+                                this.toggle_tree_row(&chevron, window, cx);
                             },
                         ))
                     }),
@@ -489,10 +514,10 @@ impl Inspector {
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
                     "right" if expandable && !expanded => {
-                        this.toggle_tree_row(&key_toggle, cx);
+                        this.toggle_tree_row(&key_toggle, window, cx);
                     }
                     "left" if expandable && expanded => {
-                        this.toggle_tree_row(&key_toggle, cx);
+                        this.toggle_tree_row(&key_toggle, window, cx);
                     }
                     "enter" | "space" => {
                         cx.stop_propagation();

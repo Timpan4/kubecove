@@ -19,7 +19,12 @@
 	import { openExecSessions, showOpenExecSession } from "@/features/live-sessions/openExecSessions.svelte";
 	import { podExecCommandText } from "@/features/live-sessions/podExecHelpers";
 	import { podExecQueryOptions, stopPodExec } from "@/features/live-sessions/podExecLifecycle";
-	import { liveSessionBadgeVariant, portForwardLocalUrl } from "@/features/live-sessions/helpers";
+	import {
+		execControlName,
+		liveSessionBadgeVariant,
+		portForwardControlName,
+		portForwardLocalUrl,
+	} from "@/features/live-sessions/helpers";
 	import { LiveSessionRowActions } from "@/features/live-sessions/rowActions.svelte";
 	import {
 		portForwardQueryOptions,
@@ -182,9 +187,9 @@
 						<div class="flex min-w-0 flex-col gap-2 rounded-md border bg-background p-2">
 							<div class="flex min-w-0 items-center justify-between gap-2">
 								<div class="min-w-0">
-									<div class="inline-flex max-w-full items-center gap-1 truncate text-xs font-medium">
+									<div class="inline-flex max-w-full items-center gap-1 text-xs font-medium">
 										<Terminal class="size-3 shrink-0" />
-										<span class="truncate">{execSessionLabel(session)}</span>
+										<span class="break-all">{execSessionLabel(session)}</span>
 									</div>
 									<div class="break-all text-xs text-muted-foreground">Context: {session.clusterContext}</div>
 									<div class="truncate font-mono text-xs text-muted-foreground">
@@ -217,7 +222,7 @@
 										type="button"
 										variant="outline"
 										size="sm"
-										aria-label={`Show exec session in ${session.podName}`}
+										aria-label={execControlName("Show", session)}
 										onclick={() => showExecSession(session.id)}
 									>
 										<Terminal data-icon="inline-start" />
@@ -228,6 +233,7 @@
 									type="button"
 									variant="outline"
 									size="sm"
+									aria-label={execControlName("Stop", session)}
 									disabled={rows.pending(session.id) !== undefined}
 									onclick={() => stopExecSession(session.id)}
 								>
@@ -246,12 +252,12 @@
 						<div class="flex min-w-0 flex-col gap-2 rounded-md border bg-background p-2">
 							<div class="flex min-w-0 items-center justify-between gap-2">
 								<div class="min-w-0">
-									<div class="truncate text-xs font-medium">{sessionLabel(session)}</div>
+									<div class="break-all text-xs font-medium">{sessionLabel(session)}</div>
 									<div class="break-all text-xs text-muted-foreground">Context: {session.clusterContext}</div>
 									<div class="truncate font-mono text-xs text-muted-foreground">
 										{localUrl}
 									</div>
-									<div class="truncate text-xs text-muted-foreground">
+									<div class="break-all text-xs text-muted-foreground">
 										Resolved {sessionResolution(session)}
 									</div>
 									{#if showKubeconfigSourceLabels && session.kubeconfigSourceLabel}
@@ -280,6 +286,7 @@
 									type="button"
 									variant="outline"
 									size="sm"
+									aria-label={portForwardControlName("Reconnect", session)}
 									disabled={rows.pending(session.id) !== undefined}
 									onclick={() => reconnectPortForward(session)}
 								>
@@ -294,6 +301,7 @@
 									type="button"
 									variant="outline"
 									size="sm"
+									aria-label={portForwardControlName("Copy", session)}
 									disabled={rows.pending(session.id) !== undefined}
 									onclick={() => copySessionUrl(session)}
 								>
@@ -304,6 +312,7 @@
 									type="button"
 									variant="outline"
 									size="sm"
+									aria-label={portForwardControlName("Stop", session)}
 									disabled={rows.pending(session.id) !== undefined}
 									onclick={() => stopPortForward(session.id)}
 								>

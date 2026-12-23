@@ -5,6 +5,7 @@
 	import { cnfast } from "@/lib/utils";
 	import { nodeIdToString, type TreeNode, type TreeNodeId } from "@/lib/tree-nav";
 	import { controlEase } from "./controlEase";
+	import { keepInView } from "./sidebarReveal";
 	import SidebarTreeNode from "./SidebarTreeNode.svelte";
 	import {
 		getResourceGroupVisual,
@@ -78,10 +79,12 @@
 		const key = revealKey;
 		if (key === null || key === previousRevealKey || !(isSelected || hidesSelection) || !rowElement) return;
 		if (rowElement.getClientRects().length === 0) return;
-		previousRevealKey = key;
-		rowElement.scrollIntoView({ block: "nearest" });
+		const row = rowElement;
 		if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) highlighted = true;
-		onReveal?.();
+		return keepInView(row, () => {
+			previousRevealKey = key;
+			onReveal?.();
+		});
 	});
 
 	/** Kind nodes use their kind tone; everything else uses the group tone. */

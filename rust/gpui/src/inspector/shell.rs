@@ -48,6 +48,13 @@ impl Render for Inspector {
         } else {
             div().into_any_element()
         };
+        self.sync_ended_exec(window, cx);
+        self.sync_ended_logs(window, cx);
+        let dock = if workspace {
+            self.session_dock(window, cx)
+        } else {
+            None
+        };
         let overlays = self.overlays(window, cx);
         let sidebar = (workspace && !compact).then(|| {
             crate::frame_profile::element(
@@ -224,6 +231,7 @@ impl Render for Inspector {
                                 .children(self.detail_pane(window, cx).into_iter().flatten())
                             }),
                     )
+                    .children(dock)
                     .children(self.usage_footer(cx)),
             )
             .children(overlays)

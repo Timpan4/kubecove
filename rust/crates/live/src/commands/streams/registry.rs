@@ -1,5 +1,6 @@
 use crate::models::{
-    ResourceWatchStart, StreamMessage, StreamStatus, WatchResourceKey, WatchResourceTarget,
+    LogSourceSelection, ResourceWatchStart, StreamMessage, StreamStatus, WatchResourceKey,
+    WatchResourceTarget,
 };
 use crate::runtime::{Channel, JoinHandle};
 use std::{
@@ -9,6 +10,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
 };
+use tokio::sync::mpsc::UnboundedSender;
 
 #[derive(Clone)]
 pub(super) struct StreamBroadcaster {
@@ -244,6 +246,7 @@ enum StreamSubscription {
     Resources(Vec<String>),
     Events(String),
     Handles(Vec<JoinHandle<()>>),
+    LogSources(JoinHandle<()>, UnboundedSender<LogSourceSelection>),
 }
 
 #[derive(Default)]
@@ -431,6 +434,35 @@ impl StreamRegistry {
             .insert(stream_id, StreamSubscription::Handles(handles));
     }
 
+    pub(super) fn insert_log_sources(
+        &self,
+        stream_id: String,
+        handle: JoinHandle<()>,
+        selections: UnboundedSender<LogSourceSelection>,
+    ) {
+        self.state
+            .lock()
+            .expect("stream registry lock")
+            .streams
+            .insert(
+                stream_id,
+                StreamSubscription::LogSources(handle, selections),
+            );
+    }
+
+    /// Whether a running aggregate stream took the selection.
+    pub(super) fn select_log_sources(
+        &self,
+        stream_id: &str,
+        selection: LogSourceSelection,
+    ) -> bool {
+        let state = self.state.lock().expect("stream registry lock");
+        matches!(
+            state.streams.get(stream_id),
+            Some(StreamSubscription::LogSources(_, selections)) if selections.send(selection).is_ok()
+        )
+    }
+
     pub(super) fn stop(&self, stream_id: &str) -> bool {
         let mut state = self.state.lock().expect("stream registry lock");
         let Some(subscription) = state.streams.remove(stream_id) else {
@@ -460,6 +492,7 @@ impl StreamRegistry {
                     handle.abort();
                 }
             }
+            StreamSubscription::LogSources(handle, _) => handle.abort(),
         }
         true
     }

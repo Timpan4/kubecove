@@ -8,6 +8,7 @@ export interface ExecTerminalHandle {
 	clear(): void;
 	dispose(): void;
 	fit(): void;
+	focus(): void;
 	write(text: string): void;
 	writeln(text: string): void;
 }
@@ -52,6 +53,7 @@ export function createExecTerminal(
 				// Terminal can be hidden while tab/panel layout settles.
 			}
 		},
+		focus: () => terminal.focus(),
 		write: (text) => terminal.write(text),
 		writeln: (text) => terminal.writeln(text),
 	};

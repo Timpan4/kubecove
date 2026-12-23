@@ -43,7 +43,8 @@ export const sidebarLiveActions = {
 			const viewport = check.scroll.getBoundingClientRect();
 			const rowVisible = check.row !== null && (() => {
 				const box = check.row.getBoundingClientRect();
-				return box.top >= viewport.top && box.bottom <= viewport.bottom;
+				// A scroll offset is a whole pixel, and a row's edge may not be.
+				return box.top > viewport.top - 1 && box.bottom < viewport.bottom + 1;
 			})();
 			// The treeitem carries the hint itself, so it is announced when the row has focus.
 			const marker = check.row?.getAttribute("aria-description");

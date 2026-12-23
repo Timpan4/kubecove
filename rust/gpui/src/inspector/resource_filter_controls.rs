@@ -209,7 +209,7 @@ impl Inspector {
             name: namespace,
             checked,
         };
-        if let Some(intent) = self.guard_exec_leave(intent, cx) {
+        if let Some(intent) = self.guard_draft_leave(intent, cx) {
             self.leave_for(intent, window, cx);
         }
     }

@@ -6,12 +6,16 @@ use crate::targets::TestSupportExt;
 use crate::{theme::Tokens, ui};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    AnyElement, AppContext, Context, Entity, SharedString, Subscription, Window, div, prelude::*,
-    px,
+    AnyElement, App, AppContext, Context, Entity, SharedString, Subscription, Window, div,
+    prelude::*, px,
 };
 use kubecove_lib::models::{DiscoveredResourceKind, WatchResourceKey};
 use std::collections::{BTreeMap, HashSet};
 use std::time::Instant;
+
+const SEARCH_PLACEHOLDER: &str = "Search custom resources";
+/// The component's horizontal padding at its default size.
+const SEARCH_PADDING: f32 = 10.;
 
 pub(super) struct KindSelection {
     pub sidebar: Entity<InputState>,
@@ -68,8 +72,7 @@ pub(super) fn identity(kind: &DiscoveredResourceKind) -> String {
 
 impl KindSelection {
     pub fn new(window: &mut Window, cx: &mut Context<Inspector>) -> Self {
-        let sidebar =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Search custom resources"));
+        let sidebar = cx.new(|cx| InputState::new(window, cx).placeholder(SEARCH_PLACEHOLDER));
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search kinds..."));
         let subscriptions = [&sidebar, &search].map(|input| {
             cx.subscribe(input, |_, _, event, cx| {
@@ -450,6 +453,49 @@ impl Inspector {
                     .border_color(Tokens::border())
                     .rounded(px(2.))
                     .text_xs(),
+            )
+            .into_any_element()
+    }
+
+    /// The search input as it looks at rest, drawn while its section folds. The
+    /// component keeps its tab stop even when disabled, so a folding section
+    /// draws no input that Tab could land on.
+    pub(super) fn custom_search_stand_in(&self, cx: &App) -> AnyElement {
+        let value = self.kind_selection.sidebar.read(cx).value();
+        let empty = value.is_empty();
+        div()
+            .flex_none()
+            .h(px(super::custom_resources::SEARCH_HEIGHT))
+            .pl(px(24.))
+            .pr(px(8.))
+            .py(px(4.))
+            .child(
+                div()
+                    .id("custom-resource-search")
+                    .test_support()
+                    .aria_label("Search custom resources")
+                    .flex()
+                    .items_center()
+                    // What the input lays out at, though it asks for 28 px.
+                    .h(px(super::custom_resources::SEARCH_HEIGHT - 8.))
+                    .px(px(SEARCH_PADDING))
+                    .bg(Tokens::background())
+                    .border_1()
+                    .border_color(Tokens::border())
+                    .rounded(px(2.))
+                    .text_color(if empty {
+                        Tokens::muted_foreground()
+                    } else {
+                        Tokens::foreground()
+                    })
+                    .child(
+                        ui::xs(if empty {
+                            SEARCH_PLACEHOLDER.into()
+                        } else {
+                            value
+                        })
+                        .truncate(),
+                    ),
             )
             .into_any_element()
     }

@@ -32,6 +32,7 @@ export async function setLogTimezone(zone: "local" | "utc"): Promise<void> {
 	const { useSettingsState } = await import("./settings");
 	useSettingsState.getState().setTimestampTimezone(zone);
 }
+export const logPodsScripted = () => script === "logs-pods";
 export function coverageLogs(request: Partial<PodLogStreamRequest>, streamId: string): StreamMessage[] | null {
 	if (!script.startsWith("logs-")) return null;
 	const messages: StreamMessage[] = [{ type: "started", streamId, label: "Controlled log stream" }, { type: "status", streamId, status: "connected", message: "Controlled log stream connected" }];
@@ -104,9 +105,12 @@ export function coverageIncidents(data: IncidentCockpitSummary): IncidentCockpit
 	if (script === "partial") return { ...data, warnings: ["Controlled incident coverage warning"] };
 	return data;
 }
-/** The rollout scripts change the rollout's Pod. */
+/** "pod-replaced" and "pod-gone" change the Pod behind a name while a session is open. The rollout scripts change the rollout's Pod. */
 export function coverageDetails(details: ResourceDetailsFull): ResourceDetailsFull {
-	return details.summary.kind === "Pod" ? mockRolloutDetails(details, script) : details;
+	if (details.summary.kind !== "Pod") return details;
+	if (script === "pod-gone") throw { kind: "notFound", message: "Controlled missing Pod" };
+	if (script === "pod-replaced") return { ...details, summary: { ...details.summary, uid: "mock-replacement-uid" }, metadata: { ...details.metadata, uid: "mock-replacement-uid" } };
+	return mockRolloutDetails(details, script);
 }
 export function coverageTopology(data: ResourceTopology): ResourceTopology {
 	if (script === "partial") return { ...data, warnings: ["Controlled topology warning"] };

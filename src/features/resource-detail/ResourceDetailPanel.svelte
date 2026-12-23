@@ -403,10 +403,6 @@
 		});
 	});
 
-	function formatLogTime(timestamp: string | undefined): string {
-		return formatExactTimeOnly(timestamp, timestampTimezone) ?? "-";
-	}
-
 	function formatFullTimestamp(timestamp: string | null | undefined): string {
 		return formatExactTimestamp(timestamp, timestampTimezone, "millisecond") ?? timestamp ?? "-";
 	}
@@ -629,8 +625,8 @@
 		<ResourceLogsPane
 			{client}
 			{resource}
+			podUid={detailsQuery.data?.summary.uid ?? eventsUid ?? resource.uid}
 			{kubeconfigSourceKey}
-			{isPod}
 			{containerOptions}
 			active={activeTab === "logs"}
 			bind:selectedContainer
@@ -638,21 +634,17 @@
 			bind:logWrapLines
 			bind:logLatestFirst
 			bind:parsedLogLines
-			{formatFullTimestamp}
-			{formatLogTime}
 		/>
 	{/if}
 
 	{#if canShowExec}<TabsContent value="exec" class="flex min-h-0 flex-col">
 		{#if ExecTabComponent && !execModuleLoading.active}
 			<ExecTabComponent
-				{client}
 				{resource}
+				podUid={detailsQuery.data?.summary.uid ?? eventsUid ?? resource.uid}
 				containers={containerRows}
 				{selectedContainer}
 				{kubeconfigSourceKey}
-				active={activeTab === "exec"}
-				onShow={() => (activeTab = "exec")}
 			/>
 		{:else if activeTab === "exec" && execTabLoadError}
 			<div class="flex min-h-32 items-center justify-center gap-2 text-muted-foreground">

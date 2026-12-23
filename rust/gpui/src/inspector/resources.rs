@@ -80,7 +80,7 @@ pub(super) fn compact(window: &Window) -> bool {
 
 /// The main panel's inner width: the window less the shell's `p-2`, the
 /// sidebar with its gap while it is in flow, and the panel's border.
-fn main_width(window: &Window) -> f32 {
+pub(super) fn main_width(window: &Window) -> f32 {
     let sidebar = if compact(window) { 0. } else { SIDEBAR + 8. };
     f32::from(window.viewport_size().width) - 16. - sidebar - 2.
 }
@@ -275,11 +275,10 @@ impl Inspector {
         } else {
             width
         };
-        div()
+        let panels = div()
+            .absolute()
+            .inset_0()
             .flex()
-            .flex_1()
-            .min_w_0()
-            .min_h(px(if stacked { 610. } else { 400. }))
             .gap(px(12.))
             .when(stacked, |panels| panels.flex_col())
             .child(if map_open {
@@ -308,7 +307,15 @@ impl Inspector {
                     .into_any_element()
             } else {
                 self.panel_strip(Panel::Table, cx)
-            })
+            });
+        // Only the minimum counts toward the page's height, never the table's rows, so a
+        // page the session dock shortens scrolls to both panels.
+        div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .min_h(px(if stacked { 610. } else { 400. }))
+            .child(panels)
             .into_any_element()
     }
 }
@@ -589,8 +596,8 @@ impl Inspector {
                     div()
                         .flex()
                         .flex_col()
-                        .flex_1()
-                        .min_h_0()
+                        .flex_grow(1.)
+                        .flex_shrink_0()
                         .gap(px(12.))
                         .when_some(reveal, |body, opacity| body.opacity(opacity))
                         .child(self.top_bar(width, cx))
@@ -621,8 +628,8 @@ impl Inspector {
             .test_support()
             .flex()
             .flex_col()
-            .h_full()
-            .min_h_0()
+            .flex_grow(1.)
+            .flex_shrink_0()
             .p(px(16.))
             .gap(px(12.))
             .children(self.application_workspace_header(cx))

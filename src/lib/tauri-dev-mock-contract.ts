@@ -3,7 +3,7 @@ import type { ArgoApplicationRef, ArgoOperationRequest, ArgoServerEndpoint } fro
 import type { AggregatedLogStreamRequest, ArgoManagedResource, DiscoveredResourceKind, FluxResourceKind, PodLogStreamRequest, ResourceListRequest, StreamMessage, TopologyMode, YamlApplyRequest } from "./types";
 
 export type MockLogOptions = Partial<Pick<PodLogStreamRequest, "batchLines" | "previous" | "timeRange" | "container" | "tailLines" | "sinceSeconds">>;
-type MockRequest = Partial<ArgoOperationRequest & YamlApplyRequest & Pick<AggregatedLogStreamRequest, "targetKind" | "targetName">> & MockLogOptions;
+type MockRequest = Partial<ArgoOperationRequest & YamlApplyRequest & Pick<AggregatedLogStreamRequest, "targetKind" | "targetName" | "selection">> & MockLogOptions;
 export interface MockArgs {
     cancelScope?: string;
     requestId?: string;
@@ -19,6 +19,7 @@ export interface MockArgs {
 	envVar?: string;
 	id?: string;
 	streamId?: string;
+	selection?: AggregatedLogStreamRequest["selection"];
 	kind?: string;
 	kubeconfigEnvVar?: string;
 	mode?: TopologyMode;

@@ -13,6 +13,7 @@ mod diagnosis;
 mod gateway;
 mod launcher_sources;
 mod live_data;
+mod log_pods;
 mod mcp;
 mod namespace_rbac;
 mod page_reads;
@@ -147,6 +148,8 @@ pub struct Fixture {
     live_sessions: FixtureSessions,
     #[serde(rename = "detailTabs")]
     detail_tabs: DetailTabs,
+    #[serde(skip)]
+    log_pods: log_pods::LogPods,
     rbac: HashMap<String, RbacInspectionSummary>,
     #[serde(rename = "rbacReviews")]
     rbac_reviews: Vec<RbacReview>,
@@ -368,7 +371,7 @@ impl Backend for Fixture {
     fn remote_session_changes(&self) -> tokio::sync::watch::Receiver<u64> {
         self.settings.session_changes.subscribe()
     }
-    fn pick_kubeconfig_paths(&self) -> Read<KubeconfigSourcesSummary> {
+    fn pick_kubeconfig_paths(&self) -> Read<Vec<String>> {
         self.pick_kubeconfig_read()
     }
     fn updates_enabled(&self) -> bool {
@@ -584,7 +587,20 @@ impl Backend for Fixture {
         })
     }
     fn log_stream(&self, target: LogTarget) -> Read<LogStream> {
-        self.detail_tabs.log_stream(target, &self.coverage_script())
+        let script = self.coverage_script();
+        match target {
+            LogTarget::Aggregate(request) if script == "logs-pods" => {
+                detail_tabs::ready(Ok(self.log_pods.start(request.selection)))
+            }
+            target => self.detail_tabs.log_stream(target, &script),
+        }
+    }
+    fn select_log_sources(
+        &self,
+        id: String,
+        selection: kubecove_lib::models::LogSourceSelection,
+    ) -> Read<bool> {
+        self.select_log_pods(&id, selection)
     }
     fn stateful_set_revisions(
         &self,

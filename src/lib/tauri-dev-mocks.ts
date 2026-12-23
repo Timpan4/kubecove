@@ -4,7 +4,8 @@ import { cancelSignInRemoteMock, connectRemoteMock, disconnectRemoteMock, remote
 import { argoApplicationSummary, argoApplicationYaml, argoMockHandlers, customResourceKinds, inventoryApplication, presentCustomResourceKinds } from "./tauri-dev-mock-argo";
 import { budgetDocument } from "./tauri-dev-mock-budgets";
 import { type MockArgs, type MockHandler, type MockLogOptions, type MockResult, readMockArgs } from "./tauri-dev-mock-contract";
-import { beforeCoverageRead, coverageDelivery, coverageDetails, coverageHelm, coverageIncidents, coverageLogs, coverageRbac, coverageRollout, coverageSessions, coverageStopExec, coverageStopForward, coverageTopology, coverageYamlPreview, registerCoverageLogStream, stopCoverageLogStream } from "./tauri-dev-mock-coverage";
+import { beforeCoverageRead, coverageDelivery, coverageDetails, coverageHelm, coverageIncidents, coverageLogs, coverageRbac, coverageRollout, coverageSessions, coverageStopExec, coverageStopForward, coverageTopology, coverageYamlPreview, registerCoverageLogStream, stopCoverageLogStream, logPodsScripted } from "./tauri-dev-mock-coverage";
+import { selectLogPods, startLogPods, stopLogPods } from "./tauri-dev-mock-log-pods";
 import {
 	deploymentRevisions,
 	emptyTemplateRevisions,
@@ -266,11 +267,13 @@ const handlers = {
 	start_aggregated_log_stream: (args) => args.request?.targetKind === "StatefulSet"
 		? startStatefulSetLogs(args)
 		: startLogStream(args?.channel, true, args?.request?.batchLines === true, args?.request),
+	select_log_sources: (args) => args.selection !== undefined && selectLogPods(args.streamId ?? "", args.selection),
 	stop_stream: (args) => {
 		const id = args.streamId ?? args.id ?? "";
 		if (!id.startsWith("mock-logs-")) return stopMockWatch(id);
 		if (!activeLogStreams.delete(id)) return false;
 		stopCoverageLogStream(id);
+		stopLogPods(id);
 		return true;
 	},
     list_port_forwards: () => coverageSessions(listMockForwards()),
@@ -517,6 +520,7 @@ function withinLogRange(stamp: string, range: MockLogOptions["timeRange"]) {
 function startStatefulSetLogs({ request, channel }: MockArgs): string {
 	if (request?.targetName !== "ledger" || request.namespace !== "tenant-ledger") throw new Error("Unknown StatefulSet");
 	const streamId = logStreamId();
+	if (logPodsScripted()) { startLogPods(streamId, request, (message) => send(channel, message)); return streamId; }
 	const source = { podName: "ledger-0", container: "ledger" };
 	const line = `2026-06-29T10:00:00Z ${request.clusterContext === "mock-dev" ? "ledger-0 ready" : "ledger-0 standby"}`;
 	send(channel, { type: "started", streamId, label: "StatefulSet logs" });

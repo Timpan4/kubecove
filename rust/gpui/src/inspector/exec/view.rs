@@ -1,18 +1,19 @@
-//! `ExecTab.svelte`: empty `min-h-72`, session strip `h-9 gap-0.5`, and
-//! `ExecSessionTerminal.svelte`'s `px-2.5 pt-2` on the #101113 terminal.
+//! `ExecTab.svelte`'s start panel, and the session dock's exec tabs, toolbar and
+//! `ExecSessionTerminal.svelte`'s `px-2.5 pt-2` #101113 terminal.
 use super::super::{
     Inspector,
     controls::{Variant, button},
     detail::Detail,
+    dock::{DockTab, dock_button},
     overlay_motion::Overlay,
 };
-use super::menu;
+use super::{menu, pod_state::PodState, state::ExecTab};
 use crate::targets::TestSupportExt;
 use crate::{
     theme::{MONO, Palette, Tokens},
     ui,
 };
-use gpui_kit::{AnyElement, Context, SharedString, div, prelude::*, px, rgb};
+use gpui_kit::{AnyElement, Context, SharedString, deferred, div, prelude::*, px, relative, rgb};
 
 fn status_dot(status: &str) -> gpui_kit::Div {
     let color = match status {
@@ -23,6 +24,19 @@ fn status_dot(status: &str) -> gpui_kit::Div {
     };
     // `ExecTab.svelte`: size-[7px] rounded-full.
     div().size(px(7.)).flex_none().rounded_full().bg(color)
+}
+
+/// The tab's command and container, such as `sh · app`.
+fn tab_title(tab: &ExecTab) -> String {
+    format!(
+        "{} · {}",
+        tab.command[0].rsplit('/').next().unwrap_or_default(),
+        if tab.container.is_empty() {
+            "default"
+        } else {
+            &tab.container
+        }
+    )
 }
 
 impl Inspector {
@@ -46,8 +60,8 @@ impl Inspector {
             .gap(px(4.))
             .when(shown.is_some(), |menu| {
                 menu.absolute()
-                    .top(px(36.))
-                    .left(px(4.))
+                    .top(px(32.))
+                    .right_0()
                     .w(px(256.))
                     .p(px(4.))
                     .bg(Tokens::background())
@@ -65,7 +79,14 @@ impl Inspector {
                                         "exec-open:{container}:{shell}"
                                     )))
                                     .test_support()
-                                    .child(ui::xs(format!("Open {shell} in {container}")))
+                                    .child(ui::xs(format!(
+                                        "Open {shell} in {}",
+                                        if container.is_empty() {
+                                            "default container"
+                                        } else {
+                                            &container
+                                        }
+                                    )))
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         this.start_exec(
                                             container.clone(),
@@ -88,28 +109,218 @@ impl Inspector {
                     })
             });
         let menu = match shown {
-            Some(shown) => shown.surface(menu).into_any_element(),
+            // The detail body scrolls, and the menu may be taller than what the dock leaves of it.
+            Some(shown) => deferred(shown.surface(menu))
+                .with_priority(1)
+                .into_any_element(),
             None => menu.into_any_element(),
         };
-        if self.exec.tabs.is_empty() {
-            return div().relative().flex().flex_col().items_center().justify_center().min_h(px(288.)).gap(px(12.))
-                .border_1().border_color(Tokens::border()).rounded(px(8.))
-                .child(ui::heading("No exec sessions", 14., 20.))
-                .child(ui::muted(ui::xs("Open a shell inside this Pod. Sessions stop when you close the Pod or switch to another one.")))
-                .child(button(Variant::Default, 28., false).id("exec-start").test_support()
-                    .child(ui::xs(format!("Open /bin/sh in {}", if default.is_empty() { "default container" } else { &default })))
-                    .on_click(cx.listener(move |this, _, window, cx| this.start_exec(default.clone(), vec!["/bin/sh".into()], window, cx))))
-                .child(button(Variant::Outline, 28., false).id("exec-other").test_support().child(ui::xs("Other"))
-                    .on_click(cx.listener(|this, _, _, cx| { this.exec.menu = !this.exec.menu; cx.notify(); })))
-                .child(menu).into_any_element();
-        }
-        // `ExecSessionTerminal.svelte` wraps its `FriendlyError` in `shrink-0 p-2`.
-        let error = self
+        let resource = &detail.data.summary;
+        let docked: Vec<_> = self
             .exec
-            .active()
-            .and_then(|t| t.error.as_ref())
-            .map(|error| {
-                div().flex_none().p(px(8.)).child(self.friendly_failure(
+            .tabs
+            .iter()
+            .filter(|tab| {
+                let target = &tab.target.resource;
+                target.cluster == resource.cluster
+                    && target.namespace == resource.namespace
+                    && target.name == resource.name
+            })
+            .map(|tab| tab.key)
+            .collect();
+        let title = match docked.len() {
+            0 => "No exec sessions".to_owned(),
+            1 => "1 exec session in the dock".to_owned(),
+            count => format!("{count} exec sessions in the dock"),
+        };
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .min_h(px(288.))
+            .gap(px(12.))
+            .border_1()
+            .border_color(Tokens::border())
+            .rounded(px(8.))
+            .child(ui::heading(title, 14., 20.))
+            .child(
+                ui::muted(ui::xs("Open a shell inside this Pod. It runs in the dock below until you close it or leave this workspace."))
+                    .max_w(px(320.))
+                    .text_center(),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .justify_center()
+                    .gap(px(6.))
+                    .child(
+                        button(Variant::Default, 28., false)
+                            .id("exec-start")
+                            .test_support()
+                            .child(ui::xs(format!(
+                                "Open /bin/sh in {}",
+                                if default.is_empty() { "default container" } else { &default }
+                            )))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.start_exec(default.clone(), vec!["/bin/sh".into()], window, cx)
+                            })),
+                    )
+                    .child(
+                        div()
+                            .relative()
+                            .child(
+                                button(Variant::Outline, 28., false)
+                                    .id("exec-other")
+                                    .test_support()
+                                    .child(ui::xs("Other"))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.exec.menu = !this.exec.menu;
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(menu),
+                    )
+                    .children(docked.last().map(|key| {
+                        let key = *key;
+                        button(Variant::Outline, 28., false)
+                            .id("exec-show-dock")
+                            .test_support()
+                            .child(ui::xs("Show in dock"))
+                            .on_click(cx.listener(move |this, _, _, cx| this.show_dock_tab(key, cx)))
+                    })),
+            )
+            .into_any_element()
+    }
+
+    pub(in crate::inspector) fn exec_dock_tabs(&self) -> Vec<DockTab> {
+        self.exec
+            .tabs
+            .iter()
+            .map(|tab| {
+                let title = tab_title(tab);
+                let close = (!self.exec.tab_stop_owned(tab)).then(|| {
+                    format!(
+                        "{} {} · {title}",
+                        if tab.blocks_leave() {
+                            "Stop and close"
+                        } else {
+                            "Close"
+                        },
+                        tab.target.resource.name
+                    )
+                });
+                DockTab {
+                    key: tab.key,
+                    logs: false,
+                    focus: tab.focus.clone(),
+                    selected: self.exec.active == Some(tab.key) && self.dock.active_logs.is_none(),
+                    title,
+                    target: tab.target.label(),
+                    pod_state: tab.pod_state,
+                    status: tab.status_label(),
+                    dot: status_dot(tab.status_label()),
+                    close,
+                }
+            })
+            .collect()
+    }
+
+    pub(in crate::inspector) fn exec_pod_note(&self) -> Option<&'static str> {
+        self.exec.active()?.pod_state?.note()
+    }
+
+    pub(in crate::inspector) fn exec_toolbar(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Some(tab) = self.exec.active() else {
+            return Vec::new();
+        };
+        let key = tab.key;
+        let mut controls = vec![
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .mr(px(4.))
+                .child(status_dot(tab.status_label()))
+                .child(ui::xs(tab.status_label()))
+                .into_any_element(),
+            dock_button(
+                "exec-clear",
+                "Clear terminal",
+                28.,
+                ui::icon("rotate-ccw", 14., Tokens::muted_foreground()),
+                false,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(tab) = this.exec.tabs.iter_mut().find(|t| t.key == key) {
+                    tab.clear();
+                }
+                cx.notify();
+            }))
+            .into_any_element(),
+        ];
+        if self.exec.tab_stop_owned(tab) {
+            return controls;
+        }
+        if tab.session_id().is_some() {
+            controls.push(
+                dock_button(
+                    "exec-stop",
+                    "Stop session",
+                    28.,
+                    ui::icon("square", 14., Tokens::destructive()),
+                    false,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    // Stopping keeps the terminal's selection copyable from the keyboard.
+                    window.focus(&this.exec.focus, cx);
+                    this.stop_exec_tab(key, cx)
+                }))
+                .into_any_element(),
+            );
+        } else if !tab.blocks_leave()
+            && !matches!(tab.pod_state, Some(PodState::Replaced | PodState::Gone))
+        {
+            controls.push(
+                dock_button(
+                    "exec-restart",
+                    format!(
+                        "Restart {} in {} of {}",
+                        tab.command.join(" "),
+                        if tab.container.is_empty() {
+                            "default container"
+                        } else {
+                            &tab.container
+                        },
+                        tab.target.label()
+                    ),
+                    28.,
+                    ui::icon("play", 14., Tokens::muted_foreground()),
+                    tab.restarting,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    window.focus(&this.exec.focus, cx);
+                    this.restart_exec(key, window, cx);
+                }))
+                .into_any_element(),
+            );
+        }
+        controls
+    }
+
+    pub(in crate::inspector) fn exec_terminal(&self, cx: &mut Context<Self>) -> AnyElement {
+        let active = self.exec.active();
+        // `ExecSessionTerminal.svelte` wraps its `FriendlyError` in `shrink-0 p-2`.
+        let error = active.and_then(|t| t.error.as_ref()).map(|error| {
+            div()
+                .id("exec-error-scroll")
+                .flex_none()
+                .max_h(relative(0.6))
+                .overflow_y_scroll()
+                .p(px(8.))
+                .child(self.friendly_failure(
                     "exec-error",
                     error.kind,
                     &error.message,
@@ -121,55 +332,7 @@ impl Inspector {
                     None,
                     cx,
                 ))
-            });
-        let tabs = self.exec.tabs.iter().map(|tab| {
-            let key = tab.key;
-            div()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .px(px(8.))
-                .border_b_2()
-                .border_color(gpui_kit::transparent_black())
-                .when(self.exec.active == Some(key), |tab| {
-                    tab.border_color(Tokens::foreground())
-                })
-                .child(
-                    div()
-                        .id(SharedString::from(format!("exec-tab:{key}")))
-                        .test_support()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .aria_label(format!(
-                            "{} · {}, {}",
-                            tab.command[0].rsplit('/').next().unwrap_or_default(),
-                            tab.container,
-                            tab.status_label()
-                        ))
-                        .child(status_dot(tab.status_label()))
-                        .child(ui::xs(format!(
-                            "{} · {}",
-                            tab.command[0].rsplit('/').next().unwrap_or_default(),
-                            tab.container
-                        )))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.exec.active = Some(key);
-                            window.focus(&this.exec.focus, cx);
-                            cx.notify();
-                        })),
-                )
-                .when(!self.exec.tab_stop_owned(tab), |row| {
-                    row.child(
-                        ui::ghost_icon("x", 24., 14.)
-                            .id(SharedString::from(format!("exec-close:{key}")))
-                            .test_support()
-                            .aria_label("Stop and close")
-                            .on_click(cx.listener(move |this, _, _, cx| this.close_exec(key, cx))),
-                    )
-                })
         });
-        let active = self.exec.active();
         let entity = cx.entity();
         let focus = self.exec.focus.clone();
         let active_key = self.exec.active;
@@ -183,92 +346,9 @@ impl Inspector {
             .relative()
             .flex()
             .flex_col()
-            .min_h(px(288.))
             .flex_1()
-            .border_1()
-            .border_color(Tokens::border())
-            .rounded(px(8.))
+            .min_h_0()
             .overflow_hidden()
-            .child(
-                div()
-                    .flex()
-                    .h(px(36.))
-                    .border_b_1()
-                    .border_color(Tokens::border())
-                    .children(tabs)
-                    .child(
-                        ui::ghost_icon("plus", 28., 14.)
-                            .id("exec-new")
-                            .test_support()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.exec.menu = !this.exec.menu;
-                                cx.notify();
-                            })),
-                    )
-                    .child(div().flex_1())
-                    .when_some(active, |row, tab| {
-                        let key = tab.key;
-                        let container = tab.container.clone();
-                        let command = tab.command.clone();
-                        row.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .child(status_dot(tab.status_label()))
-                                .child(ui::xs(tab.status_label())),
-                        )
-                        .child(
-                            ui::ghost_icon("rotate-ccw", 28., 14.)
-                                .id("exec-clear")
-                                .test_support()
-                                .aria_label("Clear terminal")
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    if let Some(tab) =
-                                        this.exec.tabs.iter_mut().find(|t| t.key == key)
-                                    {
-                                        tab.clear();
-                                    }
-                                    cx.notify();
-                                })),
-                        )
-                        .when(!self.exec.tab_stop_owned(tab), |row| {
-                            row.child(if tab.session_id().is_some() {
-                                button(Variant::Ghost, 28., false)
-                                    .child(ui::icon("square", 14., Tokens::destructive()))
-                                    .id("exec-stop")
-                                    .test_support()
-                                    .aria_label("Stop session")
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        // Stopping keeps the terminal's selection copyable from the keyboard.
-                                        window.focus(&this.exec.focus, cx);
-                                        this.stop_exec_tab(key, cx)
-                                    }))
-                            } else {
-                                ui::ghost_icon("play", 28., 14.)
-                                    .id("exec-restart")
-                                    .test_support()
-                                    .aria_label(format!(
-                                        "Restart {} in {}",
-                                        command.join(" "),
-                                        container
-                                    ))
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        if !this.exec.can_control_tab(key) {
-                                            return;
-                                        }
-                                        this.close_exec(key, cx);
-                                        this.start_exec(
-                                            container.clone(),
-                                            command.clone(),
-                                            window,
-                                            cx,
-                                        );
-                                    }))
-                            })
-                        })
-                    }),
-            )
             .children(error)
             // The menu wraps a plain container: the terminal's test-support wrappers are not
             // styled parent elements, which the context menu needs.
@@ -278,7 +358,7 @@ impl Inspector {
                     .flex()
                     .flex_col()
                     .flex_1()
-                    .min_h(px(288.)),
+                    .min_h_0(),
                 div()
                     .id("exec-terminal")
                     .relative()
@@ -289,7 +369,7 @@ impl Inspector {
                     .on_action(cx.listener(Self::send_exec_back_tab))
                     .aria_label(active.map_or_default(|t| t.accessible.clone()))
                     .flex_1()
-                    .min_h(px(288.))
+                    .min_h_0()
                     .bg(rgb(0x101113))
                     .text_color(rgb(0xf4f4f5))
                     .font_family(MONO)
@@ -432,7 +512,6 @@ impl Inspector {
                 menu_owner,
                 has_selection,
             ))
-            .child(menu)
             .into_any_element()
     }
 }

@@ -20,8 +20,8 @@ pub use logs::benchmark_read_log_line;
 
 use crate::commands::{ClusterAccess, ClusterLiveStore};
 use crate::models::{
-    AggregatedLogStreamRequest, AppError, PodLogStreamRequest, ResourceWatchStart, StreamMessage,
-    WatchResourceKey,
+    AggregatedLogStreamRequest, AppError, LogSourceSelection, PodLogStreamRequest,
+    ResourceWatchStart, StreamMessage, WatchResourceKey,
 };
 use crate::runtime::{Channel, State};
 pub use registry::StreamRegistry;
@@ -146,7 +146,20 @@ fn validate_aggregated_log_stream_request(
         ));
     }
     validate_log_window(request.tail_lines, request.since_seconds)?;
+    if let Some(selection) = &request.selection {
+        validate_selection(selection)?;
+    }
     validate_range(request.time_range.as_ref(), request.since_seconds)
+}
+
+fn validate_selection(selection: &LogSourceSelection) -> Result<(), AppError> {
+    if aggregate_logs::valid_selection(selection) {
+        return Ok(());
+    }
+    Err(AppError::new(
+        "log source selection is too large",
+        AppErrorKind::Validation,
+    ))
 }
 
 pub async fn refresh_resource_cache(
@@ -340,14 +353,16 @@ pub async fn start_aggregated_log_stream(
     let range = validate_aggregated_log_stream_request(&request)?;
     let access = ClusterAccess::resolve(request.kubeconfig_env_var.as_deref())?;
     let stream_id = registry.stream_id("logs");
+    let (selections, receiver) = tokio::sync::mpsc::unbounded_channel();
     let handle = crate::runtime::spawn(aggregate_logs::run_aggregated_log_stream(
         stream_id.clone(),
         access,
         request,
         range,
         channel.clone(),
+        receiver,
     ));
-    registry.insert_handles(stream_id.clone(), vec![handle]);
+    registry.insert_log_sources(stream_id.clone(), handle, selections);
     send(
         &channel,
         StreamMessage::Started {
@@ -356,6 +371,17 @@ pub async fn start_aggregated_log_stream(
         },
     );
     Ok(stream_id)
+}
+
+/// Changes which Pods and containers a running aggregate stream reads. Sources that stay
+/// selected keep their stream. False when the stream no longer runs.
+pub async fn select_log_sources(
+    stream_id: String,
+    selection: LogSourceSelection,
+    registry: State<'_, StreamRegistry>,
+) -> Result<bool, AppError> {
+    validate_selection(&selection)?;
+    Ok(registry.select_log_sources(&stream_id, selection))
 }
 
 pub async fn stop_stream(
@@ -395,6 +421,7 @@ mod tests {
             tail_lines: Some(200),
             since_seconds: None,
             time_range: None,
+            selection: None,
         }
     }
 

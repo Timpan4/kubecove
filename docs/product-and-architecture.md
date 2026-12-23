@@ -106,6 +106,7 @@ src/
     rbac/
     resource-detail/
     resources/
+    session-dock/
     workspaces/
   lib/                   stores, types, pure logic, typed server command wrappers
 ```

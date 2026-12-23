@@ -1,5 +1,5 @@
 import type { CredentialFailure } from "./credential-failure";
-import type { LogLineSource } from "./log-types";
+import type { LogLineSource, LogSourcesMessage } from "./log-types";
 
 export interface ClusterContext {
 	name: string;
@@ -521,6 +521,7 @@ export type StreamMessage =
 			action: string;
 	  }
 	| { type: "logLines"; streamId: string; lines: string[]; source?: LogLineSource }
+	| LogSourcesMessage
 	| { type: "error"; streamId: string; message: string }
 	| { type: "stopped"; streamId: string };
 

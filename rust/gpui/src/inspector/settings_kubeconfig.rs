@@ -8,7 +8,7 @@ use super::controls::{Variant, button, inert_button};
 use super::loading::Phase;
 use super::overlay_motion::Tooltip;
 use super::settings_page::{Observed, settings_row, switch};
-use crate::backend::KubeconfigSourcesSummary;
+use crate::backend::{Backend, KubeconfigSourcesSummary};
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
@@ -109,8 +109,9 @@ impl Inspector {
                                     return;
                                 };
                                 paths.swap(index, target);
-                                let read = this.backend.reorder_kubeconfig_paths(paths);
-                                this.change_kubeconfig(read, window, cx);
+                                this.change_kubeconfig(None, window, cx, move |backend| {
+                                    backend.reorder_kubeconfig_paths(paths)
+                                });
                             }))
                         })
                 }),
@@ -125,8 +126,10 @@ impl Inspector {
                     .child(ui::icon("trash-2", 14., Tokens::foreground()))
                     .when(!disabled, |button| {
                         button.on_click(cx.listener(move |this, _, window, cx| {
-                            let read = this.backend.remove_kubeconfig_path(path.clone());
-                            this.change_kubeconfig(read, window, cx);
+                            let path = path.clone();
+                            this.change_kubeconfig(None, window, cx, move |backend| {
+                                backend.remove_kubeconfig_path(path)
+                            });
                         }))
                     }),
             )
@@ -142,14 +145,19 @@ impl Inspector {
         self.settle_kubeconfig(read, SourceRead::Load, window, cx);
     }
 
-    /// `runSourceUpdate`: applies the sources a saved change returned.
+    /// `runSourceUpdate`: asks about the dock's sessions, which the change ends, then
+    /// applies the sources the saved change returned.
     fn change_kubeconfig(
         &mut self,
-        read: crate::backend::Read<KubeconfigSourcesSummary>,
+        draft: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
+        change: impl FnOnce(&dyn Backend) -> crate::backend::Read<KubeconfigSourcesSummary> + 'static,
     ) {
-        self.settle_kubeconfig(read, SourceRead::Change { draft: None }, window, cx);
+        self.end_sessions(window, cx, move |this, window, cx| {
+            let read = change(this.backend.as_ref());
+            this.settle_kubeconfig(read, SourceRead::Change { draft }, window, cx);
+        });
     }
 
     fn settle_kubeconfig(
@@ -202,15 +210,38 @@ impl Inspector {
         }
     }
 
+    /// Picks files first, so a cancelled picker asks nothing and ends no session.
+    fn choose_kubeconfig_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let read = self.backend.pick_kubeconfig_paths();
+        let pick = cx.spawn_in(window, async move |this, cx| {
+            let result = read.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.settings.source_change = None;
+                match result {
+                    Ok(paths) if paths.is_empty() => {}
+                    Ok(paths) => this.change_kubeconfig(None, window, cx, move |backend| {
+                        backend.add_kubeconfig_paths(paths)
+                    }),
+                    Err(error) => this.settings.sources = Some(Err(error.message)),
+                }
+                cx.notify();
+            });
+        });
+        self.settings.source_change = Some(pick.into());
+        cx.notify();
+    }
+
     fn save_env_var(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let value = self.settings.env_var.read(cx).value().to_string();
-        let read = self.backend.set_kubeconfig_env_var(value);
-        self.change_kubeconfig(read, window, cx);
+        self.change_kubeconfig(None, window, cx, move |backend| {
+            backend.set_kubeconfig_env_var(value)
+        });
     }
 
     fn reset_env_var(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let read = self.backend.set_kubeconfig_env_var(String::new());
-        self.change_kubeconfig(read, window, cx);
+        self.change_kubeconfig(None, window, cx, |backend| {
+            backend.set_kubeconfig_env_var(String::new())
+        });
     }
 
     fn toggle_source_labels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -220,7 +251,8 @@ impl Inspector {
         let read = self
             .backend
             .set_show_kubeconfig_source_labels(!sources.show_source_labels);
-        self.change_kubeconfig(read, window, cx);
+        // Labels do not change the source, so sessions continue.
+        self.settle_kubeconfig(read, SourceRead::Change { draft: None }, window, cx);
     }
 
     /// `addServerPath` in the web's remote mode: one typed path on the server.
@@ -239,9 +271,9 @@ impl Inspector {
         if value.trim().is_empty() {
             return;
         }
-        let read = self.backend.add_kubeconfig_paths(vec![value.clone()]);
-        let kind = SourceRead::Change { draft: Some(value) };
-        self.settle_kubeconfig(read, kind, window, cx);
+        self.change_kubeconfig(Some(value.clone()), window, cx, move |backend| {
+            backend.add_kubeconfig_paths(vec![value])
+        });
     }
 
     pub(super) fn kubeconfig_section(&self, cx: &mut Context<Self>) -> Div {
@@ -443,8 +475,7 @@ impl Inspector {
                 .child("Choose files")
                 .when(!picks_disabled, |button| {
                     button.on_click(cx.listener(|this, _, window, cx| {
-                        let read = this.backend.pick_kubeconfig_paths();
-                        this.change_kubeconfig(read, window, cx);
+                        this.choose_kubeconfig_files(window, cx);
                     }))
                 })
         });

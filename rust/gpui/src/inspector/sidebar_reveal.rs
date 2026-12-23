@@ -19,26 +19,35 @@ impl TreeState {
     }
 
     /// Whether this row must scroll into view: the selected row, or the closest
-    /// collapsed branch that hides it, as the web's `revealKey` effect checks.
+    /// collapsed branch that hides it, as the web's `revealKey` effect checks. A
+    /// row still shown by a branch folding closed leaves the reveal to the branch.
     pub(super) fn reveals(&self, path: &str, expanded: bool) -> bool {
         self.reveal.borrow().as_deref().is_some_and(|target| {
-            target == path || (!expanded && target.starts_with(&format!("{path}/")))
+            let hidden = || self.closed_ancestor(path).is_some();
+            (target == path || (!expanded && target.starts_with(&format!("{path}/")))) && !hidden()
         })
     }
 
-    /// Measures the row this probe covers while painting and, once, scrolls the
-    /// tree by the least amount that brings the row into view. Rows of a branch
-    /// that just opened have their bounds on this paint. The next frame lays
-    /// out the content at the new offset. An already visible row leaves the
-    /// scroll position unchanged.
+    /// Measures the row this probe covers while painting and scrolls the tree
+    /// by the least amount that brings the row into view. The reveal stays
+    /// pending while a branch folds, which can still move the row, and each
+    /// frame of the fold scrolls again. Rows of a branch that just opened have
+    /// their bounds on this paint. The next frame lays out the content at the
+    /// new offset. An already visible row leaves the scroll position unchanged.
     pub(super) fn reveal_probe(&self) -> impl IntoElement {
         let pending = self.reveal.clone();
         let scroll = self.scroll.clone();
+        let folds = self.folds.clone();
         canvas(
             |_, _, _| (),
             move |row, _, window, _| {
-                if pending.borrow_mut().take().is_none() {
+                if pending.borrow().is_none() {
                     return;
+                }
+                // The frame has ended its settled folds by now, so a fold that
+                // is left has asked for the next frame.
+                if folds.is_empty() {
+                    pending.borrow_mut().take();
                 }
                 let viewport = scroll.bounds();
                 let shift = if row.top() < viewport.top() {

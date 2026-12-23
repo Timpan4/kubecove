@@ -37,7 +37,7 @@ pub(super) async fn kubeconfig_sources() -> Result<KubeconfigSourcesSummary, App
     commands::get_kubeconfig_sources()
 }
 
-pub(super) async fn unsaved() -> Result<KubeconfigSourcesSummary, AppError> {
+pub(super) async fn unsaved<T>() -> Result<T, AppError> {
     Err(AppError::new(
         KUBECONFIG_WRITES,
         AppErrorKind::UnsupportedOperation,

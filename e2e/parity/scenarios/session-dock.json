@@ -1,0 +1,300 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "session-dock.exact-targets",
+      "title": "Each dock tab names its context, namespace, Pod and container, and closing the last tab hides the dock",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openResources" },
+        { "action": "search", "value": "metrics-gateway-9f6d4f7c9-7j2p4" },
+        { "action": "openResource", "kind": "Pod", "namespace": "platform", "name": "metrics-gateway-9f6d4f7c9-7j2p4", "context": "admin@solid-k8s" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "search", "value": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p", "context": "mock-dev" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "expectDock", "tabs": ["admin@solid-k8s / platform / metrics-gateway-9f6d4f7c9-7j2p4 · sh · app, running", "mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "collapsed": false },
+        { "action": "execControl", "operation": "select", "container": "app", "tab": 0 },
+        { "action": "execControl", "operation": "stop" },
+        { "action": "expectDock", "tabs": ["admin@solid-k8s / platform / metrics-gateway-9f6d4f7c9-7j2p4 · sh · app, stopped", "mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"] },
+        { "action": "coverageClick", "label": "Close metrics-gateway-9f6d4f7c9-7j2p4 · sh · app" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"] },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "execControl", "operation": "close", "tab": 1 },
+        { "action": "expectDock", "tabs": [] }
+      ]
+    },
+    {
+      "id": "session-dock.collapse-resize",
+      "title": "The dock collapses and resizes by pointer and keyboard within its limits",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "collapsed": false, "size": 40 },
+        { "action": "dockControl", "operation": "key", "key": "ArrowUp" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "size": 42 },
+        { "action": "dockControl", "operation": "key", "key": "ArrowDown" },
+        { "action": "dockControl", "operation": "key", "key": "ArrowDown" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "size": 38 },
+        { "action": "dockControl", "operation": "key", "key": "Home" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "size": 20 },
+        { "action": "dockControl", "operation": "key", "key": "End" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "size": 70 },
+        { "action": "dockControl", "operation": "drag", "size": 30 },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "size": 30 },
+        { "action": "dockControl", "operation": "drag", "size": 95 },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "size": 70 },
+        { "action": "dockControl", "operation": "collapse" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "collapsed": true },
+        { "action": "dockControl", "operation": "expand" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "collapsed": false, "size": 70 },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" }
+      ]
+    },
+    {
+      "id": "session-dock.keyboard-focus",
+      "title": "Ctrl+F6 moves between the terminal and its dock tab and expands a collapsed dock",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "terminalFocus", "focused": true },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "focus": "terminal" },
+        { "action": "dockControl", "operation": "switchFocus" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "focus": "tab" },
+        { "action": "dockControl", "operation": "switchFocus" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "focus": "terminal" },
+        { "action": "dockControl", "operation": "switchFocus" },
+        { "action": "dockControl", "operation": "collapse" },
+        { "action": "dockControl", "operation": "switchFocus" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "collapsed": false, "focus": "terminal" }
+      ]
+    },
+    {
+      "id": "session-dock.small-window",
+      "title": "The dock and its terminal stay inside a small window and accept input",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "closeDetail" },
+        { "action": "terminalFit", "width": 800, "height": 500 },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "collapsed": false, "size": 40 },
+        { "action": "dockControl", "operation": "key", "key": "Home" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running"], "size": 20 },
+        { "action": "execControl", "operation": "input", "data": "echo dock\r" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "echo dock" },
+        { "action": "execControl", "operation": "close" },
+        { "action": "expectDock", "tabs": [] }
+      ]
+    },
+    {
+      "id": "session-dock.replaced-pod",
+      "title": "An ended session says its Pod was replaced and offers no Restart into the new Pod",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "closeDetail" },
+        { "action": "coverageScript", "script": "pod-replaced" },
+        { "action": "execControl", "operation": "stop" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p (Pod replaced) · sh · app, stopped"], "note": "Pod replaced. This session belonged to the earlier Pod. Open the new Pod to start another.", "restart": false },
+        { "action": "coverageClick", "label": "Close payments-api-7d9c9b7f8d-k2r9p · sh · app" },
+        { "action": "expectDock", "tabs": [] }
+      ]
+    },
+    {
+      "id": "session-dock.restart-rechecks-pod",
+      "title": "Restart reads the Pod again and refuses one replaced after the session ended",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "closeDetail" },
+        { "action": "execControl", "operation": "stop" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, stopped"], "restart": true },
+        { "action": "coverageScript", "script": "pod-replaced" },
+        { "action": "coverageClick", "label": "Restart session" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p (Pod replaced) · sh · app, stopped"], "note": "Pod replaced. This session belonged to the earlier Pod. Open the new Pod to start another.", "restart": false }
+      ]
+    },
+    {
+      "id": "session-dock.gone-pod",
+      "title": "An ended session says its Pod no longer exists",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "closeDetail" },
+        { "action": "coverageScript", "script": "pod-gone" },
+        { "action": "execControl", "operation": "stop" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p (Pod gone) · sh · app, stopped"], "note": "This Pod no longer exists.", "restart": false }
+      ]
+    },
+    {
+      "id": "session-dock.unknown-pod",
+      "title": "A failed Pod read is reported as unknown and Restart does not start a session",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "closeDetail" },
+        { "action": "coverageScript", "script": "enrichment-failed" },
+        { "action": "execControl", "operation": "stop" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, stopped"], "note": "Could not check whether this Pod was replaced.", "restart": true },
+        { "action": "coverageClick", "label": "Restart session" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, stopped"], "note": "Could not check whether this Pod was replaced.", "restart": true }
+      ]
+    },
+    {
+      "id": "session-dock.logs-survive",
+      "title": "A docked log stream keeps its lines and keeps running while the detail closes and pages change",
+      "steps": [
+        { "action": "coverageScript", "script": "logs-stream" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Logs" },
+        { "action": "coverageCheck", "check": "emit-log" },
+        { "action": "dockControl", "operation": "openLogs" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · logs · app, live"], "collapsed": false, "focus": "tab" },
+        { "action": "expectDockLogs", "lines": 201, "contains": "Newest controlled line" },
+        { "action": "closeDetail" },
+        { "action": "openPage", "page": "Port Forwards" },
+        { "action": "coverageCheck", "check": "emit-log" },
+        { "action": "expectDockLogs", "lines": 202, "contains": "Newest controlled line" },
+        { "action": "dockControl", "operation": "collapse" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Logs" },
+        { "action": "dockControl", "operation": "showLogs" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · logs · app, live"], "collapsed": false },
+        { "action": "expectDockLogs", "lines": 202 },
+        { "action": "coverageClick", "label": "Stop and close payments-api-7d9c9b7f8d-k2r9p · logs · app" },
+        { "action": "expectDock", "tabs": [] }
+      ]
+    },
+    {
+      "id": "session-dock.logs-beside-exec",
+      "title": "Exec and log tabs share the dock, each with its exact target, and closing one shows the next",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "showTab", "tab": "Logs" },
+        { "action": "dockControl", "operation": "openLogs" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running", "mock-dev / payments / Deployment payments-api · logs, live"] },
+        { "action": "expectDockLogs", "lines": 3, "contains": "boot payments-api" },
+        { "action": "dockControl", "operation": "anotherLogs" },
+        { "action": "dockControl", "operation": "openLogs" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · sh · app, running", "mock-dev / payments / Deployment payments-api · logs, live", "mock-dev / payments / Deployment payments-api · logs, live"] },
+        { "action": "execControl", "operation": "select", "container": "app", "tab": 0 },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "coverageClick", "label": "Stop and close payments-api-7d9c9b7f8d-k2r9p · sh · app" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / Deployment payments-api · logs, live", "mock-dev / payments / Deployment payments-api · logs, live"] },
+        { "action": "expectDockLogs", "lines": 3 }
+      ]
+    },
+    {
+      "id": "session-dock.narrow-tabs",
+      "title": "Narrowing the window keeps the active dock tab in view, and the wheel reaches the others",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Service", "namespace": "payments", "name": "payments-api" },
+        { "action": "showTab", "tab": "Logs" },
+        { "action": "dockControl", "operation": "openLogs" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "showTab", "tab": "Logs" },
+        { "action": "dockControl", "operation": "openLogs" },
+        { "action": "closeDetail" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / Service payments-api · logs, live", "mock-dev / payments / Deployment payments-api · logs, live"], "visibleTab": 1 },
+        { "action": "resizeViewport", "width": 375, "height": 812 },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / Service payments-api · logs, live", "mock-dev / payments / Deployment payments-api · logs, live"], "visibleTab": 1 },
+        { "action": "dockControl", "operation": "scrollTabs", "to": "start" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / Service payments-api · logs, live", "mock-dev / payments / Deployment payments-api · logs, live"], "visibleTab": 0 },
+        { "action": "resizeViewport", "width": 390, "height": 812 },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / Service payments-api · logs, live", "mock-dev / payments / Deployment payments-api · logs, live"], "visibleTab": 1 }
+      ]
+    },
+    {
+      "id": "session-dock.logs-reconnect",
+      "title": "An ended docked stream waits for Reconnect and never reads a replacement Pod",
+      "steps": [
+        { "action": "coverageScript", "script": "logs-failed" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Logs" },
+        { "action": "dockControl", "operation": "openLogs" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · logs · app, error"], "restart": true },
+        { "action": "closeDetail" },
+        { "action": "coverageScript", "script": "base" },
+        { "action": "dockControl", "operation": "reconnectLogs" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · logs · app, live"], "restart": false },
+        { "action": "expectDockLogs", "lines": 3 }
+      ]
+    },
+    {
+      "id": "session-dock.logs-replaced-pod",
+      "title": "Reloading a docked snapshot of a replaced Pod, or changing its options, is refused and keeps the lines already read",
+      "steps": [
+        { "action": "coverageScript", "script": "logs-options" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Logs" },
+        { "action": "coverageClick", "label": "Previous container" },
+        { "action": "dockControl", "operation": "openLogs" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · logs · app, snapshot"] },
+        { "action": "expectDockLogs", "lines": 1, "contains": "Previous app tail 200" },
+        { "action": "coverageScript", "script": "pod-replaced" },
+        { "action": "closeDetail" },
+        { "action": "coverageClick", "label": "Reload" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p (Pod replaced) · logs · app, error"], "note": "Pod replaced. This session belonged to the earlier Pod. Open the new Pod to start another.", "restart": false },
+        { "action": "expectDockLogs", "lines": 1, "contains": "Previous app tail 200" },
+        { "action": "coverageClick", "label": "Previous container" },
+        { "action": "expectPageText", "text": "Lines from the earlier read of container app (previous instance)." },
+        { "action": "expectDockLogs", "lines": 1, "contains": "Previous app tail 200" }
+      ]
+    },
+    {
+      "id": "session-dock.logs-leave",
+      "title": "Leaving the workspace stops docked log streams and opens the next one with an empty dock",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Logs" },
+        { "action": "dockControl", "operation": "openLogs" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · logs · app, live"] },
+        { "action": "openLauncher" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openResources" },
+        { "action": "expectDock", "tabs": [] }
+      ]
+    }
+  ]
+}

@@ -1,14 +1,12 @@
 //! `ActiveLiveSessionsButton.svelte`: the header's live-session count opens a
 //! popover with controls for current sessions and a read-only list of retained ones.
 
-use super::{
-    Inspector, Page,
-    detail::{Detail, DetailTab},
-    overlay_motion::Overlay,
-    surface,
-};
+use super::{Inspector, Page, overlay_motion::Overlay, surface};
 use crate::backend::LiveSessions;
-use crate::live_sessions::{exec_command, exec_status, forward_status, forward_title, local_url};
+use crate::live_sessions::{
+    exec_command, exec_control_name, exec_status, forward_control_name, forward_status,
+    forward_title, local_url,
+};
 use crate::targets::ObservedElement;
 use crate::targets::TestSupportExt;
 use crate::theme::{MONO, Tokens};
@@ -20,12 +18,13 @@ use kubecove_lib::models::{
     PodExecSessionStatus, PodExecSessionSummary, PortForwardSessionSummary,
 };
 
-/// `Button size="sm"` row control with its test id and accessible name.
-fn row_button(id: String, icon: &str, label: &str) -> ObservedElement<Stateful<Div>> {
+/// `Button size="sm"` row control with its test id and accessible name, which
+/// says which session it acts on.
+fn row_button(id: String, icon: &str, label: &str, name: String) -> ObservedElement<Stateful<Div>> {
     surface::small_button(Some(icon), label.to_owned())
         .id(SharedString::from(id))
         .test_support()
-        .aria_label(label.to_owned())
+        .aria_label(name)
 }
 
 impl Inspector {
@@ -279,11 +278,7 @@ impl Inspector {
         let label = format!("{}/Pod/{}", session.namespace, session.pod_name);
         let context = format!("Context: {}", session.cluster_context);
         let showable = self.exec.has_session(&session.id);
-        let (session_id, pod, namespace) = (
-            session.id.clone(),
-            session.pod_name.clone(),
-            session.namespace.clone(),
-        );
+        let session_id = session.id.clone();
         let stop_id = session.id.clone();
         let source_label = session
             .kubeconfig_source_label
@@ -294,10 +289,14 @@ impl Inspector {
         let mut controls = div().flex().flex_wrap().justify_end().gap(px(8.));
         if showable {
             controls = controls.child(
-                row_button(format!("live-session:{}:show", session.id), "cable", "Show").on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.show_exec_session(&session_id, &pod, &namespace, cx)
-                    }),
+                row_button(
+                    format!("live-session:{}:show", session.id),
+                    "cable",
+                    "Show",
+                    exec_control_name("Show", session),
+                )
+                .on_click(
+                    cx.listener(move |this, _, _, cx| this.show_exec_session(&session_id, cx)),
                 ),
             );
         }
@@ -307,6 +306,7 @@ impl Inspector {
                     format!("live-session:{}:stop", session.id),
                     "square",
                     "Stop",
+                    exec_control_name("Stop", session),
                 )
                 .on_click(
                     cx.listener(move |this, _, _, cx| this.stop_exec_id(stop_id.clone(), cx)),
@@ -327,14 +327,15 @@ impl Inspector {
                     .gap(px(8.))
                     .child(
                         div()
+                            .flex_1()
                             .min_w_0()
-                            .child(ui::medium(ui::xs(label.clone())).truncate())
+                            .child(ui::medium(ui::xs(label.clone())))
                             .child(
                                 ui::muted(ui::xs(exec_command(&session.command)))
                                     .font_family(MONO)
                                     .truncate(),
                             )
-                            .child(ui::muted(ui::xs(context)).truncate())
+                            .child(ui::muted(ui::xs(context)))
                             .when_some(source_label, |text, source| {
                                 text.child(ui::muted(ui::xs(source)).truncate())
                             }),
@@ -382,17 +383,15 @@ impl Inspector {
                     .gap(px(8.))
                     .child(
                         div()
+                            .flex_1()
                             .min_w_0()
-                            .child(ui::medium(ui::xs(label.clone())).truncate())
+                            .child(ui::medium(ui::xs(label.clone())))
                             .child(ui::muted(ui::xs(url)).font_family(MONO).truncate())
-                            .child(
-                                ui::muted(ui::xs(format!(
-                                    "Resolved {}:{}",
-                                    session.resolved_pod_name, session.resolved_pod_port
-                                )))
-                                .truncate(),
-                            )
-                            .child(ui::muted(ui::xs(context)).truncate())
+                            .child(ui::muted(ui::xs(format!(
+                                "Resolved {}:{}",
+                                session.resolved_pod_name, session.resolved_pod_port
+                            ))))
+                            .child(ui::muted(ui::xs(context)))
                             .when_some(source_label, |text, source| {
                                 text.child(ui::muted(ui::xs(source)).truncate())
                             }),
@@ -416,6 +415,7 @@ impl Inspector {
                             format!("live-session:{}:reconnect", session.id),
                             "rotate-ccw",
                             "Reconnect",
+                            forward_control_name("Reconnect", session),
                         )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
@@ -424,16 +424,22 @@ impl Inspector {
                         )),
                     )
                     .child(
-                        row_button(format!("live-session:{}:copy", session.id), "copy", "Copy")
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(copy_url.clone()))
-                            })),
+                        row_button(
+                            format!("live-session:{}:copy", session.id),
+                            "copy",
+                            "Copy",
+                            forward_control_name("Copy", session),
+                        )
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(copy_url.clone()))
+                        })),
                     )
                     .child(
                         row_button(
                             format!("live-session:{}:stop", session.id),
                             "square",
                             "Stop",
+                            forward_control_name("Stop", session),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.stop_forward_id(stop_id.clone(), cx)
@@ -442,26 +448,14 @@ impl Inspector {
             )
     }
 
-    /// `showOpenExecSession`: brings the Pod's Exec tab for this session into view.
-    fn show_exec_session(
-        &mut self,
-        session_id: &str,
-        pod: &str,
-        namespace: &str,
-        cx: &mut Context<Self>,
-    ) {
+    /// `showOpenExecSession`: brings this session's dock tab into view.
+    fn show_exec_session(&mut self, session_id: &str, cx: &mut Context<Self>) {
         if !self.exec.show_session(session_id) {
             return;
         }
+        self.dock.active_logs = None;
+        self.dock.collapsed = false;
         self.sessions.popover = false;
-        if let Detail::Ready(detail) = &mut self.detail
-            && detail.data.summary.kind == "Pod"
-            && detail.data.summary.name == pod
-            && detail.data.summary.namespace.as_deref() == Some(namespace)
-        {
-            detail.compare = None;
-            detail.tab = DetailTab::Exec;
-        }
         cx.notify();
     }
 }

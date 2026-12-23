@@ -16,6 +16,7 @@ use crate::control_motion::{self, Moving};
 use gpui_kit::{AnyElement, App, ElementId, div, prelude::*, px};
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::Instant;
 
 /// One run toward open or closed.
@@ -60,10 +61,11 @@ impl Track {
     }
 }
 
-/// The branches that are folding, by path.
-#[derive(Default)]
+/// The branches that are folding, by path. A clone shares them, for a paint
+/// callback that asks whether a fold still runs after this frame.
+#[derive(Clone, Default)]
 pub(super) struct Folds {
-    tracks: RefCell<HashMap<String, Track>>,
+    tracks: Rc<RefCell<HashMap<String, Track>>>,
 }
 
 impl Folds {

@@ -159,6 +159,7 @@ mod tests {
                 assert_eq!(batch_lines, flag.unwrap_or(false));
                 let source = LogLineSource {
                     pod_name: "api".into(),
+                    pod_uid: None,
                     container: Some("app".into()),
                 };
                 let mut reader = BufReader::new(&b"first\n\nlast\n"[..]);
@@ -224,6 +225,7 @@ mod tests {
         let mut reader = BufReader::with_capacity(input.len(), input.as_bytes());
         let source = LogLineSource {
             pod_name: "pod".into(),
+            pod_uid: None,
             container: Some("app".into()),
         };
         let mut batches = Vec::new();

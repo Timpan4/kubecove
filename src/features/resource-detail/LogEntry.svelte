@@ -3,6 +3,7 @@
 	import { Button } from "@/components/ui/svelte";
 	import type { LogLayout } from "@/lib/settings";
 	import type { ParsedLogLine } from "./log-helpers";
+	import { logSourceSuffix } from "./log-sources";
 	import { formatLogField, highlightSegments, inlineLogText, type LogLevel } from "./log-structure";
 
 	const LEVEL_LABELS = {
@@ -26,6 +27,7 @@
 		term,
 		levelColumn,
 		showSource,
+		reusedPods,
 		onToggle,
 		formatFullTimestamp,
 		formatLogTime,
@@ -37,6 +39,7 @@
 		term: string;
 		levelColumn: boolean;
 		showSource: boolean;
+		reusedPods: Set<string>;
 		onToggle: () => void;
 		formatFullTimestamp: (timestamp: string | null | undefined) => string;
 		formatLogTime: (timestamp: string | undefined) => string;
@@ -46,13 +49,11 @@
 
 	const structure = $derived(line.structure);
 	const level = $derived(structure.level);
-	const sourceLabel = $derived(
-		!showSource || !line.source
-			? ""
-			: line.source.container
-				? `${line.source.podName}/${line.source.container}`
-				: line.source.podName,
-	);
+	const sourceSuffix = $derived(line.source ? logSourceSuffix(line.source, reusedPods) : "");
+	const sourceLabel = $derived(showSource && line.source ? line.source.podName + sourceSuffix : "");
+	// The UID needs more room beside the container than a plain name does.
+	const sourceWidth = $derived(line.source && reusedPods.has(line.source.podName) ? "max-w-[50%]" : "max-w-[30%]");
+	const sourceTitle = $derived(line.source?.podUid ? `${sourceLabel} · Pod UID ${line.source.podUid}` : sourceLabel);
 	const edgeClass = $derived(
 		level === "error"
 			? "border-l-red-500"
@@ -111,14 +112,13 @@
 	{/if}
 {/snippet}
 
-{#snippet source()}
+{#snippet source(extra: string)}
 	{#if sourceLabel}
 		<span
-			class="ml-auto max-w-[30%] shrink-0 truncate font-mono text-[10.5px] leading-[17px] text-muted-foreground"
-			title={sourceLabel}
-		>
-			{sourceLabel}
-		</span>
+			data-log-source
+			class="overflow-hidden whitespace-nowrap font-mono text-[10.5px] text-muted-foreground {sourceWidth} {extra}"
+			title={sourceTitle}
+		><span class="min-w-[4ch] shrink-[1000] truncate">{line.source?.podName}</span><span data-log-source-suffix class="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{sourceSuffix}</span></span>
 	{/if}
 {/snippet}
 
@@ -168,7 +168,7 @@
 			{@render time()}
 			{@render badge()}
 			{@render headline(`flex-1 ${clip}`)}
-			{@render source()}
+			{@render source("ml-auto flex shrink-0 leading-[17px]")}
 		</div>
 		{@render errorText(`mt-px ${clip}`)}
 		{#if structure.fields.length > 0}
@@ -187,7 +187,7 @@
 		<div class="min-w-0 flex-1">
 			<div class="flex min-w-0 items-start gap-2">
 				{@render headline(`flex-1 ${clip}`)}
-				{@render source()}
+				{@render source("ml-auto flex shrink-0 leading-[17px]")}
 			</div>
 			{@render errorText(clip)}
 			{@render fieldText(clip)}
@@ -208,9 +208,9 @@
 		{@render time()}
 		{@render badge()}
 		<div class="min-w-0 flex-1">
-			{#if open && sourceLabel}<span data-log-source class="block max-w-[30%] truncate font-mono text-[10.5px] leading-[18px] text-muted-foreground" title={sourceLabel}>{sourceLabel}</span>{/if}
+			{#if open}{@render source("flex w-fit leading-[18px]")}{/if}
 			<div data-log-summary class="text-[12px] leading-[18px] {open ? '[overflow-wrap:anywhere]' : 'max-h-[18px] truncate'}">
-				{#if !open && sourceLabel}<span data-log-source class="mr-2 inline-block max-w-[30%] truncate align-bottom font-mono text-[10.5px] text-muted-foreground" title={sourceLabel}>{sourceLabel}</span>{/if}<span data-log-headline
+				{#if !open}{@render source("mr-2 inline-flex align-bottom")}{/if}<span data-log-headline
 					class="font-medium text-foreground">{@render highlighted(open ? structure.headline : inlineLogText(structure.headline))}</span
 				>{#if !open && structure.error}<span
 						class="ml-2 font-mono text-red-600 dark:text-red-300"

@@ -38,6 +38,24 @@
       ]
     },
     {
+      "id": "sidebar-reveal.keeps-row-in-view-while-a-branch-unfolds",
+      "title": "A kind chosen outside the sidebar while a branch above it unfolds is still in view once the branch is open",
+      "steps": [
+        { "action": "resizeViewport", "width": 1440, "height": 640 },
+        { "action": "openResources" },
+        { "action": "expectSidebarReveal", "path": ["Storage"], "visible": true, "highlighted": false },
+        { "action": "coverageCheck", "check": "motion:branch:start" },
+        { "action": "advanceClock", "ms": 75 },
+        { "action": "coverageCheck", "check": "motion:branch:midway" },
+        { "action": "openPalette", "via": "button" },
+        { "action": "searchPalette", "value": "Storage › PersistentVolumeClaim" },
+        { "action": "choosePaletteEntry", "label": "Storage › PersistentVolumeClaim" },
+        { "action": "advanceClock", "ms": 75 },
+        { "action": "coverageCheck", "check": "motion:branch:settled" },
+        { "action": "expectSidebarReveal", "path": ["Storage"], "visible": true, "highlighted": true }
+      ]
+    },
+    {
       "id": "sidebar-reveal.expanded-kind-selected",
       "title": "A kind chosen outside the sidebar selects its open row without moving the tree",
       "steps": [

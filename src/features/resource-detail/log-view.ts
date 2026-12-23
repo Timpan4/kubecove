@@ -2,6 +2,7 @@ import { formatExactTimestamp } from "@/components/timestamp-format";
 import type { TimestampTimezone } from "@/lib/settings";
 import type { LogTimeRange } from "@/lib/types";
 import type { ParsedLogLine } from "./log-helpers";
+import { logSourceLabel } from "./log-sources";
 
 export function logRangeInput(instant: string, zone: TimestampTimezone): string {
 	const formatted = formatExactTimestamp(instant, zone, "second")?.replace(/ UTC$/, "");
@@ -46,11 +47,10 @@ export function parseLogRange(from: string, until: string, zone: TimestampTimezo
 	if (start && end && start < end) return { start, end };
 }
 
-export function logViewText(lines: ParsedLogLine[], aggregate: boolean): string {
+export function logViewText(lines: ParsedLogLine[], aggregate: boolean, reusedPods = new Set<string>()): string {
 	return lines.map(({ raw, source }) => {
 		if (!aggregate || !source?.podName) return raw;
-		const container = source.container ? `/${source.container}` : "";
-		return `[${source.podName}${container}] ${raw}`;
+		return `[${logSourceLabel(source, reusedPods)}] ${raw}`;
 	}).join("\n");
 }
 

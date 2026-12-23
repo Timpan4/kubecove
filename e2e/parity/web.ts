@@ -44,6 +44,8 @@ import { remoteActions } from "./web-remote";
 import { resourceFilterActions } from "./web-resource-filters";
 import { resourceTableActions } from "./web-resource-table";
 import { resourceActions } from "./web-resources";
+import { logSourcesActions } from "./web-log-sources";
+import { sessionDockActions } from "./web-session-dock";
 import { sessionHealthActions } from "./web-session-health";
 import { settingsActions } from "./web-settings";
 import { sidebarLiveActions } from "./web-sidebar-live";
@@ -80,6 +82,7 @@ const handlers: WebActions = mergeActionMaps(
 	liveMenuActions,
 	liveSessionActions,
 	logRowAndRestoreActions,
+	logSourcesActions,
 	mcpActions,
 	multiContextActions,
 	namedViewActions,
@@ -94,6 +97,7 @@ const handlers: WebActions = mergeActionMaps(
 	resourceFilterActions,
 	resourceTableActions,
 	resourceActions,
+	sessionDockActions,
 	sessionHealthActions,
 	settingsActions,
 	shellActions,

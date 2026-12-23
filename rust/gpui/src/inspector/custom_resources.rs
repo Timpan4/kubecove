@@ -7,7 +7,9 @@ use super::{
 use crate::backend::ScopeResult;
 use crate::targets::TestSupportExt;
 use crate::{theme::Tokens, ui};
-use gpui_kit::{AnyElement, Context, SharedString, Window, deferred, div, prelude::*, px};
+use gpui_kit::{
+    AnyElement, Context, Focusable, SharedString, Window, deferred, div, prelude::*, px,
+};
 use kubecove_lib::models::AppError;
 use std::time::Instant;
 
@@ -143,12 +145,28 @@ fn discovery_row(title: &'static str, description: Option<&str>) -> Row {
 impl Inspector {
     /// Opens or closes the Custom Resources section as the user toggled it,
     /// which folds its rows.
-    pub(super) fn toggle_custom_resources(&mut self, open: bool, cx: &mut Context<Self>) {
+    pub(super) fn toggle_custom_resources(
+        &mut self,
+        open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.live.custom_open != open {
             self.live.custom_open = open;
             self.sidebar_tree.folds.start(SECTION_FOLD, open, cx);
+            self.leave_closed_custom_section(window, cx);
         }
         cx.notify();
+    }
+
+    /// Moves focus from the search input of the closed section to the section's row.
+    pub(super) fn leave_closed_custom_section(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let search = self.kind_selection.sidebar.focus_handle(cx);
+        if !self.live.custom_open && search.contains_focused(window, cx) {
+            self.sidebar_tree
+                .focus_handle(CUSTOM_RESOURCES, cx)
+                .focus(window, cx);
+        }
     }
 
     /// What the Custom Resources section shows under its row: the search input
@@ -158,7 +176,12 @@ impl Inspector {
         let Some(fold) = folds.branch(SECTION_FOLD, self.live.custom_open, cx) else {
             return Vec::new();
         };
-        let mut rows = vec![Row::new(self.custom_search_input(), SEARCH_HEIGHT)];
+        let search = if folds.folding(SECTION_FOLD) {
+            self.custom_search_stand_in(cx)
+        } else {
+            self.custom_search_input()
+        };
+        let mut rows = vec![Row::new(search, SEARCH_HEIGHT)];
         rows.extend(self.custom_kind_rows(cx));
         fold.clip(rows).into_iter().map(Row::into_element).collect()
     }
@@ -331,7 +354,7 @@ impl Inspector {
     }
 
     pub(super) fn back_to_kinds(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.fixed_kind().is_none() || self.defer_exec_leave(LeaveIntent::WorkspaceKinds, cx) {
+        if self.fixed_kind().is_none() || self.defer_leave(LeaveIntent::WorkspaceKinds, cx) {
             return;
         }
         // Keep both the sidebar namespace and any subsequent toolbar selection.

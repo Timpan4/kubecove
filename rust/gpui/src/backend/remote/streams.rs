@@ -13,6 +13,13 @@ impl DesktopBackend {
             }
         }
     }
+    pub(super) fn select_sources(&self, id: String, selection: LogSourceSelection) -> Read<bool> {
+        if !self.selected() {
+            return self.local.select_log_sources(id, selection);
+        }
+        let args = json!({"streamId": id, "selection": selection});
+        self.call("select_log_sources", args)
+    }
     pub(super) fn stream(&self, command: &'static str, mut args: Value) -> Read<LogStream> {
         let remote = self.remote.clone();
         let id = self.channel.fetch_add(1, Ordering::Relaxed);

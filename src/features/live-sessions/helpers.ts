@@ -1,6 +1,7 @@
 import { normalizeKubeconfigEnvVar } from "@/lib/settings";
 import { isRecord, isString } from "@/lib/type-guards";
 import type {
+	PodExecSessionSummary,
 	PortForwardRequest,
 	PortForwardScheme,
 	PortForwardSessionSummary,
@@ -32,6 +33,16 @@ export function podPortScheme(port: number, name?: string | null): PortForwardSc
 
 export function portForwardLocalUrl(session: PortForwardSessionSummary): string {
 	return session.localUrl || `${session.browserScheme ?? "http"}://${session.localAddress}:${session.localPort}`;
+}
+
+/** Names one forward's button. The local URL tells apart forwards that share a target. */
+export function portForwardControlName(operation: string, session: PortForwardSessionSummary): string {
+	return `${operation} ${session.namespace}/${session.targetKind}/${session.targetName}:${session.remotePort} at ${portForwardLocalUrl(session)}`;
+}
+
+/** Names one exec session's button. The context tells apart Pods that share a name. */
+export function execControlName(operation: string, session: PodExecSessionSummary): string {
+	return `${operation} exec session in ${session.namespace}/Pod/${session.podName}, context ${session.clusterContext}`;
 }
 
 export function portForwardSessionKey(

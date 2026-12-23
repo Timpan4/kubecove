@@ -203,4 +203,4 @@ Paths below are relative to `rust` at the reviewed baseline; link destinations f
 | tests/list_kube_contexts.rs | Read; updated; later deleted as low-signal |
 | tests/resource_models.rs | Read; updated; later deleted as low-signal |
 
-Also reviewed [Cargo.toml](../rust/Cargo.toml), the changed [ExecTab.svelte](../src/features/resource-detail/ExecTab.svelte), and the added [execInput.ts](../src/features/resource-detail/execInput.ts) and [execInput.test.ts](../src/features/resource-detail/execInput.test.ts).
+Also reviewed [Cargo.toml](../rust/Cargo.toml), the changed [ExecTab.svelte](../src/features/resource-detail/ExecTab.svelte), and the added [execInput.ts](../src/features/session-dock/execInput.ts) and [execInput.test.ts](../src/features/session-dock/execInput.test.ts).

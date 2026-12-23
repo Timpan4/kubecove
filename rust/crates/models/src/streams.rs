@@ -106,12 +106,90 @@ pub struct AggregatedLogStreamRequest {
     pub since_seconds: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_range: Option<LogTimeRange>,
+    /// A client that sends a selection also receives `StreamMessage::LogSources`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selection: Option<LogSourceSelection>,
+}
+
+/// Which Pods and containers an aggregate log stream reads.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogSourceSelection {
+    #[serde(default)]
+    pub pods: LogPodSelection,
+    /// Container names left out in every Pod.
+    #[serde(default)]
+    pub excluded_containers: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "camelCase")]
+pub enum LogPodSelection {
+    /// Every Pod of the workload, including Pods that join later.
+    Follow {
+        /// Pod UIDs left out.
+        #[serde(default)]
+        excluded: Vec<String>,
+    },
+    /// Only these Pod UIDs. A replacement Pod is named and never attached.
+    Pinned { uids: Vec<String> },
+}
+
+impl Default for LogPodSelection {
+    fn default() -> Self {
+        Self::Follow {
+            excluded: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LogSourceStatus {
+    Connecting,
+    Streaming,
+    /// A finite window was read to its end.
+    Complete,
+    /// The container has not started.
+    Waiting,
+    Denied,
+    Failed,
+    /// The log ended or was cut off while the Pod is still listed.
+    Ended,
+    /// The Pod is gone.
+    Left,
+    /// Past the limit of parallel streams.
+    OverLimit,
+    Excluded,
+    /// Outside a pinned selection.
+    NotFollowed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogSourceState {
+    pub pod_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pod_uid: Option<String>,
+    pub container: String,
+    pub status: LogSourceStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    /// The Pod joined after the stream started.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub joined: bool,
+    /// The stream reconnected, so lines between the two reads may be missing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gap: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LogLineSource {
     pub pod_name: String,
+    /// Pod names are reused, so the UID tells a replaced Pod from its successor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pod_uid: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub container: Option<String>,
 }
@@ -164,6 +242,19 @@ pub enum StreamMessage {
         lines: Vec<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<LogLineSource>,
+    },
+    /// Every source of an aggregate stream. Each message replaces the last one.
+    LogSources {
+        stream_id: String,
+        sources: Vec<LogSourceState>,
+        /// Sources left out of `sources` to bound the message.
+        #[serde(default)]
+        unlisted: usize,
+        /// The most sources read in parallel.
+        limit: usize,
+        /// Why the Pods could not be verified as the workload's own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unverified: Option<String>,
     },
     Error {
         stream_id: String,

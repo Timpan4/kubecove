@@ -209,6 +209,10 @@ impl Inspector {
     }
 
     pub(super) fn sign_out_settings_remote(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sessions_block_leave() {
+            self.end_sessions(window, cx, Self::sign_out_settings_remote);
+            return;
+        }
         if self.settings.integrations.remote_call.is_some() || !self.can_leave(cx) {
             return;
         }

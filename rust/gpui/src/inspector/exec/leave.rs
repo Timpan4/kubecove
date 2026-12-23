@@ -17,6 +17,8 @@ type Navigation = Box<dyn FnOnce(&mut Inspector, &mut Window, &mut Context<Inspe
 pub(in crate::inspector) enum LeaveIntent {
     /// Compound navigation, such as selecting a sidebar branch and its kinds.
     Navigate(Navigation),
+    /// A change of kubeconfig source or server, which ends every session in the dock.
+    EndSessions(Navigation),
     Close,
     Page(PageDestination),
     /// The resource and the tab `open_resource_on` asked for.
@@ -68,7 +70,7 @@ pub(super) enum LeaveDialog {
         _read: InFlight,
     },
     /// "Stop and leave" closed the dialog, as `answerStopPrompt` does, and the stops run.
-    /// The intent runs once every session stopped; a failure keeps the user on the Pod,
+    /// The intent runs once every session stopped; a failure keeps the workspace open,
     /// where the failed terminal shows the error.
     Stopping {
         after: AfterStop,
@@ -103,28 +105,45 @@ impl Inspector {
         }
     }
 
-    /// Returns true when the caller must not leave now: an unsaved YAML draft refuses first,
-    /// so exec sessions are never stopped for a navigation the draft then blocks.
-    pub(in crate::inspector) fn defer_exec_leave(
+    /// Returns true when the caller must not leave now. Sessions live in the dock, so
+    /// moving inside the workspace only waits for drafts and an approved stop.
+    pub(in crate::inspector) fn defer_leave(
         &mut self,
         intent: LeaveIntent,
         cx: &mut Context<Self>,
     ) -> bool {
-        self.guard_exec_leave(intent, cx).is_none()
+        self.guard_draft_leave(intent, cx).is_none()
     }
 
-    pub(in crate::inspector) fn guard_exec_leave(
+    pub(in crate::inspector) fn sessions_block_leave(&self) -> bool {
+        self.exec.tabs.iter().any(|tab| tab.blocks_leave())
+    }
+
+    /// `confirmStoppingExecSessions`: runs `proceed` once the open sessions are stopped,
+    /// after asking. Retention of other sessions does not cover the dock's own.
+    pub(in crate::inspector) fn end_sessions(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        proceed: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        self.request_session_end(LeaveIntent::EndSessions(Box::new(proceed)), window, cx);
+    }
+
+    fn request_session_end(
         &mut self,
         intent: LeaveIntent,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<LeaveIntent> {
-        let intent = self.guard_draft_leave(intent, cx)?;
-        if self.exec.tabs.iter().any(|tab| tab.blocks_leave()) {
+    ) {
+        let Some(intent) = self.guard_draft_leave(intent, cx) else {
+            return;
+        };
+        if self.sessions_block_leave() {
             self.exec.leave = LeaveDialog::Confirming(intent, None);
             cx.notify();
-            None
         } else {
-            Some(intent)
+            self.leave_for(intent, window, cx);
         }
     }
 
@@ -161,7 +180,7 @@ impl Inspector {
             cx.notify();
             return;
         }
-        if review.is_none() && !self.exec.tabs.iter().any(|tab| tab.blocks_leave()) {
+        if review.is_none() && !self.sessions_block_leave() {
             self.leave_for(intent, window, cx);
             return;
         }
@@ -292,7 +311,10 @@ impl Inspector {
                     if let Some(message) = notice {
                         this.session_cleanup.notice = Some(message);
                     }
-                    this.exec.clear();
+                    // A source change can still fail, so its ended terminals stay until it applies.
+                    if intent.changes_workspace() {
+                        this.clear_dock();
+                    }
                     this.leave_for(intent, window, cx);
                 }
                 cx.notify();
@@ -314,10 +336,12 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         // A discarded draft is never approval to stop sessions. Rebuild the
-        // workspace review or check the current resource's tabs from scratch.
+        // workspace review or ask about the open sessions from scratch.
         if intent.changes_workspace() {
             self.request_workspace_leave(intent, window, cx);
-        } else if let Some(intent) = self.guard_exec_leave(intent, cx) {
+        } else if matches!(intent, LeaveIntent::EndSessions(_)) {
+            self.request_session_end(intent, window, cx);
+        } else if let Some(intent) = self.guard_draft_leave(intent, cx) {
             self.leave_for(intent, window, cx);
         }
     }
@@ -329,7 +353,9 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         match intent {
-            LeaveIntent::Navigate(navigate) => navigate(self, window, cx),
+            LeaveIntent::Navigate(proceed) | LeaveIntent::EndSessions(proceed) => {
+                proceed(self, window, cx)
+            }
             LeaveIntent::Close => self.close_detail_to_table(window, cx),
             LeaveIntent::Page(destination) => self.navigate_page(destination, cx),
             LeaveIntent::Resource(resource, tab) => {
@@ -362,8 +388,8 @@ impl Inspector {
         if shown.exiting() && self.exec.tabs.is_empty() {
             return None;
         }
-        let (title, description) = match &self.exec.leave {
-            LeaveDialog::Confirming(_, Some(review)) => (review.title(), review.description()),
+        let (title, changes_scope) = match &self.exec.leave {
+            LeaveDialog::Confirming(_, Some(review)) => (review.title(), review.changes_scope()),
             _ => {
                 let count = self
                     .exec
@@ -376,10 +402,11 @@ impl Inspector {
                         "Stop {count} exec session{}?",
                         if count == 1 { "" } else { "s" }
                     ),
-                    "Leaving this view stops the open exec sessions.",
+                    false,
                 )
             }
         };
+        let description = self.leave_description(changes_scope);
         Some(
             shown
                 .surface(
@@ -443,5 +470,34 @@ impl Inspector {
                 )
                 .into_any_element(),
         )
+    }
+
+    /// `StopExecSessionsDialog.svelte`'s description.
+    fn leave_description(&self, changes_scope: bool) -> String {
+        let mut parts = Vec::new();
+        if changes_scope {
+            parts.push("Leaving this view stops live sessions outside the new scope.".to_owned());
+        }
+        let open: Vec<_> = self
+            .exec
+            .tabs
+            .iter()
+            .filter(|tab| tab.blocks_leave())
+            .map(|tab| tab.target.resource.name.as_str())
+            .collect();
+        if !open.is_empty() {
+            let mut pods: Vec<&str> = Vec::new();
+            for pod in &open {
+                if !pods.contains(pod) {
+                    pods.push(pod);
+                }
+            }
+            parts.push(format!(
+                "This stops the terminal{} in {}. Terminal output is not kept.",
+                if open.len() == 1 { "" } else { "s" },
+                pods.join(", ")
+            ));
+        }
+        parts.join(" ")
     }
 }

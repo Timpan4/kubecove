@@ -30,30 +30,22 @@ impl NativeBackend {
         Ok(backend)
     }
 
-    pub(super) fn pick_kubeconfig(&self) -> Read<super::KubeconfigSourcesSummary> {
+    pub(super) fn pick_kubeconfig(&self) -> Read<Vec<String>> {
         self.read(async {
             let files = rfd::AsyncFileDialog::new()
                 .set_title("Add kubeconfig files")
                 .add_filter("Kubeconfig", &["yaml", "yml", "conf", "config"])
                 .pick_files()
                 .await;
-            match files {
-                None => commands::get_kubeconfig_sources(),
-                Some(files) => {
-                    let paths = files
-                        .into_iter()
-                        .map(|file| {
-                            file.path().to_str().map(str::to_owned).ok_or_else(|| {
-                                AppError::new(
-                                    "Kubeconfig path is not UTF-8",
-                                    AppErrorKind::Validation,
-                                )
-                            })
-                        })
-                        .collect::<Result<Vec<_>, _>>()?;
-                    commands::add_kubeconfig_paths(paths)
-                }
-            }
+            files
+                .into_iter()
+                .flatten()
+                .map(|file| {
+                    file.path().to_str().map(str::to_owned).ok_or_else(|| {
+                        AppError::new("Kubeconfig path is not UTF-8", AppErrorKind::Validation)
+                    })
+                })
+                .collect()
         })
     }
 }

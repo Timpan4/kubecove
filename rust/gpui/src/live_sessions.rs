@@ -170,6 +170,26 @@ pub fn forward_title(session: &PortForwardSessionSummary) -> String {
     )
 }
 
+/// `portForwardControlName` in `helpers.ts`: names one forward's button. The
+/// local URL tells apart forwards that share a target.
+pub fn forward_control_name(operation: &str, session: &PortForwardSessionSummary) -> String {
+    format!(
+        "{operation} {}/{} at {}",
+        session.namespace,
+        forward_title(session),
+        local_url(session)
+    )
+}
+
+/// `execControlName` in `helpers.ts`: names one exec session's button. The
+/// context tells apart Pods that share a name.
+pub fn exec_control_name(operation: &str, session: &PodExecSessionSummary) -> String {
+    format!(
+        "{operation} exec session in {}/Pod/{}, context {}",
+        session.namespace, session.pod_name, session.cluster_context
+    )
+}
+
 /// `portForwardSessionResolution` in `LiveSessionsSurface.svelte`.
 pub fn forward_resolution(session: &PortForwardSessionSummary) -> String {
     let pod = format!(

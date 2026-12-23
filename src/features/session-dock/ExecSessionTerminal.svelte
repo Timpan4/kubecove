@@ -72,6 +72,10 @@
 		terminal?.clear();
 	}
 
+	export function focus() {
+		terminal?.focus();
+	}
+
 	export function restart() {
 		const requested = startRun;
 		// Wait for a start or stop that is still settling, then restart unless a stop or
@@ -292,7 +296,7 @@
 
 <div class="absolute inset-0 flex flex-col" class:hidden={!visible}>
 	{#if error}
-		<div class="shrink-0 p-2">
+		<div class="max-h-[60%] shrink-0 overflow-y-auto p-2">
 			<FriendlyError {error} context={{ operation: "exec", fallbackTitle: "Exec failed" }} />
 		</div>
 	{/if}

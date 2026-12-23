@@ -110,6 +110,10 @@ pub(super) enum Overlay {
     LiveSessions,
     LiveStatus,
     LogTail,
+    LogSources,
+    // The dock can show its log view beside the detail panel's.
+    DockLogTail,
+    DockLogSources,
     UpdateStatus,
     Usage,
     ArgoRefresh,
@@ -141,6 +145,8 @@ impl Overlay {
             Self::LiveSessions
             | Self::LiveStatus
             | Self::LogTail
+            | Self::LogSources
+            | Self::DockLogTail
             | Self::UpdateStatus
             | Self::ArgoRefresh
             | Self::ArgoSyncOptions
@@ -149,8 +155,8 @@ impl Overlay {
             | Self::ContextFilter
             | Self::NamespaceFilter
             | Self::OwnerFilter => POPOVER_BELOW,
-            // The usage popover opens upward from the footer.
-            Self::Usage => POPOVER_ABOVE,
+            // The usage popover opens upward from the footer, the picker from the dock.
+            Self::Usage | Self::DockLogSources => POPOVER_ABOVE,
             Self::Detail => DETAIL,
         }
     }

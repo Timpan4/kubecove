@@ -34,6 +34,7 @@
 		isPortForwardForResource,
 		isReusablePortForwardSession,
 		liveSessionBadgeVariant,
+		portForwardControlName,
 		portForwardLocalUrl,
 		podPortNameScheme,
 		podPortScheme,
@@ -435,6 +436,7 @@
 							<Button
 								variant="outline"
 								size="sm"
+								aria-label={portForwardControlName("Copy", session)}
 								onclick={() => copySessionUrl(session, url)}
 								disabled={rows.pending(session.id) !== undefined}
 							>
@@ -448,6 +450,7 @@
 							<Button
 								variant="outline"
 								size="sm"
+								aria-label={portForwardControlName("Stop", session)}
 								onclick={() => stopForward(session.id)}
 								disabled={rows.pending(session.id) !== undefined}
 							>

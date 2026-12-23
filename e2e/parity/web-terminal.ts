@@ -47,6 +47,8 @@ export const terminalActions = {
 			await page.mouse.up();
 			if (step.alt) await page.keyboard.up("Alt");
 		}
+		// xterm focuses its textarea in the next frame, which would close a menu opened before it.
+		await frames(page);
 	},
 	async terminalDragOutside(page, step) {
 		const terminal = visibleTerminal(page);
@@ -65,9 +67,18 @@ export const terminalActions = {
 		await page.mouse.down();
 		await page.mouse.move(from.x, step.edge === "below" ? bottom + distance : top - distance);
 	},
-	async terminalRelease(page, step) {
-		// xterm's drag scroll runs on a real 50 ms interval.
-		await page.waitForTimeout(step.ms);
+	async terminalRelease(page) {
+		// `ms` advances the desktop's test clock. xterm's drag scroll runs on a real interval, so wait
+		// until its rows stop moving: near the window's edge it scrolls only one row per tick.
+		const rows = visibleTerminal(page).locator(".xterm-rows");
+		const deadline = Date.now() + 30_000;
+		let shown = "";
+		for (let quiet = 0; quiet < 10 && Date.now() < deadline;) {
+			await page.waitForTimeout(100);
+			const now = await rows.innerText();
+			quiet = now === shown ? quiet + 1 : 0;
+			shown = now;
+		}
 		await page.mouse.up();
 		await frames(page);
 	},

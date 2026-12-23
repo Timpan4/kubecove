@@ -278,7 +278,7 @@
 				},
 				{
 					"action": "coverageCopy",
-					"label": "Copy",
+					"label": "Copy payments/Service/payments-api:80 at http://127.0.0.1:18081",
 					"text": "http://127.0.0.1:18081",
 					"match": "exact"
 				},

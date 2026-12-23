@@ -101,7 +101,8 @@ impl Inspector {
         cx: &mut Context<Self>,
         navigate: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        if let Some(intent) = self.guard_exec_leave(LeaveIntent::Navigate(Box::new(navigate)), cx) {
+        if let Some(intent) = self.guard_draft_leave(LeaveIntent::Navigate(Box::new(navigate)), cx)
+        {
             self.leave_for(intent, window, cx);
         }
     }

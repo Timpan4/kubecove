@@ -2,9 +2,9 @@ import { SvelteMap } from "svelte/reactivity";
 import { createContext } from "svelte";
 import type { ExecStart } from "./execReview";
 
-// Exec sessions live only while their Pod's Exec tab stays open. Open tabs register
-// their running sessions here so actions that would close the tab can ask first,
-// and the Live sessions view can bring a session's tab back into view.
+// Exec sessions live only while their tab in the session dock stays open. The dock
+// registers them here so actions that leave the workspace scope can ask first, and
+// the Live sessions view can bring a session's tab back into view.
 export interface OpenExecSession {
 	/** Unique per start, including restarts in an existing tab. */
 	startKey: ExecStart;
@@ -68,8 +68,8 @@ export function hasOpenExecSessions(): boolean {
 /**
  * Resolves true when no exec session is open. Otherwise asks first; on agreement
  * every open session is stopped before resolving, so chained leave actions do not
- * prompt twice. Resolves false when a stop fails, keeping the user on the Pod
- * where that tab shows the error.
+ * prompt twice. Resolves false when a stop fails, keeping the workspace open
+ * where that session's tab shows the error.
  */
 export async function confirmStoppingExecSessions(
 	current: () => boolean = () => true,

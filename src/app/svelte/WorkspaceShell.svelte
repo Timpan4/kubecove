@@ -47,6 +47,7 @@
 	import type { PathStateWorkspaceSnapshot } from "@/lib/path-state";
 	import SavedPortForwardRestore from "@/features/live-sessions/SavedPortForwardRestore.svelte";
 	import YamlDraftNotice from "@/features/resource-detail/YamlDraftNotice.svelte";
+	import SessionDockHost from "@/features/session-dock/SessionDockHost.svelte";
 	import NamespaceList from "@/features/resources/NamespaceList.svelte";
 	import ResourceBrowser from "@/features/resources/ResourceBrowser.svelte";
 	import { resourceKey } from "@/lib/resource-identity";
@@ -505,6 +506,7 @@
 			</ScrollArea>
 			</DetailPanelFrame>
 		</main>
+		<SessionDockHost {client} {workspaceReadContext} />
 		<AppUsageFooter />
 	</SidebarInset>
 </SidebarProvider>

@@ -396,8 +396,15 @@ impl Fixture {
         } else {
             "get_resource_details"
         };
-        // `coverageDetails`: a change that a rollout read reports.
-        let found = self.rollout_details(&resource).or(found);
+        // `coverageDetails`: the Pod behind a name changes while a session is open.
+        let found = match self.coverage_script().as_str() {
+            "pod-gone" if resource.kind == "Pod" => None,
+            "pod-replaced" if resource.kind == "Pod" => found.map(|mut detail| {
+                detail.summary.uid = Some("mock-replacement-uid".into());
+                detail
+            }),
+            _ => self.rollout_details(&resource).or(found),
+        };
         let read = self.timing.read(command, &resource.cluster, "", found);
         self.coverage_read(
             "get_resource_details",

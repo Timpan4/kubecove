@@ -525,6 +525,34 @@
       ]
     },
     {
+      "id": "settings-remote.oidc-sign-out-asks-for-terminals",
+      "title": "Sign out asks before it ends the terminals that run on the server",
+      "steps": [
+        { "action": "configureSettingsMock", "script": "oidc-server" },
+        { "action": "openSettings" },
+        { "action": "showSettingsSection", "section": "Remote server" },
+        { "action": "fillSettingsField", "field": "Server URL", "value": "http://127.0.0.1:43117" },
+        { "action": "clickSettingsButton", "label": "Connect" },
+        { "action": "clickSettingsButton", "label": "Sign in" },
+        { "action": "expectSettingsText", "value": "Connected to http://127.0.0.1:43117." },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "openSettings" },
+        { "action": "showSettingsSection", "section": "Remote server" },
+        { "action": "clickSettingsButton", "label": "Sign out" },
+        { "action": "confirmExecLeave", "choice": "stay" },
+        { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "expectSettingsText", "value": "Connected to http://127.0.0.1:43117." },
+        { "action": "clickSettingsButton", "label": "Sign out" },
+        { "action": "confirmExecLeave", "choice": "stop" },
+        { "action": "expectSettingsText", "value": "Sign in through your browser to use this server." },
+        { "action": "expectDock", "tabs": [] }
+      ]
+    },
+    {
       "id": "settings-remote.oidc-sign-out-not-deleted",
       "title": "Sign out says so when the credential store could not delete the sign-in, and a new sign-in clears the note",
       "steps": [

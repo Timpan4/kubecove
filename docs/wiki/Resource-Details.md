@@ -40,13 +40,32 @@ Entries run oldest first without same-time groups. The date heading is hidden wh
 
 Use **Expand all** or **Collapse all** for the current timeline. **Settings > General > Expand timeline by default** controls the initial state across resources and workspaces. It is off initially. Individual entries can still be opened or closed, and changing resources uses the saved default again.
 
+## Read logs of several Pods
+
+The Logs tab of a Deployment, StatefulSet or Service reads the app containers of its Pods in one view. Each line names its Pod and container. When a Pod is replaced by one with the same name, both names also show the start of their UID.
+
+**Pods** lists every Pod and container with its state. Clear a checkbox to leave one out. The other streams keep running. The button counts selected Pods, and the list says how many of their containers are read.
+
+- **Follow new Pods** is on by default and also reads Pods that join the workload. Turn it off to keep to the Pods you see now. A new Pod is then named but not read until you select it.
+- The view names what it lacks: denied logs, containers that have not started, streams that ended or were cut off, and gaps after a reconnect. It also says when Pods could only be matched by labels.
+- If the selection leaves out every container of the current Pods, the view says **No selected containers on current Pods.** and **Review Pods** opens the list. While following, a matching container that joins is still read.
+- A Pod that is shutting down is read until Kubernetes deletes it. Pods that were already shutting down when the view opened are not read.
+- KubeCove reads at most 50 containers at a time and keeps the newest 1,000 lines. A Pod that is shutting down keeps its place until it is gone, so a new Pod can wait during a rollout. The view says when either limit is reached.
+- Lines are ordered by timestamp. Clocks differ between nodes, so the order across Pods is approximate.
+
+## Keep a log stream open
+
+Select **Open in dock** in the Logs tab to move the running stream to the session dock below the page. It keeps its lines, filters and options, and keeps running while you select other resources, close Resource Details or change pages. It stops when you close its tab, leave the workspace or its context, change the kubeconfig source or remote server, or quit. Lines stay in memory only.
+
+A docked stream that ends does not restart by itself. **Reconnect logs** and every changed option first check that the same Pod still exists. Until that check passes, the lines already read stay, with a note on what they were read from. If the Pod was replaced or is gone, the tab says so, and you open logs from the new Pod.
+
 ## Choose the right tab
 
 | Tab | Use it for |
 | --- | --- |
 | **Events** | Review Kubernetes events associated with the exact object. Events expire and may be unavailable. |
-| **Logs** | Read supported Pod or container logs. Choose the exact container and relevant time range. |
-| **Exec** | Open terminal sessions, one per tab, in an exact Pod and container. |
+| **Logs** | Read supported Pod or container logs. Choose the exact container and relevant time range. **Open in dock** keeps the stream running in the session dock when you leave the resource. |
+| **Exec** | Start terminal sessions in an exact Pod and container. They open in the session dock and keep running when you leave the Pod. |
 | **Forward** | Start a localhost port forward for a supported Pod or selector-backed Service. |
 | **Revisions** | Inspect available Deployment revision history and related ReplicaSets. |
 | **Argo CD** | Inspect Argo ownership or Application data when available. |
