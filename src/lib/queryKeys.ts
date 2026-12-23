@@ -42,12 +42,15 @@ const F = {
 	resources: finite("resources", "large"),
 	workspaceResources: finite("workspace-resources", "large"),
 	workloadRevisions: finite("workload-revisions"),
+	rolloutDiagnosis: finite("rollout-diagnosis"),
 	resourceTopology: finite("resource-topology", "large"),
 	resourceMetrics: finite("resource-metrics", "large"),
 	resourceDetails: finite("resource-details"),
 	resourceYaml: finite("resource-yaml"),
 	resourceEvents: finite("resource-events"),
 	deliveryTrace: finite("delivery-trace"),
+	storageDiagnosis: finite("storage-diagnosis"),
+	workloadDiagnosis: finite("workload-diagnosis"),
 	argoConnectionStatuses: nonFinite("argo-connection-status"),
 	argoServerDiscovery: finite("argo-server-discovery"),
 	argoDetect: finite("argo-detect"),
@@ -161,6 +164,9 @@ export const queryKeys = {
 		] as const,
 	workloadRevisions: (resource: ResourceSummary, source?: string) =>
 		resourceKey(F.workloadRevisions, resource, source),
+	/** Keyed by UID, so a replaced resource never shows its predecessor's rollout. */
+	rolloutDiagnosis: (resource: ResourceSummary, source?: string) =>
+		resourceKey(F.rolloutDiagnosis, resource, source, resource.uid ?? ""),
 	/** `customResourceKinds` refetches the map when the browsed custom kinds change. */
 	resourceTopology: (
 		context: string,
@@ -186,6 +192,11 @@ export const queryKeys = {
 		resourceKey(F.deliveryTrace, resource, source),
 	deliveryTrace: (resource: ResourceSummary, source?: string, uid?: string) =>
 		resourceKey(F.deliveryTrace, resource, source, uid ?? ""),
+	/** `status` reads again when the claim or Pod changes phase. */
+	storageDiagnosis: (resource: ResourceSummary, source?: string, uid?: string, status?: string) =>
+		resourceKey(F.storageDiagnosis, resource, source, uid ?? "", status ?? ""),
+	workloadDiagnosis: (resource: ResourceSummary, source?: string, uid?: string) =>
+		resourceKey(F.workloadDiagnosis, resource, source, uid ?? ""),
 	argoConnectionStatuses: (
 		context: string,
 		workspaceId: string,
@@ -399,7 +410,7 @@ export const queryMatchers = {
 		return (query) =>
 			dependsOnResource(
 				query,
-				[F.resourceDetails, F.resourceYaml, F.workloadRevisions],
+				[F.resourceDetails, F.resourceYaml, F.workloadRevisions, F.rolloutDiagnosis],
 				resource,
 				source,
 			) ||

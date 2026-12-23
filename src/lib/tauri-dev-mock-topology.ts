@@ -1,4 +1,4 @@
-import { networkIngressTargets, networkServiceFallbackSelectors, networkServicePodMap, now, ownershipDependencyHints, res, resources } from "./tauri-dev-mock-data";
+import { networkIngressTargets, networkServiceFallbackSelectors, networkServicePodMap, now, operationsRevisions, ownershipDependencyHints, res, resources } from "./tauri-dev-mock-data";
 import type { ResourceSummary, ResourceTopology, TopologyNode } from "./types";
 
 // Browser-mock ownership and network-flow maps, built from the mock rows of one cluster.
@@ -198,8 +198,13 @@ function hasHistoricalReplicaSet(row: ResourceSummary): boolean {
 	return row.name === "payments-api";
 }
 
+function replicaSetName({ name }: ResourceSummary): string {
+	if (name === "payments-api") return "payments-api-7d9c9b7f8d";
+	return name === operationsRevisions.name ? operationsRevisions.revisions[0].name : `${name}-54b7f7bdbc`;
+}
+
 function replicaSetFor(row: ResourceSummary, cluster: string) {
-	const name = row.name === "payments-api" ? "payments-api-7d9c9b7f8d" : `${row.name}-54b7f7bdbc`;
+	const name = replicaSetName(row);
 	const summary = res("ReplicaSet", name, row.namespace, row.health, row.ready, row.status, 0, row.argoApp ? "shop" : "platform", { apiVersion: "apps/v1", cluster });
 	return topologyNode(summary, cluster, [], deploymentRevisionOf(row));
 }
@@ -218,7 +223,7 @@ function topologyId(row: Pick<ResourceSummary, "apiVersion" | "kind" | "namespac
 }
 
 function replicaSetId(row: ResourceSummary, cluster: string): string {
-	const name = row.name === "payments-api" ? "payments-api-7d9c9b7f8d" : `${row.name}-54b7f7bdbc`;
+	const name = replicaSetName(row);
 	return topologyId({ apiVersion: "apps/v1", kind: "ReplicaSet", namespace: row.namespace, name }, cluster);
 }
 

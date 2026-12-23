@@ -1,5 +1,5 @@
 use k8s_openapi::{
-    api::core::v1::{Event, EventSource, ObjectReference},
+    api::core::v1::{Event, EventSeries, EventSource, ObjectReference},
     apimachinery::pkg::apis::meta::v1::{MicroTime, ObjectMeta, Time},
 };
 use serde::{Deserialize, Deserializer};
@@ -69,6 +69,7 @@ struct Fields {
     first_timestamp: Option<Time>,
     last_timestamp: Option<Time>,
     count: Option<i32>,
+    series: Option<EventSeries>,
     message: Option<String>,
     reason: Option<String>,
     reporting_component: Option<String>,
@@ -102,6 +103,7 @@ impl From<Fields> for EventProjection {
             first_timestamp: value.first_timestamp,
             last_timestamp: value.last_timestamp,
             count: value.count,
+            series: value.series,
             message: value.message,
             reason: value.reason,
             reporting_component: value.reporting_component,

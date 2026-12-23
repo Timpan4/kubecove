@@ -15,6 +15,19 @@ Select a Resource browser row to open details for one exact Kubernetes object. A
 
 **No active incident signals** means none were found for this object from available evidence. It is not a complete forensic conclusion. Missing events, conditions, or fields can mean the API did not return them or the current identity cannot read them.
 
+**Storage diagnosis**, **Diagnosis** and **Rollout diagnosis** show a badge beside their heading when they lack evidence. It names what was not read, such as **Partial · Nodes denied**, or says **Partial** when several reads are missing. The section explains each gap.
+
+## Find out why a Pod is Pending or a Job failed
+
+**Diagnosis** appears in Details when the object shows one of these states. It only reads, and it opens the objects it names.
+
+- **Pending Pod**: the scheduler's own message, the Pod's effective requests, its declared constraints and claims, and what each node has left.
+- **Workload without its Pods**: the refusal its controller reported and the ResourceQuota it names, with current use.
+- **Job**: the reason it failed, its attempts, and the exit code of each failed container that still exists, with **Logs**.
+- **CronJob**: its last runs, matched to their Jobs by owner UID.
+
+Requests, measured use and allocatable are different amounts, and each is labelled with its source. Node room does not predict where a Pod can go, because taints, affinity and volumes are not part of that sum. It counts Pods in every namespace, so it needs permission to list nodes and all Pods. **Not known** lists what could not be read, including Pods that were already deleted. The diagnosis shows when it was read. Select **Refresh** to read it again.
+
 ## Read the timeline
 
 Timeline entries use compact, expandable cards with source labels on the card edge. Errors are red, warnings and restarts are yellow, and informational signals are blue. Select an entry to read its original message, condition and state or reported title, and timestamp. A separator divides messages from facts.

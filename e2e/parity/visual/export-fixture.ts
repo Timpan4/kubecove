@@ -30,10 +30,12 @@ import type {
 import { exportArgo } from "./export-argo";
 import { exportCoverage, exportCoverageLogs } from "./export-coverage";
 import { exportDelivery } from "./export-delivery";
+import { exportRollouts } from "./export-rollouts";
 import { exportDetailTabs } from "./export-detail-tabs";
 import { exportGitOpsPage, exportHelm } from "./export-gitops-helm";
 import { exportPageReads } from "./export-page-reads";
 import { exportSessionControls } from "./export-session-controls";
+import { exportStorage } from "./export-storage";
 
 // Browser mocks omit owner fields the Rust model requires; fill them with the
 // values the web frontend infers (`owner.partial ?? confidence !== "inventory"`).
@@ -142,9 +144,11 @@ for (const verb of ["get", "list", "watch", "create", "update", "patch", "delete
 	catch (error) { rbacReviews.push({ verb, error: error instanceof Error ? error.message : String(error) }); }
 }
 const sessionControls = await exportSessionControls(client, contextResources);
+const storage = await exportStorage(client, contextResources);
 const argoConnected = await exportArgo(client, { base: gitops.applications, many: gitops.manyApplications, "same-name": gitops.sameNameApplications });
 const coverage = await exportCoverage(client, { helm: helm.list, rbac: rbac[clusterContext ?? "mock-dev"], incidents, topology: rustTopology, sessions: liveSessions });
 const logCases = await exportCoverageLogs(client);
+const rollouts = await exportRollouts(client);
 // Page reads keep each command's response shape; GitOps lists are versioned lists.
 const pageReads = exportPageReads({ list_flux_resources: { items: gitops.flux ?? [] }, list_argocd_appsets: { items: gitops.appSets }, list_helm_releases: helm.list, list_rbac_inspection: rbac[clusterContext ?? "mock-dev"], list_incident_cockpit: incidents });
 const delivery = await exportDelivery(client);
@@ -187,5 +191,7 @@ await writeFile(output, JSON.stringify({
 	rbacReviews,
 	kubeconfig: sources,
 	declaredColumns: DECLARED_COLUMN_ROWS,
+	rollouts,
+	storage,
 }, null, "\t"));
 console.log(`fixture: ${resources.length} resources, ${details.length} details -> ${output}`);

@@ -5,8 +5,11 @@
 		resourceDetailsQuery,
 	} from "@/features/resource-detail";
 	import { resourceTopologyQuery, type HealthFilter } from "@/features/resources";
+	import { hasRollout, RolloutDiagnosis, verifiedOwner } from "@/features/rollout-diagnosis";
 	import type { PathStateDetailTab } from "@/lib/path-state";
 	import { queryKeys } from "@/lib/queryKeys";
+	import { resourceKey } from "@/lib/resource-identity";
+	import type { RolloutDiagnosis as RolloutDiagnosisData } from "@/lib/rollout-types";
 	import { getSettingsSnapshot } from "@/lib/settings-store";
 	import { createTauriClient, listIncidentCockpit } from "@/lib/tauri";
 	import type {
@@ -144,6 +147,13 @@
 		}
 		return resolveIncidentOwner(selectedResource, topologyQuery.data);
 	});
+	let rolloutRead = $state.raw<{ resource: ResourceSummary; diagnosis: RolloutDiagnosisData | undefined }>();
+	const rolloutOwner = $derived.by(() => {
+		if (!selectedResource || !rolloutRead?.diagnosis) return null;
+		const { resource, diagnosis } = rolloutRead;
+		const same = resourceKey(resource) === resourceKey(selectedResource) && resource.uid === selectedResource.uid;
+		return same ? verifiedOwner(diagnosis) : null;
+	});
 	const guidance = $derived(
 		selectedIncident
 			? buildIncidentGuidance(
@@ -152,6 +162,7 @@
 					ownerResolution,
 					detailsState,
 					topologyState,
+					rolloutOwner,
 				)
 			: null,
 	);
@@ -196,4 +207,18 @@
 	{onOpenResources}
 	{onResourceInspect}
 	{onResourceSelect}
-/>
+>
+	{#snippet rollout()}
+		{#if selectedResource && sourceReady && hasRollout(selectedResource)}
+			{#key selectedKey}
+				<RolloutDiagnosis
+					{client}
+					resource={selectedResource}
+					{kubeconfigSourceKey}
+					onInspect={onResourceInspect}
+					onDiagnosis={(resource, diagnosis) => (rolloutRead = { resource, diagnosis })}
+				/>
+			{/key}
+		{/if}
+	{/snippet}
+</IncidentView>

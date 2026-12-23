@@ -18,6 +18,7 @@ import { deliveryActions } from "./web-delivery";
 import { deliveryTraceActions } from "./web-delivery-trace";
 import { detailStatusActions } from "./web-detail-status";
 import { detailsActions } from "./web-details";
+import { diagnosisActions } from "./web-diagnosis";
 import { diagnosticsActions } from "./web-diagnostics";
 import { feedbackActions } from "./web-feedback";
 import { incidentDiagnosticsActions } from "./web-incident-diagnostics";
@@ -40,6 +41,7 @@ import { resourceActions } from "./web-resources";
 import { sessionHealthActions } from "./web-session-health";
 import { settingsActions } from "./web-settings";
 import { sidebarLiveActions } from "./web-sidebar-live";
+import { storageActions } from "./web-storage";
 import { terminalActions } from "./web-terminal";
 import { timingActions } from "./web-timing";
 import { topologySpikeActions } from "./web-topology-spike";
@@ -59,6 +61,7 @@ const handlers: WebActions = mergeActionMaps(
 	deliveryTraceActions,
 	detailStatusActions,
 	detailsActions,
+	diagnosisActions,
 	diagnosticsActions,
 	feedbackActions,
 	incidentDiagnosticsActions,
@@ -82,6 +85,7 @@ const handlers: WebActions = mergeActionMaps(
 	settingsActions,
 	shellActions,
 	sidebarLiveActions,
+	storageActions,
 	terminalActions,
 	timingActions,
 	topologySpikeActions,

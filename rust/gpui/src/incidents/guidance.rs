@@ -377,16 +377,31 @@ fn steps(item: &Item, owner: Option<&ResourceSummary>) -> Vec<Step> {
     steps
 }
 
-/// `buildIncidentGuidance`.
+/// `buildIncidentGuidance`. `rollout_owner` is the Deployment that the rollout
+/// diagnosis confirmed as the Pod's owner.
 pub fn build(
     item: &Item,
     details: Option<&ResourceDetailsFull>,
-    owners: &Owners,
+    mut owners: Owners,
     details_state: Enrichment,
-    topology_state: Enrichment,
+    mut topology_state: Enrichment,
+    rollout_owner: Option<ResourceSummary>,
 ) -> Guidance {
     let resource = &item.resource;
     let pod = resource.kind == "Pod";
+    let confirmed = topology_state == Enrichment::Ready && owners.complete;
+    // The rollout diagnosis follows owner UIDs itself, so an incomplete graph does not undo it.
+    let rollout_owner = rollout_owner.filter(|_| pod && !(confirmed && owners.workload.is_some()));
+    let settled_by_rollout = rollout_owner.is_some();
+    if let Some(owner) = rollout_owner {
+        topology_state = Enrichment::Ready;
+        owners = Owners {
+            direct: Some(owner.clone()),
+            workload: Some(owner),
+            subject_found: true,
+            complete: true,
+        };
+    }
     let confirmed = topology_state == Enrichment::Ready && owners.complete;
     let owner = confirmed
         .then(|| owners.workload.as_ref().or(owners.direct.as_ref()))
@@ -467,6 +482,11 @@ pub fn build(
             },
         },
     ];
+    let mut actions = actions(item, &owners, topology_state);
+    if settled_by_rollout {
+        // Only the graph unlocks changes to the owner. The first action is the Pod's own.
+        actions.truncate(1);
+    }
     Guidance {
         title,
         summary: format!("{}{owner_summary}", case_summary(item)),
@@ -474,6 +494,68 @@ pub fn build(
         evidence,
         missing,
         steps: steps(item, owner),
-        actions: actions(item, owners, topology_state),
+        actions,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The case of the same name in `guidance.test.ts`.
+    #[test]
+    fn a_rollout_that_verified_the_owner_settles_what_an_incomplete_graph_left_open() {
+        let assessment = json!({"state": "degraded", "completeness": "complete", "winningSources": [], "reasons": [], "evidence": []});
+        let resource = |kind: &str, name: &str| {
+            json!({
+                "cluster": "kind-dev", "kind": kind, "name": name, "namespace": "payments",
+                "age": "1h", "health": "degraded", "healthAssessment": assessment
+            })
+        };
+        let item: Item = serde_json::from_value(json!({
+            "resource": resource("Pod", "api-123"), "severity": "degraded", "state": "active",
+            "signals": [{
+                "kind": "status", "label": "Failed", "message": "Ready False",
+                "source": "status", "state": "active"
+            }],
+            "warningEventCount": 0
+        }))
+        .unwrap();
+        let deployment: ResourceSummary =
+            serde_json::from_value(resource("Deployment", "api")).unwrap();
+        let guide = |state, owner| {
+            let owners = Owners {
+                subject_found: true,
+                ..Owners::default()
+            };
+            build(&item, None, owners, Enrichment::Ready, state, owner)
+        };
+
+        let open = guide(Enrichment::Ready, None);
+        assert!(
+            open.summary
+                .ends_with("Controller ownership is not confirmed.")
+        );
+        for state in [Enrichment::Ready, Enrichment::Loading, Enrichment::Error] {
+            let guide = guide(state, Some(deployment.clone()));
+            assert!(
+                guide
+                    .summary
+                    .ends_with("Controller owner resolves to Deployment/api.")
+            );
+            assert!(
+                !guide
+                    .missing
+                    .iter()
+                    .any(|line| line.starts_with("Controller ownership"))
+            );
+            assert_eq!(guide.actions.len(), 1);
+            assert!(
+                guide.actions[0]
+                    .description
+                    .ends_with("Deployment/api should replace the deleted Pod.")
+            );
+        }
     }
 }

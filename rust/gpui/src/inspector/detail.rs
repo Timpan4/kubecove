@@ -4,7 +4,7 @@
 use super::Inspector;
 use super::actions::{ActionsState, actions_tab};
 use super::argo::ArgoTab;
-use super::details_tab::{MetadataDisclosure, details_tab};
+use super::details_tab::{DiagnosisState, MetadataDisclosure, details_tab};
 use super::events::EventsState;
 use super::events_tab::events_tab;
 use super::feedback;
@@ -136,8 +136,13 @@ pub(super) struct ResourceDetail {
     pub yaml_view: yaml::YamlView,
     pub secrets: super::secret_data::SecretData,
     pub events: EventsState,
+    pub(super) storage: super::storage::StorageState,
     pub logs: Option<LogsState>,
+    /// The container the Logs tab opens on instead of the first one.
+    pub log_container: Option<String>,
+    pub(super) diagnosis: DiagnosisState,
     pub revisions: Option<RevisionsState>,
+    pub(super) rollout: Option<super::rollout::Rollout>,
     /// The health assessment of the summary the panel opened for. The web's
     /// Argo CD tab reads `resource` (that summary), not the details read.
     pub opened_health: HealthAssessment,
@@ -216,8 +221,12 @@ impl ResourceDetail {
             yaml: YamlApply::default(),
             yaml_view: yaml::YamlView::new(window, cx),
             events: EventsState::new(window, cx),
+            storage: Default::default(),
             logs: None,
+            log_container: None,
+            diagnosis: Default::default(),
             revisions: None,
+            rollout: None,
             argo: None,
             actions: None,
             _draft_changed,
@@ -267,6 +276,9 @@ impl Inspector {
             DetailTab::Yaml => self.reload_yaml_view(window, cx),
             DetailTab::Details => self.load_delivery(cx),
             _ => {}
+        }
+        if changed {
+            self.sync_detail_rollout(cx);
         }
         cx.notify();
     }
@@ -360,6 +372,8 @@ impl Inspector {
         };
         self.apply_yaml_defaults(cx, window);
         self.load_events(window, cx);
+        self.load_storage(cx);
+        self.load_diagnosis(window, cx);
         if let Some(tab) = tab
             && let Detail::Ready(detail) = &mut self.detail
             && available(tab, &detail.data.summary)
@@ -372,5 +386,6 @@ impl Inspector {
             }
         }
         self.load_delivery(cx);
+        self.sync_detail_rollout(cx);
     }
 }

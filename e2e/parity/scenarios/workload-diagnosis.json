@@ -1,0 +1,122 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "diagnosis.pending-pod",
+      "title": "A Pending Pod shows the scheduler's reasons, its requests and constraints, and node room without predicting placement",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "openResources" },
+        { "action": "search", "value": "reports-worker-6c9d7f5b44-tq8zn" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "reports-worker-6c9d7f5b44-tq8zn" },
+        { "action": "expectDetail", "kind": "Pod", "namespace": "payments", "name": "reports-worker-6c9d7f5b44-tq8zn" },
+        { "action": "expectDiagnosisText", "text": "Scheduler report" },
+        { "action": "expectDiagnosisText", "text": "False · Unschedulable" },
+        { "action": "expectDiagnosisText", "text": "0/3 nodes are available: 1 node(s) had untolerated taint {dedicated: gpu}, 2 Insufficient cpu." },
+        { "action": "expectDiagnosisText", "text": "2 of 3 nodes" },
+        { "action": "expectDiagnosisText", "text": "Insufficient cpu" },
+        { "action": "expectDiagnosisText", "text": "3 · containers + sidecars" },
+        { "action": "expectDiagnosisText", "text": "1.5Gi · init container migrate + sidecars" },
+        { "action": "expectDiagnosisText", "text": "pool=batch · spec.nodeSelector" },
+        { "action": "expectDiagnosisText", "text": "No node currently has enough unrequested cpu. The Pod requests 3." },
+        { "action": "expectDiagnosisText", "text": "Allocatable from the status of 3 nodes, less the requests of 41 Pods. Not measured use." },
+        { "action": "expectDiagnosisText", "text": "cpu 1400m unrequested of 4 (too little) · memory 10Gi unrequested of 16Gi" },
+        { "action": "expectDiagnosisText", "text": "worker-batch-02 (cordoned)" },
+        { "action": "expectDiagnosisText", "text": "HorizontalPodAutoscaler reports-worker" },
+        { "action": "expectDiagnosisText", "text": "measured 91% of requests · target 70% of requests" },
+        { "action": "expectDiagnosisText", "text": "Controlled by" },
+        { "action": "expectNoPageText", "text": "Not known" },
+        { "action": "clickDiagnosis", "label": "Open PersistentVolumeClaim reports-scratch" },
+        { "action": "expectDetail", "kind": "PersistentVolumeClaim", "namespace": "payments", "name": "reports-scratch" },
+        { "action": "expectStorageClaim", "claim": "reports-scratch", "binding": "Binding verified" },
+        { "action": "expectNoStorageFinding" },
+        { "action": "expectStorageRow", "group": "Observed", "label": "Actual capacity", "value": "20Gi" },
+        { "action": "expectNoPageText", "text": "Scheduler report" },
+        { "action": "expectNoPageText", "text": "Diagnosis" },
+        { "action": "openStorageObject", "kind": "PersistentVolume", "name": "pv-reports-scratch" },
+        { "action": "expectClusterStorageDetail", "kind": "PersistentVolume", "name": "pv-reports-scratch" }
+      ]
+    },
+    {
+      "id": "diagnosis.pending-pod-denied-nodes",
+      "title": "Denied nodes leave a partial explanation, and a failed read can be tried again",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "mockTiming", "control": {"command": "get_workload_diagnosis", "context": "mock-dev", "operation": "hold"} },
+        { "action": "openResources" },
+        { "action": "search", "value": "reports-worker-6c9d7f5b44-w4x2c" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "reports-worker-6c9d7f5b44-w4x2c" },
+        { "action": "expectDetail", "kind": "Pod", "namespace": "payments", "name": "reports-worker-6c9d7f5b44-w4x2c" },
+        { "action": "mockTiming", "control": {"command": "get_workload_diagnosis", "context": "mock-dev", "operation": "expectPending"} },
+        { "action": "mockTiming", "control": {"command": "get_workload_diagnosis", "context": "mock-dev", "operation": "failOnce", "kind": "transport"} },
+        { "action": "expectNoPageText", "text": "Scheduler report" },
+        { "action": "clickDiagnosis", "label": "Refresh diagnosis" },
+        { "action": "expectDiagnosisText", "text": "Partial · Nodes denied" },
+        { "action": "expectDiagnosisText", "text": "Scheduler report" },
+        { "action": "expectDiagnosisText", "text": "Insufficient cpu" },
+        { "action": "expectDiagnosisText", "text": "Not known" },
+        { "action": "expectDiagnosisText", "text": "This explanation is partial." },
+        { "action": "expectDiagnosisText", "text": "Denied" },
+        { "action": "expectDiagnosisText", "text": "Nodes: you have no permission." },
+        { "action": "expectNoPageText", "text": "Node capacity" }
+      ]
+    },
+    {
+      "id": "diagnosis.refused-pod",
+      "title": "A Deployment whose Pods a quota refuses shows the refusal and opens the quota",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "openResources" },
+        { "action": "search", "value": "exports-api" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "exports-api" },
+        { "action": "expectDetail", "kind": "Deployment", "namespace": "payments", "name": "exports-api" },
+        { "action": "expectDiagnosisText", "text": "Pod creation refused" },
+        { "action": "expectDiagnosisText", "text": "0 of 2 exist" },
+        { "action": "expectDiagnosisText", "text": "True · FailedCreate" },
+        { "action": "expectDiagnosisText", "text": "ResourceQuota compute-limits" },
+        { "action": "expectDiagnosisText", "text": "1800m used of 2 · refused Pod asked for 500m" },
+        { "action": "clickDiagnosis", "label": "Open ResourceQuota compute-limits" },
+        { "action": "expectDetail", "kind": "ResourceQuota", "namespace": "payments", "name": "compute-limits" }
+      ]
+    },
+    {
+      "id": "diagnosis.failed-job",
+      "title": "A CronJob leads to its failed Job, the container that failed and that container's logs",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "openResources" },
+        { "action": "search", "value": "nightly-report" },
+        { "action": "openResource", "kind": "CronJob", "namespace": "payments", "name": "nightly-report" },
+        { "action": "expectDetail", "kind": "CronJob", "namespace": "payments", "name": "nightly-report" },
+        { "action": "expectDiagnosisText", "text": "Last runs" },
+        { "action": "expectDiagnosisText", "text": "0 1 * * * · Europe/Stockholm" },
+        { "action": "clickDiagnosis", "label": "Open Job nightly-report-29431260" },
+        { "action": "expectDetail", "kind": "Job", "namespace": "payments", "name": "nightly-report-29431260" },
+        { "action": "expectDiagnosisText", "text": "Job outcome" },
+        { "action": "expectDiagnosisText", "text": "Partial" },
+        { "action": "expectDiagnosisText", "text": "True · BackoffLimitExceeded" },
+        { "action": "expectDiagnosisText", "text": "2 failed · 0 succeeded · 0 active" },
+        { "action": "expectDiagnosisText", "text": "Failed Pod nightly-report-29431260-x7k2p" },
+        { "action": "expectDiagnosisText", "text": "1 of 2 failed Pods no longer exist. Their exit codes and logs are gone from the cluster." },
+        { "action": "clickDiagnosis", "label": "Open logs of export in nightly-report-29431260-x7k2p" },
+        { "action": "expectDetail", "kind": "Pod", "namespace": "payments", "name": "nightly-report-29431260-x7k2p" },
+        { "action": "expectDetailTab", "tab": "Logs" },
+        { "action": "expectLogContainer", "container": "export" }
+      ]
+    },
+    {
+      "id": "diagnosis.absent-when-complete",
+      "title": "A complete Job starts no diagnosis",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "openResources" },
+        { "action": "search", "value": "nightly-report-29429820" },
+        { "action": "openResource", "kind": "Job", "namespace": "payments", "name": "nightly-report-29429820" },
+        { "action": "expectDetail", "kind": "Job", "namespace": "payments", "name": "nightly-report-29429820" },
+        { "action": "expectNoPageText", "text": "Diagnosis" },
+        { "action": "expectNoPageText", "text": "Job outcome" }
+      ]
+    }
+  ]
+}

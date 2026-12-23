@@ -1,0 +1,114 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "rollout-diagnosis.incident-queue",
+      "title": "The incident guide explains the stuck rollout behind a failing Pod and opens its logs",
+      "steps": [
+        { "action": "openPage", "page": "Incidents" },
+        { "action": "expectIncidentGuide", "title": "app waiting: CrashLoopBackOff" },
+        { "action": "expectPageText", "text": "Rollout diagnosis" },
+        { "action": "expectPageText", "text": "operations-crashloop-7f468cd8b8-lab01 needs attention in mock data. Controller owner resolves to Deployment/operations." },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." },
+        { "action": "expectPageText", "text": "1 of 1 available, 1 updated, 1 affected" },
+        { "action": "expectPageText", "text": "Revision 7, 0 available" },
+        { "action": "expectPageText", "text": "app: registry.example.test/operations:2.4.0" },
+        { "action": "expectPageText", "text": "Revision 6, 1 available" },
+        { "action": "expectPageText", "text": "app: registry.example.test/operations:2.3.1" },
+        { "action": "expectPageText", "text": "Container app" },
+        { "action": "expectPageText", "text": "Last exit: Error (exit 1)" },
+        { "action": "expectPageText", "text": "From status.containerStatuses[app].state.waiting of Pod operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "coverageClick", "label": "Logs of Pod operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "expectDetail", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" }
+      ]
+    },
+    {
+      "id": "rollout-diagnosis.deployment-details",
+      "title": "Deployment details name the condition, Event and owner reference behind a stuck rollout",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "operations" },
+        { "action": "openResource", "kind": "Deployment", "name": "operations", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "operations", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." },
+        { "action": "expectPageText", "text": "Condition Progressing is False: ProgressDeadlineExceeded" },
+        { "action": "expectPageText", "text": "From condition Progressing of Deployment operations" },
+        { "action": "expectPageText", "text": "From metadata.ownerReferences of ReplicaSet operations-crashloop-7f468cd8b8" },
+        { "action": "expectPageText", "text": "Back-off restarting failed container app" },
+        { "action": "expectPageText", "text": "From Event operations-crashloop.17f of Pod operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "coverageClick", "label": "Compare revisions of Deployment operations" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "operations", "namespace": "operations" },
+        { "action": "expectRevisionDiff", "selected": "Revision 7", "comparison": "Revision 6", "contains": ["-      image: registry.example.test/operations:2.3.1", "+      image: registry.example.test/operations:2.4.0"] },
+        { "action": "expectNoPageText", "text": "Rollout diagnosis" }
+      ]
+    },
+    {
+      "id": "rollout-diagnosis.denied-evidence",
+      "title": "Denied ReplicaSets and Events are named while the Pod failure stays",
+      "steps": [
+        { "action": "coverageScript", "script": "rollout-denied" },
+        { "action": "openResources" },
+        { "action": "search", "value": "operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "openResource", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod fails with ImagePullBackOff in app. 1 of 1 replicas are available." },
+        { "action": "expectPageText", "text": "Partial" },
+        { "action": "expectPageText", "text": "The registry's reason is not available." },
+        { "action": "expectPageText", "text": "Permission denied to list ReplicaSets in operations." },
+        { "action": "expectPageText", "text": "Permission denied to list Events in operations." },
+        { "action": "expectPageText", "text": "Not known, because not every ReplicaSet could be read." },
+        { "action": "expectNoPageText", "text": "No other ReplicaSet has available replicas." },
+        { "action": "expectNoPageText", "text": "No warning Events are kept for these objects." }
+      ]
+    },
+    {
+      "id": "rollout-diagnosis.next-object",
+      "title": "A Pod's rollout opens the exact Deployment that owns it",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "openResource", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." },
+        { "action": "coverageClick", "label": "Details of Deployment operations" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "operations", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." }
+      ]
+    },
+    {
+      "id": "rollout-diagnosis.recovered",
+      "title": "The failure clears once the rollout is healthy",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "operations" },
+        { "action": "openResource", "kind": "Deployment", "name": "operations", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "operations", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." },
+        { "action": "coverageScript", "script": "rollout-recovered" },
+        { "action": "coverageClick", "label": "Refresh rollout diagnosis" },
+        { "action": "expectNoPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." },
+        { "action": "expectNoPageText", "text": "Rollout diagnosis" }
+      ]
+    },
+    {
+      "id": "rollout-diagnosis.late-reply",
+      "title": "A late diagnosis never shows on the next resource",
+      "steps": [
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_rollout_diagnosis", "context": "mock-dev" } },
+        { "action": "openResources" },
+        { "action": "search", "value": "operations" },
+        { "action": "openResource", "kind": "Deployment", "name": "operations", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "operations", "namespace": "operations" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_rollout_diagnosis", "context": "mock-dev" } },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "get_rollout_diagnosis", "context": "mock-dev" } },
+        { "action": "expectNoPageText", "text": "Rollout diagnosis" },
+        { "action": "expectNoPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." }
+      ]
+    }
+  ]
+}

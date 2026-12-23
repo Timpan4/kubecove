@@ -178,23 +178,25 @@ function traces(cluster: string): Map<string, Partial<DeliveryTrace>> {
 	// The live ReplicaSet has another UID than this reference, as after a delete and recreate.
 	const operationsSet = ref("apps/v1", "ReplicaSet", "operations", "operations-7f468cd8b8", "mock-uid-operations-rs");
 	const operationsPod = ref("v1", "Pod", "operations", "operations-crashloop-7f468cd8b8-lab01");
-	const operationsOldPod = ref("v1", "Pod", "operations", "operations-5c9d7b6f4d-old01");
-	const operationsImage = "registry.example.test/operations:2.4.1";
-	const pullMessage = "Deployment operations did not roll out: container app in Pod operations-crashloop-7f468cd8b8-lab01 reports ImagePullBackOff";
+	// The same rollout as `mockRolloutDiagnosis`: 2.4.0 crash loops while a Pod of 2.3.1 still serves.
+	const servingPod = ref("v1", "Pod", "operations", "operations-5c9d7b6f44-t8n4w");
+	const servingImage = "registry.example.test/operations:2.3.1";
+	const operationsImage = "registry.example.test/operations:2.4.0";
+	const crashMessage = "Deployment operations did not roll out: container app in Pod operations-crashloop-7f468cd8b8-lab01 reports CrashLoopBackOff";
 	const rolloutFailed: Partial<DeliveryTrace> = {
 		state: "failed",
-		summary: `Deployment operations has no ready containers. Kustomization operations last applied main@sha1:82ca371. ${pullMessage}.`,
+		summary: `Deployment operations runs ${servingImage}. Kustomization operations last applied main@sha1:82ca371. ${crashMessage}.`,
 		claims: [claim("flux", operationsKs, operations, "metadata.labels[kustomize.toolkit.fluxcd.io/name]")],
 		controllers: [controller("flux", operationsKs, "operations", {
 			sources: [{ ...fluxSource, path: "./operations" }],
 			revisions: fluxRevisions(operationsKs).map((revision) => revision.role === "applied" ? { ...revision, value: FLUX_PENDING } : revision),
 			statuses: [{ label: "Ready", value: "True, ReconciliationSucceeded", evidence: report(operationsKs, "status.conditions[Ready]", now) }],
-			blockers: [{ kind: "rollout", intentional: false, message: pullMessage, evidence: [live(operationsPod, "status.containerStatuses[app].state")], inspect: operationsPod }],
+			blockers: [{ kind: "rollout", intentional: false, message: crashMessage, evidence: [live(operationsPod, "status.containerStatuses[app].state")], inspect: operationsPod }],
 			managedWorkloads: [operations],
 		})],
 		workloads: [workload(operations, [operationsImage], "failed", [
-			{ ...pod(operationsOldPod, false, { name: "app", image: "registry.example.test/operations:2.4.0", ready: false, reason: "CrashLoopBackOff" }), revision: "previous" },
-			{ ...pod(operationsPod, false, { name: "app", image: operationsImage, ready: false, reason: "ImagePullBackOff" }), revision: "current" },
+			{ ...pod(servingPod, true, { name: "app", image: servingImage, ready: true }), revision: "previous" },
+			{ ...pod(operationsPod, false, { name: "app", image: operationsImage, ready: false, reason: "CrashLoopBackOff" }), revision: "current" },
 		])],
 	};
 
@@ -335,6 +337,7 @@ export const deliveryObjects: ResourceSummary[] = [
 		["payments", "payments-api-7d9c9b7f8d", "mock-uid-payments-rs"],
 		["platform", "metrics-gateway-9f6d4f7c9", "mock-uid-metrics-gateway-rs"],
 		["operations", "operations-7f468cd8b8", "mock-uid-operations-rs-recreated"],
+		["operations", "operations-5c9d7b6f44", "mock-uid-operations-5c9d7b6f44-replicaset"],
 	] as const).map(([namespace, name, uid]) => res("ReplicaSet", name, namespace, "healthy", "1/1", "Ready", 0, "none", { apiVersion: "apps/v1", uid })),
 ];
 

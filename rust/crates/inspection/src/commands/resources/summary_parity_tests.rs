@@ -66,6 +66,9 @@ fn cases() -> Vec<Case> {
         "scaled-to-zero Deployment": apps("Deployment", json!({})) => None, Some("0/0"), None, Unknown, Ownership;
         "ReplicaSet": apps("ReplicaSet", json!({"replicas": 3, "readyReplicas": 2, "availableReplicas": 1})) => Some("Starting"), Some("2/3"), None, NeedsAttention, Ownership;
         "StatefulSet": apps("StatefulSet", json!({"replicas": 3, "readyReplicas": 3})) => None, Some("3/3"), None, Healthy, Ownership;
+        "StatefulSet without all its Pods": namespaced("StatefulSet", "apps/v1", json!({
+            "spec": {"replicas": 3, "selector": {}, "template": {}}, "status": {"replicas": 1, "readyReplicas": 1}
+        })) => None, Some("1/3"), None, NeedsAttention, Ownership;
         "DaemonSet": apps("DaemonSet", json!({"currentNumberScheduled": 5, "desiredNumberScheduled": 5, "numberMisscheduled": 0, "numberReady": 4, "numberAvailable": 4})) => None, Some("4/5"), None, NeedsAttention, Ownership;
         "failed Job": job(json!({"failed": 1, "succeeded": 3})) => Some("Failed"), Some("3/3"), None, Degraded, Ownership;
         "complete Job": job(json!({"succeeded": 1})) => Some("Complete"), Some("1/3"), None, Healthy, Ownership;

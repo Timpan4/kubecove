@@ -1,0 +1,88 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "storage-diagnosis.from-pod",
+      "title": "A Pod leads to its claim, the claim to its verified volume, and a Pod without claims shows no storage",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "metrics-gateway-9f6d4f7c9-7j2p4" },
+        { "action": "openResource", "kind": "Pod", "name": "metrics-gateway-9f6d4f7c9-7j2p4", "namespace": "platform" },
+        { "action": "expectStorageClaim", "claim": "metrics-gateway-cache", "binding": "Binding verified" },
+        { "action": "openStorageObject", "kind": "PersistentVolumeClaim", "name": "metrics-gateway-cache" },
+        { "action": "expectDetail", "kind": "PersistentVolumeClaim", "name": "metrics-gateway-cache", "namespace": "platform" },
+        { "action": "expectNoStorageFinding" },
+        { "action": "expectStorageRow", "group": "Configured", "label": "Volume reclaim policy", "value": "Delete" },
+        { "action": "expectStorageRow", "group": "Observed", "label": "Actual capacity", "value": "5Gi" },
+        { "action": "openStorageObject", "kind": "PersistentVolume", "name": "pv-metrics-gateway-cache" },
+        { "action": "expectClusterStorageDetail", "kind": "PersistentVolume", "name": "pv-metrics-gateway-cache" },
+        { "action": "closeDetail" },
+        { "action": "search", "value": "argocd-dex-server-6d7f9c5b8-q4w2n" },
+        { "action": "openResource", "kind": "Pod", "name": "argocd-dex-server-6d7f9c5b8-q4w2n", "namespace": "argocd" },
+        { "action": "expectNoStorageDiagnosis" }
+      ]
+    },
+    {
+      "id": "storage-diagnosis.denied",
+      "title": "Denied volume and class reads stay unknown, and a denied refresh keeps the last read",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openCustomKind", "kind": "PersistentVolumeClaim", "surface": "picker" },
+        { "action": "search", "value": "checkout-media-cache" },
+        { "action": "openResource", "kind": "PersistentVolumeClaim", "name": "checkout-media-cache", "namespace": "payments-production-eu-west-2" },
+        { "action": "expectStorageClaim", "claim": "checkout-media-cache", "binding": "Binding not verified" },
+        { "action": "expectStorageRow", "group": "Unknown", "label": "PersistentVolume pvc-checkout-media", "value": "Permission denied to get persistentvolumes." },
+        { "action": "expectStorageRow", "group": "Unknown", "label": "StorageClass premium-rwo", "value": "Permission denied to get storageclasses." },
+        { "action": "expectPageText", "text": "Partial" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_storage_diagnosis", "context": "mock-dev" } },
+        { "action": "refreshStorage" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_storage_diagnosis", "context": "mock-dev" } },
+        { "action": "mockTiming", "control": { "operation": "failOnce", "command": "get_storage_diagnosis", "kind": "forbidden", "context": "mock-dev" } },
+        { "action": "expectStorageError", "text": "Permission denied to read this storage." },
+        { "action": "expectStorageClaim", "claim": "checkout-media-cache", "binding": "Binding not verified" }
+      ]
+    },
+    {
+      "id": "storage-diagnosis.mismatch",
+      "title": "A volume held by another claim UID is a mismatch, and a volume that is gone says so, also after a failed refresh",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openCustomKind", "kind": "PersistentVolumeClaim", "surface": "picker" },
+        { "action": "search", "value": "data-ledger-0" },
+        { "action": "openResource", "kind": "PersistentVolumeClaim", "name": "data-ledger-0", "namespace": "tenant-ledger" },
+        { "action": "expectStorageClaim", "claim": "data-ledger-0", "binding": "Binding mismatch" },
+        { "action": "expectStorageFinding", "title": "The volume belongs to another claim", "text": "UID 0a91-previous-claim" },
+        { "action": "openStorageObject", "kind": "PersistentVolume", "name": "pv-data-ledger-0" },
+        { "action": "expectStorageError", "text": "PersistentVolume/pv-data-ledger-0: The original object is unavailable or has been replaced." },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_storage_diagnosis", "context": "mock-dev" } },
+        { "action": "refreshStorage" },
+        { "action": "mockTiming", "control": { "operation": "failOnce", "command": "get_storage_diagnosis", "kind": "forbidden", "context": "mock-dev" } },
+        { "action": "expectStorageError", "text": "Permission denied to read this storage." },
+        { "action": "openStorageObject", "kind": "PersistentVolume", "name": "pv-data-ledger-0" },
+        { "action": "expectStorageError", "text": "PersistentVolume/pv-data-ledger-0: The original object is unavailable or has been replaced." },
+        { "action": "expectStorageError", "text": "Permission denied to read this storage." },
+        { "action": "expectDetail", "kind": "PersistentVolumeClaim", "name": "data-ledger-0", "namespace": "tenant-ledger" }
+      ]
+    },
+    {
+      "id": "storage-diagnosis.first-consumer",
+      "title": "A Pending claim explains that its class waits for a first consumer",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "selectWorkspaceContext", "context": "docker-desktop" },
+        { "action": "toggleWorkspaceNamespace", "namespace": "default" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openResources" },
+        { "action": "openCustomKind", "kind": "PersistentVolumeClaim", "surface": "picker" },
+        { "action": "openResource", "kind": "PersistentVolumeClaim", "namespace": "default", "name": "registry-data" },
+        { "action": "expectDetailContext", "context": "docker-desktop" },
+        { "action": "expectStorageClaim", "claim": "registry-data", "binding": "No volume named" },
+        { "action": "expectStorageFinding", "title": "Waiting for a first consumer", "text": "No running or pending Pod does." },
+        { "action": "expectStorageRow", "group": "Configured", "label": "Binding mode", "value": "WaitForFirstConsumer" }
+      ]
+    }
+  ]
+}

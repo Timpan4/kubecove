@@ -336,10 +336,10 @@
 							{workspaceReadContext}
 							initialPathState={controller.resourceDetailPathState}
 							onPaletteTarget={(target) => (detailTarget = target)}
+							onResourceInspect={inspectResource}
 							onPinToggle={() => togglePinnedResource(focusedResource)}
 							onClose={() => applyWorkspaceNavigation({ type: "clearResource" })}
 							onOpenHelmRelease={openHelmReleaseFromResource}
-							onInspect={inspectResource}
 							onPathStateChange={(state) => (controller.resourceDetailPathState = state)}
 						/>
 					{/if}

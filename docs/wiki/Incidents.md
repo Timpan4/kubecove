@@ -8,7 +8,7 @@
 2. Select **All**, **Degraded**, **Needs attention**, **Restart evidence**, or **Warnings**.
 3. Select a signal and verify its context, namespace, kind, and object name.
 4. Review the displayed status, conditions, events, and container evidence.
-5. For Pods, inspect ownership topology to follow the signal toward its controller.
+5. For Pods, inspect ownership topology to follow the signal toward its controller. If the map is incomplete, the guide names the Deployment that **Rollout diagnosis** confirmed by owner UID.
 6. Select **Open resources** to carry the relevant namespace, search, and health filter into the Resource browser.
 7. Refresh the source object before deciding whether a change is still needed.
 

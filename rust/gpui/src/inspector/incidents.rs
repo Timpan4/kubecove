@@ -30,6 +30,7 @@ pub(super) struct IncidentsState {
     enriched: Option<String>,
     pub(super) details: Fetch<ResourceDetailsFull>,
     pub(super) topology: Fetch<Arc<ResourceTopology>>,
+    pub(super) rollout: Option<super::rollout::Rollout>,
     pub(super) copied: Option<(String, bool)>,
     pub(super) show_step_context: bool,
     /// The incident whose guide shows its Health evidence list. Keyed, so a
@@ -50,6 +51,7 @@ impl IncidentsState {
             enriched: None,
             details: Fetch::Idle,
             topology: Fetch::Idle,
+            rollout: None,
             copied: None,
             show_step_context: false,
             evidence_open: None,
@@ -183,6 +185,9 @@ impl Inspector {
     pub(super) fn cancel_incident_reads(&mut self) {
         let state = &mut self.incidents;
         state.load.cancel();
+        if let Some(rollout) = &mut state.rollout {
+            rollout.pause();
+        }
         // Dropping an enrichment read cancels it, so the next selection reads it again.
         if state.details.loading() || state.topology.loading() {
             state.enriched = None;
@@ -199,6 +204,7 @@ impl Inspector {
             state.enriched = None;
             state.details = Fetch::Idle;
             state.topology = Fetch::Idle;
+            state.rollout = None;
             return;
         };
         let key = incidents::item_key(item);
@@ -208,6 +214,12 @@ impl Inspector {
         let resource = item.resource.clone();
         state.selected = Some(key.clone());
         state.enriched = Some(key);
+        self.follow_rollout(
+            super::rollout::RolloutSlot::Incident,
+            Some(resource.clone()),
+            cx,
+        );
+        let state = &mut self.incidents;
         let read = self.backend.details(resource.clone());
         let selected = state.enriched.clone();
         state.details = Fetch::start(cx.spawn(async move |this, cx| {

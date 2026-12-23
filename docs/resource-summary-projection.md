@@ -46,7 +46,7 @@ status and health are what users already see in tables.
   - Pod: non-empty phase, Ready condition status, checked restart sum.
   - Deployment: `Available: N` when available, ready, or desired is nonzero; `ready/desired`.
   - ReplicaSet: `Available: N`; `ready/replicas`.
-  - StatefulSet and DaemonSet: readiness only.
+  - StatefulSet and DaemonSet: readiness only. A StatefulSet counts against `spec.replicas`, so missing Pods show.
   - Job: `Failed`, `Complete`, `Active`, or `Pending`; `succeeded/completions`, defaulting to one completion.
   - CronJob: `N active` when runs are active.
   - Ingress: `Ready`/`true` with a load-balancer address, otherwise `Pending`/`false`.

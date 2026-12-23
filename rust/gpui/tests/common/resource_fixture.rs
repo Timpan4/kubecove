@@ -69,6 +69,7 @@ impl Fixture {
         let resources: Vec<_> = self
             .context_resources
             .iter()
+            .chain(self.diagnosis_all_details().map(|detail| &detail.summary))
             .filter(|row| row.cluster == scope.context)
             // Optional built-ins are fetched separately when selected in the native client.
             .filter(|row| {
@@ -355,6 +356,7 @@ impl Fixture {
         let found = self
             .details
             .iter()
+            .chain(self.diagnosis_all_details())
             .find(|detail| {
                 detail.summary.kind == resource.kind
                     && detail.summary.cluster == resource.cluster

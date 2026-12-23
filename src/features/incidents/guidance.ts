@@ -190,8 +190,17 @@ export function buildIncidentGuidance(
 	ownerResolution: IncidentOwnerResolution,
 	detailsState: IncidentEnrichmentState,
 	topologyState: IncidentEnrichmentState,
+	/** The Deployment that the rollout diagnosis confirmed as the Pod's owner. */
+	rolloutOwner: ResourceSummary | null = null,
 ): IncidentGuidance {
 	const state = incidentState(item);
+	// The rollout diagnosis follows owner UIDs itself, so an incomplete graph does not undo it.
+	const settledByRollout = rolloutOwner !== null && item.resource.kind === "Pod" &&
+		!(topologyState === "ready" && ownerResolution.complete && ownerResolution.workloadOwner);
+	if (settledByRollout) {
+		topologyState = "ready";
+		ownerResolution = { directOwner: rolloutOwner, workloadOwner: rolloutOwner, chain: [rolloutOwner], subjectFound: true, complete: true };
+	}
 	const ownershipConfirmed = topologyState === "ready" && ownerResolution.complete;
 	const owner = ownershipConfirmed
 		? ownerResolution.workloadOwner ?? ownerResolution.directOwner
@@ -215,6 +224,8 @@ export function buildIncidentGuidance(
 	if (item.resource.kind === "Pod" && topologyState === "error") {
 		missing.push("Controller ownership could not be loaded; owner actions are unavailable.");
 	}
+	// Only the graph unlocks changes to the owner. The first action is the Pod's own.
+	const actions = buildIncidentAvailableActions(item, ownerResolution, topologyState).slice(0, settledByRollout ? 1 : undefined);
 	if (!item.latestWarningEvent) missing.push("No Warning event is present in the incident snapshot.");
 
 	return {
@@ -243,6 +254,6 @@ export function buildIncidentGuidance(
 		evidence,
 		missing,
 		steps: investigationSteps(item, owner),
-		actions: buildIncidentAvailableActions(item, ownerResolution, topologyState),
+		actions,
 	};
 }

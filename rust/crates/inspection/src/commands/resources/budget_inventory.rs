@@ -241,7 +241,7 @@ fn budget_sections(budget: &PodDisruptionBudget) -> Vec<ResourceDetailSection> {
 }
 
 /// In `policy/v1` an empty selector matches every Pod and a missing one matches none.
-fn selector_text(selector: Option<&LabelSelector>) -> String {
+pub(super) fn selector_text(selector: Option<&LabelSelector>) -> String {
     let Some(selector) = selector else {
         return "None, matches no Pods".into();
     };
@@ -264,7 +264,7 @@ fn selector_text(selector: Option<&LabelSelector>) -> String {
     }
 }
 
-fn requirement(key: &str, operator: &str, values: Option<&[String]>) -> String {
+pub(super) fn requirement(key: &str, operator: &str, values: Option<&[String]>) -> String {
     match values.filter(|values| !values.is_empty()) {
         Some(values) => format!("{key} {operator} ({})", values.join(", ")),
         None => format!("{key} {operator}"),

@@ -1,0 +1,66 @@
+//! Exported rollout diagnoses. Any object without a case has no rollout.
+use super::*;
+use kubecove_lib::models::{DeliveryTrace, RolloutDiagnosis, RolloutState};
+
+#[derive(Clone, Deserialize)]
+pub struct RolloutCase {
+    script: String,
+    kind: String,
+    name: String,
+    result: RolloutDiagnosis,
+    /// Set where the script changes the delivery of the same objects.
+    #[serde(default)]
+    delivery: Option<DeliveryTrace>,
+}
+
+impl Fixture {
+    /// `coverageDelivery`: the traces that the active script changes.
+    pub(super) fn rollout_deliveries(&self) -> impl Iterator<Item = &DeliveryTrace> {
+        let script = self.coverage_script();
+        self.rollouts
+            .iter()
+            .filter(move |case| case.script == script)
+            .filter_map(|case| case.delivery.as_ref())
+    }
+
+    pub(super) fn rollout_fixture(&self, resource: ResourceSummary) -> Read<RolloutDiagnosis> {
+        let cases: Vec<_> = self
+            .rollouts
+            .iter()
+            .filter(|case| {
+                case.kind == resource.kind
+                    && case.name == resource.name
+                    && case.result.cluster == resource.cluster
+            })
+            .cloned()
+            .collect();
+        let script = self.coverage_script();
+        let context = resource.cluster.clone();
+        let read = Box::pin(async move {
+            let named = |script: &str| cases.iter().find(|case| case.script == script);
+            Ok(named(&script)
+                .or_else(|| named("base"))
+                .map_or_else(|| not_applicable(&resource), |case| case.result.clone()))
+        });
+        self.timing.wrap("get_rollout_diagnosis", &context, read)
+    }
+}
+
+fn not_applicable(resource: &ResourceSummary) -> RolloutDiagnosis {
+    RolloutDiagnosis {
+        cluster: resource.cluster.clone(),
+        namespace: resource.namespace.clone().unwrap_or_default(),
+        state: RolloutState::NotApplicable,
+        summary: String::new(),
+        health: Default::default(),
+        deployment: None,
+        replicas: None,
+        conditions: vec![],
+        new_revision: None,
+        last_available: None,
+        failures: vec![],
+        events: vec![],
+        gaps: vec![],
+        next: vec![],
+    }
+}
