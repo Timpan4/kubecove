@@ -11,6 +11,7 @@ use crate::{
     preferences::TimestampTimezone,
 };
 use kubecove_lib::models::{ResourceEventSummary, ResourceSummary};
+use serde_json::Value;
 use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
 #[cfg(test)]
@@ -40,9 +41,10 @@ impl Model {
         summary: &ResourceSummary,
         conditions: &[ConditionRow],
         events: &[ResourceEventSummary],
+        status: Option<&Value>,
         timezone: TimestampTimezone,
     ) -> Self {
-        let items = entries::incident_timeline(summary, conditions, events);
+        let items = entries::incident_timeline(summary, conditions, events, status);
         let index: HashMap<_, _> = items
             .iter()
             .enumerate()
@@ -132,6 +134,7 @@ impl State {
             &detail.data.summary,
             &conditions,
             detail.events.events(),
+            detail.data.status.as_ref(),
             timezone,
         ));
         // A pending read must not evict the completed projection on reopening.

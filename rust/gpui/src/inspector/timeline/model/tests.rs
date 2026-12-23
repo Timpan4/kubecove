@@ -16,8 +16,8 @@ fn projected_rows_keep_timeline_content() {
         serde_json::from_value(json!({"eventType":"Warning","reason":"BackOff","message":"retry","count":2,"lastSeen":"1m","lastSeenAt":time,"source":"test"})).unwrap()
     }).collect();
     let timezone = TimestampTimezone::Local;
-    let model = Model::new(&summary, &[], &events, timezone);
-    let expected = entries::incident_timeline(&summary, &[], &events);
+    let model = Model::new(&summary, &[], &events, None, timezone);
+    let expected = entries::incident_timeline(&summary, &[], &events, None);
     assert_eq!(model.items, expected);
     for (actual, expected) in model
         .groups
@@ -56,7 +56,7 @@ fn utc_setting_groups_and_times_entries_in_utc() {
         serde_json::from_value(json!({"eventType":"Warning","reason":reason,"message":"retry","count":1,"lastSeen":"1m","lastSeenAt":time,"source":"test"})).unwrap()
     })
     .collect();
-    let model = Model::new(&pod(), &[], &events, TimestampTimezone::Utc);
+    let model = Model::new(&pod(), &[], &events, None, TimestampTimezone::Utc);
     let days: Vec<_> = model
         .groups
         .iter()
@@ -86,9 +86,76 @@ fn utc_setting_groups_and_times_entries_in_utc() {
 #[test]
 fn scheduling_title_reads_the_resource_after_non_ascii_text() {
     let event: ResourceEventSummary = serde_json::from_value(json!({"eventType":"Warning","reason":"FailedScheduling","message":"İ: Insufficient cpu","count":1,"lastSeen":"1m","lastSeenAt":null,"source":"test"})).unwrap();
-    let items = entries::incident_timeline(&pod(), &[], &[event]);
+    let items = entries::incident_timeline(&pod(), &[], &[event], None);
     assert_eq!(
         entries::timeline_title(&items[0], "Pod"),
         "Scheduling blocked: insufficient cpu"
+    );
+}
+
+// Failure mode: a Pod whose container cannot start, or restarted, has a timeline that leaves the
+// container out, so it lists fewer entries than the web does for the same Pod.
+#[test]
+fn a_pod_lists_restarts_and_container_states() {
+    let status = json!({
+        "initContainerStatuses": [{ "name": "setup", "ready": true, "restartCount": 0, "state": { "terminated": { "reason": "Completed", "exitCode": 0 } } }],
+        "containerStatuses": [
+            { "name": "web", "ready": false, "restartCount": 0, "state": { "waiting": { "reason": "ImagePullBackOff", "message": "exit status 1" } } },
+            { "name": "job", "ready": false, "restartCount": 2,
+              "state": { "terminated": { "exitCode": 3, "finishedAt": "2026-11-01T14:00:00Z" } },
+              "lastState": { "terminated": { "reason": "Error", "exitCode": 1, "finishedAt": "2026-11-01T13:00:00Z" } } },
+        ]
+    });
+    let shown = |kind: &str| -> Vec<_> {
+        let mut resource = serde_json::to_value(pod()).unwrap();
+        resource["kind"] = kind.into();
+        let resource = serde_json::from_value(resource).unwrap();
+        entries::incident_timeline(&resource, &[], &[], Some(&status))
+            .iter()
+            .map(|item| {
+                (
+                    entries::timeline_title(item, kind),
+                    item.detail.clone(),
+                    item.timestamp.is_some(),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(
+        shown("Pod"),
+        [
+            (
+                "job restarted 2 times".into(),
+                "2 restarts · Error".into(),
+                true
+            ),
+            (
+                "job terminated with exit code 3".into(),
+                "exit 3".into(),
+                true
+            ),
+            (
+                "web waiting".into(),
+                "ImagePullBackOff · exit status 1".to_owned(),
+                false
+            ),
+        ]
+    );
+    // Only a Pod reports its own containers.
+    assert_eq!(shown("Deployment"), []);
+}
+
+// Failure mode: a termination message that quotes the finish time is rewritten in local time.
+#[test]
+fn a_container_signal_keeps_the_times_its_message_quotes() {
+    let finished = "2026-11-01T14:00:00Z";
+    let message = format!("job finished {finished}");
+    let status = json!({ "containerStatuses": [{ "name": "job", "ready": false, "restartCount": 0,
+        "state": { "terminated": { "exitCode": 3, "message": message, "finishedAt": finished } } }] });
+    let signals = crate::incident::incident_signals(&pod(), &[], &[], Some(&status));
+    let shown = crate::incident::full_timestamp(finished);
+    assert_eq!(
+        signals[0].value,
+        format!("{message} · exit 3 · finished {shown}")
     );
 }

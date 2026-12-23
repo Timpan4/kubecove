@@ -195,13 +195,13 @@ function traces(cluster: string): Map<string, Partial<DeliveryTrace>> {
 	const operations = ref("apps/v1", "Deployment", "operations", "operations");
 	// The live ReplicaSet has another UID than this reference, as after a delete and recreate.
 	const operationsSet = ref("apps/v1", "ReplicaSet", "operations", "operations-7f468cd8b8", "mock-uid-operations-rs");
-	const operationsPod = ref("v1", "Pod", "operations", "operations-crashloop-7f468cd8b8-lab01");
+	const operationsPod = ref("v1", "Pod", "operations", "operations-crashloop-7f468cd8b8-lab01", "mock-uid-operations-crashloop-7f468cd8b8-lab01-pod");
 	// The same rollout as `mockRolloutDiagnosis`: 2.4.0 crash loops while a Pod of 2.3.1 still serves.
-	const servingPod = ref("v1", "Pod", "operations", "operations-5c9d7b6f44-t8n4w");
-	const servingImage = "registry.example.test/operations:2.3.1";
 	// A Pod of an even older revision fails for its own reason, which is not why the rollout is stuck.
-	const operationsOldPod = ref("v1", "Pod", "operations", "operations-66b8f5d9c7-old01");
 	const operationsImage = "registry.example.test/operations:2.4.0";
+	const servingImage = "registry.example.test/operations:2.3.1";
+	const servingPod = ref("v1", "Pod", "operations", "operations-5c9d7b6f44-t8n4w");
+	const operationsOldPod = ref("v1", "Pod", "operations", "operations-66b8f5d9c7-old01");
 	const crashMessage = "Deployment operations did not roll out: container app in Pod operations-crashloop-7f468cd8b8-lab01 reports CrashLoopBackOff";
 	const rolloutFailed: Partial<DeliveryTrace> = {
 		state: "failed",

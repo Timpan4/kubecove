@@ -85,7 +85,7 @@ export function mockRolloutDiagnosis(
 		args.namespace === NAMESPACE &&
 		((args.kind === "Deployment" && args.name === ROLLOUT_DEPLOYMENT) || (args.kind === "Pod" && args.name === ROLLOUT_POD));
 	const deployment = object(cluster, "apps/v1", "Deployment", ROLLOUT_DEPLOYMENT);
-	const newSet = object(cluster, "apps/v1", "ReplicaSet", "operations-crashloop-7f468cd8b8");
+	const newSet = object(cluster, "apps/v1", "ReplicaSet", "operations-7f468cd8b8");
 	const oldSet = object(cluster, "apps/v1", "ReplicaSet", "operations-5c9d7b6f44");
 	const original = object(cluster, "v1", "Pod", ROLLOUT_POD);
 	const replaced = script === "rollout-replaced";
@@ -124,7 +124,7 @@ export function mockRolloutDiagnosis(
 		deployment,
 		replicas: {
 			desired: 1,
-			total: 2,
+			total: 3,
 			updated: 1,
 			ready: 1,
 			available: 1,

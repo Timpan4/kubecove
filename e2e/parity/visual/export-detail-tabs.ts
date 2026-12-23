@@ -6,7 +6,7 @@ import { readResourceYaml } from "../../../src/features/resource-detail/resource
 import { buildYamlApplyRequest } from "../../../src/features/resource-detail/yamlApplyModel";
 import { canFollowRequest } from "../../../src/features/resource-detail/request-path-model";
 import { getRequestPath, type TauriClient } from "../../../src/lib/tauri";
-import { diagnosisCases } from "../../../src/lib/tauri-dev-mock-diagnosis";
+import { mockCases } from "../../../src/lib/tauri-dev-mock-composition";
 import { emptyTemplateRevisions, operationsRevisions } from "../../../src/lib/tauri-dev-mock-data";
 import type {
 	ClusterOperationResult,
@@ -31,7 +31,7 @@ const LINT_DRAFTS = [
 	"apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: payments-api\n  name: payments-api-v2\n  labels: !custom\n    app: payments\nspec: ]\n",
 ];
 
-export async function streamMessages(client: TauriClient, command: string, request: { batchLines: boolean; container?: string }): Promise<StreamMessage[]> {
+export async function streamMessages(client: TauriClient, command: string, request: { batchLines: boolean; container?: string; previous?: boolean }): Promise<StreamMessage[]> {
 	const messages: StreamMessage[] = [];
 	if (!client.createChannel) throw new Error("The mock client has no stream channel");
 	const channel = client.createChannel<StreamMessage>((message) => messages.push(message));
@@ -51,6 +51,7 @@ export async function exportDetailTabs(client: TauriClient, resources: ResourceS
 	const logs = {
 		pod: await streamMessages(client, "start_pod_log_stream", { batchLines: true }),
 		export: await streamMessages(client, "start_pod_log_stream", { batchLines: true, container: "export" }),
+		previous: await streamMessages(client, "start_pod_log_stream", { batchLines: true, previous: true }),
 		aggregate: await streamMessages(client, "start_aggregated_log_stream", { batchLines: true }),
 	};
 	const targets = resources.filter((row) =>
@@ -162,5 +163,5 @@ export async function exportDetailTabs(client: TauriClient, resources: ResourceS
 		const request = buildYamlApplyRequest({ resource: focus, yaml, yamlEncoding: "yaml", forceConflicts: false });
 		yamlLint.push({ request, result: await client.invoke<KubernetesYamlLintResult>("lint_kubernetes_yaml", { request }) });
 	}
-	return { logs, revisions, revisionCases, statefulSets, actions: { states, pausedState, previews, executions }, yamlApply, yamlLint, yamlReads, compareSides, requestPaths, diagnoses: diagnosisCases };
+	return { logs, revisions, revisionCases, statefulSets, actions: { states, pausedState, previews, executions }, yamlApply, yamlLint, yamlReads, compareSides, requestPaths, diagnoses: mockCases };
 }

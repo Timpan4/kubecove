@@ -8,6 +8,7 @@ use super::super::Inspector;
 use super::super::controls::{Variant, button};
 use super::super::detail::{Detail, DetailTab, ResourceDetail};
 use super::super::loading::LoadingDelays;
+use super::super::log_view::LogRun;
 use super::super::partial;
 use super::super::request::{Fetch, Query};
 use crate::model::exact_timestamp;
@@ -67,11 +68,11 @@ impl Inspector {
     }
 
     /// Reads the exact object first, so a replaced or deleted one is reported here instead of
-    /// opened. `container` opens its logs.
+    /// opened. `logs` opens the logs of one container run.
     fn open_diagnosis_target(
         &mut self,
         target: DeliveryObjectRef,
-        container: Option<String>,
+        logs: Option<LogRun>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -108,9 +109,9 @@ impl Inspector {
                             this.visit_resource(&resource, cx);
                             this.show_loaded_detail(resource, None, Ok(data), window, cx);
                             if let Detail::Ready(detail) = &mut this.detail
-                                && container.is_some()
+                                && logs.is_some()
                             {
-                                detail.log_container = container;
+                                detail.log_target = logs;
                                 this.set_tab(DetailTab::Logs, window, cx);
                             }
                         });
@@ -127,6 +128,12 @@ impl Inspector {
         }));
         cx.notify();
     }
+}
+
+/// What the last read found, while the open object still shows the state it explains.
+pub(super) fn data(detail: &ResourceDetail) -> Option<&WorkloadDiagnosis> {
+    let read = detail.diagnosis.read.data()?;
+    applies(&detail.data).then_some(read)
 }
 
 /// The section, or `None` when the resource needs no explanation or the read found nothing.
@@ -311,12 +318,19 @@ fn can_open(target: &DeliveryObjectRef) -> bool {
 fn open_button(
     id: &str,
     target: DeliveryObjectRef,
-    logs: Option<String>,
+    logs: Option<LogRun>,
     opening: bool,
     cx: &mut Context<Inspector>,
 ) -> impl IntoElement + use<> {
     let (text, name) = match &logs {
-        Some(container) => (
+        Some(LogRun {
+            container,
+            previous: true,
+        }) => (
+            "Previous logs",
+            format!("Open previous logs of {container} in {}", target.name),
+        ),
+        Some(LogRun { container, .. }) => (
             "Logs",
             format!("Open logs of {container} in {}", target.name),
         ),

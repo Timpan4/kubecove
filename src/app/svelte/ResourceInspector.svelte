@@ -8,7 +8,7 @@
 	import { Badge, Button } from "@/components/ui/svelte";
 	import type { ArgoApplicationSummary } from "@/lib/gitops-types";
 	import type { PaletteDetailTarget } from "@/features/command-palette/actions";
-	import type { PathStateDetailTab, PathStateResourceDetailState } from "@/lib/path-state";
+	import type { LogTarget, PathStateDetailTab, PathStateResourceDetailState } from "@/lib/path-state";
 	import { resourceKey } from "@/lib/resource-identity";
 	import type { TauriClient } from "@/lib/tauri";
 	import type { ResourceSummary } from "@/lib/types";
@@ -41,7 +41,7 @@
 		onOpenHelmRelease: (releaseName: string, namespace: string | null, cluster: string) => void;
 		onPathStateChange: (state: PathStateResourceDetailState) => void;
 		onPaletteTarget: (target: PaletteDetailTarget | null) => void;
-		onResourceInspect: (resource: ResourceSummary, tab?: PathStateDetailTab, container?: string) => void;
+		onResourceInspect: (resource: ResourceSummary, tab?: PathStateDetailTab, logs?: LogTarget) => void;
 	} = $props();
 </script>
 

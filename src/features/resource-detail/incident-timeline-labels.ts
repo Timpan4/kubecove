@@ -123,10 +123,8 @@ export function incidentTimelineTitle(
 		if (count)
 			return `${item.title} ${count} ${count === "1" ? "time" : "times"}`;
 	}
-	if (item.source === "container") {
-		const code = detail.match(/\bexit (-?\d+)\b/)?.[1];
-		if (code) return `${item.title} with exit code ${code}`;
-	}
+	if (item.source === "container" && item.exitCode !== undefined)
+		return `${item.title} with exit code ${item.exitCode}`;
 	if (
 		item.source === "container" ||
 		item.source === "restart" ||

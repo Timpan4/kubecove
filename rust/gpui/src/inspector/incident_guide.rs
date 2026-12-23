@@ -551,6 +551,7 @@ impl Inspector {
                     .children(Self::rollout_card(
                         super::rollout::RolloutSlot::Incident,
                         state.rollout.as_ref(),
+                        None,
                         cx,
                     ))
                     .child(

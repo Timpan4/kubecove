@@ -2,6 +2,7 @@
 //! and `HealthAssessmentBadge.svelte`. The rest of the inspector uses
 //! `details_tab` and the `MetadataDisclosure` state it keeps on the detail.
 
+mod composition;
 mod containers;
 mod diagnosis;
 mod flux_automation;
@@ -10,6 +11,9 @@ mod metadata;
 mod request_path;
 mod status;
 
+pub(super) use composition::{
+    ControlFocus, Evidence, SectionAnchors, SectionId, evidence_disclosure, section_link,
+};
 pub(super) use diagnosis::DiagnosisState;
 pub(super) use metadata::MetadataDisclosure;
 
@@ -21,7 +25,7 @@ use crate::model::health_source;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui::{self, Tone};
-use gpui_kit::{Context, Div, SharedString, div, prelude::*, px};
+use gpui_kit::{AnyElement, Context, Div, SharedString, div, prelude::*, px};
 use kubecove_lib::models::{
     HealthAssessmentCompleteness, HealthAssessmentState, ResourceDetailSection, ResourceSummary,
 };
@@ -68,7 +72,7 @@ pub(super) fn metadata_card(title: &str, rows: Vec<Div>) -> Div {
 }
 
 /// Incident summary from `DetailsTab.svelte`; the signal cards are in `timeline`.
-fn incident_summary(detail: &ResourceDetail, loading: &LoadingDelays) -> Div {
+fn incident_summary(detail: &ResourceDetail, evidence: &Evidence, loading: &LoadingDelays) -> Div {
     let summary = &detail.data.summary;
     let resource_label = format!("{}/{}", summary.kind, summary.name);
     let inventory = super::table_status::inventory_status(summary);
@@ -126,7 +130,7 @@ fn incident_summary(detail: &ResourceDetail, loading: &LoadingDelays) -> Div {
                         }),
                 ),
         )
-        .child(incident_signals(detail, loading))
+        .child(incident_signals(detail, evidence, loading))
 }
 
 fn evidence_card((index, section): (usize, &ResourceDetailSection)) -> Div {
@@ -168,14 +172,64 @@ fn health(summary: &ResourceSummary) -> (Tone, &'static str) {
     }
 }
 
-pub(super) fn details_tab(
+/// One section where the order puts it, or `None` when it has nothing to show for this object.
+fn section(
+    inspector: &Inspector,
     detail: &ResourceDetail,
-    timeline_rows: &super::timeline::State,
-    timezone: crate::preferences::TimestampTimezone,
-    loading: &LoadingDelays,
-    gateway: Option<Div>,
+    evidence: &Evidence,
+    id: SectionId,
+    stacked: bool,
+    cx: &mut Context<Inspector>,
+) -> Option<AnyElement> {
+    let timezone = inspector.persisted.preferences.timestamp_timezone;
+    let loading = &inspector.loading;
+    let content = match id {
+        SectionId::Storage => super::storage::section(detail, loading, timezone, cx)?,
+        SectionId::ImagePull => {
+            image_pull::image_pull_section(&evidence.image_pull)?.into_any_element()
+        }
+        SectionId::Diagnosis => {
+            diagnosis::section(detail, timezone, loading, cx)?.into_any_element()
+        }
+        SectionId::Rollout => {
+            let rollout = detail.rollout.as_ref();
+            let slot = super::rollout::RolloutSlot::Detail;
+            let card = Inspector::rollout_card(slot, rollout, Some(evidence), cx);
+            let changes = Inspector::observed_changes(rollout, timezone, cx);
+            if card.is_none() && changes.is_none() {
+                return None;
+            }
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .children(card)
+                .children(changes)
+                .into_any_element()
+        }
+        SectionId::RequestPath => {
+            request_path::section(detail, timezone, loading, cx)?.into_any_element()
+        }
+        SectionId::Gateway => inspector.gateway_panel(detail, cx)?.into_any_element(),
+        SectionId::Automation => {
+            flux_automation::section(detail, timezone, loading, cx)?.into_any_element()
+        }
+        SectionId::Delivery => inspector.delivery_section(detail, evidence, stacked, cx)?,
+        SectionId::Profile => inspector.profile_section(detail, stacked, cx)?,
+        SectionId::Consumers => inspector.consumers_section(detail, cx)?,
+    };
+    Some(composition::anchored(detail, id, content).into_any_element())
+}
+
+/// `stacked`: the panel is too narrow for two columns of delivery facts.
+pub(super) fn details_tab(
+    inspector: &Inspector,
+    detail: &ResourceDetail,
+    stacked: bool,
     cx: &mut Context<Inspector>,
 ) -> Div {
+    let timezone = inspector.persisted.preferences.timestamp_timezone;
+    let loading = &inspector.loading;
     let summary = &detail.data.summary;
     let (tone, label) = health(summary);
     let source = health_source(&summary.health_assessment.winning_sources);
@@ -187,7 +241,23 @@ pub(super) fn details_tab(
             .test_support()
             .aria_label(text)
     };
-    let timeline = timeline(detail, timeline_rows, timezone, cx);
+    let timeline = timeline(detail, &inspector.timeline, timezone, cx);
+    let evidence = Evidence::new(detail);
+    let (problems, rest) = evidence.order();
+    let mut sections = Vec::new();
+    for id in problems {
+        sections.extend(section(inspector, detail, &evidence, id, stacked, cx));
+    }
+    sections.push(
+        div()
+            .id("details-section:Incident summary")
+            .test_support()
+            .child(incident_summary(detail, &evidence, loading))
+            .into_any_element(),
+    );
+    for id in rest {
+        sections.extend(section(inspector, detail, &evidence, id, stacked, cx));
+    }
     let column = div()
         .flex()
         .flex_col()
@@ -239,30 +309,12 @@ pub(super) fn details_tab(
                 }),
         )
         .children(super::compare::panel(detail, timezone, cx))
-        .children(Inspector::rollout_card(
-            super::rollout::RolloutSlot::Detail,
-            detail.rollout.as_ref(),
-            cx,
-        ))
-        .children(gateway)
-        .children(Inspector::observed_changes(
-            detail.rollout.as_ref(),
-            timezone,
-            cx,
-        ))
-        .when_some(image_pull::image_pull_section(detail), |column, section| {
-            column.child(section)
-        })
-        .children(diagnosis::section(detail, timezone, loading, cx))
-        .children(flux_automation::section(detail, timezone, loading, cx))
-        .child(incident_summary(detail, loading))
-        .children(request_path::section(detail, timezone, loading, cx))
+        .children(sections)
         .child(timeline.section);
     if !timeline.near_end {
         return column;
     }
     column
-        .children(super::storage::section(detail, loading, timezone, cx))
         .when_some(status::conditions(detail, timezone), |column, section| {
             column.child(section)
         })

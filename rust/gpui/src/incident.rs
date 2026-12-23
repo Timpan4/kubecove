@@ -1,8 +1,8 @@
 //! Incident signals and the Events tab model for the detail panel, ported from
 //! `src/features/resource-detail/helpers.ts` (`buildIncidentSignals`),
-//! `incident-events.ts` and `eventsTabModel.ts`. Container signals are not
-//! ported: the native client does not parse container statuses yet.
+//! `incident-events.ts` and `eventsTabModel.ts`.
 
+use crate::incidents::{guidance::Tone, signals};
 use chrono::{DateTime, FixedOffset, Local};
 use kubecove_lib::models::{ResourceEventSummary, ResourceSummary};
 use serde_json::Value;
@@ -142,13 +142,40 @@ pub fn status_tone(status: Option<&str>) -> SignalTone {
     }
 }
 
-/// `buildIncidentSignals` without container rows, which the web passes only for Pods.
+/// A container signal with its timestamps formatted.
+fn container_signal(signal: signals::Signal, source: &'static str) -> IncidentSignal {
+    let mut value = signal.value;
+    // Backwards, so each range still fits. A message that quotes the same time stays as reported.
+    for time in signal.times.into_iter().rev() {
+        let shown = full_timestamp(&value[time.clone()]);
+        value.replace_range(time, &shown);
+    }
+    IncidentSignal {
+        label: signal.label,
+        value,
+        tone: match signal.tone {
+            Tone::Error => SignalTone::Error,
+            Tone::Warning => SignalTone::Warning,
+            Tone::Info => SignalTone::Info,
+            _ => SignalTone::Neutral,
+        },
+        source,
+    }
+}
+
+/// `buildIncidentSignals`. A Pod's restarts come from its container statuses.
 pub fn incident_signals(
     resource: &ResourceSummary,
     conditions: &[ConditionRow],
     events: &[ResourceEventSummary],
+    status: Option<&Value>,
 ) -> Vec<IncidentSignal> {
-    let mut signals = Vec::new();
+    let (containers, container_restarts) =
+        signals::container_signals(resource, status.unwrap_or(&Value::Null));
+    let mut signals: Vec<_> = containers
+        .into_iter()
+        .map(|signal| container_signal(signal, "container"))
+        .collect();
     if let Some(value) = warning_summary(events) {
         signals.push(IncidentSignal {
             label: "Warning events".into(),
@@ -158,7 +185,9 @@ pub fn incident_signals(
         });
     }
     let restarts = resource.restarts.unwrap_or(0);
-    if restarts > 0 {
+    if resource.kind == "Pod" {
+        signals.extend(container_restarts.map(|signal| container_signal(signal, "status")));
+    } else if restarts > 0 {
         signals.push(IncidentSignal {
             label: "Restarts".into(),
             value: restarts.to_string(),

@@ -56,8 +56,14 @@ impl Fixture {
             .cloned()
             .collect();
         let script = self.coverage_script();
+        let composed = self
+            .diagnosis_case(&resource)
+            .and_then(|case| case.rollout.clone());
         let context = resource.cluster.clone();
         let read = Box::pin(async move {
+            if let Some(composed) = composed {
+                return Ok(composed);
+            }
             let named = |script: &str| cases.iter().find(|case| case.script == script);
             Ok(named(&script)
                 .or_else(|| named("base"))

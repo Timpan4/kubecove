@@ -100,11 +100,19 @@ export interface PathStateResourceBrowserState {
 	tablePanelOpen: boolean;
 }
 
+/** A container whose logs to open. `previous` is its run before the last restart. */
+export interface LogTarget {
+	container: string;
+	previous?: boolean;
+}
+
 export interface PathStateResourceDetailState {
 	activeTab: PathStateDetailTab;
 	metadataLabelsExpanded: boolean;
 	metadataAnnotationsExpanded: boolean;
 	selectedContainer: string;
+	/** Set only by the control that opens the panel. A restored panel shows the current run. */
+	logPrevious?: boolean;
 	logFilter: string;
 	logWrapLines: boolean;
 	logLatestFirst: boolean;

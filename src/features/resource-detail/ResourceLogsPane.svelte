@@ -24,6 +24,7 @@
 		podUid,
 		kubeconfigSourceKey,
 		containerOptions,
+		previousRun,
 		selectedContainer = $bindable(""),
 		active,
 		logFilter = $bindable(""),
@@ -36,6 +37,8 @@
 		podUid?: string;
 		kubeconfigSourceKey?: string;
 		containerOptions: string[];
+		/** Which run of the container was asked for: its previous one, its current one or either. */
+		previousRun?: boolean;
 		selectedContainer: string;
 		active: boolean;
 		logFilter: string;
@@ -47,20 +50,25 @@
 	const queryClient = useQueryClient();
 	const docked = $derived(sessionDock.logsFor(resource));
 
+	/** A run that was asked for opens again with its own container, whichever one a docked stream shows now. */
 	function open(): LogSession {
 		return LogSession.open(() => ({ client, resource, podUid, kubeconfigSourceKey, containerOptions }), {
-			container: selectedContainer,
+			container: asked.previous === undefined ? selectedContainer : asked.container,
 			filter: logFilter,
 			wrapLines: logWrapLines,
 			latestFirst: logLatestFirst,
+			previous: asked.previous,
 		});
 	}
 
 	// A stream has one owner: this pane, or the dock once it is handed over.
-	// The dock's stream answers for this target unless another container's logs were asked for.
-	let own = $state.raw(
-		untrack(() => (docked.some(({ session }) => !selectedContainer || session.container === selectedContainer) ? null : open())),
-	);
+	// The dock's stream answers for this target unless another container's logs, or another run's, were asked for.
+	// `selectedContainer` follows the shown stream, so what was asked for is kept from the start.
+	const asked = untrack(() => ({ container: selectedContainer, previous: previousRun }));
+	const answer = $derived(docked.findLast(({ session }) => (!asked.container || session.container === asked.container) &&
+		(asked.previous === undefined || session.previous === asked.previous)));
+	const shown = $derived(answer ?? docked.at(-1));
+	let own = $state.raw(untrack(() => (answer ? null : open())));
 	onDestroy(() => own?.dispose());
 
 	$effect(() => {
@@ -68,7 +76,7 @@
 	});
 
 	$effect(() => {
-		const session = own ?? docked.at(-1)?.session;
+		const session = own ?? shown?.session;
 		if (!session) return;
 		selectedContainer = session.container;
 		logFilter = session.filter;
@@ -95,14 +103,14 @@
 <TabsContent value="logs" class="flex min-h-0 flex-col">
 	{#if own}
 		<LogSessionView session={own} {active} onOpenInDock={openInDock} />
-	{:else if docked.length > 0}
+	{:else if shown}
 		<Empty class="min-h-72 flex-1 border border-dashed">
 			<EmptyHeader>
 				<EmptyTitle>{docked.length} log {docked.length === 1 ? "stream" : "streams"} in the dock</EmptyTitle>
 				<EmptyDescription>A docked stream keeps running until you close it or leave this workspace.</EmptyDescription>
 			</EmptyHeader>
 			<EmptyContent class="flex-row flex-wrap justify-center">
-				<Button variant="outline" onclick={() => sessionDock.show(docked[docked.length - 1].key)}>
+				<Button variant="outline" onclick={() => sessionDock.show(shown.key)}>
 					<PanelBottomOpen data-icon="inline-start" /> Show in dock
 				</Button>
 				<Button variant="outline" onclick={() => (own = open())}>

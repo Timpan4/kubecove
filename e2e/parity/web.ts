@@ -23,6 +23,7 @@ import { deliveryTraceActions } from "./web-delivery-trace";
 import { profileActions } from "./web-profile";
 import { detailStatusActions } from "./web-detail-status";
 import { detailsActions } from "./web-details";
+import { detailsCompositionActions } from "./web-details-composition";
 import { diagnosisActions } from "./web-diagnosis";
 import { diagnosticsActions } from "./web-diagnostics";
 import { feedbackActions } from "./web-feedback";
@@ -74,6 +75,7 @@ const handlers: WebActions = mergeActionMaps(
 	deliveryTraceActions,
 	detailStatusActions,
 	detailsActions,
+	detailsCompositionActions,
 	diagnosisActions,
 	diagnosticsActions,
 	feedbackActions,

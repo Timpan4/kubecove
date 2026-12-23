@@ -35,6 +35,16 @@ impl Profile {
             stale: true,
         })
     }
+
+    pub(super) fn data(&self) -> Option<&ResourceProfile> {
+        self.query.data()?.as_ref()
+    }
+
+    /// Whether it may describe the object with `uid`. A replaced object keeps its profile.
+    pub(super) fn describes(&self, uid: Option<&str>) -> bool {
+        let opened = self.target.uid.as_deref();
+        opened.is_none() || uid.is_none() || opened == uid
+    }
 }
 
 impl Inspector {

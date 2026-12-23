@@ -1,0 +1,242 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "details-composition.pending-claim",
+      "title": "A Pod that waits for an unbound claim leads with the claim, and one section states each cause",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "openResources" },
+        { "action": "search", "value": "ledger-import-7c8d6f9b5-m4k7q" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "ledger-import-7c8d6f9b5-m4k7q" },
+        { "action": "expectDetail", "kind": "Pod", "namespace": "payments", "name": "ledger-import-7c8d6f9b5-m4k7q" },
+        { "action": "expectSections", "sections": ["Storage diagnosis", "Diagnosis", "Rollout diagnosis", "Delivery", "Incident summary"] },
+        { "action": "expectSectionText", "section": "Storage diagnosis", "text": "The StorageClass does not exist" },
+        { "action": "expectSectionText", "section": "Diagnosis", "text": "0/3 nodes are available: pod has unbound immediate PersistentVolumeClaims." },
+        { "action": "expectSectionOmits", "section": "Incident summary", "text": "PodScheduled" },
+        { "action": "expectSectionOmits", "section": "Rollout diagnosis", "text": "0/3 nodes are available" },
+        { "action": "expectSectionText", "section": "Diagnosis", "text": "Nodes: you have no permission." },
+        { "action": "followSectionLink", "section": "Rollout diagnosis", "text": "Same message as in", "target": "Diagnosis" },
+        { "action": "expectSectionAtTop", "section": "Diagnosis" },
+        { "action": "followSectionLink", "section": "Delivery", "text": "The cause is in", "target": "Rollout diagnosis" },
+        { "action": "expectSectionAtTop", "section": "Rollout diagnosis" }
+      ]
+    },
+    {
+      "id": "details-composition.stuck-deployment",
+      "title": "A stuck Deployment leads with its rollout, and Delivery links to the cause",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "openResources" },
+        { "action": "search", "value": "ledger-import" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "ledger-import" },
+        { "action": "expectDetail", "kind": "Deployment", "namespace": "payments", "name": "ledger-import" },
+        { "action": "expectSections", "sections": ["Rollout diagnosis", "Delivery", "Incident summary"] },
+        { "action": "expectStatedOnce", "section": "Rollout diagnosis", "text": "0/3 nodes are available: pod has unbound immediate PersistentVolumeClaims." },
+        { "action": "expectStatedOnce", "section": "Rollout diagnosis", "text": "ProgressDeadlineExceeded" },
+        { "action": "expectSectionOmits", "section": "Delivery", "text": "exceeded its progress deadline" },
+        { "action": "followSectionLink", "section": "Delivery", "text": "The cause is in", "target": "Rollout diagnosis", "via": "keyboard" }
+      ]
+    },
+    {
+      "id": "details-composition.held-image-pull",
+      "title": "A failed image pull and the sync window that holds the next version are two facts, and both stay",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "openResources" },
+        { "action": "search", "value": "invoice-renderer" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "invoice-renderer" },
+        { "action": "expectDetail", "kind": "Deployment", "namespace": "payments", "name": "invoice-renderer" },
+        { "action": "expectSections", "sections": ["Rollout diagnosis", "Delivery", "Incident summary"] },
+        { "action": "expectSectionText", "section": "Rollout diagnosis", "text": "ImagePullBackOff" },
+        { "action": "expectSectionText", "section": "Rollout diagnosis", "text": "manifest unknown" },
+        { "action": "expectSectionText", "section": "Delivery", "text": "Project default denies automated sync: deny window 0" },
+        { "action": "search", "value": "invoice-renderer-6b7f9c4d8-z2xkp" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "invoice-renderer-6b7f9c4d8-z2xkp" },
+        { "action": "expectDetail", "kind": "Pod", "namespace": "payments", "name": "invoice-renderer-6b7f9c4d8-z2xkp" },
+        { "action": "expectSections", "sections": ["Image pull evidence", "Rollout diagnosis", "Delivery", "Incident summary"] },
+        { "action": "expectSectionText", "section": "Image pull evidence", "text": "Back-off pulling image" },
+        { "action": "expectSectionText", "section": "Delivery", "text": "Project default denies automated sync: deny window 0" },
+        { "action": "expectSectionOmits", "section": "Incident summary", "text": "renderer waiting" },
+        { "action": "resizeViewport", "width": 1440, "height": 3600 },
+        { "action": "expectPageText", "text": "renderer waiting" }
+      ]
+    },
+    {
+      "id": "details-composition.healthy-pod",
+      "title": "A healthy Pod starts with its summary and keeps the facts behind Evidence",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "openResources" },
+        { "action": "search", "value": "ledger-api-5f6d7c8b9-h8wnd" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "ledger-api-5f6d7c8b9-h8wnd" },
+        { "action": "expectDetail", "kind": "Pod", "namespace": "payments", "name": "ledger-api-5f6d7c8b9-h8wnd" },
+        { "action": "expectSections", "sections": ["Incident summary", "Storage diagnosis", "Delivery"] },
+        { "action": "expectSectionText", "section": "Storage diagnosis", "text": "ledger-api-cache" },
+        { "action": "expectNoPageText", "text": "Actual capacity" },
+        { "action": "expectNoPageText", "text": "Ownership claim" },
+        { "action": "openEvidence", "section": "Storage diagnosis" },
+        { "action": "expectStorageRow", "group": "Observed", "label": "Actual capacity", "value": "5Gi" },
+        { "action": "openEvidence", "section": "Delivery", "via": "keyboard" },
+        { "action": "expectDeliveryFact", "section": "Ownership claim", "label": "Argo CD", "value": "Application argocd/ledger", "evidence": "Declared · Deployment payments/ledger-api · metadata.annotations[\"argocd.argoproj.io/tracking-id\"]" }
+      ]
+    },
+    {
+      "id": "details-composition.failed-job",
+      "title": "A failed Job leads with its diagnosis",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "openResources" },
+        { "action": "search", "value": "nightly-report-29431260" },
+        { "action": "openResource", "kind": "Job", "namespace": "payments", "name": "nightly-report-29431260" },
+        { "action": "expectDetail", "kind": "Job", "namespace": "payments", "name": "nightly-report-29431260" },
+        { "action": "expectSections", "sections": ["Diagnosis", "Incident summary"] },
+        { "action": "expectSectionText", "section": "Diagnosis", "text": "BackoffLimitExceeded" }
+      ]
+    },
+    {
+      "id": "details-composition.broken-service",
+      "title": "A Service with no ready endpoints leads with the break in its path",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "openResources" },
+        { "action": "search", "value": "ledger-gateway" },
+        { "action": "openResource", "kind": "Service", "namespace": "payments", "name": "ledger-gateway" },
+        { "action": "expectDetail", "kind": "Service", "namespace": "payments", "name": "ledger-gateway" },
+        { "action": "expectSections", "sections": ["Configured path", "Incident summary"] },
+        { "action": "expectSectionText", "section": "Configured path", "text": "None of the 1 matched Pods is ready." }
+      ]
+    },
+    {
+      "id": "details-composition.disagreement",
+      "title": "Two sections that report different reasons for one rollout both keep theirs",
+      "steps": [
+        { "action": "coverageScript", "script": "rollout-not-ready" },
+        { "action": "openResources" },
+        { "action": "search", "value": "operations" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "operations", "name": "operations" },
+        { "action": "expectDetail", "kind": "Deployment", "namespace": "operations", "name": "operations" },
+        { "action": "expectSectionText", "section": "Rollout diagnosis", "text": "1 Pod runs but app is not ready" },
+        { "action": "expectSectionText", "section": "Rollout diagnosis", "text": "containers with unready status: [app]" },
+        { "action": "expectSectionText", "section": "Delivery", "text": "Deployment operations exceeded its progress deadline" }
+      ]
+    },
+    {
+      "id": "details-composition.profile",
+      "title": "Related objects follow a healthy workload's summary, and a scaler with a replaced target leads with its profile",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "metrics-gateway" },
+        { "action": "openResource", "kind": "Deployment", "name": "metrics-gateway", "namespace": "platform" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "metrics-gateway", "namespace": "platform" },
+        { "action": "expectSections", "sections": ["Incident summary", "Profile", "Delivery"] },
+        { "action": "openProfileObject", "object": "ScaledObject platform/metrics-gateway" },
+        { "action": "expectDetail", "kind": "ScaledObject", "name": "metrics-gateway", "namespace": "platform" },
+        { "action": "expectSections", "sections": ["Profile", "Incident summary"] },
+        { "action": "search", "value": "todo-web" },
+        { "action": "openResource", "kind": "Deployment", "name": "todo-web", "namespace": "todo" },
+        { "action": "openProfileObject", "object": "ScaledObject todo/todo-web" },
+        { "action": "expectDetail", "kind": "ScaledObject", "name": "todo-web", "namespace": "todo" },
+        { "action": "expectSections", "sections": ["Incident summary", "Profile"] },
+        { "action": "expectProfileRow", "label": "Trigger authentication", "value": "TriggerAuthentication todo/todo-queue", "badge": "Denied", "note": "You have no permission to read this TriggerAuthentication." }
+      ]
+    },
+    {
+      "id": "details-composition.source",
+      "title": "What uses a source comes after its summary and delivery",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "expandNav", "page": "GitOps" },
+        { "action": "openPage", "page": "Flux" },
+        { "action": "openGitOpsDetails", "kind": "GitRepository", "name": "platform", "namespace": "flux-system" },
+        { "action": "expectDetail", "kind": "GitRepository", "name": "platform", "namespace": "flux-system" },
+        { "action": "expectSections", "sections": ["Incident summary", "Used by"] }
+      ]
+    },
+    {
+      "id": "details-composition.docked-previous-logs",
+      "title": "A docked stream answers for a failed container's previous logs only when it shows that run",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "openResources" },
+        { "action": "search", "value": "ledger-export-29431300" },
+        { "action": "openResource", "kind": "Job", "namespace": "payments", "name": "ledger-export-29431300" },
+        { "action": "clickDiagnosis", "label": "Open previous logs of export in ledger-export-29431300-c9v6d" },
+        { "action": "expectDetailTab", "tab": "Logs" },
+        { "action": "expectPreviousLogs" },
+        { "action": "coverageClick", "label": "Previous container" },
+        { "action": "dockControl", "operation": "openLogs" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / ledger-export-29431300-c9v6d · logs · export, live"] },
+        { "action": "openResource", "kind": "Job", "namespace": "payments", "name": "ledger-export-29431300" },
+        { "action": "clickDiagnosis", "label": "Open previous logs of export in ledger-export-29431300-c9v6d" },
+        { "action": "expectDetailTab", "tab": "Logs" },
+        { "action": "expectPreviousLogs" },
+        { "action": "dockControl", "operation": "openLogs" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / ledger-export-29431300-c9v6d · logs · export, live", "mock-dev / payments / ledger-export-29431300-c9v6d · logs · export, snapshot"] },
+        { "action": "openResource", "kind": "Job", "namespace": "payments", "name": "ledger-export-29431300" },
+        { "action": "clickDiagnosis", "label": "Open previous logs of export in ledger-export-29431300-c9v6d" },
+        { "action": "expectDetailTab", "tab": "Logs" },
+        { "action": "dockControl", "operation": "showLogs" },
+        { "action": "expectDockLogs", "lines": 2, "contains": "previous instance terminated" },
+        { "action": "dockControl", "operation": "collapse" },
+        { "action": "dockControl", "operation": "anotherLogs" },
+        { "action": "expectPreviousLogs" },
+        { "action": "coverageClick", "label": "Previous container" },
+        { "action": "dockControl", "operation": "openLogs" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / ledger-export-29431300-c9v6d · logs · export, live", "mock-dev / payments / ledger-export-29431300-c9v6d · logs · export, snapshot", "mock-dev / payments / ledger-export-29431300-c9v6d · logs · export, live"] },
+        { "action": "openResource", "kind": "Job", "namespace": "payments", "name": "ledger-export-29431300" },
+        { "action": "clickDiagnosis", "label": "Open previous logs of export in ledger-export-29431300-c9v6d" },
+        { "action": "expectDetailTab", "tab": "Logs" },
+        { "action": "dockControl", "operation": "showLogs" },
+        { "action": "expectDockLogs", "lines": 2, "contains": "previous instance terminated" }
+      ]
+    },
+    {
+      "id": "details-composition.asked-logs-container",
+      "title": "Another stream opens the previous logs that were asked for, whichever container the docked stream shows now",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "openResources" },
+        { "action": "search", "value": "ledger-export-29431300" },
+        { "action": "openResource", "kind": "Job", "namespace": "payments", "name": "ledger-export-29431300" },
+        { "action": "clickDiagnosis", "label": "Open previous logs of export in ledger-export-29431300-c9v6d" },
+        { "action": "expectDetailTab", "tab": "Logs" },
+        { "action": "expectPreviousLogs" },
+        { "action": "dockControl", "operation": "openLogs" },
+        { "action": "coverageSelect", "label": "Log container", "value": "uploader" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / ledger-export-29431300-c9v6d · logs · uploader, snapshot"] },
+        { "action": "dockControl", "operation": "collapse" },
+        { "action": "dockControl", "operation": "anotherLogs" },
+        { "action": "expectLogContainer", "container": "export" },
+        { "action": "expectPreviousLogs" }
+      ]
+    },
+    {
+      "id": "details-composition.reads",
+      "title": "Opening a Pod reads each source once, and a row it opens starts one details read",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "openResources" },
+        { "action": "search", "value": "ledger-import-7c8d6f9b5-m4k7q" },
+        { "action": "mockTiming", "control": {"operation": "release", "command": "get_resource_details", "context": "mock-dev"} },
+        { "action": "mockTiming", "control": {"operation": "release", "command": "get_delivery_trace", "context": "mock-dev"} },
+        { "action": "mockTiming", "control": {"operation": "release", "command": "get_rollout_diagnosis", "context": "mock-dev"} },
+        { "action": "mockTiming", "control": {"operation": "release", "command": "get_storage_diagnosis", "context": "mock-dev"} },
+        { "action": "mockTiming", "control": {"operation": "release", "command": "get_workload_diagnosis", "context": "mock-dev"} },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "ledger-import-7c8d6f9b5-m4k7q" },
+        { "action": "expectDetail", "kind": "Pod", "namespace": "payments", "name": "ledger-import-7c8d6f9b5-m4k7q" },
+        { "action": "expectSections", "sections": ["Storage diagnosis", "Diagnosis", "Rollout diagnosis", "Delivery", "Incident summary"] },
+        { "action": "mockTiming", "control": {"operation": "expectRequests", "command": "get_resource_details", "context": "mock-dev", "count": 1} },
+        { "action": "mockTiming", "control": {"operation": "expectRequests", "command": "get_delivery_trace", "context": "mock-dev", "count": 1} },
+        { "action": "mockTiming", "control": {"operation": "expectRequests", "command": "get_rollout_diagnosis", "context": "mock-dev", "count": 1} },
+        { "action": "mockTiming", "control": {"operation": "expectRequests", "command": "get_storage_diagnosis", "context": "mock-dev", "count": 1} },
+        { "action": "mockTiming", "control": {"operation": "expectRequests", "command": "get_workload_diagnosis", "context": "mock-dev", "count": 1} },
+        { "action": "clickDiagnosis", "label": "Open PersistentVolumeClaim ledger-import-data" },
+        { "action": "expectDetail", "kind": "PersistentVolumeClaim", "namespace": "payments", "name": "ledger-import-data" },
+        { "action": "expectSectionText", "section": "Storage diagnosis", "text": "The StorageClass does not exist" },
+        { "action": "mockTiming", "control": {"operation": "expectRequests", "command": "get_resource_details", "context": "mock-dev", "count": 2} }
+      ]
+    }
+  ]
+}

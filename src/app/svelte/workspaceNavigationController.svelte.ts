@@ -6,7 +6,7 @@ import type { ResourceSummary } from "@/lib/types";
 import type { ArgoApplicationSummary } from "@/lib/gitops-types";
 import type { SavedWorkspace } from "@/lib/workspace-model";
 import { getSettingsSnapshot } from "@/lib/settings-store";
-import { schedulePathStateWrite, flushPathStateWrite, type PathStateDetailTab, type PathStateResourceDetailState, type PathStateSurfacesState, type PathStateWorkspaceSnapshot } from "@/lib/path-state";
+import { schedulePathStateWrite, flushPathStateWrite, type LogTarget, type PathStateDetailTab, type PathStateResourceDetailState, type PathStateSurfacesState, type PathStateWorkspaceSnapshot } from "@/lib/path-state";
 import { pendingWorkspaceStop } from "@/features/live-sessions/workspaceSessionGuard";
 import { getSessionStopErrorReporter } from "@/features/live-sessions/openExecSessions.svelte";
 import { canLeaveYamlDraft, clearYamlDraftNotice, hasBlockingDraft } from "@/features/resource-detail/yamlDraftGuard.svelte";
@@ -322,13 +322,14 @@ export function workspaceNavigationController({
 			workspaceStore.recordRecentResource(getWorkspace().id, resource));
 	}
 
-	function detailPathStateForTab(activeTab: PathStateDetailTab, container?: string): PathStateResourceDetailState {
+	function detailPathStateForTab(activeTab: PathStateDetailTab, logs?: LogTarget): PathStateResourceDetailState {
 		const settings = getSettingsSnapshot();
 		return {
 			activeTab,
 			metadataLabelsExpanded: resourceDetailPathState?.metadataLabelsExpanded ?? false,
 			metadataAnnotationsExpanded: resourceDetailPathState?.metadataAnnotationsExpanded ?? false,
-			selectedContainer: container ?? resourceDetailPathState?.selectedContainer ?? "",
+			selectedContainer: logs?.container ?? resourceDetailPathState?.selectedContainer ?? "",
+			logPrevious: logs?.previous,
 			logFilter: resourceDetailPathState?.logFilter ?? "",
 			logWrapLines: resourceDetailPathState?.logWrapLines ?? true,
 			logLatestFirst: resourceDetailPathState?.logLatestFirst ?? false,
@@ -338,9 +339,9 @@ export function workspaceNavigationController({
 		};
 	}
 
-	function inspectResource(resource: ResourceSummary, detailTab?: PathStateDetailTab, container?: string) {
+	function inspectResource(resource: ResourceSummary, detailTab?: PathStateDetailTab, logs?: LogTarget) {
 		applyWorkspaceNavigation({ type: "inspectResource", resource }, true, () => {
-			resourceDetailPathState = detailTab ? detailPathStateForTab(detailTab, container) : null;
+			resourceDetailPathState = detailTab ? detailPathStateForTab(detailTab, logs) : null;
 			workspaceStore.recordRecentResource(getWorkspace().id, resource);
 		});
 	}

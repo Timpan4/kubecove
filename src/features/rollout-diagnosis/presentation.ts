@@ -39,6 +39,11 @@ export function objectLabel(object: RolloutObjectRef): string {
 	return `${object.kind} ${object.name}`;
 }
 
+/** Whether both are one live object. A recreated Pod can have the same name, so a known UID has to match. */
+export function isSameObject({ kind, name, uid }: ResourceSummary, object: RolloutObjectRef): boolean {
+	return object.kind === kind && object.name === name && (!uid || object.uid === uid);
+}
+
 export function objectIdentity(object: RolloutObjectRef): string {
 	return `${object.cluster} / ${object.namespace} / ${objectLabel(object)}, UID ${object.uid}`;
 }

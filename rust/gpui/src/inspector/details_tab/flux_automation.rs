@@ -342,10 +342,7 @@ fn object_card(id: &str, item: &FluxTraceObject, timezone: TimestampTimezone) ->
 }
 
 fn fact_value(id: &str, fact: &DeliveryStatusFact, timezone: TimestampTimezone) -> Div {
-    let fails = matches!(
-        (fact.label.as_str(), fact.value.as_str()),
-        ("Ready", "False") | ("Stalled", "True")
-    );
+    let fails = fact_fails(fact);
     div()
         .flex()
         .flex_col()
@@ -438,4 +435,12 @@ fn gaps(trace: &FluxAutomationTrace) -> Div {
                 .enumerate()
                 .map(|(index, gap)| labeled(format!("flux-gap:{index}"), gap.message.clone())),
         )
+}
+
+/// A Ready condition that is False, or a Stalled one that is True.
+pub(super) fn fact_fails(fact: &DeliveryStatusFact) -> bool {
+    matches!(
+        (fact.label.as_str(), fact.value.as_str()),
+        ("Ready", "False") | ("Stalled", "True")
+    )
 }

@@ -14,6 +14,7 @@ use super::Inspector;
 use super::controls::{Variant, button};
 use super::copyable::copy_button;
 use super::detail::{Detail, DetailTab, ResourceDetail};
+use super::details_tab::{ControlFocus, Evidence, SectionId, evidence_disclosure, section_link};
 use super::friendly_error;
 use super::navigation_state::same_resource;
 use super::overlay_motion::Tooltip;
@@ -39,6 +40,8 @@ pub(super) struct Delivery {
     stale: bool,
     /// The rendered text, rebuilt after a read or when the timezone preference changes.
     view: RefCell<Option<(TimestampTimezone, Rc<View>)>>,
+    /// Whether a workload's facts are shown. A controller's always are.
+    evidence_open: bool,
 }
 
 impl Delivery {
@@ -48,7 +51,12 @@ impl Delivery {
             query: Query::default(),
             stale: true,
             view: RefCell::default(),
+            evidence_open: false,
         })
+    }
+
+    pub(super) fn data(&self) -> Option<&DeliveryTrace> {
+        self.query.data()
     }
 
     fn view(&self, trace: &DeliveryTrace, timezone: TimestampTimezone) -> Rc<View> {
@@ -151,6 +159,7 @@ impl Inspector {
     pub(super) fn delivery_section(
         &self,
         detail: &ResourceDetail,
+        evidence: &Evidence,
         stacked: bool,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
@@ -221,12 +230,64 @@ impl Inspector {
         if let Some(trace) = trace {
             let view = delivery.view(trace, self.persisted.preferences.timestamp_timezone);
             let summary = model::summary(trace);
-            // Who competes explains the state, so it comes before what the controllers wait for.
+            // `model::view` lists the blockers in the same order.
+            let blockers = trace
+                .controllers
+                .iter()
+                .flat_map(|controller| &controller.blockers);
+            let blockers: Vec<_> = view
+                .blockers
+                .iter()
+                .zip(blockers)
+                .enumerate()
+                .map(|(index, (blocker, source))| {
+                    let elsewhere = evidence
+                        .rollout_states(source)
+                        .then_some(&evidence.controls);
+                    blocker_card(index, blocker, elsewhere, cx)
+                })
+                .collect();
+            let controller = delivery.target.role == DeliveryTargetRole::Controller;
+            // Who competes explains the state, so it is not behind the disclosure.
             // A remote server can report a conflict without anything to list.
-            let lead = usize::from(
-                trace.claims_conflict && delivery.target.role != DeliveryTargetRole::Controller,
-            )
-            .min(view.sections.len());
+            let lead = usize::from(trace.claims_conflict && !controller).min(view.sections.len());
+            let claims: Vec<_> = view.sections[..lead]
+                .iter()
+                .map(|section| facts(0, section, stacked, cx))
+                .collect();
+            let content = (controller || delivery.evidence_open).then(|| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .children(
+                        view.sections
+                            .iter()
+                            .enumerate()
+                            .skip(lead)
+                            .map(|(index, section)| facts(index, section, stacked, cx)),
+                    )
+                    .child(ui::muted(ui::xs(view.read_at.clone())))
+            });
+            let content = if controller {
+                content
+            } else {
+                let toggle = |this: &mut Inspector| {
+                    if let Detail::Ready(detail) = &mut this.detail
+                        && let Some(delivery) = &mut detail.delivery
+                    {
+                        delivery.evidence_open = !delivery.evidence_open;
+                    }
+                };
+                Some(evidence_disclosure(
+                    "delivery-evidence".into(),
+                    SectionId::Delivery.title(),
+                    content,
+                    toggle,
+                    &evidence.controls,
+                    cx,
+                ))
+            };
             section = section
                 .child(
                     ui::sm(summary.clone())
@@ -242,26 +303,10 @@ impl Inspector {
                         "Matched by name only. No UID was available to verify this object.",
                     )))
                 })
-                .children(
-                    view.sections[..lead]
-                        .iter()
-                        .map(|section| facts(0, section, stacked, cx)),
-                )
-                .children(
-                    view.blockers
-                        .iter()
-                        .enumerate()
-                        .map(|(index, blocker)| blocker_card(index, blocker, cx)),
-                )
+                .children(claims)
+                .children(blockers)
                 .children(gaps(&view))
-                .children(
-                    view.sections
-                        .iter()
-                        .enumerate()
-                        .skip(lead)
-                        .map(|(index, section)| facts(index, section, stacked, cx)),
-                )
-                .child(ui::muted(ui::xs(view.read_at.clone())));
+                .children(content);
         }
         Some(section.into_any_element())
     }
@@ -386,7 +431,14 @@ fn evidence(line: &str) -> Div {
         .min_w_0()
 }
 
-fn blocker_card(index: usize, blocker: &BlockerView, cx: &mut Context<Inspector>) -> AnyElement {
+/// `elsewhere`: Rollout diagnosis states the cause that the blocker's message names. It holds the
+/// focus of the link that goes there.
+fn blocker_card(
+    index: usize,
+    blocker: &BlockerView,
+    elsewhere: Option<&ControlFocus>,
+    cx: &mut Context<Inspector>,
+) -> AnyElement {
     let (border, background) = if blocker.neutral {
         (Tokens::border(), Tokens::background())
     } else {
@@ -395,7 +447,18 @@ fn blocker_card(index: usize, blocker: &BlockerView, cx: &mut Context<Inspector>
             Tokens::destructive().opacity(0.05),
         )
     };
-    let description = std::iter::once(&blocker.message)
+    let message = elsewhere.is_none().then_some(&blocker.message);
+    let cause = elsewhere.map(|controls| {
+        section_link(
+            format!("delivery-cause:{index}"),
+            "The cause is in",
+            SectionId::Rollout,
+            controls,
+            cx,
+        )
+    });
+    let description = message
+        .into_iter()
         .chain(&blocker.note)
         .chain(&blocker.next_eligible)
         .chain(&blocker.evidence)
@@ -413,7 +476,8 @@ fn blocker_card(index: usize, blocker: &BlockerView, cx: &mut Context<Inspector>
         .border_color(border)
         .bg(background)
         .child(ui::semibold(ui::xs(blocker.title.clone())))
-        .child(ui::xs(blocker.message.clone()).w_full().min_w_0())
+        .children(message.map(|message| ui::xs(message.clone()).w_full().min_w_0()))
+        .children(cause)
         .when_some(blocker.note.clone(), |card, note| {
             card.child(ui::muted(ui::xs(note)).w_full().min_w_0())
         })
@@ -500,6 +564,8 @@ fn gaps(view: &View) -> Option<Div> {
 }
 
 fn facts(index: usize, section: &Section, stacked: bool, cx: &mut Context<Inspector>) -> Div {
+    // One column is too narrow for the title and a badge in one line. A lone button stays beside it.
+    let title_above = stacked && section.badge.is_some();
     let last = section.facts.len().saturating_sub(1);
     div()
         .flex()
@@ -511,14 +577,13 @@ fn facts(index: usize, section: &Section, stacked: bool, cx: &mut Context<Inspec
         .child(
             div()
                 .flex()
-                // One column is too narrow for the title, a badge and a button in one line.
-                .when(stacked, |row| row.flex_wrap())
+                .when(title_above, |row| row.flex_wrap())
                 .items_center()
                 .gap(px(8.))
                 .child(
                     ui::semibold(ui::xs(section.title.clone()))
                         .min_w_0()
-                        .when(stacked, |title| title.w_full())
+                        .when(title_above, |title| title.w_full())
                         .id(SharedString::from(format!("delivery-section:{index}")))
                         .test_support()
                         .aria_label(section.title.clone()),

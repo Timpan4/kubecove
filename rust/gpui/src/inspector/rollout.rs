@@ -47,6 +47,10 @@ impl Rollout {
         history::same_resource(&self.resource, resource)
     }
 
+    pub(super) fn data(&self) -> Option<&RolloutDiagnosis> {
+        self.data.as_ref()
+    }
+
     /// `verifiedOwner`: the Deployment that a Pod's read confirmed by owner UID. One that only an
     /// owner reference names was not read, so it has no replica counts.
     pub(super) fn verified_owner(&self) -> Option<ResourceSummary> {

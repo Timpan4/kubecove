@@ -29,10 +29,22 @@ pub(super) fn signal_accent(tone: SignalTone) -> (Hsla, Hsla) {
 }
 
 /// `mt-3 flex flex-col gap-2`: up to three signals, else the status line.
-pub(super) fn incident_signals(detail: &ResourceDetail, loading: &LoadingDelays) -> Div {
+pub(super) fn incident_signals(
+    detail: &ResourceDetail,
+    evidence: &super::details_tab::Evidence,
+    loading: &LoadingDelays,
+) -> Div {
     let summary = &detail.data.summary;
     let conditions = incident::condition_rows(detail.data.status.as_ref());
-    let signals = incident::incident_signals(summary, &conditions, detail.events.events());
+    let mut signals = incident::incident_signals(
+        summary,
+        &conditions,
+        detail.events.events(),
+        detail.data.status.as_ref(),
+    );
+    let active = signals.len();
+    signals.retain(|signal| !evidence.states_signal(signal));
+    let explained = signals.len() < active;
     let list = div().mt(px(12.)).flex().flex_col().gap(px(8.));
     let phase = loading.phase(
         "detail-signals",
@@ -46,6 +58,7 @@ pub(super) fn incident_signals(detail: &ResourceDetail, loading: &LoadingDelays)
             _ if phase.shown() => "Checking events and status signals...",
             EventsLoad::Pending => "Checking events and status signals...",
             EventsLoad::Failed(_) => "Status loaded; event signals are unavailable.",
+            EventsLoad::Ready(_) if explained => "The sections above explain every active signal.",
             EventsLoad::Ready(_) => "No active incident signals for this resource.",
         };
         return list.child(

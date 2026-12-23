@@ -2,26 +2,25 @@
 // Each case is one object with the diagnosis `workload_diagnosis/` reads for it.
 import type { DeliveryObjectRef } from "./delivery-types";
 import type { StorageClaimDiagnosis, StorageDiagnosis, StorageObject } from "./storage-diagnosis";
-import type { MockArgs } from "./tauri-dev-mock-contract";
-import { workloadDiagnosisPhase } from "./tauri-dev-mock-shell";
-import type { HealthAssessment, JsonObject, ResourceDetailsFull, ResourceSummary } from "./types";
+import type { MockCase } from "./tauri-dev-mock-composition";
+import type { HealthAssessment, JsonObject, ResourceDetailsFull } from "./types";
 import type { WorkloadDiagnosis } from "./workload-diagnosis-types";
 
-const CLUSTER = "mock-dev";
-const NAMESPACE = "payments";
+export const CLUSTER = "mock-dev";
+export const NAMESPACE = "payments";
 const API = {
 	Pod: "v1", PersistentVolumeClaim: "v1", ResourceQuota: "v1", Deployment: "apps/v1", ReplicaSet: "apps/v1",
-	Job: "batch/v1", CronJob: "batch/v1", HorizontalPodAutoscaler: "autoscaling/v2",
+	Service: "v1", Job: "batch/v1", CronJob: "batch/v1", HorizontalPodAutoscaler: "autoscaling/v2",
 } as const;
 
-const shared = { cluster: CLUSTER, readAt: "2026-06-29T09:25:00Z", owners: [], gaps: [] };
+export const shared = { cluster: CLUSTER, readAt: "2026-06-29T09:25:00Z", owners: [], gaps: [] };
 const notEvaluated: HealthAssessment = { state: "notEvaluated", completeness: "complete", winningSources: [], reasons: [], evidence: [] };
 
-function ref(kind: keyof typeof API, name: string, uid: string | null = `mock-${name}`): DeliveryObjectRef {
+export function ref(kind: keyof typeof API, name: string, uid: string | null = `mock-${name}`): DeliveryObjectRef {
 	return { cluster: CLUSTER, apiVersion: API[kind], kind, namespace: NAMESPACE, name, ...(uid && { uid }) };
 }
 
-function details(object: DeliveryObjectRef, status: string, ready: string | undefined, body: JsonObject): ResourceDetailsFull {
+export function details(object: DeliveryObjectRef, status: string, ready: string | undefined, body: JsonObject): ResourceDetailsFull {
 	const { kind, name, uid, apiVersion, namespace = null } = object;
 	return {
 		summary: {
@@ -34,13 +33,13 @@ function details(object: DeliveryObjectRef, status: string, ready: string | unde
 	};
 }
 
-const storageObject = ({ apiVersion = "", kind, name, uid }: DeliveryObjectRef): StorageObject => ({ apiVersion, kind, namespace: NAMESPACE, name, uid: uid ?? null });
-const clusterObject = (kind: "PersistentVolume" | "StorageClass", name: string): StorageObject =>
+export const storageObject = ({ apiVersion = "", kind, name, uid }: DeliveryObjectRef): StorageObject => ({ apiVersion, kind, namespace: NAMESPACE, name, uid: uid ?? null });
+export const clusterObject = (kind: "PersistentVolume" | "StorageClass", name: string): StorageObject =>
 	({ apiVersion: kind === "StorageClass" ? "storage.k8s.io/v1" : "v1", kind, namespace: null, name, uid: null });
-const rows = (entries: [string, string][]) => entries.map(([label, value]) => ({ label, value }));
-const storageOf = (subject: DeliveryObjectRef, ...claims: StorageClaimDiagnosis[]): StorageDiagnosis =>
+export const rows = (entries: [string, string][]) => entries.map(([label, value]) => ({ label, value }));
+export const storageOf = (subject: DeliveryObjectRef, ...claims: StorageClaimDiagnosis[]): StorageDiagnosis =>
 	({ cluster: CLUSTER, subject: storageObject(subject), readAt: shared.readAt, claims, omittedClaims: 0 });
-const noStorage = (subject: DeliveryObjectRef) => storageOf(subject);
+export const noStorage = (subject: DeliveryObjectRef) => storageOf(subject);
 
 const pending = ref("Pod", "reports-worker-6c9d7f5b44-tq8zn");
 const partial = ref("Pod", "reports-worker-6c9d7f5b44-w4x2c");
@@ -99,19 +98,6 @@ const refusedCreation: WorkloadDiagnosis["creation"] = {
 	}],
 };
 const refusedStatus = { replicas: 0, conditions: [{ type: "ReplicaFailure", status: "True", reason: "FailedCreate", message: refused }] };
-
-interface MockCase {
-	details: ResourceDetailsFull;
-	diagnosis?: WorkloadDiagnosis;
-	storage?: StorageDiagnosis;
-}
-
-/** An object the cases link to. It has nothing to explain itself, but the link must open its own object. */
-const link = (object: DeliveryObjectRef, status: string, ready?: string, body: JsonObject = {}): MockCase => ({ details: details(object, status, ready, body) });
-const inCluster = (...args: Parameters<typeof clusterObject>): DeliveryObjectRef => {
-	const { apiVersion, kind, name } = clusterObject(...args);
-	return { cluster: CLUSTER, apiVersion, kind, name, uid: `mock-${name}` };
-};
 
 export const diagnosisCases: MockCase[] = [
 	{
@@ -204,30 +190,4 @@ export const diagnosisCases: MockCase[] = [
 		}),
 		storage: noStorage(failedPod),
 	},
-	link(reports, "Rolling out", "0/2", { replicas: 2 }),
-	link(reportsSet, "Scaling", "0/2", { replicas: 2 }),
-	link(ref("HorizontalPodAutoscaler", "reports-worker"), "Active", undefined, { currentReplicas: 2, desiredReplicas: 4 }),
-	link(inCluster("PersistentVolume", "pv-reports-scratch"), "Bound", undefined, { phase: "Bound" }),
-	link(inCluster("StorageClass", "shared-nfs"), "Active"),
-	link(ref("Job", "ledger-export-29431240"), "Complete", "1/1", { succeeded: 1, conditions: [{ type: "Complete", status: "True" }] }),
 ];
-
-const matching = ({ clusterContext, kind, name, namespace }: MockArgs) => workloadDiagnosisPhase() && clusterContext === CLUSTER
-	? diagnosisCases.find(({ details: { summary } }) => summary.kind === kind && summary.name === name && summary.namespace === (namespace ?? null))
-	: undefined;
-
-export const diagnosisRows = (cluster: string): ResourceSummary[] =>
-	workloadDiagnosisPhase() && cluster === CLUSTER ? diagnosisCases.map((item) => item.details.summary) : [];
-
-export const diagnosisDetails = (args: MockArgs): ResourceDetailsFull | undefined => matching(args)?.details;
-
-export const diagnosisStorage = (args: MockArgs): StorageDiagnosis | undefined => matching(args)?.storage;
-
-export function workloadDiagnosis(args: MockArgs): WorkloadDiagnosis {
-	const { kind = "", name = "", namespace, clusterContext: cluster = CLUSTER } = args;
-	// Other mock objects report no replica counts, so they are read and have nothing to explain.
-	if (!workloadDiagnosisPhase()) return { ...shared, cluster, object: { cluster, kind, name, ...(namespace && { namespace }) } };
-	const diagnosis = matching(args)?.diagnosis;
-	if (!diagnosis) throw { kind: "notFound", message: "No fixture diagnosis" };
-	return diagnosis;
-}

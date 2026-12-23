@@ -5,6 +5,7 @@
 use super::guidance::Tone;
 use kubecove_lib::models::ResourceSummary;
 use serde_json::Value;
+use std::ops::Range;
 
 /// A restart older than this is stale (`staleRestartMs` default: one hour).
 const STALE_RESTART_MS: i64 = 60 * 60 * 1000;
@@ -15,6 +16,8 @@ pub struct Signal {
     pub value: String,
     /// The first timestamp part of the value.
     pub timestamp: Option<String>,
+    /// Where the value has its timestamp parts, in order.
+    pub times: Vec<Range<usize>>,
     pub tone: Tone,
 }
 
@@ -26,21 +29,22 @@ struct Condition {
 }
 
 #[derive(Default)]
-struct State {
-    state: Option<String>,
-    reason: Option<String>,
-    message: Option<String>,
-    finished_at: Option<String>,
-    exit_code: Option<i64>,
+pub(crate) struct State {
+    pub state: Option<String>,
+    pub reason: Option<String>,
+    pub message: Option<String>,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub exit_code: Option<i64>,
 }
 
-struct Container {
-    name: String,
+pub(crate) struct Container {
+    pub name: String,
     init: bool,
-    ready: Option<bool>,
-    restarts: i64,
-    current: State,
-    last: State,
+    pub ready: Option<bool>,
+    pub restarts: i64,
+    pub current: State,
+    pub last: State,
 }
 
 fn string(value: &Value, key: &str) -> Option<String> {
@@ -74,12 +78,13 @@ fn parse_state(state: Option<&Value>) -> State {
         state: Some(name.clone()),
         reason: string(fields, "reason"),
         message: string(fields, "message"),
+        started_at: string(fields, "startedAt"),
         finished_at: string(fields, "finishedAt"),
         exit_code: fields.get("exitCode").and_then(Value::as_i64),
     }
 }
 
-fn containers(status: &Value) -> Vec<Container> {
+pub(crate) fn containers(status: &Value) -> Vec<Container> {
     [
         "initContainerStatuses",
         "containerStatuses",
@@ -115,7 +120,7 @@ fn recent(timestamp: Option<&str>, now_ms: i64) -> bool {
         .is_some_and(|time| now_ms - time.timestamp_millis() <= STALE_RESTART_MS)
 }
 
-fn clean_completed(container: &Container) -> bool {
+pub(crate) fn clean_completed(container: &Container) -> bool {
     container.current.state.as_deref() == Some("terminated")
         && container.current.reason.as_deref() == Some("Completed")
         && container.current.exit_code.is_none_or(|code| code == 0)
@@ -144,6 +149,7 @@ fn actionable_restart(container: &Container, now_ms: i64, succeeded: bool) -> bo
     let has_previous = last.state.is_some()
         || last.reason.is_some()
         || last.message.is_some()
+        || last.started_at.is_some()
         || last.finished_at.is_some()
         || last.exit_code.is_some();
     current.state.as_deref() == Some("waiting")
@@ -193,6 +199,7 @@ fn container_tone(container: &Container) -> Tone {
 struct Parts {
     text: String,
     timestamp: Option<String>,
+    times: Vec<Range<usize>>,
 }
 
 impl Parts {
@@ -200,7 +207,9 @@ impl Parts {
         self.text.push_str(text);
     }
     fn timestamp(&mut self, value: &str) {
+        let start = self.text.len();
         self.text.push_str(value);
+        self.times.push(start..self.text.len());
         self.timestamp.get_or_insert_with(|| value.to_owned());
     }
 }
@@ -307,8 +316,58 @@ fn signal(id: String, label: String, parts: Parts, tone: Tone) -> Signal {
         label,
         value: parts.text,
         timestamp: parts.timestamp,
+        times: parts.times,
         tone,
     }
+}
+
+/// The container states and the restarts that need attention. Empty for anything but a Pod.
+pub(crate) fn container_signals(
+    resource: &ResourceSummary,
+    status: &Value,
+) -> (Vec<Signal>, Option<Signal>) {
+    if resource.kind != "Pod" {
+        return (vec![], None);
+    }
+    let containers = containers(status);
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let succeeded = succeeded(resource);
+    let states = containers
+        .iter()
+        .filter(|container| container_incident(container))
+        .map(|container| {
+            let state = container.current.state.as_deref();
+            signal(
+                format!(
+                    "container:{}:{}",
+                    container.name,
+                    state.unwrap_or("not-ready")
+                ),
+                format!("{} {}", container.name, state.unwrap_or("not ready")),
+                container_value(container),
+                container_tone(container),
+            )
+        })
+        .collect();
+    let actionable: Vec<&Container> = containers
+        .iter()
+        .filter(|container| actionable_restart(container, now_ms, succeeded))
+        .collect();
+    // Container rows are always known here, so only their actionable restarts produce the signal.
+    let restarts = (!actionable.is_empty()).then(|| {
+        let total: i64 = actionable.iter().map(|container| container.restarts).sum();
+        signal(
+            "restarts".into(),
+            "Restarts".into(),
+            restart_value(&actionable),
+            if total > 5 {
+                Tone::Error
+            } else {
+                Tone::Warning
+            },
+        )
+    });
+    (states, restarts)
 }
 
 /// `buildIncidentSignals(summary, conditions, [], containers)`.
@@ -316,47 +375,9 @@ pub fn detail_signals(resource: &ResourceSummary, status: Option<&Value>) -> Vec
     let empty = Value::Null;
     let status = status.unwrap_or(&empty);
     let conditions = conditions(status);
-    let containers = if resource.kind == "Pod" {
-        containers(status)
-    } else {
-        vec![]
-    };
-    let now_ms = chrono::Utc::now().timestamp_millis();
     let succeeded = succeeded(resource);
-    let mut signals = Vec::new();
-    for container in containers.iter().filter(|c| container_incident(c)) {
-        let state = container.current.state.as_deref();
-        signals.push(signal(
-            format!(
-                "container:{}:{}",
-                container.name,
-                state.unwrap_or("not-ready")
-            ),
-            format!("{} {}", container.name, state.unwrap_or("not ready")),
-            container_value(container),
-            container_tone(container),
-        ));
-    }
-    let actionable: Vec<&Container> = containers
-        .iter()
-        .filter(|container| actionable_restart(container, now_ms, succeeded))
-        .collect();
-    // The guide always passes container rows (empty for non-Pods), so only
-    // actionable container restarts produce the signal.
-    if !actionable.is_empty() {
-        let total: i64 = actionable.iter().map(|container| container.restarts).sum();
-        let tone = if total > 5 {
-            Tone::Error
-        } else {
-            Tone::Warning
-        };
-        signals.push(signal(
-            "restarts".into(),
-            "Restarts".into(),
-            restart_value(&actionable),
-            tone,
-        ));
-    }
+    let (mut signals, restarts) = container_signals(resource, status);
+    signals.extend(restarts);
     for condition in &conditions {
         let id = format!("condition:{}", condition.kind);
         if condition.kind == "DisruptionTarget" && condition.status == "True" {
@@ -403,6 +424,7 @@ pub fn detail_signals(resource: &ResourceSummary, status: Option<&Value>) -> Vec
             label: "Status".into(),
             value: status.clone(),
             timestamp: None,
+            times: vec![],
             tone: status_tone(status),
         });
     }
@@ -415,6 +437,7 @@ pub fn detail_signals(resource: &ResourceSummary, status: Option<&Value>) -> Vec
             label: "Ready".into(),
             value: ready.clone(),
             timestamp: None,
+            times: vec![],
             tone: Tone::Error,
         });
     }

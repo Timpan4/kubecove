@@ -1,6 +1,7 @@
 //! The rollout card shown in the Details tab and the incident guide.
 
 use super::{Rollout, RolloutSlot, text};
+use crate::inspector::details_tab::{Evidence, section_link};
 use crate::inspector::incident_guide::timestamp;
 use crate::inspector::{Inspector, detail::DetailTab, partial, surface};
 use crate::targets::TestSupportExt;
@@ -68,6 +69,7 @@ impl Inspector {
     pub(in crate::inspector) fn rollout_card(
         slot: RolloutSlot,
         rollout: Option<&Rollout>,
+        evidence: Option<&Evidence>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let rollout = rollout?;
@@ -157,7 +159,9 @@ impl Inspector {
                     .failures
                     .iter()
                     .enumerate()
-                    .map(|(index, failure)| failure_card(slot, index, diagnosis, failure, cx)),
+                    .map(|(index, failure)| {
+                        failure_card(slot, index, rollout, diagnosis, failure, evidence, cx)
+                    }),
             )
             .children(diagnosis.conditions.iter().map(condition_card))
             .when(!diagnosis.gaps.is_empty(), |card| {
@@ -171,7 +175,7 @@ impl Inspector {
                         })),
                 )
             })
-            .child(events(diagnosis))
+            .child(events(diagnosis, evidence, cx))
             .when(!diagnosis.next.is_empty(), |card| {
                 card.child(
                     div().flex().flex_wrap().gap(px(8.)).children(
@@ -234,7 +238,11 @@ fn object_link(
 
 /// The details already show this object, so a link to it leads nowhere.
 fn is_open(slot: RolloutSlot, resource: &ResourceSummary, object: &RolloutObjectRef) -> bool {
-    slot == RolloutSlot::Detail && object.kind == resource.kind && object.name == resource.name
+    slot == RolloutSlot::Detail
+        && object.kind == resource.kind
+        && object.name == resource.name
+        // A recreated Pod can have the same name.
+        && resource.uid.as_ref().is_none_or(|uid| *uid == object.uid)
 }
 
 fn facts(
@@ -315,8 +323,10 @@ fn revision_row(
 fn failure_card(
     slot: RolloutSlot,
     index: usize,
+    rollout: &Rollout,
     diagnosis: &RolloutDiagnosis,
     failure: &RolloutFailure,
+    evidence: Option<&Evidence>,
     cx: &mut Context<Inspector>,
 ) -> Div {
     let id = |part: &str| format!("rollout-failure:{index}:{part}");
@@ -350,7 +360,7 @@ fn failure_card(
                 .child(ui::muted(ui::xs(text::affected(failure)))),
         )
         .when_some(message, |card, message| {
-            card.child(plain(id("message"), message))
+            card.child(quote(id("message"), message, evidence, cx))
         })
         .when_some(image, |card, image| card.child(plain(id("image"), image)))
         .when_some(failure.last_exit.as_deref(), |card, exit| {
@@ -376,6 +386,7 @@ fn failure_card(
                 failure
                     .pods
                     .iter()
+                    .filter(|pod| !is_open(slot, &rollout.resource, pod))
                     .enumerate()
                     .map(|(pod, object)| object_link(slot, id(&format!("pod:{pod}")), object, cx)),
             ),
@@ -397,7 +408,11 @@ fn condition_card(condition: &RolloutCondition) -> Div {
         .child(source(id("source"), &condition.evidence))
 }
 
-fn events(diagnosis: &RolloutDiagnosis) -> Div {
+fn events(
+    diagnosis: &RolloutDiagnosis,
+    evidence: Option<&Evidence>,
+    cx: &mut Context<Inspector>,
+) -> Div {
     if diagnosis.events.is_empty() {
         // A denied read is already listed as missing evidence.
         let unread = diagnosis.gaps.iter().any(|gap| gap.kind == "Event");
@@ -413,10 +428,36 @@ fn events(diagnosis: &RolloutDiagnosis) -> Div {
     column()
         .gap(px(8.))
         .child(ui::semibold(ui::xs("Warning Events")))
-        .children(diagnosis.events.iter().enumerate().map(event_row))
+        .children(diagnosis.events.iter().enumerate().map(|(index, event)| {
+            // With several failures, "the failure above" would not say which one.
+            let stated = matches!(diagnosis.failures.as_slice(), [failure]
+                if failure.message.as_deref() == Some(event.message.as_str())
+                    && !text::repeats_image_pull(failure));
+            event_row(index, event, stated, evidence, cx)
+        }))
 }
 
-fn event_row((index, event): (usize, &RolloutEvent)) -> Div {
+/// A reported message, or a link to the Details section that already states it.
+fn quote(
+    id: String,
+    message: &str,
+    evidence: Option<&Evidence>,
+    cx: &mut Context<Inspector>,
+) -> AnyElement {
+    match evidence.and_then(|evidence| Some((evidence.stating(message)?, &evidence.controls))) {
+        Some((section, controls)) => section_link(id, "Same message as in", section, controls, cx),
+        None => plain(id, message).into_any_element(),
+    }
+}
+
+/// `stated`: the only failure above shows the same message.
+fn event_row(
+    index: usize,
+    event: &RolloutEvent,
+    stated: bool,
+    evidence: Option<&Evidence>,
+    cx: &mut Context<Inspector>,
+) -> Div {
     let id = |part: &str| format!("rollout-event:{index}:{part}");
     column()
         .child(
@@ -432,7 +473,11 @@ fn event_row((index, event): (usize, &RolloutEvent)) -> Div {
                     row.child(ui::muted(ui::xs(format!("{} times", event.count))))
                 }),
         )
-        .child(plain(id("message"), &event.message))
+        .child(if stated {
+            plain(id("message"), "Same message as the failure above.").into_any_element()
+        } else {
+            quote(id("message"), &event.message, evidence, cx)
+        })
         .child(source(id("source"), &event.evidence))
 }
 
@@ -470,4 +515,37 @@ fn next_step(
             this.open_rollout_object(slot, &target, tab, window, cx)
         }))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The cases of `presentation.test.ts`.
+    #[test]
+    fn a_recreated_pod_with_the_open_pods_name_keeps_its_link() {
+        let object = |name: &str, uid: &str| RolloutObjectRef {
+            cluster: "a".into(),
+            api_version: "v1".into(),
+            kind: "Pod".into(),
+            namespace: "shop".into(),
+            name: name.into(),
+            uid: uid.into(),
+        };
+        let mut open = text::resource(&object("web-0", "old"));
+        assert!(is_open(RolloutSlot::Detail, &open, &object("web-0", "old")));
+        assert!(!is_open(
+            RolloutSlot::Detail,
+            &open,
+            &object("web-0", "new")
+        ));
+        assert!(!is_open(
+            RolloutSlot::Detail,
+            &open,
+            &object("web-1", "old")
+        ));
+        // A row can come without a UID. Its name is all there is to compare.
+        open.uid = None;
+        assert!(is_open(RolloutSlot::Detail, &open, &object("web-0", "old")));
+    }
 }

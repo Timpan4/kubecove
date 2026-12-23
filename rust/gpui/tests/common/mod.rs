@@ -615,7 +615,13 @@ impl Backend for Fixture {
         self.rollout_fixture(resource)
     }
     fn request_path(&self, resource: ResourceSummary) -> Read<kubecove_lib::models::RequestPath> {
-        self.detail_tabs.request_path(&resource)
+        let composed = self
+            .diagnosis_case(&resource)
+            .and_then(|case| case.path.clone());
+        match composed {
+            Some(path) => Box::pin(async move { Ok(path) }),
+            None => self.detail_tabs.request_path(&resource),
+        }
     }
     fn deployment_revisions(&self, resource: ResourceSummary) -> Read<Vec<DeploymentRevision>> {
         self.detail_tabs.deployment_revisions(resource)

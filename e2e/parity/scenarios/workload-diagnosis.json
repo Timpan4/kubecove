@@ -117,6 +117,27 @@
         { "action": "expectNoPageText", "text": "Diagnosis" },
         { "action": "expectNoPageText", "text": "Job outcome" }
       ]
+    },
+    {
+      "id": "diagnosis.cron-job",
+      "title": "A suspended CronJob leads through its retrying Job to the logs of the run that failed",
+      "steps": [
+        { "action": "configureShellRead", "phase": "workload-diagnosis" },
+        { "action": "openResources" },
+        { "action": "search", "value": "ledger-export" },
+        { "action": "openResource", "kind": "CronJob", "namespace": "payments", "name": "ledger-export" },
+        { "action": "expectDetail", "kind": "CronJob", "namespace": "payments", "name": "ledger-export" },
+        { "action": "expectDiagnosisText", "text": "Last runs" },
+        { "action": "expectDiagnosisText", "text": "20 * * * * · suspended" },
+        { "action": "clickDiagnosis", "label": "Open Job ledger-export-29431300" },
+        { "action": "expectDetail", "kind": "Job", "namespace": "payments", "name": "ledger-export-29431300" },
+        { "action": "expectDiagnosisText", "text": "1 failed · 0 succeeded · 1 active" },
+        { "action": "clickDiagnosis", "label": "Open previous logs of export in ledger-export-29431300-c9v6d" },
+        { "action": "expectDetail", "kind": "Pod", "namespace": "payments", "name": "ledger-export-29431300-c9v6d" },
+        { "action": "expectDetailTab", "tab": "Logs" },
+        { "action": "expectLogContainer", "container": "export" },
+        { "action": "expectPreviousLogs" }
+      ]
     }
   ]
 }

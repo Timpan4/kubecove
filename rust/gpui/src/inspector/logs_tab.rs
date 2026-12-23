@@ -292,6 +292,11 @@ fn filters(logs: &LogsState, panel: bool, layout: LogLayout, cx: &mut Context<In
                     .id("log-previous")
                     .test_support()
                     .aria_label("Previous container")
+                    .aria_toggled(if logs.view.previous {
+                        gpui_kit::accesskit::Toggled::True
+                    } else {
+                        gpui_kit::accesskit::Toggled::False
+                    })
                     .max_w_full()
                     .px(px(2.))
                     .child("Previous container")
@@ -714,7 +719,7 @@ impl Inspector {
                 cx,
             ),
             None => self
-                .docked_logs_notice(&detail.data.summary, cx)
+                .docked_logs_notice(detail, cx)
                 .unwrap_or_else(|| div().into_any_element()),
         }
     }

@@ -1,5 +1,6 @@
 //! The diagnosis as titled rows. `workload-diagnosis.ts` builds the same blocks, so both clients
 //! say the same words. Every number names where it was read from.
+use super::LogRun;
 use crate::incident::condition_rows;
 use kubecove_lib::models::{
     AutoscalerStatus, CreationRefusal, CronJobRuns, DeliveryGapReason, DeliveryObjectRef,
@@ -16,8 +17,8 @@ pub(super) struct Row {
     pub value: String,
     /// The object the row names, which the user can open.
     pub open: Option<DeliveryObjectRef>,
-    /// Container whose logs `open` shows.
-    pub logs: Option<String>,
+    /// The container run whose logs `open` shows.
+    pub logs: Option<LogRun>,
 }
 
 pub(super) struct Block {
@@ -429,7 +430,10 @@ fn job_blocks(blocks: &mut Vec<Block>, job: &JobOutcome, time: Time) {
             };
             Row {
                 open: Some(pod.object.clone()),
-                logs: Some(container.name.clone()),
+                logs: Some(LogRun {
+                    container: container.name.clone(),
+                    previous: container.previous,
+                }),
                 ..row(label, container_text(container, time))
             }
         });

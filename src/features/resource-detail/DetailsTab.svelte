@@ -27,22 +27,14 @@
 	import { metadataBadgeStyle, incidentToneClass, toneBadgeVariant, compactToneBadgeClass, restartsTone, containerTone, containerReadyLabel, containerStateLabel } from "./detailPresentation";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import type { ResourceDetailSection } from "@/lib/types";
-	import FluxAutomationSection from "./FluxAutomationSection.svelte";
-	import PodImagePullEvidence from "./PodImagePullEvidence.svelte";
-	import { imagePullEvidence } from "./pod-image-pull-evidence";
 	import { inventoryStatus } from "@/features/resources/inventory-status";
 
 	let {
 		children,
-		storage,
-		diagnosis,
-		client,
-		kubeconfigSourceKey,
-		requestPath,
+		sections,
 		detailsQuery,
 		eventsQuery,
 		detailResource,
-		automationTarget,
 		resourceKey,
 		conditionRows,
 		containerRows,
@@ -51,7 +43,6 @@
 		curatedMetadata,
 		visibleMetadataLabels,
 		visibleMetadataAnnotations,
-		topIncidentSignals,
 		incidentTimeline,
 		onOpenHelmRelease,
 		requiredPermission,
@@ -63,76 +54,13 @@
 	const signalsLoading = loadingDelay(() => eventsQuery.isPending);
 	const inventory = $derived(inventoryStatus(detailResource));
 	const detailSections: ResourceDetailSection[] = $derived(detailsQuery.data?.detailSections ?? []);
-	const imagePullRows = $derived(detailResource.dynamic || detailResource.apiVersion !== "v1" ? [] : imagePullEvidence(detailsQuery.data?.status, detailResource.kind));
 
 	function signalValueParts(signal: IncidentSignal): IncidentSignalValuePart[] {
 		return signal.valueParts ?? [{ kind: "text", text: signal.value }];
 	}
 </script>
 
-<TabsContent value="details" class="min-h-0">
-		{@render children()}
-		{#if detailsLoading.active}
-			{#if detailsLoading.shown}
-				<div class="flex min-h-32 items-center justify-center gap-2 text-muted-foreground">
-					<Spinner />
-					<span>Loading details</span>
-				</div>
-			{/if}
-		{:else if detailsQuery.isError && !detailsQuery.data}
-			<FriendlyError
-				error={detailsQuery.error}
-				context={{
-					operation: "detailsLoad",
-					fallbackTitle: "Failed to load details",
-					requiredPermission: requiredPermission ?? undefined,
-					permissionSourceLabel: "Resource details",
-				}}
-			/>
-		{:else}
-				<div class="flex flex-col gap-3">
-					{#if detailsQuery.isError}
-						<p class="text-muted-foreground text-xs">Could not refresh details. Showing the last successful read.</p>
-					{/if}
-					<div class="flex flex-wrap gap-2">
-						<Badge variant="outline">{detailResource.kind}</Badge>
-						<Badge variant="outline">{detailResource.namespace ?? "cluster"}</Badge>
-						<HealthAssessmentBadge assessment={detailResource.healthAssessment} details />
-						{#if resourceReadyLabel(detailResource)}
-							<Badge
-								variant={toneBadgeVariant(resourceReadyTone(detailResource))}
-								class={compactToneBadgeClass(resourceReadyTone(detailResource))}
-							>
-								Ready {resourceReadyLabel(detailResource)}
-							</Badge>
-						{/if}
-						<Badge
-							variant={toneBadgeVariant(restartsTone(detailResource.restarts))}
-							class={compactToneBadgeClass(restartsTone(detailResource.restarts))}
-						>
-							Restarts {detailResource.restarts ?? "not reported"}
-						</Badge>
-						{#if detailResource.ownerRef}
-							<Badge variant="outline" class="max-w-full truncate rounded-full px-2 py-0 text-[0.6875rem] shadow-none">
-								Owner {detailResource.ownerRef}
-							</Badge>
-						{/if}
-						{#if detailResource.helmRelease && onOpenHelmRelease}
-							<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							onclick={() =>
-								onOpenHelmRelease?.(detailResource.helmRelease ?? "", detailResource.namespace, detailResource.cluster)}
-						>
-							<ExternalLink data-icon="inline-start" />
-							Open Helm release
-						</Button>
-					{/if}
-				</div>
-				<PodImagePullEvidence evidence={imagePullRows} />
-				{@render diagnosis?.()}
-				{#if automationTarget}<FluxAutomationSection {client} cluster={detailResource.cluster} target={automationTarget} {kubeconfigSourceKey} {formatFullTimestamp} />{/if}
+{#snippet incident(topSignals: IncidentSignal[], explained: boolean)}
 				<section class="rounded-md border border-primary/30 bg-primary/5 p-3">
 					<div class="flex flex-wrap items-start justify-between gap-2">
 						<div class="min-w-0">
@@ -172,16 +100,18 @@
 					<div class="mt-3 flex flex-col gap-2">
 						{#if signalsLoading.active && !signalsLoading.shown}
 							<!-- The events read has not passed the loading delay. -->
-						{:else if topIncidentSignals.length === 0}
+						{:else if topSignals.length === 0}
 							<div class="rounded-md border bg-surface-0 px-3 py-2 text-xs text-muted-foreground">
 								{signalsLoading.shown
 									? "Checking events and status signals..."
 									: eventsQuery.isLoadingError
 										? "Status loaded; event signals are unavailable."
-										: "No active incident signals for this resource."}
+										: explained
+											? "The sections above explain every active signal."
+											: "No active incident signals for this resource."}
 							</div>
 						{:else}
-							{#each topIncidentSignals as signal (signal.id)}
+							{#each topSignals as signal (signal.id)}
 								<div
 									class={`flex items-start justify-between gap-2 rounded-md border border-l-4 px-2.5 py-1.5 ${incidentToneClass(signal.tone)}`}
 								>
@@ -210,11 +140,75 @@
 						{/if}
 					</div>
 				</section>
-				{@render requestPath()}
+{/snippet}
+
+<TabsContent value="details" class="min-h-0">
+	<!-- The gap spaces the sections, so one that has nothing to show leaves no hole. -->
+	<div class="flex flex-col gap-3 *:mb-0">
+		{@render children()}
+		{#if detailsLoading.active}
+			{#if detailsLoading.shown}
+				<div class="flex min-h-32 items-center justify-center gap-2 text-muted-foreground">
+					<Spinner />
+					<span>Loading details</span>
+				</div>
+			{/if}
+		{:else if detailsQuery.isError && !detailsQuery.data}
+			<FriendlyError
+				error={detailsQuery.error}
+				context={{
+					operation: "detailsLoad",
+					fallbackTitle: "Failed to load details",
+					requiredPermission: requiredPermission ?? undefined,
+					permissionSourceLabel: "Resource details",
+				}}
+			/>
+		{:else}
+					{#if detailsQuery.isError}
+						<p class="text-muted-foreground text-xs">Could not refresh details. Showing the last successful read.</p>
+					{/if}
+					<div class="flex flex-wrap gap-2">
+						<Badge variant="outline">{detailResource.kind}</Badge>
+						<Badge variant="outline">{detailResource.namespace ?? "cluster"}</Badge>
+						<HealthAssessmentBadge assessment={detailResource.healthAssessment} details />
+						{#if resourceReadyLabel(detailResource)}
+							<Badge
+								variant={toneBadgeVariant(resourceReadyTone(detailResource))}
+								class={compactToneBadgeClass(resourceReadyTone(detailResource))}
+							>
+								Ready {resourceReadyLabel(detailResource)}
+							</Badge>
+						{/if}
+						<Badge
+							variant={toneBadgeVariant(restartsTone(detailResource.restarts))}
+							class={compactToneBadgeClass(restartsTone(detailResource.restarts))}
+						>
+							Restarts {detailResource.restarts ?? "not reported"}
+						</Badge>
+						{#if detailResource.ownerRef}
+							<Badge variant="outline" class="max-w-full truncate rounded-full px-2 py-0 text-[0.6875rem] shadow-none">
+								Owner {detailResource.ownerRef}
+							</Badge>
+						{/if}
+						{#if detailResource.helmRelease && onOpenHelmRelease}
+							<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onclick={() =>
+								onOpenHelmRelease?.(detailResource.helmRelease ?? "", detailResource.namespace, detailResource.cluster)}
+						>
+							<ExternalLink data-icon="inline-start" />
+							Open Helm release
+						</Button>
+					{/if}
+				</div>
+				{/if}
+				{@render sections(incident)}
+				{#if detailsQuery.data}
 				{#key resourceKey}
 					<ResourceTimeline items={incidentTimeline} resourceKind={detailResource.kind} />
 				{/key}
-				{@render storage?.()}
 				{#if conditionRows.length > 0}
 					<section class="flex flex-col gap-2">
 						<div class="text-xs font-semibold uppercase text-muted-foreground">Conditions</div>
@@ -576,6 +570,6 @@
 						{/if}
 					</details>
 				{/if}
-			</div>
 		{/if}
-	</TabsContent>
+	</div>
+</TabsContent>
