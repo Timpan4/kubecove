@@ -17,7 +17,7 @@ const APP_ID: &str = "com.timpan.kubecove";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     kubecove_gpui::malloc::tune();
-    // The app has no console, so Windows would open one for each kubeconfig credential plugin.
+    // The app has no console, so Windows would open one for each kubeconfig `exec` plugin.
     // kube-rs hides it only when this is set: https://github.com/kube-rs/kube/issues/1901
     #[cfg(windows)]
     // SAFETY: no other thread has started.

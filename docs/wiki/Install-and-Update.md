@@ -80,8 +80,10 @@ the plugin needs; shell variable expansion does not apply there.
 
 If authentication fails, check the same context in a terminal, resolve the plugin's
 error, then retry in KubeCove. App errors omit plugin arguments, environment values,
-and captured output. A plugin configured to inherit stderr can still write to the
-launching terminal. Workspace switching stops waiting on finite requests, but does
+and captured output. On macOS and Linux, a plugin configured to inherit stderr can still
+write to the launching terminal. The Windows app has no console, so it cannot show a
+login code or question that a plugin prints. Sign in once in a terminal, then retry in
+KubeCove. Plugins that open a browser are not affected. Workspace switching stops waiting on finite requests, but does
 not terminate an already running plugin or its browser window.
 
 For remote connections, operator-configured plugins execute on the server host
