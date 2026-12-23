@@ -21,6 +21,7 @@ mod metrics;
 mod namespace;
 mod operations;
 mod printer_columns;
+mod profile;
 mod rbac;
 mod redaction;
 mod request_path;
@@ -112,7 +113,11 @@ pub use metrics::{
 pub use namespace::NamespaceSummary;
 pub use operations::{ClusterOperationResult, ClusterOperationTarget};
 pub use printer_columns::{
-    PrinterCell, PrinterCells, PrinterColumn, PrinterColumnType, PrinterColumns,
+    PrinterCell, PrinterCells, PrinterColumn, PrinterColumnType, PrinterColumns, PrinterUnavailable,
+};
+pub use profile::{
+    ProfileCondition, ProfileFact, ProfileLink, ProfileLinkState, ProfileObject, ProfileTarget,
+    ProfileTone, ResourceProfile,
 };
 pub use rbac::{
     RbacAccessReviewIdentity, RbacAccessReviewOutcome, RbacAccessReviewRequest,
@@ -145,9 +150,9 @@ pub use resource_actions::{
 pub use resource_compare::ResourceCompareSide;
 pub use rollout_diagnosis::{
     RolloutClaim, RolloutCondition, RolloutDiagnosis, RolloutEvent, RolloutEvidence,
-    RolloutEvidenceSource, RolloutFailure, RolloutFailureKind, RolloutGap, RolloutGapStatus,
-    RolloutImage, RolloutNextStep, RolloutNextTab, RolloutObjectRef, RolloutReplicas,
-    RolloutRevision, RolloutState,
+    RolloutEvidenceSource, RolloutFact, RolloutFactField, RolloutFailure, RolloutFailureKind,
+    RolloutGap, RolloutGapStatus, RolloutImage, RolloutNextStep, RolloutNextTab, RolloutObjectRef,
+    RolloutObserved, RolloutReplicas, RolloutRevision, RolloutState,
 };
 pub use sessions::{
     LiveSessionCleanupRequest, LiveSessionCleanupResult, PodExecConfirmation,

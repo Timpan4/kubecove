@@ -109,6 +109,8 @@ pub enum RolloutFailureKind {
     ContainerConfig,
     ContainerExit,
     Unschedulable,
+    /// Every container runs, and the Pod condition says it is not ready.
+    NotReady,
 }
 
 /// A statement and the object that reported it.
@@ -126,7 +128,7 @@ pub struct RolloutFailure {
     pub kind: RolloutFailureKind,
     pub reason: String,
     pub message: Option<String>,
-    /// Absent when the whole Pod fails, as when it cannot be scheduled.
+    /// Absent when no single container is to blame, as when a Pod cannot be scheduled.
     pub container: Option<String>,
     pub init_container: bool,
     pub image: Option<String>,
@@ -187,6 +189,38 @@ pub struct RolloutNextStep {
     pub label: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RolloutFactField {
+    Readiness,
+    Restarts,
+    Revision,
+    Images,
+    Owner,
+}
+
+/// One value a client compares between reads to show what changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RolloutFact {
+    pub field: RolloutFactField,
+    pub value: String,
+    /// When Kubernetes says this value came about. Absent when it does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded_at: Option<String>,
+}
+
+/// The state of one object in this read. An object that is not listed was not
+/// read; it is not gone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RolloutObserved {
+    pub object: RolloutObjectRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
+    pub facts: Vec<RolloutFact>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RolloutDiagnosis {
@@ -205,4 +239,10 @@ pub struct RolloutDiagnosis {
     pub events: Vec<RolloutEvent>,
     pub gaps: Vec<RolloutGap>,
     pub next: Vec<RolloutNextStep>,
+    /// The objects this read saw, for a client that keeps a history of them.
+    #[serde(default)]
+    pub observed: Vec<RolloutObserved>,
+    /// Active Pods of the new revision left out of `observed`.
+    #[serde(default)]
+    pub unobserved_pods: usize,
 }

@@ -81,6 +81,8 @@ mod overlay_motion;
 mod overview;
 #[path = "parity/resource_filters.rs"]
 mod resource_filters;
+#[path = "parity/resource_profile.rs"]
+mod resource_profile;
 #[path = "parity/resource_table.rs"]
 mod resource_table;
 #[path = "parity/runner.rs"]
@@ -278,6 +280,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || delivery::act(window, cx, step)
         || delivery_compare::act(window, cx, step)
         || delivery_trace::act(window, cx, step)
+        || resource_profile::act(window, cx, step)
         || source_consumers::act(window, cx, step)
         || yaml_folds::act(window, cx, step)
         || yaml_diagnostics::act(window, cx, step))

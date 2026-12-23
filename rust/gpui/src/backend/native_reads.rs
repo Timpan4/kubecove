@@ -224,6 +224,24 @@ impl Backend for NativeBackend {
             .await
         })
     }
+    fn resource_profile(
+        &self,
+        context: String,
+        target: kubecove_lib::models::ProfileTarget,
+    ) -> Read<Option<kubecove_lib::models::ResourceProfile>> {
+        let cancellations = self.cancellations.clone();
+        self.read(async move {
+            commands::get_resource_profile(
+                context,
+                target,
+                None,
+                None,
+                None,
+                State::new(&cancellations),
+            )
+            .await
+        })
+    }
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
         let cancellations = self.cancellations.clone();
         if let Some(kind) =

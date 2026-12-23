@@ -59,7 +59,13 @@ pub fn mounted_rows(window: &Window, name: &str) -> Vec<(usize, String)> {
 pub fn click_in(window: &mut Window, area: &'static str, target: ElementId, cx: &mut App) {
     window.render_frame(cx);
     let element = window.find(target.clone());
-    if !element.visible() {
+    // An element cut off by the edge still counts as visible, but the click goes to its middle.
+    let middle = element.bounds().center().y;
+    let cut_off = window.try_find(area).is_some_and(|area| {
+        let bounds = area.bounds();
+        middle < bounds.top() || middle > bounds.bottom()
+    });
+    if !element.visible() || cut_off {
         let mut bounds = window.find(area).bounds();
         if area == "revision-list" {
             bounds = bounds.intersect(&window.find("detail-body").bounds());

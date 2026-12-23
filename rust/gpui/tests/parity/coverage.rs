@@ -36,15 +36,17 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 return true;
             }
             let label = string(step, "label");
-            if label == "Refresh rollout diagnosis"
-                || [
-                    "Logs of ",
-                    "Events of ",
-                    "Details of ",
-                    "Compare revisions of ",
-                ]
-                .iter()
-                .any(|action| label.starts_with(action))
+            if matches!(
+                label,
+                "Refresh rollout diagnosis" | "Show observed changes" | "Hide observed changes"
+            ) || [
+                "Logs of ",
+                "Events of ",
+                "Details of ",
+                "Compare revisions of ",
+            ]
+            .iter()
+            .any(|action| label.starts_with(action))
             {
                 let target = locate::id(&window.find_by_label(label));
                 let pane = if window.try_find("incident-guide").is_some() {

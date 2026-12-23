@@ -3,7 +3,7 @@
 // Usage: bun e2e/parity/visual/export-fixture.ts <output.json>
 import { writeFile } from "node:fs/promises";
 import { mcpMockStatus } from "../../../src/lib/mcp-dev-mocks";
-import { DECLARED_COLUMN_ROWS, RENAMED_COLUMN_ROWS } from "../../../src/lib/tauri-dev-mock-declared";
+import { DECLARED_COLUMN_PHASES } from "../../../src/lib/tauri-dev-mock-declared";
 import { LIVE_EVENTS } from "../../../src/lib/tauri-dev-mock-live";
 import { OVERFLOW_EVENTS } from "../../../src/lib/tauri-dev-mock-scroll";
 import { workspaceEvents } from "../../../src/lib/tauri-dev-mock-workspace-events";
@@ -31,6 +31,7 @@ import { exportArgo } from "./export-argo";
 import { exportCoverage, exportCoverageLogs } from "./export-coverage";
 import { exportDelivery } from "./export-delivery";
 import { exportRollouts } from "./export-rollouts";
+import { exportProfiles } from "./export-profiles";
 import { exportDetailTabs } from "./export-detail-tabs";
 import { exportGateway } from "./export-gateway";
 import { exportDeliveryLists, exportFluxAutomation, exportGitOpsControllers, exportGitOpsPage, exportHelm } from "./export-gitops-helm";
@@ -161,7 +162,8 @@ const logCases = await exportCoverageLogs(client);
 const rollouts = await exportRollouts(client);
 // Page reads keep each command's response shape; GitOps lists are versioned lists.
 const pageReads = exportPageReads({ list_flux_resources: { items: gitops.flux ?? [] }, list_argocd_appsets: { items: gitops.appSets }, list_helm_releases: helm.list, list_rbac_inspection: rbac[clusterContext ?? "mock-dev"], list_incident_cockpit: incidents });
-details.push(...delivery.details.map((detail) => ({ ...detail, summary: withRustOwnerFields(detail.summary) })));
+const resourceProfiles = await exportProfiles(client);
+details.push(...[...delivery.details, ...resourceProfiles.details].map((detail) => ({ ...detail, summary: withRustOwnerFields(detail.summary) })));
 const gateway = await exportGateway(client);
 const consumers = await exportSourceConsumers(client, contexts.map((context) => context.name));
 details.push(...consumers.details.map((detail) => ({ ...detail, summary: withRustOwnerFields(detail.summary) })));
@@ -173,6 +175,7 @@ for (const row of resources.filter((row) => row.kind === "Secret")) {
 }
 await writeFile(output, JSON.stringify({
 	deliveryTraces: delivery.traces,
+	resourceProfiles: resourceProfiles.profiles,
 	sourceConsumers: consumers.consumers,
 	coverage,
 	pageReads,
@@ -204,8 +207,7 @@ await writeFile(output, JSON.stringify({
 	rbac,
 	rbacReviews,
 	kubeconfig: sources,
-	declaredColumns: DECLARED_COLUMN_ROWS,
-	renamedColumns: RENAMED_COLUMN_ROWS,
+	declaredColumns: Object.fromEntries(DECLARED_COLUMN_PHASES),
 	rollouts,
 	storage,
 	gitopsControllers,

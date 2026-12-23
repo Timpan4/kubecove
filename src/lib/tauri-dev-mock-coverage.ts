@@ -1,6 +1,6 @@
-import { mockRolloutDiagnosis } from "./tauri-dev-mock-rollout";
+import { mockRolloutDetails, mockRolloutDiagnosis } from "./tauri-dev-mock-rollout";
 import type { DeliveryTrace } from "./delivery-types";
-import type { HelmReleaseList, IncidentCockpitSummary, PodLogStreamRequest, RbacInspectionSummary, ResourceTopology, StreamMessage, YamlApplyPreview } from "./types";
+import type { HelmReleaseList, IncidentCockpitSummary, PodLogStreamRequest, RbacInspectionSummary, ResourceDetailsFull, ResourceTopology, StreamMessage, YamlApplyPreview } from "./types";
 
 declare global { var __kubecoveParityCoverage: string | undefined; }
 let script = globalThis.__kubecoveParityCoverage ?? "base";
@@ -104,6 +104,10 @@ export function coverageIncidents(data: IncidentCockpitSummary): IncidentCockpit
 	if (script === "partial") return { ...data, warnings: ["Controlled incident coverage warning"] };
 	return data;
 }
+/** The rollout scripts change the rollout's Pod. */
+export function coverageDetails(details: ResourceDetailsFull): ResourceDetailsFull {
+	return details.summary.kind === "Pod" ? mockRolloutDetails(details, script) : details;
+}
 export function coverageTopology(data: ResourceTopology): ResourceTopology {
 	if (script === "partial") return { ...data, warnings: ["Controlled topology warning"] };
 	return data;
@@ -125,8 +129,56 @@ export async function coverageStopExec(): Promise<void> {
 }
 export const coverageRollout = (args: Parameters<typeof mockRolloutDiagnosis>[0]) => mockRolloutDiagnosis(args, script);
 
-/** `rollout-denied` stops on an image pull in `mockRolloutDiagnosis`, so the same rollout's delivery names that failure. */
+/** `rollout-denied` stops on an image pull, `rollout-not-ready` never becomes ready and `rollout-recovered` finishes in `mockRolloutDiagnosis`, so the same rollout's delivery says so. */
 export function coverageDelivery(trace: DeliveryTrace): DeliveryTrace {
-	if (script !== "rollout-denied" || trace.target.namespace !== "operations") return trace;
+	if (trace.target.namespace !== "operations") return trace;
+	if (script === "rollout-recovered") return recoveredDelivery(trace);
+	if (script === "rollout-not-ready") return notReadyDelivery(trace);
+	if (script !== "rollout-denied") return trace;
 	return JSON.parse(JSON.stringify(trace).replaceAll("CrashLoopBackOff", "ImagePullBackOff"));
+}
+/** The container of the new revision runs, so only the Deployment's own condition says why it failed. */
+function notReadyDelivery(trace: DeliveryTrace): DeliveryTrace {
+	if (trace.state !== "failed") return trace;
+	const { object } = trace.workloads[0];
+	const message = `Deployment ${object.name} exceeded its progress deadline`;
+	return {
+		...trace,
+		summary: trace.summary.replace(/Deployment \S+ did not roll out: .*$/, `${message}.`),
+		controllers: trace.controllers.map((controller) => ({
+			...controller,
+			blockers: controller.blockers.map((blocker) => blocker.kind !== "rollout" ? blocker : {
+				...blocker,
+				message,
+				evidence: blocker.evidence.map((evidence) => ({ ...evidence, object, field: "status.conditions[Progressing]" })),
+				inspect: object,
+			}),
+		})),
+		workloads: trace.workloads.map((workload) => ({
+			...workload,
+			pods: workload.pods.map((pod) => pod.revision !== "current" ? pod : {
+				...pod,
+				containers: pod.containers.map((container) => ({ ...container, reason: undefined })),
+			}),
+		})),
+	};
+}
+/** The new revision runs and nothing of the previous one is left. */
+function recoveredDelivery(trace: DeliveryTrace): DeliveryTrace {
+	if (trace.state !== "failed") return trace;
+	return {
+		...trace,
+		state: "delivered",
+		summary: "Deployment operations runs registry.example.test/operations:2.4.0. Kustomization operations last applied main@sha1:82ca371.",
+		controllers: trace.controllers.map((controller) => ({ ...controller, blockers: [] })),
+		workloads: trace.workloads.map((workload) => ({
+			...workload,
+			rollout: "complete",
+			pods: workload.pods.filter((pod) => pod.revision === "current").map((pod) => ({
+				...pod,
+				ready: true,
+				containers: pod.containers.map((container) => ({ ...container, ready: true, reason: undefined })),
+			})),
+		})),
+	};
 }

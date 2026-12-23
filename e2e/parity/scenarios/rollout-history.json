@@ -1,0 +1,165 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "rollout-history.recovery",
+      "title": "A Pod's restart and recovery stay visible while its current state is healthy",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "openResource", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." },
+        { "action": "expectDelivery", "state": "Failed", "summary": "Deployment operations runs registry.example.test/operations:2.3.1. Kustomization operations last applied main@sha1:82ca371." },
+        { "action": "expectNoPageText", "text": "Latest: Pod operations-crashloop-7f468cd8b8-lab01, Restarts changed from 7 to 8" },
+        { "action": "coverageScript", "script": "rollout-restarted" },
+        { "action": "coverageClick", "label": "Refresh rollout diagnosis" },
+        { "action": "expectPageText", "text": "Latest: Pod operations-crashloop-7f468cd8b8-lab01, Restarts changed from 7 to 8" },
+        { "action": "expectPageText", "text": "Restarts 8" },
+        { "action": "expectNoPageText", "text": "Restarts 7" },
+        { "action": "expectPageText", "text": "Ready 0/1" },
+        { "action": "coverageScript", "script": "rollout-recovered" },
+        { "action": "coverageClick", "label": "Refresh rollout diagnosis" },
+        { "action": "expectPageText", "text": "Now: The rollout is complete and every replica is available." },
+        { "action": "expectDelivery", "state": "Delivered", "summary": "Deployment operations runs registry.example.test/operations:2.4.0. Kustomization operations last applied main@sha1:82ca371." },
+        { "action": "expectPageText", "text": "Ready 1/1" },
+        { "action": "expectPageText", "text": "Restarts 8" },
+        { "action": "expectNoPageText", "text": "Ready 0/1" },
+        { "action": "expectNoPageText", "text": "Rollout diagnosis" },
+        { "action": "coverageClick", "label": "Show observed changes" },
+        { "action": "expectPageText", "text": "Kept in memory for this investigation only." },
+        { "action": "expectPageText", "text": "Restarts changed from 7 to 8" },
+        { "action": "expectPageText", "text": "Readiness changed from Not ready (ContainersNotReady) to Ready" },
+        { "action": "expectNoPageText", "text": "Changed at some point while not watching" }
+      ]
+    },
+    {
+      "id": "rollout-history.trailing-details",
+      "title": "A change found while the summary is still being read is not lost",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "openResource", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_resource_details", "context": "mock-dev" } },
+        { "action": "coverageScript", "script": "rollout-restarted" },
+        { "action": "coverageClick", "label": "Refresh rollout diagnosis" },
+        { "action": "expectPageText", "text": "Latest: Pod operations-crashloop-7f468cd8b8-lab01, Restarts changed from 7 to 8" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_resource_details", "context": "mock-dev" } },
+        { "action": "coverageScript", "script": "rollout-recovered" },
+        { "action": "coverageClick", "label": "Refresh rollout diagnosis" },
+        { "action": "expectPageText", "text": "Now: The rollout is complete and every replica is available." },
+        { "action": "expectPageText", "text": "Ready 0/1" },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "get_resource_details", "context": "mock-dev" } },
+        { "action": "expectPageText", "text": "Ready 1/1" },
+        { "action": "expectPageText", "text": "Restarts 8" }
+      ]
+    },
+    {
+      "id": "rollout-history.reconnect-gap",
+      "title": "A difference found after a reconnect is not shown as a watched change",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "openResource", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." },
+        { "action": "replayLiveData", "script": "reconnecting" },
+        { "action": "coverageScript", "script": "rollout-restarted" },
+        { "action": "replayLiveData", "script": "connected" },
+        { "action": "expectPageText", "text": "Latest: Pod operations-crashloop-7f468cd8b8-lab01, Restarts changed from 7 to 8" },
+        { "action": "coverageClick", "label": "Show observed changes" },
+        { "action": "expectPageText", "text": "Restarts changed from 7 to 8" },
+        { "action": "expectPageText", "text": "Changed at some point while not watching" },
+        { "action": "expectPageText", "text": "Was not watching. Live updates were lost." }
+      ]
+    },
+    {
+      "id": "rollout-history.replaced-pod",
+      "title": "A recreated Pod with the same name starts its own history",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "operations" },
+        { "action": "openResource", "kind": "Deployment", "name": "operations", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "operations", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." },
+        { "action": "coverageScript", "script": "rollout-restarted" },
+        { "action": "coverageClick", "label": "Refresh rollout diagnosis" },
+        { "action": "expectPageText", "text": "Latest: Pod operations-crashloop-7f468cd8b8-lab01, Restarts changed from 7 to 8" },
+        { "action": "coverageScript", "script": "rollout-replaced" },
+        { "action": "coverageClick", "label": "Refresh rollout diagnosis" },
+        { "action": "expectPageText", "text": "Latest: Pod operations-crashloop-7f468cd8b8-lab01, First observed" },
+        { "action": "coverageClick", "label": "Show observed changes" },
+        { "action": "expectPageText", "text": "First observed" },
+        { "action": "expectPageText", "text": "UID mock-uid-operations-crashloop-7f468cd8b8-lab01-pod-recreated" },
+        { "action": "expectPageText", "text": "Not in the latest read" },
+        { "action": "expectPageText", "text": "UID mock-uid-operations-crashloop-7f468cd8b8-lab01-pod" },
+        { "action": "expectPageText", "text": "Restarts changed from 7 to 8" },
+        { "action": "expectNoPageText", "text": "Restarts changed from 8 to 0" }
+      ]
+    },
+    {
+      "id": "rollout-history.linked-object",
+      "title": "The history stays when the investigation moves from a Pod to its Deployment",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "openResource", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." },
+        { "action": "coverageScript", "script": "rollout-restarted" },
+        { "action": "coverageClick", "label": "Refresh rollout diagnosis" },
+        { "action": "expectPageText", "text": "Latest: Pod operations-crashloop-7f468cd8b8-lab01, Restarts changed from 7 to 8" },
+        { "action": "coverageClick", "label": "Details of Deployment operations" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "operations", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Latest: Pod operations-crashloop-7f468cd8b8-lab01, Restarts changed from 7 to 8" }
+      ]
+    },
+    {
+      "id": "rollout-history.unavailable-source",
+      "title": "A source that becomes unreadable is an entry of its own",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "openResource", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." },
+        { "action": "coverageScript", "script": "rollout-denied" },
+        { "action": "coverageClick", "label": "Refresh rollout diagnosis" },
+        { "action": "expectPageText", "text": "Permission denied to list Events in operations." },
+        { "action": "coverageClick", "label": "Show observed changes" },
+        { "action": "expectPageText", "text": "Gaps and sources" },
+        { "action": "coverageScript", "script": "base" },
+        { "action": "coverageClick", "label": "Refresh rollout diagnosis" },
+        { "action": "expectPageText", "text": "Event evidence can be read again." }
+      ]
+    },
+    {
+      "id": "rollout-history.scope-change",
+      "title": "Another namespace scope clears the history and drops a late reply",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "openResource", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." },
+        { "action": "coverageScript", "script": "rollout-restarted" },
+        { "action": "coverageClick", "label": "Refresh rollout diagnosis" },
+        { "action": "expectPageText", "text": "Latest: Pod operations-crashloop-7f468cd8b8-lab01, Restarts changed from 7 to 8" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_rollout_diagnosis", "context": "mock-dev" } },
+        { "action": "coverageClick", "label": "Refresh rollout diagnosis" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_rollout_diagnosis", "context": "mock-dev" } },
+        { "action": "selectNamespace", "namespace": "operations" },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "get_rollout_diagnosis", "context": "mock-dev" } },
+        { "action": "openResources" },
+        { "action": "search", "value": "operations-crashloop-7f468cd8b8-lab01" },
+        { "action": "openResource", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectDetail", "kind": "Pod", "name": "operations-crashloop-7f468cd8b8-lab01", "namespace": "operations" },
+        { "action": "expectPageText", "text": "Revision 7 is stuck: 1 Pod fails with CrashLoopBackOff in app. 1 of 1 replicas are available." },
+        { "action": "expectNoPageText", "text": "Latest: Pod operations-crashloop-7f468cd8b8-lab01, Restarts changed from 7 to 8" }
+      ]
+    }
+  ]
+}

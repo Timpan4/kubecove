@@ -7,7 +7,7 @@
 	import { STATUS_BADGE_STYLES } from "@/components/status-badge-styles";
 	import type { ChipVariant } from "@/features/argo/status";
 	import { gitOpsOwnership } from "@/lib/gitops-ownership-evidence";
-	import { declaredTableColumns, printerCell, printerCellTitle, printerColumnLabel, printerSortColumn } from "@/lib/printer-columns";
+	import { declaredColumnsNote, declaredTableColumns, printerCell, printerCellTitle, printerColumnLabel, printerSortColumn } from "@/lib/printer-columns";
 	import { resourceKey } from "@/lib/resource-identity";
 	import { formatCpuMillicores, formatMemoryBytes, resourceMetricFor, type ResourceMetricIndex } from "@/lib/resource-metrics";
 	import type { ResourceSummary } from "@/lib/types";
@@ -243,7 +243,7 @@
 					<h2 class="truncate text-sm font-semibold" bind:this={tableHeadingElement} tabindex="-1">Resource Table</h2>
 				</div>
 				<p class="mt-0.5 text-xs text-muted-foreground">
-					{tableModel.totalRows} resources{multiContext ? ` · ${contexts.length} contexts` : ""} · page {tableModel.safePageIndex + 1} of {tableModel.pageCount}{declared.omitted ? ` · ${declared.omitted} more declared column${declared.omitted === 1 ? "" : "s"} not shown` : ""}
+					{tableModel.totalRows} resources{multiContext ? ` · ${contexts.length} contexts` : ""} · page {tableModel.safePageIndex + 1} of {tableModel.pageCount}{declaredColumnsNote(declared)}
 				</p>
 			</div>
 			<div role="group" aria-label="Group resources" class="inline-flex items-center rounded-md border bg-background p-0.5">

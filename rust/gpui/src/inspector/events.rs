@@ -141,6 +141,7 @@ impl Inspector {
                             && before.is_none_or(|before| !Rc::ptr_eq(&before, &after))
                         {
                             this.refresh_delivery(cx);
+                            this.refresh_profile(cx);
                         }
                     })
                     .is_err()

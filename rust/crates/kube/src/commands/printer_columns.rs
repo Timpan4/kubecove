@@ -7,7 +7,9 @@ use super::{
     list_projection::{LAST_APPLIED, metadata},
     printer_path::{Step, find, parse},
 };
-use crate::models::{PrinterCell, PrinterCells, PrinterColumn, PrinterColumnType, PrinterColumns};
+use crate::models::{
+    PrinterCell, PrinterCells, PrinterColumn, PrinterColumnType, PrinterColumns, PrinterUnavailable,
+};
 use chrono::{DateTime, SecondsFormat, Utc};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
 use kube::api::{DynamicObject, ObjectMeta, TypeMeta};
@@ -129,6 +131,22 @@ struct DefinitionVersion {
 }
 
 impl PrinterDefinitions {
+    /// Stands in for a definition that could not be read, so the rows say why they lack columns.
+    pub fn unavailable(reason: PrinterUnavailable) -> Self {
+        Self {
+            columns: Arc::new(PrinterColumns {
+                unavailable: Some(reason),
+                ..PrinterColumns::default()
+            }),
+            sources: Vec::new(),
+        }
+    }
+
+    /// Whether rows need more than their usual fields for their cells.
+    pub fn reads_values(&self) -> bool {
+        !self.sources.is_empty()
+    }
+
     /// The columns `version` declares in the CRD `text`, or `None` when it
     /// declares none that a table can add.
     pub fn from_crd(text: &str, version: &str) -> serde_json::Result<Option<Self>> {
@@ -226,7 +244,11 @@ fn column_type(name: &str) -> Option<PrinterColumnType> {
 }
 
 /// `None` for an object, an array or a value of another type than the column's.
-fn cell(column_type: PrinterColumnType, value: &Value, now: DateTime<Utc>) -> Option<PrinterCell> {
+pub fn cell(
+    column_type: PrinterColumnType,
+    value: &Value,
+    now: DateTime<Utc>,
+) -> Option<PrinterCell> {
     let (text, time) = match (column_type, value) {
         (PrinterColumnType::String, Value::String(text)) => (text.clone(), None),
         (PrinterColumnType::String | PrinterColumnType::Boolean, Value::Bool(value)) => {

@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+mod observation;
+
 const IMAGE: &str = "registry.example/api:2";
 const NAMESPACE: &str = "/namespaces/shop";
 

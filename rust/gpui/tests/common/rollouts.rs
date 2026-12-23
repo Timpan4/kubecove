@@ -11,6 +11,9 @@ pub struct RolloutCase {
     /// Set where the script changes the delivery of the same objects.
     #[serde(default)]
     delivery: Option<DeliveryTrace>,
+    /// The Pod's details under the same script.
+    #[serde(default)]
+    details: Option<ResourceDetailsFull>,
 }
 
 impl Fixture {
@@ -21,6 +24,24 @@ impl Fixture {
             .iter()
             .filter(move |case| case.script == script)
             .filter_map(|case| case.delivery.as_ref())
+    }
+
+    /// `mockRolloutDetails`: the rollout's Pod as the active script leaves it.
+    pub(super) fn rollout_details(
+        &self,
+        resource: &ResourceSummary,
+    ) -> Option<ResourceDetailsFull> {
+        let script = self.coverage_script();
+        self.rollouts
+            .iter()
+            .find(|case| {
+                case.script == script
+                    && case.kind == resource.kind
+                    && case.name == resource.name
+                    && case.result.cluster == resource.cluster
+            })?
+            .details
+            .clone()
     }
 
     pub(super) fn rollout_fixture(&self, resource: ResourceSummary) -> Read<RolloutDiagnosis> {
@@ -62,5 +83,7 @@ fn not_applicable(resource: &ResourceSummary) -> RolloutDiagnosis {
         events: vec![],
         gaps: vec![],
         next: vec![],
+        observed: vec![],
+        unobserved_pods: 0,
     }
 }

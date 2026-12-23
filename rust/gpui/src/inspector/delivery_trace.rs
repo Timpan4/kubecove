@@ -8,6 +8,8 @@ mod model;
 mod objects;
 mod pointer;
 
+pub(super) use model::zoned_timestamp;
+
 use super::Inspector;
 use super::controls::{Variant, button};
 use super::copyable::copy_button;
@@ -68,7 +70,7 @@ pub(super) fn opened_uid(detail: &ResourceDetail) -> Option<String> {
     detail.listed_uid.clone().or_else(|| live_uid(detail))
 }
 
-fn live_uid(detail: &ResourceDetail) -> Option<String> {
+pub(super) fn live_uid(detail: &ResourceDetail) -> Option<String> {
     let metadata = detail.data.metadata["uid"].as_str().map(str::to_owned);
     detail.data.summary.uid.clone().or(metadata)
 }

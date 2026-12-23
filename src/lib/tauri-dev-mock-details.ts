@@ -71,11 +71,13 @@ export function detailStatusFor(summary: ResourceSummary): JsonObject {
 		};
 	}
 	if (summary.kind === "Pod" && summary.namespace === "operations" && summary.name === PULL_FAILURE_POD) {
+		// The rollout scripts say in the summary whether the container runs, apart from its readiness.
+		const running = summary.status === "Running";
 		return {
 			...base,
 			phase: "Running",
 			containerStatuses: [
-				{ name: "app", ready: false, restartCount: summary.restarts, state: { waiting: { reason: "CrashLoopBackOff" } } },
+				{ name: "app", ready: summary.ready === "1/1", restartCount: summary.restarts, state: running ? { running: { startedAt: "2026-06-18T09:17:00Z" } } : { waiting: { reason: summary.status } } },
 			],
 			ephemeralContainerStatuses: [
 				{

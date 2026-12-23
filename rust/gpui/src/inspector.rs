@@ -84,6 +84,7 @@ mod resource_filter_controls;
 mod resource_filters;
 mod resource_observation;
 mod resource_order;
+mod resource_profile;
 mod resource_query_controls;
 mod resources;
 mod restore_inventory;
@@ -238,6 +239,8 @@ pub struct Inspector {
     helm_page: helm_page::HelmPage,
     cluster: cluster::ClusterState,
     incidents: incidents::IncidentsState,
+    /// What changed around the open Deployment or Pod. Never stored on disk.
+    observed: rollout::ObservedHistory,
     sessions: port_forwards::SessionsState,
     exec: exec::ExecState,
     rbac: rbac::RbacState,
@@ -376,6 +379,7 @@ impl Inspector {
             helm_page: helm_page::HelmPage::new(window, cx),
             cluster: Default::default(),
             incidents: incidents::IncidentsState::new(),
+            observed: Default::default(),
             sessions: port_forwards::SessionsState::new(),
             exec: exec::ExecState::new(window, cx),
             rbac: rbac::RbacState::new(window, cx),

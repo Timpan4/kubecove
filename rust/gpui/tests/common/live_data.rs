@@ -239,11 +239,10 @@ impl Fixture {
 
     /// The custom rows the shell phase adds to every read, as `declaredColumnRows` on the web.
     pub(super) fn declared_rows(&self) -> &[ResourceSummary] {
-        match self.shell_read_phase.lock().unwrap().as_str() {
-            "declared-columns" => &self.declared_columns,
-            "declared-columns-renamed" => &self.renamed_columns,
-            _ => &[],
-        }
+        let phase = self.shell_read_phase.lock().unwrap();
+        self.declared_columns
+            .get(&*phase)
+            .map_or(&[], Vec::as_slice)
     }
 
     pub(super) fn kind_rows(

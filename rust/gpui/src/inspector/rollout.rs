@@ -3,13 +3,19 @@
 //! object they show. The slot owns its read, so replacing it cancels the read
 //! and a late reply can never reach another object.
 
+mod changes;
+mod history;
+mod live;
 mod text;
 mod view;
+
+pub(super) use history::ObservedHistory;
 
 use super::Inspector;
 use super::detail::{Detail, DetailTab};
 use super::live_data::RECOVERY;
-use gpui_kit::{Context, Task};
+use chrono::Utc;
+use gpui_kit::{Context, FocusHandle, Task};
 use kubecove_lib::models::{
     AppError, ResourceSummary, RolloutDiagnosis, RolloutState, redact_sensitive_detail,
 };
@@ -27,6 +33,10 @@ pub(super) struct Rollout {
     data: Option<RolloutDiagnosis>,
     /// The last read's failure. `data` stays from the read before it.
     error: Option<String>,
+    /// What changed around the open object. Only the detail's rollout has it.
+    changes: Option<history::HistoryView>,
+    changes_open: bool,
+    changes_focus: FocusHandle,
     refresh: mpsc::Sender<()>,
     /// `None` while the view that shows the card is closed.
     task: Option<Task<()>>,
@@ -34,11 +44,7 @@ pub(super) struct Rollout {
 
 impl Rollout {
     fn shows(&self, resource: &ResourceSummary) -> bool {
-        self.resource.cluster == resource.cluster
-            && self.resource.kind == resource.kind
-            && self.resource.namespace == resource.namespace
-            && self.resource.name == resource.name
-            && self.resource.uid == resource.uid
+        history::same_resource(&self.resource, resource)
     }
 
     /// `verifiedOwner`: the Deployment that a Pod's read confirmed by owner UID. One that only an
@@ -105,10 +111,18 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         let backend = self.backend.clone();
+        let resource = resource.filter(has_rollout);
+        if slot == RolloutSlot::Detail
+            && let Some(resource) = &resource
+        {
+            let link = self.rollout_link(resource);
+            self.observed.watch(resource, link, Utc::now());
+            self.observed.open();
+        }
         let Some(held) = self.rollout_slot(slot) else {
             return;
         };
-        let Some(resource) = resource.filter(has_rollout) else {
+        let Some(resource) = resource else {
             *held = None;
             return;
         };
@@ -117,14 +131,21 @@ impl Inspector {
         let read_resource = resource.clone();
         let task = cx.spawn(async move |this, cx| {
             loop {
-                let result = backend.rollout_diagnosis(read_resource.clone()).await;
-                let follow = this.update(cx, |this, cx| this.apply_rollout(slot, result, cx));
-                if !matches!(follow, Ok(true)) {
+                let Ok(ticket) = this.update(cx, |this, _| this.observed.begin()) else {
                     return;
-                }
-                let mut timer = Box::pin(cx.background_executor().timer(RECOVERY));
+                };
+                let result = backend.rollout_diagnosis(read_resource.clone()).await;
+                let Ok(timed) =
+                    this.update(cx, |this, cx| this.apply_rollout(slot, ticket, result, cx))
+                else {
+                    return;
+                };
+                let mut timer = timed.then(|| Box::pin(cx.background_executor().timer(RECOVERY)));
                 poll_fn(|cx| {
-                    if requested.poll_recv(cx).is_ready() || timer.as_mut().poll(cx).is_ready() {
+                    let elapsed = timer
+                        .as_mut()
+                        .is_some_and(|timer| timer.as_mut().poll(cx).is_ready());
+                    if requested.poll_recv(cx).is_ready() || elapsed {
                         Poll::Ready(())
                     } else {
                         Poll::Pending
@@ -133,37 +154,69 @@ impl Inspector {
                 .await;
             }
         });
+        let changes_focus = cx.focus_handle().tab_stop(true);
         let (data, error) = previous.map_or((None, None), |rollout| (rollout.data, rollout.error));
         *held = Some(Rollout {
             resource,
             data,
             error,
+            changes: None,
+            changes_open: false,
+            changes_focus,
             refresh,
             task: Some(task),
         });
+        if slot == RolloutSlot::Detail {
+            self.update_observed_changes();
+        }
     }
 
-    /// Whether to keep reading. A Pod without a Deployment never gains one.
+    /// Whether to read again on a timer. A Pod without a Deployment never gains
+    /// one, so only a change its watch reports reads it again.
     fn apply_rollout(
         &mut self,
         slot: RolloutSlot,
+        ticket: u64,
         result: Result<RolloutDiagnosis, AppError>,
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(Some(rollout)) = self.rollout_slot(slot) else {
             return false;
         };
-        let mut follow = true;
+        let mut timed = true;
+        let result = result.map_err(|error| redact_sensitive_detail(&error.message));
+        let resource = rollout.resource.clone();
+        if slot == RolloutSlot::Detail {
+            // The page can have changed its watches since the last read.
+            let link = self.rollout_link(&resource);
+            self.observed.watch(&resource, link, Utc::now());
+            match &result {
+                Ok(diagnosis) => {
+                    if self.observed.observe(ticket, diagnosis, Utc::now()) {
+                        self.mark_summary_stale();
+                        self.refresh_delivery(cx);
+                    }
+                    self.refresh_stale_summary(cx);
+                }
+                Err(message) => self.observed.failed(&resource, message, Utc::now()),
+            }
+        }
+        let Some(Some(rollout)) = self.rollout_slot(slot) else {
+            return false;
+        };
         match result {
             Ok(diagnosis) => {
-                follow = diagnosis.state != RolloutState::NotApplicable;
+                timed = diagnosis.state != RolloutState::NotApplicable;
                 rollout.data = Some(diagnosis);
                 rollout.error = None;
             }
-            Err(error) => rollout.error = Some(redact_sensitive_detail(&error.message)),
+            Err(message) => rollout.error = Some(message),
+        }
+        if slot == RolloutSlot::Detail {
+            self.update_observed_changes();
         }
         cx.notify();
-        follow
+        timed
     }
 
     fn refresh_rollout(&mut self, slot: RolloutSlot) {

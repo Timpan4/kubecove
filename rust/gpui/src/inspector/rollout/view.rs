@@ -9,13 +9,13 @@ use crate::ui::{self, Tone};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{AnyElement, Context, Div, ElementId, div, prelude::*, px};
 use kubecove_lib::models::{
-    RolloutCondition, RolloutDiagnosis, RolloutEvent, RolloutEvidence, RolloutFailure,
-    RolloutFailureKind, RolloutNextStep, RolloutNextTab, RolloutObjectRef, RolloutRevision,
-    RolloutState,
+    ResourceSummary, RolloutCondition, RolloutDiagnosis, RolloutEvent, RolloutEvidence,
+    RolloutFailure, RolloutFailureKind, RolloutNextStep, RolloutNextTab, RolloutObjectRef,
+    RolloutRevision, RolloutState,
 };
 
 /// One wrapping line of text that tests and assistive tools can find.
-fn line<L: Into<String>>(
+pub(super) fn line<L: Into<String>>(
     element: Div,
     id: String,
     label: L,
@@ -28,7 +28,7 @@ fn line<L: Into<String>>(
         .aria_label(label.into())
 }
 
-fn plain(id: String, value: &str) -> AnyElement {
+pub(super) fn plain(id: String, value: &str) -> AnyElement {
     line(ui::xs(value.to_owned()), id, value).into_any_element()
 }
 
@@ -40,7 +40,7 @@ fn source(id: String, evidence: &RolloutEvidence) -> AnyElement {
         .into_any_element()
 }
 
-fn column() -> Div {
+pub(super) fn column() -> Div {
     div().flex().flex_col().min_w_0()
 }
 
@@ -151,13 +151,13 @@ impl Inspector {
                     message,
                 ))
             })
-            .child(facts(slot, diagnosis, cx))
+            .child(facts(slot, &rollout.resource, diagnosis, cx))
             .children(
                 diagnosis
                     .failures
                     .iter()
                     .enumerate()
-                    .map(|(index, failure)| failure_card(slot, index, failure, cx)),
+                    .map(|(index, failure)| failure_card(slot, index, diagnosis, failure, cx)),
             )
             .children(diagnosis.conditions.iter().map(condition_card))
             .when(!diagnosis.gaps.is_empty(), |card| {
@@ -178,6 +178,10 @@ impl Inspector {
                         diagnosis
                             .next
                             .iter()
+                            .filter(|step| {
+                                step.tab != RolloutNextTab::Details
+                                    || !is_open(slot, &rollout.resource, &step.object)
+                            })
                             .enumerate()
                             .map(|(index, step)| next_step(slot, index, step, cx)),
                     ),
@@ -228,9 +232,20 @@ fn object_link(
         .into_any_element()
 }
 
-fn facts(slot: RolloutSlot, diagnosis: &RolloutDiagnosis, cx: &mut Context<Inspector>) -> Div {
+/// The details already show this object, so a link to it leads nowhere.
+fn is_open(slot: RolloutSlot, resource: &ResourceSummary, object: &RolloutObjectRef) -> bool {
+    slot == RolloutSlot::Detail && object.kind == resource.kind && object.name == resource.name
+}
+
+fn facts(
+    slot: RolloutSlot,
+    resource: &ResourceSummary,
+    diagnosis: &RolloutDiagnosis,
+    cx: &mut Context<Inspector>,
+) -> Div {
     let mut rows = column().gap(px(8.));
-    if let Some(deployment) = &diagnosis.deployment {
+    let deployment = diagnosis.deployment.as_ref();
+    if let Some(deployment) = deployment.filter(|object| !is_open(slot, resource, object)) {
         rows = rows.child(row(
             "Deployment",
             column().items_start().child(object_link(
@@ -300,11 +315,16 @@ fn revision_row(
 fn failure_card(
     slot: RolloutSlot,
     index: usize,
+    diagnosis: &RolloutDiagnosis,
     failure: &RolloutFailure,
     cx: &mut Context<Inspector>,
 ) -> Div {
     let id = |part: &str| format!("rollout-failure:{index}:{part}");
     let title = text::failure_title(failure);
+    let message = failure.message.as_deref();
+    let message = message.filter(|_| !text::repeats_image_pull(failure));
+    let image = failure.image.as_deref();
+    let image = image.filter(|_| !text::names_new_image(diagnosis, failure));
     boxed()
         .relative()
         .overflow_hidden()
@@ -329,12 +349,10 @@ fn failure_card(
                 )
                 .child(ui::muted(ui::xs(text::affected(failure)))),
         )
-        .when_some(failure.message.as_deref(), |card, message| {
+        .when_some(message, |card, message| {
             card.child(plain(id("message"), message))
         })
-        .when_some(failure.image.as_deref(), |card, image| {
-            card.child(plain(id("image"), image))
-        })
+        .when_some(image, |card, image| card.child(plain(id("image"), image)))
         .when_some(failure.last_exit.as_deref(), |card, exit| {
             card.child(plain(id("exit"), &format!("Last exit: {exit}")))
         })
@@ -347,7 +365,9 @@ fn failure_card(
                         id("registry"),
                         &format!("Registry reason: {}", reason.message),
                     ))
-                    .child(source(id("registry-source"), &reason.evidence)),
+                    .when(reason.evidence != failure.evidence, |card| {
+                        card.child(source(id("registry-source"), &reason.evidence))
+                    }),
                 None => card.child(plain(id("registry"), text::REGISTRY_REASON_UNAVAILABLE)),
             },
         )

@@ -7,6 +7,7 @@ pub mod diagnostics;
 #[cfg(feature = "test-support")]
 pub mod discovery_fixture;
 pub mod dynamic_projection;
+pub mod field_path;
 mod finite_read;
 pub mod flux_catalog;
 pub mod helpers;

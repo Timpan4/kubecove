@@ -3,8 +3,8 @@
 use crate::ui::Tone;
 use kubecove_lib::models::{
     ResourceFields, ResourceSummary, RolloutCondition, RolloutDiagnosis, RolloutEvidence,
-    RolloutFailure, RolloutGapStatus, RolloutImage, RolloutObjectRef, RolloutReplicas,
-    RolloutRevision, RolloutState,
+    RolloutFailure, RolloutFailureKind, RolloutGapStatus, RolloutImage, RolloutObjectRef,
+    RolloutReplicas, RolloutRevision, RolloutState,
 };
 
 pub(super) const REGISTRY_REASON_UNAVAILABLE: &str = "The registry's reason is not available.";
@@ -108,10 +108,36 @@ pub(super) fn missing_last_available(diagnosis: &RolloutDiagnosis) -> &'static s
 
 pub(super) fn failure_title(failure: &RolloutFailure) -> String {
     match &failure.container {
+        None if failure.kind == RolloutFailureKind::NotReady => "Pod readiness".to_owned(),
         None => "Pod scheduling".to_owned(),
         Some(name) if failure.init_container => format!("Init container {name}"),
         Some(name) => format!("Container {name}"),
     }
+}
+
+/// The revision row above already names this container's image.
+pub(super) fn names_new_image(diagnosis: &RolloutDiagnosis, failure: &RolloutFailure) -> bool {
+    diagnosis.new_revision.as_ref().is_some_and(|revision| {
+        revision.images.iter().any(|image| {
+            Some(&image.container) == failure.container.as_ref()
+                && image.init == failure.init_container
+                && Some(&image.image) == failure.image.as_ref()
+        })
+    })
+}
+
+/// A back-off message holds the image and the registry's reason, which each have their own line.
+pub(super) fn repeats_image_pull(failure: &RolloutFailure) -> bool {
+    let Some(message) = &failure.message else {
+        return false;
+    };
+    let image = failure.image.as_deref().unwrap_or_default();
+    failure.kind == RolloutFailureKind::ImagePull
+        && (*message == format!("Back-off pulling image \"{image}\"")
+            || failure
+                .registry_reason
+                .as_ref()
+                .is_some_and(|reason| message.contains(&reason.message)))
 }
 
 pub(super) fn affected(failure: &RolloutFailure) -> String {

@@ -16,6 +16,7 @@ import { integrationsSteps } from "./contract-integrations";
 import { namedViewsSteps } from "./contract-named-views";
 import { overlayMotionSteps } from "./contract-overlay-motion";
 import { overviewSteps } from "./contract-overview";
+import { profileSteps } from "./contract-profile";
 import { resourcesSteps } from "./contract-resources";
 import { sessionsSteps } from "./contract-sessions";
 import { settingsSteps } from "./contract-settings";
@@ -40,6 +41,7 @@ const parsers = mergeActionMaps(
 	namedViewsSteps,
 	overlayMotionSteps,
 	overviewSteps,
+	profileSteps,
 	resourcesSteps,
 	sessionsSteps,
 	settingsSteps,

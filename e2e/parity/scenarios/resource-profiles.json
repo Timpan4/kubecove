@@ -1,0 +1,104 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "resource-profiles.keda",
+      "title": "A workload leads to the ScaledObject that scales it, which shows its target, HPA, trigger types and a denied authentication",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "todo-web" },
+        { "action": "openResource", "kind": "Deployment", "name": "todo-web", "namespace": "todo" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectProfile", "title": "Related objects" },
+        { "action": "expectProfileRow", "label": "Scaled by", "value": "ScaledObject todo/todo-web" },
+        { "action": "openProfileObject", "object": "ScaledObject todo/todo-web" },
+        { "action": "expectDetail", "kind": "ScaledObject", "name": "todo-web", "namespace": "todo" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectProfile", "title": "KEDA ScaledObject" },
+        { "action": "expectProfileRow", "label": "Ready", "badge": "True", "note": "ScaledObjectReady · ScaledObject is defined correctly and is ready for scaling" },
+        { "action": "expectProfileRow", "label": "Paused", "badge": "Not reported" },
+        { "action": "expectProfileRow", "label": "Minimum replicas", "badge": "Not set" },
+        { "action": "expectProfileRow", "label": "Maximum replicas", "value": "12" },
+        { "action": "expectProfileRow", "label": "Triggers", "value": "rabbitmq, cron" },
+        { "action": "expectProfileRow", "label": "Scale target", "value": "Deployment todo/todo-web" },
+        { "action": "expectProfileRow", "label": "Trigger authentication", "value": "TriggerAuthentication todo/todo-queue", "badge": "Denied", "note": "You have no permission to read this TriggerAuthentication." },
+        { "action": "expectProfileNotOpenable", "object": "TriggerAuthentication todo/todo-queue" },
+        { "action": "expectProfileFits" },
+        { "action": "openProfileObject", "object": "HorizontalPodAutoscaler todo/keda-hpa-todo-web" },
+        { "action": "expectDetail", "kind": "HorizontalPodAutoscaler", "name": "keda-hpa-todo-web", "namespace": "todo" },
+        { "action": "showTab", "tab": "Details" }
+      ]
+    },
+    {
+      "id": "resource-profiles.certificate",
+      "title": "A workload leads to the Certificate behind a Secret it mounts, whose denied Secret is named and never opened",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "todo-web" },
+        { "action": "openResource", "kind": "Deployment", "name": "todo-web", "namespace": "todo" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectProfileRow", "label": "Certificate", "value": "Certificate todo/todo-web-tls", "note": "For Secret todo-web-tls, mounted here." },
+        { "action": "openProfileObject", "object": "Certificate todo/todo-web-tls" },
+        { "action": "expectDetail", "kind": "Certificate", "name": "todo-web-tls", "namespace": "todo" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectProfile", "title": "cert-manager Certificate" },
+        { "action": "expectProfileRow", "label": "Ready", "badge": "True", "warning": "Earlier generation", "note": "Ready · Certificate is up to date and has not expired" },
+        { "action": "expectProfileRow", "label": "Issuing", "badge": "Not reported" },
+        { "action": "expectProfileRow", "label": "DNS names", "value": "todo.example.test, www.todo.example.test" },
+        { "action": "expectProfileTime", "label": "Not after", "time": "2026-08-13T08:00:00Z" },
+        { "action": "expectProfileRow", "label": "Issuer", "value": "ClusterIssuer letsencrypt" },
+        { "action": "expectProfileRow", "label": "Secret", "value": "Secret todo/todo-web-tls", "badge": "Denied", "note": "You have no permission to read this Secret." },
+        { "action": "expectProfileNotOpenable", "object": "Secret todo/todo-web-tls" },
+        { "action": "expectProfileFits" },
+        { "action": "openProfileObject", "object": "CertificateRequest todo/todo-web-tls-2" },
+        { "action": "expectDetail", "kind": "CertificateRequest", "name": "todo-web-tls-2", "namespace": "todo" },
+        { "action": "showTab", "tab": "Details" }
+      ]
+    },
+    {
+      "id": "resource-profiles.replaced-target",
+      "title": "A target made after the ScaledObject's HPA reads as replaced",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "metrics-gateway" },
+        { "action": "openResource", "kind": "Deployment", "name": "metrics-gateway", "namespace": "platform" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "openProfileObject", "object": "ScaledObject platform/metrics-gateway" },
+        { "action": "expectDetail", "kind": "ScaledObject", "name": "metrics-gateway", "namespace": "platform" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectProfileRow", "label": "Scale target", "value": "Deployment platform/metrics-gateway", "badge": "Replaced", "note": "Newer than HorizontalPodAutoscaler keda-hpa-metrics-gateway, which was made for an earlier target." },
+        { "action": "expectProfileFits" }
+      ]
+    },
+    {
+      "id": "resource-profiles.unknown-version",
+      "title": "An API version without a profile keeps the generic view and says why, and a denied list is not read as none",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "catalog" },
+        { "action": "openResource", "kind": "Deployment", "name": "catalog", "namespace": "tenant-catalog" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectProfile", "title": "Related objects", "text": "cert-manager Certificate not checked: you have no permission to list certificates." },
+        { "action": "openProfileObject", "object": "ScaledObject tenant-catalog/catalog" },
+        { "action": "expectDetail", "kind": "ScaledObject", "name": "catalog", "namespace": "tenant-catalog" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectProfile", "title": "KEDA ScaledObject", "text": "Showing the generic view: this profile covers keda.sh/v1alpha1, not keda.sh/v2." }
+      ]
+    },
+    {
+      "id": "resource-profiles.none",
+      "title": "A workload that nothing leads to shows no section",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "mockTiming", "control": { "operation": "hold", "command": "get_resource_profile", "context": "mock-dev" } },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "mockTiming", "control": { "operation": "expectPending", "command": "get_resource_profile", "context": "mock-dev" } },
+        { "action": "mockTiming", "control": { "operation": "release", "command": "get_resource_profile", "context": "mock-dev" } },
+        { "action": "expectNoProfile" }
+      ]
+    }
+  ]
+}

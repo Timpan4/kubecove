@@ -1,7 +1,8 @@
 //! Turns the collected evidence into one state, summary and next steps.
 
 use super::objects::{Scope, object_ref, revision_number};
-use crate::commands::helpers::k8s_creation_timestamp_to_rfc3339;
+use super::pods::ReadinessDeadline;
+use crate::commands::helpers::{k8s_creation_timestamp_to_rfc3339, k8s_timestamp_to_datetime};
 use crate::models::{
     HealthAssessment, HealthAssessmentEvidence, HealthAssessmentInput, HealthAssessmentSource,
     HealthAssessmentState, RolloutCondition, RolloutDiagnosis, RolloutEvent, RolloutEvidence,
@@ -14,6 +15,8 @@ use serde_json::json;
 use std::collections::HashSet;
 
 const MAX_NEXT_STEPS: usize = 4;
+/// Pods named per failure.
+const MAX_FAILURE_PODS: usize = 5;
 
 pub(super) struct Findings {
     pub(super) deployment: Option<Deployment>,
@@ -86,6 +89,8 @@ fn empty(scope: &Scope, state: RolloutState, summary: String) -> RolloutDiagnosi
         events: Vec::new(),
         gaps: Vec::new(),
         next: Vec::new(),
+        observed: Vec::new(),
+        unobserved_pods: 0,
     }
 }
 
@@ -116,22 +121,16 @@ pub(super) fn healthy(scope: &Scope, deployment: &Deployment) -> RolloutDiagnosi
     }
 }
 
-pub(super) fn build(scope: &Scope, findings: Findings) -> RolloutDiagnosis {
+pub(super) fn build(scope: &Scope, mut findings: Findings) -> RolloutDiagnosis {
     let affected = findings
         .failures
         .iter()
         .flat_map(|failure| failure.pods.iter().map(|pod| pod.uid.as_str()))
         .collect::<HashSet<_>>()
-        .len()
-        // Each failure names only its first Pods.
-        .max(
-            findings
-                .failures
-                .iter()
-                .map(|failure| failure.affected)
-                .max()
-                .unwrap_or(0),
-        );
+        .len();
+    for failure in &mut findings.failures {
+        failure.pods.truncate(MAX_FAILURE_PODS);
+    }
     let counts = findings.deployment.as_ref().map(counts);
     let conditions = match (&findings.deployment, &findings.deployment_ref) {
         (Some(deployment), Some(object)) => blocking_conditions(deployment, object),
@@ -203,6 +202,28 @@ fn finished_before(deployment: &Deployment) -> bool {
         condition.status.as_deref() == Some("True")
             && condition.reason.as_deref() == Some("NewReplicaSetAvailable")
     })
+}
+
+/// How long an unready Pod may be starting, and what the Deployment already
+/// says about it: Kubernetes gave up on the rollout, or finished it earlier.
+pub(super) fn readiness_deadline(deployment: &Deployment) -> ReadinessDeadline {
+    let observed = is_observed(deployment);
+    let progressing = condition(deployment, "Progressing").filter(|_| observed);
+    // Kubernetes keeps this time for as long as the reason stays the same.
+    let since = progressing.and_then(|condition| {
+        let changed = condition.last_transition_time.as_ref();
+        let time = condition.last_update_time.as_ref().or(changed)?;
+        k8s_timestamp_to_datetime(&time.0)
+    });
+    let gave_up = progressing
+        .is_some_and(|condition| condition.reason.as_deref() == Some("ProgressDeadlineExceeded"));
+    let finished = is_rolled_out(counts(deployment)) && finished_before(deployment);
+    let default = ReadinessDeadline::DEFAULT.seconds;
+    ReadinessDeadline {
+        seconds: deployment.spec.progress_deadline_seconds.unwrap_or(default),
+        gave_up: since.filter(|_| gave_up),
+        completed: since.filter(|_| finished),
+    }
 }
 
 /// A condition that holds the rollout back, rather than one that follows from it.
@@ -320,15 +341,28 @@ fn summarize(
             format!("Revision {number}")
         });
     let cause = findings.failures.first().map(|failure| {
-        let pods = if failure.affected == 1 {
-            "1 Pod fails".to_owned()
-        } else {
-            format!("{} Pods fail", failure.affected)
-        };
+        // Pods that fail in another way are not counted under this cause.
+        let affected = failure.affected;
         let others = match findings.failures.len() - 1 {
             0 => String::new(),
             1 => ", and 1 other failure".to_owned(),
             count => format!(", and {count} other failures"),
+        };
+        if failure.kind == RolloutFailureKind::NotReady {
+            let pods = if affected == 1 {
+                "1 Pod runs".to_owned()
+            } else {
+                format!("{affected} Pods run")
+            };
+            return match &failure.container {
+                Some(container) => format!("{pods} but {container} is not ready{others}"),
+                None => format!("{pods} but the Pod condition is not ready{others}"),
+            };
+        }
+        let pods = if affected == 1 {
+            "1 Pod fails".to_owned()
+        } else {
+            format!("{affected} Pods fail")
         };
         match &failure.container {
             Some(container) => format!("{pods} with {} in {container}{others}", failure.reason),
@@ -420,9 +454,10 @@ fn next_steps(
                     RolloutNextTab::Logs
                 }
                 RolloutFailureKind::ContainerConfig => RolloutNextTab::Details,
-                RolloutFailureKind::ImagePull | RolloutFailureKind::Unschedulable => {
-                    RolloutNextTab::Events
-                }
+                // Failed readiness probes are only reported as Events.
+                RolloutFailureKind::ImagePull
+                | RolloutFailureKind::Unschedulable
+                | RolloutFailureKind::NotReady => RolloutNextTab::Events,
             },
         );
     }

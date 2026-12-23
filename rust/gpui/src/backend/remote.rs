@@ -513,6 +513,11 @@ impl Backend for DesktopBackend {
         "get_workload_diagnosis",
         json!({"clusterContext":resource.cluster,"kind":resource.kind,"name":resource.name,"namespace":resource.namespace,"uid":resource.uid})
     );
+    route!(
+        resource_profile(context: String, target: ProfileTarget) -> Option<ResourceProfile>,
+        "get_resource_profile",
+        json!({"clusterContext":context,"target":target})
+    );
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
         if !self.selected() {
             return self.local.details(resource);
@@ -620,17 +625,7 @@ impl Backend for DesktopBackend {
         self.local.watch_start_version(scope, key)
     }
     fn log_stream(&self, target: LogTarget) -> Read<LogStream> {
-        if !self.selected() {
-            return self.local.log_stream(target);
-        }
-        match target {
-            LogTarget::Pod(request) => {
-                self.stream("start_pod_log_stream", json!({"request":request}))
-            }
-            LogTarget::Aggregate(request) => {
-                self.stream("start_aggregated_log_stream", json!({"request":request}))
-            }
-        }
+        self.logs(target)
     }
     fn live_sessions(&self, mode: SessionRead) -> Read<LiveSessions> {
         if !self.selected() {

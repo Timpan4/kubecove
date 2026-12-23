@@ -54,7 +54,7 @@ export interface RolloutCondition {
 }
 
 export interface RolloutFailure {
-	kind: "imagePull" | "crashLoop" | "containerConfig" | "containerExit" | "unschedulable";
+	kind: "imagePull" | "crashLoop" | "containerConfig" | "containerExit" | "unschedulable" | "notReady";
 	reason: string;
 	message: string | null;
 	container: string | null;
@@ -88,6 +88,20 @@ export interface RolloutNextStep {
 	label: string;
 }
 
+export interface RolloutFact {
+	field: "readiness" | "restarts" | "revision" | "images" | "owner";
+	value: string;
+	/** When Kubernetes says this value came about. */
+	recordedAt?: string;
+}
+
+/** One object in this read. An object that is not listed was not read; it is not gone. */
+export interface RolloutObserved {
+	object: RolloutObjectRef;
+	createdAt?: string;
+	facts: RolloutFact[];
+}
+
 /** Why a Deployment rollout is stuck. Mirrors `rust/crates/models/src/rollout_diagnosis.rs`. */
 export interface RolloutDiagnosis {
 	cluster: string;
@@ -104,4 +118,7 @@ export interface RolloutDiagnosis {
 	events: RolloutEvent[];
 	gaps: RolloutGap[];
 	next: RolloutNextStep[];
+	observed: RolloutObserved[];
+	/** Active Pods of the new revision left out of `observed`. */
+	unobservedPods: number;
 }

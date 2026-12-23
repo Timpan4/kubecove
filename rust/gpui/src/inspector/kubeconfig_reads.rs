@@ -89,6 +89,8 @@ impl Inspector {
         if !self.launcher.kubeconfig.replace_source(source) {
             return;
         }
+        self.observed.forget();
+        self.update_observed_changes();
         self.reset_rbac_source(window, cx);
         self.forget_gitops();
         for page in [Page::GitOps, Page::Helm, Page::Rbac, Page::Incidents] {

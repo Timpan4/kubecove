@@ -16,7 +16,7 @@ const MANAGED_WORKLOAD_LIMIT: usize = 10;
 const EVIDENCE_POD_LIMIT: usize = 3;
 
 /// A timestamp that always names its zone, because a hold's end is read by people in several.
-pub(super) fn zoned_timestamp(value: &str, timezone: TimestampTimezone) -> String {
+pub(in crate::inspector) fn zoned_timestamp(value: &str, timezone: TimestampTimezone) -> String {
     let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(value) else {
         return value.to_owned();
     };
