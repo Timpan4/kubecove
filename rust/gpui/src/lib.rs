@@ -6,6 +6,7 @@ pub mod automation;
 pub mod backend;
 mod collate;
 pub mod control_motion;
+pub mod crash_log;
 pub mod deliveries;
 pub mod frame_profile;
 pub mod gitops;

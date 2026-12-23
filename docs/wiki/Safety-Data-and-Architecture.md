@@ -20,6 +20,8 @@ Local settings store display, YAML, live-session, and Secret-redaction preferenc
 
 Kubeconfig source settings are stored in the application configuration: the selected environment-variable name, the added file paths, and the source-label preference. Kubeconfig files, client credentials, tokens, and certificates stay in the backend and are not returned to the interface.
 
+The desktop app writes internal errors and failed starts to `crash.log` in the same configuration folder, and keeps at most one older file, `crash.old.log`. An entry holds the time, app version, system and source location. It holds the error message only when that message is fixed text in the app or describes a failed start, because other messages can quote cluster data. KubeCove does not send the file anywhere.
+
 You export a workspace through a native file dialog. An exported file holds operational metadata such as context and namespace names, so read it before sharing it.
 
 ## Credentials and Argo CD

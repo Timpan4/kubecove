@@ -7,6 +7,8 @@ mod argo_outcomes;
 #[cfg(feature = "e2e")]
 #[path = "native/automation.rs"]
 mod automation;
+#[path = "native/crash_log.rs"]
+mod crash_log;
 #[path = "native/credential_plugin.rs"]
 mod credential_plugin;
 #[path = "native/default_read_retry.rs"]

@@ -8,6 +8,7 @@ use kubecove_gpui::{
     Inspector,
     assets::AppAssets,
     backend::{DesktopBackend, NativeBackend},
+    crash_log,
 };
 use std::sync::Arc;
 
@@ -41,10 +42,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(not(feature = "e2e"))]
     let local = {
         let directory = config_directory()?;
+        crash_log::install(&directory);
         let legacy_sessions = directory
             .with_file_name("kubecove-gpui")
             .join("live-sessions.json");
-        NativeBackend::with_settings_directory(directory)?.with_legacy_session_file(legacy_sessions)
+        NativeBackend::with_settings_directory(directory)
+            .inspect_err(|error| crash_log::report("Could not start KubeCove", error))?
+            .with_legacy_session_file(legacy_sessions)
     };
     let backend = Arc::new(DesktopBackend::new(local));
     gpui_kit::application()
@@ -52,7 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .run(move |cx| {
             gpui_kit::init(cx);
             if let Err(error) = kubecove_gpui::init(cx) {
-                eprintln!("Could not load KubeCove fonts: {error}");
+                crash_log::report("Could not load KubeCove fonts", &error);
                 cx.quit();
                 return;
             }
@@ -82,7 +86,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 #[cfg(not(feature = "e2e"))]
                 Ok(_) => {}
                 Err(error) => {
-                    eprintln!("Could not open KubeCove: {error}");
+                    crash_log::report("Could not open KubeCove", &error);
                     cx.update(|cx| cx.quit());
                 }
             })
