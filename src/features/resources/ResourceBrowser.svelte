@@ -43,6 +43,7 @@
 	import {
 		buildResourceTableDisplayFromMembership,
 		buildResourceTableMembership,
+		effectiveResourceSort,
 		sortResourceTableRows,
 		buildResourceTablePage,
 		buildResourceTableProjection,
@@ -211,8 +212,9 @@
 	const membership = $derived(buildResourceTableMembership(tableProjection, {
 		search: scope.filterSearch, gitOpsFilter: scope.gitOpsFilter, healthFilter: scope.healthFilter, contextFilter: new Set(scope.contextFilter),
 	}));
+	const tableSort = $derived(effectiveResourceSort(membership.filteredRows, { id: scope.sortColumn, desc: scope.sortDesc }));
 	const sortedRows = $derived(sortResourceTableRows(
-		membership.filteredRows, { id: scope.sortColumn, desc: scope.sortDesc }, reads.contexts,
+		membership.filteredRows, tableSort, reads.contexts,
 		scope.sortColumn === "cpu" || scope.sortColumn === "memory" ? reads.metricsIndex : undefined,
 	));
 	const tableDisplay = $derived(buildResourceTableDisplayFromMembership(membership, sortedRows, {
@@ -579,7 +581,7 @@
 			/>
 			<ResourceTablePane
 				{tableModel} {setGrouping} {revealSelectedPage} bind:tablePanelOpen={scope.tablePanelOpen} bind:tableHeadingElement bind:pageIndex={scope.pageIndex}
-				bind:sortColumn={scope.sortColumn} bind:sortDesc={scope.sortDesc} bind:collapsedGroups={scope.collapsedGroups}
+				sort={tableSort} onSortChange={(sort) => { scope.sortColumn = sort.id; scope.sortDesc = sort.desc; }} bind:collapsedGroups={scope.collapsedGroups}
 				{selectedResource} metricsIndex={reads.metricsIndex} contexts={reads.contexts} {title}
 				{pinnedResourceKeys} {updatesCurrent} {selectResource} {onResourcePinToggle}
 			/>

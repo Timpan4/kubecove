@@ -53,6 +53,7 @@ export interface ResourceSummary {
 	gitOpsOwnershipPartial?: boolean;
 	gitOpsOwner?: GitOpsOwnerSummary;
 	metrics?: ResourceMetricSummary;
+	printer?: import("./printer-columns").PrinterCells;
 }
 
 export type ResourceListRequest =

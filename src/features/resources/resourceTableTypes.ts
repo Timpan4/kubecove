@@ -1,5 +1,6 @@
 import type { ResourceGrouping } from "@/lib/settings";
 import type { GitOpsOwnershipFilter } from "@/lib/gitops-ownership-evidence";
+import type { PrinterSortColumn } from "@/lib/printer-columns";
 import type { ResourceSummary } from "@/lib/types";
 import type {
 	HealthFilter,
@@ -17,7 +18,8 @@ export type ResourceSortColumn =
 	| "restarts"
 	| "age"
 	| "cpu"
-	| "memory";
+	| "memory"
+	| PrinterSortColumn;
 
 export interface ResourceSort {
 	id: ResourceSortColumn;

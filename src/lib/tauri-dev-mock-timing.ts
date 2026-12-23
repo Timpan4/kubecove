@@ -165,7 +165,7 @@ export class MockTiming {
         if (rule.failure) return Promise.reject(rule.failure);
         if (!rule.held) return Promise.resolve().then(read);
         const namespace = args.namespace ?? args.requests?.[0]?.namespace ?? (args.namespaces?.length === 1 ? args.namespaces[0] : null);
-        const key = JSON.stringify([namespace, args.namespaces?.toSorted(), args.kind, args.resourceKind, args.mode, args.name, args.requests, args.kubeconfigEnvVar]);
+        const key = JSON.stringify([namespace, args.namespaces?.toSorted(), args.kind, args.resourceKind, args.mode, args.name, args.requests, args.kubeconfigEnvVar, args.target]);
         let load = rule.loads.get(key);
         // Mirrors SharedCache::get_or_load in commands/live_store.rs. A clean
         // load joins; the next caller after invalidation cancels the old load.

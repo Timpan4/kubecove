@@ -124,15 +124,7 @@ fn rollout_blocker(workload: &crate::models::DeliveryWorkload) -> Option<Deliver
             evidence: vec![evidence(
                 DeliveryBasis::LiveObservation,
                 &pod.object,
-                &format!(
-                    "status.{}[{}].state",
-                    if container.init {
-                        "initContainerStatuses"
-                    } else {
-                        "containerStatuses"
-                    },
-                    container.name
-                ),
+                &format!("{}.state", container.status_field()),
             )],
             inspect: pod.object.clone(),
             next_eligible_at: None,

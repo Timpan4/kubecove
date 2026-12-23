@@ -168,6 +168,7 @@ fn listed(version: &str) -> ListedResources {
     ListedResources {
         rows: Vec::new(),
         resource_version: Some(version.to_string()),
+        printer: None,
     }
 }
 

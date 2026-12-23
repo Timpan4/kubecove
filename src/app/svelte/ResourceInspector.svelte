@@ -25,6 +25,7 @@
 		onPinToggle,
 		onClose,
 		onOpenHelmRelease,
+		onInspect,
 		onPathStateChange,
 		onPaletteTarget,
 	}: {
@@ -38,6 +39,7 @@
 		onPinToggle: () => void;
 		onClose: () => void;
 		onOpenHelmRelease: (releaseName: string, namespace: string | null, cluster: string) => void;
+		onInspect: (resource: ResourceSummary) => void;
 		onPathStateChange: (state: PathStateResourceDetailState) => void;
 		onPaletteTarget: (target: PaletteDetailTarget | null) => void;
 	} = $props();
@@ -86,6 +88,7 @@
 						{argoApplicationSummary}
 						{workspaceReadContext}
 						{onOpenHelmRelease}
+						{onInspect}
 						{initialPathState}
 						{onPathStateChange}
 						{onPaletteTarget}

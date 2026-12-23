@@ -24,11 +24,13 @@ impl Inspector {
     /// `DetailPanelFrame.svelte`: the `w-2` resize separator (a centered
     /// `w-px bg-border/70` line under an `h-8 w-1` grip), then the `aside`.
     /// Pointer drag and the arrow, Home and End keys resize it.
+    /// Below `xl` the `aside` covers the page and cannot be resized.
     pub(in crate::inspector) fn detail_pane(
         &self,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> [AnyElement; 2] {
+    ) -> [Option<AnyElement>; 2] {
+        let compact = super::super::resources::compact(window);
         let handle = div()
             .id("detail-resize")
             .test_support()
@@ -81,9 +83,13 @@ impl Inspector {
             .sample(super::super::overlay_motion::Overlay::Detail, true);
         let width = super::super::resources::detail_width(self, window);
         let aside = div()
-            .flex_none()
-            .w(px(width))
-            .h_full()
+            .map(|aside| {
+                if compact {
+                    aside.absolute().inset_0().occlude().shadow_xl()
+                } else {
+                    aside.flex_none().w(px(width)).h_full()
+                }
+            })
             .border_l_1()
             .border_color(Tokens::border())
             // `ResourceInspector.svelte`: `bg-surface-1` (= card).
@@ -99,8 +105,8 @@ impl Inspector {
             None => aside.into_any_element(),
         };
         [
-            handle.into_any_element(),
-            crate::frame_profile::element("detail", aside),
+            (!compact).then(|| handle.into_any_element()),
+            Some(crate::frame_profile::element("detail", aside)),
         ]
     }
 
@@ -282,14 +288,21 @@ impl Inspector {
                 );
                 let content: AnyElement = match detail.tab {
                     DetailTab::Details if starts_hidden => div().into_any_element(),
-                    DetailTab::Details => details_tab(
-                        detail,
-                        &self.timeline,
-                        self.persisted.preferences.timestamp_timezone,
-                        &self.loading,
-                        cx,
-                    )
-                    .into_any_element(),
+                    DetailTab::Details => div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(12.))
+                        .children(super::super::delivery_trace::replaced_notice(detail))
+                        // `@xs:grid-cols-[7rem_minmax(0,1fr)]` inside the section's padding.
+                        .children(self.delivery_section(detail, width - 58. < 320., cx))
+                        .child(details_tab(
+                            detail,
+                            &self.timeline,
+                            self.persisted.preferences.timestamp_timezone,
+                            &self.loading,
+                            cx,
+                        ))
+                        .into_any_element(),
                     DetailTab::Forward => self.forward_tab(cx).into_any_element(),
                     DetailTab::Exec => self.exec_view(cx),
                     DetailTab::Events => events_tab(

@@ -3,6 +3,7 @@ use crate::commands::helpers::{
     extract_owner_ref_summary, k8s_creation_timestamp_to_rfc3339, k8s_timestamp_to_datetime,
     legacy_resource_health, resource_age_at,
 };
+use crate::commands::printer_columns::PrinterDefinitions;
 use crate::models::{
     AppError, AppErrorKind, DiscoveredResourceKind, HealthAssessment, HealthAssessmentEvidence,
     HealthAssessmentInput, HealthAssessmentSource, HealthAssessmentState, ResourceFields,
@@ -69,6 +70,21 @@ pub fn dynamic_resource_summary(
     dynamic_resource_summary_at(cluster_context, resource_kind, object, Utc::now())
 }
 
+/// `dynamic_resource_summary` with the cells of the columns its version declares.
+pub fn dynamic_resource_row(
+    cluster_context: &str,
+    resource_kind: &DiscoveredResourceKind,
+    object: &DynamicObject,
+    printer: Option<&PrinterDefinitions>,
+) -> ResourceSummary {
+    let now = Utc::now();
+    let mut row = dynamic_resource_summary_at(cluster_context, resource_kind, object, now);
+    if let Some(printer) = printer {
+        row.printer = Some(Arc::new(printer.cells(&object.metadata, &object.data, now)));
+    }
+    row
+}
+
 pub fn dynamic_resource_summary_at(
     cluster_context: &str,
     resource_kind: &DiscoveredResourceKind,
@@ -113,6 +129,7 @@ pub fn dynamic_resource_summary_at(
         helm_release: extract_helm_release(&object.metadata),
         git_ops_owner,
         git_ops_ownership_partial: false,
+        printer: None,
     })
 }
 

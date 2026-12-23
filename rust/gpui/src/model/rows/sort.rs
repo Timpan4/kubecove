@@ -8,9 +8,9 @@
 use super::{PreparedRows, Visible, order::Lanes};
 use crate::collate::Key;
 use crate::preferences::ResourceGrouping;
-use crate::table_sort::{Column, Sort, Usage, health_state};
-use kubecove_lib::models::ResourceSummary;
-use std::{cell::Ref, collections::HashMap};
+use crate::table_sort::{Column, PrinterSort, Sort, Usage, health_state};
+use kubecove_lib::models::{PrinterCell, PrinterColumnType, ResourceSummary};
+use std::{cell::Ref, collections::HashMap, sync::Arc};
 
 pub(super) struct AlternateOrder {
     grouping: ResourceGrouping,
@@ -185,6 +185,68 @@ fn age(row: &ResourceSummary) -> &str {
     row.created_at.as_deref().unwrap_or(&row.age)
 }
 
+/// Each row's cell under a declared column. The rows of one list share their
+/// definition, so the column is looked up once for each run of them.
+fn printer_cells<'a>(
+    rows: impl Iterator<Item = &'a ResourceSummary>,
+    sort: PrinterSort,
+) -> impl Iterator<Item = Option<&'a PrinterCell>> {
+    let mut found = None;
+    rows.map(move |row| {
+        let printer = row.printer.as_ref()?;
+        let position = match found {
+            Some((columns, position)) if Arc::ptr_eq(columns, &printer.columns) => position,
+            _ => {
+                let position = sort.position(&printer.columns);
+                found = Some((&printer.columns, position));
+                position
+            }
+        };
+        printer.cells.get(position?)?.as_ref()
+    })
+}
+
+/// The rank of each integer. A double rounds the larger ones, so they compare as
+/// integers. A missing value ranks lowest.
+fn integer_ranks<'a>(cells: impl Iterator<Item = Option<&'a PrinterCell>>) -> Vec<u64> {
+    let values: Vec<Option<i128>> = cells.map(|cell| cell?.text.parse().ok()).collect();
+    let mut distinct = values.clone();
+    distinct.sort_unstable();
+    distinct.dedup();
+    values
+        .iter()
+        .map(|value| distinct.partition_point(|other| other < value) as u64)
+        .collect()
+}
+
+/// Declared values as `printerSortNumbers` orders them. A missing value sorts lowest.
+fn printer_values<'a>(
+    rows: impl Iterator<Item = &'a ResourceSummary>,
+    sort: PrinterSort,
+) -> Vec<u64> {
+    let cells = printer_cells(rows, sort);
+    match sort.column_type {
+        PrinterColumnType::Integer => integer_ranks(cells),
+        PrinterColumnType::Number => cells
+            .map(|cell| {
+                number(
+                    cell.and_then(|cell| cell.text.parse().ok())
+                        .unwrap_or(f64::NEG_INFINITY),
+                )
+            })
+            .collect(),
+        PrinterColumnType::Date => cells
+            .map(|cell| {
+                cell.and_then(|cell| timestamp(cell.time.as_deref()?))
+                    .unwrap_or(0)
+            })
+            .collect(),
+        PrinterColumnType::String | PrinterColumnType::Boolean => {
+            text_ranks(cells.map(|cell| cell.map_or("", |cell| cell.text.as_str())))
+        }
+    }
+}
+
 /// The sorted column's value for each row in `rows`, ordered as the column sorts.
 fn values(
     source: &PreparedRows,
@@ -227,6 +289,7 @@ fn values(
             .iter()
             .map(|&i| u64::from(columns.context[source.context[i] as usize]))
             .collect(),
+        Column::Printer(sort) => printer_values(rows.iter().map(|&i| row(i)), sort),
     }
 }
 
@@ -239,7 +302,11 @@ impl Visible {
         usage: impl Fn(&ResourceSummary) -> Usage,
     ) -> Ref<'_, [usize]> {
         let row_revision = match sort.column {
-            Column::Status | Column::Ready | Column::Restarts | Column::Age => self.source.revision,
+            Column::Status
+            | Column::Ready
+            | Column::Restarts
+            | Column::Age
+            | Column::Printer(_) => self.source.revision,
             _ => 0,
         };
         let metrics_revision = if matches!(sort.column, Column::Cpu | Column::Memory) {

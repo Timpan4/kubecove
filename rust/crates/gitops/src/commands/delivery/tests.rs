@@ -304,6 +304,30 @@ async fn an_applied_change_that_cannot_pull_its_image_is_a_failed_rollout() {
     assert!(trace.summary.starts_with("Deployment api runs shop/api:a."));
 }
 
+// Failure mode: the evidence names a field where the init container is not reported.
+#[tokio::test]
+async fn an_init_container_that_stops_a_pod_is_named_where_it_reports() {
+    let mut cluster = cluster();
+    cluster.get_mut(DEPLOYMENT).expect("deployment")["status"]["replicas"] = json!(2);
+    let mut stopped = pod("api-2", "set-uid", "shop/api:a", Some("PodInitializing"));
+    stopped["spec"]["initContainers"] = json!([{"name": "migrate", "image": "shop/migrate:a"}]);
+    stopped["status"]["initContainerStatuses"] = json!([{
+        "name": "migrate", "ready": false, "state": {"waiting": {"reason": "ImagePullBackOff"}}
+    }]);
+    cluster.get_mut(PODS).expect("pods")["items"]
+        .as_array_mut()
+        .expect("items")
+        .push(stopped);
+    let mut trace = trace_pod(cluster, None).await;
+    trace.controllers = vec![controller(DeliveryState::Delivered, B, B)];
+    verdict::conclude(&mut trace);
+
+    assert_eq!(
+        trace.controllers[0].blockers[0].evidence[0].field,
+        "status.initContainerStatuses[migrate].state"
+    );
+}
+
 #[tokio::test]
 async fn a_remote_destination_keeps_the_controller_report_without_a_verdict() {
     let mut trace = trace_pod(cluster(), None).await;

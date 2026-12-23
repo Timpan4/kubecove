@@ -237,8 +237,12 @@ fn preferred_members_keep_owner_groups_and_kind_lanes_contiguous() {
 #[test]
 fn packed_sort_matches_the_web_comparison_sort() {
     use crate::model::{TableView, grouped_page};
-    use crate::table_sort::{Column, Sort, Usage, reference};
-    use kubecove_lib::models::HealthAssessmentState as State;
+    use crate::table_sort::{Column, PrinterSort, Sort, Usage, reference};
+    use kubecove_lib::models::{
+        HealthAssessmentState as State, PrinterCell, PrinterCells, PrinterColumnType,
+        PrinterColumns,
+    };
+    use std::sync::Arc;
     const NAMES: [&str; 12] = [
         "pod-9", "pod-10", "a01", "a1", "A1", "Étage", "same", "same", "zeta", "b-2", "b-02",
         "pod-9b",
@@ -258,6 +262,35 @@ fn packed_sort_matches_the_web_comparison_sort() {
         Some("Ready"),
         Some("ready"),
     ];
+    // Failure modes for declared columns: 10 sorts before 9; a row without a
+    // value sorts among the values; a second definition's order or lack of a
+    // column reads another column's value.
+    let definitions: [Arc<PrinterColumns>; 2] = [
+        json!([{"name": "Size", "type": "integer"}, {"name": "Load", "type": "number"},
+            {"name": "Due", "type": "date"}, {"name": "Phase", "type": "string"}]),
+        json!([{"name": "Phase", "type": "string"}, {"name": "Size", "type": "integer"},
+            {"name": "Size", "type": "string"}]),
+    ]
+    .map(|items| Arc::new(serde_json::from_value(json!({"items": items})).unwrap()));
+    let declared = |index: usize| {
+        let columns = definitions[index / 3 % 2].clone();
+        let cells = (columns.items.iter())
+            .map(|column| {
+                let value = [9, 10, -2, 100][index % 4];
+                (index % 7 != 3).then(|| PrinterCell {
+                    text: match column.column_type {
+                        PrinterColumnType::Integer => value.to_string(),
+                        PrinterColumnType::Number => (f64::from(value) / 8.).to_string(),
+                        _ => ["Ready", "ready", "Pending"][index % 3].to_owned(),
+                    },
+                    time: (column.column_type == PrinterColumnType::Date)
+                        .then(|| format!("20{}-03-0{}T10:00:00Z", 26 + index % 2, 1 + index % 4)),
+                    truncated: false,
+                })
+            })
+            .collect();
+        Arc::new(PrinterCells { columns, cells })
+    };
     let build = |mixed_ages: bool, contexts: &[String]| -> Vec<ResourceSummary> {
         (0..40)
             .map(|index: usize| {
@@ -286,6 +319,7 @@ fn packed_sort_matches_the_web_comparison_sort() {
                         index % 4
                     )
                 });
+                row.printer = (!index.is_multiple_of(5)).then(|| declared(index));
                 row
             })
             .collect()
@@ -315,6 +349,10 @@ fn packed_sort_matches_the_web_comparison_sort() {
         Column::Memory,
         Column::Age,
         Column::Context,
+        Column::Printer(PrinterSort::of(&definitions[0].items[0])),
+        Column::Printer(PrinterSort::of(&definitions[0].items[1])),
+        Column::Printer(PrinterSort::of(&definitions[0].items[2])),
+        Column::Printer(PrinterSort::of(&definitions[0].items[3])),
     ];
     // "east" collates before "west", so rank order differs from name order.
     let context_sets = [
@@ -391,6 +429,51 @@ fn packed_sort_matches_the_web_comparison_sort() {
             }
         }
     }
+}
+
+// Failure mode: two integers that round to the same double tie, so the name decides.
+#[test]
+fn integers_beyond_double_precision_keep_their_order() {
+    use crate::table_sort::{Column, PrinterSort, Sort, Usage};
+    use kubecove_lib::models::{PrinterCell, PrinterCells, PrinterColumns};
+    use std::sync::Arc;
+    let columns: Arc<PrinterColumns> = Arc::new(
+        serde_json::from_value(json!({"items": [{"name": "Size", "type": "integer"}]})).unwrap(),
+    );
+    let rows = [("a", "9007199254740993"), ("b", "9007199254740992")].map(|(name, size)| {
+        let mut row = resource(name, "test");
+        row.printer = Some(Arc::new(PrinterCells {
+            columns: columns.clone(),
+            cells: Box::new([Some(PrinterCell {
+                text: size.to_owned(),
+                time: None,
+                truncated: false,
+            })]),
+        }));
+        row
+    });
+    let mut visible = Visible::default();
+    visible.refilter(
+        Rc::new(PreparedRows::new(rows.to_vec(), &["test".to_owned()])),
+        &["Pod".to_owned()],
+        "",
+    );
+    let sort = Sort {
+        column: Column::Printer(PrinterSort::of(&columns.items[0])),
+        desc: false,
+    };
+    let order = visible.sorted_order(
+        sort,
+        crate::preferences::ResourceGrouping::OwnerKind,
+        |_| Usage {
+            cpu_millicores: None,
+            memory_bytes: None,
+        },
+    );
+    let names: Vec<_> = (order.into_iter())
+        .map(|index| visible.all_rows()[index].name.as_str())
+        .collect();
+    assert_eq!(names, ["b", "a"]);
 }
 
 fn resource(name: &str, cluster: &str) -> ResourceSummary {

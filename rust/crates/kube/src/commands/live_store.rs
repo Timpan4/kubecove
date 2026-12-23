@@ -1,5 +1,6 @@
 use crate::commands::builtin_kinds::builtin_kind;
 use crate::commands::helpers::FluxOwnershipIndex;
+use crate::commands::printer_columns::PrinterDefinitions;
 use crate::commands::shared_list::ListReads;
 use crate::models::{
     AppError, DiscoveredResourceKind, NamespaceSummary, ResourceTopology, WatchResourceKind,
@@ -51,6 +52,7 @@ pub struct ClusterLiveStore {
     resources: Arc<SharedCache<ListSnapshot>>,
     topologies: Arc<SharedCache<ResourceTopology>>,
     flux_ownership_indexes: Arc<SharedCache<FluxOwnershipIndex>>,
+    printer_definitions: Arc<SharedCache<Option<Arc<PrinterDefinitions>>>>,
     list_reads: Arc<ListReads>,
     watched_rows: Option<WatchedRow>,
 }
@@ -66,6 +68,7 @@ impl Default for ClusterLiveStore {
             resources: Arc::new(SharedCache::new("resources")),
             topologies: Arc::new(SharedCache::new("topologies")),
             flux_ownership_indexes: Arc::new(SharedCache::new("flux_ownership_indexes")),
+            printer_definitions: Arc::new(SharedCache::new("printer_definitions")),
             list_reads: Arc::default(),
             watched_rows: None,
         }
@@ -85,6 +88,7 @@ impl ClusterLiveStore {
             + self.resources.cancel_loading()
             + self.topologies.cancel_loading()
             + self.flux_ownership_indexes.cancel_loading()
+            + self.printer_definitions.cancel_loading()
     }
 
     /// Caches the cluster-wide Flux ownership index per kubeconfig source and
@@ -108,6 +112,36 @@ impl ClusterLiveStore {
                 loader,
             )
             .await
+    }
+
+    /// The columns that one served version of a custom kind declares. The
+    /// version is part of the key, so a new served version reads its own.
+    pub async fn printer_definitions<F, Fut>(
+        &self,
+        source_key: &str,
+        cluster_context: &str,
+        resource_kind: &DiscoveredResourceKind,
+        loader: F,
+    ) -> Result<Option<Arc<PrinterDefinitions>>, AppError>
+    where
+        F: FnOnce() -> Fut + Send + 'static,
+        Fut: Future<Output = Result<Option<PrinterDefinitions>, AppError>> + Send + 'static,
+    {
+        let key = format!(
+            "{}|printer={}:{}",
+            context_cache_key(source_key, cluster_context),
+            resource_kind.api_version,
+            resource_kind.plural
+        );
+        let definitions = self
+            .printer_definitions
+            .get_or_load(
+                key,
+                CacheMode::LiveFor(RESOURCE_FRESHNESS),
+                move || async move { Ok(loader().await?.map(Arc::new)) },
+            )
+            .await?;
+        Ok(Option::clone(&definitions))
     }
 
     pub async fn namespaces<F, Fut>(

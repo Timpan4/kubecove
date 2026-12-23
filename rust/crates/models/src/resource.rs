@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
-use super::{AppError, DiscoveredResourceKind, HealthAssessment};
+use super::{AppError, DiscoveredResourceKind, HealthAssessment, PrinterCells};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,6 +83,9 @@ pub struct ResourceFields {
     pub git_ops_ownership_partial: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git_ops_owner: Option<GitOpsOwnerSummary>,
+    /// The columns a custom resource's definition declares. Built-in rows have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub printer: Option<Arc<PrinterCells>>,
 }
 
 /// A shared resource row. The list cache, live views, tables and maps hold

@@ -76,20 +76,20 @@ fn prepare_dynamic_resource_document(
     Ok(value)
 }
 
-pub async fn dynamic_resources_summary_from(
-    access: &ClusterAccess,
-    cluster_context: String,
-    resource_kind: DiscoveredResourceKind,
-    namespace: Option<String>,
-) -> Result<ListedResources, AppError> {
-    dynamic_resources_summary_with_labels_from(
-        access,
-        cluster_context,
-        resource_kind,
-        namespace,
-        None,
-    )
-    .await
+/// The objects of a kind in `namespace`, or in the whole cluster without one or
+/// for a cluster-scoped kind.
+pub(super) fn dynamic_api(
+    client: kube::Client,
+    resource_kind: &DiscoveredResourceKind,
+    api_resource: &kube::api::ApiResource,
+    namespace: Option<&str>,
+) -> Api<DynamicObject> {
+    match namespace {
+        Some(namespace) if resource_kind.namespaced => {
+            Api::namespaced_with(client, namespace, api_resource)
+        }
+        _ => Api::all_with(client, api_resource),
+    }
 }
 
 pub async fn dynamic_resources_summary_with_labels_from(
@@ -107,15 +107,7 @@ pub async fn dynamic_resources_summary_with_labels_from(
     let list_client = access.list_client(&cluster_context).await?;
     let client = list_client.client().clone();
     let api_resource = api_resource_from_discovered(&resource_kind)?;
-    let api: Api<DynamicObject> = if resource_kind.namespaced {
-        if let Some(namespace) = namespace.as_deref() {
-            Api::namespaced_with(client, namespace, &api_resource)
-        } else {
-            Api::all_with(client, &api_resource)
-        }
-    } else {
-        Api::all_with(client, &api_resource)
-    };
+    let api = dynamic_api(client, &resource_kind, &api_resource, namespace.as_deref());
 
     let objects = list_client.list::<_, DynamicRow>(&api, &params).await?;
     Ok(ListedResources::from_list(objects, |_, object| {
@@ -169,9 +161,11 @@ pub async fn list_dynamic_resource_snapshot(
                             let cluster_context = cluster_context.clone();
                             let resource_kind = resource_kind.clone();
                             let namespace = namespace.clone();
+                            let columns_store = live_store.inner().clone();
                             move || async move {
-                                dynamic_resources_summary_from(
+                                super::printer::dynamic_rows_with_columns(
                                     &access,
+                                    &columns_store,
                                     cluster_context,
                                     resource_kind,
                                     namespace,

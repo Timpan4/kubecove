@@ -148,3 +148,56 @@ export async function resourceDetailWatchRegression(disabledArgo = false, reconn
 		target.remove();
 	}
 }
+
+// Failure modes: details cached for a deleted object make its live successor read as
+// replaced, or an object that really was replaced is no longer reported.
+export async function resourceDetailCachedUidRegression(liveUid: string) {
+	const pod = resources.find((row) => row.kind === "Pod");
+	if (!pod) throw new Error("Pod fixture is missing");
+	const resource = { ...pod, uid: "opened-uid" };
+	const details = await createDevMockTauriClient().invoke<ResourceDetailsFull>("get_resource_details", {
+		kind: resource.kind, name: resource.name, namespace: resource.namespace,
+	});
+	const withUid = (uid: string): ResourceDetailsFull =>
+		({ ...details, summary: { ...details.summary, uid }, metadata: { ...details.metadata, uid } });
+	const read = deferred<ResourceDetailsFull>();
+	let detailReads = 0;
+	const client = createMockTauriClient({
+		get_resource_details: () => {
+			detailReads++;
+			return read.promise;
+		},
+		list_resource_events: [],
+		start_resource_watch: "detail-watch",
+		start_resource_event_watch: "events-watch",
+		stop_stream: true,
+		cancel_backend_requests: { cancelled: 0 },
+	});
+	const queryClient = new QueryClient();
+	const settings = getSettingsSnapshot();
+	const spec = buildResourceDetailReadSpec(resource, undefined, settings.yamlViewModeDefault, settings.yamlEncodingDefault);
+	queryClient.setQueryData(spec.detailsQueryKey, withUid("deleted-uid"), { updatedAt: Date.now() - 1_000 });
+	const target = document.createElement("div");
+	document.body.append(target);
+	const component = mount(ResourceDetailWatchHarness, { target, props: {
+		queryClient, client, resource, compareRows: [], onInspect: () => {},
+		workspaceReadContext: {
+			workspaceId: "cached-uid-regression", clusterContext: resource.cluster,
+			namespaceScope: [], sourceReady: true, sourceError: null,
+			showKubeconfigSourceLabels: false,
+		},
+	} });
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+	const notice = () => /Opened UID \S+, live UID [\w-]+/.exec(target.textContent ?? "")?.[0] ?? null;
+	try {
+		await settle();
+		const cached = notice();
+		read.resolve(withUid(liveUid));
+		await settle();
+		return { cached, read: notice(), detailReads };
+	} finally {
+		await unmount(component);
+		queryClient.clear();
+		target.remove();
+	}
+}

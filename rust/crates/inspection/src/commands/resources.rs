@@ -12,6 +12,7 @@ mod details;
 mod dynamic;
 mod ingress_status;
 mod kubeconform;
+mod printer;
 mod revisions;
 mod scope;
 mod stateful_revisions;
@@ -61,8 +62,8 @@ pub use dynamic::serialize_dynamic_resource_document;
 pub use dynamic::{dynamic_details_from_fetched, dynamic_resource_details_from_object};
 pub use dynamic::{
     dynamic_resource_details_document_from, dynamic_resource_details_from,
-    dynamic_resources_summary_from, dynamic_resources_summary_with_labels_from,
-    get_dynamic_resource_details, list_dynamic_resource_snapshot, list_dynamic_resources,
+    dynamic_resources_summary_with_labels_from, get_dynamic_resource_details,
+    list_dynamic_resource_snapshot, list_dynamic_resources,
 };
 #[cfg(feature = "bench-support")]
 pub use kubeconform::collect_kubeconform_bytes;

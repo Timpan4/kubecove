@@ -3,7 +3,10 @@
 //! `valueForSort` in `src/features/resources/resourceTableModel.ts` directly,
 //! as the tests' reference for that sort.
 
-use kubecove_lib::models::{HealthAssessmentState, ResourceSummary};
+use kubecove_lib::models::{
+    HealthAssessmentState, PrinterColumn, PrinterColumnType, PrinterColumns, ResourceSummary,
+};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Column {
@@ -18,6 +21,31 @@ pub enum Column {
     Age,
     /// The row's Kubernetes context, shown when a view holds several.
     Context,
+    /// A column the listed custom kind declares.
+    Printer(PrinterSort),
+}
+
+/// A declared column by its type and the hash of its name, so a sort stays `Copy`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PrinterSort {
+    pub column_type: PrinterColumnType,
+    name: u64,
+}
+
+impl PrinterSort {
+    pub fn of(column: &PrinterColumn) -> Self {
+        let mut name = DefaultHasher::new();
+        column.name.hash(&mut name);
+        Self {
+            column_type: column.column_type,
+            name: name.finish(),
+        }
+    }
+
+    /// Where `columns` declares this column.
+    pub fn position(self, columns: &PrinterColumns) -> Option<usize> {
+        columns.items.iter().position(|own| Self::of(own) == self)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -56,6 +84,7 @@ impl Column {
             Column::Memory => "Memory",
             Column::Age => "Age",
             Column::Context => "Context",
+            Column::Printer(_) => "Declared column",
         }
     }
 
@@ -101,12 +130,13 @@ pub(crate) fn health_state(row: &ResourceSummary) -> &'static str {
 pub(crate) mod reference {
     use super::{Column, Sort, Usage, health_state};
     use crate::collate::Key;
-    use kubecove_lib::models::ResourceSummary;
+    use kubecove_lib::models::{PrinterColumnType, ResourceSummary};
     use std::cmp::Ordering;
 
     enum Value<'a> {
         Text(Key<'a>),
         Number(f64),
+        Integer(Option<i128>),
     }
 
     fn text(value: &str) -> Value<'_> {
@@ -125,6 +155,27 @@ pub(crate) mod reference {
             Column::Memory => Value::Number(usage.memory_bytes.map_or(-1., |bytes| bytes as f64)),
             Column::Age => text(row.created_at.as_deref().unwrap_or(&row.age)),
             Column::Context => text(&row.cluster),
+            Column::Printer(sort) => {
+                let cell = row
+                    .printer
+                    .as_ref()
+                    .and_then(|printer| printer.cells[sort.position(&printer.columns)?].as_ref());
+                match sort.column_type {
+                    PrinterColumnType::Integer => {
+                        Value::Integer(cell.map(|cell| cell.text.parse().unwrap()))
+                    }
+                    PrinterColumnType::Number => Value::Number(
+                        cell.map_or(f64::NEG_INFINITY, |cell| cell.text.parse().unwrap()),
+                    ),
+                    // Times share one layout, so they compare as text.
+                    PrinterColumnType::Date => {
+                        text(cell.and_then(|cell| cell.time.as_deref()).unwrap_or(""))
+                    }
+                    PrinterColumnType::String | PrinterColumnType::Boolean => {
+                        text(cell.map_or("", |cell| &cell.text))
+                    }
+                }
+            }
         }
     }
 
@@ -132,6 +183,7 @@ pub(crate) mod reference {
         match (left, right) {
             (Value::Text(left), Value::Text(right)) => left.base_cmp(right),
             (Value::Number(left), Value::Number(right)) => left.total_cmp(right),
+            (Value::Integer(left), Value::Integer(right)) => left.cmp(right),
             // Each column produces one kind of value, so mixed kinds do not occur.
             _ => Ordering::Equal,
         }

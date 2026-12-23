@@ -23,6 +23,8 @@ mod coverage_checks;
 mod delete_review;
 #[path = "parity/delivery.rs"]
 mod delivery;
+#[path = "parity/delivery_trace.rs"]
+mod delivery_trace;
 #[path = "parity/detail.rs"]
 mod detail;
 #[path = "parity/detail_scroll.rs"]
@@ -252,6 +254,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || diagnostics::act(window, cx, step)
         || topology_spike::act(window, cx, step)
         || delivery::act(window, cx, step)
+        || delivery_trace::act(window, cx, step)
         || yaml_folds::act(window, cx, step)
         || yaml_diagnostics::act(window, cx, step))
     {

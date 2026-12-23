@@ -4,7 +4,7 @@
 use super::detail::Detail;
 use super::resource_filters::HealthFilter;
 use super::watch_status::LiveStatus;
-use super::{Inspector, Load, Page};
+use super::{Inspector, Load, Page, sidebar};
 use crate::targets::TestSupportExt;
 use crate::theme::{Palette, Tokens};
 use crate::ui;
@@ -54,7 +54,7 @@ fn empty_state(title: &str, description: &str) -> AnyElement {
 /// The page column's width: the main panel, less the detail pane when open.
 pub(super) fn page_width(this: &Inspector, window: &Window) -> f32 {
     let main = main_width(window);
-    if matches!(this.detail, Detail::Closed) {
+    if matches!(this.detail, Detail::Closed) || compact(window) {
         main
     } else {
         main * (1. - detail_share(this))
@@ -64,14 +64,25 @@ pub(super) fn page_width(this: &Inspector, window: &Window) -> f32 {
 /// The detail pane's visible width. `DetailPanelFrame.svelte` sizes the page
 /// and the pane as non-shrinking percentages of the frame, so the `w-2` resize
 /// handle between them overflows the frame and clips the pane by 8px.
+///
+/// Below the shell's `xl` breakpoint the pane covers the whole frame instead.
 pub(super) fn detail_width(this: &Inspector, window: &Window) -> f32 {
+    if compact(window) {
+        return main_width(window);
+    }
     main_width(window) * detail_share(this) - 8.
 }
 
+/// Whether the window is below the web shell's `xl` breakpoint, where the sidebar becomes a drawer.
+pub(super) fn compact(window: &Window) -> bool {
+    window.viewport_size().width < px(sidebar::COMPACT_WIDTH)
+}
+
 /// The main panel's inner width: the window less the shell's `p-2`, the
-/// sidebar, the gap and the panel's border.
+/// sidebar with its gap while it is in flow, and the panel's border.
 fn main_width(window: &Window) -> f32 {
-    f32::from(window.viewport_size().width) - 16. - SIDEBAR - 8. - 2.
+    let sidebar = if compact(window) { 0. } else { SIDEBAR + 8. };
+    f32::from(window.viewport_size().width) - 16. - sidebar - 2.
 }
 
 /// `DETAIL_PANEL_DEFAULT_SIZE` (40), or 30 on GitOps, where `WorkspaceShell.svelte`

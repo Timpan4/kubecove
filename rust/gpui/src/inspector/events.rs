@@ -131,7 +131,18 @@ impl Inspector {
                 let started = Instant::now();
                 let result = backend.events(resource.clone(), uid.clone()).await;
                 if this
-                    .update(cx, |this, cx| this.apply_events_read(result, cx))
+                    .update(cx, |this, cx| {
+                        let before = this.ready_events();
+                        this.apply_events_read(result, cx);
+                        // New events are this panel's sign that the open object changed. A new
+                        // watch's catch-up read often finds none, and a trace costs many reads.
+                        // The first events after a failed read can hold a change too.
+                        if let Some(after) = this.ready_events()
+                            && before.is_none_or(|before| !Rc::ptr_eq(&before, &after))
+                        {
+                            this.refresh_delivery(cx);
+                        }
+                    })
                     .is_err()
                 {
                     return;
@@ -148,6 +159,14 @@ impl Inspector {
         match &mut self.detail {
             Detail::Ready(detail) => Some(&mut detail.events),
             _ => None,
+        }
+    }
+
+    /// The loaded events. A read that finds the same events keeps the same list.
+    fn ready_events(&mut self) -> Option<Rc<Vec<ResourceEventSummary>>> {
+        match &self.events_state()?.load {
+            EventsLoad::Ready(events) => Some(events.clone()),
+            EventsLoad::Pending | EventsLoad::Failed(_) => None,
         }
     }
 

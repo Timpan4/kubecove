@@ -169,6 +169,7 @@ async fn each_request_reports_the_version_of_the_list_its_rows_came_from() {
     let listed = |version: &str| ListedResources {
         rows: Vec::new(),
         resource_version: Some(version.into()),
+        printer: None,
     };
     let (typed, all, dynamic) = (listed("100"), listed("200"), listed("300"));
     let source = FIXED_SOURCE_KEY.to_string();

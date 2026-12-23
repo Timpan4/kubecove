@@ -71,6 +71,7 @@ async fn list(
                 Ok::<_, AppError>(super::super::ListedResources {
                     rows: loaded,
                     resource_version: Some("10".into()),
+                    printer: None,
                 })
             },
         )
@@ -193,7 +194,7 @@ async fn watch_copy_losing_to_a_concurrent_update_relists_only_if_needed() {
             &key,
             true,
             &change,
-            &Projection::Row(Some(summary("a", "apps", "Copied"))),
+            &Projection::Row(Some(summary("a", "apps", "Copied")), None),
             |edit, rows, row| {
                 let copied = edit.copied_rows(rows, row);
                 std::thread::scope(|scope| {
@@ -362,5 +363,97 @@ async fn a_change_detaches_running_downloads_before_it_reaches_the_cached_lists(
                 "{name}: a later read could join the older download"
             );
         });
+    }
+}
+
+mod declared_columns {
+    use super::*;
+
+    const SCOPES: [Option<&str>; 2] = [Some("apps"), None];
+
+    fn definitions(path: &str) -> Arc<PrinterDefinitions> {
+        let crd = json!({"spec": {"versions": [{"name": "v1", "additionalPrinterColumns": [
+            {"name": "Size", "type": "integer", "jsonPath": path}
+        ]}]}});
+        let definitions = PrinterDefinitions::from_crd(&crd.to_string(), "v1").unwrap();
+        Arc::new(definitions.unwrap())
+    }
+
+    fn widgets() -> WatchResourceKind {
+        WatchResourceKind {
+            kind: "Widget".into(),
+            group: Some("example.com".into()),
+            version: Some("v1".into()),
+            api_version: Some("example.com/v1".into()),
+            plural: Some("widgets".into()),
+            namespaced: Some(true),
+        }
+    }
+
+    async fn list(
+        store: &ClusterLiveStore,
+        namespace: Option<&str>,
+        printer: Option<Arc<PrinterDefinitions>>,
+    ) -> ListSnapshot {
+        let kind = discovered(&widgets()).unwrap();
+        store
+            .dynamic_resources(
+                SOURCE.into(),
+                CONTEXT.into(),
+                kind,
+                namespace.map(str::to_owned),
+                move || async move {
+                    Ok::<_, AppError>(super::super::super::ListedResources {
+                        rows: Vec::new(),
+                        resource_version: Some("10".into()),
+                        printer,
+                    })
+                },
+            )
+            .await
+            .unwrap()
+    }
+
+    fn sizes(snapshot: &ListSnapshot) -> Vec<Option<String>> {
+        let size = |row: &ResourceSummary| {
+            let printer = row.printer.as_ref()?;
+            Some(printer.cells[0].as_ref()?.text.clone())
+        };
+        snapshot.rows.iter().map(size).collect()
+    }
+
+    // Failure modes: a watched row loses its declared cells; two cached scopes read
+    // with different definitions of one version share a row, so one of them shows
+    // a value from the other's path.
+    #[tokio::test]
+    async fn a_watched_row_reads_the_columns_of_the_list_it_joins() {
+        let added = WatchEvent::Added(
+            serde_json::from_value(json!({
+                "apiVersion": "example.com/v1", "kind": "Widget",
+                "metadata": {"name": "a", "namespace": "apps", "resourceVersion": "11"},
+                "spec": {"size": 3, "limit": 9}
+            }))
+            .unwrap(),
+        );
+        for (all_path, all_sizes) in [(".spec.size", 1), (".spec.limit", 0)] {
+            let store = ClusterLiveStore::default().applying_watch_rows(project);
+            for (scope, path) in SCOPES.into_iter().zip([".spec.size", all_path]) {
+                list(&store, scope, Some(definitions(path))).await;
+            }
+            store.apply_watch_event(
+                SOURCE,
+                CONTEXT,
+                &widgets(),
+                origin(None, Some("10")),
+                &added,
+            );
+
+            // A list the row could not join is dirty, so this read loads the empty one.
+            let all = list(&store, None, None).await;
+            assert_eq!(sizes(&all).len(), all_sizes, "{all_path}");
+            if all_sizes == 1 {
+                assert_eq!(sizes(&all), [Some("3".to_owned())]);
+            }
+        }
     }
 }

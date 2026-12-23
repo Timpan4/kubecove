@@ -16,6 +16,7 @@ mod mcp;
 mod metrics;
 mod namespace;
 mod operations;
+mod printer_columns;
 mod rbac;
 mod redaction;
 mod resource;
@@ -84,6 +85,9 @@ pub use metrics::{
 };
 pub use namespace::NamespaceSummary;
 pub use operations::{ClusterOperationResult, ClusterOperationTarget};
+pub use printer_columns::{
+    PrinterCell, PrinterCells, PrinterColumn, PrinterColumnType, PrinterColumns,
+};
 pub use rbac::{
     RbacAccessReviewIdentity, RbacAccessReviewOutcome, RbacAccessReviewRequest,
     RbacAccessReviewResult, RbacAccessReviewTarget, RbacBindingSummary, RbacCoverageStatus,

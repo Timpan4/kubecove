@@ -3,6 +3,7 @@
 // Usage: bun e2e/parity/visual/export-fixture.ts <output.json>
 import { writeFile } from "node:fs/promises";
 import { mcpMockStatus } from "../../../src/lib/mcp-dev-mocks";
+import { DECLARED_COLUMN_ROWS } from "../../../src/lib/tauri-dev-mock-declared";
 import { LIVE_EVENTS } from "../../../src/lib/tauri-dev-mock-live";
 import { OVERFLOW_EVENTS } from "../../../src/lib/tauri-dev-mock-scroll";
 import { workspaceEvents } from "../../../src/lib/tauri-dev-mock-workspace-events";
@@ -28,6 +29,7 @@ import type {
 } from "../../../src/lib/types";
 import { exportArgo } from "./export-argo";
 import { exportCoverage, exportCoverageLogs } from "./export-coverage";
+import { exportDelivery } from "./export-delivery";
 import { exportDetailTabs } from "./export-detail-tabs";
 import { exportGitOpsPage, exportHelm } from "./export-gitops-helm";
 import { exportPageReads } from "./export-page-reads";
@@ -145,10 +147,45 @@ const coverage = await exportCoverage(client, { helm: helm.list, rbac: rbac[clus
 const logCases = await exportCoverageLogs(client);
 // Page reads keep each command's response shape; GitOps lists are versioned lists.
 const pageReads = exportPageReads({ list_flux_resources: { items: gitops.flux ?? [] }, list_argocd_appsets: { items: gitops.appSets }, list_helm_releases: helm.list, list_rbac_inspection: rbac[clusterContext ?? "mock-dev"], list_incident_cockpit: incidents });
+const delivery = await exportDelivery(client);
+details.push(...delivery.details.map((detail) => ({ ...detail, summary: withRustOwnerFields(detail.summary) })));
 const secretReveals = [];
 for (const row of resources.filter((row) => row.kind === "Secret")) {
     const request = { clusterContext: row.cluster, name: row.name, namespace: row.namespace, key: "token" };
     secretReveals.push({ request, encoded: await client.invoke<string>("reveal_secret_data_value", request) });
 }
-await writeFile(output, JSON.stringify({ coverage, pageReads, mcp: mcpMockStatus(), argoConnected, secretReveals, sessionControls, liveEvents: LIVE_EVENTS, overflowEvents: OVERFLOW_EVENTS, contexts, namespaces, kinds, contextResources, resources: resources.map(withRustOwnerFields), details, events, workspaceEvents, topology: rustTopology, networkTopology, contextTopologies, metrics, appUsage, namespaceTopologies, gitops, helm, incidents, liveSessions, detailTabs: { ...detailTabs, logs: { ...detailTabs.logs, cases: logCases } }, rbac, rbacReviews, kubeconfig: sources }, null, "\t"));
+await writeFile(output, JSON.stringify({
+	deliveryTraces: delivery.traces,
+	coverage,
+	pageReads,
+	mcp: mcpMockStatus(),
+	argoConnected,
+	secretReveals,
+	sessionControls,
+	liveEvents: LIVE_EVENTS,
+	overflowEvents: OVERFLOW_EVENTS,
+	contexts,
+	namespaces,
+	kinds,
+	contextResources,
+	resources: resources.map(withRustOwnerFields),
+	details,
+	events,
+	workspaceEvents,
+	topology: rustTopology,
+	networkTopology,
+	contextTopologies,
+	metrics,
+	appUsage,
+	namespaceTopologies,
+	gitops,
+	helm,
+	incidents,
+	liveSessions,
+	detailTabs: { ...detailTabs, logs: { ...detailTabs.logs, cases: logCases } },
+	rbac,
+	rbacReviews,
+	kubeconfig: sources,
+	declaredColumns: DECLARED_COLUMN_ROWS,
+}, null, "\t"));
 console.log(`fixture: ${resources.length} resources, ${details.length} details -> ${output}`);

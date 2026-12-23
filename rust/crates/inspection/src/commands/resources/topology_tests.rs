@@ -57,6 +57,7 @@ fn resource(kind: &str, name: &str, namespace: &str, uid: &str) -> TopologyInput
             helm_release: None,
             git_ops_owner: None,
             git_ops_ownership_partial: false,
+            printer: None,
         }),
     }
 }

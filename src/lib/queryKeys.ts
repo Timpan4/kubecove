@@ -47,6 +47,7 @@ const F = {
 	resourceDetails: finite("resource-details"),
 	resourceYaml: finite("resource-yaml"),
 	resourceEvents: finite("resource-events"),
+	deliveryTrace: finite("delivery-trace"),
 	argoConnectionStatuses: nonFinite("argo-connection-status"),
 	argoServerDiscovery: finite("argo-server-discovery"),
 	argoDetect: finite("argo-detect"),
@@ -180,6 +181,11 @@ export const queryKeys = {
 		resourceKey(F.resourceEvents, resource, source),
 	resourceEvents: (resource: ResourceSummary, source?: string, uid?: string) =>
 		resourceKey(F.resourceEvents, resource, source, uid ?? ""),
+	/** Prefix of every delivery trace read for the resource, whichever UID it was traced by. */
+	deliveryTraceScope: (resource: ResourceSummary, source?: string) =>
+		resourceKey(F.deliveryTrace, resource, source),
+	deliveryTrace: (resource: ResourceSummary, source?: string, uid?: string) =>
+		resourceKey(F.deliveryTrace, resource, source, uid ?? ""),
 	argoConnectionStatuses: (
 		context: string,
 		workspaceId: string,

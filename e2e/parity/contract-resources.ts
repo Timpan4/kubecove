@@ -2,8 +2,10 @@ import type { JsonObject } from "../../src/lib/types";
 import { type StepParsers, boolean, count, isBoolean, isNumber, isString, oneOf, optionalBoolean, string, strings, noPayload, withOptional } from "./contract-values";
 
 const HEALTH_FILTER_LABELS = ["Total", "Healthy", "Unknown", "Not evaluated", "Needs attention", "Degraded", "Restart evidence"] as const;
-const TABLE_COLUMNS = ["Name", "Status", "Context", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Owner", "Age"] as const;
-const SORT_COLUMNS = ["Name", "Status", "Context", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Age"] as const;
+/** The columns the mock Widget CRD declares (`tauri-dev-mock-declared.ts`). */
+const DECLARED_COLUMNS = ["Replicas", "Load", "Phase", "Renewed", "Endpoint"] as const;
+const TABLE_COLUMNS = ["Name", "Status", "Context", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Owner", "Age", ...DECLARED_COLUMNS] as const;
+const SORT_COLUMNS = ["Name", "Status", "Context", "Namespace", "Kind", "Ready", "Restarts", "CPU", "Memory", "Age", ...DECLARED_COLUMNS] as const;
 const PANEL_CONTROLS = [
     "Filters", "GitOps details",
     "Keep full map visible during selection",

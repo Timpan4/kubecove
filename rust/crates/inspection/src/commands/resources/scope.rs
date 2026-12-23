@@ -1,4 +1,4 @@
-use super::{dynamic_resources_summary_from, resources_summary_from};
+use super::{printer::dynamic_rows_with_columns, resources_summary_from};
 use crate::commands::MAX_LIST_CONCURRENCY;
 #[cfg(any(test, feature = "bench-support"))]
 use crate::commands::helpers::enrich_resource_summaries_with_flux_inventory;
@@ -263,6 +263,7 @@ async fn resource_scope_result_from(
         let cluster_context = cluster_context.clone();
         let source_key = source_key.clone();
         let access = access.clone();
+        let columns_store = live_store.clone();
         async move {
             let request = ResourceListRequest {
                 kind: match &kind {
@@ -288,8 +289,9 @@ async fn resource_scope_result_from(
                             resources_summary_from(&access, cluster_context, kind, namespace).await
                         }
                         ResourceScopeKind::Dynamic(kind) => {
-                            dynamic_resources_summary_from(
+                            dynamic_rows_with_columns(
                                 &access,
+                                &columns_store,
                                 cluster_context,
                                 kind,
                                 namespace,

@@ -58,6 +58,7 @@ fn ended_streams_restart_on_the_web_recovery_tick(cx: &mut TestAppContext) {
 
 #[derive(Default)]
 pub(super) struct LiveControls {
+    pub delivery_reads: std::sync::atomic::AtomicUsize,
     pub events_fail: AtomicBool,
     events_empty: AtomicBool,
     events_open_fails: AtomicBool,

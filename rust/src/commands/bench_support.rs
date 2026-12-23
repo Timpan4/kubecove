@@ -184,6 +184,7 @@ pub fn build_bench_topology(inputs: &[BenchTopologyInput]) -> ResourceTopology {
                 helm_release: None,
                 git_ops_owner: None,
                 git_ops_ownership_partial: false,
+                printer: None,
             }),
         })
         .collect();
@@ -430,6 +431,7 @@ fn resource_summary(
         helm_release: None,
         git_ops_owner: None,
         git_ops_ownership_partial: false,
+        printer: None,
     })
 }
 
