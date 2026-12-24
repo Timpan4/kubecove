@@ -249,6 +249,7 @@ impl Shown {
             child: surface.opacity(self.share).into_any_element(),
             offset: point(px(self.slide.0 * away), px(self.slide.1 * away)),
             takes_focus: self.takes_focus && !self.exiting,
+            within: None,
             inert: self.exiting,
         }
     }
@@ -260,7 +261,18 @@ pub(super) struct Shifted {
     child: AnyElement,
     offset: Point<Pixels>,
     takes_focus: bool,
+    within: Option<FocusHandle>,
     inert: bool,
+}
+
+impl Shifted {
+    /// Tells through `within` whether focus is inside the surface.
+    pub(super) fn focus_within(self, within: &FocusHandle) -> Self {
+        Self {
+            within: Some(within.clone()),
+            ..self
+        }
+    }
 }
 
 /// Whether focus is inside an overlay's surface.
@@ -293,11 +305,12 @@ impl Element for Shifted {
         // inside the surface, and moves it there when the surface opens.
         let key = ElementId::from(("overlay-surface", self.overlay as usize));
         let takes_focus = self.takes_focus;
+        let provided = self.within.take();
         let within = window.with_global_id(key, |id, window| {
             let (within, enters) =
                 window.with_element_state(id, |surface: Option<SurfaceFocus>, _| {
                     let mut surface = surface.unwrap_or_else(|| SurfaceFocus {
-                        within: cx.focus_handle(),
+                        within: provided.unwrap_or_else(|| cx.focus_handle()),
                         entered: false,
                     });
                     let enters = takes_focus && !surface.entered;

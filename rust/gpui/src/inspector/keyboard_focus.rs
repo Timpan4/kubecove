@@ -3,7 +3,7 @@
 //! and back to the control that opened it.
 use super::{Detail, Inspector};
 use gpui_kit::{
-    App, Context, FocusHandle, IntoElement, Window,
+    App, Context, FocusHandle, Focusable as _, IntoElement, Window,
     base::{FocusTrapElement as _, active_focus_trap},
     div,
 };
@@ -49,11 +49,13 @@ pub(super) fn enter(within: FocusHandle, window: &mut Window, cx: &mut App) {
 
 impl Inspector {
     /// Remembers the focused control while no popover or dialog holds focus. One
-    /// that was not drawn yet is in a surface that opens in this frame.
+    /// that was not drawn yet is in a surface that opens in this frame. An update
+    /// offer lets Tab pass through it, so its own controls do not count.
     pub(super) fn track_outside_focus(&mut self, window: &Window, cx: &Context<Self>) {
         if let Some(focused) = window.focused(cx)
             && focused.is_rendered(window)
             && active_focus_trap(window, cx).is_none()
+            && !self.update_panel.focus.contains_focused(window, cx)
         {
             self.outside_focus = Some(focused);
         }
@@ -63,23 +65,21 @@ impl Inspector {
     /// action removed it. Without focus the window's shortcuts reach nothing.
     pub(super) fn recover_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let target = if self.launcher.open {
-            &self.launcher.focus
+            self.launcher.focus.clone()
+        } else if self.palette.open {
+            self.palette.query.focus_handle(cx)
         } else {
             self.outside_focus
                 .as_ref()
                 .filter(|focus| focus.is_rendered(window))
                 .unwrap_or(&self.focus)
-        }
-        .clone();
+                .clone()
+        };
         target.focus(window, cx);
     }
 
     /// Closes the open popovers on Escape. Returns whether one was open.
     pub(super) fn close_popovers(&mut self) -> bool {
-        // The palette opens over a popover and handles Escape itself.
-        if self.palette.open {
-            return false;
-        }
         let mut open = vec![
             &mut self.filters.namespace_open,
             &mut self.filters.context_open,

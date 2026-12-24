@@ -375,9 +375,13 @@ impl Inspector {
         }
     }
 
+    pub(in crate::inspector) fn confirms_leave(&self) -> bool {
+        matches!(self.exec.leave, LeaveDialog::Confirming(..))
+    }
+
     /// Closes the dialog without leaving, as "Stay" does. Returns whether it was open.
     pub(in crate::inspector) fn stay(&mut self) -> bool {
-        let open = matches!(self.exec.leave, LeaveDialog::Confirming(..));
+        let open = self.confirms_leave();
         if open {
             self.exec.leave = LeaveDialog::Closed;
         }
@@ -388,10 +392,9 @@ impl Inspector {
         &self,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let shown = self.overlay_motion.sample(
-            Overlay::ExecLeave,
-            matches!(self.exec.leave, LeaveDialog::Confirming(..)),
-        )?;
+        let shown = self
+            .overlay_motion
+            .sample(Overlay::ExecLeave, self.confirms_leave())?;
         // "Stop and leave" ends the sessions the dialog lists, so it has
         // nothing left to draw during an exit.
         if shown.exiting() && self.exec.tabs.is_empty() {

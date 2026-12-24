@@ -102,7 +102,7 @@ fn list_child(hits: &[Hit], position: usize) -> usize {
 pub(super) struct PaletteState {
     pub(super) open: bool,
     pub(super) kind: Option<&'static str>,
-    query: Entity<InputState>,
+    pub(super) query: Entity<InputState>,
     nav: Vec<NavEntry>,
     commands: Vec<actions::Command>,
     resources: Vec<ResourceSummary>,
@@ -186,10 +186,15 @@ impl Inspector {
         if !self.workspace_open() || self.launcher.open || window.has_active_dialog(cx) {
             return;
         }
+        // These dialogs wait for an answer, and closing the palette would leave focus behind them.
+        if self.confirms_leave() || self.argo_connection_open() {
+            return;
+        }
         // Two open surfaces would both claim Tab, and one can outlive the page it is on.
         self.close_argo_option_popovers(window, cx);
         self.close_popovers();
         self.sessions.popover = false;
+        self.navigation_open = false;
         if !self.update_panel.offered {
             self.close_update_panel();
         }

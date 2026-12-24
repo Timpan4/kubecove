@@ -399,7 +399,7 @@ impl Inspector {
             live_menu_open: false,
             navigation_open: false,
             namespace_list: Default::default(),
-            update_panel: Default::default(),
+            update_panel: update_panel::PanelState::new(cx),
             updates: Default::default(),
             live: Default::default(),
             kind_selection: kind_selection::KindSelection::new(window, cx),

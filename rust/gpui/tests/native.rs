@@ -557,9 +557,14 @@ impl Backend for Controlled {
                 "signals": [{"kind": kind, "label": format!("{name} signal"), "message": "needs attention", "source": "test", "state": "active"}],
             })
         };
+        let mut items = vec![
+            item("Deployment", "payments-api", "attention"),
+            item("Pod", "payments-api-0", "degraded"),
+        ];
+        let more = 1..=self.pages.incidents.load(Ordering::SeqCst);
+        items.extend(more.map(|index| item("Pod", &format!("payments-api-{index}"), "degraded")));
         let summary = json!({
-            "cluster": cluster, "generatedAt": "", "requestedScope": [], "warnings": [],
-            "items": [item("Deployment", "payments-api", "attention"), item("Pod", "payments-api-0", "degraded")],
+            "cluster": cluster, "generatedAt": "", "requestedScope": [], "warnings": [], "items": items,
         });
         self.pages.read(
             "Incidents",

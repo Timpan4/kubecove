@@ -80,11 +80,11 @@ impl Render for Inspector {
             .capture_key_down(
                 cx.listener(|this, event: &gpui_kit::KeyDownEvent, window, cx| {
                     this.record_key(event, window, cx);
-                    if event.keystroke.key != "escape" {
+                    // The palette is above everything else and handles Escape itself.
+                    if event.keystroke.key != "escape" || this.palette.open {
                         return;
                     }
-                    // The palette can open over the dialog and handles Escape itself.
-                    if !this.palette.open && this.stay() {
+                    if this.stay() {
                         cx.stop_propagation();
                         cx.notify();
                     } else if this.navigation_open {

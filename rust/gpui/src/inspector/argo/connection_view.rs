@@ -18,6 +18,10 @@ use kubecove_lib::models::ArgoConfirmedTarget;
 use kubecove_lib::models::redact_sensitive_detail;
 
 impl Inspector {
+    pub(in crate::inspector) fn argo_connection_open(&self) -> bool {
+        self.argo.connections.dialog
+    }
+
     pub(super) fn open_argo_connection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.argo.connections.editing = None;
         self.argo.connections.step.clear_preview();

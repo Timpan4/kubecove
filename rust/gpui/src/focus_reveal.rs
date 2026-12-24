@@ -32,6 +32,9 @@ enum Area {
 struct Settled {
     focus: WeakFocusHandle,
     control: Option<ElementId>,
+    /// A virtual list moved for the control. How far is known once it is laid
+    /// out again, so the areas around the list follow in the next frame.
+    list_moved: bool,
 }
 
 pub(crate) trait RevealFocusExt: Element + StatefulInteractiveElement {
@@ -195,28 +198,42 @@ pub(crate) fn reveal(
     cx: &mut App,
 ) {
     let focus = focus.downgrade();
-    if SETTLED.with_borrow(|settled| {
-        settled
-            .as_ref()
-            .is_some_and(|settled| settled.focus == focus)
-    }) {
+    let list_moved = SETTLED.with_borrow_mut(|settled| {
+        let settled = settled.as_mut().filter(|settled| settled.focus == focus)?;
+        Some(std::mem::take(&mut settled.list_moved))
+    });
+    if list_moved == Some(false) {
         return;
     }
-    SETTLED.set(Some(Settled { focus, control }));
-    if !window.last_input_was_keyboard() {
-        return;
-    }
+    let lists_done = list_moved.is_some();
+    let mut list_moved = false;
     let mut target = bounds;
     let mut moves = Vec::new();
-    AREAS.with_borrow(|areas| {
-        for area in areas.iter().rev() {
-            let distance = area.distance(target);
-            if distance != Point::default() {
+    if window.last_input_was_keyboard() {
+        AREAS.with_borrow(|areas| {
+            for area in areas.iter().rev() {
+                let list = matches!(area, Area::List(_));
+                if list && lists_done {
+                    continue;
+                }
+                let distance = area.distance(target);
+                if distance == Point::default() {
+                    continue;
+                }
                 target.origin += distance;
                 moves.push((area.clone(), distance));
+                if list {
+                    list_moved = true;
+                    break;
+                }
             }
-        }
-    });
+        });
+    }
+    SETTLED.set(Some(Settled {
+        focus,
+        control,
+        list_moved,
+    }));
     if moves.is_empty() {
         return;
     }

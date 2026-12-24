@@ -11,7 +11,7 @@
 //! - one press of Enter acts twice.
 use super::{Controlled, open};
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
-use gpui_kit::{AnyWindowHandle, App, AppContext, TestAppContext, Window};
+use gpui_kit::{AnyWindowHandle, App, AppContext, TestAppContext, Window, px, size};
 use std::sync::{Arc, atomic::Ordering};
 
 const DEPLOYMENT: &str = "resource:Deployment:payments:payments-api:mock-dev";
@@ -263,8 +263,8 @@ fn tab_scrolls_the_focused_control_into_view(cx: &mut TestAppContext) {
                 return;
             }
             assert!(
-                control.top() >= page.top() - gpui_kit::px(0.5)
-                    && control.bottom() <= page.bottom() + gpui_kit::px(0.5),
+                control.top() >= page.top() - px(0.5)
+                    && control.bottom() <= page.bottom() + px(0.5),
                 "{id} is out of view: {control:?} in {page:?}"
             );
             scrolled += 1;
@@ -296,8 +296,9 @@ fn settle(cx: &mut TestAppContext, handle: AnyWindowHandle) {
     step(cx, handle, |_, _| ());
 }
 
-#[gpui_kit::test]
-fn an_update_offer_leaves_the_keyboard_alone(cx: &mut TestAppContext) {
+/// Focuses the search field, then lets an update offer open by itself. Returns
+/// what had focus.
+fn offered(cx: &mut TestAppContext) -> (AnyWindowHandle, Option<gpui_kit::FocusHandle>) {
     let backend = Arc::new(Controlled::default());
     let (answer, pending) = tokio::sync::oneshot::channel();
     *backend.shell.update_pending.lock().unwrap() = Some(pending);
@@ -310,10 +311,51 @@ fn an_update_offer_leaves_the_keyboard_alone(cx: &mut TestAppContext) {
     answer.send(()).unwrap();
     settle(cx, handle);
     assert!(drawn(cx, handle, "header-update-later"));
+    (handle, search)
+}
+
+#[gpui_kit::test]
+fn an_update_offer_leaves_the_keyboard_alone(cx: &mut TestAppContext) {
+    let (handle, search) = offered(cx);
     press(cx, handle, "space");
     settle(cx, handle);
     assert_eq!(step(cx, handle, |window, cx| window.focused(cx)), search);
     assert!(drawn(cx, handle, "header-update-later"), "it was dismissed");
+    // The palette opens over it, and Escape closes the palette first.
+    press(cx, handle, "ctrl-k");
+    settle(cx, handle);
+    step(cx, handle, |window, cx| window.press("escape", cx));
+    settle(cx, handle);
+    assert!(!drawn(cx, handle, "palette-list"));
+    assert!(drawn(cx, handle, "header-update-later"));
+    assert_eq!(step(cx, handle, |window, cx| window.focused(cx)), search);
+}
+
+#[gpui_kit::test]
+fn closing_an_update_offer_gives_focus_back(cx: &mut TestAppContext) {
+    let (handle, search) = offered(cx);
+    click(cx, handle, "header-update-later");
+    settle(cx, handle);
+    assert!(!drawn(cx, handle, "header-update-later"));
+    assert_eq!(step(cx, handle, |window, cx| window.focused(cx)), search);
+
+    for key in ["enter", "escape"] {
+        let (handle, _) = offered(cx);
+        // The offer comes after the page, so its last control is the one to go back to.
+        let mut last = focused(cx, handle);
+        loop {
+            let stop = press(cx, handle, "tab");
+            if stop.starts_with("header-update-") {
+                break;
+            }
+            last = Some(stop);
+        }
+        tab_to(cx, handle, "header-update-later");
+        step(cx, handle, |window, cx| window.press(key, cx));
+        settle(cx, handle);
+        assert!(!drawn(cx, handle, "header-update-later"), "{key}");
+        assert_eq!(focused(cx, handle), last, "{key}");
+    }
 }
 
 #[gpui_kit::test]
@@ -356,6 +398,20 @@ fn the_palette_closes_an_open_popover(cx: &mut TestAppContext) {
     settle(cx, handle);
     assert!(!drawn(cx, handle, "namespace-options"));
     assert_eq!(focused(cx, handle).as_deref(), Some("namespace-picker"));
+
+    cx.simulate_window_resize(handle, size(px(900.), px(900.)));
+    settle(cx, handle);
+    tab_to(cx, handle, "open-navigation");
+    press(cx, handle, "enter");
+    settle(cx, handle);
+    assert!(drawn(cx, handle, "navigation-panel"));
+    press(cx, handle, "ctrl-k");
+    settle(cx, handle);
+    assert!(!drawn(cx, handle, "navigation-panel"));
+    step(cx, handle, |window, cx| window.press("escape", cx));
+    settle(cx, handle);
+    assert!(!drawn(cx, handle, "palette-list"));
+    assert_eq!(focused(cx, handle).as_deref(), Some("open-navigation"));
 }
 
 #[gpui_kit::test]
@@ -366,6 +422,10 @@ fn escape_stays_with_the_open_sessions(cx: &mut TestAppContext) {
     click(cx, handle, "header-workspaces");
     settle(cx, handle);
     assert!(drawn(cx, handle, "exec-leave-dialog"));
+    // The palette would leave focus behind the dialog.
+    press(cx, handle, "ctrl-k");
+    settle(cx, handle);
+    assert!(!drawn(cx, handle, "palette-list"));
     step(cx, handle, |window, cx| window.press("escape", cx));
     settle(cx, handle);
     assert!(!drawn(cx, handle, "exec-leave-dialog"));
@@ -409,6 +469,50 @@ fn one_press_acts_once_on_the_map(cx: &mut TestAppContext) {
     assert_eq!(press(cx, handle, "tab"), "map-zoom-out");
 }
 
+/// Checks that the focused control lies inside the scroll area `area`.
+fn in_view(cx: &mut TestAppContext, handle: AnyWindowHandle, area: &'static str) {
+    step(cx, handle, |window, cx| {
+        let id = kubecove_gpui::focused_control(window, cx).unwrap();
+        let area = window.find(area).bounds();
+        let elements = window.elements();
+        let control = elements.iter().find(|item| item.path().last() == Some(&id));
+        let control = control.unwrap().bounds();
+        assert!(
+            control.top() >= area.top() - px(0.5) && control.bottom() <= area.bottom() + px(0.5),
+            "{id}: {control:?} is not in {area:?}"
+        );
+    });
+}
+
+// Failure mode: the list has no room left to scroll, and the page around it stays where it is.
+#[gpui_kit::test]
+fn tab_scrolls_the_page_around_a_virtual_list(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend.pages.incidents.store(10, Ordering::SeqCst);
+    let handle = open(cx, backend);
+    click(cx, handle, "nav:Incidents");
+    for height in [700., 600.] {
+        cx.simulate_window_resize(handle, size(px(1440.), px(height)));
+        settle(cx, handle);
+        // The first walk leaves the list at its end, where Shift+Tab enters it.
+        tab_to(cx, handle, "collapse-sidebar");
+        for key in ["shift-tab", "tab"] {
+            let mut cards = std::collections::BTreeSet::new();
+            loop {
+                let stop = press(cx, handle, key);
+                if stop == "collapse-sidebar" {
+                    break;
+                }
+                if stop.starts_with("incident:") || stop.starts_with("incident-copy:") {
+                    in_view(cx, handle, "page");
+                    cards.insert(stop);
+                }
+            }
+            assert_eq!(cards.len(), 24, "{key} at height {height}: {cards:?}");
+        }
+    }
+}
+
 #[gpui_kit::test]
 fn tab_scrolls_a_virtual_list(cx: &mut TestAppContext) {
     let backend = Arc::new(Controlled::default());
@@ -436,18 +540,7 @@ fn tab_scrolls_a_virtual_list(cx: &mut TestAppContext) {
             if !stop.starts_with("gitops-resources:") {
                 continue;
             }
-            step(cx, handle, |window, cx| {
-                let id = kubecove_gpui::focused_control(window, cx).unwrap();
-                let page = window.find("gitops-list").bounds();
-                let elements = window.elements();
-                let control = elements.iter().find(|item| item.path().last() == Some(&id));
-                let control = control.unwrap().bounds();
-                assert!(
-                    control.top() >= page.top() - gpui_kit::px(0.5)
-                        && control.bottom() <= page.bottom() + gpui_kit::px(0.5),
-                    "{key} to {id}: {control:?} is not in {page:?}"
-                );
-            });
+            in_view(cx, handle, "gitops-list");
             reached = stop == last;
             if reached {
                 break;
