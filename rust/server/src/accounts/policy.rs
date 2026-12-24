@@ -1,4 +1,4 @@
-//! Turns a verified sign-in and its `User` into the identity Kubernetes sees (ADR 0039).
+//! Turns a verified sign-in and its `User` into the identity Kubernetes sees (ADR 0056).
 
 use super::claims::{GroupsClaim, UserClaims};
 use kubecove_lib::{

@@ -1,4 +1,4 @@
-// Failure modes (ADR 0039): a blocked, deleted, signed-out or regrouped person keeps a
+// Failure modes (ADR 0056): a blocked, deleted, signed-out or regrouped person keeps a
 // session, a stream or a usable cookie; a new session trusts a lagging watch; one person's
 // change ends another's session; a missing answer from Kubernetes or the provider counts as
 // permission; and a refusal that does not say what to do.

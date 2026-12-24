@@ -102,7 +102,7 @@ export async function exportArgo(client: TauriClient, inventories: InventoryAppl
                         }
                         if (application.name !== "tenant-ledger") continue;
                         for (const action of ["refresh", "hardRefresh", "sync", "rollback"] as const) {
-                            const request: ArgoOperationRequest = { connectionId, transport, application: result.application, action, revision: null, resources: [], prune: action === "sync" ? automatedPrune(applicationSpecFromYaml(details.yaml)?.syncPolicy) : null, dryRun: action === "sync" ? false : null, force: action === "sync" ? false : null, historyId: action === "rollback" ? 17 : null, resourceAction: null, resourceActionParameters: null, resourceVersion: "42", clusterContext: "mock-dev", kubeconfigEnvVar: connected.profile?.kubeconfigSourceKey ?? null, syncPayload: null };
+                            const request: ArgoOperationRequest = { connectionId, transport, application: result.application, action, revision: null, resources: [], prune: action === "sync" ? automatedPrune(applicationSpecFromYaml(details.yaml)?.syncPolicy) : null, dryRun: action === "sync" ? false : null, replace: action === "sync" ? false : null, historyId: action === "rollback" ? 17 : null, resourceAction: null, resourceActionParameters: null, resourceVersion: "42", clusterContext: "mock-dev", kubeconfigEnvVar: connected.profile?.kubeconfigSourceKey ?? null, syncPayload: null };
                             const review = await client.invoke("preflight_argo_operation", { request });
                             operations.push({ request, review });
                             if (action === "rollback") {
@@ -111,7 +111,7 @@ export async function exportArgo(client: TauriClient, inventories: InventoryAppl
                             }
                             if (action === "sync") {
                                 // Prune starts checked from the automated Application; configureArgoSync unchecks it and checks the other two.
-                                const advanced = { ...request, revision: "3d91a7b", prune: false, dryRun: true, force: true };
+                                const advanced = { ...request, revision: "3d91a7b", prune: false, dryRun: true, replace: true };
                                 operations.push({ request: advanced, review: await client.invoke("preflight_argo_operation", { request: advanced }) });
                             }
                         }
@@ -124,7 +124,7 @@ export async function exportArgo(client: TauriClient, inventories: InventoryAppl
         const result = await client.invoke<ArgoApplicationInspector>("get_argo_application_inspector", { clusterContext: recreated.context, application: recreated, transport: "kubernetes", connectionId: null });
         for (const application of [recreated, result.application]) inspections.push({ request: { application, connectionId: null, source: connected.profile?.kubeconfigSourceKey }, result, full: result });
         // Its operations go to that context, through Kubernetes even while the primary has a connected profile.
-        const sync: ArgoOperationRequest = { connectionId: null, transport: "kubernetes", application: result.application, action: "sync", revision: null, resources: [], prune: false, dryRun: false, force: false, historyId: null, resourceAction: null, resourceActionParameters: null, resourceVersion: "42", clusterContext: recreated.context, kubeconfigEnvVar: connected.profile?.kubeconfigSourceKey ?? null, syncPayload: null };
+        const sync: ArgoOperationRequest = { connectionId: null, transport: "kubernetes", application: result.application, action: "sync", revision: null, resources: [], prune: false, dryRun: false, replace: false, historyId: null, resourceAction: null, resourceActionParameters: null, resourceVersion: "42", clusterContext: recreated.context, kubeconfigEnvVar: connected.profile?.kubeconfigSourceKey ?? null, syncPayload: null };
         operations.push({ request: sync, review: await client.invoke("preflight_argo_operation", { request: sync }) });
     } finally {
         configureArgoInventory("base");
@@ -138,6 +138,6 @@ function isJsonRecord<Value>(value: Value): value is Value & JsonObject {
     return value !== null && !Array.isArray(value) && Object(value) === value;
 }
 
-function automatedPrune(policy: JsonValue | undefined): boolean {
+export function automatedPrune(policy: JsonValue | undefined): boolean {
     return isJsonRecord(policy) && isJsonRecord(policy.automated) && policy.automated.prune === true;
 }

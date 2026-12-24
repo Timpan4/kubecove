@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { useQueryClient } from "@tanstack/svelte-query";
 	import type { Snippet } from "svelte";
+	import { rememberRecoveryOrigin } from "@/features/gitops/recovery/recovery-origin";
 	import { hasRollout, type ObservedRead, RolloutDiagnosis } from "@/features/rollout-diagnosis";
 	import type { DeliveryTrace as Trace, DeliveryTraceTarget } from "@/lib/delivery-types";
 	import { type GatewayInspection as Gateway, isGatewayResource } from "@/lib/gateway-inspection";
@@ -61,6 +62,11 @@
 	} = $props();
 
 	const cache = useQueryClient();
+	function inspectDelivery(target: ResourceSummary, tab?: PathStateDetailTab, logs?: LogTarget) {
+		// A retry started from the controller is judged by the workload the user came from.
+		rememberRecoveryOrigin(target, detailResource);
+		onResourceInspect(target, tab, logs);
+	}
 	const sourceReady = $derived(workspace.sourceReady);
 	const kubeconfigSourceKey = $derived(workspace.kubeconfigSourceKey);
 	const uid = $derived(liveUid ?? detailResource.uid ?? undefined);
@@ -134,7 +140,7 @@
 				<!-- The reads need the workspace's credentials. -->
 			{:else if id === "delivery"}
 				{#if active && deliveryTarget}
-					<DeliveryTrace {client} {resource} target={deliveryTarget} {kubeconfigSourceKey} {replaced} onInspect={onResourceInspect}
+					<DeliveryTrace {client} {resource} target={deliveryTarget} {kubeconfigSourceKey} {replaced} onInspect={inspectDelivery}
 						statedElsewhere={(blocker) => rolloutStates(evidence, blocker)} cause={rolloutCause} />
 				{/if}
 			{:else if id === "rollout"}

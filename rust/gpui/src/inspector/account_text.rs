@@ -1,4 +1,4 @@
-//! Account text for My Account, Users and the refusal notice (ADR 0039). It mirrors
+//! Account text for My Account, Users and the refusal notice (ADR 0056). It mirrors
 //! `src/lib/account-text.ts`, and the shared parity scenarios hold both clients to it.
 use kubecove_lib::models::{
     AccessRoute, IgnoredGroupReason, KubecoveUserState, MyAccount, ReadOnlyCap,

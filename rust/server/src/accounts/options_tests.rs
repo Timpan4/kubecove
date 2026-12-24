@@ -1,4 +1,4 @@
-// Failure modes (ADR 0039): a switch that silently does nothing on the chosen route, a
+// Failure modes (ADR 0056): a switch that silently does nothing on the chosen route, a
 // reserved name in operator settings, and a restriction that leaves another door open.
 use super::*;
 

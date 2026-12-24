@@ -1,6 +1,6 @@
 # Per-user Kubernetes access
 
-With per-user access, each person who signs in to `kubecove-server` acts in Kubernetes as themselves. Your existing RoleBindings decide what they can see and change. KubeCove has no permission system of its own. [ADR 0039](decisions/0039-kubernetes-native-users-and-access.md) records the design.
+With per-user access, each person who signs in to `kubecove-server` acts in Kubernetes as themselves. Your existing RoleBindings decide what they can see and change. KubeCove has no permission system of its own. [ADR 0056](decisions/0056-kubernetes-native-users-and-access.md) records the design.
 
 Use the [Helm chart](../deploy/helm/kubecove). It installs the server, its RBAC, the `users.kubecove.io` custom resource and the admission policies.
 

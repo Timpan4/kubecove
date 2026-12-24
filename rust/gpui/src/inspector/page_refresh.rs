@@ -227,11 +227,16 @@ impl Inspector {
                             let event =
                                 live_data::receive_or_tick(&mut stream, &mut recovery).await;
                             let mut reload = false;
+                            let mut changed = None;
                             let mut ended = false;
                             let mut status = None;
                             match event {
-                                WatchInput::Message(StreamMessage::ResourceChanged { .. }) => {
-                                    reload = true
+                                WatchInput::Message(StreamMessage::ResourceChanged {
+                                    target,
+                                    ..
+                                }) => {
+                                    reload = true;
+                                    changed = Some(target);
                                 }
                                 WatchInput::Message(StreamMessage::Status {
                                     status: StreamStatus::Connected,
@@ -275,6 +280,9 @@ impl Inspector {
                                             .statuses
                                             .insert(signature.clone(), status);
                                         cx.notify();
+                                    }
+                                    if reload {
+                                        this.flux_object_changed(changed.as_ref(), cx);
                                     }
                                     if reload || this.gitops.error().is_some() {
                                         this.load_gitops(true, cx);

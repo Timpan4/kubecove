@@ -4,6 +4,8 @@ mod argo;
 mod argo_gaps;
 #[path = "native/argo_outcomes.rs"]
 mod argo_outcomes;
+#[path = "native/argo_recovery.rs"]
+mod argo_recovery;
 #[cfg(feature = "e2e")]
 #[path = "native/automation.rs"]
 mod automation;
@@ -25,6 +27,8 @@ mod exec_context_menu;
 mod exec_edge_drag;
 #[path = "native/flux_automation.rs"]
 mod flux_automation;
+#[path = "native/flux_operations.rs"]
+mod flux_operations;
 #[path = "native/inspection.rs"]
 mod inspection;
 #[path = "native/interaction.rs"]
@@ -134,6 +138,7 @@ struct Controlled {
     pending: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     detail: detail_tabs::DetailControls,
     flux: flux_automation::FluxControls,
+    flux_operations: flux_operations::FluxOperationControls,
     workspace: workspaces::WorkspaceControls,
     views: named_views::ViewControls,
     namespaces: namespace_reads::NamespaceControls,
@@ -150,6 +155,7 @@ impl Backend for Controlled {
     fn my_account(&self, _: Option<String>) -> Read<kubecove_lib::models::MyAccount> {
         session_controls::signed_in_account()
     }
+    flux_operations::controlled!();
     fn updates_enabled(&self) -> bool {
         self.shell.unpublished_release.load(Ordering::SeqCst)
     }
@@ -202,31 +208,7 @@ impl Backend for Controlled {
         request: kubecove_gpui::backend::ArgoInspection,
         resource: kubecove_lib::models::ArgoManagedResource,
     ) -> Read<kubecove_lib::models::ArgoResourceComparison> {
-        assert_eq!(request.application.context.as_deref(), Some("mock-dev"));
-        assert_eq!(request.application.uid.as_deref(), Some("original"));
-        assert!(request.connection_id.is_some());
-        assert_eq!(resource.namespace.as_deref(), Some("payments"));
-        let gate = self.argo.comparison_gate.lock().unwrap().take();
-        let fail = self.argo.comparison_fail.load(Ordering::SeqCst);
-        Box::pin(async move {
-            if let Some(gate) = gate {
-                let _ = gate.await;
-            }
-            if fail {
-                return Err(AppError::new(
-                    "Fixture comparison refused",
-                    AppErrorKind::Forbidden,
-                ));
-            }
-            Ok(kubecove_lib::models::ArgoResourceComparison {
-                target_state: Some(
-                    json!({"kind": resource.kind, "metadata": {"name":"same-name"}}),
-                ),
-                resource,
-                exact: Some(true),
-                ..Default::default()
-            })
-        })
+        self.argo.compare(request, resource)
     }
     fn forget_argo(&self, profile: kubecove_lib::models::ArgoConnectionProfile) -> Read<()> {
         if self.argo.forget_fail.load(Ordering::SeqCst) {
@@ -275,6 +257,21 @@ impl Backend for Controlled {
         request: kubecove_gpui::backend::ArgoInspection,
     ) -> Read<ArgoApplicationInspector> {
         self.argo.inspect(request)
+    }
+    fn recovery_snapshot(
+        &self,
+        context: String,
+        target: kubecove_lib::models::RecoveryTarget,
+        workload: Option<kubecove_lib::models::DeliveryObjectRef>,
+    ) -> Read<kubecove_lib::models::RecoverySnapshot> {
+        self.argo.recovery.snapshot(context, target, workload)
+    }
+    fn recovery_report(
+        &self,
+        _: String,
+        request: kubecove_lib::models::RecoveryRequest,
+    ) -> Read<kubecove_lib::models::RecoveryReport> {
+        self.argo.recovery.report(request)
     }
     fn reveal_secret(&self, _: ResourceSummary, _: String) -> Read<String> {
         self.secret.reveal()
@@ -340,7 +337,8 @@ impl Backend for Controlled {
             .rows
             .read(&scope.context)
             .or_else(|| self.map_live.rows(&scope.context))
-            .or_else(|| self.flux.rows(&scope.context));
+            .or_else(|| self.flux.rows(&scope.context))
+            .or_else(|| self.flux_operations.rows(&scope.context));
         let versions = self.live.list_versions.clone();
         let returned = self.live.returned_lists.clone();
         Box::pin(async move {
@@ -441,7 +439,7 @@ impl Backend for Controlled {
             YAML
         };
         let gate = self.detail.details_gate.lock().unwrap().take();
-        let summary = self.flux.live(summary);
+        let summary = self.flux_operations.live(self.flux.live(summary));
         Box::pin(async move {
             if let Some(gate) = gate {
                 let _ = gate.await;
@@ -542,7 +540,10 @@ impl Backend for Controlled {
         _: kubecove_lib::models::DeliveryTraceTarget,
     ) -> Read<kubecove_lib::models::DeliveryTrace> {
         self.live.delivery_reads.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Err(AppError::new("No trace", AppErrorKind::Network)) })
+        let trace = self.argo.recovery.trace.lock().unwrap().clone();
+        Box::pin(
+            async move { trace.ok_or_else(|| AppError::new("No trace", AppErrorKind::Network)) },
+        )
     }
     fn events(&self, _: ResourceSummary, _: Option<String>) -> Read<Vec<ResourceEventSummary>> {
         self.live.events()

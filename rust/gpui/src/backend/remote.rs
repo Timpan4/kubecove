@@ -91,6 +91,8 @@ macro_rules! route {
 
 impl Backend for DesktopBackend {
     super::mcp::local!();
+    super::flux_operations::remote!();
+    super::recovery::remote!();
     super::session_controls::local!();
     super::account::remote!();
     fn diagnostics(&self, enabled: bool, clear: bool) -> Read<super::adapters::BackendDiagnostics> {

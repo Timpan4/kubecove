@@ -46,8 +46,9 @@ where
         if expired {
             let cache = Arc::clone(self);
             // A failed reload restores the previous value, so its error has no
-            // reader here; the next read starts another reload.
-            tokio::spawn(async move {
+            // reader here; the next read starts another reload. The loader
+            // builds its client inside, so the task must keep the session scope.
+            crate::runtime::spawn(async move {
                 let _ = cache
                     .get_or_load(key, CacheMode::LiveFor(freshness), loader)
                     .await;
@@ -161,7 +162,10 @@ fn covered_rows<'a>(prefix: &str, keys: &'a [WatchResourceKey]) -> impl Fn(&str)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::live_store::{CacheMode, ScopeNamespace, resource_cache_key};
+    use crate::commands::{
+        SessionScope,
+        live_store::{CacheMode, ScopeNamespace, resource_cache_key},
+    };
     use crate::models::{AppError, WatchResourceKind};
     use std::sync::Arc;
 
@@ -316,11 +320,7 @@ mod tests {
         assert!(topology.await.unwrap().is_ok());
     }
 
-    // Failure modes: a namespace switch waited about 360 ms on an expired kind
-    // catalog; a background reload that never lands keeps serving old kinds;
-    // a dirty catalog is served instead of reloaded.
-    #[tokio::test]
-    async fn expired_kind_catalog_is_served_while_it_reloads() {
+    fn cache_with_expired_kinds() -> Arc<SharedCache<i32>> {
         let cache = Arc::new(SharedCache::new("test"));
         let expired = std::time::Instant::now()
             .checked_sub(Duration::from_secs(31))
@@ -334,6 +334,34 @@ mod tests {
                 slots: None,
             }),
         );
+        cache
+    }
+
+    // Failure mode: the background reload ran outside its session. A forwarding
+    // server then refused its client, so the kinds never refreshed, and any
+    // other server built it in the client cache that all sessions fall back to.
+    #[tokio::test]
+    async fn background_kind_reload_keeps_the_session_scope() {
+        let cache = cache_with_expired_kinds();
+        let alice = SessionScope::new(Some("oidc:alice".into()));
+        let (seen, wait_seen) = tokio::sync::oneshot::channel();
+        let read =
+            cache.get_or_revalidate("kinds".into(), Duration::from_secs(30), || async move {
+                let _ = seen.send(SessionScope::current());
+                Ok(2)
+            });
+        let served = Arc::clone(&alice).run(read).await.unwrap();
+        assert_eq!(*served, 1);
+        let reload_scope = wait_seen.await.unwrap().expect("a scope in the reload");
+        assert!(Arc::ptr_eq(&reload_scope, &alice));
+    }
+
+    // Failure modes: a namespace switch waited about 360 ms on an expired kind
+    // catalog; a background reload that never lands keeps serving old kinds;
+    // a dirty catalog is served instead of reloaded.
+    #[tokio::test]
+    async fn expired_kind_catalog_is_served_while_it_reloads() {
+        let cache = cache_with_expired_kinds();
         let (finish, wait_finish) = tokio::sync::oneshot::channel::<()>();
         let served = cache
             .get_or_revalidate("kinds".into(), Duration::from_secs(30), || async move {

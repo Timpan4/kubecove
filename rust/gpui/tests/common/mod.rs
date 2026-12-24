@@ -4,6 +4,7 @@
 
 mod account;
 mod argo;
+mod argo_recovery;
 mod context_topology;
 mod coverage;
 mod delivery;
@@ -11,6 +12,7 @@ mod delivery_list;
 mod delivery_trace;
 mod detail_tabs;
 mod diagnosis;
+mod flux_operations;
 mod gateway;
 mod launcher_sources;
 mod live_data;
@@ -69,8 +71,12 @@ pub struct Fixture {
     #[serde(skip)]
     page_read_phase: Mutex<String>,
     mcp: mcp::McpFixture,
+    #[serde(rename = "fluxOperations", default)]
+    pub flux_operations: flux_operations::FluxOperationsFixture,
     #[serde(rename = "argoConnected")]
     pub argo: argo::Argo,
+    #[serde(rename = "argoRecovery", default)]
+    pub argo_recovery: argo_recovery::ArgoRecovery,
     #[serde(rename = "secretReveals")]
     secret_reveals: Vec<serde_json::Value>,
     #[serde(skip)]
@@ -231,6 +237,7 @@ impl Backend for Fixture {
         }
     }
     mcp::fixture!();
+    flux_operations::fixture!();
     fn delivery_trace(
         &self,
         context: String,
@@ -302,27 +309,58 @@ impl Backend for Fixture {
         request: kubecove_gpui::backend::ArgoInspection,
         resource: kubecove_lib::models::ArgoManagedResource,
     ) -> Read<kubecove_lib::models::ArgoResourceComparison> {
-        self.argo.compare(request, resource)
+        let read = self.argo.compare(request.clone(), resource.clone());
+        self.argo_recovery.compare(&request, &resource, read)
     }
     fn inspect_argo(
         &self,
         request: kubecove_gpui::backend::ArgoInspection,
     ) -> Read<ArgoApplicationInspector> {
-        self.argo.inspect(request)
+        let read = self.argo.inspect(request.clone());
+        self.argo_recovery.inspect(&request, read)
     }
     fn preflight_argo(
         &self,
         request: kubecove_lib::models::ArgoOperationRequest,
     ) -> Read<kubecove_lib::models::ArgoOperationPreflight> {
-        self.argo.preflight(request)
+        self.argo_recovery
+            .preflight(&request)
+            .unwrap_or_else(|| self.argo.preflight(request))
     }
     fn run_argo(
         &self,
         confirmation: kubecove_lib::models::ArgoOperationConfirmation,
     ) -> Read<kubecove_lib::models::ArgoOperationResult> {
         // The web mock routes this command through mockTiming with an empty context.
-        self.timing
-            .wrap("run_argo_operation", "", self.argo.run(confirmation))
+        let run = self
+            .argo_recovery
+            .run(&confirmation)
+            .unwrap_or_else(|| self.argo.run(confirmation));
+        self.timing.wrap("run_argo_operation", "", run)
+    }
+    fn recovery_snapshot(
+        &self,
+        context: String,
+        target: kubecove_lib::models::RecoveryTarget,
+        workload: Option<kubecove_lib::models::DeliveryObjectRef>,
+    ) -> Read<kubecove_lib::models::RecoverySnapshot> {
+        if target.kind == "Application" {
+            self.argo_recovery
+                .snapshot(&context, &target, workload.as_ref())
+        } else {
+            self.flux_operations.snapshot(&target)
+        }
+    }
+    fn recovery_report(
+        &self,
+        context: String,
+        request: kubecove_lib::models::RecoveryRequest,
+    ) -> Read<kubecove_lib::models::RecoveryReport> {
+        if request.target.kind == "Application" {
+            self.argo_recovery.report(&context, &request)
+        } else {
+            self.flux_operations.report(&request)
+        }
     }
     fn reorder_kubeconfig_paths(&self, paths: Vec<String>) -> Read<KubeconfigSourcesSummary> {
         self.reorder_kubeconfig_read(paths)
@@ -374,21 +412,7 @@ impl Backend for Fixture {
     fn remote_sign_out_everywhere(&self) -> Read<kubecove_gpui::backend::RemoteConnectionSummary> {
         self.remote_sign_out_read()
     }
-    fn my_account(
-        &self,
-        _cluster_context: Option<String>,
-    ) -> Read<kubecove_lib::models::MyAccount> {
-        self.my_account_read()
-    }
-    fn kubecove_users(&self) -> Read<kubecove_lib::models::KubecoveUsers> {
-        self.kubecove_users_read()
-    }
-    fn update_kubecove_user(
-        &self,
-        update: kubecove_lib::models::KubecoveUserUpdate,
-    ) -> Read<kubecove_lib::models::KubecoveUser> {
-        self.update_kubecove_user_read(update)
-    }
+    account::controlled!();
     fn remote_session_changes(&self) -> tokio::sync::watch::Receiver<u64> {
         self.settings.session_changes.subscribe()
     }
@@ -537,7 +561,8 @@ impl Backend for Fixture {
         self.workspace_events_fixture(context, namespace)
     }
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
-        self.details_fixture(resource)
+        self.flux_operations
+            .identify(self.details_fixture(resource))
     }
     fn application_resources(&self, app: ArgoApplicationSummary, _: bool) -> Read<ScopeResult> {
         self.application_resources_fixture(app)

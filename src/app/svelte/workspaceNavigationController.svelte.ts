@@ -10,6 +10,7 @@ import { schedulePathStateWrite, flushPathStateWrite, type LogTarget, type PathS
 import { pendingWorkspaceStop } from "@/features/live-sessions/workspaceSessionGuard";
 import { getSessionStopErrorReporter } from "@/features/live-sessions/openExecSessions.svelte";
 import { canLeaveYamlDraft, clearYamlDraftNotice, hasBlockingDraft } from "@/features/resource-detail/yamlDraftGuard.svelte";
+import { settleRecoveryOrigin } from "@/features/gitops/recovery/recovery-origin";
 import { installYamlDraftCloseGuard } from "@/features/resource-detail/yamlDraftCloseGuard";
 import { workspaceStore } from "@/features/workspaces/workspaceStore";
 import type { HealthFilter } from "@/features/resources/helpers";
@@ -181,7 +182,13 @@ export function workspaceNavigationController({
 	function commitWorkspaceNavigation(intent: WorkspaceNavigationIntent, revealSidebar: boolean) {
 		const previousView = navigation.viewMode;
 		const previousNodeId = navigation.selectedNode ? nodeIdToString(navigation.selectedNode) : null;
+		const previousResource = navigation.focusedResource;
 		navigation = navigateWorkspace(navigation, intent);
+		const { focusedResource } = navigation;
+		// Focusing the open resource again only brings its row up to date.
+		const stays = intent.type !== "inspectResource" && intent.type !== "selectResource"
+			&& previousResource && focusedResource && resourceKey(previousResource) === resourceKey(focusedResource);
+		if (!stays) settleRecoveryOrigin(focusedResource);
 		if (intent.type === "namedViewStored" && rbacVerifierReturnNavigation) {
 			rbacVerifierReturnNavigation = navigateWorkspace(rbacVerifierReturnNavigation, intent);
 		}

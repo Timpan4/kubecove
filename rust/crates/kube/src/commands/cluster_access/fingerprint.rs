@@ -170,7 +170,7 @@ pub(crate) fn fingerprint_kubeconfig_with_principal(
             }
         }
         // The identity, and not the ID token: a refresh that changes neither username nor
-        // groups leaves pending reviews valid (ADR 0039).
+        // groups leaves pending reviews valid (ADR 0056).
         if mode == CredentialMode::Impersonation {
             hash_impersonated_identity(&mut hasher, scope)?;
         }

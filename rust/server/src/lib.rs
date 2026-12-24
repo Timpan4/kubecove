@@ -51,7 +51,7 @@ pub struct AppState {
     pub credential_store: String,
     pub access: Option<Arc<CloudflareAccess>>,
     pub oidc: Option<Arc<oidc::Oidc>>,
-    /// Who the signed-in people are and what they may open (ADR 0039). Set with `oidc`.
+    /// Who the signed-in people are and what they may open (ADR 0056). Set with `oidc`.
     pub accounts: Option<Arc<accounts::Accounts>>,
     /// Set by `--mcp` (ADR 0028).
     pub mcp: Option<mcp::McpServer>,
@@ -576,7 +576,8 @@ async fn invoke(
         ),
         () = authentication_ended(identity.as_ref(), revoked.as_ref()) => (
             CommandOutcome::AuthenticationEnded,
-            Err(ApiError::new(StatusCode::UNAUTHORIZED, "authentication expired or was revoked", AppErrorKind::Forbidden)),
+            // Not `Forbidden`: a write can already be stored, so nobody may read this as a refusal.
+            Err(ApiError::new(StatusCode::UNAUTHORIZED, "authentication expired or was revoked", AppErrorKind::Session)),
         ),
         result = dispatch::dispatch(&owner.backend, &owner.channels, &command, &args) => match result {
             Ok(body) => (CommandOutcome::Ok, Ok(body)),
@@ -702,3 +703,6 @@ mod mcp_tests;
 
 #[cfg(test)]
 mod oidc_native_router_tests;
+
+#[cfg(test)]
+mod oidc_native_isolation_tests;

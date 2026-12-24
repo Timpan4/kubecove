@@ -1,9 +1,9 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { startIdentity, stopGroup } from "../../.agents/skills/verify-kubecove/scripts/processes";
 import type { Contract } from "./contract";
 import { object, string } from "./contract-values";
-import { compiledFiles, COVERAGE_RUSTFLAGS, exitProfileDirectory, gpuiProfilePattern, recordGpuiCoverage } from "./gpui-coverage-map";
+import { compiledFiles } from "./gpui-coverage-map";
 import { type ParityBuild, parityBuild, rustcHost, verifyPrebuiltParity, writePrebuiltParity } from "./gpui-prebuilt";
 import { driverReportRows } from "./merge-reports";
 import { LOG_TIME_ZONE, usesLocalLogTime } from "./log-clock";
@@ -98,89 +98,62 @@ async function buildParity(workspace: string, env: Record<string, string | undef
 	throw new Error("cargo did not report the parity test executable");
 }
 
-function gpuiEnvironment(workspace: string, artifacts: string, coverage: boolean) {
+function gpuiEnvironment(workspace: string) {
 	// Keep path-crate artifacts specific to this worktree, including environment overrides.
 	const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !["ARGV0", "KUBECONFIG", "KUBECOVE_PARITY_SCENARIO_PREFIX"].includes(name)));
 	const targetDir = process.env.CARGO_TARGET_DIR ?? join(workspace, "target");
-	const buildDir = coverage ? resolve(targetDir, "coverage") : process.env.CARGO_BUILD_BUILD_DIR ?? join(workspace, "build");
-	Object.assign(env, { CARGO_TARGET_DIR: coverage ? buildDir : targetDir, CARGO_BUILD_BUILD_DIR: buildDir });
-	if (coverage) {
-		const encoded = env.CARGO_ENCODED_RUSTFLAGS;
-		if (encoded !== undefined) env.CARGO_ENCODED_RUSTFLAGS = [encoded, ...COVERAGE_RUSTFLAGS.split(" ")].filter(Boolean).join("\x1f");
-		else env.RUSTFLAGS = `${env.RUSTFLAGS ?? env.CARGO_BUILD_RUSTFLAGS ?? ""} ${COVERAGE_RUSTFLAGS}`.trim();
-		env.LLVM_PROFILE_FILE = gpuiProfilePattern(artifacts, "build");
-	}
+	const buildDir = process.env.CARGO_BUILD_BUILD_DIR ?? join(workspace, "build");
+	Object.assign(env, { CARGO_TARGET_DIR: targetDir, CARGO_BUILD_BUILD_DIR: buildDir });
 	return { env, buildDir };
 }
 
+/** Builds and exports the parity binary, with its compiled source inventory when `coverage` is set. */
 export async function exportGpuiParity(directory: string, coverage: boolean, signal: AbortSignal): Promise<string> {
-	const expected = await parityBuild(coverage);
+	const expected = await parityBuild();
 	const workspace = join(expected.sourceRoot, "rust", "gpui");
-	const { env, buildDir } = gpuiEnvironment(workspace, directory, coverage);
-	const inheritedFlags = env.CARGO_ENCODED_RUSTFLAGS ?? env.RUSTFLAGS ?? env.CARGO_BUILD_RUSTFLAGS ?? "";
-	if (!coverage && /instrument-coverage|kubecove_coverage/.test(inheritedFlags)) {
-		throw new Error("Uninstrumented GPUI parity cannot inherit coverage flags");
-	}
+	const { env, buildDir } = gpuiEnvironment(workspace);
 	await mkdir(dirname(directory), { recursive: true });
 	await mkdir(directory);
-	try {
-		const executable = await buildParity(workspace, env, directory, signal, expected);
-		const compiled = coverage ? await compiledFiles(buildDir, workspace, expected.sourceRoot) : undefined;
-		const current = await parityBuild(coverage);
-		if (current.gitSha !== expected.gitSha) throw new Error("Git SHA changed during the GPUI parity build");
-		signal.throwIfAborted();
-		return await writePrebuiltParity(directory, executable, expected, compiled);
-	} finally {
-		if (coverage) await rm(exitProfileDirectory(directory), { recursive: true, force: true });
-	}
+	const executable = await buildParity(workspace, env, directory, signal, expected);
+	const compiled = coverage ? await compiledFiles(buildDir, workspace, expected.sourceRoot) : undefined;
+	const current = await parityBuild();
+	if (current.gitSha !== expected.gitSha) throw new Error("Git SHA changed during the GPUI parity build");
+	signal.throwIfAborted();
+	return await writePrebuiltParity(directory, executable, expected, compiled);
 }
 
 /**
  * Runs the selected scenarios in `shards` GPUI test processes. The processes take scenarios
  * from a shared queue (`claim` in tests/parity/selection.rs) and each writes its own report;
- * this merges them into `gpui.json` in contract order. With `coverage`, the binary is
- * instrumented in its own `<target>/coverage` directory, so it never evicts the normal build.
+ * this merges them into `gpui.json` in contract order. With `coverage`, it also writes the
+ * binary's compiled source inventory for the coverage map.
  */
-export async function runGpui(contract: Contract, artifacts: string, fixture: { path: string; exit: Promise<number> }, shards: number, signal: AbortSignal, mark: (phase: string) => void, coverage = false, coverageJobs = shards): Promise<string | undefined> {
+export async function runGpui(contract: Contract, artifacts: string, fixture: { path: string; exit: Promise<number> }, shards: number, signal: AbortSignal, mark: (phase: string) => void, coverage = false): Promise<string | undefined> {
 	const workspace = resolve("rust/gpui");
 	// The runner records this driver's selection separately from the web driver's.
 	const ids = join(artifacts, driverSelectionFile.gpui);
-	const { env, buildDir } = gpuiEnvironment(workspace, artifacts, coverage);
+	const { env, buildDir } = gpuiEnvironment(workspace);
 	Object.assign(env, { KUBECOVE_E2E_ARTIFACTS: artifacts, KUBECOVE_PARITY_FIXTURE: fixture.path, KUBECOVE_PARITY_SCENARIO_IDS: ids });
 	const manifest = process.env.KUBECOVE_PARITY_MANIFEST;
-	const prebuilt = manifest ? await verifyPrebuiltParity(manifest, await parityBuild(coverage)) : undefined;
+	const prebuilt = manifest ? await verifyPrebuiltParity(manifest, await parityBuild(), coverage) : undefined;
 	const count = Math.max(1, Math.min(shards, contract.scenarios.length));
-	const strayProfiles = exitProfileDirectory(artifacts);
-	const { executable, runs } = await (async () => {
-		try {
-			const executable = prebuilt?.executable ?? await buildParity(workspace, env, artifacts, signal);
-			if (prebuilt) console.log(`Running verified GPUI parity executable from ${manifest}`);
-			mark(prebuilt ? "gpuiVerify" : "gpuiBuild");
-			if (await fixture.exit !== 0) throw new Error("Fixture export failed");
-			// The test platform renders without a display. Each scenario's atomic claim owns
-			// its numbered profile. Process exit profiles live outside that directory.
-			// Any worker can claim the local range scenario. Set TZ before chrono initializes.
-			if (contract.scenarios.some(usesLocalLogTime)) env.TZ = LOG_TIME_ZONE;
-			const results = await Promise.allSettled(Array.from({ length: count }, async (_, index) => {
-				const workerEnv = {
-					...env,
-					KUBECOVE_PARITY_SHARD: `${index}/${count}`,
-					LLVM_PROFILE_FILE: coverage ? gpuiProfilePattern(artifacts, `worker-${index}`) : env.LLVM_PROFILE_FILE,
-				};
-				const run = await spawnGroup([executable, "--nocapture"], workerEnv, signal);
-				mark(`gpuiShard${index}`);
-				await writeFile(join(artifacts, `gpui-${index}.log`), run.output);
-				return run;
-			}));
-			const runs = results.map((result) => {
-				if (result.status === "rejected") throw result.reason;
-				return result.value;
-			});
-			return { executable, runs };
-		} finally {
-			if (coverage) await rm(strayProfiles, { recursive: true, force: true });
-		}
-	})();
+	const executable = prebuilt?.executable ?? await buildParity(workspace, env, artifacts, signal);
+	if (prebuilt) console.log(`Running verified GPUI parity executable from ${manifest}`);
+	mark(prebuilt ? "gpuiVerify" : "gpuiBuild");
+	if (await fixture.exit !== 0) throw new Error("Fixture export failed");
+	// The test platform renders without a display.
+	// Any worker can claim the local range scenario. Set TZ before chrono initializes.
+	if (contract.scenarios.some(usesLocalLogTime)) env.TZ = LOG_TIME_ZONE;
+	const settled = await Promise.allSettled(Array.from({ length: count }, async (_, index) => {
+		const run = await spawnGroup([executable, "--nocapture"], { ...env, KUBECOVE_PARITY_SHARD: `${index}/${count}` }, signal);
+		mark(`gpuiShard${index}`);
+		await writeFile(join(artifacts, `gpui-${index}.log`), run.output);
+		return run;
+	}));
+	const runs = settled.map((result) => {
+		if (result.status === "rejected") throw result.reason;
+		return result.value;
+	});
 	await writeFile(join(artifacts, "gpui.log"), runs.map((run, index) => `== shard ${index}/${count} exited ${run.code}\n${run.output}`).join("\n"));
 	const claims = new Map(await Promise.all(contract.scenarios.map(async ({ id }, index) => {
 		const owner = await readFile(join(artifacts, "gpui-claims", String(index)), "utf8").catch(() => undefined);
@@ -236,8 +209,8 @@ export async function runGpui(contract: Contract, artifacts: string, fixture: { 
 	await writeFile(join(artifacts, "gpui.json"), JSON.stringify({ driver: "gpui", scenarios }, null, 2));
 	if (coverage) {
 		const compiled = prebuilt?.compiled ?? await compiledFiles(buildDir, workspace, resolve("."));
-		await recordGpuiCoverage(artifacts, executable, compiled, contract.scenarios.map((scenario) => scenario.id), coverageJobs, signal);
-		mark("gpuiCoverage");
+		await mkdir(join(artifacts, "coverage"), { recursive: true });
+		await writeFile(join(artifacts, "coverage", "gpui-compiled.json"), JSON.stringify(compiled));
 	}
 	return problems.length ? problems.join("; ") : undefined;
 }

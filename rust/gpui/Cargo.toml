@@ -51,10 +51,6 @@ e2e = [
   "dep:kubecove-mcp", "dep:rmcp", "dep:schemars", "dep:image", "dep:tokio-util",
 ]
 
-# `e2e/parity/gpui-coverage-map.ts` defines the Rust flags used when PARITY_COVERAGE=1.
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kubecove_coverage)"] }
-
 [dependencies]
 gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "assets", "tree-sitter-yaml", "x11"] }
 kubecove = { path = "..", default-features = false, features = ["mcp-host", "credential-plugin-path", "desktop-release"] }
@@ -131,16 +127,22 @@ name = "frames"
 harness = false
 
 # Dependency debug info made up 846 MB of the 1 GB visual test binary, and
-# linking it peaked at 4.7 GB RSS. KubeCove's own crates keep full debug info.
+# linking it peaked at 4.7 GB RSS. This package and `kubecove` keep line
+# tables, so their backtraces show file and line. Full debug info took linking from 1.9 to
+# 3.2 GB RSS and the test binaries to about twice the size (2026-12-24).
+# docs/development-workflow.md shows how to get it for a debugger.
 # Unoptimized GPUI layout, text shaping and rendering made parity scenarios average
 # 11 to 13 s each on CI runners (2026-11-12), so dependencies, which build once and stay
 # cached, are optimized. KubeCove's own crates stay at opt-level 0 to keep their edit loop.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package."*"]
 debug = false
 opt-level = 2
 
 [profile.dev.package.kubecove]
-debug = true
+debug = "line-tables-only"
 opt-level = 0
 
 [profile.dev.package.kubecove-gitops]

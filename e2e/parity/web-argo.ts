@@ -228,7 +228,7 @@ export const argoActions = {
 		await options.getByRole("textbox").fill(step.revision);
 		await options.getByRole("checkbox", { name: "Prune", exact: true }).click();
 		await options.getByRole("checkbox", { name: "Dry run", exact: true }).click();
-		await options.getByRole("checkbox", { name: "Force / replace", exact: true }).click();
+		await options.getByRole("checkbox", { name: "Replace", exact: true }).click();
 		await options.getByRole("button", { name: "Sync with these options", exact: true }).click();
 		const confirmation = page.getByRole("dialog", { name: "Confirm advanced sync" });
 		await confirmation.getByRole("textbox").fill(step.name);

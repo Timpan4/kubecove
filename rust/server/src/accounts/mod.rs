@@ -1,4 +1,4 @@
-//! Per-user access on the server (ADR 0039): decides whether a verified sign-in may open a
+//! Per-user access on the server (ADR 0056): decides whether a verified sign-in may open a
 //! session, as whom, and ends sessions the moment that answer changes.
 
 pub mod claims;

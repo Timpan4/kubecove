@@ -145,7 +145,7 @@
 	const initialIncidentFilter = $derived(controller.navigation.initialIncidentFilter);
 	const openedView = $derived(controller.navigation.namedView);
 	const queryClient = useQueryClient();
-	const { selectedWorkspace } = workspaceStore;
+	const { selectedWorkspace, selectedWorkspaceNotice } = workspaceStore;
 	const temporaryContext = $derived(isEphemeralContextOverride && $selectedWorkspace
 		? { context: workspace.scope.clusterContext, savedContexts: workspaceScopeContexts($selectedWorkspace.scope) }
 		: null);
@@ -346,6 +346,12 @@
 		/>
 
 		<YamlDraftNotice />
+		{#if $selectedWorkspaceNotice}
+			<Alert class="shrink-0 rounded-none border-x-0 border-t-0">
+				<AlertTitle>Workspace changed in another tab</AlertTitle>
+				<AlertDescription>{$selectedWorkspaceNotice}</AlertDescription>
+			</Alert>
+		{/if}
 		{#if liveSessionCleanupMessage}
 			<Alert class="shrink-0 rounded-none border-x-0 border-t-0">
 				<AlertTitle>Live sessions updated</AlertTitle>

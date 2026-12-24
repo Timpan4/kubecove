@@ -44,16 +44,47 @@ Operations are typed, allowlisted, scoped to one Application, and reviewed by pr
 
 | Transport | Available screen operations |
 | --- | --- |
-| Connected Argo CD | Refresh, hard refresh, sync with optional revision, prune, dry-run, or force settings, and rollback to the previous or a selected history entry |
-| Kubernetes | Refresh, hard refresh, and sync with the same reviewed settings |
+| Connected Argo CD | Refresh, hard refresh, sync with optional revision, prune, dry-run, or replace settings, retry of the recorded sync, rollback to the previous or a selected history entry, termination of the running operation, and the resource actions Argo CD reports |
+| Kubernetes | Refresh, hard refresh, sync with the same reviewed settings, and retry of the recorded sync |
 
 Use this sequence:
 
 1. Review the Application, transport, target revision, selected resources, and sync options.
 2. Start refresh or sync. KubeCove preflights the exact request before submitting it.
-3. For sync choices beyond the Application defaults, type the exact Application name to enable confirmation.
-4. Run the reviewed request immediately. The preflight session is single-use, expires after five minutes, and binds the run to the exact request reviewed at preflight. Its native secure-storage record can survive an app restart during that lifetime; before execution, KubeCove revalidates scope, Application identity, credentials, authorization, and the selected transport.
-5. The Application list shows Argo CD's reported operation phase and the local request status for operations submitted through KubeCove. Application details show the reported operation phase and per-resource phases and messages when Argo CD provides them, including operations initiated outside KubeCove. Tracking of submitted requests continues while navigating within the same workspace and context. Acceptance is not proof that reconciliation has completed.
+3. For sync choices beyond the Application defaults, type the exact Application name to enable confirmation. An Application with several sources syncs each source at its own revision, so it takes no revision override.
+4. Check the sync options in the review. They include the Application's own options and the ones you added. **Replace** adds `Replace=true`, so Argo CD replaces resources instead of applying changes to them. Argo CD deletes and recreates a resource whose own sync options include `Force=true`, and the review warns about this. KubeCove never turns on force itself.
+5. Run the reviewed request immediately. The preflight session is single-use, expires after five minutes, and binds the run to the exact request reviewed at preflight. A Connected review is kept in native secure storage and can survive an app restart during that lifetime. A Kubernetes-authorized review is bound to the reviewed kubeconfig source and connection and ends with the app. Before execution, KubeCove revalidates scope, Application identity, credentials, authorization, and the selected transport.
+6. The Application list shows Argo CD's reported operation phase and the local request status for operations submitted through KubeCove. Application details show the reported operation phase and per-resource phases and messages when Argo CD provides them, including operations initiated outside KubeCove. Tracking of submitted requests continues while navigating within the same workspace and context. Acceptance is not proof that reconciliation has completed.
+
+### Retry a recorded sync
+
+**Retry recorded sync** runs the last sync Argo CD recorded again, with the same revisions, prune, dry-run and force settings, sync options and resources. The review lists them, and it says when the retry skips hooks. Choices under **Sync options** do not apply.
+
+KubeCove refuses the retry and gives the reason when:
+
+- an operation is still in progress;
+- the Application's source changed since that sync;
+- the record holds a setting KubeCove cannot replay;
+- the sync was forced and not a dry run, because force can delete and recreate resources;
+- you use a connected profile, automated sync is on and the record used another revision than the one the Application follows.
+
+Review a new sync instead when the source or revision changed.
+
+### Terminate a running operation
+
+**Terminate operation** appears while an operation runs and needs a connected profile. The review shows when the operation started and who started it. If another operation replaces it before you confirm, KubeCove sends nothing. Resources that Argo CD already applied may remain in the cluster.
+
+### Run a resource action
+
+With a connected profile, select a managed resource to see the actions Argo CD reports for it, such as restart or scale. Fill in the parameters, then review and confirm the action. KubeCove refuses actions that Argo CD does not report or reports as disabled. An action changes the live resource directly. A later sync can overwrite it, so change the Application's source to keep it.
+
+### Check the result
+
+After a sync, retry, rollback, termination or resource action, **Recovery** shows five separate steps: request accepted, picked up by the controller, operation finished, revision applied and workload recovered. A finished operation does not prove that the workload recovered. **Check again** reads the state once more and changes nothing. The result names its operation, and it disappears when a newer operation starts or the Application is replaced.
+
+If KubeCove loses the answer to a submission, it marks the operation **Unconfirmed** and does not submit it again. You can start a new review once Argo CD confirms the operation, or once a read at least 15 seconds after the answer was lost shows that nothing still runs that could be it. An operation with the same settings can be someone else's, so KubeCove says that it cannot tell whether it is yours.
+
+### Refresh and permissions
 
 Use the status menu beside the GitOps heading to check live-watch state and reload errors. **Refresh (clear cache)** clears cached data for this view and reloads active reads while preserving filters and selection. This refreshes KubeCove's view; **Refresh** and **Hard refresh** in the operation table request Argo CD to refresh the Application.
 
@@ -78,11 +109,53 @@ A healthy matching profile is selected automatically unless you explicitly choos
 
 ## Inspect Flux
 
-Flux is Kubernetes-API-first and inspection-only in this release. Use its installed CRDs to inspect resources, YAML, metadata, status, source references, revisions, and inventory.
+KubeCove reads Flux through the Kubernetes API. Use its installed CRDs to inspect resources, YAML, metadata, status, source references, revisions, and inventory.
 
 While a resource is suspended, Flux does not update its conditions. KubeCove then shows its health as Unknown and keeps the last report and revision as evidence.
 
-Flux reconcile, suspend, resume, Git-writing actions, CLI integration, a connected Flux API transport, and mutation workflows are not available. Flux CRD status is not an exact desired-versus-live comparison.
+Git-writing actions, CLI integration, and a connected Flux API transport are not available. Flux CRD status is not an exact desired-versus-live comparison.
+
+## Run reviewed Flux operations
+
+Open a Kustomization, a HelmRelease, or a Git, OCI, Helm, or Bucket source and select **Actions**. You can reconcile, suspend, or resume it. An operation that is blocked says why, for example a suspended object or a missing permission. Image automation kinds have no operations.
+
+1. Select an operation. KubeCove checks the exact object, your permission, and the change with the API server before it shows the review. Nothing is written yet.
+2. Check the target, the effect, the changed fields, and the source and revision Flux will use. The review also shows dependencies, queued changes, drift correction, Helm remediation, and what may overwrite the change.
+3. Submit the review once. If the object or your permission changed in the meantime, nothing is written and you need a new review.
+
+**Request accepted** means that Kubernetes stored the request. It does not mean that Flux reconciled. The recovery view below it reports what Flux and the workloads did afterwards.
+
+**Request unconfirmed** means that the answer was lost. The request may or may not be stored. KubeCove never sends it again and only observes the object. You can start a new review once a later read finds the request, or once a read at least 15 seconds after the answer was lost shows that nothing still runs that could be it.
+
+A Kustomization or HelmRelease reconcile uses the artifact its source already fetched. If you expect a newer revision, open the source from the review and reconcile it first.
+
+## How KubeCove judges recovery
+
+KubeCove records the controller and its workloads before a reviewed operation, then compares live objects with that snapshot. Five stages are judged separately, because each is a different claim.
+
+| Stage | What confirms it |
+| --- | --- |
+| Accepted | Argo CD or Kubernetes answered that it accepted the request. If that answer was lost, the Application or Flux object has to show the request. |
+| Acknowledged | Argo CD reports an operation with a new start time, or Flux reports that it handled this request's token. A suspend or resume is matched by the observed generation. |
+| Finished | The Argo CD operation succeeded, or the Flux object is Ready for its current generation. |
+| Revision | The controller reports the reviewed revision applied. With several sources, each is compared in its own position. |
+| Workload | The rollout is complete and every Pod of the current template is ready. |
+
+- A Ready or Healthy status from before the operation is not a result of it. While the controller is offline, the operation stays in progress.
+- If a later request replaces yours, KubeCove reports it as superseded, because the result of yours can no longer be observed.
+- Argo CD gives an operation no ID, so KubeCove compares its settings with the reviewed ones. If the answer to a sync was lost, someone else's identical sync looks the same. KubeCove then says that it cannot tell them apart.
+- A Flux reconcile or resume carries its own token, so KubeCove recognizes it even if the answer was lost. A suspend has none. If its answer was lost, someone else can have suspended the object, so the result stays unknown.
+- A finished operation is not a recovered workload. If the new Pods crash, the report says that the workload did not recover. KubeCove keeps checking for up to 30 minutes, because a crashing Pod starts again within minutes. It stops at once if the Argo CD operation itself failed. Flux tries again on its own, so KubeCove reads on after a failed Flux object.
+- If the workload already ran and did not change, the report says so. The operation is then completed, not recovered.
+- A workload that KubeCove did not read before the operation counts only if it was created after the operation was sent. Otherwise the result is unknown, because it can have run all along.
+- If a workload was scaled to zero before, its new Pods count only if the cluster records Argo CD or Flux as the one that set the replicas. If an autoscaler, `kubectl` or someone unknown did, the operation is completed, not recovered.
+- A Pod that finished its work does not have to be ready.
+- A workload that a selective sync left out, or that Argo CD still reports OutOfSync, leaves the result unknown even if it changed.
+- A resource action counts only if the Pods were replaced, the images changed or it brought back a workload from zero, because an autoscaler can change the replicas at any time. If its answer was lost, the result stays unknown, because someone else can have made the change.
+- A termination, a suspend and a dry run can complete, but they never count as a recovery. Resources that a terminated sync already applied can remain.
+- A replaced object, a destination in another cluster, and a denied or truncated read leave the result unknown, with the reason.
+
+These reads change nothing and never repeat an operation.
 
 ## Resolve common failures
 
@@ -95,7 +168,8 @@ Flux reconcile, suspend, resume, Git-writing actions, CLI integration, a connect
 | Connected inspection or an operation is unavailable | Connect a profile for the current workspace and cluster context. Recheck the URL, credentials, TLS settings, and server response. |
 | Kubernetes operation is unavailable or unauthorized | Confirm Kubernetes RBAC allows patching the target Application, and that its namespace and current `resourceVersion` are present. This is separate from Argo CD RBAC. |
 | Connected operation is denied | Check the authenticated Argo CD user's authorization for that Application and action, then preflight again. |
-| Preflight expired, was already used, or changed | Start the action again and review the newly resolved request. Do not reuse the previous token. |
+| Preflight expired or changed | Start the action again and review the newly resolved request. Do not reuse the previous token. |
+| The review was already submitted | The first submission's result is not known here. Check the Application before you start a new review. |
 
 ## Sources
 

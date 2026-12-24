@@ -1,4 +1,4 @@
-//! What My Account and Users ask the server about one session (ADR 0039).
+//! What My Account and Users ask the server about one session (ADR 0056).
 
 use super::{Accounts, Verdict};
 use crate::{observe::SessionId, sessions::Sessions};

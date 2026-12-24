@@ -1,4 +1,4 @@
-//! The command-line switches of per-user access (ADR 0039) and the combinations they allow.
+//! The command-line switches of per-user access (ADR 0056) and the combinations they allow.
 
 use super::{
     claims::ClaimRules,

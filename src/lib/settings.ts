@@ -10,6 +10,7 @@ import {
 	normalizeResourceKindLanes,
 	type ResourceKindLanes,
 } from "./resource-kind-order";
+import { reportStorageSaveError } from "./storage-save-error";
 import { isRecord, isString } from "./type-guards";
 import type {
 	KubeconfigSourcesSummary,
@@ -36,7 +37,19 @@ const DEFAULT_KUBECONFIG_SOURCE_KEY = "kubeconfigSource=default";
 
 export type ResourceGrouping = "owner" | "ownerKind" | "flat";
 
+/** Settings that start or stop live sessions, or that remove a safeguard. Another tab's change can wait for a reload. */
+type HeldSettings = Pick<
+	SettingsState,
+	| "autoStartSavedPortForwards"
+	| "keepLiveSessionsOnWorkspaceSwitch"
+	| "skipChangeReview"
+	| "allowYamlForceConflicts"
+	| "redactSecrets"
+>;
+
 export interface SettingsState {
+	/** The stored values, when another tab may have changed them. This tab applies them on the next load. */
+	storedHeldSettings?: HeldSettings;
 	resourceGrouping: ResourceGrouping;
 	setResourceGrouping: (grouping: ResourceGrouping) => void;
 	showExactTimestamps: boolean;
@@ -77,7 +90,7 @@ export interface SettingsState {
 	setShowUnavailableGitOpsProviders: (show: boolean) => void;
 	setSkipChangeReview: (skip: boolean) => void;
 	setRedactSecrets: (redact: boolean) => void;
-	setArgoProfiles: (profiles: SavedArgoProfile[]) => void;
+	updateArgoProfiles: (change: (stored: SavedArgoProfile[]) => SavedArgoProfile[]) => void;
 	setArgoConnectionPreference: (workspaceId: string, preference: ArgoConnectionPreference) => void;
 	setGitOpsViewMode: (mode: GitOpsViewMode) => void;
 	setHelmViewMode: (mode: HelmViewMode) => void;
@@ -198,6 +211,40 @@ export function mergePersistedSettings<Persisted>(
 	};
 }
 
+function heldSettings(state: HeldSettings): HeldSettings {
+	return {
+		autoStartSavedPortForwards: state.autoStartSavedPortForwards,
+		keepLiveSessionsOnWorkspaceSwitch: state.keepLiveSessionsOnWorkspaceSwitch,
+		skipChangeReview: state.skipChangeReview,
+		allowYamlForceConflicts: state.allowYamlForceConflicts,
+		redactSecrets: state.redactSecrets,
+	};
+}
+
+/**
+ * Follows what another tab stored, with two exceptions for this tab, where nobody acted:
+ * live sessions neither start nor stop (ADR 0003), and a safeguard can come on but not go off.
+ */
+function mergeFromOtherTab<Persisted>(persisted: Persisted, current: SettingsState): SettingsState {
+	const merged = mergePersistedSettings(persisted, current);
+	return {
+		...merged,
+		autoStartSavedPortForwards: current.autoStartSavedPortForwards,
+		keepLiveSessionsOnWorkspaceSwitch: current.keepLiveSessionsOnWorkspaceSwitch,
+		skipChangeReview: current.skipChangeReview && merged.skipChangeReview,
+		allowYamlForceConflicts: current.allowYamlForceConflicts && merged.allowYamlForceConflicts,
+		redactSecrets: current.redactSecrets || merged.redactSecrets,
+		storedHeldSettings: heldSettings(merged),
+	};
+}
+
+function changeHeldSettings(change: Partial<HeldSettings>) {
+	return (state: SettingsState): Partial<SettingsState> => ({
+		...change,
+		storedHeldSettings: { ...(state.storedHeldSettings ?? heldSettings(state)), ...change },
+	});
+}
+
 function normalizeArgoConnectionPreferences<Value>(
 	value: Value,
 	fallback: Record<string, ArgoConnectionPreference>,
@@ -295,17 +342,13 @@ export function partializeSettings(state: SettingsState): Partial<SettingsState>
 		showOwnershipMapByDefault: state.showOwnershipMapByDefault,
 		showFullTopologyOnSelection: state.showFullTopologyOnSelection,
 		showUnavailableGitOpsProviders: state.showUnavailableGitOpsProviders,
-		skipChangeReview: state.skipChangeReview,
-		redactSecrets: state.redactSecrets,
 		argoProfiles: state.argoProfiles,
 		argoConnectionPreferences: state.argoConnectionPreferences,
 		gitOpsViewMode: state.gitOpsViewMode,
 		helmViewMode: state.helmViewMode,
 		showCustomResources: state.showCustomResources,
 		debugModeEnabled: state.debugModeEnabled,
-		autoStartSavedPortForwards: state.autoStartSavedPortForwards,
-		keepLiveSessionsOnWorkspaceSwitch: state.keepLiveSessionsOnWorkspaceSwitch,
-		allowYamlForceConflicts: state.allowYamlForceConflicts,
+		...(state.storedHeldSettings ?? heldSettings(state)),
 		timestampTimezone: state.timestampTimezone,
 		yamlViewModeDefault: state.yamlViewModeDefault,
 		yamlEncodingDefault: state.yamlEncodingDefault,
@@ -318,95 +361,112 @@ export function partializeSettings(state: SettingsState): Partial<SettingsState>
 
 export const useSettingsState = createStore<SettingsState>()(
 	persist(
-		(set) => ({
-			showExactTimestamps: false,
-			showUsageFooter: false,
-			measureWorkingSet: false,
-			expandTimelineByDefault: false,
-			resourceGrouping: "ownerKind",
-			setResourceGrouping: (resourceGrouping) => set({ resourceGrouping }),
-			showOwnershipMapByDefault: true,
-			showFullTopologyOnSelection: false,
-			showUnavailableGitOpsProviders: false,
-			skipChangeReview: false,
-			redactSecrets: true,
-			argoProfiles: [],
-			argoConnectionPreferences: {},
-			gitOpsViewMode: "cards",
-			helmViewMode: "cards",
-			showCustomResources: true,
-			debugModeEnabled: false,
-			autoStartSavedPortForwards: false,
-			keepLiveSessionsOnWorkspaceSwitch: false,
-			allowYamlForceConflicts: false,
-			timestampTimezone: "local",
-			yamlViewModeDefault: "kubectl",
-			yamlEncodingDefault: "yaml",
-			yamlDiffStyle: "clean",
-			yamlErrorLensEnabled: true,
-			logLayout: "stacked",
-			resourceKindLanes: defaultResourceKindLanes(),
-			kubeconfigEnvVar: DEFAULT_KUBECONFIG_ENV_VAR,
-			kubeconfigSourceKey: DEFAULT_KUBECONFIG_SOURCE_KEY,
-			kubeconfigSourceLabel: DEFAULT_KUBECONFIG_ENV_VAR,
-			showKubeconfigSourceLabels: true,
-			setShowExactTimestamps: (show: boolean) =>
-				set({ showExactTimestamps: show }),
-			setShowUsageFooter: (show: boolean) => set({ showUsageFooter: show }),
-			setMeasureWorkingSet: (measureWorkingSet: boolean) => set({ measureWorkingSet }),
-			setExpandTimelineByDefault: (expandTimelineByDefault: boolean) => set({ expandTimelineByDefault }),
-			setShowOwnershipMapByDefault: (show: boolean) =>
-				set({ showOwnershipMapByDefault: show }),
-			setShowFullTopologyOnSelection: (show: boolean) =>
-				set({ showFullTopologyOnSelection: show }),
-			setShowUnavailableGitOpsProviders: (show: boolean) =>
-				set({ showUnavailableGitOpsProviders: show }),
-			setSkipChangeReview: (skip: boolean) => set({ skipChangeReview: skip }),
-			setRedactSecrets: (redactSecrets: boolean) => set({ redactSecrets }),
-			setArgoProfiles: (argoProfiles: SavedArgoProfile[]) => set({ argoProfiles }),
-			setArgoConnectionPreference: (workspaceId, preference) =>
-				set((state) => ({
-					argoConnectionPreferences: {
-						...state.argoConnectionPreferences,
-						[workspaceId]: normalizeArgoConnectionPreference(preference),
-					},
-				})),
-			setGitOpsViewMode: (gitOpsViewMode: GitOpsViewMode) => set({ gitOpsViewMode }),
-			setHelmViewMode: (helmViewMode: HelmViewMode) => set({ helmViewMode }),
-			setShowCustomResources: (show: boolean) => set({ showCustomResources: show }),
-			setDebugModeEnabled: (debugModeEnabled: boolean) =>
-				set({ debugModeEnabled }),
-			setAutoStartSavedPortForwards: (autoStart: boolean) =>
-				set({ autoStartSavedPortForwards: autoStart }),
-			setKeepLiveSessionsOnWorkspaceSwitch: (keep: boolean) =>
-				set({ keepLiveSessionsOnWorkspaceSwitch: keep }),
-			setAllowYamlForceConflicts: (allow: boolean) =>
-				set({ allowYamlForceConflicts: allow }),
-			setTimestampTimezone: (timezone: TimestampTimezone) =>
-				set({ timestampTimezone: timezone }),
-			setYamlViewModeDefault: (mode: YamlViewMode) =>
-				set({ yamlViewModeDefault: mode }),
-			setYamlEncodingDefault: (encoding: YamlEncoding) =>
-				set({ yamlEncodingDefault: encoding }),
-			setYamlDiffStyle: (yamlDiffStyle: YamlDiffStyle) =>
-				set({ yamlDiffStyle }),
-			setYamlErrorLensEnabled: (yamlErrorLensEnabled: boolean) =>
-				set({ yamlErrorLensEnabled }),
-			setLogLayout: (logLayout: LogLayout) => set({ logLayout }),
-			setResourceKindLanes: (lanes: ResourceKindLanes) =>
-				set({ resourceKindLanes: normalizeResourceKindLanes(lanes) }),
-			setKubeconfigEnvVar: (envVar: string) =>
-				set({ kubeconfigEnvVar: envVar.trim() }),
-			resetKubeconfigEnvVar: () =>
-				set({ kubeconfigEnvVar: DEFAULT_KUBECONFIG_ENV_VAR }),
-			setKubeconfigSources: (sources: KubeconfigSourcesSummary) =>
-				set({
-					kubeconfigEnvVar: sources.kubeconfigEnvVar,
-					kubeconfigSourceKey: sources.sourceKey,
-					kubeconfigSourceLabel: sources.sourceLabel,
-					showKubeconfigSourceLabels: sources.showSourceLabels,
-				}),
-		}),
+		(write, get, api) => {
+			/** Applies a change to what is stored, which another tab may have changed since this one read it. */
+			const set: typeof write = (change) => {
+				void api.persist?.rehydrate();
+				const stored = get();
+				try {
+					write(change);
+				} catch (error) {
+					// Show what is stored, not a value that a reload would lose. This write fails the same way.
+					try {
+						write(stored, true);
+					} catch {}
+					reportStorageSaveError("The setting was not saved. Browser storage is full or unavailable.");
+					throw error;
+				}
+			};
+			return {
+				showExactTimestamps: false,
+				showUsageFooter: false,
+				measureWorkingSet: false,
+				expandTimelineByDefault: false,
+				resourceGrouping: "ownerKind",
+				setResourceGrouping: (resourceGrouping) => set({ resourceGrouping }),
+				showOwnershipMapByDefault: true,
+				showFullTopologyOnSelection: false,
+				showUnavailableGitOpsProviders: false,
+				skipChangeReview: false,
+				redactSecrets: true,
+				argoProfiles: [],
+				argoConnectionPreferences: {},
+				gitOpsViewMode: "cards",
+				helmViewMode: "cards",
+				showCustomResources: true,
+				debugModeEnabled: false,
+				autoStartSavedPortForwards: false,
+				keepLiveSessionsOnWorkspaceSwitch: false,
+				allowYamlForceConflicts: false,
+				timestampTimezone: "local",
+				yamlViewModeDefault: "kubectl",
+				yamlEncodingDefault: "yaml",
+				yamlDiffStyle: "clean",
+				yamlErrorLensEnabled: true,
+				logLayout: "stacked",
+				resourceKindLanes: defaultResourceKindLanes(),
+				kubeconfigEnvVar: DEFAULT_KUBECONFIG_ENV_VAR,
+				kubeconfigSourceKey: DEFAULT_KUBECONFIG_SOURCE_KEY,
+				kubeconfigSourceLabel: DEFAULT_KUBECONFIG_ENV_VAR,
+				showKubeconfigSourceLabels: true,
+				setShowExactTimestamps: (show: boolean) =>
+					set({ showExactTimestamps: show }),
+				setShowUsageFooter: (show: boolean) => set({ showUsageFooter: show }),
+				setMeasureWorkingSet: (measureWorkingSet: boolean) => set({ measureWorkingSet }),
+				setExpandTimelineByDefault: (expandTimelineByDefault: boolean) => set({ expandTimelineByDefault }),
+				setShowOwnershipMapByDefault: (show: boolean) =>
+					set({ showOwnershipMapByDefault: show }),
+				setShowFullTopologyOnSelection: (show: boolean) =>
+					set({ showFullTopologyOnSelection: show }),
+				setShowUnavailableGitOpsProviders: (show: boolean) =>
+					set({ showUnavailableGitOpsProviders: show }),
+				setSkipChangeReview: (skip: boolean) => set(changeHeldSettings({ skipChangeReview: skip })),
+				setRedactSecrets: (redactSecrets: boolean) => set(changeHeldSettings({ redactSecrets })),
+				updateArgoProfiles: (change) => set((state) => ({ argoProfiles: change(state.argoProfiles) })),
+				setArgoConnectionPreference: (workspaceId, preference) =>
+					set((state) => ({
+						argoConnectionPreferences: {
+							...state.argoConnectionPreferences,
+							[workspaceId]: normalizeArgoConnectionPreference(preference),
+						},
+					})),
+				setGitOpsViewMode: (gitOpsViewMode: GitOpsViewMode) => set({ gitOpsViewMode }),
+				setHelmViewMode: (helmViewMode: HelmViewMode) => set({ helmViewMode }),
+				setShowCustomResources: (show: boolean) => set({ showCustomResources: show }),
+				setDebugModeEnabled: (debugModeEnabled: boolean) =>
+					set({ debugModeEnabled }),
+				setAutoStartSavedPortForwards: (autoStart: boolean) =>
+					set(changeHeldSettings({ autoStartSavedPortForwards: autoStart })),
+				setKeepLiveSessionsOnWorkspaceSwitch: (keep: boolean) =>
+					set(changeHeldSettings({ keepLiveSessionsOnWorkspaceSwitch: keep })),
+				setAllowYamlForceConflicts: (allow: boolean) =>
+					set(changeHeldSettings({ allowYamlForceConflicts: allow })),
+				setTimestampTimezone: (timezone: TimestampTimezone) =>
+					set({ timestampTimezone: timezone }),
+				setYamlViewModeDefault: (mode: YamlViewMode) =>
+					set({ yamlViewModeDefault: mode }),
+				setYamlEncodingDefault: (encoding: YamlEncoding) =>
+					set({ yamlEncodingDefault: encoding }),
+				setYamlDiffStyle: (yamlDiffStyle: YamlDiffStyle) =>
+					set({ yamlDiffStyle }),
+				setYamlErrorLensEnabled: (yamlErrorLensEnabled: boolean) =>
+					set({ yamlErrorLensEnabled }),
+				setLogLayout: (logLayout: LogLayout) => set({ logLayout }),
+				setResourceKindLanes: (lanes: ResourceKindLanes) =>
+					set({ resourceKindLanes: normalizeResourceKindLanes(lanes) }),
+				setKubeconfigEnvVar: (envVar: string) =>
+					set({ kubeconfigEnvVar: envVar.trim() }),
+				resetKubeconfigEnvVar: () =>
+					set({ kubeconfigEnvVar: DEFAULT_KUBECONFIG_ENV_VAR }),
+				setKubeconfigSources: (sources: KubeconfigSourcesSummary) =>
+					set({
+						kubeconfigEnvVar: sources.kubeconfigEnvVar,
+						kubeconfigSourceKey: sources.sourceKey,
+						kubeconfigSourceLabel: sources.sourceLabel,
+						showKubeconfigSourceLabels: sources.showSourceLabels,
+					}),
+			};
+		},
 		{
 			name: SETTINGS_STORAGE_KEY,
 			merge: mergePersistedSettings,
@@ -414,3 +474,11 @@ export const useSettingsState = createStore<SettingsState>()(
 		},
 	),
 );
+
+// The first load has run. Every later read can bring another tab's changes.
+useSettingsState.persist?.setOptions({ merge: mergeFromOtherTab });
+
+// The browser reports only what other tabs wrote.
+globalThis.window?.addEventListener?.("storage", ({ key }) => {
+	if (key === SETTINGS_STORAGE_KEY) void useSettingsState.persist?.rehydrate();
+});

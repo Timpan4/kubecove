@@ -1,4 +1,4 @@
-//! Kubernetes identities `KubeCove` may act as (ADR 0039): name checks, the immutable
+//! Kubernetes identities `KubeCove` may act as (ADR 0056): name checks, the immutable
 //! [`EffectiveIdentity`] of an impersonated session, and deterministic `User` names.
 
 use crate::models::{AppError, AppErrorKind};

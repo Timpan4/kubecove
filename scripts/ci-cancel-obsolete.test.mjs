@@ -219,7 +219,7 @@ test("cancels superseded CI as soon as the newer run selects the same tasks and 
 test("a newer main Parity or CodSpeed run replaces every job of an older one at once", async () => {
   for (const path of [".github/workflows/parity.yml", ".github/workflows/codspeed.yml"]) {
     const shards = path.endsWith("parity.yml") ? [{ name: "Parity (main) / Both shard 0 of 4 ", status: "in_progress", conclusion: null }] : [{ name: "Run Rust benchmarks (dl)", status: "in_progress", conclusion: null }];
-    const building = [{ name: path.endsWith("parity.yml") ? "Build instrumented parity GPUI (main) / GPUI build (artifact)" : "Detect benchmark changes", status: "in_progress", conclusion: null }];
+    const building = [{ name: path.endsWith("parity.yml") ? "Build parity GPUI (main) / GPUI build (artifact)" : "Detect benchmark changes", status: "in_progress", conclusion: null }];
     const original = run(1, { path });
     const newer = run(2, { path, head_sha: main, status: "in_progress" });
     const jobs = { 1: shards, 2: building };
@@ -249,7 +249,7 @@ test("the cancellation rules match the workflow graphs they rely on", () => {
   assert.equal(/^ {4}if: \$\{\{ (.+) \}\}$/m.exec(ci.nix)?.[1], `always() && !cancelled() && ${marker.replace("steps.detect.outputs.nix", "needs.changes.outputs.nix")}`);
   // Every Parity job that can run on a push decides by event and branch, with a fixed matrix.
   const pushJobs = jobsOf(read("parity.yml")).filter(({ body }) => !/^ {4}if: .*github\.event_name == 'pull_request'/m.test(body));
-  assert.deepEqual(pushJobs.map(({ id }) => id), ["timings", "main-gpui-build", "main", "main-spike", "main-build-cache", "publish-timings", "coverage-map"]);
+  assert.deepEqual(pushJobs.map(({ id }) => id), ["timings", "main-gpui-build", "main", "main-spike", "publish-timings", "coverage-map"]);
   for (const { id, body } of pushJobs) {
     assert.doesNotMatch(/^ {4}if: (.+)$/m.exec(body)?.[1] ?? "", /outputs|result/, id);
     assert.doesNotMatch(body, /fromJSON/, id);

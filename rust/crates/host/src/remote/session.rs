@@ -126,7 +126,7 @@ async fn open_session(
             }
             Ok(())
         }
-        // The sign-in stays held: access may be granted while the notice is open (ADR 0039).
+        // The sign-in stays held: access may be granted while the notice is open (ADR 0056).
         Err(ConnectFailure {
             error:
                 AppError {

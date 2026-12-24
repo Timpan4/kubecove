@@ -28,11 +28,13 @@ import type {
 	VersionedList,
 } from "../../../src/lib/types";
 import { exportArgo } from "./export-argo";
+import { exportArgoRecovery } from "./export-argo-recovery";
 import { exportCoverage, exportCoverageLogs } from "./export-coverage";
 import { exportDelivery } from "./export-delivery";
 import { exportRollouts } from "./export-rollouts";
 import { exportProfiles } from "./export-profiles";
 import { exportDetailTabs } from "./export-detail-tabs";
+import { exportFluxOperations } from "./export-flux-operations";
 import { exportGateway } from "./export-gateway";
 import { exportDeliveryLists, exportFluxAutomation, exportGitOpsControllers, exportGitOpsPage, exportHelm } from "./export-gitops-helm";
 import { exportPageReads } from "./export-page-reads";
@@ -157,6 +159,7 @@ const delivery = await exportDelivery(client);
 // The Argo CD tab also opens for an Application that only a delivery trace leads to.
 const tracedApplications = delivery.details.filter((details) => details.summary.kind === "Application").map((details) => ({ details }));
 const argoConnected = await exportArgo(client, { base: [...gitops.applications, ...tracedApplications], many: gitops.manyApplications, "same-name": gitops.sameNameApplications });
+const argoRecovery = await exportArgoRecovery(client, gitops.applications, argoConnected.operations, argoConnected.target.source ?? null);
 const coverage = await exportCoverage(client, { helm: helm.list, rbac: rbac[clusterContext ?? "mock-dev"], incidents, topology: rustTopology, sessions: liveSessions });
 const logCases = await exportCoverageLogs(client);
 const rollouts = await exportRollouts(client);
@@ -181,6 +184,7 @@ await writeFile(output, JSON.stringify({
 	pageReads,
 	mcp: mcpMockStatus(),
 	argoConnected,
+	argoRecovery,
 	secretReveals,
 	sessionControls,
 	liveEvents: LIVE_EVENTS,
@@ -213,5 +217,6 @@ await writeFile(output, JSON.stringify({
 	gitopsControllers,
 	deliveryLists: deliveryLists.modes,
 	gateway,
+	fluxOperations: exportFluxOperations(clusterContext, flux ?? []),
 }, null, "\t"));
 console.log(`fixture: ${resources.length} resources, ${details.length} details -> ${output}`);

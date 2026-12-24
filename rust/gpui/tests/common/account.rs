@@ -144,3 +144,25 @@ impl Fixture {
         ready(Ok(user.clone()))
     }
 }
+
+/// The account reads of the fixture's `Backend`.
+macro_rules! controlled {
+    () => {
+        fn my_account(
+            &self,
+            _cluster_context: Option<String>,
+        ) -> Read<kubecove_lib::models::MyAccount> {
+            self.my_account_read()
+        }
+        fn kubecove_users(&self) -> Read<kubecove_lib::models::KubecoveUsers> {
+            self.kubecove_users_read()
+        }
+        fn update_kubecove_user(
+            &self,
+            update: kubecove_lib::models::KubecoveUserUpdate,
+        ) -> Read<kubecove_lib::models::KubecoveUser> {
+            self.update_kubecove_user_read(update)
+        }
+    };
+}
+pub(super) use controlled;

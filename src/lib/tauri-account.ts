@@ -2,7 +2,7 @@ import type { KubecoveUser, KubecoveUserUpdate, KubecoveUsers, MyAccount } from 
 import type { TauriClient } from "./tauri";
 import { kubeconfigArg } from "./tauri-args";
 
-/** Who is signed in, and what Kubernetes sees (ADR 0039). */
+/** Who is signed in, and what Kubernetes sees (ADR 0056). */
 export async function getMyAccount(client: TauriClient, clusterContext?: string, kubeconfigEnvVar?: string): Promise<MyAccount> {
 	return client.invoke<MyAccount>("get_my_account", { clusterContext, ...kubeconfigArg(kubeconfigEnvVar) });
 }

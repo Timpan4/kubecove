@@ -1,11 +1,11 @@
-//! The server's own account, read from the operator's kubeconfig (ADR 0039).
+//! The server's own account, read from the operator's kubeconfig (ADR 0056).
 use super::kubeconfig::{Fallback, KubeconfigSource};
 use crate::models::{AppError, AppErrorKind};
 use kube::{Config, config::KubeConfigOptions};
 
 impl KubeconfigSource {
     /// The server account's own connection, for the internal control client only. It ignores
-    /// the credential mode, and refuses plugins and configured impersonation (ADR 0039).
+    /// the credential mode, and refuses plugins and configured impersonation (ADR 0056).
     pub(crate) async fn control_config(
         &self,
         context: Option<&str>,

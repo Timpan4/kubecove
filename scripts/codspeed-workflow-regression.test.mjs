@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { benchmarkFiles, benchmarkGroups, benchmarkSelection } from "./codspeed-benchmark-suites.mjs";
-import { frontendMatrix } from "./codspeed-selection.mjs";
+import { frontendMatrix, selectBenchmarks } from "./codspeed-selection.mjs";
 
 const workflow = readFileSync(new URL("../.github/workflows/codspeed.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
@@ -444,4 +444,19 @@ test("invalid or conflicting frontend selectors fail instead of running every be
 		() => benchmarkSelection({ KUBECOVE_BENCHMARK_GROUP: "0/4", KUBECOVE_BENCHMARK_FILE: benchmarkFiles()[0] }),
 		/only one/,
 	);
+});
+
+// scripts/ci-workflow-regression.test.mjs checks the globs themselves. It runs before packages
+// are installed, and the selection needs them.
+test("main pushes skip only paths for which the selection finds no benchmark", async () => {
+	const push = /^ {2}push:\n((?: {4}.*\n)+)/m.exec(workflow)[1];
+	const globs = [...push.matchAll(/^ {6}- "?([^"\n]+)"?$/gm)].map(([, glob]) => glob).filter((glob) => !["main", "**.md"].includes(glob));
+	assert.ok(globs.includes("rust/gpui/**"));
+	const result = spawnSync("git", ["ls-files", "-z", "--", ...globs.map((glob) => `:(glob)${glob}`)], { cwd: new URL("../", import.meta.url), encoding: "utf8" });
+	assert.equal(result.status, 0, result.stderr);
+	const files = result.stdout.split("\0").filter((path) => path && !path.endsWith(".md"));
+	assert.ok(files.length > globs.length);
+	const benchmarks = await selectBenchmarks(files);
+	assert.equal(benchmarks.rust, false, benchmarks.rustReason);
+	assert.deepEqual(benchmarks.decisions.filter(({ run, reason }) => run && !reason.startsWith("always run")), []);
 });

@@ -110,6 +110,36 @@ async fn generation_rotation_cancels_only_read_and_preview_clients() {
     );
 }
 
+// Failure mode: one user's request is sent with the client, and so the
+// credentials, that another user's session built for the same source and context.
+#[tokio::test]
+async fn sessions_with_the_same_source_and_context_never_share_a_client() {
+    let kubeconfig = write_kubeconfig("http://127.0.0.1:9");
+    let access = ClusterAccess::from_kubeconfig_file(kubeconfig.clone());
+    let alice = SessionScope::new(Some("oidc:alice".into()));
+    let bob = SessionScope::new(Some("oidc:bob".into()));
+
+    for intent in [
+        ClientIntent::Read,
+        ClientIntent::Preview,
+        ClientIntent::ConfirmedOperation,
+        ClientIntent::LiveSession,
+        ClientIntent::Stream,
+    ] {
+        let mut ids = Vec::new();
+        for scope in [&alice, &alice, &bob] {
+            let client = Arc::clone(scope)
+                .run(access.cached_client(intent, "rotation"))
+                .await
+                .expect("client");
+            ids.push(client.id);
+        }
+        assert_eq!(ids[0], ids[1], "{intent:?} did not reuse its own client");
+        assert_ne!(ids[0], ids[2], "{intent:?} crossed sessions");
+    }
+    let _ = fs::remove_file(&kubeconfig);
+}
+
 #[tokio::test]
 async fn bound_confirmed_client_rejects_in_place_kubeconfig_edit_before_cluster_access() {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
@@ -137,6 +167,59 @@ async fn bound_confirmed_client_rejects_in_place_kubeconfig_edit_before_cluster_
     assert!(err.message.contains("resolved cluster connection changed"));
 
     let _ = fs::remove_file(&kubeconfig);
+}
+
+#[tokio::test]
+async fn confirmed_operation_clients_never_resend_a_request() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let kubeconfig = write_kubeconfig(&format!("http://{}", listener.local_addr().unwrap()));
+    let access = ClusterAccess::from_kubeconfig_file(kubeconfig.clone());
+    // Tests that cancel requests outside a session cancel every such request of the process.
+    let scope = SessionScope::new(None);
+    let (_, reviewed) = Arc::clone(&scope)
+        .run(access.preview_client_bound("rotation"))
+        .await
+        .expect("preview client");
+    let cached = Arc::clone(&scope)
+        .run(access.confirmed_operation_client("rotation"))
+        .await
+        .expect("cached client");
+    let bound = Arc::clone(&scope)
+        .run(access.confirmed_operation_client_bound("rotation", &reviewed))
+        .await
+        .expect("bound client");
+    for client in [cached, bound] {
+        let namespaces = Api::<Namespace>::all(client);
+        // A resent request would wait for a second answer that never comes.
+        let (result, ()) = tokio::time::timeout(Duration::from_secs(10), async {
+            tokio::join!(namespaces.get("default"), answer_unavailable(&listener))
+        })
+        .await
+        .expect("the request was sent again");
+        assert!(matches!(result, Err(kube::Error::Api(status)) if status.code == 503));
+    }
+    let _ = fs::remove_file(&kubeconfig);
+}
+
+/// Answers one request with 503.
+async fn answer_unavailable(listener: &TcpListener) {
+    let (mut socket, _) = listener.accept().await.expect("accept request");
+    let mut received = Vec::new();
+    let mut buffer = [0; 4096];
+    while !received.windows(4).any(|window| window == b"\r\n\r\n") {
+        let read = socket.read(&mut buffer).await.expect("read request");
+        assert!(read > 0, "client closed before sending a request");
+        received.extend_from_slice(&buffer[..read]);
+    }
+    let body = r#"{"kind":"Status","apiVersion":"v1","metadata":{},"status":"Failure","message":"unavailable","code":503}"#;
+    let response = format!(
+        "HTTP/1.1 503 Service Unavailable\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    socket
+        .write_all(response.as_bytes())
+        .await
+        .expect("respond");
 }
 
 /// The next connection to `listener` while `readers` wait for an answer, or

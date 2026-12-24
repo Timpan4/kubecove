@@ -79,6 +79,12 @@ Changes to Rust files compiled by the parity binary select the full suite. Execu
 
 When a user-level Cargo configuration sets a shared build directory, override both `CARGO_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` for isolated builds. The target directory alone does not override Cargo's intermediate build directory.
 
+Development builds keep line tables for `kubecove-gpui` and `kubecove`, so their backtraces show file and line but a debugger cannot print local variables. Other crates, including those under `rust/crates/`, have no debug info. For a debugger session, ask for full debug info and add a `--config` for each other crate you step into, such as `kubecove-live`:
+
+```sh
+cargo run --locked --manifest-path rust/gpui/Cargo.toml --config 'profile.dev.debug="full"' --config 'profile.dev.package.kubecove.debug="full"' --config 'profile.dev.package.kubecove-live.debug="full"'
+```
+
 ## Headless Server Development
 
 The server is a separate Rust binary under `rust/server` and uses the shared backend. Build the browser runtime before compiling the server so the binary embeds the generated `dist/` assets:
@@ -119,14 +125,17 @@ branch deletion and validation startup/completion, including reruns. Non-PR conc
 include the commit SHA so a late rerun of an old commit cannot cancel current
 validation, including manual feature-branch runs. Before cancelling an older main run, cleanup requires a
 pending, running or successful current-main run of the same workflow and E2E mode.
-Parity and CodSpeed run every job on main whatever changed, so that run alone
-replaces an older one, including shards that wait for its build. CI, E2E, tsrs and
+Parity and CodSpeed run every job on main once their path filters let a push through,
+so that run alone replaces an older one, including shards that wait for its build. CI, E2E, tsrs and
 server packaging select jobs by what changed, so the current run must also select every job
 the older one did, with each pending, running or successful. CI's Nix job appears
 only after the matrix finishes, so the `Select Nix build` step of `Detect CI changes`
 reports the Nix selection earlier. A path filter or change selection that omits work
 preserves its latest relevant run. Release and publishing workflows stay outside
-this cleanup. Dispatches whose head name also names an existing tag are retained
+this cleanup. On main, `paths-ignore` skips Parity, CodSpeed and E2E for paths they never
+read, such as Nix files and other workflows. Do not add a path to the Parity list that
+selects the full suite in `e2e/parity/changed-scenarios.ts`: every later pull request would
+run all of it until main records a new map. Dispatches whose head name also names an existing tag are retained
 because the API does not distinguish that ambiguous ref.
 
 Run `node --test scripts/ci-cancel-obsolete.test.mjs` for the cancellation policy.
@@ -157,6 +166,15 @@ bun run e2e:cleanup -- --run-id <id>
 The runner downloads checksum-verified tools and assets, creates one uniquely named Kind cluster, builds the server with the embedded Svelte UI, and runs Chrome WDIO against it. The lab installs real Cilium, Git, Argo CD, Helm, and tenant fixtures.
 
 The runner gathers allowlisted, redacted diagnostics, then deletes only its own cluster on success, failure, SIGINT, or SIGTERM. A local `--keep` preserves that run for inspection and is rejected in CI. Cleanup requires the recorded run ID. It never deletes by prefix or reads the user kubeconfig.
+
+The recovery specs change delivery state on purpose, so they need an extended lab:
+
+```sh
+bun run e2e:real -- --recovery-lab
+bun run e2e:real -- --recovery-lab --spec recovery-argo
+```
+
+`--recovery-lab` adds the pinned Flux source, kustomize and helm controllers, fetch-only HTTP access to the lab's Git server, and a second namespace for Argo CD Applications. Each spec commits to its own `lab-` branch and deletes only objects that carry the `kubecove.io/e2e-owner` label of its run. Specs for proposed operations skip when the server does not have them. CI does not run this lab.
 
 The generated E2E kubeconfig contains only dedicated contexts. Startup rejects non-absolute paths, unexpected contexts, non-loopback API servers, cluster mismatches, persisted sources, and fallback to the user default kubeconfig. Artifacts never include raw kubeconfig, tokens, keys, or certificate data.
 
@@ -214,12 +232,12 @@ CodSpeed, E2E and Parity and deletes every Rust build cache on `main` that has a
 newer one of the same name (`scripts/ci-prune-rust-caches.mjs`; without
 `--delete` it only lists them). Usage can still pass the quota for the minutes
 between a save and the cleanup.
-Jobs that share one cache key, such as the CodSpeed Rust shards and the main
-parity shards, let one job save, because the action fails a job whose save loses
+Jobs that share one cache key, such as the CodSpeed Rust shards, let one job save, because the action fails a job whose save loses
 GitHub's reservation of the key to another job. The others set GitHub's
 `cache-mode: read` on the job, which gives them read-only cache access.
 `cache-mode` takes one literal value per job, so the saving CodSpeed shard is the
-`rust-saver` job, and in `parity.yml` the spike job saves for the main shards.
+`rust-saver` job. In `parity.yml` only main's GPUI build saves, and the pull request
+build restores that cache because both build the same binary.
 Setting `ACTIONS_CACHE_MODE` in a step's `env` does nothing: the runner sets that
 variable from the job's `cache-mode`, and only for actions, so a `run` step
 cannot read it. The "Set up job" log of every job prints the access it got as
@@ -253,8 +271,8 @@ inputs, which the workflow regression checks enforce.
 | Task | Compiler-bundle inputs | Pass inputs |
 | --- | --- | --- |
 | rust | `rust :!rust/gpui :!rust/server notes` | Compiler inputs plus `shared` |
-| gpui-clippy | `rust :!rust/server notes src/lib/*-workspace.json src/lib/tauri-dev-mock-overview.json` | Compiler inputs plus `shared` |
-| gpui-test | `rust :!rust/server notes src/lib/*-workspace.json src/lib/tauri-dev-mock-overview.json` | Compiler inputs plus `shared src e2e/parity/visual` |
+| gpui-clippy | `rust :!rust/server notes src/lib/*-workspace.json src/lib/tauri-dev-mock-overview.json src/lib/account-mocks.json` | Compiler inputs plus `shared` |
+| gpui-test | `rust :!rust/server notes src/lib/*-workspace.json src/lib/tauri-dev-mock-overview.json src/lib/account-mocks.json` | Compiler inputs plus `shared src e2e/parity/visual` |
 | server | `rust :!rust/gpui notes` | Compiler inputs plus `shared src public e2e scripts deploy tests/server-command-contract.test.ts` |
 
 The server's generated `dist/` comes from its audited browser inputs. The

@@ -101,7 +101,7 @@ pub struct Oidc {
     /// The open sessions, each with the sign-in whose ID token its
     /// Kubernetes requests carry.
     bound: Mutex<Vec<Binding>>,
-    /// Set when a lost sign-in must end its sessions (ADR 0039).
+    /// Set when a lost sign-in must end its sessions (ADR 0056).
     signals: OnceLock<UnboundedSender<Signal>>,
     allow_http_test: bool,
 }

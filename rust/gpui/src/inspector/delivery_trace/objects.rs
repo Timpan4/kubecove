@@ -5,7 +5,7 @@ use kubecove_lib::models::{
     DeliveryObjectRef, DeliveryTargetRole, DeliveryTraceTarget, ResourceFields, ResourceSummary,
 };
 
-fn workload_version(kind: &str) -> Option<&'static str> {
+pub(in crate::inspector) fn workload_version(kind: &str) -> Option<&'static str> {
     match kind {
         "Pod" => Some("v1"),
         "ReplicaSet" | "Deployment" | "StatefulSet" | "DaemonSet" => Some("apps/v1"),
@@ -79,7 +79,7 @@ pub(in crate::inspector) fn target(
 }
 
 /// The detail to open for a reference, or `None` when KubeCove has no page for its kind.
-pub(super) fn object_resource(object: &DeliveryObjectRef) -> Option<ResourceSummary> {
+pub(in crate::inspector) fn object_resource(object: &DeliveryObjectRef) -> Option<ResourceSummary> {
     object.namespace.as_ref()?;
     let version = object.api_version.as_deref();
     // Only workloads are named without a version. Another built-in kind can be one of another group.

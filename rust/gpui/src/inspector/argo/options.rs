@@ -16,17 +16,21 @@ use gpui_kit::{
     prelude::*,
     px,
 };
+use kubecove_lib::models::ArgoApplicationHistory;
+
+const MULTI_SOURCE_REVISION: &str =
+    "Argo CD ignores a single revision for an Application with several sources.";
 
 #[derive(Clone)]
 pub(super) struct HistoryChoice {
-    pub index: usize,
-    pub revision: gpui_kit::SharedString,
-    pub id: Option<i64>,
+    revision: gpui_kit::SharedString,
+    id: Option<i64>,
 }
 impl gpui_kit::component::searchable_list::SearchableListItem for HistoryChoice {
-    type Value = usize;
-    fn value(&self) -> &usize {
-        &self.index
+    /// The history gets a new first entry while the picker shows, so a position names nothing.
+    type Value = Option<i64>;
+    fn value(&self) -> &Option<i64> {
+        &self.id
     }
     fn title(&self) -> gpui_kit::SharedString {
         self.revision.clone()
@@ -48,7 +52,7 @@ pub(super) struct Options {
     pub prune: Option<bool>,
     pub default_prune: bool,
     pub dry_run: bool,
-    pub force: bool,
+    pub replace: bool,
     pub history: Option<i64>,
     /// Focused when the Sync options popover opens. Its focus trap keeps Tab inside.
     pub sync_focus: FocusHandle,
@@ -57,7 +61,7 @@ pub(super) struct Options {
     /// Keyboard focus targets for the Sync options checkboxes.
     pub prune_focus: FocusHandle,
     pub dry_run_focus: FocusHandle,
-    pub force_focus: FocusHandle,
+    pub replace_focus: FocusHandle,
     /// Receives focus again when the Sync options popover closes with Escape.
     pub sync_trigger: FocusHandle,
     /// Receives focus again when the Refresh options popover closes with Escape.
@@ -81,14 +85,11 @@ impl Options {
             )
         });
         let subscription = cx.subscribe_in(&picker, window, |this, _, event, _, cx| {
-            let SelectEvent::Confirm(Some(value)) = event else {
+            let SelectEvent::Confirm(Some(id)) = event else {
                 return;
             };
             if let Some(state) = this.argo_tab_state() {
-                state.options.history = state
-                    .inspector
-                    .as_ref()
-                    .and_then(|s| s.history.get(*value).and_then(|h| h.id));
+                state.options.history = *id;
                 cx.notify();
             }
         });
@@ -102,16 +103,45 @@ impl Options {
             prune: None,
             default_prune: false,
             dry_run: false,
-            force: false,
+            replace: false,
             history: None,
             sync_focus: cx.focus_handle(),
             refresh_focus: cx.focus_handle(),
             prune_focus: cx.focus_handle(),
             dry_run_focus: cx.focus_handle(),
-            force_focus: cx.focus_handle(),
+            replace_focus: cx.focus_handle(),
             sync_trigger: cx.focus_handle(),
             refresh_trigger: cx.focus_handle(),
         }
+    }
+
+    /// Lists `history` in the picker. A chosen deployment stays chosen while it is listed.
+    pub fn list_history(
+        &mut self,
+        history: &[ArgoApplicationHistory],
+        window: &mut Window,
+        cx: &mut gpui_kit::App,
+    ) {
+        self.history = self
+            .history
+            .filter(|id| history.iter().any(|entry| entry.id == Some(*id)));
+        let choices: Vec<_> = history
+            .iter()
+            .map(|entry| HistoryChoice {
+                revision: entry
+                    .revision
+                    .clone()
+                    .unwrap_or_else(|| "Unknown revision".into())
+                    .into(),
+                id: entry.id,
+            })
+            .collect();
+        let shown = self.history.or(history.first().and_then(|entry| entry.id));
+        self.picker.update(cx, |picker, cx| {
+            let choices = gpui_kit::component::select::SearchableVec::new(choices);
+            picker.set_items(choices, window, cx);
+            picker.set_selected_value(&shown, window, cx);
+        });
     }
 }
 
@@ -119,7 +149,7 @@ fn needs_confirmation(state: &ArgoTab, cx: &gpui_kit::App) -> bool {
     let options = &state.options;
     options.prune.unwrap_or(options.default_prune) != options.default_prune
         || options.dry_run
-        || options.force
+        || options.replace
         || !options.revision.read(cx).value().as_str().trim().is_empty()
 }
 
@@ -161,7 +191,7 @@ fn choice(
                 match label {
                     "Prune" => s.options.prune = Some(!s.options.prune.unwrap_or(false)),
                     "Dry run" => s.options.dry_run = !s.options.dry_run,
-                    _ => s.options.force = !s.options.force,
+                    _ => s.options.replace = !s.options.replace,
                 };
                 cx.notify();
             }
@@ -174,7 +204,9 @@ fn choice(
 fn confirm_panel(state: &ArgoTab, name: &str, cx: &mut Context<Inspector>) -> Div {
     let mut panel = super::panels::panel().flex().flex_col().gap(px(8.));
     let revision = state.options.revision.read(cx).value();
-    let revision = if revision.is_empty() {
+    let revision = if state.multi_source() {
+        "Each source's own revision"
+    } else if revision.is_empty() {
         state.configured_revision()
     } else {
         revision.as_str()
@@ -186,11 +218,11 @@ fn confirm_panel(state: &ArgoTab, name: &str, cx: &mut Context<Inspector>) -> Di
             "These choices go beyond Application defaults. Type Application name to continue.",
         ))
         .child(ui::xs(format!(
-            "Revision: {}. Prune: {}. Dry run: {}. Force: {}.",
+            "Revision: {}. Prune: {}. Dry run: {}. Replace: {}.",
             revision,
             enabled(state.options.prune.unwrap_or(state.options.default_prune)),
             enabled(state.options.dry_run),
-            enabled(state.options.force)
+            enabled(state.options.replace)
         )))
         .child(ui::xs(format!("Type {name} to confirm advanced sync")))
         .child(
@@ -239,8 +271,17 @@ pub(super) fn panel(state: &ArgoTab, cx: &mut Context<Inspector>) -> Div {
         .child(
             Input::new(&state.options.revision)
                 .id("argo-sync-revision")
-                .aria_label("Revision override"),
+                .aria_label("Revision override")
+                .disabled(state.multi_source()),
         )
+        .when(state.multi_source(), |panel| {
+            panel.child(
+                ui::muted(ui::xs(MULTI_SOURCE_REVISION))
+                    .id("argo-sync-revision-reason")
+                    .test_support()
+                    .aria_label(MULTI_SOURCE_REVISION),
+            )
+        })
         .child(
             div()
                 .flex()
@@ -259,9 +300,9 @@ pub(super) fn panel(state: &ArgoTab, cx: &mut Context<Inspector>) -> Div {
                 )),
         )
         .child(choice(
-            "Force / replace",
-            state.options.force,
-            state.options.force_focus.clone(),
+            "Replace",
+            state.options.replace,
+            state.options.replace_focus.clone(),
             cx,
         ))
         .child(

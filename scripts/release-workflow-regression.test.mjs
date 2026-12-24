@@ -344,7 +344,8 @@ test("release artifacts use local mbx while Linux E2E jobs share one objects cac
   assert.equal(e2e.jobs["real-primary"].if, "${{ !inputs.compatibility-only && github.event_name == 'push' }}");
   assert.equal(e2e.jobs["real-primary"].strategy, undefined);
   assert.equal(e2e.jobs["real-matrix"].if, "${{ inputs.compatibility-only || github.event_name != 'push' }}");
-  assert.deepEqual(e2e.on.push, { branches: ["main"] });
+  assert.deepEqual(Object.keys(e2e.on.push).sort(), ["branches", "paths-ignore"]);
+  assert.deepEqual(e2e.on.push.branches, ["main"]);
   assert.deepEqual(Object.keys(workflow.on.push), ["tags"]);
   // Desktop smoke builds without a cache (e2e.yml has the reason), so it needs no shim.
   assert.doesNotMatch(JSON.stringify(e2e.jobs["desktop-smoke"]), /mr-boxington|ci-mbx-cargo|rust-cache/);

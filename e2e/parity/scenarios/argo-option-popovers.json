@@ -37,7 +37,7 @@
         { "action": "expectArgoFocusInPopover", "control": "Sync options" },
         { "action": "expectArgoOptionFocusable", "name": "Prune" },
         { "action": "expectArgoOptionFocusable", "name": "Dry run" },
-        { "action": "expectArgoOptionFocusable", "name": "Force / replace" },
+        { "action": "expectArgoOptionFocusable", "name": "Replace" },
         { "action": "tabArgoPopover", "control": "Sync options", "presses": 6 },
         { "action": "expectArgoFocusInPopover", "control": "Sync options" },
         { "action": "dismissArgoPopover", "how": "Escape" },

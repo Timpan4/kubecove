@@ -1,4 +1,4 @@
-//! What a validated ID token says about the user's name and groups (ADR 0039). Nothing here
+//! What a validated ID token says about the user's name and groups (ADR 0056). Nothing here
 //! verifies a signature: callers pass only tokens that OIDC validation accepted.
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};

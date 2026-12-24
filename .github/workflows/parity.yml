@@ -11,11 +11,34 @@ on:
   push:
     branches:
       - main
-    # Docs-only pushes change no scenario. Pull requests then select against the newest
-    # main run's coverage map, which the docs commits after it cannot outdate.
+    # No scenario reads these paths. Pull requests then select against the newest main run's
+    # coverage map, which commits that change only these paths cannot outdate: none of them
+    # selects a scenario (e2e/parity/changed-scenarios.ts).
     paths-ignore:
       - "**.md"
       - "docs/**"
+      - "nix/**"
+      - flake.nix
+      - flake.lock
+      - default.nix
+      - bun.nix
+      - "deploy/**"
+      - .github/workflows/ci-cancel-obsolete.yml
+      - .github/workflows/ci-pr-closed.yml
+      - .github/workflows/ci.yml
+      - .github/workflows/codspeed.yml
+      - .github/workflows/dependabot-automerge.yml
+      - .github/workflows/e2e.yml
+      - .github/workflows/gpui-release.yml
+      - .github/workflows/nix-lock-refresh.yml
+      - .github/workflows/prepare-release.yml
+      - .github/workflows/publish-wiki.yml
+      - .github/workflows/release.yml
+      - .github/workflows/rust-cache-cleanup.yml
+      - .github/workflows/server-packaging.yml
+      - .github/workflows/tag-release.yml
+      - .github/workflows/tsrs.yml
+      - .github/workflows/yank-release.yml
   pull_request:
     types: [opened, synchronize, reopened]
 
@@ -268,7 +291,7 @@ jobs:
         run: bun e2e/parity/merge-reports.ts parity-reports
 
   main-gpui-build:
-    name: Build instrumented parity GPUI (main)
+    name: Build parity GPUI (main)
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     uses: ./.github/workflows/parity-suite.yml
     with:
@@ -304,14 +327,6 @@ jobs:
       prefix: settings-diagnostics.topology-spike-harness
       gpui-artifact: ${{ needs.main-gpui-build.outputs.gpui-artifact }}
       rust-version: ${{ needs.main-gpui-build.outputs.rust-version }}
-
-  # Seed the uninstrumented object cache used by the pull request build job.
-  main-build-cache:
-    name: Parity build cache (main)
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    uses: ./.github/workflows/parity-suite.yml
-    with:
-      build: cache
 
   publish-timings:
     name: Publish parity timings (main)

@@ -1,4 +1,4 @@
-//! What Kubernetes itself enforces for each chart profile (ADR 0039), without KubeCove's code.
+//! What Kubernetes itself enforces for each chart profile (ADR 0056), without KubeCove's code.
 import assert from "node:assert/strict";
 import type { JsonObject } from "../../src/lib/types";
 import { ADMIN_TOKEN, type ApiServer, type Impersonated } from "./api-server";

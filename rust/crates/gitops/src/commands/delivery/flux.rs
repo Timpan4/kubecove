@@ -3,8 +3,8 @@
 mod automation;
 mod dependency;
 mod list_facts;
-pub(super) mod object;
-pub(super) mod revisions;
+pub(in crate::commands) mod object;
+pub(in crate::commands) mod revisions;
 pub(super) mod source;
 
 #[cfg(test)]
@@ -393,7 +393,10 @@ fn failure(object: &FluxObject, ready: Condition<'_>) -> DeliveryBlocker {
 }
 
 /// What failed, and the conditions that say so.
-fn failed<'a>(object: &'a FluxObject, ready: Condition<'a>) -> (String, Vec<Condition<'a>>) {
+pub(in crate::commands) fn failed<'a>(
+    object: &'a FluxObject,
+    ready: Condition<'a>,
+) -> (String, Vec<Condition<'a>>) {
     let mut failed = ["TestSuccess", "Released"]
         .into_iter()
         .filter_map(|kind| object.condition(kind))
@@ -462,7 +465,7 @@ fn statuses(object: &FluxObject) -> Vec<DeliveryStatusFact> {
     statuses
 }
 
-fn destination(object: &FluxObject) -> DeliveryDestination {
+pub(in crate::commands) fn destination(object: &FluxObject) -> DeliveryDestination {
     let target = object.text("/spec/targetNamespace").map(str::to_string);
     let namespace = if object.reference.kind == "HelmRelease" {
         target.or_else(|| object.reference.namespace.clone())
@@ -493,7 +496,7 @@ fn destination(object: &FluxObject) -> DeliveryDestination {
 
 /// Claims on the Flux object itself. Nested ownership is valid, such as an Argo CD Application
 /// that manages a `HelmRelease`.
-fn managed_by(object: &FluxObject) -> Vec<DeliveryClaim> {
+pub(super) fn managed_by(object: &FluxObject) -> Vec<DeliveryClaim> {
     claims(object)
         .into_iter()
         .map(|claim| DeliveryClaim {
@@ -522,13 +525,13 @@ fn claims(object: &FluxObject) -> Vec<GitOpsClaim> {
 }
 
 /// The workloads Flux reports it applied, within the bound the Flux views use.
-struct Inventory {
-    workloads: Vec<DeliveryObjectRef>,
-    complete: bool,
+pub(in crate::commands) struct Inventory {
+    pub(in crate::commands) workloads: Vec<DeliveryObjectRef>,
+    pub(in crate::commands) complete: bool,
 }
 
 impl Inventory {
-    fn read(
+    pub(in crate::commands) fn read(
         object: &FluxObject,
         destination: &DeliveryDestination,
         gaps: &mut Vec<DeliveryGap>,

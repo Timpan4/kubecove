@@ -8,7 +8,7 @@ use std::{error::Error, fmt, sync::Arc};
 pub struct WorkspaceRequestCancelled;
 
 /// A request `KubeCove` refused before sending it to Kubernetes, because the session's
-/// identity is missing or this deployment does not allow the action (ADR 0039).
+/// identity is missing or this deployment does not allow the action (ADR 0056).
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
 pub struct RequestRefused(pub String);
@@ -98,7 +98,7 @@ pub struct AppError {
     /// Set only for the desktop user's own credential plugin (ADR 0038).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credential: Option<Box<CredentialFailure>>,
-    /// Set when a verified sign-in may not open a session (ADR 0039).
+    /// Set when a verified sign-in may not open a session (ADR 0056).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access: Option<Box<AccessRefusal>>,
     // Sources stay in Rust, including when errors are cloned into read caches.

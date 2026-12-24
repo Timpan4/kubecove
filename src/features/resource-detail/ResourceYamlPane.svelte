@@ -222,7 +222,8 @@ import { mapKubernetesYamlDiagnostics } from "./yamlLintDiagnostics";
 		void resource.apiVersion;
 		void kubeconfigSourceKey;
 		void selectedDynamicKindKey;
-		void $settingsStore.redactSecrets;
+		// Not the settings store itself: any other setting would discard the draft.
+		void showSecretDataViewer;
 		resetYamlApply();
 	});
 

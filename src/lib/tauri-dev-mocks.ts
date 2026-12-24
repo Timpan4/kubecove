@@ -3,6 +3,7 @@ import { stringify } from "yaml";
 import { cancelSignInRemoteMock, connectRemoteMock, disconnectRemoteMock, remoteMockStatus, saveWorkspaceMock, selectedDialogPath, selectedWorkspaceFile, signInLinkRemoteMock, signInRemoteMock, signOutEverywhereRemoteMock, signOutRemoteMock, startNewSessionRemoteMock } from "./settings-integration-mocks";
 import { listUsersMock, myAccountMock, updateUserMock } from "./tauri-dev-mock-account";
 import { argoApplicationSummary, argoApplicationYaml, argoMockHandlers, customResourceKinds, inventoryApplication, presentCustomResourceKinds } from "./tauri-dev-mock-argo";
+import { argoRecoveryApplicationYaml, argoRecoveryHandlers } from "./tauri-dev-mock-argo-recovery";
 import { budgetDocument } from "./tauri-dev-mock-budgets";
 import { type MockArgs, type MockHandler, type MockLogOptions, type MockResult, readMockArgs } from "./tauri-dev-mock-contract";
 import { beforeCoverageRead, coverageDelivery, coverageDetails, coverageHelm, coverageIncidents, coverageLogs, coverageRbac, coverageRollout, coverageSessions, coverageStopExec, coverageStopForward, coverageTopology, coverageYamlPreview, registerCoverageLogStream, stopCoverageLogStream, logPodsScripted } from "./tauri-dev-mock-coverage";
@@ -22,6 +23,7 @@ import {
 import { gitOpsControllerHealthMock, gitOpsControllerRow } from "./tauri-dev-mock-gitops-controllers";
 import { mockCase, mockCaseRows, workloadDiagnosis } from "./tauri-dev-mock-composition";
 import { fluxAutomationRow } from "./tauri-dev-mock-flux-automation";
+import { fluxOperationHandlers, fluxRecoveryHandlers, withFluxOperationIdentity } from "./tauri-dev-mock-flux-operations";
 import { helmReleases, helmReleasesFor } from "./tauri-dev-mock-gitops-data";
 import { paymentsConfig, paymentsPodSpec, withDetailStatusFixture } from "./tauri-dev-mock-detail-status";
 import { evictedWorkerName, evictedWorkerStatus } from "./tauri-dev-mock-incidents";
@@ -150,6 +152,7 @@ const kubeconfigSummary = () => ({ ...kubeconfigSource, sourceKey: kubeconfigSou
 const kubeconfigSources = () => shellKubeconfigSourcesRead(kubeconfigSummary());
 
 const argoHandlers = argoMockHandlers(genericYaml);
+const argoRecovery = argoRecoveryHandlers(argoHandlers);
 const handlers = {
 	remote_connect: (args) => connectRemoteMock(args.serverUrl ?? "", args.token ?? ""),
 	remote_disconnect: disconnectRemoteMock,
@@ -257,7 +260,7 @@ const handlers = {
 	get_resource_yaml: (args) => builtInYamlFor(args),
 	get_resource_details: (args) => mockCase(args)?.details ?? coverageDetails(withDetailStatusFixture(detailsFor(args))),
 	get_workload_diagnosis: workloadDiagnosis,
-	get_dynamic_resource_details: (args) => withDetailStatusFixture(detailsFor(args)),
+	get_dynamic_resource_details: (args) => withFluxOperationIdentity(withDetailStatusFixture(detailsFor(args))),
 	prepare_yaml_apply: (args) => coverageYamlPreview(args?.request?.forceConflicts, applyPreview(args)),
 	apply_yaml: unavailable("YAML apply is unavailable in browser mock mode."),
 	lint_kubernetes_yaml: (args) => lintMockYaml(args.request),
@@ -287,6 +290,9 @@ const handlers = {
 	list_resource_metrics: () => metrics(),
 	...argoHandlers,
 	...deliveryListHandlers(argoHandlers),
+	...argoRecovery,
+	...fluxOperationHandlers,
+	...fluxRecoveryHandlers(argoRecovery),
 	get_gitops_controller_health: (args) => gitOpsControllerHealthMock(args.clusterContext),
 	reveal_secret_data_value: () => "c2VjcmV0",
 	list_helm_releases: (args) => coverageHelm({ releases: helmReleasesFor(args?.clusterContext), warnings: [] } satisfies HelmReleaseList),
@@ -419,7 +425,7 @@ function yamlFor(args: MockArgs): string {
     if (row.namespace === "payments" && row.kind === "Service" && row.name === "payments-api") return stringify({ apiVersion: "v1", kind: "Service", metadata: { name: row.name, namespace: row.namespace }, spec: { selector: { app: "payments-api" }, ports: [{ name: "http", port: 80, targetPort: 8080, protocol: "TCP" }] } });
     if (row.namespace === "platform" && row.kind === "Service" && row.name === "metrics-gateway") return stringify({ apiVersion: "v1", kind: "Service", metadata: { name: row.name, namespace: row.namespace }, spec: { type: "ExternalName", externalName: "metrics.example.com" } });
 	const app = row.kind === "Application" ? inventoryApplication(row.name, row.namespace) : undefined;
-	if (app) return argoApplicationYaml(app);
+	if (app) return argoRecoveryApplicationYaml(app.name) ?? argoApplicationYaml(app);
 	if (row.name === evictedWorkerName) return `${genericYaml(row.kind, row.name, row.namespace, row.apiVersion)}${stringify({ status: evictedWorkerStatus })}`;
 	return genericYaml(row.kind, row.name, row.namespace, row.apiVersion);
 }

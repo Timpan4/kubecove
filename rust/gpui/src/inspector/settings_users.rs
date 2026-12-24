@@ -1,5 +1,5 @@
 //! The Users panel under My Account: the `users.kubecove.io` objects in the users
-//! namespace, and their confirmed changes (ADR 0039). `UsersPanel.svelte` is the spec.
+//! namespace, and their confirmed changes (ADR 0056). `UsersPanel.svelte` is the spec.
 use super::Inspector;
 use super::account_details::labeled;
 use super::account_text::{

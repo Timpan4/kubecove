@@ -40,7 +40,7 @@ export interface RemoteConnectionSummary {
 	signInMemoryOnly: boolean;
 	/** Native credential storage could not delete an ended sign-in; the app does not use it again until a new sign-in replaces it. */
 	signInNotDeleted: boolean;
-	/** Why the server refused a verified sign-in (ADR 0039). */
+	/** Why the server refused a verified sign-in (ADR 0056). */
 	accessRefusal: AccessRefusal | null;
 }
 

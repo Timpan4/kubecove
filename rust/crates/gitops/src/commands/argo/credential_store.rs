@@ -99,9 +99,13 @@ pub(crate) fn active_store() -> Arc<dyn SecureStore> {
         |_| -> Arc<dyn SecureStore> { Arc::new(KeyringStore) },
         |store| Arc::clone(&store),
     );
-    // The server shares one store between its users, and profiles are
-    // shared too. Without the namespace, one user's saved Argo CD token
-    // would sign another user's requests.
+    in_session_namespace(store)
+}
+
+/// `store` as the current session sees it. The server shares one store between
+/// its users, and profiles are shared too. Without the namespace, one user's
+/// saved Argo CD token would sign another user's requests.
+pub(super) fn in_session_namespace(store: Arc<dyn SecureStore>) -> Arc<dyn SecureStore> {
     match SessionScope::current().and_then(|scope| scope.credential_namespace().map(str::to_owned))
     {
         Some(namespace) => Arc::new(NamespacedStore {
@@ -215,12 +219,12 @@ mod file;
 use file::FileCredentialStore;
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use std::{collections::HashMap, sync::Mutex};
 
     #[derive(Default)]
-    struct Memory(Mutex<HashMap<(String, String), String>>);
+    pub(crate) struct Memory(Mutex<HashMap<(String, String), String>>);
 
     impl SecureStore for Memory {
         fn read(&self, service: &str, id: &str) -> Result<Option<String>, AppError> {
@@ -265,5 +269,32 @@ mod tests {
         // Plain concatenation would make both of these "abc".
         store("ab").write("svc", "c", "ab-token").unwrap();
         assert_eq!(store("a").read("svc", "bc").unwrap(), None);
+    }
+
+    #[test]
+    fn sessions_of_two_identities_never_read_each_others_credentials() {
+        let shared: Arc<dyn SecureStore> = Arc::new(Memory::default());
+        let store_for = |subject: &str| {
+            SessionScope::new(Some(subject.into()))
+                .run_sync(|| in_session_namespace(Arc::clone(&shared)))
+        };
+        store_for("oidc:alice")
+            .write(ARGO_CREDENTIAL_SERVICE, "profile", "alice-token")
+            .unwrap();
+
+        assert_eq!(
+            store_for("oidc:bob")
+                .read(ARGO_CREDENTIAL_SERVICE, "profile")
+                .unwrap(),
+            None
+        );
+        // Another tab of the same user keeps the remembered credential.
+        assert_eq!(
+            store_for("oidc:alice")
+                .read(ARGO_CREDENTIAL_SERVICE, "profile")
+                .unwrap()
+                .as_deref(),
+            Some("alice-token")
+        );
     }
 }

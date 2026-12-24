@@ -10,8 +10,10 @@ import { startCodeCoverage } from "./web-coverage-map";
 import { seedsWorkspace, seedWorkspace, storeReloadHolds, shellActions } from "./web-shell";
 import { adapterActions } from "./web-adapters";
 import { argoActions } from "./web-argo";
+import { argoRecoveryActions } from "./web-argo-recovery";
 import { compareActions } from "./web-compare";
 import { gitOpsControllersActions } from "./web-gitops-controllers";
+import { fluxOperationsActions } from "./web-flux-operations";
 import { gatewayActions } from "./web-gateway";
 import { workspaceEventsActions } from "./web-workspace-events";
 import { coverageActions } from "./web-coverage";
@@ -64,7 +66,9 @@ import { yamlPermissionActions } from "./web-yaml-permissions";
 const handlers: WebActions = mergeActionMaps(
 	adapterActions,
 	argoActions,
+	argoRecoveryActions,
 	compareActions,
+	fluxOperationsActions,
 	gatewayActions,
 	workspaceEventsActions,
 	gitOpsControllersActions,

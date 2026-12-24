@@ -41,7 +41,7 @@ pub(super) async fn access_review(
     resource: &str,
 ) -> Result<bool, AppError> {
     let kind = kind_api_resource(&target.kind)?;
-    // The deployment's cap refuses what the user's own RBAC may allow (ADR 0039).
+    // The deployment's cap refuses what the user's own RBAC may allow (ADR 0056).
     if let Some(refusal) = cap_refusal(&CapAction {
         verb,
         group: &kind.group,

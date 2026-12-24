@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+Accepted. [ADR 0039](0039-guarded-flux-operations.md) adds guarded reconcile, suspend and resume, as step 3 below asks.
 
 ## Decision
 

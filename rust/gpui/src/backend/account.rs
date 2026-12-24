@@ -1,4 +1,4 @@
-//! My Account, `users.kubecove.io` and "Sign out everywhere" (ADR 0039). The local
+//! My Account, `users.kubecove.io` and "Sign out everywhere" (ADR 0056). The local
 //! backend reads this desktop's kubeconfig. A selected remote runs the same typed
 //! commands on the server, so the account always describes the server's view.
 

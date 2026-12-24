@@ -110,6 +110,34 @@ async fn closing_one_session_preserves_a_sibling_for_the_same_subject_until_shut
     assert_permanently_revoked(&second);
 }
 
+// Failure mode: one user sees rows that Kubernetes returned for another user's
+// credentials, because both sessions name the same source and context.
+#[tokio::test]
+async fn two_identities_with_the_same_source_and_context_share_no_rows() {
+    use kubecove_lib::models::NamespaceSummary;
+    let sessions = sessions(Duration::from_mins(5));
+    let mut served = Vec::new();
+    for subject in ["alice", "bob"] {
+        let info = sessions.authenticate_as(None, Some(subject)).await.unwrap();
+        let owner = sessions.owner(&info.resume_token).await.unwrap();
+        assert_eq!(owner.backend.scope.credential_namespace(), Some(subject));
+        let namespaces = owner
+            .backend
+            .live_store
+            .namespaces("source".into(), "prod".into(), move || async move {
+                Ok(vec![NamespaceSummary {
+                    name: format!("{subject}-only"),
+                    age: String::new(),
+                    created_at: None,
+                }])
+            })
+            .await
+            .unwrap();
+        served.push(namespaces[0].name.clone());
+    }
+    assert_eq!(served, ["alice-only", "bob-only"]);
+}
+
 #[tokio::test]
 async fn diagnostics_belong_to_their_session() {
     use kubecove_lib::commands::{

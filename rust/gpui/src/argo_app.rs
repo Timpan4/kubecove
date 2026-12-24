@@ -266,6 +266,20 @@ pub struct Deployment {
     pub initiated_by: String,
 }
 
+pub fn deployments(history: &[ArgoApplicationHistory]) -> Vec<Deployment> {
+    history
+        .iter()
+        .map(|entry| Deployment {
+            revision: history_revision(entry),
+            deployed_at: entry.deployed_at.clone(),
+            initiated_by: entry
+                .initiated_by
+                .clone()
+                .unwrap_or_else(|| "unknown".into()),
+        })
+        .collect()
+}
+
 /// Everything the Argo CD tab renders for one snapshot.
 pub struct ArgoView {
     /// The header badge: transport and provenance.
@@ -287,6 +301,21 @@ pub struct ArgoView {
     pub freshness: &'static str,
     /// `spec.syncPolicy.automated.prune`, the sync options' default prune.
     pub default_prune: bool,
+    /// Argo CD syncs each entry of `spec.sources` at its own revision, even when there is only one.
+    /// A source hydrator takes precedence over them.
+    pub multi_source: bool,
+}
+
+fn multi_source(spec: Option<&Value>) -> bool {
+    value_at(spec, &["sources"])
+        .and_then(Value::as_array)
+        .is_some_and(|sources| !sources.is_empty())
+        && !value_at(spec, &["sourceHydrator"]).is_some_and(Value::is_object)
+}
+
+/// The header's operation badge: the phase, or the message without one.
+pub(crate) fn operation_label(operation: Option<&Value>) -> Option<String> {
+    string_at(operation, &["phase"]).or_else(|| string_at(operation, &["message"]))
 }
 
 impl ArgoView {
@@ -324,8 +353,7 @@ impl ArgoView {
                 "Unknown",
             ),
             sync_status: or(string_at(status, &["sync", "status"]), "Unknown"),
-            operation_state: string_at(operation, &["phase"])
-                .or_else(|| string_at(operation, &["message"])),
+            operation_state: operation_label(operation),
             resolved_revision: or(
                 string_at(status, &["sync", "revision"]).or_else(|| {
                     inspector
@@ -374,18 +402,8 @@ impl ArgoView {
             default_prune: value_at(spec, &["syncPolicy", "automated", "prune"])
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
-            history: inspector
-                .history
-                .iter()
-                .map(|entry| Deployment {
-                    revision: history_revision(entry),
-                    deployed_at: entry.deployed_at.clone(),
-                    initiated_by: entry
-                        .initiated_by
-                        .clone()
-                        .unwrap_or_else(|| "unknown".into()),
-                })
-                .collect(),
+            multi_source: multi_source(spec),
+            history: deployments(&inspector.history),
             freshness: if inspector.connected_fallback.is_some() {
                 "Connected Argo CD is unavailable; Kubernetes fallback snapshot loaded when this view opened."
             } else if kubernetes {
@@ -441,6 +459,19 @@ mod tests {
             .collect();
         assert_eq!(kept.len(), 2);
         assert_eq!(change(kept[1], &[]).badge, ChangeBadge::Remove);
+    }
+
+    // Failure mode: a revision that Argo CD ignores stays editable.
+    #[test]
+    fn listed_sources_take_no_single_revision() {
+        let takes_none = |spec: Value| multi_source(Some(&spec));
+        assert!(takes_none(json!({"sources": [{"repoURL": "r"}]})));
+        assert!(!takes_none(
+            json!({"source": {"repoURL": "r"}, "sources": []})
+        ));
+        assert!(!takes_none(
+            json!({"sources": [{"repoURL": "r"}], "sourceHydrator": {}})
+        ));
     }
 
     #[test]

@@ -8,8 +8,8 @@ mod adapters;
 mod argo;
 #[path = "parity/argo_fields.rs"]
 mod argo_fields;
-#[path = "parity/code_coverage.rs"]
-mod code_coverage;
+#[path = "parity/argo_recovery.rs"]
+mod argo_recovery;
 mod common;
 #[path = "parity/compare.rs"]
 mod compare;
@@ -45,6 +45,8 @@ mod diagnosis;
 mod diagnostics;
 #[path = "parity/feedback.rs"]
 mod feedback;
+#[path = "parity/flux_operations.rs"]
+mod flux_operations;
 #[path = "parity/gateway.rs"]
 mod gateway;
 #[path = "parity/gitops_controllers.rs"]
@@ -257,6 +259,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || log_toolbar::act(window, cx, step)
         || log_sources::apply(window, cx, step)
         || argo::act(window, cx, step)
+        || argo_recovery::act(window, cx, step)
         || adapters::act(window, cx, step)
         || mcp::act(window, cx, step)
         || live_sessions::apply(window, cx, step)
@@ -294,6 +297,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || delivery_trace::act(window, cx, step)
         || resource_profile::act(window, cx, step)
         || source_consumers::act(window, cx, step)
+        || flux_operations::act(window, cx, step)
         || yaml_folds::act(window, cx, step)
         || yaml_diagnostics::act(window, cx, step))
     {
@@ -397,11 +401,9 @@ fn shared_inspection_scenarios(cx: &mut TestAppContext) {
         cx.update(gpui_kit::init);
         // As the web driver does, record a failing scenario and run the rest.
         let mut window = None;
-        code_coverage::reset();
         let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| {
             run_scenario(cx, scenario, &artifacts, &fixture, &mut window)
         }));
-        code_coverage::write(&artifacts, index);
         let duration = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         match outcome {
             Ok(()) => results.push(json!({"id": id, "status": "passed", "durationMs": duration})),

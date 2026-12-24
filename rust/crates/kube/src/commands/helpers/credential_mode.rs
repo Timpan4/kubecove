@@ -8,7 +8,7 @@ pub(crate) enum CredentialMode {
     Kubeconfig,
     /// The signed-in user's ID token (ADR 0022).
     ForwardedBearer,
-    /// The server's credentials with the session's impersonation headers (ADR 0039).
+    /// The server's credentials with the session's impersonation headers (ADR 0056).
     Impersonation,
 }
 

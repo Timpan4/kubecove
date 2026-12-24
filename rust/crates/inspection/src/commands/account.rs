@@ -1,4 +1,4 @@
-//! My Account and `users.kubecove.io` management (ADR 0039). Every change here goes to
+//! My Account and `users.kubecove.io` management (ADR 0056). Every change here goes to
 //! Kubernetes as the signed-in administrator, never as `KubeCove`'s own account.
 
 use crate::commands::{ClusterAccess, FiniteRead};

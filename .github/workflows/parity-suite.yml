@@ -29,7 +29,7 @@ on:
         type: boolean
         default: false
       build:
-        description: Use artifact to export the binary, cache to seed uninstrumented objects, or leave empty to run a shard.
+        description: Use artifact to export the binary, or leave empty to run a shard.
         type: string
       gpui-artifact:
         description: Same-run artifact ID of the prebuilt GPUI binary.
@@ -84,7 +84,6 @@ jobs:
         uses: ./.github/actions/setup-gpui-ci-profile
 
       - name: Setup Bun
-        if: ${{ inputs.build != 'cache' }}
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "1.4.4"
@@ -107,7 +106,6 @@ jobs:
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: ${{ inputs.rust-version }}
-          components: ${{ inputs.coverage && 'llvm-tools' || '' }}
 
       - name: Download the GPUI binary
         if: ${{ inputs.build == '' && inputs.driver != 'web' }}
@@ -126,14 +124,14 @@ jobs:
       # The GPUI crate is its own workspace. The object cache reuses compiler output by
       # content, so the workspace crates are not recompiled after a fresh checkout as they
       # are with a cached target directory (Cargo compares file times). Same settings as
-      # ci.yml. Main saves the cache and pull requests only restore it, as in ci.yml. The
-      # instrumented coverage build keeps its own key so the two never replace each other.
+      # ci.yml. Main saves the cache and pull requests only restore it, as in ci.yml. Main
+      # and pull requests build the same binary, so main's build seeds the pull requests'.
       # An unchanged build restores its exact cache and skips the save
       # (scripts/ci-rust-cache-key.mjs).
       - name: Key the Rust cache by its inputs
         id: rust-cache
         if: ${{ inputs.build != '' }}
-        run: node scripts/ci-rust-cache-key.mjs parity${{ inputs.coverage && '-coverage' || '' }} .github/workflows/parity-suite.yml rust ':!rust/server' ':(exclude,glob)rust/**/*.md' 'src/lib/*-workspace.json' src/lib/tauri-dev-mock-overview.json .github/actions/setup-linux-native-deps .github/actions/setup-gpui-ci-profile
+        run: node scripts/ci-rust-cache-key.mjs parity .github/workflows/parity-suite.yml rust ':!rust/server' ':(exclude,glob)rust/**/*.md' 'src/lib/*-workspace.json' src/lib/tauri-dev-mock-overview.json src/lib/account-mocks.json .github/actions/setup-linux-native-deps .github/actions/setup-gpui-ci-profile
 
       # Only one main build per key saves objects. Shards use the binary artifact.
       - name: Cache Rust builds
@@ -176,14 +174,7 @@ jobs:
             probe_chromium
           fi
 
-      - name: Seed the uninstrumented GPUI cache
-        if: ${{ inputs.build == 'cache' }}
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/gpui/target
-          CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/rust/gpui/target
-        run: CARGO_BUILD_JOBS="$(nproc)" cargo test --manifest-path rust/gpui/Cargo.toml --test parity --no-run --message-format=json-render-diagnostics
-
-      # Keep the default checkout path in build and replay jobs: LLVM reports absolute paths.
+      # Keep the default checkout path in build and replay jobs: the binary embeds it.
       - name: Export the GPUI parity binary
         id: export
         if: ${{ inputs.build == 'artifact' }}
@@ -216,8 +207,7 @@ jobs:
           path: ${{ runner.temp }}/gpui-parity/gpui-build.log
           if-no-files-found: ignore
 
-      # For combined coverage, the harness defaults to half the CPUs for each driver and
-      # half for LLVM conversion, which starts after the GPUI scenario workers have exited.
+      # Combined runs use the harness default of half the CPUs for each driver.
       - name: Run parity suite
         if: ${{ inputs.build == '' }}
         env:

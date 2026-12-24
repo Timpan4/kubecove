@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { argoHasSeveralSources } from "../src/features/gitops/argo-application-yaml";
 import {
 	type ArgoResourceFilter,
 	applyArgoSyncDefaults,
@@ -229,13 +230,13 @@ describe("Argo briefing helpers", () => {
 
 	test("defaults and applies application-wide sync settings", () => {
 		const request = { transport: "connected" as const, application, action: "sync" as const, resources: managedResources };
-		expect(defaultArgoSyncSettings).toEqual({ revision: "", prune: false, dryRun: false, force: false });
+		expect(defaultArgoSyncSettings).toEqual({ revision: "", prune: false, dryRun: false, replace: false });
 		expect(argoSyncNeedsConfirmation(defaultArgoSyncSettings)).toBe(false);
 		for (const settings of [
 			{ ...defaultArgoSyncSettings, revision: "main" },
 			{ ...defaultArgoSyncSettings, prune: true },
 			{ ...defaultArgoSyncSettings, dryRun: true },
-			{ ...defaultArgoSyncSettings, force: true },
+			{ ...defaultArgoSyncSettings, replace: true },
 		]) expect(argoSyncNeedsConfirmation(settings)).toBe(true);
 		const applicationDefaults = { ...defaultArgoSyncSettings, prune: true };
 		expect(argoSyncNeedsConfirmation(applicationDefaults, applicationDefaults)).toBe(false);
@@ -253,8 +254,16 @@ describe("Argo briefing helpers", () => {
 		expect(
 			argoSyncNeedsConfirmation({ ...applicationDefaults, prune: false }, applicationDefaults),
 		).toBe(true);
-		expect(withArgoSyncSettings(request, { revision: " main ", prune: true, dryRun: true, force: true })).toMatchObject({
-			revision: "main", resources: [], prune: true, dryRun: true, force: true,
-		});
+		const applied = withArgoSyncSettings(request, { revision: " main ", prune: true, dryRun: true, replace: true });
+		expect(applied).toMatchObject({ revision: "main", resources: [], prune: true, dryRun: true, replace: true });
+		expect(applied).not.toHaveProperty("force");
+	});
+
+	test("finds Applications that take no single revision", () => {
+		const source = { repoURL: "https://git.example/shop" };
+		expect(argoHasSeveralSources({ sources: [source] })).toBe(true);
+		expect(argoHasSeveralSources({ source, sources: [] })).toBe(false);
+		expect(argoHasSeveralSources({ sources: [source], sourceHydrator: {} })).toBe(false);
+		expect(argoHasSeveralSources(null)).toBe(false);
 	});
 });

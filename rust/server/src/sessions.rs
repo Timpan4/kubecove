@@ -49,12 +49,13 @@ impl Owner {
 
     fn mark_ended(&self) {
         self.backend.resource_action_reviews.close();
+        self.backend.flux_operation_reviews.close();
         self.backend.scope.close_credentials();
         self.ended.cancel();
     }
 
     /// Kubernetes authorizes a stream only when it opens, so revoked access must cut the
-    /// open ones before anything waits for in-flight requests (ADR 0039).
+    /// open ones before anything waits for in-flight requests (ADR 0056).
     fn cut_streams(&self) {
         self.channels.close();
         self.backend.stop_streams();

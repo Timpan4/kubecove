@@ -1,4 +1,4 @@
-// Failure modes (ADR 0039): a partial user list looks complete, a watch swallows a deletion
+// Failure modes (ADR 0056): a partial user list looks complete, a watch swallows a deletion
 // or an unreadable object, a creation race returns someone else's failure, and a server
 // account with workload or unconstrained impersonation rights passes the self-check.
 use super::*;

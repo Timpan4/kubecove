@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Save, X } from "lucide-svelte";
-	import { Button, Input } from "@/components/ui/svelte";
+	import { Alert, AlertDescription, Button, Input } from "@/components/ui/svelte";
 	import MetadataField from "@/features/resources/MetadataField.svelte";
 	import { resourceGroup, targetMetadata } from "@/features/resources/targetMetadata.svelte";
 	import { type SavedWorkspace, workspaceScopeContexts } from "@/lib/workspace-model";
@@ -11,6 +11,7 @@
 		kubeconfigSourceKey,
 		form,
 		error,
+		message,
 		portResetMessage,
 		editing,
 		onValue,
@@ -21,6 +22,8 @@
 		kubeconfigSourceKey?: string;
 		form: SavedPortForwardFormValues;
 		error: SavedForwardFieldError | null;
+		/** Shown at the buttons, because the page is often scrolled down to them. */
+		message: string | null;
 		portResetMessage?: string;
 		editing: boolean;
 		onValue: (key: keyof SavedPortForwardFormValues, value: string) => void;
@@ -133,6 +136,11 @@
 			{@render fieldError("localPort")}
 		</div>
 	</div>
+	{#if message}
+		<Alert class="mt-3">
+			<AlertDescription>{message}</AlertDescription>
+		</Alert>
+	{/if}
 	<div class="mt-3 flex justify-end gap-2">
 		<Button type="button" variant="outline" size="sm" onclick={onCancel}>
 			<X data-icon="inline-start" />

@@ -1,4 +1,4 @@
-//! The server's own Kubernetes client (ADR 0039). It signs in with `KubeCove`'s account and can
+//! The server's own Kubernetes client (ADR 0056). It signs in with `KubeCove`'s account and can
 //! only read, create and stamp `users.kubecove.io`, and check that account's privileges. No
 //! command reaches it: `ClusterAccess` never hands it out and it exposes no `kube::Client`.
 

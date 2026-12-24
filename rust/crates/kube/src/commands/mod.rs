@@ -21,6 +21,7 @@ pub mod live_store;
 mod parallel_list;
 pub mod printer_columns;
 mod printer_path;
+mod review_store;
 mod shared_list;
 
 pub use api_discovery::{DiscoveredResources, discover_resources};
@@ -46,6 +47,7 @@ pub use kubeconfig::{
     set_kubeconfig_env_var, set_show_kubeconfig_source_labels,
 };
 pub use live_store::{ClusterLiveStore, WatchOrigin};
+pub use review_store::{ReviewStore, ReviewedOperation};
 pub use shared_list::ListClient;
 
 /// The fewest resources worth handing to another thread.

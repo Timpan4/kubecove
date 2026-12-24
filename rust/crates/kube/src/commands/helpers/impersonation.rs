@@ -1,4 +1,4 @@
-//! Sends each Kubernetes request as the session's impersonated user (ADR 0039). A session
+//! Sends each Kubernetes request as the session's impersonated user (ADR 0056). A session
 //! scope owns one slot; a client built in that scope reads it on every request, so ending
 //! the session also stops clients that background tasks still hold.
 

@@ -1,4 +1,4 @@
-//! What the per-user access decisions (ADR 0039) read from and tell the sign-in registry.
+//! What the per-user access decisions (ADR 0056) read from and tell the sign-in registry.
 
 use super::{Credential, Oidc, unix_now};
 use crate::accounts::{Signal, claims::UserClaims};

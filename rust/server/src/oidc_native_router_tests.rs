@@ -14,7 +14,7 @@ use std::{
 };
 use tower::ServiceExt;
 
-fn state_with(oidc: oidc::Oidc, host: &str, origin: &str) -> Arc<AppState> {
+pub(super) fn state_with(oidc: oidc::Oidc, host: &str, origin: &str) -> Arc<AppState> {
     Arc::new(AppState {
         token: "must-not-authenticate".into(),
         policy: NetworkPolicy {
@@ -251,28 +251,22 @@ fn location(response: &Response) -> String {
         .to_owned()
 }
 
-/// The whole desktop flow through the router, with forwarded credentials.
-#[tokio::test]
-async fn desktop_sign_in_opens_a_session_that_forwards_the_users_token() {
-    const ORIGIN: &str = "http://localhost:43170";
+/// Signs in as the desktop does, for whoever the provider signs in now, and
+/// returns the credential of the code exchange.
+pub(super) async fn desktop_sign_in(app: &Router, host: &str) -> String {
     const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
     const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
     const STATE: &str = "desktop-state-desktop-state-desktop-state-x";
     const REDIRECT: &str = "http://[::1]:50125/kubecove/callback";
-    let (oidc, _provider) = oidc::mock::fixture_with(ORIGIN, Some("kubernetes"))
-        .await
-        .unwrap();
-    let state = state_with(oidc, "localhost:43170", ORIGIN);
-    let app = router(Arc::clone(&state));
     let get = |uri: String, cookie: Option<String>| {
-        let mut request = Request::get(uri).header(header::HOST, "localhost:43170");
+        let mut request = Request::get(uri).header(header::HOST, host);
         if let Some(cookie) = cookie {
             request = request.header(header::COOKIE, cookie);
         }
         request.body(Body::empty()).unwrap()
     };
     let mut start =
-        openidconnect::url::Url::parse(&format!("{ORIGIN}/api/v1/oidc/native/start")).unwrap();
+        openidconnect::url::Url::parse(&format!("http://{host}/api/v1/oidc/native/start")).unwrap();
     start
         .query_pairs_mut()
         .append_pair("redirect_uri", REDIRECT)
@@ -314,7 +308,7 @@ async fn desktop_sign_in_opens_a_session_that_forwards_the_users_token() {
         .clone()
         .oneshot(
             Request::post("/api/v1/oidc/native/token")
-                .header(header::HOST, "localhost:43170")
+                .header(header::HOST, host)
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(body.to_string()))
                 .unwrap(),
@@ -322,10 +316,22 @@ async fn desktop_sign_in_opens_a_session_that_forwards_the_users_token() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let credential = json(response).await["credential"]
+    json(response).await["credential"]
         .as_str()
         .unwrap()
-        .to_owned();
+        .to_owned()
+}
+
+/// The whole desktop flow through the router, with forwarded credentials.
+#[tokio::test]
+async fn desktop_sign_in_opens_a_session_that_forwards_the_users_token() {
+    const ORIGIN: &str = "http://localhost:43170";
+    let (oidc, _provider) = oidc::mock::fixture_with(ORIGIN, Some("kubernetes"))
+        .await
+        .unwrap();
+    let state = state_with(oidc, "localhost:43170", ORIGIN);
+    let app = router(Arc::clone(&state));
+    let credential = desktop_sign_in(&app, "localhost:43170").await;
     let mut session = desktop("/api/v1/session", &credential, "{}");
     session
         .headers_mut()

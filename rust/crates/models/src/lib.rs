@@ -3,6 +3,8 @@ mod argo;
 mod cancellation;
 mod cluster;
 mod command_contract;
+#[cfg(test)]
+mod command_ownership;
 mod credential;
 mod delivery;
 mod delivery_list;
@@ -12,6 +14,7 @@ mod error;
 mod events;
 mod flux;
 mod flux_automation;
+mod flux_operations;
 mod gateway;
 mod gitops_controllers;
 mod health;
@@ -24,6 +27,7 @@ mod operations;
 mod printer_columns;
 mod profile;
 mod rbac;
+mod recovery;
 mod redaction;
 mod request_path;
 mod resource;
@@ -45,13 +49,14 @@ pub use account::{
 };
 pub use argo::normalize_service_tunnel_endpoint;
 pub use argo::{
-    ArgoAppProjectDetails, ArgoAppProjectSummary, ArgoApplicationDetails, ArgoApplicationHistory,
-    ArgoApplicationInspector, ArgoApplicationRef, ArgoApplicationSetDetails,
-    ArgoApplicationSetSummary, ArgoApplicationSourceSummary, ArgoApplicationSummary,
-    ArgoConfirmedTarget, ArgoConnectedFallback, ArgoConnectionProfile, ArgoConnectionStatus,
-    ArgoInspectionFailure, ArgoManagedResource, ArgoOperationConfirmation, ArgoOperationPreflight,
-    ArgoOperationRequest, ArgoOperationResult, ArgoResourceComparison, ArgoServerCapability,
-    ArgoServerEndpoint, ArgoServiceTunnelUnavailableReason, ArgoTunnelTargetPreview,
+    ArgoActiveOperation, ArgoAppProjectDetails, ArgoAppProjectSummary, ArgoApplicationDetails,
+    ArgoApplicationHistory, ArgoApplicationInspector, ArgoApplicationRef,
+    ArgoApplicationSetDetails, ArgoApplicationSetSummary, ArgoApplicationSourceSummary,
+    ArgoApplicationSummary, ArgoConfirmedTarget, ArgoConnectedFallback, ArgoConnectionProfile,
+    ArgoConnectionStatus, ArgoInspectionFailure, ArgoManagedResource, ArgoOperationConfirmation,
+    ArgoOperationPreflight, ArgoOperationRequest, ArgoOperationResult, ArgoRecordedSync,
+    ArgoRecordedSyncResource, ArgoResourceComparison, ArgoServerCapability, ArgoServerEndpoint,
+    ArgoServiceTunnelUnavailableReason, ArgoTunnelTargetPreview,
 };
 pub use cancellation::{CancelBackendRequestsResult, CancelWorkspaceRequestsResult};
 pub use cluster::ClusterContext;
@@ -83,6 +88,13 @@ pub use flux::{
 pub use flux_automation::{
     FluxAutomationSupport, FluxAutomationTarget, FluxAutomationTrace, FluxImagePath, FluxImageStep,
     FluxImageStepKind, FluxImageStepState, FluxTraceObject, FluxTraceRole,
+};
+pub use flux_operations::{
+    FluxFieldChange, FluxOperationAvailability, FluxOperationConfirmation, FluxOperationConsumers,
+    FluxOperationKind, FluxOperationObservation, FluxOperationPermission, FluxOperationPreview,
+    FluxOperationRequest, FluxOperationResult, FluxOperationState, FluxOperationStateRequest,
+    FluxOperationTarget, FluxQueuedChange, FluxQueuedState, FluxReleaseSettings, FluxRemediation,
+    FluxSubmission,
 };
 pub use gateway::{
     GatewayAttachedRoute, GatewayBackend, GatewayClassDetail, GatewayCondition, GatewayDetail,
@@ -131,6 +143,11 @@ pub use rbac::{
     RbacFamily, RbacFamilyCoverage, RbacInspectionSummary, RbacNamespaceAccessSummary,
     RbacRequestMode, RbacRiskIndicator, RbacRiskLevel, RbacRoleSummary, RbacRuleSummary,
     RbacSubjectSummary, ServiceAccountSummary,
+};
+pub use recovery::{
+    RecoveryAction, RecoveryOperationMark, RecoveryReport, RecoveryRequest, RecoverySnapshot,
+    RecoveryStage, RecoveryStageKind, RecoveryStageState, RecoveryTarget, RecoveryVerdict,
+    RecoveryWorkloadMark,
 };
 pub use redaction::redact_sensitive_detail;
 pub use request_path::{

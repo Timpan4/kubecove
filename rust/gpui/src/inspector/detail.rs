@@ -130,6 +130,7 @@ pub(super) struct ResourceDetail {
     pub(super) delivery: Option<super::delivery_trace::Delivery>,
     pub(super) profile: Option<super::resource_profile::Profile>,
     pub(super) consumers: Option<super::source_consumers::Consumers>,
+    pub(super) flux_operations: Option<super::flux_operations::FluxOperations>,
     pub data: ResourceDetailsFull,
     /// Whether the rollout diagnosis saw a change that neither `data` nor a running read may have.
     summary_stale: bool,
@@ -234,6 +235,7 @@ impl ResourceDetail {
             delivery: None,
             profile: None,
             consumers: None,
+            flux_operations: None,
             metadata: Default::default(),
             lenses: Vec::new(),
             lint: yaml::Lint::new(syntax),
@@ -313,7 +315,10 @@ impl Inspector {
                 self.open_argo(window, cx);
                 self.load_delivery(cx);
             }
-            DetailTab::Actions => self.open_actions(window, cx),
+            DetailTab::Actions => {
+                self.open_actions(window, cx);
+                self.open_flux_operations(cx);
+            }
             DetailTab::Yaml => self.reload_yaml_view(window, cx),
             DetailTab::Details => {
                 self.load_delivery(cx);
@@ -365,6 +370,7 @@ impl Inspector {
         self.table_scroll.opened = Some(opened);
         self.table_scroll.returned = None;
         self.visit_resource(&resource, cx);
+        self.arrive_from_workload(&resource);
         let read = self.backend.details(resource.clone());
         let read = self.timings.measure("get_resource_details", read);
         let read = cx.spawn_in(window, async move |this, cx| {
@@ -476,6 +482,7 @@ impl Inspector {
                 detail.delivery = super::delivery_trace::Delivery::new(&detail);
                 detail.profile = super::resource_profile::Profile::new(&detail);
                 detail.consumers = super::source_consumers::Consumers::new(&detail);
+                detail.flux_operations = super::flux_operations::FluxOperations::new(&detail);
                 detail.opened_health = resource.health_assessment.clone();
                 detail.events.default_open = self.persisted.preferences.expand_timeline_by_default;
                 Detail::Ready(Box::new(detail))

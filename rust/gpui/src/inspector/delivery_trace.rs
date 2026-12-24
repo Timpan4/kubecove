@@ -9,6 +9,7 @@ mod objects;
 mod pointer;
 
 pub(super) use model::zoned_timestamp;
+pub(super) use objects::{object_resource, workload_version};
 
 use super::Inspector;
 use super::controls::{Variant, button};
@@ -94,14 +95,16 @@ impl Inspector {
         self.load_delivery(cx);
     }
 
-    /// Whether a live patch, not yet applied, changes the object whose trace is open. A Pod can
-    /// become ready without an Event, so its Events alone do not show every change.
-    pub(super) fn changes_open_delivery(&self, patch: &Patch) -> bool {
+    /// Whether a live patch, not yet applied, changes the open object while its trace or its Flux
+    /// operations depend on it. A Pod can become ready and a Flux object can be suspended without
+    /// an Event, so its Events alone do not show every change.
+    pub(super) fn changes_open_object(&self, patch: &Patch) -> bool {
         let Detail::Ready(detail) = &self.detail else {
             return false;
         };
         let open = &detail.data.summary;
-        if detail.delivery.is_none() || !watch_lists(&patch.scope.context, &patch.key, open) {
+        let used = detail.delivery.is_some() || detail.flux_operations.is_some();
+        if !used || !watch_lists(&patch.scope.context, &patch.key, open) {
             return false;
         }
         if let Some(names) = &patch.names {
@@ -410,7 +413,7 @@ fn open_button(id: SharedString, open: &Open, cx: &mut Context<Inspector>) -> im
         .hover(|button| button.bg(Tokens::muted().opacity(0.5)))
         .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
         .on_click(cx.listener(move |this, _, window, cx| {
-            this.open_resource_on(resource.clone(), None, window, cx)
+            this.open_from_delivery(resource.clone(), window, cx)
         }))
 }
 
@@ -525,7 +528,7 @@ fn inspect_action(
             .aria_label(open.label.clone())
             .child(div().min_w_0().child(open.label.clone()))
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.open_resource_on(resource.clone(), None, window, cx)
+                this.open_from_delivery(resource.clone(), window, cx)
             }))
             .into_any_element(),
     )

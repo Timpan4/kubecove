@@ -57,17 +57,14 @@
 	);
 
 	$effect(() => {
-		if (
-			!shouldAutoStartSavedPortForwards({
-				workspace,
-				autoStart,
-				startedWorkspaceIds: autoStartedWorkspaceIds,
-			})
-		) {
-			return;
-		}
-		autoStartedWorkspaceIds.add(workspace.id);
-		void startAll(false);
+		const start = shouldAutoStartSavedPortForwards({
+			workspace,
+			autoStart,
+			startedWorkspaceIds: autoStartedWorkspaceIds,
+		});
+		// Decided once per opened workspace: a forward saved later, here or in another tab, does not start by itself.
+		if (autoStart) autoStartedWorkspaceIds.add(workspace.id);
+		if (start) void startAll(false);
 	});
 
 	function dismiss() {

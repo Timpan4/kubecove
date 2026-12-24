@@ -302,9 +302,30 @@ macro_rules! command_contract {
                 yamlViewMode: Option<YamlViewMode>,
                 yamlEncoding: Option<YamlEncoding>,
             );
+            both async fn get_flux_operation_state(request: FluxOperationStateRequest);
+            both async fn preview_flux_operation(request: FluxOperationRequest)
+                with State<FluxOperationReviewStore>, State<ClusterLiveStore>,
+                State<BackendCancellationRegistry>;
+            both async fn execute_flux_operation(confirmation: FluxOperationConfirmation)
+                with State<FluxOperationReviewStore>;
             both async fn get_delivery_trace(
                 clusterContext: String,
                 target: DeliveryTraceTarget,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_recovery_snapshot(
+                clusterContext: String,
+                target: RecoveryTarget,
+                workload: Option<DeliveryObjectRef>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_recovery_report(
+                clusterContext: String,
+                request: RecoveryRequest,
                 kubeconfigEnvVar: Option<String>,
                 requestId: Option<String>,
                 cancelScope: Option<String>,

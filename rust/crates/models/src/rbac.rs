@@ -195,6 +195,22 @@ pub struct RbacAccessReviewRequest {
     pub kubeconfig_env_var: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum RbacAccessReviewOutcome {
+    Allowed,
+    Denied,
+    NoOpinion,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RbacAccessReviewResult {
+    pub outcome: RbacAccessReviewOutcome,
+    pub reason: Option<String>,
+    pub evaluation_error: Option<String>,
+}
+
 #[cfg(test)]
 mod review_target_tests {
     use super::RbacAccessReviewTarget;
@@ -217,20 +233,4 @@ mod review_target_tests {
             assert_eq!(serde_json::to_value(target).unwrap(), wire);
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum RbacAccessReviewOutcome {
-    Allowed,
-    Denied,
-    NoOpinion,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct RbacAccessReviewResult {
-    pub outcome: RbacAccessReviewOutcome,
-    pub reason: Option<String>,
-    pub evaluation_error: Option<String>,
 }

@@ -29,9 +29,9 @@ pub enum RemoteSessionState {
     SignInExpired,
     /// The grace window elapsed without a reconnect.
     SessionExpired,
-    /// The server ended the session because the user's access changed (ADR 0039).
+    /// The server ended the session because the user's access changed (ADR 0056).
     AccessChanged,
-    /// The sign-in is valid, but the server gives it no cluster access (ADR 0039).
+    /// The sign-in is valid, but the server gives it no cluster access (ADR 0056).
     AccessRefused,
 }
 

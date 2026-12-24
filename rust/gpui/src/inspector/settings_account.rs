@@ -1,5 +1,5 @@
 //! My Account in Settings, the workspace's "No visible access" notice and "Sign out
-//! everywhere" (ADR 0039). `AccountPanel.svelte` and `NoVisibleAccessNotice.svelte` are
+//! everywhere" (ADR 0056). `AccountPanel.svelte` and `NoVisibleAccessNotice.svelte` are
 //! the spec. The Users panel lives in `settings_users.rs`.
 use super::account_details::{Details, identity_facts, ignored_groups, labeled};
 use super::account_text::{

@@ -27,6 +27,7 @@ impl Fixture {
     #[allow(dead_code)]
     pub fn unexpected_requests(&self) -> Vec<String> {
         let mut requests = self.argo.unexpected.requests();
+        requests.extend(self.argo_recovery.unexpected.requests());
         requests.extend(self.coverage_state.unexpected.requests());
         requests
     }

@@ -183,7 +183,7 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 "Retry" => "argo-discovery-retry",
                 "Confirm target again" => "argo-target-retry",
                 "Retry operation" => "argo-operation-retry",
-                "Retry state refresh" => "argo-state-retry",
+                "Retry state refresh" => argo_recovery::state_refresh(window),
                 "Retry snapshot" => "argo-snapshot-retry",
                 "Technical detail" => "argo-snapshot-error:detail",
                 "All changes" => "argo-all-changes",
@@ -307,11 +307,7 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             window.render_frame(cx);
             reveal(window, "detail-body", "argo-sync-revision", cx);
             replace_text(window, cx, "argo-sync-revision", string(step, "revision"));
-            for id in [
-                "argo-sync:Prune",
-                "argo-sync:Dry run",
-                "argo-sync:Force / replace",
-            ] {
+            for id in ["argo-sync:Prune", "argo-sync:Dry run", "argo-sync:Replace"] {
                 reveal(window, "detail-body", id, cx);
                 window.click(id, cx);
             }

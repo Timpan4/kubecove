@@ -296,7 +296,7 @@ impl KubeconfigSource {
     }
 
     fn read_configured_kubeconfig(&self, fallback: Fallback) -> Result<LoadedKubeconfig, AppError> {
-        // A user's identity must reach only the cluster the operator chose (ADR 0039).
+        // A user's identity must reach only the cluster the operator chose (ADR 0056).
         let fallback = if credential_mode() == CredentialMode::Kubeconfig {
             fallback
         } else {

@@ -1,4 +1,4 @@
-//! The server's live copy of `users.kubecove.io` (ADR 0039).
+//! The server's live copy of `users.kubecove.io` (ADR 0056).
 
 use crate::observe;
 use futures_util::future::BoxFuture;

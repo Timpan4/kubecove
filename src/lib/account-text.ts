@@ -1,4 +1,4 @@
-//! Account text shared by My Account, Users and the refusal screen (ADR 0039). The desktop
+//! Account text shared by My Account, Users and the refusal screen (ADR 0056). The desktop
 //! client keeps the same text, and the shared parity scenarios hold both to it.
 import type { AccessRoute, IgnoredGroupReason, KubecoveUser, KubecoveUserChange, KubecoveUserState, MyAccount, ReadOnlyCap, SignedInUser } from "./account-types";
 

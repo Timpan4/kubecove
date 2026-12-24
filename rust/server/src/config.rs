@@ -61,7 +61,7 @@ pub struct Config {
     pub mcp: bool,
     pub access: Option<CloudflareAccess>,
     pub oidc: Option<OidcConfig>,
-    /// Set when the server keeps `users.kubecove.io` objects (ADR 0039).
+    /// Set when the server keeps `users.kubecove.io` objects (ADR 0056).
     pub users: Option<UsersConfig>,
 }
 

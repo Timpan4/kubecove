@@ -5,8 +5,9 @@
 
 <script lang="ts">
 	import { onMount, tick, untrack } from "svelte";
-	import CopyToast from "@/components/CopyToast.svelte";
+	import CopyToast, { copyToast } from "@/components/CopyToast.svelte";
 	import { markStartup } from "@/lib/startup-marks";
+	import { storageSaveError } from "@/lib/storage-save-error";
 	import { useQueryClient } from "@tanstack/svelte-query";
 	import { FolderOpen, Settings } from "lucide-svelte";
 	import { Button, TooltipProvider } from "@/components/ui/svelte";
@@ -240,6 +241,10 @@
 		}
 		window.location.reload();
 	}
+
+	onMount(() => storageSaveError.subscribe((message) => {
+		if (message) copyToast.set(message);
+	}));
 
 	onMount(() => {
 		const pathState = readPathState();

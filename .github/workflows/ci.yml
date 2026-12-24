@@ -80,9 +80,9 @@ jobs:
                     docs: /\.md$|^docs\//i.test(path),
                     frontend: /\.(css|html|js|jsx|json|mjs|cjs|svelte|ts|tsx|mts|cts)$|(^|\/)bun\.lock$|^(src|public|e2e|scripts)\//i.test(path),
                     // Rust reads no Markdown, and only the Kubernetes fixtures and the GPUI
-                    // workspace and overview mocks outside rust/.
+                    // workspace, overview and account mocks outside rust/.
                     rust: !/^rust\/.*\.md$/i.test(path) &&
-                      /\.rs$|(^|\/)(Cargo\.(lock|toml)|rust-toolchain(\.toml)?)$|(^|\/)\.cargo\/|^rust\/|^tests\/fixtures\/kubernetes\/|^src\/lib\/([^/]+-workspace|tauri-dev-mock-overview)\.json$/i.test(path),
+                      /\.rs$|(^|\/)(Cargo\.(lock|toml)|rust-toolchain(\.toml)?)$|(^|\/)\.cargo\/|^rust\/|^tests\/fixtures\/kubernetes\/|^src\/lib\/([^/]+-workspace|tauri-dev-mock-overview|account-mocks)\.json$/i.test(path),
                     nix: /\.nix$|(^|\/)(Cargo\.(lock|toml)|flake\.lock|bun\.lock|package\.json|vite\.config\.ts|svelte\.config\.js)$/i.test(path),
                   };
                   // Unknown paths fail toward more coverage, never a silently green gate.
@@ -99,8 +99,8 @@ jobs:
             // No crate reads the Markdown notes under rust/.
             const notes = "':(exclude,glob)rust/**/*.md'";
             const desktop = `rust :!rust/gpui :!rust/server ${notes}`;
-            // The GPUI tests compile in the workspace and overview fixtures the web client uses.
-            const gpui = `rust :!rust/server ${notes} src/lib/*-workspace.json src/lib/tauri-dev-mock-overview.json .github/actions/setup-linux-native-deps .github/actions/setup-gpui-ci-profile`;
+            // The GPUI tests compile in the workspace, overview and account fixtures the web client uses.
+            const gpui = `rust :!rust/server ${notes} src/lib/*-workspace.json src/lib/tauri-dev-mock-overview.json src/lib/account-mocks.json .github/actions/setup-linux-native-deps .github/actions/setup-gpui-ci-profile`;
             // The server also embeds the browser build. The frontend tree is left out on
             // purpose: with it, every frontend push to main would upload the server cache
             // again (896 MB after run 43325597142). Without it, a build recompiles the

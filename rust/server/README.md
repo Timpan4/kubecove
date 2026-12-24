@@ -113,7 +113,7 @@ an exact HTTPS `--public-origin`. Confidential clients additionally mount a priv
 `<public-origin>/api/v1/oidc/callback` and restrict permitted users. See the
 [operator instructions](../../docs/wiki/Remote-Server.md#sign-in-through-openid-connect).
 
-Per-user access ([ADR 0039](../../docs/decisions/0039-kubernetes-native-users-and-access.md))
+Per-user access ([ADR 0056](../../docs/decisions/0056-kubernetes-native-users-and-access.md))
 lives in `src/accounts/`: `claims.rs` reads the ID token, `policy.rs` decides the Kubernetes
 identity, `directory.rs` mirrors `users.kubecove.io`, `mod.rs` opens and ends sessions, and
 `options.rs` owns the command-line switches. `src/oidc_registry.rs` holds the sign-ins. The

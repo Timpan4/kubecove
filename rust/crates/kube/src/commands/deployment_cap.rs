@@ -1,4 +1,4 @@
-//! The read-only cap of one server deployment (ADR 0039). Kubernetes enforces it through
+//! The read-only cap of one server deployment (ADR 0056). Kubernetes enforces it through
 //! constrained impersonation. This copy refuses the same requests first, so the user learns
 //! that the deployment forbids an action and not their own Kubernetes RBAC.
 

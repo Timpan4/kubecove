@@ -62,7 +62,9 @@
 		resourceEventsQuery,
 	} from "./resourceDetailReadSpec";
 	import DeliveryPointer from "./DeliveryPointer.svelte";
-	import { deliveryTarget } from "./delivery-objects";
+	import { FluxOperations, isFluxObject } from "@/features/gitops/flux-operations";
+	import { deliveryObjectResource, deliveryTarget } from "./delivery-objects";
+	import { zonedTimestamp } from "./delivery-trace";
 	import { profileTarget } from "./resource-profile";
 	import { consumersTarget } from "./source-consumers";
 	import ResourceCompare from "./ResourceCompare.svelte";
@@ -222,6 +224,7 @@
 			relatedQueryKeys: [
 				queryKeys.deliveryTraceScope(resource, kubeconfigSourceKey),
 				queryKeys.resourceProfileScope(resource, kubeconfigSourceKey),
+				queryKeys.fluxOperationStateScope(resource, kubeconfigSourceKey),
 			],
 			argoReads: argoApplicationReadsMatch, source: kubeconfigSourceKey,
 		} : null,
@@ -660,6 +663,17 @@
 		</TabsContent>
 	{/if}
 	<TabsContent value="operations">
-		{#if visitedTabs.has("operations")}<ResourceActionsTab {client} resource={detailResource} {kubeconfigSourceKey} {actionFilterRequest} />{/if}
+		{#if visitedTabs.has("operations")}
+			{#if isFluxObject(resource)}
+				<FluxOperations {client} {resource} uid={resource.uid ?? liveUid} workspace={workspaceReadContext} active={activeTab === "operations"}
+					formatTime={(timestamp) => zonedTimestamp(timestamp, timestampTimezone)}
+					onOpenObject={(object) => {
+						const opened = deliveryObjectResource(object);
+						if (opened) onResourceInspect(opened);
+					}} />
+			{:else}
+				<ResourceActionsTab {client} resource={detailResource} {kubeconfigSourceKey} {actionFilterRequest} />
+			{/if}
+		{/if}
 	</TabsContent>
 {/snippet}

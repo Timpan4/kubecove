@@ -394,6 +394,7 @@ impl Fixture {
             .or_else(|| {
                 self.gitops
                     .application_details(&resource, &self.argo.inventory_mode.lock().unwrap())
+                    .map(|details| self.argo_recovery.details(details))
             });
         // Named after the command the native and web clients call for this resource.
         let command = if resource.dynamic == Some(true) {

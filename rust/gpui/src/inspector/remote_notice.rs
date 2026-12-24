@@ -372,7 +372,7 @@ impl Inspector {
                 .test_support()
                 .aria_label(notice.message.clone()),
         );
-        // What to send an admin when access was refused (ADR 0039).
+        // What to send an admin when access was refused (ADR 0056).
         if let Some(refusal) = remote
             .access_refusal
             .as_ref()

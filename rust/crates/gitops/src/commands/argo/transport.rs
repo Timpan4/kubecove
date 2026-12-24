@@ -1,10 +1,11 @@
 use super::connected::ConnectedArgo;
+use crate::commands::delivery::redact::without_credentials;
 use crate::models::AppErrorKind;
 use crate::models::{
     AppError, ArgoApplicationRef, ArgoManagedResource, ArgoServerEndpoint,
     normalize_service_tunnel_endpoint,
 };
-use reqwest::{Certificate, Client as HttpClient};
+use reqwest::{Certificate, Client as HttpClient, StatusCode};
 use serde_json::Value;
 use std::{net::SocketAddr, time::Duration};
 
@@ -25,6 +26,12 @@ pub(crate) async fn api_get(connection: &ConnectedArgo, path: &str) -> Result<Va
     send_api(connection, request).await
 }
 
+/// Argo CD stores the refresh request before it waits for the controller, so this GET writes.
+pub(crate) async fn api_refresh(connection: &ConnectedArgo, path: &str) -> Result<Value, AppError> {
+    let request = connection.client.get(url(&connection.profile.url, path)?);
+    send_write(connection, request, refused_write).await
+}
+
 pub(crate) async fn api_post(
     connection: &ConnectedArgo,
     path: &str,
@@ -34,14 +41,87 @@ pub(crate) async fn api_post(
         .client
         .post(url(&connection.profile.url, path)?)
         .json(&payload);
-    send_api(connection, request).await
+    send_write(connection, request, refused_write).await
 }
 
+/// Runs a resource action, whose objects Argo CD changes one by one.
+pub(crate) async fn api_post_action(
+    connection: &ConnectedArgo,
+    path: &str,
+    payload: Value,
+) -> Result<Value, AppError> {
+    let request = connection
+        .client
+        .post(url(&connection.profile.url, path)?)
+        .json(&payload);
+    send_write(connection, request, refused_action).await
+}
+
+/// Argo CD refuses every request but a GET with a 415 unless it declares JSON, also without a body.
 pub(crate) async fn api_delete(connection: &ConnectedArgo, path: &str) -> Result<Value, AppError> {
     let request = connection
         .client
-        .delete(url(&connection.profile.url, path)?);
-    send_api(connection, request).await
+        .delete(url(&connection.profile.url, path)?)
+        .header(reqwest::header::CONTENT_TYPE, "application/json");
+    send_write(connection, request, refused_write).await
+}
+
+/// A sync, rollback or termination is one stored change, so a client error means nothing was
+/// stored. A server error can follow the change.
+fn refused_write(status: StatusCode, _message: Option<&str>) -> bool {
+    status != StatusCode::REQUEST_TIMEOUT && !status.is_server_error()
+}
+
+/// An action that fails after its first change still answers with a client error from Kubernetes,
+/// so only the messages of Argo CD's own session and permission checks prove that nothing ran.
+fn refused_action(status: StatusCode, message: Option<&str>) -> bool {
+    match status {
+        StatusCode::UNAUTHORIZED => message.is_some_and(|message| {
+            message == "no session information" || message.starts_with("invalid session: ")
+        }),
+        StatusCode::FORBIDDEN => message == Some("permission denied"),
+        _ => false,
+    }
+}
+
+/// Sends a request that changes Argo CD. `refused` tells which failures prove that nothing changed.
+/// [`AppErrorKind::Transport`] marks every other one, so its outcome is unconfirmed and nobody may
+/// repeat it blindly.
+async fn send_write(
+    connection: &ConnectedArgo,
+    request: reqwest::RequestBuilder,
+    refused: fn(StatusCode, Option<&str>) -> bool,
+) -> Result<Value, AppError> {
+    let response = match request.bearer_auth(&connection.token).send().await {
+        Ok(response) => response,
+        // Without a connection no request was sent.
+        Err(error) if error.is_connect() || error.is_builder() => {
+            return Err(safe_http_error(error));
+        }
+        Err(error) => return Err(unconfirmed_write(&safe_http_error(error))),
+    };
+    let status = response.status();
+    if status.is_success() {
+        // The status alone is the acceptance. A large Application can exceed the body limit.
+        return Ok(response_json(response).await.unwrap_or(Value::Null));
+    }
+    let message = status_message(response).await;
+    let error = status_error(status, message.as_deref());
+    Err(if refused(status, message.as_deref()) {
+        error
+    } else {
+        unconfirmed_write(&error)
+    })
+}
+
+pub(super) fn unconfirmed_write(error: &AppError) -> AppError {
+    AppError::new(
+        format!(
+            "The operation was sent, but its result is unconfirmed. {}",
+            error.message
+        ),
+        AppErrorKind::Transport,
+    )
 }
 
 async fn send_api(
@@ -53,8 +133,10 @@ async fn send_api(
         .send()
         .await
         .map_err(safe_http_error)?;
-    if !response.status().is_success() {
-        return Err(api_status_error(response).await);
+    let status = response.status();
+    if !status.is_success() {
+        let message = status_message(response).await;
+        return Err(status_error(status, message.as_deref()));
     }
     response_json(response).await
 }
@@ -66,21 +148,21 @@ pub(super) async fn response_json(response: reqwest::Response) -> Result<Value, 
     })
 }
 
-async fn api_status_error(response: reqwest::Response) -> AppError {
-    let status = response.status();
+async fn status_message(response: reqwest::Response) -> Option<String> {
     let body = capped_response_bytes(response).await.unwrap_or_default();
     let body = &body[..body.len().min(4096)];
-    let detail = serde_json::from_slice::<Value>(body)
-        .ok()
-        .and_then(|value| {
-            value
-                .get("message")
-                .or_else(|| value.get("error"))
-                .and_then(Value::as_str)
-                .map(safe_message)
-        });
+    let value = serde_json::from_slice::<Value>(body).ok()?;
+    value
+        .get("message")
+        .or_else(|| value.get("error"))
+        .and_then(Value::as_str)
+        // A Git error can quote a repository URL with its token.
+        .map(|message| safe_message(&without_credentials(message)))
+}
+
+fn status_error(status: StatusCode, message: Option<&str>) -> AppError {
     AppError::new(
-        detail.map_or_else(
+        message.map_or_else(
             || format!("Argo CD API request failed ({status})"),
             |message| format!("Argo CD API request failed ({status}): {message}"),
         ),
@@ -110,7 +192,7 @@ fn push_capped_chunk(bytes: &mut Vec<u8>, chunk: &[u8]) -> Result<(), AppError> 
     Ok(())
 }
 
-fn safe_message(value: &str) -> String {
+pub(super) fn safe_message(value: &str) -> String {
     value
         .chars()
         .filter(|character| !character.is_control())

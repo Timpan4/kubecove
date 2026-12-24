@@ -1,6 +1,3 @@
-use super::super::connected::api_get;
-use super::payload::resource_action_path;
-use crate::commands::ClusterAccess;
 use crate::models::AppErrorKind;
 use crate::models::{AppError, ArgoApplicationRef, ArgoOperationRequest};
 use k8s_openapi::api::authorization::v1::{
@@ -8,6 +5,7 @@ use k8s_openapi::api::authorization::v1::{
 };
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use kube::{
+    Client,
     api::{Api, PostParams},
     core::DynamicObject,
 };
@@ -88,10 +86,8 @@ pub(super) fn valid(request: &ArgoOperationRequest) -> Result<(), AppError> {
     Ok(())
 }
 
-pub(super) async fn fallback_allowed(
-    access: &ClusterAccess,
-    request: &ArgoOperationRequest,
-) -> Result<(), AppError> {
+/// The context of a Kubernetes operation, once everything that identifies its target is there.
+pub(super) fn fallback_context(request: &ArgoOperationRequest) -> Result<&str, AppError> {
     let context = request
         .cluster_context
         .as_deref()
@@ -102,17 +98,17 @@ pub(super) async fn fallback_allowed(
                 AppErrorKind::ArgoOperationUnavailable,
             )
         })?;
-    let namespace = request
+    if request
         .application
         .namespace
         .as_deref()
-        .filter(|v| !v.is_empty())
-        .ok_or_else(|| {
-            AppError::new(
-                "application namespace required for Kubernetes fallback",
-                AppErrorKind::ArgoOperationUnavailable,
-            )
-        })?;
+        .is_none_or(str::is_empty)
+    {
+        return Err(AppError::new(
+            "application namespace required for Kubernetes fallback",
+            AppErrorKind::ArgoOperationUnavailable,
+        ));
+    }
     if request
         .resource_version
         .as_deref()
@@ -123,7 +119,13 @@ pub(super) async fn fallback_allowed(
             AppErrorKind::ArgoOperationUnavailable,
         ));
     }
-    let client = access.preview_client(context).await?;
+    Ok(context)
+}
+
+pub(super) async fn fallback_allowed(
+    client: &Client,
+    request: &ArgoOperationRequest,
+) -> Result<(), AppError> {
     let review = SelfSubjectAccessReview {
         metadata: ObjectMeta::default(),
         spec: SelfSubjectAccessReviewSpec {
@@ -131,7 +133,7 @@ pub(super) async fn fallback_allowed(
                 group: Some("argoproj.io".into()),
                 resource: Some("applications".into()),
                 verb: Some("patch".into()),
-                namespace: Some(namespace.into()),
+                namespace: request.application.namespace.clone(),
                 name: Some(request.application.name.clone()),
                 version: None,
                 subresource: None,
@@ -142,7 +144,7 @@ pub(super) async fn fallback_allowed(
         },
         status: None,
     };
-    let status = Api::<SelfSubjectAccessReview>::all(client)
+    let status = Api::<SelfSubjectAccessReview>::all(client.clone())
         .create(&PostParams::default(), &review)
         .await?
         .status;
@@ -215,63 +217,6 @@ pub(super) fn verify_application_identity(
     {
         return Err(AppError::new(
             "Application changed since operation review",
-            AppErrorKind::ArgoOperationUnavailable,
-        ));
-    }
-    Ok(())
-}
-
-pub(super) async fn validate_resource_action(
-    connection: &super::super::connected::ConnectedArgo,
-    request: &ArgoOperationRequest,
-) -> Result<(), AppError> {
-    let actions = api_get(connection, &resource_action_path(request)).await?;
-    let action = request.resource_action.as_deref();
-    let Some(action_definition) = actions
-        .get("actions")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .find(|item| item.get("name").and_then(Value::as_str) == action || item.as_str() == action)
-        .filter(|item| item.get("disabled").and_then(Value::as_bool) != Some(true))
-    else {
-        return Err(AppError::new(
-            "resource action is not reported by Argo CD",
-            AppErrorKind::ArgoOperationUnavailable,
-        ));
-    };
-    let parameters = request
-        .resource_action_parameters
-        .as_ref()
-        .and_then(Value::as_object);
-    if request.resource_action_parameters.is_some()
-        && parameters.is_none_or(|values| values.values().any(|value| !value.is_string()))
-    {
-        return Err(AppError::new(
-            "resource action parameters must be string values",
-            AppErrorKind::ArgoOperationUnavailable,
-        ));
-    }
-    if action_definition
-        .get("params")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .any(|parameter| {
-            parameter.get("required").and_then(Value::as_bool) == Some(true)
-                && parameter
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .is_some_and(|name| {
-                        parameters
-                            .and_then(|values| values.get(name))
-                            .and_then(Value::as_str)
-                            .is_none_or(str::is_empty)
-                    })
-        })
-    {
-        return Err(AppError::new(
-            "required resource action parameters missing",
             AppErrorKind::ArgoOperationUnavailable,
         ));
     }

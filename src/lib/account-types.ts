@@ -1,4 +1,4 @@
-/** Signed-in identity, access refusals and `users.kubecove.io` management (ADR 0039). */
+/** Signed-in identity, access refusals and `users.kubecove.io` management (ADR 0056). */
 
 export type AccessRoute = "local" | "sharedAccount" | "forwardedToken" | "impersonation";
 export type AccessRefusalReason =

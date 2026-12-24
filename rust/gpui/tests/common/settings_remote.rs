@@ -42,7 +42,7 @@ impl Fixture {
         };
         selected.session_state = state;
         selected.connected = state == RemoteSessionState::Reconnecting;
-        // The refusal names the reason and the next step, as the host sends it (ADR 0039).
+        // The refusal names the reason and the next step, as the host sends it (ADR 0056).
         selected.access_refusal =
             (state == RemoteSessionState::AccessRefused).then(super::account::refusal);
         if state == RemoteSessionState::SignInExpired {

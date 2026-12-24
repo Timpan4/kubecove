@@ -110,7 +110,7 @@ pub enum CloseReason {
     Shutdown,
     /// The sign-in could not be bound to the new session.
     ActivationFailed,
-    /// The user was blocked, removed or signed out, or has other groups (ADR 0039).
+    /// The user was blocked, removed or signed out, or has other groups (ADR 0056).
     AccessChanged,
 }
 

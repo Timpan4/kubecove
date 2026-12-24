@@ -1,4 +1,4 @@
-//! The `users.kubecove.io` custom resource (ADR 0039), read by the server's control client
+//! The `users.kubecove.io` custom resource (ADR 0056), read by the server's control client
 //! and by administrators under their own identity.
 
 use crate::models::{AppError, AppErrorKind};

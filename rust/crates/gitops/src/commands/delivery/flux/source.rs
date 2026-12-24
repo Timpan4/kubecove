@@ -1,7 +1,7 @@
 //! Where a Flux object gets its content: each source by exact reference, what it is configured to
 //! fetch, the artifact it offers and why it cannot offer a newer one.
 use super::object::{FluxObject, GENERATOR_GROUP, Reader, text, title, without_credentials};
-use crate::commands::delivery::argo::report::repository;
+use crate::commands::delivery::argo::source::repository;
 use crate::commands::delivery::evidence;
 use crate::models::{
     AppError, DeliveryBasis, DeliveryBlocker, DeliveryBlockerKind, DeliveryEvidence, DeliveryGap,

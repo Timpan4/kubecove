@@ -19,7 +19,9 @@ struct ProviderState {
     codes: Arc<Mutex<HashMap<String, Authorization>>>,
     claim_mode: Arc<Mutex<ClaimMode>>,
     exchanges: Arc<std::sync::atomic::AtomicUsize>,
-    refresh_tokens: Arc<Mutex<HashMap<String, String>>>,
+    refresh_tokens: Arc<Mutex<HashMap<String, SignedIn>>>,
+    /// Who signs in at the provider's page.
+    subject: Arc<Mutex<String>>,
     refreshes: Arc<std::sync::atomic::AtomicUsize>,
     /// Added to `aud`, with `azp`, as an audience mapper does.
     extra_audience: Option<String>,
@@ -70,9 +72,15 @@ pub(crate) enum ClaimMode {
     EmptySubject,
 }
 
+/// The user and nonce of a login, which its refreshed tokens keep.
+struct SignedIn {
+    subject: String,
+    nonce: String,
+}
+
 struct Authorization {
     redirect_uri: String,
-    nonce: String,
+    signed_in: SignedIn,
     challenge: String,
     client_id: String,
 }
@@ -82,6 +90,7 @@ pub(crate) struct MockProvider {
     shutdown: CancellationToken,
     task: JoinHandle<()>,
     claim_mode: Arc<Mutex<ClaimMode>>,
+    subject: Arc<Mutex<String>>,
     exchanges: Arc<std::sync::atomic::AtomicUsize>,
     refreshes: Arc<std::sync::atomic::AtomicUsize>,
     pub(crate) refresh_gate: Arc<tokio::sync::Mutex<()>>,
@@ -103,6 +112,11 @@ impl MockProvider {
     /// The scopes of the last authorization request.
     pub(crate) fn requested_scopes(&self) -> Option<String> {
         self.scopes.lock().unwrap().clone()
+    }
+
+    /// Later logins are this user's. Earlier ones keep theirs.
+    pub(crate) fn set_subject(&self, subject: &str) {
+        subject.clone_into(&mut self.subject.lock().unwrap());
     }
 
     pub(crate) fn exchanges(&self) -> usize {
@@ -184,6 +198,7 @@ pub(crate) async fn fixture_configured(
         claim_mode: Arc::new(Mutex::new(ClaimMode::Valid)),
         exchanges: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         refresh_tokens: Arc::new(Mutex::new(HashMap::new())),
+        subject: Arc::new(Mutex::new("mock-user".into())),
         refreshes: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         extra_audience: kubernetes_audience.map(str::to_owned),
         refresh_gate: Arc::default(),
@@ -194,6 +209,7 @@ pub(crate) async fn fixture_configured(
     let user_claims = Arc::clone(&state.user_claims);
     let scopes = Arc::clone(&state.scopes);
     let claim_mode = Arc::clone(&state.claim_mode);
+    let subject = Arc::clone(&state.subject);
     let exchanges = Arc::clone(&state.exchanges);
     let refreshes = Arc::clone(&state.refreshes);
     let refresh_gate = Arc::clone(&state.refresh_gate);
@@ -250,6 +266,7 @@ pub(crate) async fn fixture_configured(
             shutdown,
             task,
             claim_mode,
+            subject,
             exchanges,
             refreshes,
             refresh_gate,
@@ -304,6 +321,11 @@ async fn authorize(
 ) -> Result<Redirect, StatusCode> {
     let code = crate::security::random_token().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     provider.scopes.lock().unwrap().clone_from(&query.scope);
+    let subject = provider
+        .subject
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .clone();
     provider
         .codes
         .lock()
@@ -312,7 +334,10 @@ async fn authorize(
             code.clone(),
             Authorization {
                 redirect_uri: query.redirect_uri.clone(),
-                nonce: query.nonce,
+                signed_in: SignedIn {
+                    subject,
+                    nonce: query.nonce,
+                },
                 challenge: query.code_challenge,
                 client_id: query.client_id,
             },
@@ -385,8 +410,8 @@ async fn token(
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let mut claims = json!({
-        "iss": provider.issuer, "aud": authorization.client_id, "sub": "mock-user",
-        "exp": now + 300, "iat": now, "nonce": authorization.nonce,
+        "iss": provider.issuer, "aud": authorization.client_id, "sub": authorization.signed_in.subject,
+        "exp": now + 300, "iat": now, "nonce": authorization.signed_in.nonce,
     });
     provider.user(&mut claims);
     if !matches!(mode, ClaimMode::WithoutExtraAudience) {
@@ -440,7 +465,7 @@ async fn token(
         signature[0] ^= 1;
         id_token = format!("{header}.{payload}.{}", URL_SAFE_NO_PAD.encode(signature));
     }
-    let refresh_token = issue_refresh_token(&provider, authorization.nonce)?;
+    let refresh_token = issue_refresh_token(&provider, authorization.signed_in)?;
     let response = if matches!(mode, ClaimMode::MissingIdToken) {
         json!({"access_token":"discarded-test-access-token","token_type":"Bearer","expires_in":300})
     } else {
@@ -449,17 +474,20 @@ async fn token(
     Ok(Json(response).into_response())
 }
 
-fn issue_refresh_token(provider: &ProviderState, nonce: String) -> Result<String, StatusCode> {
+fn issue_refresh_token(
+    provider: &ProviderState,
+    signed_in: SignedIn,
+) -> Result<String, StatusCode> {
     let token = crate::security::random_token().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     provider
         .refresh_tokens
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .insert(token.clone(), nonce);
+        .insert(token.clone(), signed_in);
     Ok(token)
 }
 
-// Rotates the refresh token, as Keycloak does, and keeps the login nonce.
+// Rotates the refresh token, as Keycloak does, and keeps the login's user and nonce.
 fn refresh(
     provider: &ProviderState,
     form: &HashMap<String, String>,
@@ -471,7 +499,7 @@ fn refresh(
     if matches!(mode, ClaimMode::RefreshUnavailable) {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
-    let nonce = provider
+    let signed_in = provider
         .refresh_tokens
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
@@ -487,8 +515,8 @@ fn refresh(
         300
     };
     let mut claims = json!({
-        "iss": provider.issuer, "aud": "kubecove-test-client", "sub": "mock-user",
-        "exp": now + lifetime, "iat": now, "nonce": nonce,
+        "iss": provider.issuer, "aud": "kubecove-test-client", "sub": signed_in.subject,
+        "exp": now + lifetime, "iat": now, "nonce": signed_in.nonce,
         "jti": crate::security::random_token().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
     });
     provider.user(&mut claims);
@@ -502,7 +530,7 @@ fn refresh(
         &provider.signing_key,
     )
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let refresh_token = issue_refresh_token(provider, nonce)?;
+    let refresh_token = issue_refresh_token(provider, signed_in)?;
     let mut response = json!({
         "access_token": "discarded-test-access-token", "token_type": "Bearer",
         "expires_in": lifetime, "id_token": id_token, "refresh_token": refresh_token,

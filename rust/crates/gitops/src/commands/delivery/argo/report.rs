@@ -1,5 +1,6 @@
 //! The facts one Argo CD Application reports about itself, without judging them.
 use super::super::{evidence, redact::without_credentials};
+use super::source::{Source, repository};
 use crate::commands::json::at;
 use crate::models::{
     DeliveryBasis, DeliveryClaim, DeliveryClaimConfirmation, DeliveryDestination,
@@ -22,8 +23,8 @@ const REPEATED_RESOURCE: &str = "RepeatedResourceWarning";
 /// Another Application tracks an object of this one.
 const SHARED_RESOURCE: &str = "SharedResourceWarning";
 
-pub(in crate::commands::delivery) struct Report<'a> {
-    pub(in crate::commands::delivery) object: DeliveryObjectRef,
+pub(in crate::commands) struct Report<'a> {
+    pub(in crate::commands) object: DeliveryObjectRef,
     app: &'a DynamicObject,
     /// The sources in the spec, which most lists of Applications never need.
     sources: OnceLock<Vec<Source<'a>>>,
@@ -31,189 +32,25 @@ pub(in crate::commands::delivery) struct Report<'a> {
     older: OnceLock<bool>,
 }
 
-/// Where a source is configured.
-#[derive(Clone, Copy)]
-enum Position {
-    Hydrator,
-    Single,
-    Listed(usize),
-}
-
-/// A source, whose fields are looked up when they are asked for.
-pub(in crate::commands::delivery) struct Source<'a> {
-    position: Position,
-    value: &'a Value,
-}
-
 /// A non-empty string at `pointer`.
-pub(in crate::commands::delivery) fn text<'a>(value: &'a Value, pointer: &str) -> Option<&'a str> {
+pub(in crate::commands) fn text<'a>(value: &'a Value, pointer: &str) -> Option<&'a str> {
     at(value, pointer)
         .and_then(Value::as_str)
         .filter(|text| !text.trim().is_empty())
 }
 
-fn string<'a>(value: &'a Value, pointer: &str) -> &'a str {
+pub(super) fn string<'a>(value: &'a Value, pointer: &str) -> &'a str {
     text(value, pointer).unwrap_or_default()
 }
 
-fn items<'a>(value: &'a Value, pointer: &str) -> &'a [Value] {
+pub(in crate::commands) fn items<'a>(value: &'a Value, pointer: &str) -> &'a [Value] {
     at(value, pointer)
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice)
 }
 
-/// A repository without credentials: no user part, query or fragment.
-pub(in crate::commands::delivery) fn repository(url: &str) -> String {
-    // An address without a scheme loses its password first, which can hold `?` or `#`.
-    let url = if url.contains("://") {
-        url
-    } else {
-        without_password(url)
-    };
-    let url = without_credentials(url);
-    url.split(['?', '#']).next().unwrap_or_default().to_string()
-}
-
-/// An address without a scheme, without the `user:password@` before its host. `git@host:path`
-/// names only a login, which stays.
-pub(in crate::commands::delivery) fn without_password(address: &str) -> &str {
-    match address.split_once('@') {
-        Some((user, _)) if user.contains(':') => {
-            address.rsplit_once('@').map_or(address, |(_, host)| host)
-        }
-        _ => address,
-    }
-}
-
-impl<'a> Source<'a> {
-    /// `ApplicationSpec.GetSources`.
-    pub(in crate::commands::delivery) fn all(spec: &'a Value) -> Vec<Self> {
-        let one = |position| move |value| vec![Self { position, value }];
-        if let Some(hydrator) = spec.get("sourceHydrator").filter(|value| value.is_object()) {
-            return one(Position::Hydrator)(hydrator);
-        }
-        let several = items(spec, "/sources");
-        if several.is_empty() {
-            return spec
-                .get("source")
-                .map_or_else(Vec::new, one(Position::Single));
-        }
-        several
-            .iter()
-            .enumerate()
-            .map(|(index, value)| Self {
-                position: Position::Listed(index),
-                value,
-            })
-            .collect()
-    }
-
-    /// The field `source`, or the one at `hydrator` when a hydrator holds the source.
-    fn text(&self, source: &str, hydrator: Option<&str>) -> &'a str {
-        match self.position {
-            Position::Hydrator => hydrator.map_or("", |pointer| string(self.value, pointer)),
-            _ => self
-                .value
-                .get(source)
-                .and_then(Value::as_str)
-                .filter(|text| !text.trim().is_empty())
-                .unwrap_or_default(),
-        }
-    }
-
-    pub(in crate::commands::delivery) fn repo(&self) -> &'a str {
-        match (
-            self.text("repoURL", Some("/syncSource/repoURL")),
-            self.position,
-        ) {
-            ("", Position::Hydrator) => string(self.value, "/drySource/repoURL"),
-            (repo, _) => repo,
-        }
-    }
-
-    pub(in crate::commands::delivery) fn path(&self) -> &'a str {
-        self.text("path", Some("/syncSource/path"))
-    }
-
-    pub(in crate::commands::delivery) fn chart(&self) -> &'a str {
-        self.text("chart", None)
-    }
-
-    pub(in crate::commands::delivery) fn target(&self) -> &'a str {
-        self.text("targetRevision", Some("/syncSource/targetBranch"))
-    }
-
-    /// The field that holds its target revision.
-    pub(in crate::commands::delivery) fn revision_field(&self) -> &'static str {
-        match self.position {
-            Position::Hydrator => "targetBranch",
-            _ => "targetRevision",
-        }
-    }
-
-    /// The name other sources use for this one.
-    fn reference(&self) -> &'a str {
-        self.text("ref", None)
-    }
-
-    /// Where the source is configured, such as `spec.sources[1]`.
-    pub(in crate::commands::delivery) fn field(&self) -> String {
-        match self.position {
-            Position::Hydrator => "spec.sourceHydrator.syncSource".into(),
-            Position::Single => "spec.source".into(),
-            Position::Listed(index) => format!("spec.sources[{index}]"),
-        }
-    }
-
-    /// Helm files in another source, each with the field that names it.
-    fn referenced_files(&self) -> Vec<(String, &'a str)> {
-        let field = self.field();
-        let files = items(self.value, "/helm/valueFiles")
-            .iter()
-            .enumerate()
-            .map(|(index, file)| {
-                (
-                    format!("{field}.helm.valueFiles[{index}]"),
-                    string(file, ""),
-                )
-            });
-        let parameters = items(self.value, "/helm/fileParameters")
-            .iter()
-            .enumerate()
-            .map(|(index, file)| {
-                let field = format!("{field}.helm.fileParameters[{index}].path");
-                (field, string(file, "/path"))
-            });
-        files
-            .chain(parameters)
-            .filter(|(_, file)| file.starts_with('$'))
-            .collect()
-    }
-
-    /// Argo CD takes only files for other sources from a reference without a path.
-    fn renders(&self) -> bool {
-        self.reference().is_empty() || !self.path().is_empty() || !self.chart().is_empty()
-    }
-
-    /// What a revision is a revision of.
-    fn origin(&self) -> (&'a str, &'a str, &'a str) {
-        (self.repo(), self.path(), self.chart())
-    }
-
-    fn label(&self) -> String {
-        let repo = repository(self.repo());
-        if !self.chart().is_empty() {
-            format!("{repo} (chart {})", self.chart())
-        } else if !self.renders() {
-            format!("{repo} (values only)")
-        } else {
-            repo
-        }
-    }
-}
-
 impl<'a> Report<'a> {
-    pub(in crate::commands::delivery) fn new(cluster: &str, app: &'a DynamicObject) -> Self {
+    pub(in crate::commands) fn new(cluster: &str, app: &'a DynamicObject) -> Self {
         Self {
             object: object_ref(cluster, "Application", app),
             app,
@@ -227,7 +64,7 @@ impl<'a> Report<'a> {
             .get_or_init(|| Source::all(self.data().get("spec").unwrap_or(&Value::Null)))
     }
 
-    pub(super) fn data(&self) -> &'a Value {
+    pub(in crate::commands) fn data(&self) -> &'a Value {
         &self.app.data
     }
 
@@ -235,12 +72,12 @@ impl<'a> Report<'a> {
         self.app.metadata.deletion_timestamp.is_some()
     }
 
-    pub(in crate::commands::delivery) fn text(&self, pointer: &str) -> Option<&'a str> {
+    pub(in crate::commands) fn text(&self, pointer: &str) -> Option<&'a str> {
         text(self.data(), pointer)
     }
 
     /// `basis` evidence in this Application, recorded at the time in `recorded`.
-    pub(super) fn fact(
+    pub(in crate::commands) fn fact(
         &self,
         basis: DeliveryBasis,
         field: &str,
@@ -252,12 +89,16 @@ impl<'a> Report<'a> {
         }
     }
 
-    fn reported(&self, field: &str, recorded: Option<&str>) -> DeliveryEvidence {
+    pub(in crate::commands) fn reported(
+        &self,
+        field: &str,
+        recorded: Option<&str>,
+    ) -> DeliveryEvidence {
         self.fact(DeliveryBasis::ControllerReport, field, recorded)
     }
 
     /// When the latest operation ended, or began if it still runs.
-    pub(super) fn operation_time(&self) -> Option<&'a str> {
+    pub(in crate::commands) fn operation_time(&self) -> Option<&'a str> {
         self.text("/status/operationState/finishedAt")
             .or_else(|| self.text("/status/operationState/startedAt"))
     }
@@ -312,7 +153,7 @@ impl<'a> Report<'a> {
     }
 
     /// An operation was requested and the controller has not picked it up.
-    pub(super) fn requested(&self) -> bool {
+    pub(in crate::commands) fn requested(&self) -> bool {
         self.data().get("operation").is_some_and(Value::is_object)
             && !matches!(
                 self.text("/status/operationState/phase"),
@@ -320,7 +161,7 @@ impl<'a> Report<'a> {
             )
     }
 
-    pub(super) fn destination(&self) -> DeliveryDestination {
+    pub(in crate::commands) fn destination(&self) -> DeliveryDestination {
         let server = self.text("/spec/destination/server");
         let name = self.text("/spec/destination/name");
         let local = (server.is_some() || name.is_some())
@@ -490,7 +331,7 @@ impl<'a> Report<'a> {
     }
 
     /// The revision of each source for `role`, by position. A blank one is `None`.
-    pub(super) fn slots(&self, role: DeliveryRevisionRole) -> Vec<Option<&'a str>> {
+    pub(in crate::commands) fn slots(&self, role: DeliveryRevisionRole) -> Vec<Option<&'a str>> {
         self.revision_holder(role)
             .map_or_else(Vec::new, |holder| slots(holder.value))
     }
@@ -566,7 +407,7 @@ impl<'a> Report<'a> {
     /// the same fields that make Argo CD compare again. Argo CD writes the spec it compared to
     /// `comparedTo`: every source with its rendering options, the destination and the ignored
     /// differences. A field missing from the report proves nothing.
-    pub(super) fn compared_to_older_spec(&self) -> bool {
+    pub(in crate::commands) fn compared_to_older_spec(&self) -> bool {
         *self.older.get_or_init(|| {
             let Some(compared) = at(self.data(), "/status/sync/comparedTo") else {
                 return false;
@@ -586,7 +427,7 @@ impl<'a> Report<'a> {
 
     /// Workloads in `status.resources`, by name: Argo CD reports no UIDs. Empty when the list is
     /// for an earlier spec, whose destination can be another cluster.
-    pub(super) fn managed_workloads(&self) -> Vec<DeliveryObjectRef> {
+    pub(in crate::commands) fn managed_workloads(&self) -> Vec<DeliveryObjectRef> {
         if self.compared_to_older_spec() {
             return Vec::new();
         }
@@ -611,7 +452,7 @@ impl<'a> Report<'a> {
     }
 
     /// A reference to an entry of `status.resources` or of a sync result.
-    pub(super) fn resource_ref(&self, resource: &Value) -> Option<DeliveryObjectRef> {
+    pub(in crate::commands) fn resource_ref(&self, resource: &Value) -> Option<DeliveryObjectRef> {
         let version = text(resource, "/version");
         Some(DeliveryObjectRef {
             cluster: self.object.cluster.clone(),
@@ -640,7 +481,10 @@ impl<'a> Report<'a> {
     }
 
     /// The `status.resources` entry for a live object, by name.
-    pub(super) fn managed_object(&self, managed: &DeliveryObjectRef) -> Option<(usize, &'a Value)> {
+    pub(in crate::commands) fn managed_object(
+        &self,
+        managed: &DeliveryObjectRef,
+    ) -> Option<(usize, &'a Value)> {
         let group = managed
             .api_version
             .as_deref()
@@ -692,7 +536,7 @@ struct Holder<'a> {
 }
 
 /// The revision of each source in `parent`, by position. A blank one is `None`.
-fn slots(parent: &Value) -> Vec<Option<&str>> {
+pub(in crate::commands) fn slots(parent: &Value) -> Vec<Option<&str>> {
     let several = items(parent, "/revisions");
     if several.is_empty() {
         return text(parent, "/revision").map(Some).into_iter().collect();

@@ -3,12 +3,14 @@ import { join } from "node:path";
 import type { JsonValue } from "../../src/lib/types";
 
 import { mergeActionMaps } from "./action-maps";
+import { argoRecoverySteps } from "./contract-argo-recovery";
 import { compareSteps } from "./contract-compare";
 import { coverageSteps } from "./contract-coverage";
 import { deliverySteps } from "./contract-delivery";
 import { deliveryCompareSteps } from "./contract-delivery-compare";
 import { deliveryListSteps } from "./contract-delivery-list";
 import { deliveryTraceSteps } from "./contract-delivery-trace";
+import { fluxOperationsSteps } from "./contract-flux-operations";
 import { gatewaySteps } from "./contract-gateway";
 import { detailsCompositionSteps } from "./contract-details-composition";
 import { diagnosisSteps } from "./contract-diagnosis";
@@ -31,12 +33,14 @@ import { yamlSteps } from "./contract-yaml";
 import { isString, object, string } from "./contract-values";
 
 const parsers = mergeActionMaps(
+	argoRecoverySteps,
 	compareSteps,
 	coverageSteps,
 	deliverySteps,
 	deliveryCompareSteps,
 	deliveryListSteps,
 	deliveryTraceSteps,
+	fluxOperationsSteps,
 	gatewaySteps,
 	detailsCompositionSteps,
 	diagnosisSteps,
