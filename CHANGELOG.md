@@ -3,6 +3,31 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.18.1 - 2026-12-24
+### Added
+
+- Find out why the desktop app closed or did not start in a local crash log (#1008).
+- Put the section that explains the problem first in resource details (#1000).
+- Keep terminals and logs open in a dock and read logs of several Pods (#999).
+- Keep a history of observed changes and add KEDA and cert-manager details (#998).
+- List deliveries across contexts, compare them and find what uses a source (#997).
+- Save resource views and filter resources by typing (#996).
+- Show Gateway API evidence and the configured path to a workload (#995).
+- Show GitOps controller health and Flux image and notification evidence (#994).
+- Explain failed rollouts, unbound storage, pending Pods and failed Jobs (#993).
+- Show what holds a delivery in resource details, and columns that CRDs declare (#991).
+- Trace Argo CD and Flux deliveries and list disruption budgets and quotas (#990).
+
+### Fixed
+
+- Start on Ubuntu 24.04, Debian 13, Fedora 43 and Windows PCs without the Visual C++ runtime, with no extra console window on Windows (#1006).
+
+### Maintenance
+
+- Keep validation messages and redraws out of the YAML editor check (#1007).
+- Update axios and document the domutils audit exception (#1001).
+- 2 dependency updates (#1003, #1004).
+
 ## 0.18.0 - 2026-12-22
 ### Improved
 
