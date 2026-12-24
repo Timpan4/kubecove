@@ -20,7 +20,7 @@ use blocks::{Block, Row, applies, blocks};
 use gpui_kit::{Context, Div, SharedString, Window, div, prelude::*, px};
 use kubecove_lib::commands::builtin_kinds::builtin_kind;
 use kubecove_lib::models::{
-    AppErrorKind, DeliveryObjectRef, WorkloadDiagnosis, redact_sensitive_detail,
+    AppErrorKind, DeliveryObjectRef, LogTimeRange, WorkloadDiagnosis, redact_sensitive_detail,
 };
 
 #[derive(Default)]
@@ -28,6 +28,30 @@ pub(in crate::inspector) struct DiagnosisState {
     read: Query<Box<WorkloadDiagnosis>, String>,
     /// The read of the object a row opens. It fails when that object is gone or replaced.
     target: Fetch<()>,
+    /// The object that `target` reads.
+    asked: Option<DeliveryObjectRef>,
+}
+
+impl DiagnosisState {
+    /// The object that a path link names and that did not open, and why.
+    pub(super) fn target_failure(&self) -> Option<(&DeliveryObjectRef, &str)> {
+        self.asked.as_ref().zip(self.target.failure())
+    }
+
+    pub(super) fn opening(&self) -> bool {
+        self.target.loading()
+    }
+}
+
+/// The tab that an opened object shows first.
+#[derive(Clone)]
+pub(super) enum OpenOn {
+    Details,
+    Events(Option<LogTimeRange>),
+    Logs(LogRun),
+    /// The logs of this period, of the container that the tab picks.
+    LogsDuring(Option<LogTimeRange>),
+    Revisions,
 }
 
 impl Inspector {
@@ -68,11 +92,11 @@ impl Inspector {
     }
 
     /// Reads the exact object first, so a replaced or deleted one is reported here instead of
-    /// opened. `logs` opens the logs of one container run.
-    fn open_diagnosis_target(
+    /// opened.
+    pub(super) fn open_exact_target(
         &mut self,
         target: DeliveryObjectRef,
-        logs: Option<LogRun>,
+        on: OpenOn,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -89,6 +113,7 @@ impl Inspector {
             target.namespace.clone(),
         );
         let read = self.timings.measure("get_resource_details", read);
+        detail.diagnosis.asked = Some(target.clone());
         detail.diagnosis.target = Fetch::start(cx.spawn_in(window, async move |this, cx| {
             let result = read.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -108,12 +133,26 @@ impl Inspector {
                             this.close_detail(cx);
                             this.visit_resource(&resource, cx);
                             this.show_loaded_detail(resource, None, Ok(data), window, cx);
-                            if let Detail::Ready(detail) = &mut this.detail
-                                && logs.is_some()
-                            {
-                                detail.log_target = logs;
-                                this.set_tab(DetailTab::Logs, window, cx);
-                            }
+                            let Detail::Ready(detail) = &mut this.detail else {
+                                return;
+                            };
+                            let tab = match on {
+                                OpenOn::Details => return,
+                                OpenOn::Events(range) => {
+                                    detail.set_period(range);
+                                    DetailTab::Events
+                                }
+                                OpenOn::Logs(run) => {
+                                    detail.log_target = Some(run);
+                                    DetailTab::Logs
+                                }
+                                OpenOn::LogsDuring(range) => {
+                                    detail.set_period(range);
+                                    DetailTab::Logs
+                                }
+                                OpenOn::Revisions => DetailTab::Revisions,
+                            };
+                            this.set_tab(tab, window, cx);
                         });
                         return;
                     }
@@ -343,7 +382,8 @@ fn open_button(
         .child(ui::xs(text))
         .when(!opening, |control| {
             control.on_click(cx.listener(move |this, _, window, cx| {
-                this.open_diagnosis_target(target.clone(), logs.clone(), window, cx)
+                let on = logs.clone().map_or(OpenOn::Details, OpenOn::Logs);
+                this.open_exact_target(target.clone(), on, window, cx)
             }))
         })
 }

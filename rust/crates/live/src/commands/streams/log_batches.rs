@@ -161,6 +161,7 @@ mod tests {
                     pod_name: "api".into(),
                     pod_uid: None,
                     container: Some("app".into()),
+                    restart: None,
                 };
                 let mut reader = BufReader::new(&b"first\n\nlast\n"[..]);
                 let mut messages = Vec::new();
@@ -227,6 +228,7 @@ mod tests {
             pod_name: "pod".into(),
             pod_uid: None,
             container: Some("app".into()),
+            restart: None,
         };
         let mut batches = Vec::new();
         read_log_batches(&mut reader, "logs", Some(&source), None, |lines| {

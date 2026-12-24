@@ -22,11 +22,23 @@ struct Source {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Reconnect {
+    gap: bool,
+    gap_at: String,
+    restart: i32,
+    clock_offset: i64,
+}
+
+#[derive(Deserialize)]
 struct Data {
     limit: usize,
     sources: Vec<Source>,
     replacement: Source,
     sidecar: Source,
+    rollout: Vec<Source>,
+    reconnect: Reconnect,
+    reconnected: String,
     steady: String,
     crowded: Source,
     flood: usize,
@@ -106,6 +118,7 @@ impl PodStream {
                 pod_name: state.pod_name.clone(),
                 pod_uid: state.pod_uid.clone(),
                 container: Some(state.container.clone()),
+                restart: state.restart,
             }),
         });
     }
@@ -187,6 +200,32 @@ impl Fixture {
                     stream.sources.push(DATA.replacement.clone());
                     stream.report(id);
                     stream.lines(id, &DATA.replacement, DATA.replacement.lines.clone());
+                }
+                "rollout" => {
+                    for source in &mut stream.sources {
+                        let name = &source.state.pod_name;
+                        if DATA.rollout.iter().any(|new| new.state.pod_name == *name) {
+                            source.state.status = LogSourceStatus::Left;
+                            source.state.message = None;
+                        }
+                    }
+                    stream.sources.extend(DATA.rollout.iter().cloned());
+                    stream.report(id);
+                    for source in &DATA.rollout {
+                        stream.lines(id, source, source.lines.clone());
+                    }
+                    continue;
+                }
+                "reconnect" => {
+                    let source = stream.sources.last_mut().expect("the fixture has sources");
+                    source.state.gap = DATA.reconnect.gap;
+                    source.state.gap_at = Some(DATA.reconnect.gap_at.clone());
+                    source.state.restart = Some(DATA.reconnect.restart);
+                    source.state.clock_offset = Some(DATA.reconnect.clock_offset);
+                    let source = source.clone();
+                    stream.report(id);
+                    stream.lines(id, &source, vec![DATA.reconnected.clone()]);
+                    continue;
                 }
                 "sidecar" => {
                     stream.sources.push(DATA.sidecar.clone());

@@ -323,6 +323,8 @@ export interface PodExecSessionRequest {
 	kubeconfigEnvVar?: string;
 	namespace: string;
 	podName: string;
+	/** The confirmed Pod. A Pod that took over its name is refused. */
+	podUid?: string;
 	container?: string;
 	command: string[];
 	stdin: boolean;

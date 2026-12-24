@@ -1,7 +1,7 @@
 //! Slices of the endpoint controller that are behind the Service's target port.
 
 use super::endpoints::ObservedEndpoints;
-use super::evaluate::{Evidence, Listing, count, finding, selector};
+use super::evaluate::{Evidence, Listing, count, finding, selector, slice_object};
 use super::ports::{PodPort, resolve_on_pod, target};
 use crate::models::{PathFinding, PathFindingCode, PathFindingSeverity};
 use k8s_openapi::api::core::v1::{Pod, ServicePort};
@@ -34,8 +34,13 @@ pub(super) fn outdated_port(
             }
         }
     };
-    let pairs: Vec<_> = endpoints
-        .ready_on_another_port(port, expected)
+    let differing = endpoints.ready_on_another_port(port, expected);
+    let next = differing
+        .keys()
+        .next()
+        .and_then(|(_, published)| endpoints.slice_on_port(port, *published))
+        .map(|slice| slice_object(evidence.namespace, slice));
+    let pairs: Vec<_> = differing
         .into_iter()
         .map(|((wanted, published), pods)| {
             let pods = count(pods.len(), "ready Pod");
@@ -44,13 +49,13 @@ pub(super) fn outdated_port(
         .collect();
     (!pairs.is_empty()).then(|| {
         finding(
-            PathFindingCode::EndpointsOutdated,
+            PathFindingCode::EndpointPortDiffers,
             PathFindingSeverity::Warning,
             format!(
                 "{label} is published on {}. The EndpointSlices may be behind the Service, so requests can go to the old port.",
                 pairs.join(", ")
             ),
-            None,
+            next,
         )
     })
 }

@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { Search } from "lucide-svelte";
+	import { untrack } from "svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
 	import {
 		Badge,
+		Button,
 		Empty,
 		EmptyDescription,
 		EmptyHeader,
@@ -13,7 +15,7 @@
 		TabsContent,
 	} from "@/components/ui/svelte";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
-	import type { ResourceEventSummary } from "@/lib/types";
+	import type { LogTimeRange, ResourceEventSummary } from "@/lib/types";
 	import {
 		buildEventSummary,
 		EVENT_TYPE_FILTER_OPTIONS,
@@ -32,20 +34,27 @@
 		sortedEvents,
 		formatEventExactTime,
 		formatEventCompactTime,
+		timeRange,
+		formatFullTimestamp,
 	}: {
 		eventsQuery: EventsQueryState;
 		sortedEvents: ResourceEventSummary[];
 		formatEventExactTime: (event: ResourceEventSummary) => string;
 		formatEventCompactTime: (event: ResourceEventSummary) => string;
+		/** The time that the control which opened this tab asked for. */
+		timeRange?: LogTimeRange;
+		formatFullTimestamp: (timestamp: string) => string;
 	} = $props();
 	const loading = loadingDelay(() => eventsQuery.isPending);
 
 	let eventSearch = $state("");
 	let eventTypeFilter = $state<EventTypeFilter>("all");
+	let range = $state.raw(untrack(() => timeRange));
+	const outside = $derived(range ? sortedEvents.length - filterResourceEvents(sortedEvents, "all", "", range).length : 0);
 
 	const eventSummary = $derived(buildEventSummary(sortedEvents));
 	const visibleEvents = $derived(
-		filterResourceEvents(sortedEvents, eventTypeFilter, eventSearch),
+		filterResourceEvents(sortedEvents, eventTypeFilter, eventSearch, range),
 	);
 
 	function eventToneClass(eventType: string): string {
@@ -181,11 +190,21 @@
 				<Badge variant="outline">{eventSummary.namespaceLabel}</Badge>
 			</div>
 
+			{#if range}
+				<div class="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border bg-background/40 p-2 text-xs">
+					<div class="min-w-0 wrap-anywhere">
+						<p>Events from {formatFullTimestamp(range.start)} to {formatFullTimestamp(range.end)}.</p>
+						<p class="text-muted-foreground">{outside} of {sortedEvents.length} events are outside this time.</p>
+					</div>
+					<Button variant="outline" size="xs" onclick={() => (range = undefined)}>Show all events</Button>
+				</div>
+			{/if}
+
 			{#if visibleEvents.length === 0}
 				<Empty class="min-h-28 border border-dashed">
 					<EmptyHeader>
 						<EmptyTitle>No matching events</EmptyTitle>
-						<EmptyDescription>Adjust the search text or event type filter.</EmptyDescription>
+						<EmptyDescription>Adjust the search text{range ? ", time" : ""} or event type filter.</EmptyDescription>
 					</EmptyHeader>
 				</Empty>
 			{:else}

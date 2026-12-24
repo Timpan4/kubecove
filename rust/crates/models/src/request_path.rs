@@ -1,6 +1,7 @@
 //! The configured path of a request from an Ingress or Service to Pods.
 //! It holds configured routing and observed endpoint state, never observed traffic.
 
+use super::LogTimeRange;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +46,34 @@ pub struct ServicePath {
     /// The first break in path order, then warnings and unverified parts.
     pub findings: Vec<PathFinding>,
     pub steps: Vec<PathStep>,
+    /// Where to continue from the findings. `None` when there are none, or no Pod to name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub related: Option<PathRelated>,
+}
+
+/// The exact Pods behind the findings, and the time in which to read them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PathRelated {
+    /// The Pods that a finding names come first.
+    pub pods: Vec<PathObject>,
+    pub omitted: usize,
+    pub change: Option<PathChange>,
+    /// From the change, else from the oldest listed Pod, to this read.
+    pub window: Option<LogTimeRange>,
+    /// What could not be read, and what the window therefore does not cover.
+    pub gaps: Vec<String>,
+}
+
+/// The rollout that created the first of the related Pods.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PathChange {
+    /// The Deployment or `StatefulSet` whose revisions show the change.
+    pub workload: PathObject,
+    pub revision: Option<String>,
+    /// When the `ReplicaSet` of that revision was created.
+    pub created_at: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,6 +126,9 @@ pub enum PathFindingCode {
     NamedPortMissing,
     PortNotDeclared,
     EndpointsMissing,
+    /// An `EndpointSlice` names a Pod that the selector does not match.
     EndpointsOutdated,
+    /// An `EndpointSlice` publishes another number than the target port.
+    EndpointPortDiffers,
     ReadIncomplete,
 }

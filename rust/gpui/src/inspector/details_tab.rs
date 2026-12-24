@@ -16,6 +16,7 @@ pub(super) use composition::{
 };
 pub(super) use diagnosis::DiagnosisState;
 pub(super) use metadata::MetadataDisclosure;
+pub(super) use request_path::can_follow;
 
 use super::Inspector;
 use super::detail::ResourceDetail;

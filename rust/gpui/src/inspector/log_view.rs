@@ -1,5 +1,10 @@
 //! User-applied snapshot options and explicit export of the visible log rows.
-use super::{Inspector, logs_state::LogsState};
+use super::{
+    Inspector,
+    detail::{Detail, DetailTab},
+    logs_state::LogsState,
+};
+use crate::logs::MAX_RETAINED_LOG_LINES;
 use crate::preferences::TimestampTimezone;
 use chrono::{DateTime, Local, NaiveDateTime, Utc};
 use gpui_kit::{
@@ -176,6 +181,26 @@ impl LogsState {
         text
     }
 
+    /// `LogSession.showRange`: the next start reads this period, with as many lines as fit.
+    pub(super) fn read_range(
+        &mut self,
+        range: LogTimeRange,
+        window: &mut Window,
+        cx: &mut Context<Inspector>,
+    ) {
+        self.view.previous = false;
+        self.view.range = Some(range);
+        // The menu fills its fields from the new range.
+        self.view.draft_zone = None;
+        self.tail_menu_open = false;
+        self.since = None;
+        self.tail_lines = MAX_RETAINED_LOG_LINES as i64;
+        let lines = self.tail_lines.to_string();
+        self.tail_input
+            .update(cx, |input, cx| input.set_value(lines, window, cx));
+        self.task = None;
+    }
+
     fn ensure_tail(&mut self, window: &mut Window, cx: &mut Context<Inspector>) {
         if self.tail_lines == 0 && self.view.snapshot() {
             self.tail_lines = 200;
@@ -192,6 +217,23 @@ impl Inspector {
     pub fn set_log_timezone_for_parity(&mut self, zone: TimestampTimezone, cx: &mut Context<Self>) {
         self.persisted.preferences.timestamp_timezone = zone;
         cx.notify();
+    }
+
+    /// Opens the Logs tab on the period that the timeline covers.
+    pub(super) fn show_log_range(
+        &mut self,
+        range: LogTimeRange,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Detail::Ready(detail) = &mut self.detail else {
+            return;
+        };
+        detail.log_range = Some(range.clone());
+        if let Some(logs) = &mut detail.logs {
+            logs.read_range(range, window, cx);
+        }
+        self.set_tab(DetailTab::Logs, window, cx);
     }
 
     pub(super) fn toggle_previous(

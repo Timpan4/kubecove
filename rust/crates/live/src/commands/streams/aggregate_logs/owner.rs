@@ -50,35 +50,54 @@ impl PodOwner {
         }
     }
 
-    /// An unverified Pod counts as owned: its labels match, and `unverified` says so.
+    /// An unverified Pod counts as owned: its labels match. `unverified` tells them apart.
     pub(super) fn owns(&self, metadata: &ObjectMeta) -> bool {
         match self {
             Self::Selector => true,
             Self::StatefulSet(target) => target.owns(metadata),
-            Self::Deployment { replica_sets, .. } => controller(metadata, "apps/v1", "ReplicaSet")
-                .is_some_and(|set| {
-                    !matches!(replica_sets.get(&set.uid), Some(ReplicaSetOwner::Other))
-                }),
+            Self::Deployment { .. } => self
+                .replica_set(metadata)
+                .is_some_and(|set| !self.disowns(Some(set))),
         }
     }
 
-    pub(super) fn unverified(&self) -> Option<&str> {
+    /// Whether a read proved that the `ReplicaSet` belongs to something else.
+    pub(super) fn disowns(&self, replica_set: Option<&str>) -> bool {
+        let (Self::Deployment { replica_sets, .. }, Some(set)) = (self, replica_set) else {
+            return false;
+        };
+        matches!(replica_sets.get(set), Some(ReplicaSetOwner::Other))
+    }
+
+    /// The UID that decides who owns the Pod, when that takes a read.
+    pub(super) fn replica_set<'a>(&self, metadata: &'a ObjectMeta) -> Option<&'a str> {
+        matches!(self, Self::Deployment { .. })
+            .then(|| controller(metadata, "apps/v1", "ReplicaSet"))
+            .flatten()
+            .map(|set| set.uid.as_str())
+    }
+
+    /// Why nobody could tell who owns the Pods of this `ReplicaSet`.
+    pub(super) fn unverified(&self, replica_set: Option<&str>) -> Option<&str> {
         let Self::Deployment { replica_sets, .. } = self else {
             return None;
         };
-        replica_sets.values().find_map(|owner| match owner {
-            ReplicaSetOwner::Denied(message) | ReplicaSetOwner::Unread(message) => {
-                Some(message.as_str())
+        match replica_sets.get(replica_set?) {
+            Some(ReplicaSetOwner::Denied(message) | ReplicaSetOwner::Unread(message)) => {
+                Some(message)
             }
-            ReplicaSetOwner::Deployment | ReplicaSetOwner::Other => None,
-        })
+            Some(ReplicaSetOwner::Deployment | ReplicaSetOwner::Other) => None,
+            None => Some("the ReplicaSet was not read"),
+        }
     }
 
-    /// Reads each `ReplicaSet` that owns one of `pods` and was not read before.
-    pub(super) async fn verify(&mut self, client: &Client, namespace: &str, pods: &[Pod]) {
+    /// Reads each `ReplicaSet` that owns one of `pods` and was not read before. True when a
+    /// read that had failed now gave an answer, which can change what known Pods are.
+    pub(super) async fn verify(&mut self, client: &Client, namespace: &str, pods: &[Pod]) -> bool {
         let Self::Deployment { uid, replica_sets } = self else {
-            return;
+            return false;
         };
+        let mut settled = false;
         let sets: Api<ReplicaSet> = Api::namespaced(client.clone(), namespace);
         // A failed read is tried once per call, however many Pods share the ReplicaSet.
         let mut read = Vec::new();
@@ -86,11 +105,11 @@ impl PodOwner {
             let Some(set) = controller(&pod.metadata, "apps/v1", "ReplicaSet") else {
                 continue;
             };
-            let settled = !matches!(
+            let answered = !matches!(
                 replica_sets.get(&set.uid),
                 None | Some(ReplicaSetOwner::Unread(_))
             );
-            if settled || read.contains(&set.uid) {
+            if answered || read.contains(&set.uid) {
                 continue;
             }
             read.push(set.uid.clone());
@@ -115,7 +134,10 @@ impl PodOwner {
                 Ok(Err(_)) => ReplicaSetOwner::Unread("the ReplicaSet read failed".into()),
                 Err(_) => ReplicaSetOwner::Unread("the ReplicaSet read timed out".into()),
             };
-            replica_sets.insert(set.uid.clone(), owner);
+            let answered = !matches!(owner, ReplicaSetOwner::Unread(_));
+            let known = replica_sets.insert(set.uid.clone(), owner).is_some();
+            settled |= known && answered;
         }
+        settled
     }
 }

@@ -84,4 +84,11 @@ describe("events tab model", () => {
 			);
 		}
 	});
+
+	test("keeps events inside a time range, its ends, and events without a time", () => {
+		const range = { start: "2026-06-29T20:33:00Z", end: "2026-06-29T20:34:00Z" };
+		const undated = { ...events[0], reason: "Undated", lastSeenAt: undefined };
+		const reasons = filterResourceEvents([...events, undated], "all", "", range).map((event) => event.reason);
+		expect(reasons).toEqual(["BackOff", "Pulled", "Undated"]);
+	});
 });

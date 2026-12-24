@@ -1,4 +1,4 @@
-import type { PathFinding, PathObject, RequestPath, ResourceSummary, ServicePath } from "@/lib/types";
+import type { PathChange, PathFinding, PathObject, RequestPath, ResourceSummary, ServicePath } from "@/lib/types";
 import type { ChipVariant } from "./constants";
 
 const FOLLOWED_API_VERSIONS = new Map([
@@ -25,6 +25,12 @@ export function unexplainedFindings({ routes }: Pick<RequestPath, "routes">, { s
 	return findings.filter((finding) => !explained.some((routed) =>
 		routed?.message === finding.message && routed.next?.name === finding.next?.name
 	));
+}
+
+export function changeText({ workload, revision, createdAt }: PathChange, formatTime: (timestamp: string) => string): string {
+	const name = `${workload.kind} ${workload.name}`;
+	const change = revision ? `Revision ${revision} of ${name}` : name;
+	return createdAt ? `${change}. ReplicaSet created ${formatTime(createdAt)}.` : `${change}.`;
 }
 
 /** The row to open for an object on the path, in the context the path was read from. */

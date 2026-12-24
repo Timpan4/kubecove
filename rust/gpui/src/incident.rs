@@ -6,7 +6,7 @@ use crate::incidents::{guidance::Tone, signals};
 use crate::model::exact_timestamp;
 use crate::preferences::TimestampTimezone;
 use chrono::{DateTime, FixedOffset};
-use kubecove_lib::models::{ResourceEventSummary, ResourceSummary};
+use kubecove_lib::models::{LogTimeRange, ResourceEventSummary, ResourceSummary};
 use serde_json::Value;
 use std::cmp::Ordering;
 
@@ -325,6 +325,19 @@ pub enum EventFilter {
     Normal,
 }
 
+/// `inRange` in `eventsTabModel.ts`. Both ends count. An event without a time stays, since
+/// nothing says that it is outside.
+pub fn in_range(event: &ResourceEventSummary, range: &LogTimeRange) -> bool {
+    let bounds = (
+        parse(Some(range.start.as_str())),
+        parse(Some(range.end.as_str())),
+    );
+    match (parse(event.last_seen_at.as_deref()), bounds) {
+        (Some(time), (Some(start), Some(end))) => start <= time && time <= end,
+        _ => true,
+    }
+}
+
 /// `filterResourceEvents`.
 pub fn filter_events<'a>(
     events: &'a [ResourceEventSummary],
@@ -352,4 +365,31 @@ pub fn filter_events<'a>(
                 .any(|value| normalized(value).contains(&query))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The same cases as `eventsTabModel.test.ts`.
+    #[test]
+    fn a_range_keeps_its_ends_and_events_without_a_time() {
+        let range = LogTimeRange {
+            start: "2026-06-29T20:33:00Z".into(),
+            end: "2026-06-29T20:34:00Z".into(),
+        };
+        let shown = |time: Option<&str>| {
+            let event: ResourceEventSummary = serde_json::from_value(serde_json::json!({
+                "eventType": "Normal", "reason": "Pulled", "message": "", "count": 1,
+                "lastSeen": "", "lastSeenAt": time, "source": "kubelet", "namespace": null
+            }))
+            .unwrap();
+            in_range(&event, &range)
+        };
+        assert!(shown(Some("2026-06-29T20:33:00Z")));
+        assert!(shown(Some("2026-06-29T20:34:00Z")));
+        assert!(shown(None));
+        assert!(!shown(Some("2026-06-29T20:32:59Z")));
+        assert!(!shown(Some("2026-06-29T20:34:01Z")));
+    }
 }

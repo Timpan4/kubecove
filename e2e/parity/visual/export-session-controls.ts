@@ -1,7 +1,15 @@
 import { buildPodExecRequest } from "../../../src/features/live-sessions/podExecHelpers";
 import type { TauriClient } from "../../../src/lib/tauri";
 import { execEndMessage, forwardReplayState } from "../../../src/lib/tauri-dev-mock-session-controls";
-import type { PodExecSessionMessage, PodExecSessionRequest, PodExecSessionSummary, PortForwardRequest, PortForwardSessionSummary, ResourceSummary } from "../../../src/lib/types";
+import type { PodExecSessionMessage, PodExecSessionRequest, PodExecSessionSummary, PortForwardRequest, PortForwardSessionSummary, ResourceDetailsFull, ResourceSummary } from "../../../src/lib/types";
+
+/** The UID both clients send with a log or exec request, so the native mock answers only for the opened Pod. */
+export async function openedPodUid(client: TauriClient, clusterContext: string, namespace: string | null | undefined, name: string): Promise<string> {
+    const { summary, metadata } = await client.invoke<ResourceDetailsFull>("get_resource_details", { clusterContext, kind: "Pod", name, namespace });
+    const uid = summary.uid ?? (metadata as { uid?: string } | undefined)?.uid;
+    if (!uid) throw new Error(`Pod fixture ${clusterContext}/${name} has no UID`);
+    return uid;
+}
 
 export async function exportSessionControls(client: TauriClient, resources: ResourceSummary[]) {
     const forwardRequests: PortForwardRequest[] = [
@@ -28,7 +36,7 @@ export async function exportSessionControls(client: TauriClient, resources: Reso
     const pod = execPod("mock-dev", "payments-api-7d9c9b7f8d-k2r9p");
     const execs: { request: PodExecSessionRequest; summary: PodExecSessionSummary; messages: PodExecSessionMessage[] }[] = [];
     const exportExec = async (pod: ResourceSummary, container: string, command: string[]) => {
-        const built = buildPodExecRequest(pod, { container, command, cols: 100, rows: 32 });
+        const built = buildPodExecRequest(pod, { podUid: await openedPodUid(client, pod.cluster, pod.namespace, pod.name), container, command, cols: 100, rows: 32 });
         if (!built.ok) throw new Error(built.message);
         const messages: PodExecSessionMessage[] = [];
         if (!client.createChannel) throw new Error("Browser fixture client requires controlled channels");

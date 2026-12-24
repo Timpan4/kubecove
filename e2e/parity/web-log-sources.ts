@@ -56,6 +56,10 @@ export const logSourcesActions = {
 			.filter((source) => source.scrollWidth > source.clientWidth).map((source) => source.textContent));
 		if (cut.length > 0) throw new Error(`Log rows cut off the UID or container: ${cut.join(", ")}`);
 	},
+	async expectLogIdentity(page, step) {
+		const row = page.locator('[data-log-row][role="button"]').filter({ has: page.getByText(step.line, { exact: true }) });
+		await expectEqual(page, "Log line identity", async () => (await row.locator("[data-log-identity]").textContent())?.trim(), step.identity);
+	},
 	async expectLogPodStreams(page, step) {
 		await expectEqual(page, "Open Pod log streams", () => page.evaluate(async (path): Promise<number> => (await import(path)).openLogPods(), podsModule), step.count);
 	},

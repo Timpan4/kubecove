@@ -632,7 +632,7 @@ pub(super) fn logs_panel(
         .aria_label("No containers found")
         .into_any_element();
     }
-    let (problems, notes) = logs.notices();
+    let (problems, notes) = logs.notices(preferences.timestamp_timezone);
     let error = logs.error.as_ref().map(|error| {
         div()
             .id("log-error")

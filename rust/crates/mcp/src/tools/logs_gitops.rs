@@ -22,6 +22,7 @@ pub async fn get_pod_logs(arguments: args::PodLogsArgs) -> Result<Value, AppErro
         kubeconfig_env_var: None,
         namespace: arguments.namespace,
         pod_name: arguments.pod,
+        pod_uid: None,
         container: arguments.container,
         tail_lines: arguments.tail_lines,
         since_seconds: arguments.since_seconds,

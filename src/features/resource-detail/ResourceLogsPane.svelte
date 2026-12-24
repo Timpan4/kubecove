@@ -13,7 +13,7 @@
 	} from "@/components/ui/svelte";
 	import { sessionDock } from "@/features/session-dock/dock.svelte";
 	import type { TauriClient } from "@/lib/tauri";
-	import type { ResourceSummary } from "@/lib/types";
+	import type { LogTimeRange, ResourceSummary } from "@/lib/types";
 	import type { ParsedLogLine } from "./log-helpers";
 	import { LogSession } from "./logSession.svelte";
 	import LogSessionView from "./LogSessionView.svelte";
@@ -25,6 +25,7 @@
 		kubeconfigSourceKey,
 		containerOptions,
 		previousRun,
+		timeRange,
 		selectedContainer = $bindable(""),
 		active,
 		logFilter = $bindable(""),
@@ -39,6 +40,8 @@
 		containerOptions: string[];
 		/** Which run of the container was asked for: its previous one, its current one or either. */
 		previousRun?: boolean;
+		/** The period that the timeline, an incident or a request path finding asked for. */
+		timeRange?: LogTimeRange;
 		selectedContainer: string;
 		active: boolean;
 		logFilter: string;
@@ -58,21 +61,33 @@
 			wrapLines: logWrapLines,
 			latestFirst: logLatestFirst,
 			previous: asked.previous,
+			timeRange,
 		});
 	}
 
 	// A stream has one owner: this pane, or the dock once it is handed over.
-	// The dock's stream answers for this target unless another container's logs, or another run's, were asked for.
+	// The dock's stream answers for this target unless another container's logs, another run's or another period's were asked for.
 	// `selectedContainer` follows the shown stream, so what was asked for is kept from the start.
 	const asked = untrack(() => ({ container: selectedContainer, previous: previousRun }));
 	const answer = $derived(docked.findLast(({ session }) => (!asked.container || session.container === asked.container) &&
-		(asked.previous === undefined || session.previous === asked.previous)));
+		(asked.previous === undefined || session.previous === asked.previous) &&
+		(!timeRange || (session.timeRange?.start === timeRange.start && session.timeRange.end === timeRange.end))));
 	const shown = $derived(answer ?? docked.at(-1));
 	let own = $state.raw(untrack(() => (answer ? null : open())));
 	onDestroy(() => own?.dispose());
 
 	$effect(() => {
 		if (own === null && docked.length === 0) own = untrack(open);
+	});
+
+	$effect(() => {
+		const range = timeRange;
+		if (!range) return;
+		untrack(() => {
+			// A docked stream keeps what its user chose, so the period gets its own stream.
+			if (own) own.showRange(range);
+			else if (!answer) own = open();
+		});
 	});
 
 	$effect(() => {

@@ -34,6 +34,7 @@
 	let {
 		client,
 		resource,
+		podUid,
 		kubeconfigSourceKey,
 		container,
 		command,
@@ -44,6 +45,7 @@
 	}: {
 		client: TauriClient;
 		resource: ResourceSummary;
+		podUid?: string;
 		kubeconfigSourceKey?: string;
 		container: string;
 		command: readonly string[];
@@ -202,6 +204,7 @@
 			{
 				command,
 				container,
+				podUid,
 				cols: terminal?.cols ?? DEFAULT_COLS,
 				rows: terminal?.rows ?? DEFAULT_ROWS,
 			},

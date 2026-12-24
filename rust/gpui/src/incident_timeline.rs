@@ -3,6 +3,9 @@
 //! `incident-timeline-labels.ts`. The latest log line is not an entry here.
 
 mod containers;
+mod window;
+
+pub use window::evidence_window;
 
 use crate::incident::{
     ConditionRow, SignalTone, completed_readiness, disruption_target, is_warning, millis, parse,

@@ -291,6 +291,7 @@ fn backend_reads(context: &str) -> (Arc<dyn Backend>, Vec<Value>) {
             kubeconfig_env_var: None,
             namespace: "profile".into(),
             pod_name: pod.name.clone(),
+            pod_uid: None,
             container: Some("app".into()),
             tail_lines: Some(500),
             since_seconds: None,

@@ -1,3 +1,4 @@
+export { evidenceWindow } from "./evidence-window";
 export {
 	buildIncidentSignals,
 	dynamicResourceKindFromSummary,

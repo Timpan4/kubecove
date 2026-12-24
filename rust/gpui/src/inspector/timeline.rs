@@ -5,7 +5,7 @@ mod model;
 pub(super) use model::State;
 
 use super::Inspector;
-use super::detail::ResourceDetail;
+use super::detail::{DetailTab, ResourceDetail, available};
 use super::events::{EventsLoad, badge, tone_colors};
 use super::loading::{LoadingDelays, Phase};
 use super::windowed::{ScrollLayout, row_id};
@@ -423,6 +423,10 @@ pub(super) fn timeline(
             },
         )
     };
+    // `canShowLogs` offers the period only where the Logs tab exists.
+    let log_range = available(DetailTab::Logs, summary)
+        .then(|| entries::evidence_window(items.iter().map(|item| item.timestamp.as_deref())))
+        .flatten();
     let header = div()
         .mb(px(12.))
         .pb(px(8.))
@@ -445,8 +449,18 @@ pub(super) fn timeline(
         .child(
             div()
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .gap(px(4.))
+                .children(log_range.map(|range| {
+                    ghost_button(
+                        "timeline-open-logs",
+                        "Logs for this period",
+                        cx.listener(move |this, _, window, cx| {
+                            this.show_log_range(range.clone(), window, cx)
+                        }),
+                    )
+                }))
                 .child(ghost_button(
                     "timeline-expand-all",
                     "Expand all",

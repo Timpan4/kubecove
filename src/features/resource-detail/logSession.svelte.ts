@@ -45,6 +45,8 @@ export interface LogViewOptions {
 	latestFirst: boolean;
 	/** Opens on the container's previous run. */
 	previous?: boolean;
+	/** Opens on this period instead of the live log. */
+	timeRange?: LogTimeRange;
 }
 
 /** Resolves to the reason the stream must not start, or null when it may. */
@@ -81,6 +83,8 @@ export class LogSession {
 	appendedCount = $state(0);
 	/** Older lines were dropped to stay within the retained limit. */
 	dropped = $state(false);
+	/** Lines of the current or last pause that no longer fit and never showed. */
+	pausedDrops = $state(0);
 	/** Bumped when the lines restart, so a view returns to the latest line. */
 	resetCount = $state(0);
 	/** Names what the lines were read from while they are older than the selected options. */
@@ -160,6 +164,7 @@ export class LogSession {
 		this.wrapLines = options.wrapLines;
 		this.latestFirst = options.latestFirst;
 		this.previous = options.previous ?? false;
+		if (options.timeRange) this.showRange(options.timeRange);
 		$effect(() => {
 			const options = this.source.containerOptions;
 			if (!this.isPod) this.container = "";
@@ -206,6 +211,14 @@ export class LogSession {
 		this.#reconnectVersion += 1;
 	}
 
+	/** Reads the period that the timeline or an incident covers, with as many lines as fit. */
+	showRange(range: LogTimeRange) {
+		this.timeRange = range;
+		this.sinceSeconds = undefined;
+		this.previous = false;
+		this.tailLines = MAX_RETAINED_LOG_LINES;
+	}
+
 	/** Reads other Pods or containers. Sources that stay keep their stream and lines. */
 	select(next: LogSourceSelection) {
 		const previous = this.selection;
@@ -245,6 +258,7 @@ export class LogSession {
 		this.lines = [];
 		this.kept = "";
 		this.dropped = false;
+		this.pausedDrops = 0;
 		this.pendingCount = 0;
 		this.appendedCount = 0;
 		this.resetCount += 1;
@@ -254,6 +268,7 @@ export class LogSession {
 		this.#flushQueued();
 		if (!this.paused) {
 			this.paused = true;
+			this.pausedDrops = 0;
 			return;
 		}
 		this.paused = false;
@@ -278,8 +293,12 @@ export class LogSession {
 		this.#incoming = [];
 		this.#incomingCount = 0;
 		if (this.paused) {
-			if (this.#pending.length + count > MAX_RETAINED_LOG_LINES) this.dropped = true;
+			const held = this.#pending.length + count;
 			this.#pending = newestLogEntries([...this.#pending, ...entries]);
+			if (held > this.#pending.length) {
+				this.dropped = true;
+				this.pausedDrops += held - this.#pending.length;
+			}
 			this.pendingCount = this.#pending.length;
 			return;
 		}
@@ -396,7 +415,7 @@ export class LogSession {
 		const start = () =>
 			target.mode === "aggregate"
 				? startAggregatedLogStream(owner, { ...target.request, selection: sent }, channel)
-				: startPodLogStream(owner, target.request, channel);
+				: startPodLogStream(owner, { ...target.request, podUid: this.startedUid }, channel);
 		if (!check) this.startedUid = this.source.podUid;
 		const started = check
 			? check().then((refusal) => {

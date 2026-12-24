@@ -330,6 +330,7 @@ export function workspaceNavigationController({
 			metadataAnnotationsExpanded: resourceDetailPathState?.metadataAnnotationsExpanded ?? false,
 			selectedContainer: logs?.container ?? resourceDetailPathState?.selectedContainer ?? "",
 			logPrevious: logs?.previous,
+			timeRange: logs?.timeRange,
 			logFilter: resourceDetailPathState?.logFilter ?? "",
 			logWrapLines: resourceDetailPathState?.logWrapLines ?? true,
 			logLatestFirst: resourceDetailPathState?.logLatestFirst ?? false,

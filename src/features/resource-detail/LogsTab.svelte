@@ -16,6 +16,7 @@
 	} from "lucide-svelte";
 	import { SvelteSet } from "svelte/reactivity";
 	import FriendlyError from "@/components/FriendlyError.svelte";
+	import { formatExactTimeOnly } from "@/components/timestamp-format";
 	import {
 		Button,
 		Empty,
@@ -41,7 +42,7 @@
 	import { logSourceNotices, reusedPodNames } from "./log-sources";
 	import LogWindow from "./LogWindow.svelte";
 	import { downloadLogView, logViewText } from "./log-view";
-	import type { LogSourceSelection, LogSourcesMessage, LogTimeRange } from "@/lib/types";
+	import type { LogSourceSelection, LogSourcesMessage, LogTimeRange, ResourceSummary } from "@/lib/types";
 
 	const levelChips: { level: LogLevel; label: string; activeClass: string }[] = [
 		{
@@ -94,6 +95,8 @@
 		sources,
 		selection,
 		dropped,
+		pausedDrops,
+		target,
 		onSelectSources,
 		logPaused,
 		pendingCount,
@@ -134,6 +137,8 @@
 		sources: LogSourcesMessage | null;
 		selection: LogSourceSelection;
 		dropped: boolean;
+		pausedDrops: number;
+		target: ResourceSummary;
 		onSelectSources: (selection: LogSourceSelection) => void;
 		logPaused: boolean;
 		pendingCount: number;
@@ -153,7 +158,7 @@
 	let expandAll = $state(false);
 	let sourcesOpen = $state(false);
 	const snapshot = $derived((isPod && previous) || Boolean(timeRange));
-	const notices = $derived(logSourceNotices(sources, dropped));
+	const notices = $derived(logSourceNotices(sources, dropped, pausedDrops, (value) => formatExactTimeOnly(value, timezone, "second") ?? value, timeRange ? logTailLines : undefined));
 	const reused = $derived(reusedPodNames(sources?.sources ?? []));
 	let exportNotice = $state("");
 	let exportVersion = 0;
@@ -175,7 +180,7 @@
 		levelCounts.error + levelCounts.warn + levelCounts.info + levelCounts.debug > 0,
 	);
 	const filtering = $derived(Boolean(logFilterTerm) || hiddenLevels.size > 0);
-	const statusLabel = $derived(logPaused ? `Paused · ${pendingCount} buffered` : stateLabel);
+	const statusLabel = $derived(logPaused ? `Paused · ${pendingCount} buffered${pausedDrops > 0 ? `, ${pausedDrops} dropped` : ""}` : stateLabel);
 	const timezone = $derived($settingsStore.timestampTimezone);
 	const countLabel = $derived(`· ${lineCount} line${lineCount === 1 ? "" : "s"}`);
 	const statusDotClass = $derived(
@@ -279,7 +284,7 @@
 			</span>
 			<div class="ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
 				{#if isAggregate && sources}
-					<LogSources report={sources} {selection} onSelect={onSelectSources} bind:open={sourcesOpen} />
+					<LogSources report={sources} {selection} service={target.kind === "Service"} onSelect={onSelectSources} bind:open={sourcesOpen} />
 				{/if}
 				<LogWindow bind:logTailLines bind:logSinceSeconds bind:timeRange {previous} {timezone} />
 				{#if snapshot}
@@ -461,6 +466,7 @@
 							term={logFilterTerm}
 							levelColumn={hasLevels}
 							showSource={isAggregate}
+							{target}
 							reusedPods={reused}
 							onToggle={() => toggleRow(key)}
 							{formatFullTimestamp}

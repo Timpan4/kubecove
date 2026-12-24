@@ -3,9 +3,10 @@
 //! them but runs nothing (ADR 0004).
 
 use super::{case_summary, case_title, resource_label, signals};
+use crate::incident_timeline::evidence_window;
 use kubecove_lib::models::{
     IncidentCockpitItem as Item, IncidentSeverity as Severity, IncidentSignalState as SignalState,
-    ResourceDetailsFull, ResourceSummary, ResourceTopology, TopologyRelation,
+    LogTimeRange, ResourceDetailsFull, ResourceSummary, ResourceTopology, TopologyRelation,
 };
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -47,6 +48,8 @@ pub struct Step {
     pub target: ResourceSummary,
     /// The detail tab the web opens: `logs`, `events`, `details` or `yaml`.
     pub tab: &'static str,
+    /// The logs of the time that the evidence covers.
+    pub logs: Option<LogTimeRange>,
 }
 
 pub struct Action {
@@ -331,22 +334,27 @@ fn merge(detail: Vec<Evidence>, snapshot: Vec<Evidence>) -> Vec<Evidence> {
         .collect()
 }
 
-fn steps(item: &Item, owner: Option<&ResourceSummary>) -> Vec<Step> {
+fn steps(item: &Item, owner: Option<&ResourceSummary>, evidence: &[Evidence]) -> Vec<Step> {
     let step = |title: &str, description, target: &ResourceSummary, tab| Step {
         title: title.to_owned(),
         description,
         target: target.clone(),
         tab,
+        logs: None,
     };
     let resource = &item.resource;
     let mut steps = Vec::new();
     if resource.kind == "Pod" && resource.namespace.is_some() {
-        steps.push(step(
-            "Read container logs",
-            "Look for the application error before changing the Pod or its owner.",
-            resource,
-            "logs",
-        ));
+        let times = evidence.iter().map(|entry| entry.timestamp.as_deref());
+        steps.push(Step {
+            logs: evidence_window(times),
+            ..step(
+                "Read container logs",
+                "Look for the application error before changing the Pod or its owner.",
+                resource,
+                "logs",
+            )
+        });
     }
     steps.push(step(
         "Review events",
@@ -487,13 +495,14 @@ pub fn build(
         // Only the graph unlocks changes to the owner. The first action is the Pod's own.
         actions.truncate(1);
     }
+    let steps = steps(item, owner, &evidence);
     Guidance {
         title,
         summary: format!("{}{owner_summary}", case_summary(item)),
         facts,
         evidence,
         missing,
-        steps: steps(item, owner),
+        steps,
         actions,
     }
 }

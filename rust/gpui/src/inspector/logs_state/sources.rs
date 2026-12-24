@@ -2,6 +2,7 @@
 use super::*;
 use crate::log_sources::{SourceReport, included, notices, source_label};
 use crate::logs::ParsedLogLine;
+use crate::preferences::TimestampTimezone;
 use gpui_kit::{Pixels, Point};
 use kubecove_lib::models::LogSourceSelection;
 
@@ -15,6 +16,8 @@ pub(in crate::inspector) struct LogSources {
     pub menu_closed_by: Option<Point<Pixels>>,
     /// Older lines were dropped to stay within the retained limit.
     pub dropped: bool,
+    /// Lines of the current or last pause that no longer fit and never showed.
+    pub paused_drops: usize,
     stream_id: Option<String>,
     /// Selections made since the stream started, which its request does not carry.
     unsent: VecDeque<LogSourceSelection>,
@@ -40,8 +43,15 @@ impl LogSources {
 }
 
 impl LogsState {
-    pub fn notices(&self) -> (String, String) {
-        notices(self.sources.report.as_ref(), self.sources.dropped)
+    pub fn notices(&self, timezone: TimestampTimezone) -> (String, String) {
+        let sources = &self.sources;
+        notices(
+            sources.report.as_ref(),
+            sources.dropped,
+            sources.paused_drops,
+            self.view.range.as_ref().map(|_| self.tail_lines),
+            timezone,
+        )
     }
 
     /// `nothingSelected`: the live stream runs, but its selection rules out every current Pod.
@@ -55,10 +65,14 @@ impl LogsState {
                 .is_some_and(|report| report.selects_none(&self.sources.selection))
     }
 
-    /// The row's source, with the Pod's UID when its name was reused.
+    /// The row's source, with the Pod's UID when its name was reused and the container's
+    /// restarts.
     pub fn line_source(&self, line: &ParsedLogLine) -> SharedString {
         match (&self.sources.report, &line.source) {
-            (Some(report), Some(source)) if report.reused.contains(&source.pod_name) => {
+            (Some(report), Some(source))
+                if source.restart.is_some_and(|restart| restart > 0)
+                    || report.reused.contains(&source.pod_name) =>
+            {
                 source_label(source, &report.reused).into()
             }
             _ => line.source_label.clone(),

@@ -110,6 +110,9 @@ pub struct PodExecSessionRequest {
     pub kubeconfig_env_var: Option<String>,
     pub namespace: String,
     pub pod_name: String,
+    /// The confirmed Pod. A Pod that took over its name is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pod_uid: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub container: Option<String>,
     pub command: Vec<String>,

@@ -1,34 +1,20 @@
 // Browser mocks for "Follow a request". The text is what `request_path/evaluate.rs` writes
 // for the same objects.
-import type { PathFinding, PathObject, PathStep, RequestPath, RequestRoute, ServicePath } from "./request-path-types";
-import { mockHealthAssessment, now, res } from "./tauri-dev-mock-data";
+import type { PathFinding, PathStep, RequestPath, RequestRoute, ServicePath } from "./request-path-types";
+import { contextPaths, grafanaRelated, object, PATH_READ_AT, paymentsPods, pod, servicePath, slice, step, todoRelated } from "./tauri-dev-mock-request-follow";
+import { mockHealthAssessment, res } from "./tauri-dev-mock-data";
 import type { MockArgs } from "./tauri-dev-mock-contract";
 import type { ResourceSummary } from "./types";
 
-const object = (kind: string, apiVersion: string, namespace: string, name: string, extra: Partial<PathObject> = {}): PathObject =>
-	({ apiVersion, kind, namespace, name, uid: null, detail: null, ...extra });
-const pod = (namespace: string, name: string, extra: Partial<PathObject> = {}) => object("Pod", "v1", namespace, name, { detail: "Ready", ...extra });
-const slice = (namespace: string, name: string) => object("EndpointSlice", "discovery.k8s.io/v1", namespace, name);
-const step = (label: string, value: string, objects: PathObject[] = []): PathStep => ({ label, value, objects, omitted: 0 });
-
-const clearSummary = (namespace: string, name: string) => `No break found on the path to Service ${namespace}/${name}.`;
 const broken = (namespace: string, name: string) => `The path to Service ${namespace}/${name} breaks.`;
 
-function servicePath(namespace: string, name: string, path: Partial<ServicePath>): ServicePath {
-	return { service: object("Service", "v1", namespace, name), serviceType: "ClusterIP", note: null, summary: clearSummary(namespace, name), findings: [], steps: [], ...path };
-}
-
-const paymentsPods = [
-	pod("payments", "payments-api-7d9c9b7f8d-k2r9p", { uid: "mock-uid-1" }),
-	pod("payments", "payments-api-7d9c9b7f8d-x4m8v"),
-];
 const denyAll = object("NetworkPolicy", "networking.k8s.io/v1", "payments", "deny-all", { uid: "mock-payments-deny-all", detail: "Ingress, Egress" });
 
 const grafanaPod = pod("monitoring", "grafana-5d7864bb9c-4twqz");
 // A ready Pod behind a target port that it does not declare.
 const grafanaPort: PathFinding = {
 	code: "namedPortMissing", severity: "break", next: grafanaPod,
-	message: 'Port service targets container port "web", which 1 of 1 Pod does not declare.',
+	message: 'Port service targets container port "web", which 1 of 1 Pod does not declare. KubeCove did not check what the containers listen on.',
 };
 
 const todoPod = pod("todo", "todo-web-54b7f7bdbc-5g7dz", { uid: "mock-todo-web-pod", detail: "release is 2026-05, not 2026-06" });
@@ -55,6 +41,7 @@ const paths = new Map<string, ServicePath>([
 			step("Endpoints", "1 ready, 1 serving, 0 terminating"),
 			step("NetworkPolicies", "None selects these Pods."),
 		],
+		related: grafanaRelated(grafanaPod),
 	})],
 	["todo/todo-web", servicePath("todo", "todo-web", {
 		summary: broken("todo", "todo-web"),
@@ -69,6 +56,7 @@ const paths = new Map<string, ServicePath>([
 			step("EndpointSlices", "1 slice", [slice("todo", "todo-web-mock")]),
 			step("Endpoints", "0 ready, 0 serving, 0 terminating"),
 		],
+		related: todoRelated(todoPod),
 	})],
 	["opensearch/opensearch-dashboards", servicePath("opensearch", "opensearch-dashboards", {
 		summary: "No break found in the parts of the path to Service opensearch/opensearch-dashboards that could be read.",
@@ -166,9 +154,9 @@ export function endpointSliceDocument({ name, namespace, uid }: ResourceSummary)
 export function requestPathMock({ clusterContext = "mock-dev", kind = "", name = "", namespace, uid }: MockArgs): RequestPath {
 	if (kind !== "Service" && kind !== "Ingress") throw new Error("Only a Service or an Ingress can be followed");
 	const scope = namespace ?? "";
-	const service = serviceFor(scope, name);
+	const service = contextPaths.get(`${clusterContext}/${scope}/${name}`) ?? serviceFor(scope, name);
 	return {
-		clusterContext, kind, namespace: scope, name, uid: uid ?? null, readAt: now,
+		clusterContext, kind, namespace: scope, name, uid: uid ?? null, readAt: PATH_READ_AT,
 		routes: kind === "Ingress" ? ingressRoutes(name, service) : [],
 		omittedRoutes: 0, services: [service], omittedServices: 0,
 	};

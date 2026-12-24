@@ -5,6 +5,7 @@
 //! are never compared (ADR 0014).
 
 mod outcome;
+mod path;
 
 use super::Inspector;
 use super::controls::{Variant, button, diff_pre};
@@ -69,6 +70,8 @@ pub(super) struct Comparison {
     reads: Fetch<Box<Pair>>,
     /// Both copies' delivery, which settles apart from their documents.
     delivery: Option<DeliveryComparison>,
+    /// Both copies' configured path, for a Service or Ingress.
+    path: Option<path::PathComparison>,
 }
 
 /// Accepts `side` only when it is the requested object: the same context, API
@@ -227,6 +230,7 @@ impl Inspector {
             chosen: None,
             reads: Fetch::Idle,
             delivery: None,
+            path: None,
         });
         cx.notify();
     }
@@ -243,6 +247,7 @@ impl Inspector {
         state.chosen = Some(index);
         state.reads = Fetch::Idle;
         state.delivery = None;
+        state.path = None;
         cx.notify();
     }
 
@@ -265,6 +270,7 @@ impl Inspector {
         }
         let focus = state.focus.clone();
         let delivery = self.read_delivery_comparison(&focus, &candidate, cx);
+        let path = self.read_path_comparison(&focus, &candidate, cx);
         let focus_read = backend.compare_side(focus.clone());
         let candidate_read = backend.compare_side(candidate.clone());
         let task = cx.spawn(async move |this, cx| {
@@ -281,6 +287,7 @@ impl Inspector {
                     Some(pair) => Fetch::Ready(Box::new(pair)),
                     None => {
                         state.delivery = None;
+                        state.path = None;
                         Fetch::Idle
                     }
                 };
@@ -292,6 +299,7 @@ impl Inspector {
         };
         state.reads = Fetch::start(task);
         state.delivery = delivery;
+        state.path = path;
         cx.notify();
     }
 
@@ -343,6 +351,7 @@ pub(super) fn panel(
                     .as_ref()
                     .map(|delivery| delivery.section(timezone, cx)),
             )
+            .children(state.path.as_ref().map(path::PathComparison::section))
             .child(outcome::body(state))
             .child(ui::muted(ui::xs(NORMALIZATION_NOTE))),
     )

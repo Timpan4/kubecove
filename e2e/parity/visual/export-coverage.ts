@@ -2,16 +2,20 @@ import type { TauriClient } from "../../../src/lib/tauri";
 import { configureCoverage, coverageHelm, coverageIncidents, coverageNextLog, coverageRbac, coverageSessions, coverageTopology } from "../../../src/lib/tauri-dev-mock-coverage";
 import type { HelmReleaseList, IncidentCockpitSummary, PodExecSessionSummary, PortForwardSessionSummary, RbacInspectionSummary, ResourceTopology } from "../../../src/lib/types";
 import { parseContract } from "../contract";
+import logCorrelation from "../scenarios/log-correlation.json";
 import logView from "../scenarios/log-view.json";
 import { streamMessages } from "./export-detail-tabs";
+import { openedPodUid } from "./export-session-controls";
 
 export async function exportCoverageLogs(client: TauriClient) {
 	const cases = [];
+	const pod = { clusterContext: "mock-dev", namespace: "payments", podName: "payments-api-7d9c9b7f8d-k2r9p" };
+	const target = { ...pod, podUid: await openedPodUid(client, pod.clusterContext, pod.namespace, pod.podName) };
 	try {
 		for (const script of ["logs-empty", "logs-failed", "logs-options", "logs-long", "logs-words", "logs-stream"]) {
 			configureCoverage(script);
 			for (const container of ["app", "sidecar"]) for (const tailLines of [200, 2]) for (const sinceSeconds of [undefined, 300]) {
-				const request = { clusterContext: "mock-dev", namespace: "payments", podName: "payments-api-7d9c9b7f8d-k2r9p", container, tailLines, sinceSeconds, batchLines: true };
+				const request = { ...target, container, tailLines, sinceSeconds, batchLines: true };
 				const messages = await streamMessages(client, "start_pod_log_stream", request);
 				const started = messages.find((message) => message.type === "started");
 				cases.push({ script, request, messages, next: script === "logs-stream" && started ? coverageNextLog(started.streamId) : undefined });
@@ -20,6 +24,8 @@ export async function exportCoverageLogs(client: TauriClient) {
 		const overlap = parseContract(logView).scenarios.find(scenario => scenario.id === "logs.local-range-overlap");
 		const ranges = overlap?.steps.filter(step => step.action === "expectLogRangeTooltip");
 		if (!ranges?.length) throw new Error("Missing overlap range expectations");
+		const evidence = parseContract(logCorrelation).scenarios.find(scenario => scenario.id === "logs.correlation.timeline-range")?.steps.find(step => step.action === "expectLogRangeTooltip");
+		if (!evidence) throw new Error("Missing timeline range expectation");
 		const range = { start: "2026-06-29T10:00:01Z", end: "2026-06-29T10:00:03Z" };
 		for (const { script, ...options } of [
 			{ script: "logs-failed", container: "app", previous: true },
@@ -28,9 +34,11 @@ export async function exportCoverageLogs(client: TauriClient) {
 			{ script: "logs-options", container: "app", timeRange: range },
 			{ script: "logs-options", container: "app", previous: true, timeRange: range },
 			...ranges.map(({ start, end }) => ({ script: "logs-options", container: "app", timeRange: { start, end } })),
+			// Logs opened for a period read as many lines as a view keeps.
+			{ script: "logs-options", container: "app", tailLines: 1000, timeRange: { start: evidence.start, end: evidence.end } },
 		]) {
 			configureCoverage(script);
-			const request = { clusterContext: "mock-dev", namespace: "payments", podName: "payments-api-7d9c9b7f8d-k2r9p", tailLines: 200, batchLines: true, ...options };
+			const request = { ...target, tailLines: 200, batchLines: true, ...options };
 			const messages = await streamMessages(client, "start_pod_log_stream", request);
 			cases.push({ script, request, messages });
 		}

@@ -12,7 +12,7 @@
         { "action": "expectDetail", "kind": "Service", "namespace": "monitoring", "name": "grafana" },
         { "action": "expectPageText", "text": "The path to Service monitoring/grafana breaks." },
         { "action": "expectPageText", "text": "1 matched, 1 ready" },
-        { "action": "expectPageText", "text": "Port service targets container port \"web\", which 1 of 1 Pod does not declare." },
+        { "action": "expectPageText", "text": "Port service targets container port \"web\", which 1 of 1 Pod does not declare. KubeCove did not check what the containers listen on." },
         { "action": "clickDetailControl", "label": "Open Pod grafana-5d7864bb9c-4twqz" },
         { "action": "expectDetail", "kind": "Pod", "namespace": "monitoring", "name": "grafana-5d7864bb9c-4twqz" }
       ]

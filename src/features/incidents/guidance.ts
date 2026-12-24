@@ -1,9 +1,10 @@
 import {
 	buildIncidentSignals,
+	evidenceWindow,
 	getConditionRows,
 	getContainerStatusRows,
 } from "@/features/resource-detail";
-import type { PathStateDetailTab } from "@/lib/path-state";
+import type { LogTarget, PathStateDetailTab } from "@/lib/path-state";
 import type {
 	IncidentCockpitItem,
 	ResourceDetailsFull,
@@ -50,6 +51,8 @@ export interface IncidentInvestigationStep {
 	description: string;
 	target: ResourceSummary;
 	tab: PathStateDetailTab;
+	/** The logs of the time that the evidence covers. */
+	logs?: LogTarget;
 }
 
 export interface IncidentGuidance {
@@ -138,15 +141,18 @@ function mergeEvidence(
 function investigationSteps(
 	item: IncidentCockpitItem,
 	owner: ResourceSummary | null,
+	evidence: IncidentEvidence[],
 ): IncidentInvestigationStep[] {
 	const steps: IncidentInvestigationStep[] = [];
 	if (item.resource.kind === "Pod" && item.resource.namespace) {
+		const timeRange = evidenceWindow(evidence.map(({ timestamp }) => timestamp));
 		steps.push({
 			id: "logs",
 			title: "Read container logs",
 			description: "Look for the application error before changing the Pod or its owner.",
 			target: item.resource,
 			tab: "logs",
+			logs: timeRange && { timeRange },
 		});
 	}
 	steps.push(
@@ -253,7 +259,7 @@ export function buildIncidentGuidance(
 		],
 		evidence,
 		missing,
-		steps: investigationSteps(item, owner),
+		steps: investigationSteps(item, owner, evidence),
 		actions,
 	};
 }

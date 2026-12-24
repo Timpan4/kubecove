@@ -4,7 +4,7 @@
 use super::{
     Inspector, Page,
     argo::raw,
-    detail::DetailTab,
+    detail::{Detail, DetailTab},
     incidents::{enrichment, severity_badge},
     preferences::format_timestamp,
     surface,
@@ -20,7 +20,7 @@ use crate::targets::TestSupportExt;
 use crate::theme::{Palette, Tokens};
 use crate::ui;
 use gpui_kit::{AnyElement, Context, Div, Hsla, SharedString, div, prelude::*, px};
-use kubecove_lib::models::{IncidentCockpitItem, ResourceSummary};
+use kubecove_lib::models::{IncidentCockpitItem, LogTimeRange, ResourceSummary};
 
 fn evidence_color(tone: Tone) -> Hsla {
     match tone {
@@ -162,9 +162,21 @@ impl Inspector {
         window: &mut gpui_kit::Window,
         cx: &mut Context<Self>,
     ) {
+        self.inspect_logs(resource, tab, None, window, cx);
+    }
+
+    /// `logs` is the period that the Logs tab opens on.
+    fn inspect_logs(
+        &mut self,
+        resource: ResourceSummary,
+        tab: Option<DetailTab>,
+        logs: Option<LogTimeRange>,
+        window: &mut gpui_kit::Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.can_leave(cx) {
             self.defer_navigation(
-                move |this, window, cx| this.inspect_resource(resource, tab, window, cx),
+                move |this, window, cx| this.inspect_logs(resource, tab, logs, window, cx),
                 cx,
             );
             return;
@@ -172,6 +184,9 @@ impl Inspector {
         self.select_namespace(None, window, cx);
         if self.page == Page::Resources {
             self.open_resource_on(resource, tab, window, cx);
+            if let Detail::Loading(loading) = &mut self.detail {
+                loading.log_range = logs;
+            }
         }
     }
 
@@ -181,6 +196,7 @@ impl Inspector {
         title: String,
         target: ResourceSummary,
         tab: &'static str,
+        logs: Option<LogTimeRange>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tab = match tab {
@@ -201,7 +217,7 @@ impl Inspector {
             .child(ui::medium(ui::text(title, 12., 19.5)))
             .child(ui::icon("arrow-right", 12., Tokens::foreground()))
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.inspect_resource(target.clone(), Some(tab), window, cx)
+                this.inspect_logs(target.clone(), Some(tab), logs.clone(), window, cx)
             }))
             .into_any_element()
     }
@@ -214,7 +230,14 @@ impl Inspector {
             .enumerate()
             .map(|(index, step)| {
                 if !context {
-                    return self.step_button(index, step.title, step.target, step.tab, cx);
+                    return self.step_button(
+                        index,
+                        step.title,
+                        step.target,
+                        step.tab,
+                        step.logs,
+                        cx,
+                    );
                 }
                 let tab = if step.tab == "details" {
                     "details"
@@ -251,6 +274,7 @@ impl Inspector {
                         format!("Open {tab}"),
                         step.target,
                         step.tab,
+                        step.logs,
                         cx,
                     )))
                     .into_any_element()

@@ -44,6 +44,7 @@
 		visibleMetadataLabels,
 		visibleMetadataAnnotations,
 		incidentTimeline,
+		onOpenLogs,
 		onOpenHelmRelease,
 		requiredPermission,
 		metadataLabelsExpanded = $bindable(false),
@@ -207,7 +208,7 @@
 				{@render sections(incident)}
 				{#if detailsQuery.data}
 				{#key resourceKey}
-					<ResourceTimeline items={incidentTimeline} resourceKind={detailResource.kind} />
+					<ResourceTimeline items={incidentTimeline} resourceKind={detailResource.kind} {onOpenLogs} />
 				{/key}
 				{#if conditionRows.length > 0}
 					<section class="flex flex-col gap-2">

@@ -61,6 +61,8 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 "Resources" => ("open-resources", "open-resources"),
                 "Expand all" => ("timeline-expand-all", "detail-body"),
                 "Collapse all" => ("timeline-collapse-all", "detail-body"),
+                "Logs for this period" => ("timeline-open-logs", "detail-body"),
+                "Read container logs" => ("incident-step:0", "incident-guide"),
                 "Previous container" if window.try_find("session-dock-logs").is_some() => {
                     ("log-previous", "session-dock-logs")
                 }

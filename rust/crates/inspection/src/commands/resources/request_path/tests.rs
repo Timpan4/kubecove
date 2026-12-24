@@ -1,4 +1,6 @@
+mod findings;
 mod ingress;
+mod related;
 
 use super::*;
 use crate::commands::FixedClusterAccess;
@@ -536,7 +538,12 @@ async fn a_slice_on_the_old_target_port_is_outdated_only_where_the_target_is_kno
             .list("endpointslices", vec![stale.clone()])
             .service()
             .await;
-        assert_eq!(codes(&path), [(Code::EndpointsOutdated, Warning)]);
+        assert_eq!(codes(&path), [(Code::EndpointPortDiffers, Warning)]);
+        let next = path.findings[0].next.as_ref().unwrap();
+        assert_eq!(
+            (next.kind.as_str(), next.name.as_str()),
+            ("EndpointSlice", "web-1")
+        );
         let message = &path.findings[0].message;
         assert!(
             message.contains("9090 instead of 8080 for 1 ready Pod"),
@@ -598,6 +605,7 @@ async fn slices_match_by_service_uid_and_endpoints_by_pod_uid() {
     );
     assert!(step(&path, "EndpointSlices").value.contains("1 left out"));
     assert_eq!(codes(&path), [(Code::EndpointsOutdated, Warning)]);
+    assert_eq!(path.findings[0].next.as_ref().unwrap().name, "web-v4");
 }
 
 #[tokio::test]
@@ -616,7 +624,10 @@ async fn denied_reads_leave_the_rest_visible_and_unverified() {
         .denied("networkpolicies")
         .service()
         .await;
-    assert_eq!(codes(&path), [(Code::ReadIncomplete, Unverified)]);
+    assert_eq!(codes(&path), [(Code::ReadIncomplete, Unverified); 2]);
+    let messages: Vec<_> = path.findings.iter().map(|item| &item.message).collect();
+    assert!(messages[0].starts_with("EndpointSlices could not be listed"));
+    assert!(messages[1].starts_with("NetworkPolicies could not be listed"));
     assert_eq!(step(&path, "Pods").value, "1 matched, 1 ready");
     assert_eq!(
         step(&path, "NetworkPolicies").value,
@@ -725,15 +736,4 @@ async fn policies_that_select_the_pods_are_listed_without_a_verdict() {
         self::step(&partial, "NetworkPolicies").value,
         "None of the policies read selects these Pods. More policies exist."
     );
-}
-
-#[tokio::test]
-async fn a_replaced_or_unsupported_object_is_refused() {
-    let error = healthy()
-        .follow("Service", Some("before"))
-        .await
-        .unwrap_err();
-    assert_eq!(error.kind, AppErrorKind::NotFound);
-    let error = healthy().follow("Pod", None).await.unwrap_err();
-    assert_eq!(error.kind, AppErrorKind::Validation);
 }

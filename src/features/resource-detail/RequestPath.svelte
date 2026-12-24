@@ -5,10 +5,12 @@
 	import { messageFromError } from "@/lib/error-redaction";
 	import { finiteRead } from "@/lib/finite-read-lifecycle";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
+	import type { LogTarget, PathStateDetailTab } from "@/lib/path-state";
 	import { queryKeys } from "@/lib/queryKeys";
 	import { getRequestPath, type TauriClient } from "@/lib/tauri";
 	import type { PathFinding, PathObject, ResourceSummary } from "@/lib/types";
 	import { compactToneBadgeClass, incidentToneClass, toneBadgeVariant } from "./detailPresentation";
+	import RequestPathRelated from "./RequestPathRelated.svelte";
 	import { pathObjectResource, SEVERITY, unexplainedFindings } from "./request-path-model";
 
 	let { client, resource, kubeconfigSourceKey, active, formatFullTimestamp, onOpenResource }: {
@@ -17,7 +19,7 @@
 		kubeconfigSourceKey?: string;
 		active: boolean;
 		formatFullTimestamp: (timestamp: string) => string;
-		onOpenResource?: (resource: ResourceSummary) => void;
+		onOpenResource?: (resource: ResourceSummary, tab?: PathStateDetailTab, logs?: LogTarget) => void;
 	} = $props();
 
 	const query = createQuery(() => {
@@ -96,6 +98,9 @@
 				{#each unexplainedFindings(path, item) as finding, index (index)}
 					{@render findingCard(finding)}
 				{/each}
+				{#if item.related && onOpenResource}
+					<RequestPathRelated {client} related={item.related} cluster={path.clusterContext} {kubeconfigSourceKey} {formatFullTimestamp} {onOpenResource} />
+				{/if}
 				<dl>
 					{#each item.steps as step (step.label)}
 						<div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-2 border-b py-1.5 last:border-b-0">

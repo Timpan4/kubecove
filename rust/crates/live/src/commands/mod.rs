@@ -1,5 +1,6 @@
 mod live_sessions;
 pub mod pod_exec;
+mod pod_identity;
 pub mod sessions;
 pub mod streams;
 

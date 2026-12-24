@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { PathFinding, PathObject, ServicePath } from "@/lib/types";
-import { unexplainedFindings } from "./request-path-model";
+import { changeText, unexplainedFindings } from "./request-path-model";
 
 const object = (kind: string, name: string): PathObject => ({ apiVersion: "v1", kind, namespace: "shop", name, uid: null, detail: null });
 const denied: PathFinding = { code: "readIncomplete", severity: "unverified", message: "Pods could not be listed: permission denied.", next: null };
@@ -15,4 +15,10 @@ test("a route hides only the findings of its own Service", () => {
 	// The same words on the route to `a` say nothing about `b`.
 	expect(unexplainedFindings({ routes }, service("b", [missing, denied]))).toEqual([denied]);
 	expect(unexplainedFindings({ routes: [route(null, denied)] }, service("a", [denied]))).toEqual([denied]);
+});
+
+test("a change states only what was read", () => {
+	const change = { workload: object("Deployment", "web"), revision: "4", createdAt: "09:30" };
+	expect(changeText(change, (time) => time)).toBe("Revision 4 of Deployment web. ReplicaSet created 09:30.");
+	expect(changeText({ ...change, revision: null, createdAt: null }, (time) => time)).toBe("Deployment web.");
 });

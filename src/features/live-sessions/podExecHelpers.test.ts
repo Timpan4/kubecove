@@ -27,6 +27,7 @@ describe("pod exec helpers", () => {
 		const request = buildPodExecRequest(pod, {
 			command: ["/bin/sh"],
 			container: "api",
+			podUid: "uid-1",
 			cols: 100,
 			rows: 32,
 		});
@@ -37,6 +38,7 @@ describe("pod exec helpers", () => {
 				clusterContext: "kind-dev",
 				namespace: "payments",
 				podName: "api-0",
+				podUid: "uid-1",
 				container: "api",
 				command: ["/bin/sh"],
 				stdin: true,

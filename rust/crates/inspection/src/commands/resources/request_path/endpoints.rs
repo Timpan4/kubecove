@@ -123,6 +123,27 @@ impl<'a> ObservedEndpoints<'a> {
         found
     }
 
+    /// The first slice that names a Pod whose UID passes `wanted`.
+    pub fn slice_with_pod(&self, wanted: impl Fn(&str) -> bool) -> Option<&'a EndpointSlice> {
+        self.slices.iter().copied().find(|slice| {
+            let mut endpoints = slice.endpoints.iter().flatten();
+            endpoints.any(|endpoint| {
+                let (_, state) = observe(endpoint, self.namespace);
+                state.pod_uid.is_some_and(&wanted)
+            })
+        })
+    }
+
+    /// The first slice of the endpoint controller that publishes a port on this number.
+    pub fn slice_on_port(&self, port: &ServicePort, number: i32) -> Option<&'a EndpointSlice> {
+        self.slices.iter().copied().find(|slice| {
+            let mut ports = slice.ports.iter().flatten();
+            from_selector(slice)
+                && ports
+                    .any(|published| publishes(published, port) && published.port == Some(number))
+        })
+    }
+
     /// Ready targets in the slices that publish a Service port.
     pub fn ready_for_port(&self, port: &ServicePort) -> usize {
         self.for_port(port, |state| state.ready)

@@ -1,4 +1,4 @@
-import type { LogLineSource, LogSourceSelection, LogSourceState, LogSourceStatus, LogSourcesMessage } from "@/lib/types";
+import type { LogLineSource, LogSourceSelection, LogSourceState, LogSourceStatus, LogSourcesMessage, ResourceSummary } from "@/lib/types";
 import { MAX_RETAINED_LOG_LINES } from "./log-helpers";
 
 export const FOLLOW_ALL: LogSourceSelection = { pods: { mode: "follow", excluded: [] }, excludedContainers: [] };
@@ -15,6 +15,7 @@ export const LOG_SOURCE_LABELS = {
 	overLimit: "over the limit",
 	excluded: "not included",
 	notFollowed: "not followed",
+	unverified: "owner not verified",
 } satisfies Record<LogSourceStatus, string>;
 
 export interface LogPod {
@@ -41,13 +42,19 @@ export function logPodLabel(name: string, uid: string | undefined, reused: Set<s
 }
 
 /** What follows the Pod's name in `logSourceLabel`. A narrow row shortens the name and keeps this. */
-export function logSourceSuffix({ podName, podUid, container }: LogLineSource, reused: Set<string>): string {
+export function logSourceSuffix({ podName, podUid, container, restart }: LogLineSource, reused: Set<string>): string {
 	const uid = logPodLabel(podName, podUid, reused).slice(podName.length);
-	return container ? `${uid}/${container}` : uid;
+	return (container ? `${uid}/${container}` : uid) + (restart ? `#${restart}` : "");
 }
 
 export function logSourceLabel(source: LogLineSource, reused: Set<string>): string {
 	return source.podName + logSourceSuffix(source, reused);
+}
+
+/** The exact stream a line came from. Names are reused and containers restart. */
+export function logSourceIdentity({ cluster, namespace }: ResourceSummary, { podName, podUid, container, restart }: LogLineSource): string {
+	const path = [cluster, namespace, podName, container].filter(Boolean).join(" / ");
+	return [path, podUid && `Pod UID ${podUid}`, restart !== undefined && `Restart ${restart}`].filter(Boolean).join(" · ");
 }
 
 function podIncluded({ pods }: LogSourceSelection, uid: string): boolean {
@@ -120,32 +127,42 @@ interface LogNotices {
 	notes: string;
 }
 
+const count = (value: number) => value.toLocaleString("en-US");
+
 /** What the view lacks (`problems`) and how to read it (`notes`). GPUI renders the same text. */
-export function logSourceNotices(report: LogSourcesMessage | null, dropped: boolean): LogNotices {
+export function logSourceNotices(report: LogSourcesMessage | null, dropped: boolean, pausedDrops = 0, time = (value: string) => value, searched?: number): LogNotices {
 	const problems: string[] = [];
 	const notes: string[] = [];
 	const sources = report?.sources ?? [];
 	const reused = reusedPodNames(sources);
-	const label = (source: LogSourceState) => logSourceLabel(source, reused);
+	const label = ({ podName, podUid, container }: LogSourceState) => logSourceLabel({ podName, podUid, container }, reused);
 	const pod = (source: LogSourceState) => logPodLabel(source.podName, source.podUid, reused);
 	const add = (list: string[], title: string, matches: LogSourceState[], name = label) => {
 		if (matches.length > 0) list.push(`${title}: ${names(matches.map(name))}.`);
 	};
+	const at = (name: string, when: string | undefined) => when ? `${name} at ${time(when)}` : name;
 	const by = (status: LogSourceStatus) => sources.filter((source) => source.status === status);
 	add(problems, "Denied", by("denied"));
 	add(problems, "Not started", by("waiting"));
 	add(problems, "Failed", by("failed"));
 	add(problems, "Ended or cut off", by("ended"));
-	add(problems, "Lines may be missing", sources.filter((source) => source.gap && source.status === "streaming"));
+	add(problems, "Lines may be missing", sources.filter((source) => source.gap && source.status === "streaming"), (source) => at(label(source), source.gapAt));
 	add(problems, "New Pods not followed", by("notFollowed").filter((source) => source.joined), pod);
+	add(problems, "Owner not verified, so not read", by("unverified"), pod);
+	add(problems, "Line times differ from arrival", sources.filter((source) => source.clockOffset), (source) => {
+		const offset = source.clockOffset ?? 0;
+		return `${label(source)} ${count(Math.abs(offset))} s ${offset > 0 ? "ahead" : "behind"}`;
+	});
 	const over = by("overLimit");
 	if (report && over.length > 0) problems.push(`Limit of ${report.limit} parallel streams reached. Not read: ${names(over.map(label))}.`);
 	if (report && report.unlisted > 0) problems.push(`${report.unlisted} more sources are not listed.`);
 	if (report?.unverified) problems.push(`Matched by labels only, because ${report.unverified}.`);
-	add(notes, "Joined", sources.filter((source) => source.joined && source.status !== "left" && source.status !== "notFollowed"), pod);
+	add(notes, "Joined", sources.filter((source) => source.joined && !["left", "notFollowed", "unverified"].includes(source.status)), (source) => at(pod(source), source.joinedAt));
 	add(notes, "Left", by("left"), pod);
 	add(notes, "Not included", [...by("excluded"), ...by("notFollowed").filter((source) => !source.joined)]);
-	if (dropped) notes.push(`Only the newest ${MAX_RETAINED_LOG_LINES.toLocaleString("en-US")} lines are kept.`);
+	if (searched !== undefined) notes.push(`Only the newest ${count(searched)} lines per container are searched, so this period can have more.`);
+	if (dropped) notes.push(`Only the newest ${count(MAX_RETAINED_LOG_LINES)} lines are kept.`);
+	if (pausedDrops > 0) notes.push(`${count(pausedDrops)} ${pausedDrops === 1 ? "line" : "lines"} dropped while paused.`);
 	const read = new Set(sources.filter(({ status }) => ["streaming", "complete", "ended", "left"].includes(status)).map(({ podName, podUid }) => podUid ?? podName));
 	if (read.size > 1) notes.push("Lines are ordered by timestamp. Order across Pods is approximate.");
 	return { problems: problems.join(" "), notes: notes.join(" ") };

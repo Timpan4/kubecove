@@ -21,6 +21,8 @@
 	import { resourceKey } from "@/lib/resource-identity";
 	import type { ResourceSummary } from "@/lib/types";
 	import DeliveryCompare from "./DeliveryCompare.svelte";
+	import PathCompare from "./PathCompare.svelte";
+	import { canFollowRequest } from "./request-path-model";
 	import { buildCompactUnifiedDiff, diffLineClassName, type UnifiedDiffLine } from "./yamlTabDiff";
 
 	interface Props {
@@ -201,6 +203,9 @@
 		{#if compared}
 			{#key compared}
 				<DeliveryCompare {client} left={compared.left} right={compared.right} {kubeconfigSourceKey} {onInspect} />
+				{#if canFollowRequest(compared.left) && canFollowRequest(compared.right)}
+					<PathCompare {client} left={compared.left} right={compared.right} {kubeconfigSourceKey} />
+				{/if}
 			{/key}
 		{/if}
 		{#if phase.kind === "loading"}

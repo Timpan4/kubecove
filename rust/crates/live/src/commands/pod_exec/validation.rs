@@ -13,6 +13,7 @@ pub(super) struct ValidatedPodExecRequest {
     pub(super) kubeconfig_source_label: Option<String>,
     pub(super) namespace: String,
     pub(super) pod_name: String,
+    pub(super) pod_uid: Option<String>,
     pub(super) container: Option<String>,
     pub(super) command: Vec<String>,
     pub(super) stdin: bool,
@@ -123,6 +124,11 @@ pub(super) fn validate_request(
         kubeconfig_source_label: access.source_label().map(str::to_string),
         namespace,
         pod_name,
+        pod_uid: request
+            .pod_uid
+            .as_deref()
+            .map(trimmed)
+            .filter(|uid| !uid.is_empty()),
         container,
         command: command.clone(),
         stdin: request.stdin,

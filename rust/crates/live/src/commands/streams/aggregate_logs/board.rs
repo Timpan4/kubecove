@@ -2,6 +2,7 @@
 //! a denied, waiting, cut off or departed source is named.
 use super::{LogSourceKey, MAX_AGGREGATED_LOG_SOURCES};
 use crate::models::{LogSourceState, LogSourceStatus, StreamMessage};
+use chrono::{SecondsFormat, Utc};
 use std::{
     collections::{BTreeMap, VecDeque},
     time::Duration,
@@ -29,8 +30,15 @@ pub(super) struct SourceBoard {
 fn skipped(status: LogSourceStatus) -> bool {
     matches!(
         status,
-        LogSourceStatus::Excluded | LogSourceStatus::NotFollowed | LogSourceStatus::OverLimit
+        LogSourceStatus::Excluded
+            | LogSourceStatus::NotFollowed
+            | LogSourceStatus::OverLimit
+            | LogSourceStatus::Unverified
     )
+}
+
+fn timestamp() -> String {
+    Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true)
 }
 
 impl SourceBoard {
@@ -70,7 +78,11 @@ impl SourceBoard {
                     status: LogSourceStatus::Connecting,
                     message: None,
                     joined,
+                    joined_at: joined.then(timestamp),
                     gap: false,
+                    gap_at: None,
+                    restart: None,
+                    clock_offset: None,
                 }
             });
             let next = status.unwrap_or(if skipped(state.status) {
@@ -83,6 +95,8 @@ impl SourceBoard {
                 state.status = next;
                 state.message = None;
                 state.gap = false;
+                state.gap_at = None;
+                state.clock_offset = None;
             }
             self.states.insert(key.clone(), state);
         }
@@ -110,16 +124,36 @@ impl SourceBoard {
         key: &LogSourceKey,
         status: LogSourceStatus,
         message: Option<String>,
-        gap: bool,
     ) {
         let Some(state) = self.states.get_mut(key) else {
             return;
         };
-        let gap = state.gap || gap;
-        if (state.status, &state.message, state.gap) != (status, &message, gap) {
+        if (state.status, &state.message) != (status, &message) {
             state.status = status;
             state.message = message;
-            state.gap = gap;
+            self.changed();
+        }
+    }
+
+    /// `again` when the source was read before, so lines between the reads may be missing.
+    pub(super) fn opened(&mut self, key: &LogSourceKey, restart: Option<i32>, again: bool) {
+        let Some(state) = self.states.get_mut(key) else {
+            return;
+        };
+        state.status = LogSourceStatus::Streaming;
+        state.message = None;
+        state.restart = restart;
+        state.clock_offset = None;
+        if again {
+            state.gap = true;
+            state.gap_at = Some(timestamp());
+        }
+        self.changed();
+    }
+
+    pub(super) fn set_clock(&mut self, key: &LogSourceKey, offset: Option<i64>) {
+        if let Some(state) = self.states.get_mut(key) {
+            state.clock_offset = offset;
             self.changed();
         }
     }

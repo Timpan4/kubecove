@@ -31,6 +31,7 @@
 	import { resourceDetailWatches } from "./resourceDetailWatches.svelte";
 	import type {
 		ArgoApplicationSummary,
+		LogTimeRange,
 		ResourceDetailsFull,
 		ResourceEventSummary,
 		ResourceSummary,
@@ -144,6 +145,7 @@
 		initialDetailState?.metadataAnnotationsExpanded ?? false,
 	);
 	let selectedContainer = $state(initialDetailState?.selectedContainer ?? "");
+	let logTimeRange = $state.raw(initialDetailState?.timeRange);
 	let logFilter = $state(initialDetailState?.logFilter ?? "");
 	let logWrapLines = $state(initialDetailState?.logWrapLines ?? true);
 	let logLatestFirst = $state(initialDetailState?.logLatestFirst ?? false);
@@ -412,6 +414,12 @@
 		}
 	}
 
+	function openLogs(range: LogTimeRange) {
+		// A copy, so asking for the same range again still applies it.
+		logTimeRange = { ...range };
+		tabChanged("logs");
+	}
+
 	function isDetailTabAvailable(tab: DetailTab): boolean {
 		if (tab === "logs") return canShowLogs;
 		if (tab === "exec") return canShowExec;
@@ -517,6 +525,7 @@
 		{visibleMetadataLabels}
 		{visibleMetadataAnnotations}
 		{incidentTimeline}
+		onOpenLogs={canShowLogs ? openLogs : undefined}
 		{onOpenHelmRelease}
 		requiredPermission={detailReadPermission}
 		bind:metadataLabelsExpanded
@@ -567,6 +576,8 @@
 		{sortedEvents}
 		{formatEventExactTime}
 		{formatEventCompactTime}
+		timeRange={initialDetailState?.timeRange}
+		{formatFullTimestamp}
 	/>{/if}
 
 	{#if canShowLogs && visitedTabs.has("logs")}
@@ -577,6 +588,7 @@
 			{kubeconfigSourceKey}
 			{containerOptions}
 			previousRun={initialDetailState?.logPrevious}
+			timeRange={logTimeRange}
 			active={activeTab === "logs"}
 			bind:selectedContainer
 			bind:logFilter

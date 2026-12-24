@@ -142,3 +142,14 @@ async fn an_ingress_follows_the_tcp_port_when_udp_shares_its_number() {
     );
     assert_eq!(path.routes[0].service.as_deref(), Some("web"));
 }
+
+#[tokio::test]
+async fn a_replaced_or_unsupported_object_is_refused() {
+    let error = healthy()
+        .follow("Service", Some("before"))
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind, AppErrorKind::NotFound);
+    let error = healthy().follow("Pod", None).await.unwrap_err();
+    assert_eq!(error.kind, AppErrorKind::Validation);
+}

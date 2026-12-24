@@ -26,6 +26,20 @@
 		"podName": "ledger-4", "podUid": "4e5f6071-0000-4000-8000-000000000006", "container": "exporter", "status": "streaming", "joined": true,
 		"lines": ["2026-06-29T10:00:20Z ledger-4 exporter ready"]
 	},
+	"rollout": [
+		{
+			"podName": "ledger-0", "podUid": "9f8e7d6c-0000-4000-8000-000000000004", "container": "ledger", "status": "streaming",
+			"joined": true, "joinedAt": "2026-06-29T10:00:09Z", "restart": 0,
+			"lines": ["2026-06-29T10:00:10Z ledger-0 replacement ready"]
+		},
+		{
+			"podName": "ledger-1", "podUid": "8e7d6c5b-0000-4000-8000-000000000007", "container": "ledger", "status": "streaming",
+			"joined": true, "joinedAt": "2026-06-29T10:00:14Z", "restart": 0,
+			"lines": ["2026-06-29T10:00:15Z {\"level\":\"warn\",\"msg\":\"ledger-1 replacement slow\",\"queue\":7}", "2026-06-29T10:00:16Z {\"level\":\"error\",\"msg\":"]
+		}
+	],
+	"reconnect": { "gap": true, "gapAt": "2026-06-29T10:00:30Z", "restart": 1, "clockOffset": 42 },
+	"reconnected": "2026-06-29T10:00:31Z ledger-1 resumes",
 	"steady": "2026-06-29T10:00:12Z ledger-1 keeps running",
 	"crowded": { "podName": "ledger-3", "podUid": "3d4e5f60-0000-4000-8000-000000000005", "container": "ledger", "status": "overLimit", "lines": [] },
 	"flood": 1100

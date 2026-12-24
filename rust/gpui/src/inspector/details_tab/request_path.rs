@@ -1,11 +1,14 @@
 //! The configured path of a Service or Ingress, mirroring `RequestPath.svelte`.
 //! The backend writes the wording, so both clients explain a break the same way.
 
+mod related;
+
 use super::super::Inspector;
 use super::super::controls::{Variant, button};
 use super::super::detail::{Detail, ResourceDetail};
 use super::super::loading::LoadingDelays;
 use super::super::surface::left_rule;
+use super::diagnosis::DiagnosisState;
 use crate::model::exact_timestamp;
 use crate::preferences::TimestampTimezone;
 use crate::targets::TestSupportExt;
@@ -18,7 +21,7 @@ use kubecove_lib::models::{
 };
 
 /// `canFollowRequest` in `request-path-model.ts`.
-fn can_follow(resource: &ResourceSummary) -> bool {
+pub(in crate::inspector) fn can_follow(resource: &ResourceSummary) -> bool {
     let api_version = match resource.kind.as_str() {
         "Service" => "v1",
         "Ingress" => "networking.k8s.io/v1",
@@ -150,10 +153,13 @@ pub(super) fn section(
                 path.services
                     .iter()
                     .enumerate()
-                    .map(|(index, service)| service_path(index, service, path, cx)),
+                    .map(|(index, service)| {
+                        service_path(index, service, path, (timezone, &detail.diagnosis), cx)
+                    }),
             )
             .children(more(path.omitted_services, "more Services are not followed."))
-            .child(ui::muted(ui::xs(
+            .child(ui::muted(div()).child(text(
+                "request-path-scope".to_owned(),
                 "Configured routing and observed endpoint state. KubeCove does not send or observe requests.",
             )))
             .child(ui::muted(ui::xs(format!(
@@ -269,6 +275,7 @@ fn service_path(
     index: usize,
     item: &ServicePath,
     path: &RequestPath,
+    (timezone, diagnosis): (TimestampTimezone, &DiagnosisState),
     cx: &mut Context<Inspector>,
 ) -> Div {
     let cluster = path.cluster_context.as_str();
@@ -310,6 +317,10 @@ fn service_path(
                     finding_card(&format!("{id}:finding:{position}"), finding, cluster, cx)
                 }),
         )
+        .children(item.related.as_ref().map(|related| {
+            let id = format!("{id}:related");
+            related::block(&id, related, cluster, timezone, diagnosis, cx)
+        }))
         .child(
             div().children(item.steps.iter().enumerate().map(|(position, step)| {
                 let last = position + 1 == item.steps.len();
@@ -513,6 +524,7 @@ mod tests {
             summary: String::new(),
             findings: vec![denied.clone()],
             steps: vec![],
+            related: None,
         };
         assert!(unexplained_findings(&path, &service).is_empty());
         service.service.name = "other".into();

@@ -2,6 +2,7 @@ use crate::models::AppErrorKind;
 mod aggregate_logs;
 mod kinds;
 mod log_batches;
+mod log_clock;
 mod log_read;
 mod log_window;
 mod logs;
@@ -402,6 +403,7 @@ mod tests {
             kubeconfig_env_var: None,
             namespace: "default".to_string(),
             pod_name: "api-0".to_string(),
+            pod_uid: None,
             previous: false,
             container: Some("api".to_string()),
             tail_lines: Some(200),
