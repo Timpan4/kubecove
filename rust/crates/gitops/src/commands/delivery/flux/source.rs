@@ -104,13 +104,35 @@ pub(super) async fn resolve(
 }
 
 /// Whether a refusal is about `reference`. A suspended object keeps the refusal of the reference it
-/// had, so there it counts only for another namespace, and not when it names another object.
+/// had, so there it does not count when it names another object.
 fn still_refused(object: &FluxObject, reference: &DeliveryObjectRef, message: &str) -> bool {
-    let namespace = reference.namespace.as_deref().unwrap_or_default();
-    !object.suspended()
-        || (namespace != object.namespace()
-            && (!message.contains('/')
-                || message.contains(&format!("/{namespace}/{}'", reference.name))))
+    let Some((namespace, name)) = refused_object(message).filter(|_| object.suspended()) else {
+        return true;
+    };
+    // For a chart template, helm-controller names the HelmChart it would make in the namespace of
+    // the repository: `<release namespace>-<release name>`.
+    let generated = || {
+        object.data.pointer("/spec/chart/spec").is_some()
+            && name
+                .strip_prefix(object.namespace())
+                .is_some_and(|rest| rest.strip_prefix('-') == Some(object.reference.name.as_str()))
+    };
+    reference.namespace.as_deref() == Some(namespace) && (reference.name == name || generated())
+}
+
+/// The namespace and name in a refusal. The controllers and their versions write
+/// `can't access 'Kind/namespace/name'`, `cannot access Kind/namespace/name` and
+/// `cannot access Kind namespace/name`.
+fn refused_object(message: &str) -> Option<(&str, &str)> {
+    let (_, named) = message.split_once(" access ")?;
+    let path = named
+        .split([' ', '\'', ',', ':'])
+        .filter(|part| !part.is_empty())
+        .take(2)
+        .find(|part| part.contains('/'))?;
+    let (parent, name) = path.rsplit_once('/')?;
+    let namespace = parent.rsplit_once('/').map_or(parent, |(_, last)| last);
+    Some((namespace, name))
 }
 
 fn direct(reader: &Reader<'_>, object: &FluxObject) -> Option<Named> {

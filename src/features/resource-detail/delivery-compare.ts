@@ -1,4 +1,4 @@
-import type { DeliveryController, DeliveryRevisionRole, DeliveryState, DeliveryTrace } from "@/lib/delivery-types";
+import type { DeliveryController, DeliveryRevision, DeliveryRevisionRole, DeliveryState, DeliveryTrace } from "@/lib/delivery-types";
 import { messageFromError } from "@/lib/error-redaction";
 import type { TimestampTimezone } from "@/lib/settings";
 import { isAppError } from "@/lib/tauri";
@@ -289,14 +289,19 @@ function revisionKey(value: string): string {
 
 /** The controller's revisions for one role by source, or null when it does not report every source. */
 function revisionsOf(controller: DeliveryController, role: DeliveryRevisionRole): string[] | null {
+	const revisions = revisionsReported(controller, role);
+	// A report for earlier sources has no index, so its revisions belong to none of these.
+	return revisions?.every(({ sourceIndex }, index) => sourceIndex === index) ? revisions.map(({ value }) => revisionKey(value)) : null;
+}
+
+/** One revision per source for one role, or null. They can be from earlier sources. */
+function revisionsReported(controller: DeliveryController, role: DeliveryRevisionRole): DeliveryRevision[] | null {
 	const revisions = controller.revisions
 		.filter((revision) => revision.role === role)
 		.sort((a, b) => (a.sourceIndex ?? 0) - (b.sourceIndex ?? 0));
 	// Flux applies the artifact of its first source. Argo CD reports a revision per source.
 	const expected = controller.provider === "argo" ? controller.sources.length : 1;
-	// A report for earlier sources has no index, so its revisions belong to none of these.
-	const attributed = revisions.every(({ sourceIndex }, index) => sourceIndex === index);
-	return expected > 0 && revisions.length === expected && attributed ? revisions.map(({ value }) => revisionKey(value)) : null;
+	return expected > 0 && revisions.length === expected ? revisions : null;
 }
 
 function sameValues(left: string[] | null, right: string[] | null): boolean {
@@ -362,8 +367,18 @@ function compareRevisions(
 	const [leftApplied, rightApplied] = [revisionsOf(left, "applied"), revisionsOf(right, "applied")];
 	const short = (values: string[]) => values.map(shortHashes).join(" and ");
 	if (!leftApplied || !rightApplied) {
-		const names = [...(leftApplied ? [] : [leftName]), ...(rightApplied ? [] : [rightName])].join(" and ");
-		return { headline: NOT_BEHIND, lines: [`No complete applied revision is reported for ${names}.`, ...lines] };
+		const without = [...(leftApplied ? [] : [{ name: leftName, side: left }]), ...(rightApplied ? [] : [{ name: rightName, side: right }])];
+		const reported = ({ side }: { side: DeliveryController }) => revisionsReported(side, "applied") !== null;
+		const names = (sides: typeof without) => sides.map(({ name }) => name).join(" and ");
+		const [earlier, missing] = [without.filter(reported), without.filter((side) => !reported(side))];
+		return {
+			headline: NOT_BEHIND,
+			lines: [
+				...(missing.length > 0 ? [`No complete applied revision is reported for ${names(missing)}.`] : []),
+				...(earlier.length > 0 ? [`The applied revision of ${names(earlier)} may be from an earlier source.`] : []),
+				...lines,
+			],
+		};
 	}
 	if (sameValues(leftApplied, rightApplied)) return { headline: `Both last applied ${short(leftApplied)}.`, lines };
 	const leftBehind = sameValues(revisionsOf(left, "available"), rightApplied);

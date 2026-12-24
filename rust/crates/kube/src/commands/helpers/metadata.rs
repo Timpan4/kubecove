@@ -1,3 +1,4 @@
+use crate::commands::flux_catalog::GENERATOR_RECONCILE;
 use crate::commands::helpers::k8s_creation_timestamp_to_rfc3339;
 use crate::models::{
     HealthAssessment, OwnerReferenceSummary, ResourceFields, ResourceHealth, ResourceSummary,
@@ -54,10 +55,10 @@ pub fn extract_helm_release(metadata: &ObjectMeta) -> Option<String> {
         .cloned()
 }
 
-/// Whether a row reads the label or annotation `key`. Rows keep only ownership evidence, so list
-/// decoders skip every other label and annotation.
+/// Whether a row reads the label or annotation `key`. Rows keep only ownership evidence and what
+/// suspends an `ArtifactGenerator`, so list decoders skip every other label and annotation.
 pub fn is_ownership_key(key: &str) -> bool {
-    key == LABEL_HELM_RELEASE_NAME || ownership::is_git_ops_key(key)
+    matches!(key, LABEL_HELM_RELEASE_NAME | GENERATOR_RECONCILE) || ownership::is_git_ops_key(key)
 }
 
 /// Identity, timestamps and ownership evidence shared by every summary of a typed object.

@@ -4,7 +4,7 @@ use super::super::objects::object_label;
 use super::{Named, SideRead, Statement, is_identified, short_hashes};
 use kubecove_lib::models::{
     DeliveryClaimConfirmation, DeliveryController, DeliveryDestinationState, DeliveryIdentity,
-    DeliveryProvider, DeliveryRevisionRole,
+    DeliveryProvider, DeliveryRevision, DeliveryRevisionRole,
 };
 
 const NOT_BEHIND: &str = "Neither side can be called behind.";
@@ -185,6 +185,24 @@ fn revision_key(value: &str) -> &str {
 /// The controller's revisions for one role by source, or `None` when it does not report every
 /// source.
 fn revisions(controller: &DeliveryController, role: DeliveryRevisionRole) -> Option<Vec<&str>> {
+    let found = reported(controller, role)?;
+    // A report for earlier sources has no index, so its revisions belong to none of these.
+    let mut indexed = found.iter().enumerate();
+    indexed
+        .all(|(index, revision)| revision.source_index == Some(index))
+        .then(|| {
+            found
+                .iter()
+                .map(|revision| revision_key(&revision.value))
+                .collect()
+        })
+}
+
+/// One revision per source for `role`. They can be from earlier sources.
+fn reported(
+    controller: &DeliveryController,
+    role: DeliveryRevisionRole,
+) -> Option<Vec<&DeliveryRevision>> {
     let mut found: Vec<_> = controller
         .revisions
         .iter()
@@ -196,17 +214,7 @@ fn revisions(controller: &DeliveryController, role: DeliveryRevisionRole) -> Opt
         DeliveryProvider::Argo => controller.sources.len(),
         DeliveryProvider::Flux => 1,
     };
-    // A report for earlier sources has no index, so its revisions belong to none of these.
-    let attributed = found
-        .iter()
-        .enumerate()
-        .all(|(index, revision)| revision.source_index == Some(index));
-    (expected > 0 && found.len() == expected && attributed).then(|| {
-        found
-            .into_iter()
-            .map(|revision| revision_key(&revision.value))
-            .collect()
-    })
+    (expected > 0 && found.len() == expected).then_some(found)
 }
 
 pub(super) fn compare(left: Named, right: Named) -> Statement {
@@ -347,17 +355,25 @@ fn order(
         lines: first.into_iter().chain(follows.clone()).collect(),
     };
     let (Some(left_applied), Some(right_applied)) = (applied(left), applied(right)) else {
-        let names: Vec<_> = [(left_name, left), (right_name, right)]
-            .into_iter()
-            .filter_map(|(name, controller)| applied(controller).is_none().then_some(name))
-            .collect();
-        return statement(
-            NOT_BEHIND.into(),
-            Some(format!(
-                "No complete applied revision is reported for {}.",
-                names.join(" and ")
-            )),
-        );
+        let names = |earlier: bool| {
+            let names: Vec<_> = [(left_name, left), (right_name, right)]
+                .into_iter()
+                .filter(|(_, side)| {
+                    applied(side).is_none()
+                        && reported(side, DeliveryRevisionRole::Applied).is_some() == earlier
+                })
+                .map(|(name, _)| name)
+                .collect();
+            (!names.is_empty()).then(|| names.join(" and "))
+        };
+        let missing = names(false)
+            .map(|names| format!("No complete applied revision is reported for {names}."));
+        let earlier = names(true)
+            .map(|names| format!("The applied revision of {names} may be from an earlier source."));
+        return Statement {
+            headline: NOT_BEHIND.into(),
+            lines: missing.into_iter().chain(earlier).chain(follows).collect(),
+        };
     };
     if left_applied == right_applied {
         return statement(format!("Both last applied {}.", short(&left_applied)), None);

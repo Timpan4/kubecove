@@ -71,6 +71,15 @@ async fn a_refusal_holds_only_the_source_it_was_about() {
         [DeliveryBlockerKind::Suspended, DeliveryBlockerKind::Source]
     );
 
+    // A gate refuses a source in the object's own namespace too.
+    let gate = "can't access 'ExternalArtifact/flux-system/repo', ExternalArtifact feature gate is disabled";
+    let gated = suspended(
+        json!({ "kind": "ExternalArtifact", "name": "repo" }),
+        status(A, "False", "AccessDenied", gate),
+    );
+    let gated = gated.trace().await;
+    assert!(gated.gaps.iter().any(denied), "{:?}", gated.gaps);
+
     let renamed = suspended(other("repo-2"), refused()).trace().await;
     assert!(!renamed.gaps.iter().any(denied), "{:?}", renamed.gaps);
 }
@@ -121,4 +130,80 @@ async fn a_release_failure_does_not_hold_a_chart_from_another_template() {
     assert!(!kinds(&moved).contains(&DeliveryBlockerKind::Reconcile));
     let kept = |gap: &DeliveryGap| gap.message.contains("UpgradeFailed: timed out");
     assert!(moved.gaps.iter().any(kept), "{:?}", moved.gaps);
+}
+
+/// `shop/web`, suspended after the spec that was last attempted.
+fn held_release(spec: Value, ready: Value, history: Value) -> Cluster {
+    let mut held = json!({ "suspend": true, "generation": 2 });
+    merge(&mut held, spec);
+    chart_release(json!({}))
+        .with(
+            "HelmChart",
+            "charts/other",
+            json!({ "chart": "other", "version": "1.x", "sourceRef": { "kind": "HelmRepository", "name": "stable" } }),
+            source_status("1.1.0", "True", "ChartPullSucceeded", ""),
+        )
+        .with(
+            "HelmRelease",
+            "shop/web",
+            held,
+            json!({
+                "observedGeneration": 2, "lastAttemptedGeneration": 1,
+                "conditions": [ready], "history": history,
+            }),
+        )
+}
+
+// Failure mode: only kustomize-controller's wording is understood, so a release loses a refusal
+// that still applies.
+#[tokio::test]
+async fn a_release_keeps_the_refusal_of_the_chart_it_still_names() {
+    let refused = async |spec: &Value, chart: &str| {
+        let message = format!("cross-namespace references are not allowed: cannot access {chart}");
+        let ready = condition("Ready", "False", "AccessDenied", &message);
+        let release = held_release(spec.clone(), ready, json!([])).release().await;
+        let denied = |gap: &DeliveryGap| gap.reason == DeliveryGapReason::Denied;
+        release.gaps.iter().any(denied)
+    };
+    let template = json!({ "chart": { "spec": {
+        "chart": "web", "version": "1.x",
+        "sourceRef": { "kind": "HelmRepository", "name": "stable", "namespace": "charts" },
+    } } });
+    let direct =
+        json!({ "chartRef": { "kind": "HelmChart", "name": "other", "namespace": "charts" } });
+    for (spec, same, earlier) in [
+        (&template, "charts/shop-web", "old/shop-web"),
+        (&direct, "charts/other", "charts/web"),
+    ] {
+        for separator in [" ", "/"] {
+            assert!(refused(spec, &format!("HelmChart{separator}{same}")).await);
+            assert!(!refused(spec, &format!("HelmChart{separator}{earlier}")).await);
+        }
+        assert!(refused(spec, "it").await, "an unknown message is kept");
+    }
+}
+
+// Failure mode: a release that moved to another chart while suspended credits the version it
+// deployed from the earlier one to the new one.
+#[tokio::test]
+async fn a_version_alone_does_not_tie_a_held_release_to_its_new_chart() {
+    let position = async |chart: Value, digest: Option<&str>| {
+        let history = json!([{
+            "version": 1, "status": "deployed", "chartVersion": "1.1.0", "ociDigest": digest,
+        }]);
+        let ready = condition("Ready", "True", "UpgradeSucceeded", "");
+        let release = held_release(json!({ "chartRef": chart }), ready, history);
+        let release = release.release().await;
+        let applied = |revision: &&DeliveryRevision| revision.role == DeliveryRevisionRole::Applied;
+        release
+            .revisions
+            .iter()
+            .find(applied)
+            .expect("applied")
+            .source_index
+    };
+    let chart = json!({ "kind": "HelmChart", "name": "other", "namespace": "charts" });
+    assert_eq!(position(chart, None).await, None);
+    let oci = json!({ "kind": "OCIRepository", "name": "web" });
+    assert_eq!(position(oci, Some("sha256:0123")).await, Some(0));
 }

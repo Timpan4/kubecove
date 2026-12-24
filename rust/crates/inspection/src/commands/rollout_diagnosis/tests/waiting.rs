@@ -175,6 +175,8 @@ async fn a_pod_is_not_blamed_while_its_probes_still_allow_it_to_start() {
         let expired = started(-1300, false, probes.clone()).await;
         assert_eq!(expired.failures[0].kind, RolloutFailureKind::NotReady);
     }
+    let endless = json!({"startupProbe":{"periodSeconds":i32::MAX,"failureThreshold":i32::MAX}});
+    assert_eq!(started(-1300, false, endless).await.failures, []);
     // Its startup probe succeeded, so that time is over.
     assert_eq!(started(-1000, true, startup).await.failures.len(), 1);
     assert_eq!(started(-1000, true, json!({})).await.failures.len(), 1);

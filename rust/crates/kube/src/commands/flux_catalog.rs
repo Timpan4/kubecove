@@ -1,6 +1,7 @@
 //! Provider-kind metadata shared by Flux inspection and resource ownership indexing.
 
 use crate::models::{HealthAssessmentEvidence, HealthAssessmentSource, HealthAssessmentState};
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use serde_json::{Value, json};
 use std::borrow::Cow;
 
@@ -111,11 +112,23 @@ pub const FLUX_KINDS: &[(&str, &str, &str, &str, bool, &str)] = &[
     ),
 ];
 
-/// Why the conditions of an object with `spec.suspend` set say nothing about its health now.
-pub fn suspension_evidence() -> HealthAssessmentEvidence {
+/// Set to `disabled`, it stops source-watcher from reconciling an `ArtifactGenerator`.
+pub const GENERATOR_RECONCILE: &str = "source.extensions.fluxcd.io/reconcile";
+
+/// Whether an `ArtifactGenerator` is suspended. It has no `spec.suspend`.
+pub fn generator_disabled(metadata: &ObjectMeta) -> bool {
+    let annotations = metadata.annotations.as_ref();
+    annotations
+        .and_then(|annotations| annotations.get(GENERATOR_RECONCILE))
+        .is_some_and(|value| value.eq_ignore_ascii_case("disabled"))
+}
+
+/// Why the conditions of a suspended object say nothing about its health now. `raw` is what
+/// suspends it.
+pub fn suspension_evidence(raw: Value) -> HealthAssessmentEvidence {
     HealthAssessmentEvidence {
         source: HealthAssessmentSource::Kubernetes,
-        raw: json!({ "suspend": true }),
+        raw,
         state: Some(HealthAssessmentState::Unknown),
         current: true,
         reason:
@@ -124,10 +137,22 @@ pub fn suspension_evidence() -> HealthAssessmentEvidence {
     }
 }
 
-/// Whether Flux is told not to reconcile an object of `group`.
-pub(crate) fn is_suspended(group: &str, object: &Value) -> bool {
-    group.ends_with(".toolkit.fluxcd.io")
-        && object.pointer("/spec/suspend") == Some(&Value::Bool(true))
+/// The evidence that Flux is told not to reconcile an object of `group`.
+pub(crate) fn suspension(
+    group: &str,
+    kind: &str,
+    metadata: &ObjectMeta,
+    data: &Value,
+) -> Option<HealthAssessmentEvidence> {
+    let raw = if group.ends_with(".toolkit.fluxcd.io") {
+        (data.pointer("/spec/suspend") == Some(&Value::Bool(true)))
+            .then(|| json!({ "suspend": true }))
+    } else {
+        let generator = group == "source.extensions.fluxcd.io" && kind == "ArtifactGenerator";
+        (generator && generator_disabled(metadata))
+            .then(|| json!({ GENERATOR_RECONCILE: "disabled" }))
+    };
+    raw.map(suspension_evidence)
 }
 
 const HIDDEN: &str = "(hidden)";

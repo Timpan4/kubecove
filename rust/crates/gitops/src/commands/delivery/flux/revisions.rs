@@ -17,9 +17,12 @@ pub(in crate::commands::delivery) fn reported(
     // The trace reports a hold on its own. Suspending alone does not change the source.
     let attempt = source.filter(|_| !helm || object.suspended() || attempted_spec(object));
     let release = attempt.filter(|_| !helm || made_by_last_attempt(object));
-    let at = |source_index| {
-        move |revision| DeliveryRevision {
-            source_index,
+    // A suspended release can have moved to another chart since. Unlike a changed template, only a
+    // digest shows that then, because two charts can have one version.
+    let moved = helm && object.data.pointer("/spec/chartRef").is_some() && !attempted_spec(object);
+    let at = |source_index: Option<usize>| {
+        move |revision: DeliveryRevision| DeliveryRevision {
+            source_index: source_index.filter(|_| !moved || revision.value.contains('@')),
             ..revision
         }
     };

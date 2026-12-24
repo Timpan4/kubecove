@@ -118,7 +118,9 @@ pub(super) fn not_ready_failures(
         });
         let proven = lost || deadline.gave_up.is_some_and(|gave_up| since < gave_up);
         let allowed = i64::from(deadline.seconds).max(startup_seconds(pod));
-        if !proven && now - since < chrono::Duration::seconds(allowed) {
+        // Kubernetes takes any 32-bit period and threshold, so the product can be out of range.
+        let allowed = chrono::Duration::try_seconds(allowed).unwrap_or(chrono::Duration::MAX);
+        if !proven && now - since < allowed {
             return None;
         }
         let mut unready = statuses().filter(|(_, status)| !status.ready);

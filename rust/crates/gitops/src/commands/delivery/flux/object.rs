@@ -10,7 +10,7 @@ use kube::Client;
 use kube::api::{Api, ApiResource, DynamicObject};
 use kube::core::ObjectMeta;
 use kubecove_kube::commands::discover_resources;
-use kubecove_kube::commands::flux_catalog::FLUX_KINDS;
+use kubecove_kube::commands::flux_catalog::{FLUX_KINDS, generator_disabled};
 use kubecove_kube::commands::helpers::{list_params, validate_namespace};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -297,11 +297,7 @@ impl<'a> FluxObject<'a> {
         data: Cow<'a, Value>,
     ) -> Self {
         let suspended = if reference.kind == "ArtifactGenerator" {
-            metadata
-                .annotations
-                .as_ref()
-                .and_then(|annotations| annotations.get("source.extensions.fluxcd.io/reconcile"))
-                .is_some_and(|value| value.eq_ignore_ascii_case("disabled"))
+            generator_disabled(&metadata)
         } else {
             at(&data, "/spec/suspend") == Some(&Value::Bool(true))
         };

@@ -13,7 +13,7 @@ use crate::models::{
 };
 use kube::Client;
 use kube::api::{ApiResource, DynamicObject};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::{Arc, LazyLock};
 
 pub const MAX_FLUX_INVENTORY_ENTRIES: usize = 2048;
@@ -336,7 +336,7 @@ fn assess_ready(ready_status: Option<&str>, suspended: bool) -> HealthAssessment
             reason: format!("Flux Ready condition is {status}"),
         })
         .into_iter()
-        .chain(suspended.then(suspension_evidence))
+        .chain(suspended.then(|| suspension_evidence(json!({ "suspend": true }))))
         .collect();
     evaluate_health(HealthAssessmentInput {
         recognized_semantics: true,
@@ -365,7 +365,6 @@ mod revision_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn installed_flux_kinds_preserve_discovered_api_identity() {

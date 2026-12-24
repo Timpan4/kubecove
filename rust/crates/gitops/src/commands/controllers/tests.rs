@@ -266,20 +266,54 @@ async fn a_failing_container_degrades_and_only_its_reason_is_reported() {
     );
 }
 
-// Failure mode: ready Pods of the previous template vouch for the version of a paused change.
+// Failure mode: ready Pods of the previous template vouch for the version of a change that is
+// paused, still rolling out, or left to a person or a partition.
 #[tokio::test]
 async fn a_version_that_is_not_rolled_out_is_not_ready() {
-    let mut paused = argo("repo-server", "argocd");
-    paused["spec"]["paused"] = json!(true);
-    // Kubernetes leaves a count of zero out.
-    paused["status"]
-        .as_object_mut()
-        .expect("status")
-        .remove("updatedReplicas");
-    let health = read(&[APPLICATION], vec![(DEPLOYMENTS, list(vec![paused]))], &[]).await;
-    let controller = &providers(health).0.instances[0].controllers[0];
-    assert_eq!(controller.version.as_deref(), Some("v3.4.1"));
-    assert_eq!(controller.state, GitOpsControllerState::Unknown);
+    let state = async |kind: &'static str, spec: Value, status: Value| {
+        let mut workload = argo("repo-server", "argocd");
+        for (field, value) in spec.as_object().expect("spec") {
+            workload["spec"][field] = value.clone();
+        }
+        let ready = json!({ "observedGeneration": 3, "readyReplicas": 1 });
+        workload["status"] = ready;
+        for (field, value) in status.as_object().expect("status") {
+            workload["status"][field] = value.clone();
+        }
+        let health = read(&[APPLICATION], vec![(kind, list(vec![workload]))], &[]).await;
+        let controller = &providers(health).0.instances[0].controllers[0];
+        assert_eq!(controller.version.as_deref(), Some("v3.4.1"));
+        controller.state
+    };
+    let done = || json!({ "replicas": 1, "updatedReplicas": 1 });
+    for kind in [DEPLOYMENTS, STATEFUL_SETS] {
+        let ready = state(kind, json!({}), done()).await;
+        assert_eq!(ready, GitOpsControllerState::Ready, "{kind}");
+    }
+    let partition = json!({ "updateStrategy": { "rollingUpdate": { "partition": 1 } } });
+    for (kind, spec, status) in [
+        // Kubernetes leaves a count of zero out.
+        (
+            DEPLOYMENTS,
+            json!({ "paused": true }),
+            json!({ "replicas": 1 }),
+        ),
+        // The new Pod starts beside the old one, which is the one that is ready.
+        (
+            DEPLOYMENTS,
+            json!({}),
+            json!({ "replicas": 2, "updatedReplicas": 1 }),
+        ),
+        (
+            STATEFUL_SETS,
+            json!({ "updateStrategy": { "type": "OnDelete" } }),
+            json!({ "replicas": 1, "currentRevision": "a", "updateRevision": "b" }),
+        ),
+        (STATEFUL_SETS, partition, json!({ "replicas": 1 })),
+    ] {
+        let found = state(kind, spec, status.clone()).await;
+        assert_eq!(found, GitOpsControllerState::Unknown, "{kind} {status}");
+    }
 }
 
 // Failure mode: a Pod left by an eviction, a node shutdown or a deletion keeps
