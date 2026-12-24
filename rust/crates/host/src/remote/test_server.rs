@@ -223,7 +223,7 @@ async fn route(
                     .to_string(),
             )
         }
-        ("POST", "/api/v1/oidc/logout") => {
+        ("POST", "/api/v1/oidc/logout" | "/api/v1/oidc/logout-everywhere") => {
             if state.stall_logouts.load(Ordering::Acquire) {
                 state.logout_requested.notify_one();
                 std::future::pending::<()>().await;

@@ -6,7 +6,6 @@ use super::models::{
     RemoteAuthMode, RemoteConnectionSummary, RemoteCredentials, RemoteSessionState, ServerSession,
 };
 use super::session_signal::signal_session_changed;
-use super::sign_in::SignOutScope;
 use super::tunnels::RemoteTunnelRegistry;
 use futures_util::{SinkExt, StreamExt};
 use kubecove_kube::runtime::Channel;
@@ -262,10 +261,10 @@ impl RemoteConnection {
         drop(self.close_on("session/close"));
     }
 
-    /// Signs out at the server, which revokes the sign-in, or all of the user's, and closes this
+    /// Signs out at the server, which revokes the sign-in and closes this
     /// session, and closes the connection here (ADR 0031).
-    pub(super) async fn sign_out(&self, scope: SignOutScope) {
-        let _ = self.close_on(scope.endpoint()).await;
+    pub(super) async fn sign_out(&self) {
+        let _ = self.close_on("oidc/logout").await;
     }
 
     /// Stops local use at once; the server request runs in the background

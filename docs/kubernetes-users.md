@@ -63,7 +63,7 @@ KubeCove learns about group changes from the provider, by renewing sign-ins in t
 - With `forwardToken`, a renewal happens shortly before the ID token expires. Groups are therefore as old as your provider's ID token lifetime allows, because Kubernetes accepts the token until then.
 - Without a refresh token, KubeCove cannot confirm groups again. The sign-in ends with the ID token. Some providers need the `offline_access` scope to issue a refresh token.
 
-A sign-in never lasts longer than 12 hours.
+With either per-user mode, a sign-in never lasts longer than 12 hours.
 
 ## Manage users
 

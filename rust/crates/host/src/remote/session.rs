@@ -1,9 +1,12 @@
 //! OIDC sign-in, session restart and sign-out for the selected server
 //! (ADR 0031). Token-mode connects stay in `remote_connect`.
 use super::client::{self, ConnectFailure, RemoteConnection};
-use super::http::{http_client, install_tls_provider, normalize_server_url, validation_error};
+use super::http::{
+    api_url, http_client, install_tls_provider, network_error, normalize_server_url, redact,
+    response_value, session_error, validation_error,
+};
 use super::models::{RemoteAuthMode, RemoteConnectionSummary, RemoteSessionState};
-use super::sign_in::{self, NOT_COMPLETED, SignInFailure, SignOutScope};
+use super::sign_in::{self, NOT_COMPLETED, SignInFailure};
 use super::store::{PendingSignIn, RemoteConnectionStore, Selection, next_generation};
 use kubecove_models::{AppError, AppErrorKind};
 use std::sync::{Arc, Mutex};
@@ -282,12 +285,7 @@ async fn publish(
         .unless_cancelled(|| store.sign_ins.put(server_url, credential.clone()))
         .is_none()
     {
-        tokio::spawn(sign_in::revoke(
-            http,
-            server_url.to_owned(),
-            credential,
-            SignOutScope::ThisApp,
-        ));
+        tokio::spawn(sign_in::revoke(http, server_url.to_owned(), credential));
         return Ok(());
     }
     open_session(
@@ -346,7 +344,6 @@ pub(super) async fn start_new_session(
 /// server that never answers, or an app closed meanwhile, cannot keep it.
 pub(super) async fn sign_out(
     store: &RemoteConnectionStore,
-    scope: SignOutScope,
 ) -> Result<RemoteConnectionSummary, AppError> {
     let selected = oidc_selection(store)?;
     let server_url = selected.server_url;
@@ -370,14 +367,52 @@ pub(super) async fn sign_out(
     store.sign_ins.forget(&server_url);
     match (connection, held) {
         // Bounded by the session grace window.
-        (Some(connection), _) => connection.sign_out(scope).await,
+        (Some(connection), _) => connection.sign_out().await,
         (None, Some(credential)) => {
             install_tls_provider();
             if let Ok(http) = http_client() {
-                sign_in::revoke(http, server_url, credential, scope).await;
+                sign_in::revoke(http, server_url, credential).await;
             }
         }
         (None, None) => {}
     }
     selected_summary(store).await
+}
+
+/// Ends every sign-in of this person at the server, then this app's own. Unlike `sign_out`,
+/// it asks the server first and reports a failure: the other devices are the point, and this
+/// app needs its sign-in to try again.
+pub(super) async fn sign_out_everywhere(
+    store: &RemoteConnectionStore,
+) -> Result<RemoteConnectionSummary, AppError> {
+    let server_url = oidc_selection(store)?.server_url;
+    let held = store
+        .current
+        .read()
+        .await
+        .as_ref()
+        .map(|connection| connection.credentials.bearer_token.clone());
+    let bearer = held
+        .or_else(|| store.sign_ins.get(&server_url))
+        .ok_or_else(|| {
+            session_error("Sign in again first. Only a signed-in app can end your other sign-ins.")
+        })?;
+    install_tls_provider();
+    let request = http_client()?
+        .post(api_url(&server_url, "oidc/logout-everywhere")?)
+        .bearer_auth(&bearer)
+        .send();
+    let answer = async { response_value(request.await.map_err(network_error)?).await };
+    tokio::time::timeout(kubecove_kube::REQUEST_READ_TIMEOUT, answer)
+        .await
+        .unwrap_or_else(|_| Err(session_error("the server did not answer")))
+        .map_err(|error| {
+            let error = redact(error, &[&bearer]);
+            let message = format!(
+                "Your other devices may still be signed in: {}. Try again.",
+                error.message.trim_end_matches('.')
+            );
+            AppError::new(message, error.kind)
+        })?;
+    sign_out(store).await
 }

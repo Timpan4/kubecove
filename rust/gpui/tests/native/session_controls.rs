@@ -370,3 +370,43 @@ fn a_forward_that_finishes_after_the_workspace_closes_is_stopped(cx: &mut TestAp
         ["delayed-forward"]
     );
 }
+
+/// The member of the shared account mocks.
+pub(super) fn signed_in_account() -> Read<MyAccount> {
+    let mocks: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../src/lib/account-mocks.json")).unwrap();
+    let account = serde_json::from_value(mocks["scripts"]["member"]["account"].clone()).unwrap();
+    Box::pin(async move { Ok(account) })
+}
+
+/// Failure mode: the sign-out dialog stays open over the terminal prompt, and Cancel leaves a
+/// sign-out queued behind it.
+#[gpui_kit::test]
+fn sign_out_everywhere_hands_over_to_the_terminal_prompt(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    let (_send, receive) = tokio::sync::oneshot::channel();
+    *backend.sessions.pending.lock().unwrap() = Some(receive);
+    let handle = pod(cx, backend);
+    for id in [
+        "open-settings",
+        "settings-section:Account",
+        "settings-button:Sign out everywhere",
+        "settings-button:Sign out of all sessions",
+    ] {
+        cx.update_window(handle, |_, w, cx| {
+            w.render_frame(cx);
+            w.click(id, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+    cx.update_window(handle, |_, w, cx| {
+        w.render_frame(cx);
+        assert!(w.try_find("account-dialog").is_none());
+        w.click("exec-leave-cancel", cx);
+        w.render_frame(cx);
+        assert!(w.try_find("exec-leave-dialog").is_none());
+        assert!(w.try_find("account-dialog").is_none());
+    })
+    .unwrap();
+}

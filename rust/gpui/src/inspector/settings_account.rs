@@ -190,16 +190,34 @@ impl Inspector {
         self.settings.account.account_read = Some(task.into());
     }
 
+    /// Forgets the account and users of the previous session. They are read again only while
+    /// Settings is open or the remote is live, as the web reads them on mount and while its
+    /// session is open.
+    pub(super) fn reset_account(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings.account.clear();
+        let remote = self.settings.integrations.remote.as_ref();
+        if remote.is_some_and(remote_notice::is_live) || self.page == Page::Settings {
+            self.read_account(window, cx);
+        }
+    }
+
     /// "Sign out everywhere": asks first, ends open sessions as a leave does, then
     /// applies the server's new state the way a sign-out does.
     pub(super) fn sign_out_everywhere(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.integrations.remote_call.is_some() {
+            return;
+        }
+        // The terminal and draft prompts take over from this dialog, which would cover them.
+        self.settings.account.confirming_sign_out = false;
+        cx.notify();
         if self.sessions_block_leave() {
             self.end_sessions(window, cx, Self::sign_out_everywhere);
             return;
         }
-        if self.settings.integrations.remote_call.is_some() || !self.can_leave(cx) {
+        if !self.can_leave(cx) {
             return;
         }
+        self.settings.account.confirming_sign_out = true;
         let read = self.backend.remote_sign_out_everywhere();
         self.settings.account.sign_out_error = None;
         let task = cx.spawn_in(window, async move |this, cx| {
@@ -211,7 +229,10 @@ impl Inspector {
                         this.settings.account.confirming_sign_out = false;
                         this.apply_remote_summary(Some(summary), window, cx);
                     }
-                    Err(error) => this.settings.account.sign_out_error = Some(error.message),
+                    Err(error) => {
+                        this.settings.account.confirming_sign_out = true;
+                        this.settings.account.sign_out_error = Some(error.message);
+                    }
                 }
                 cx.notify();
             });

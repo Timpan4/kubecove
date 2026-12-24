@@ -90,6 +90,21 @@ struct State {
     unsafe_account: bool,
 }
 
+impl State {
+    /// Keeps the newer of the known and the given version.
+    fn insert(&mut self, user: UserRecord) {
+        let known = self.users.get(&user.name);
+        if known.is_none_or(|known| {
+            !is_older(
+                user.resource_version.as_deref(),
+                known.resource_version.as_deref(),
+            )
+        }) {
+            self.users.insert(user.name.clone(), user);
+        }
+    }
+}
+
 pub struct UserDirectory {
     pub(super) source: Arc<dyn UserSource>,
     state: Mutex<State>,
@@ -183,29 +198,12 @@ impl UserDirectory {
 
     /// Stores a direct read, unless the watch has already reported its deletion.
     pub(super) fn store_read(&self, user: UserRecord) {
-        let state = self.state();
+        let mut state = self.state();
         let deleted = !state.users.contains_key(&user.name)
             && is_older(user.resource_version.as_deref(), state.seen.as_deref());
-        drop(state);
-        if deleted {
-            self.changed.notify_one();
-        } else {
-            self.store(user);
+        if !deleted {
+            state.insert(user);
         }
-    }
-
-    fn store(&self, user: UserRecord) {
-        let mut state = self.state();
-        let known = state.users.get(&user.name);
-        if known.is_some_and(|known| {
-            is_older(
-                user.resource_version.as_deref(),
-                known.resource_version.as_deref(),
-            )
-        }) {
-            return;
-        }
-        state.users.insert(user.name.clone(), user);
         drop(state);
         self.changed.notify_one();
     }
@@ -215,7 +213,8 @@ impl UserDirectory {
         match event {
             UserEvent::Changed(user) => {
                 self.see(user.resource_version.as_deref());
-                self.store(user);
+                self.state().insert(user);
+                self.changed.notify_one();
             }
             UserEvent::Deleted { name, version } => {
                 self.see(version.as_deref());

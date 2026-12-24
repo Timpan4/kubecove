@@ -65,7 +65,7 @@
 </script>
 
 {#if $desktopRemoteConnection}
-	<div class="mb-3 flex flex-col gap-3 text-sm">
+	<div class="mb-3 flex max-w-xl flex-col gap-3 text-sm">
 		{#if live}
 			<p>Connected to <span class="font-medium">{$desktopRemoteConnection.serverUrl}</span>.</p>
 			<p class="text-muted-foreground">Kubernetes requests and port forwards run through this server. Forwarded ports listen only on 127.0.0.1 on this laptop.</p>

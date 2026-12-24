@@ -7,7 +7,6 @@
 // publishes its session or acts on its refusal; and a code exchange whose
 // caller went away, which leaves an issued credential unrevoked.
 use super::session_tests::harness;
-use super::sign_in::SignOutScope;
 use super::store::SIGN_IN_SERVICE;
 use super::test_server::{Browser, CREDENTIAL, FakeServer};
 use super::*;
@@ -37,9 +36,7 @@ async fn a_token_response_after_the_sign_in_ended_is_revoked_not_kept() {
         server.token_requested.notified().await;
         match ending {
             Ending::SignOut => {
-                session::sign_out(&harness.store, SignOutScope::ThisApp)
-                    .await
-                    .unwrap();
+                session::sign_out(&harness.store).await.unwrap();
             }
             Ending::Cancel => session::cancel_sign_in(&harness.store),
             Ending::Disconnect => disconnect(&harness.store).await,
@@ -89,8 +86,7 @@ async fn sign_out_forgets_the_sign_in_before_the_server_answers() {
             .stall_logouts
             .store(true, Ordering::Release);
         let store = Arc::clone(&harness.store);
-        let signing_out =
-            tokio::spawn(async move { session::sign_out(&store, SignOutScope::ThisApp).await });
+        let signing_out = tokio::spawn(async move { session::sign_out(&store).await });
         harness.server.state.logout_requested.notified().await;
         assert!(harness.stored().is_none(), "connected: {connected}");
         assert!(
@@ -114,9 +110,7 @@ async fn a_sign_in_the_credential_store_cannot_delete_is_reported_and_not_reused
         .state
         .refuse_logouts
         .store(true, Ordering::Release);
-    let summary = session::sign_out(&harness.store, SignOutScope::ThisApp)
-        .await
-        .unwrap();
+    let summary = session::sign_out(&harness.store).await.unwrap();
     assert_eq!(summary.session_state, RemoteSessionState::SignInRequired);
     assert!(not_deleted(&summary), "Sign out reports the kept entry");
     assert_eq!(harness.stored().as_deref(), Some(CREDENTIAL));
@@ -170,9 +164,7 @@ async fn stalled_select(
 async fn a_session_that_answers_after_sign_out_stays_signed_out() {
     let harness = harness(Browser::Idle).await;
     let connecting = stalled_select(&harness).await;
-    session::sign_out(&harness.store, SignOutScope::ThisApp)
-        .await
-        .unwrap();
+    session::sign_out(&harness.store).await.unwrap();
     harness.server.state.release_sessions.notify_one();
     let summary = connecting.await.unwrap().unwrap();
     assert_eq!(summary.session_state, RemoteSessionState::SignInRequired);
@@ -237,4 +229,41 @@ async fn a_sign_in_dropped_during_the_code_exchange_revokes_its_credential() {
     }
     assert!(harness.stored().is_none());
     assert_ne!(harness.state().await, Some(RemoteSessionState::Connected));
+}
+
+#[tokio::test]
+async fn sign_out_everywhere_keeps_the_sign_in_until_the_server_confirms() {
+    let harness = harness(Browser::Complete).await;
+    harness.signed_in().await;
+    let refuse = &harness.server.state.refuse_logouts;
+    refuse.store(true, Ordering::Release);
+    let error = session::sign_out_everywhere(&harness.store)
+        .await
+        .unwrap_err();
+    assert!(
+        error
+            .message
+            .starts_with("Your other devices may still be signed in"),
+        "{}",
+        error.message
+    );
+    assert!(harness.stored().is_some());
+    assert_eq!(harness.state().await, Some(RemoteSessionState::Connected));
+
+    refuse.store(false, Ordering::Release);
+    let summary = session::sign_out_everywhere(&harness.store).await.unwrap();
+    assert_eq!(summary.session_state, RemoteSessionState::SignInRequired);
+    assert!(harness.stored().is_none());
+    assert!(
+        harness
+            .server
+            .state
+            .logouts
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|credential| credential == CREDENTIAL)
+    );
+    // Nothing is left to ask the server with.
+    assert!(session::sign_out_everywhere(&harness.store).await.is_err());
 }

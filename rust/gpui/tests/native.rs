@@ -147,6 +147,9 @@ fn resource(context: &str) -> ResourceSummary {
 }
 
 impl Backend for Controlled {
+    fn my_account(&self, _: Option<String>) -> Read<kubecove_lib::models::MyAccount> {
+        session_controls::signed_in_account()
+    }
     fn updates_enabled(&self) -> bool {
         self.shell.unpublished_release.load(Ordering::SeqCst)
     }

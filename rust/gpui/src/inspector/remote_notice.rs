@@ -125,9 +125,13 @@ impl Inspector {
         let read = self.backend.remote_status();
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = read.await;
-            let _ = this.update(cx, |this, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 if let Ok(remote) = result {
+                    let had_session = this.remote_has_session();
                     this.settings.integrations.remote = remote;
+                    if this.remote_has_session() != had_session {
+                        this.reset_account(window, cx);
+                    }
                 }
                 cx.notify();
             });
@@ -294,7 +298,20 @@ impl Inspector {
         self.settings.integrations.remote = summary;
         if live || was_live {
             self.runtime_changed(window, cx);
+        } else {
+            self.reset_account(window, cx);
         }
+    }
+
+    /// Whether the selected remote's session is open, also while its socket reconnects.
+    fn remote_has_session(&self) -> bool {
+        self.settings
+            .integrations
+            .remote
+            .as_ref()
+            .is_some_and(|remote| {
+                is_live(remote) || remote.session_state == RemoteSessionState::Reconnecting
+            })
     }
 
     /// The notice in place of cluster views while the selected remote is not
