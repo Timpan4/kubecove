@@ -375,6 +375,15 @@ impl Inspector {
         }
     }
 
+    /// Closes the dialog without leaving, as "Stay" does. Returns whether it was open.
+    pub(in crate::inspector) fn stay(&mut self) -> bool {
+        let open = matches!(self.exec.leave, LeaveDialog::Confirming(..));
+        if open {
+            self.exec.leave = LeaveDialog::Closed;
+        }
+        open
+    }
+
     pub(in crate::inspector) fn exec_leave_dialog(
         &self,
         cx: &mut Context<Self>,
@@ -452,7 +461,7 @@ impl Inspector {
                                                 .test_support()
                                                 .child(ui::xs("Stay"))
                                                 .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.exec.leave = LeaveDialog::Closed;
+                                                    this.stay();
                                                     cx.notify();
                                                 })),
                                         )

@@ -5,6 +5,7 @@
 
 use super::{Inspector, delivery_ui as dui, request::Query, surface::small_button};
 use crate::deliveries::{self as model, Context as Read, ContextDeliveries, Entry, Grouping, Row};
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::gitops_surface::Focus;
 use crate::targets::TestSupportExt;
 use crate::theme::{MONO, Palette, Tokens};
@@ -257,6 +258,7 @@ impl Inspector {
                 )
                 .size_full(),
             )
+            .reveal_focus_in_list(&state.list)
             .into_any_element()
     }
 

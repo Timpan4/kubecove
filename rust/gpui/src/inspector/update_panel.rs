@@ -19,6 +19,8 @@ use std::{cell::Cell, rc::Rc};
 #[derive(Default)]
 pub(super) struct PanelState {
     pub(super) open: bool,
+    /// It opened by itself, so it leaves the keyboard where the user has it.
+    pub(super) offered: bool,
     auto_opened: Option<String>,
     /// The download bar while the popover shows it.
     fill: Rc<Cell<Option<Fill>>>,
@@ -77,6 +79,7 @@ impl Inspector {
         let auto_opened = self.update_panel.auto_opened.as_deref() == Some(version.as_str());
         if !dismissed && !auto_opened {
             self.update_panel.open = true;
+            self.update_panel.offered = true;
             self.update_panel.auto_opened = Some(version);
         }
     }
@@ -90,6 +93,7 @@ impl Inspector {
 
     pub(super) fn close_update_panel(&mut self) {
         self.update_panel.open = false;
+        self.update_panel.offered = false;
         if let Some(version) = self.available_version() {
             self.update_panel.auto_opened = Some(version);
         }
@@ -160,6 +164,7 @@ impl Inspector {
                 cx.listener(move |this, event: &gpui_kit::ClickEvent, _, cx| {
                     if event.is_keyboard() {
                         this.update_panel.open = true;
+                        this.update_panel.offered = false;
                         cx.notify();
                     }
                 }),
@@ -180,6 +185,7 @@ impl Inspector {
         if let Some(shown) = self
             .overlay_motion
             .sample(Overlay::UpdateStatus, self.update_panel.open)
+            .map(|shown| shown.takes_focus(!self.update_panel.offered))
         {
             wrapper = wrapper.child(
                 deferred(

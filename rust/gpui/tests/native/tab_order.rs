@@ -6,7 +6,9 @@
 //! - focus is lost with the popover or button that held it, so the next key
 //!   press reaches nothing;
 //! - Tab lands on a control that is scrolled out of view;
-//! - the YAML editor, where Tab indents, holds the keyboard.
+//! - the YAML editor, where Tab indents, holds the keyboard;
+//! - a surface that opens by itself takes the next key press;
+//! - one press of Enter acts twice.
 use super::{Controlled, open};
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, App, AppContext, TestAppContext, Window};
@@ -286,4 +288,171 @@ fn escape_leaves_the_yaml_editor(cx: &mut TestAppContext) {
     press(cx, handle, "escape");
     let left = step(cx, handle, |window, cx| window.focused(cx));
     assert_ne!(left, Some(editor));
+}
+
+fn settle(cx: &mut TestAppContext, handle: AnyWindowHandle) {
+    cx.background_executor
+        .advance_clock(std::time::Duration::from_secs(1));
+    step(cx, handle, |_, _| ());
+}
+
+#[gpui_kit::test]
+fn an_update_offer_leaves_the_keyboard_alone(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    let (answer, pending) = tokio::sync::oneshot::channel();
+    *backend.shell.update_pending.lock().unwrap() = Some(pending);
+    let release = &backend.shell.unpublished_release;
+    release.store(true, Ordering::SeqCst);
+    let handle = open(cx, backend);
+    click(cx, handle, "search");
+    let search = step(cx, handle, |window, cx| window.focused(cx));
+    assert!(!drawn(cx, handle, "header-update-later"));
+    answer.send(()).unwrap();
+    settle(cx, handle);
+    assert!(drawn(cx, handle, "header-update-later"));
+    press(cx, handle, "space");
+    settle(cx, handle);
+    assert_eq!(step(cx, handle, |window, cx| window.focused(cx)), search);
+    assert!(drawn(cx, handle, "header-update-later"), "it was dismissed");
+}
+
+#[gpui_kit::test]
+fn the_palette_gives_focus_back(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    *backend.sessions.exec_output.lock().unwrap() = Some("ready".into());
+    let handle = super::session_controls::pod(cx, backend);
+    click(cx, handle, "exec-terminal");
+    let terminal = step(cx, handle, |window, cx| window.focused(cx));
+    press(cx, handle, "ctrl-k");
+    settle(cx, handle);
+    step(cx, handle, |window, cx| window.press("escape", cx));
+    settle(cx, handle);
+    assert!(!drawn(cx, handle, "palette-list"));
+    assert_eq!(step(cx, handle, |window, cx| window.focused(cx)), terminal);
+
+    // The control it came from leaves with its page.
+    let handle = open(cx, Arc::new(Controlled::default()));
+    tab_to(cx, handle, "health:Total");
+    press(cx, handle, "ctrl-k");
+    step(cx, handle, |window, cx| {
+        window.input("workspace overview", cx)
+    });
+    settle(cx, handle);
+    step(cx, handle, |window, cx| window.press("enter", cx));
+    settle(cx, handle);
+    assert!(drawn(cx, handle, "open-resources"));
+    assert!(focused(cx, handle).is_some(), "nothing has focus");
+}
+
+#[gpui_kit::test]
+fn the_palette_closes_an_open_popover(cx: &mut TestAppContext) {
+    let handle = open(cx, Arc::new(Controlled::default()));
+    tab_to(cx, handle, "namespace-picker");
+    press(cx, handle, "enter");
+    assert!(drawn(cx, handle, "namespace-options"));
+    press(cx, handle, "ctrl-k");
+    settle(cx, handle);
+    step(cx, handle, |window, cx| window.press("escape", cx));
+    settle(cx, handle);
+    assert!(!drawn(cx, handle, "namespace-options"));
+    assert_eq!(focused(cx, handle).as_deref(), Some("namespace-picker"));
+}
+
+#[gpui_kit::test]
+fn escape_stays_with_the_open_sessions(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    *backend.sessions.exec_output.lock().unwrap() = Some("ready".into());
+    let handle = super::session_controls::pod(cx, backend);
+    click(cx, handle, "header-workspaces");
+    settle(cx, handle);
+    assert!(drawn(cx, handle, "exec-leave-dialog"));
+    step(cx, handle, |window, cx| window.press("escape", cx));
+    settle(cx, handle);
+    assert!(!drawn(cx, handle, "exec-leave-dialog"));
+    assert!(drawn(cx, handle, "exec-terminal"), "the session ended");
+    assert!(!drawn(cx, handle, "launcher"));
+}
+
+#[gpui_kit::test]
+fn one_press_acts_once_on_the_map(cx: &mut TestAppContext) {
+    let handle = open(cx, Arc::new(Controlled::default()));
+    let grid = |cx: &mut TestAppContext| {
+        step(cx, handle, |window, _| {
+            window.find("map-grid").label().map(str::to_owned)
+        })
+    };
+    let before = grid(cx);
+    tab_to(cx, handle, "map-grid");
+    for key in ["enter", "space"] {
+        let shown = grid(cx);
+        press(cx, handle, key);
+        assert_ne!(grid(cx), shown, "{key}");
+    }
+    assert_eq!(grid(cx), before);
+    // At the limit the button is disabled and keeps focus.
+    let zoom = |cx: &mut TestAppContext| {
+        step(cx, handle, |window, _| {
+            window.find("map-viewport").value().map(str::to_owned)
+        })
+    };
+    tab_to(cx, handle, "map-zoom-in");
+    let mut last = zoom(cx);
+    loop {
+        press(cx, handle, "enter");
+        let next = zoom(cx);
+        if next == last {
+            break;
+        }
+        last = next;
+    }
+    assert_eq!(focused(cx, handle).as_deref(), Some("map-zoom-in"));
+    assert_eq!(press(cx, handle, "tab"), "map-zoom-out");
+}
+
+#[gpui_kit::test]
+fn tab_scrolls_a_virtual_list(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    let apps = (0..12).map(|index| {
+        let app = serde_json::json!({
+            "cluster": "mock-dev", "name": format!("app-{index:02}"), "namespace": "argocd",
+            "age": "1d", "project": "default", "resourceNamespaces": ["a"], "sources": [],
+            "destinationNamespace": "a", "kind": "Application",
+            "healthAssessment": kubecove_lib::models::HealthAssessment::default(),
+        });
+        serde_json::from_value(app).unwrap()
+    });
+    *backend.pages.inventory.lock().unwrap() = Some(kubecove_gpui::gitops::GitOpsInventory {
+        argo: Some(apps.collect()),
+        ..Default::default()
+    });
+    let handle = open(cx, backend);
+    click(cx, handle, "nav:GitOps");
+    settle(cx, handle);
+    for (key, last) in [("tab", 11), ("shift-tab", 0)] {
+        let last = format!("gitops-resources:argoApp:mock-dev:argocd:app-{last:02}");
+        let mut reached = false;
+        for _ in 0..PASSES {
+            let stop = press(cx, handle, key);
+            if !stop.starts_with("gitops-resources:") {
+                continue;
+            }
+            step(cx, handle, |window, cx| {
+                let id = kubecove_gpui::focused_control(window, cx).unwrap();
+                let page = window.find("gitops-list").bounds();
+                let elements = window.elements();
+                let control = elements.iter().find(|item| item.path().last() == Some(&id));
+                let control = control.unwrap().bounds();
+                assert!(
+                    control.top() >= page.top() - gpui_kit::px(0.5)
+                        && control.bottom() <= page.bottom() + gpui_kit::px(0.5),
+                    "{key} to {id}: {control:?} is not in {page:?}"
+                );
+            });
+            reached = stop == last;
+            if reached {
+                break;
+            }
+        }
+        assert!(reached, "{key} never reached {last}");
+    }
 }

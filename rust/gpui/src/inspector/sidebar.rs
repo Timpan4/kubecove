@@ -203,16 +203,19 @@ impl Inspector {
                 let target = node.target;
                 let focus = self.sidebar_tree.focus_handle(node.label, cx);
                 vec![
-                    self.tree_row(
-                        SharedString::from(format!("nav:{}", node.label)),
-                        node.label.into(),
-                        (node.icon, (node.tone)()),
-                        node.expandable,
-                        selected,
-                        cx,
+                    crate::targets::focus_ring(
+                        self.tree_row(
+                            SharedString::from(format!("nav:{}", node.label)),
+                            node.label.into(),
+                            (node.icon, (node.tone)()),
+                            node.expandable,
+                            selected,
+                            cx,
+                        )
+                        .test_support()
+                        .track_focus(&focus),
+                        false,
                     )
-                    .test_support()
-                    .track_focus(&focus)
                     .tab_index(0)
                     .on_key_down(cx.listener(
                         move |this, event: &gpui_kit::KeyDownEvent, window, cx| {

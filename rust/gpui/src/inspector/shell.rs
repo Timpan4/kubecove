@@ -83,7 +83,11 @@ impl Render for Inspector {
                     if event.keystroke.key != "escape" {
                         return;
                     }
-                    if this.navigation_open {
+                    // The palette can open over the dialog and handles Escape itself.
+                    if !this.palette.open && this.stay() {
+                        cx.stop_propagation();
+                        cx.notify();
+                    } else if this.navigation_open {
                         this.navigation_open = false;
                         cx.stop_propagation();
                         cx.notify();

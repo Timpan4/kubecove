@@ -48,9 +48,11 @@ pub(super) fn enter(within: FocusHandle, window: &mut Window, cx: &mut App) {
 }
 
 impl Inspector {
-    /// Remembers the focused control while no popover or dialog holds focus.
+    /// Remembers the focused control while no popover or dialog holds focus. One
+    /// that was not drawn yet is in a surface that opens in this frame.
     pub(super) fn track_outside_focus(&mut self, window: &Window, cx: &Context<Self>) {
         if let Some(focused) = window.focused(cx)
+            && focused.is_rendered(window)
             && active_focus_trap(window, cx).is_none()
         {
             self.outside_focus = Some(focused);

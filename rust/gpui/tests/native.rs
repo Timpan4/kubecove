@@ -161,7 +161,13 @@ impl Backend for Controlled {
                 ..Default::default()
             })
         };
-        Box::pin(async move { Ok(status) })
+        let pending = self.shell.update_pending.lock().unwrap().take();
+        Box::pin(async move {
+            if let Some(pending) = pending {
+                let _ = pending.await;
+            }
+            Ok(status)
+        })
     }
 
     fn load_preferences(&self) -> Result<kubecove_gpui::preferences::Document, AppError> {

@@ -186,6 +186,13 @@ impl Inspector {
         if !self.workspace_open() || self.launcher.open || window.has_active_dialog(cx) {
             return;
         }
+        // Two open surfaces would both claim Tab, and one can outlive the page it is on.
+        self.close_argo_option_popovers(window, cx);
+        self.close_popovers();
+        self.sessions.popover = false;
+        if !self.update_panel.offered {
+            self.close_update_panel();
+        }
         let launcher = &self.launcher;
         let mut resources: Vec<_> = self
             .observation

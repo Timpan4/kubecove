@@ -10,6 +10,8 @@ pub(super) struct ShellControls {
     pub sources_pending: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     pub fail_save: AtomicBool,
     pub unpublished_release: AtomicBool,
+    /// Holds the next update check until the test releases it.
+    pub update_pending: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     pub checked_updates: AtomicBool,
     pub preferences: Store,
 }

@@ -5,17 +5,28 @@
 //! controls inside it (`targets.rs`) know the areas around them.
 use gpui_kit::{
     A11ySubtreeBuilder, App, Bounds, Element, ElementId, FocusHandle, GlobalElementId,
-    InspectorElementId, LayoutId, Pixels, Point, Role, ScrollHandle, StatefulInteractiveElement,
-    WeakFocusHandle, Window, accesskit, point, px,
+    InspectorElementId, LayoutId, ListState, Pixels, Point, Role, ScrollHandle,
+    StatefulInteractiveElement, WeakFocusHandle, Window, accesskit, point, px,
 };
 use std::{cell::RefCell, panic::Location};
 
 thread_local! {
     /// The marked scroll areas around the element being painted, outermost first.
-    static AREAS: RefCell<Vec<ScrollHandle>> = const { RefCell::new(Vec::new()) };
+    static AREAS: RefCell<Vec<Area>> = const { RefCell::new(Vec::new()) };
     /// The control that last took focus. It scrolls into view once, so the user
     /// can scroll away from it afterwards.
     static SETTLED: RefCell<Option<Settled>> = const { RefCell::new(None) };
+}
+
+/// A virtual list paints only the items in view, and Tab reaches only what is
+/// painted. This much room around the focused control brings the next item in,
+/// also past one without controls.
+const LIST_MARGIN: Pixels = px(160.);
+
+#[derive(Clone)]
+enum Area {
+    Scroll(ScrollHandle),
+    List(ListState),
 }
 
 struct Settled {
@@ -36,7 +47,15 @@ pub(crate) trait RevealFocusExt: Element + StatefulInteractiveElement {
     fn reveal_focus_in(self, handle: &ScrollHandle) -> RevealFocus<Self> {
         RevealFocus {
             inner: Some(self.track_scroll(handle)),
-            handle: Some(handle.clone()),
+            handle: Some(Area::Scroll(handle.clone())),
+        }
+    }
+
+    /// Marks the element around a virtual list with this state.
+    fn reveal_focus_in_list(self, list: &ListState) -> RevealFocus<Self> {
+        RevealFocus {
+            inner: Some(self),
+            handle: Some(Area::List(list.clone())),
         }
     }
 }
@@ -46,7 +65,7 @@ impl<E: Element + StatefulInteractiveElement> RevealFocusExt for E {}
 pub(crate) struct RevealFocus<E> {
     /// Empty only while `request_layout` attaches the handle.
     inner: Option<E>,
-    handle: Option<ScrollHandle>,
+    handle: Option<Area>,
 }
 
 /// The scroll handle of an area that brings none.
@@ -85,7 +104,7 @@ impl<E: Element + StatefulInteractiveElement> Element for RevealFocus<E> {
                 (own.0.clone(), own)
             });
             self.inner = self.inner.take().map(|inner| inner.track_scroll(&handle));
-            self.handle = Some(handle);
+            self.handle = Some(Area::Scroll(handle));
         }
         self.inner().request_layout(id, inspector, window, cx)
     }
@@ -191,10 +210,10 @@ pub(crate) fn reveal(
     let mut moves = Vec::new();
     AREAS.with_borrow(|areas| {
         for area in areas.iter().rev() {
-            let (offset, next) = scrolled(area, target);
-            if next != offset {
-                target.origin = target.origin + next - offset;
-                moves.push((area.clone(), next));
+            let distance = area.distance(target);
+            if distance != Point::default() {
+                target.origin += distance;
+                moves.push((area.clone(), distance));
             }
         }
     });
@@ -202,25 +221,42 @@ pub(crate) fn reveal(
         return;
     }
     window.defer(cx, move |window, _| {
-        for (area, offset) in moves {
-            area.set_offset(offset);
+        for (area, distance) in moves {
+            area.move_content(distance);
         }
         window.refresh();
     });
 }
 
-/// The area's offset now, and the nearest one that shows `target`.
-fn scrolled(area: &ScrollHandle, target: Bounds<Pixels>) -> (Point<Pixels>, Point<Pixels>) {
-    let (view, offset, max) = (area.bounds(), area.offset(), area.max_offset());
-    let shift = point(
-        shift(target.left(), target.right(), view.left(), view.right()),
-        shift(target.top(), target.bottom(), view.top(), view.bottom()),
-    );
-    let next = point(
-        (offset.x + shift.x).min(px(0.)).max(-max.x),
-        (offset.y + shift.y).min(px(0.)).max(-max.y),
-    );
-    (offset, next)
+impl Area {
+    /// How far the content has to move to show `target`.
+    fn distance(&self, target: Bounds<Pixels>) -> Point<Pixels> {
+        let area = match self {
+            Self::Scroll(area) => area,
+            Self::List(list) => {
+                let view = list.viewport_bounds();
+                let free = (view.size.height - target.size.height).max(px(0.));
+                let margin = LIST_MARGIN.min(free / 2.);
+                let (top, bottom) = (target.top() - margin, target.bottom() + margin);
+                return point(px(0.), shift(top, bottom, view.top(), view.bottom()));
+            }
+        };
+        let view = area.bounds();
+        let down = shift(target.top(), target.bottom(), view.top(), view.bottom());
+        let right = shift(target.left(), target.right(), view.left(), view.right());
+        let (offset, max) = (area.offset(), area.max_offset());
+        point(
+            (offset.x + right).min(px(0.)).max(-max.x) - offset.x,
+            (offset.y + down).min(px(0.)).max(-max.y) - offset.y,
+        )
+    }
+
+    fn move_content(&self, distance: Point<Pixels>) {
+        match self {
+            Self::Scroll(area) => area.set_offset(area.offset() + distance),
+            Self::List(list) => list.scroll_by(-distance.y),
+        }
+    }
 }
 
 /// How far to move `start..end` so it lies in `from..to`. One that does not fit
