@@ -127,7 +127,14 @@ pub async fn remote_start_new_session(
 pub async fn remote_sign_out(
     store: State<'_, RemoteConnectionStore>,
 ) -> Result<RemoteConnectionSummary, AppError> {
-    session::sign_out(&store).await
+    session::sign_out(&store, sign_in::SignOutScope::ThisApp).await
+}
+
+/// Revokes every sign-in this user has at the server, on any device (ADR 0039).
+pub async fn remote_sign_out_everywhere(
+    store: State<'_, RemoteConnectionStore>,
+) -> Result<RemoteConnectionSummary, AppError> {
+    session::sign_out(&store, sign_in::SignOutScope::Everywhere).await
 }
 
 pub async fn remote_invoke(

@@ -1,4 +1,5 @@
 use crate::{
+    accounts::{Accounts, SessionAccount},
     backend::BackendState,
     channels::ChannelHub,
     metrics::{CacheTotals, RetiredCaches},
@@ -6,11 +7,16 @@ use crate::{
     security::{equal_secret, random_token},
 };
 use kubecove_lib::{
-    commands::SessionScope,
-    models::{AppError, AppErrorKind},
+    commands::{AccountStore, SessionScope},
+    control::rfc3339,
+    models::{AccountSession, AppError, AppErrorKind},
 };
 use serde::Serialize;
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, OnceLock, Weak},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 use tokio::sync::{Mutex, Notify, RwLock};
 use tokio_util::sync::CancellationToken;
 
@@ -22,6 +28,9 @@ pub struct Owner {
     pub channels: Arc<ChannelHub>,
     pub tunnels: Arc<crate::tunnel::TunnelRegistry>,
     pub ended: CancellationToken,
+    /// Set before `ended` when the person's access changed, not the session.
+    access_changed: OnceLock<()>,
+    opened_unix: u64,
     pub request_gate: RwLock<()>,
     pub socket_changed: Notify,
     pub socket: Mutex<SocketState>,
@@ -30,10 +39,26 @@ pub struct Owner {
 }
 
 impl Owner {
+    pub(crate) fn subject(&self) -> Option<&str> {
+        self.subject.as_deref()
+    }
+
+    pub(crate) fn access_changed(&self) -> bool {
+        self.access_changed.get().is_some()
+    }
+
     fn mark_ended(&self) {
         self.backend.resource_action_reviews.close();
-        self.backend.scope.close_bearer();
+        self.backend.scope.close_credentials();
         self.ended.cancel();
+    }
+
+    /// Kubernetes authorizes a stream only when it opens, so revoked access must cut the
+    /// open ones before anything waits for in-flight requests (ADR 0039).
+    fn cut_streams(&self) {
+        self.channels.close();
+        self.backend.stop_streams();
+        self.tunnels.close_all();
     }
 }
 
@@ -89,6 +114,7 @@ pub struct Sessions {
     pub grace: Duration,
     auth_mode: AuthMode,
     retired_caches: RetiredCaches,
+    accounts: OnceLock<Weak<Accounts>>,
 }
 
 impl Sessions {
@@ -99,7 +125,37 @@ impl Sessions {
             grace,
             auth_mode,
             retired_caches: RetiredCaches::default(),
+            accounts: OnceLock::new(),
         }
+    }
+
+    pub(crate) fn set_accounts(&self, accounts: &Arc<Accounts>) {
+        self.accounts
+            .set(Arc::downgrade(accounts))
+            .expect("accounts are connected once");
+    }
+
+    pub(crate) fn accounts(&self) -> Option<Arc<Accounts>> {
+        self.accounts.get()?.upgrade()
+    }
+
+    /// The open sessions of `subject`, for the person they belong to.
+    pub(crate) async fn of(
+        &self,
+        subject: Option<&str>,
+        current: SessionId,
+    ) -> Vec<AccountSession> {
+        let owners = self.owners.lock().await.clone();
+        let mut sessions = Vec::new();
+        for owner in owners.iter().filter(|owner| owner.subject() == subject) {
+            sessions.push(AccountSession {
+                id: owner.session_id.to_string(),
+                current: owner.session_id == current,
+                connected: matches!(*owner.socket.lock().await, SocketState::Connected { .. }),
+                opened_at: rfc3339(owner.opened_unix),
+            });
+        }
+        sessions
     }
 
     /// Open sessions and cache totals by cache label. A session is removed
@@ -134,11 +190,24 @@ impl Sessions {
                 AppErrorKind::Internal,
             )
         };
+        let resume_token = random_token().map_err(credential_failed)?;
+        let session_id = SessionId::random().map_err(credential_failed)?;
+        let account = AccountStore::new(Arc::new(SessionAccount {
+            sessions: Arc::downgrade(self),
+            session: session_id,
+            resume_token: resume_token.clone(),
+            subject: subject.map(str::to_owned),
+        }));
         let owner = Arc::new(Owner {
             subject: subject.map(str::to_owned),
-            resume_token: random_token().map_err(credential_failed)?,
-            session_id: SessionId::random().map_err(credential_failed)?,
-            backend: BackendState::new(SessionScope::new(subject.map(str::to_owned))),
+            resume_token,
+            session_id,
+            backend: BackendState::new(SessionScope::new(subject.map(str::to_owned)), account),
+            access_changed: OnceLock::new(),
+            opened_unix: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
             channels: Arc::new(ChannelHub::default()),
             tunnels: Arc::new(crate::tunnel::TunnelRegistry::default()),
             ended: CancellationToken::new(),
@@ -265,6 +334,39 @@ impl Sessions {
         let retired = self.retire(owner, transition).await;
         observe::session_closed(retired.0.session_id, reason);
         self.end(retired).await
+    }
+
+    /// Ends the matching sessions because their access ended. Unlike a lost connection this
+    /// has no grace, and unlike `close` it does not wait for in-flight requests before it
+    /// cuts watches, logs, terminals and port-forwards.
+    pub async fn revoke_where(
+        self: &Arc<Self>,
+        reason: CloseReason,
+        matches: impl Fn(&Owner) -> bool,
+    ) {
+        let revoked = {
+            let _transition = self.transition.lock().await;
+            let mut owners = self.owners.lock().await;
+            let revoked = owners
+                .extract_if(.., |owner| matches(owner) && !owner.ended.is_cancelled())
+                .collect::<Vec<_>>();
+            for owner in &revoked {
+                let _ = owner.access_changed.set(());
+                owner.mark_ended();
+                owner.cut_streams();
+            }
+            revoked
+        };
+        for owner in revoked {
+            observe::session_closed(owner.session_id, reason);
+            // One slow request must not delay the next revocation.
+            let sessions = Arc::clone(self);
+            tokio::spawn(async move {
+                // Stops the watches first; `end` repeats this once requests have drained.
+                let _ = owner.backend.cleanup().await;
+                let _ = sessions.end(RetiredOwner(owner)).await;
+            });
+        }
     }
 
     // Never hold the global transition lock while draining a slow request.

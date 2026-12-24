@@ -270,7 +270,13 @@ impl PreparedSignIn {
                 .await
                 .unwrap_or_else(|_| Err(no_answer()));
             if let Err(Ok(credential)) = sender.send(issued) {
-                revoke(exchange_http, exchange_url, credential).await;
+                revoke(
+                    exchange_http,
+                    exchange_url,
+                    credential,
+                    SignOutScope::ThisApp,
+                )
+                .await;
             }
         });
         let mut exchanged = Exchanged {
@@ -304,6 +310,7 @@ impl Drop for Exchanged {
                 self.http.clone(),
                 std::mem::take(&mut self.server_url),
                 credential,
+                SignOutScope::ThisApp,
             ));
         }
     }
@@ -323,13 +330,34 @@ fn exchange_stopped() -> AppError {
     AppError::new("The sign-in exchange stopped.", AppErrorKind::Internal)
 }
 
+/// Which of the user's sign-ins a sign-out ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SignOutScope {
+    ThisApp,
+    Everywhere,
+}
+
+impl SignOutScope {
+    pub(super) fn endpoint(self) -> &'static str {
+        match self {
+            Self::ThisApp => "oidc/logout",
+            Self::Everywhere => "oidc/logout-everywhere",
+        }
+    }
+}
+
 /// Revokes `credential` at the server. Failures are dropped: the caller has
 /// already forgotten the credential, and the server ends it at its expiry.
 /// The wait is bounded by the per-request stall limit the Kubernetes clients
 /// use (`kubecove_kube::REQUEST_READ_TIMEOUT`), so a silent server cannot
 /// hold the task.
-pub(super) async fn revoke(http: HttpClient, server_url: String, credential: String) {
-    let Ok(url) = api_url(&server_url, "oidc/logout") else {
+pub(super) async fn revoke(
+    http: HttpClient,
+    server_url: String,
+    credential: String,
+    scope: SignOutScope,
+) {
+    let Ok(url) = api_url(&server_url, scope.endpoint()) else {
         return;
     };
     let request = http.post(url).bearer_auth(&credential).send();

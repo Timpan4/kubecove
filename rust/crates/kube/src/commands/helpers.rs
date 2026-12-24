@@ -1,8 +1,10 @@
 pub mod client_cache;
 pub(crate) mod client_cancellation;
+pub(crate) mod credential_mode;
 pub mod forwarded_bearer;
 mod health;
 pub mod http_activity;
+pub(crate) mod impersonation;
 mod metadata;
 pub(crate) mod read_stall;
 mod serialization;
@@ -38,7 +40,40 @@ pub use time::{
     k8s_creation_timestamp_to_rfc3339, k8s_timestamp_to_datetime, resource_age, resource_age_at,
 };
 
+use crate::models::{AppError, AppErrorKind};
+use credential_mode::{CredentialMode, credential_mode, impersonation_context};
 use kube::api::ListParams;
+
+/// Replaces or hardens the kubeconfig's credentials for the server's per-user modes.
+pub(crate) fn apply_credential_mode(
+    config: &mut kube::Config,
+    cluster_context: &str,
+) -> Result<(), AppError> {
+    apply_credential_mode_for(credential_mode(), config, cluster_context)
+}
+
+pub(crate) fn apply_credential_mode_for(
+    mode: CredentialMode,
+    config: &mut kube::Config,
+    cluster_context: &str,
+) -> Result<(), AppError> {
+    match mode {
+        CredentialMode::Kubeconfig => Ok(()),
+        CredentialMode::ForwardedBearer => {
+            forwarded_bearer::configure_forwarding(config);
+            Ok(())
+        }
+        CredentialMode::Impersonation => {
+            if impersonation_context().is_some_and(|home| home != cluster_context) {
+                return Err(AppError::new(
+                    "this KubeCove server gives per-user access to one cluster only",
+                    AppErrorKind::Forbidden,
+                ));
+            }
+            impersonation::configure_server_account(config)
+        }
+    }
+}
 
 pub fn list_params() -> ListParams {
     ListParams::default()

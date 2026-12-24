@@ -1,9 +1,9 @@
 //! OIDC sign-in, session restart and sign-out for the selected server
 //! (ADR 0031). Token-mode connects stay in `remote_connect`.
-use super::client::{self, RemoteConnection};
+use super::client::{self, ConnectFailure, RemoteConnection};
 use super::http::{http_client, install_tls_provider, normalize_server_url, validation_error};
 use super::models::{RemoteAuthMode, RemoteConnectionSummary, RemoteSessionState};
-use super::sign_in::{self, NOT_COMPLETED, SignInFailure};
+use super::sign_in::{self, NOT_COMPLETED, SignInFailure, SignOutScope};
 use super::store::{PendingSignIn, RemoteConnectionStore, Selection, next_generation};
 use kubecove_models::{AppError, AppErrorKind};
 use std::sync::{Arc, Mutex};
@@ -115,6 +115,29 @@ async fn open_session(
             }
             if auth_mode == RemoteAuthMode::Oidc {
                 store.sign_ins.forget_refused(server_url, bearer);
+            }
+            let previous = current.take();
+            drop(current);
+            if let Some(previous) = previous {
+                previous.close().await;
+            }
+            Ok(())
+        }
+        // The sign-in stays held: access may be granted while the notice is open (ADR 0039).
+        Err(ConnectFailure {
+            error:
+                AppError {
+                    access: Some(refusal),
+                    ..
+                },
+            ..
+        }) => {
+            let mut current = store.current.write().await;
+            if !store.update_generation(generation, |selected| {
+                selected.state = RemoteSessionState::AccessRefused;
+                selected.refusal = Some(*refusal);
+            }) {
+                return Ok(());
             }
             let previous = current.take();
             drop(current);
@@ -259,7 +282,12 @@ async fn publish(
         .unless_cancelled(|| store.sign_ins.put(server_url, credential.clone()))
         .is_none()
     {
-        tokio::spawn(sign_in::revoke(http, server_url.to_owned(), credential));
+        tokio::spawn(sign_in::revoke(
+            http,
+            server_url.to_owned(),
+            credential,
+            SignOutScope::ThisApp,
+        ));
         return Ok(());
     }
     open_session(
@@ -318,6 +346,7 @@ pub(super) async fn start_new_session(
 /// server that never answers, or an app closed meanwhile, cannot keep it.
 pub(super) async fn sign_out(
     store: &RemoteConnectionStore,
+    scope: SignOutScope,
 ) -> Result<RemoteConnectionSummary, AppError> {
     let selected = oidc_selection(store)?;
     let server_url = selected.server_url;
@@ -341,11 +370,11 @@ pub(super) async fn sign_out(
     store.sign_ins.forget(&server_url);
     match (connection, held) {
         // Bounded by the session grace window.
-        (Some(connection), _) => connection.sign_out().await,
+        (Some(connection), _) => connection.sign_out(scope).await,
         (None, Some(credential)) => {
             install_tls_provider();
             if let Ok(http) = http_client() {
-                sign_in::revoke(http, server_url, credential).await;
+                sign_in::revoke(http, server_url, credential, scope).await;
             }
         }
         (None, None) => {}

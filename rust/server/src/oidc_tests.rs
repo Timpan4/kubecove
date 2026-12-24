@@ -210,6 +210,7 @@ async fn close_during_resume_cannot_restore_session_credentials() {
         credential_store: String::new(),
         access: None,
         oidc: Some(Arc::clone(&oidc)),
+        accounts: None,
         mcp: None,
     });
     let open = crate::login(
@@ -546,7 +547,7 @@ async fn state_cookie_is_browser_bound_and_authorization_code_replay_fails() {
     );
 }
 
-async fn signed_in(oidc: &Oidc) -> (HeaderMap, crate::oidc::AuthSession) {
+pub(crate) async fn signed_in(oidc: &Oidc) -> (HeaderMap, crate::oidc::AuthSession) {
     let (headers, callback) = pending_callback(oidc).await;
     let response = oidc.callback(&headers, callback).await.unwrap();
     let cookie = response
@@ -657,7 +658,7 @@ async fn sign_in_without_forwarding_keeps_no_tokens_and_ends_with_the_id_token()
     assert!(credential.expires_unix <= unix_now() + 300);
 }
 
-pub(super) async fn pending_callback(oidc: &Oidc) -> (HeaderMap, Callback) {
+pub(crate) async fn pending_callback(oidc: &Oidc) -> (HeaderMap, Callback) {
     let start = oidc.start().unwrap();
     let cookie = start
         .headers()

@@ -1,5 +1,9 @@
-use super::{client_cache::ClientCaches, forwarded_bearer::BearerSlot};
-use crate::commands::{cluster_access::SourcePolicy, diagnostics::BackendDiagnosticsState};
+use super::{
+    client_cache::ClientCaches, forwarded_bearer::BearerSlot, impersonation::IdentitySlot,
+};
+use crate::commands::{
+    cluster_access::SourcePolicy, diagnostics::BackendDiagnosticsState, identity::EffectiveIdentity,
+};
 use std::{
     future::Future,
     sync::{Arc, LazyLock, Mutex},
@@ -12,7 +16,7 @@ tokio::task_local! {
 static PROCESS: LazyLock<Arc<SessionScope>> =
     LazyLock::new(|| SessionScope::with_source_policy(None, SourcePolicy::Local));
 
-/// One session's client state: its bearer slot, kubeconfig source policy,
+/// One session's client state: its bearer and impersonation slots, kubeconfig source policy,
 /// client caches and their cancellation generation, and its command
 /// diagnostics.
 ///
@@ -22,6 +26,7 @@ static PROCESS: LazyLock<Arc<SessionScope>> =
 /// the process scope, through the same path.
 pub struct SessionScope {
     bearer: Arc<BearerSlot>,
+    identity: Arc<IdentitySlot>,
     source_policy: SourcePolicy,
     pub(crate) caches: ClientCaches,
     pub(crate) diagnostics: Mutex<BackendDiagnosticsState>,
@@ -45,6 +50,7 @@ impl SessionScope {
     ) -> Arc<Self> {
         Arc::new(Self {
             bearer: Arc::default(),
+            identity: Arc::default(),
             source_policy,
             caches: ClientCaches::default(),
             diagnostics: Mutex::default(),
@@ -59,9 +65,26 @@ impl SessionScope {
         self.bearer.set(token);
     }
 
-    /// Permanently disable forwarding, including on clients held by background tasks.
-    pub fn close_bearer(&self) {
+    /// Permanently stops requests, including on clients held by background tasks.
+    pub fn close_credentials(&self) {
         self.bearer.close();
+        self.identity.close();
+    }
+
+    /// Sets whom this session impersonates, for its whole life. Returns false once the
+    /// session's credentials are closed; a different identity closes them.
+    #[must_use]
+    pub fn activate_identity(&self, identity: Arc<EffectiveIdentity>) -> bool {
+        self.identity.activate(identity)
+    }
+
+    /// Whom this session impersonates now.
+    pub fn effective_identity(&self) -> Option<Arc<EffectiveIdentity>> {
+        self.identity.get()
+    }
+
+    pub(crate) fn identity_slot(&self) -> Arc<IdentitySlot> {
+        Arc::clone(&self.identity)
     }
 
     /// The Authorization value requests carry now, for the server's tests.

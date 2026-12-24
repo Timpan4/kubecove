@@ -14,13 +14,12 @@ use crate::commands::helpers::{
 use crate::{
     commands::{
         helpers::{
-            client_cache,
+            apply_credential_mode_for, client_cache,
             client_cancellation::RequestCancellationLayer,
-            forwarded_bearer::{
-                ForwardedBearerLayer, configure_forwarding, forwarded_bearer_enabled,
-                forwarded_bearer_layer,
-            },
+            credential_mode::{CredentialMode, credential_mode},
+            forwarded_bearer::{ForwardedBearerLayer, forwarded_bearer_layer},
             http_activity::{HTTP_ACTIVITY, HttpActivityLayer},
+            impersonation::ImpersonationLayer,
             read_stall::ReadStallLayer,
         },
         kubeconfig::{Fallback, KubeconfigSource},
@@ -90,6 +89,18 @@ impl ClientPath {
     }
 }
 
+/// A session scope has one identity for life, so this only guards against a scope being
+/// reused by mistake.
+fn session_identity_fingerprint() -> u64 {
+    SessionScope::current()
+        .and_then(|scope| scope.effective_identity())
+        .map_or(0, |identity| {
+            let mut bytes = [0; 8];
+            bytes.copy_from_slice(&identity.digest()[..8]);
+            u64::from_be_bytes(bytes)
+        })
+}
+
 pub(super) async fn client(
     source: &KubeconfigSource,
     source_key: &str,
@@ -112,7 +123,8 @@ pub(super) async fn client(
     };
     let cancellation = path.cancellation().cloned();
     let build = Box::pin(async {
-        let fingerprint = client_cache::fingerprint_files(&source.effective_kubeconfig_paths());
+        let fingerprint = client_cache::fingerprint_files(&source.effective_kubeconfig_paths())
+            ^ session_identity_fingerprint();
         if let Some(client) = path.lookup(source_key, cluster_context, fingerprint) {
             return Ok(client);
         }
@@ -133,6 +145,7 @@ pub(super) async fn client(
         // Task locals do not propagate to blocking workers. Capture the bearer
         // layer and cache owner before crossing that boundary.
         let bearer = forwarded_bearer_layer()?;
+        let impersonation = ImpersonationLayer::current()?;
         let scope = SessionScope::current_or_process();
         #[cfg(all(
             feature = "credential-plugin-path",
@@ -183,9 +196,17 @@ pub(super) async fn client(
                     .with_layer(&HttpActivityLayer::new(&HTTP_ACTIVITY))
                     .with_layer(&RequestCancellationLayer::new(generation.token.clone()))
                     .with_layer(&bearer)
+                    .with_layer(&impersonation)
                     .build(),
-                ClientPath::Operation => builder.with_layer(&stall).with_layer(&bearer).build(),
-                ClientPath::Live => builder.with_layer(&bearer).build(),
+                ClientPath::Operation => builder
+                    .with_layer(&stall)
+                    .with_layer(&bearer)
+                    .with_layer(&impersonation)
+                    .build(),
+                ClientPath::Live => builder
+                    .with_layer(&bearer)
+                    .with_layer(&impersonation)
+                    .build(),
             };
             scope.run_sync(|| path.store(source_key, cluster_context, fingerprint, client))
         })
@@ -206,7 +227,7 @@ pub(super) async fn client(
 /// Resolves one kubeconfig snapshot on a blocking worker, computes its
 /// `ConnectionFingerprint`, verifies `expected` before building any client or
 /// invoking exec plugins, and constructs a non-cached client bound to that
-/// exact snapshot and (in forwarded-bearer mode) principal.
+/// exact snapshot and to the session's principal in the per-user modes.
 pub(super) async fn bound_client(
     source: Arc<KubeconfigSource>,
     source_key: &str,
@@ -214,24 +235,24 @@ pub(super) async fn bound_client(
     cluster_context: &str,
     expected: Option<&ConnectionFingerprint>,
 ) -> Result<(Client, ConnectionFingerprint), AppError> {
-    bound_client_with_forwarded(
+    bound_client_with_mode(
         source,
         source_key,
         intent,
         cluster_context,
         expected,
-        forwarded_bearer_enabled(),
+        credential_mode(),
     )
     .await
 }
 
-async fn bound_client_with_forwarded(
+async fn bound_client_with_mode(
     source: Arc<KubeconfigSource>,
     source_key: &str,
     intent: ClientIntent,
     cluster_context: &str,
     expected: Option<&ConnectionFingerprint>,
-    forwarded: bool,
+    mode: CredentialMode,
 ) -> Result<(Client, ConnectionFingerprint), AppError> {
     let path = match intent {
         ClientIntent::Preview => ClientPath::Finite(client_cache::finite_client_generation()),
@@ -263,7 +284,7 @@ async fn bound_client_with_forwarded(
                 &source_key_owned,
                 &context_for_snapshot,
                 &mut kubeconfig,
-                forwarded,
+                mode,
                 scope_for_snapshot.as_deref(),
             )?;
             if let Some(expected) = expected_owned.as_ref()
@@ -285,7 +306,7 @@ async fn bound_client_with_forwarded(
         })??;
 
         let options = KubeConfigOptions {
-            context: Some(cluster_context_owned),
+            context: Some(cluster_context_owned.clone()),
             ..Default::default()
         };
         #[cfg_attr(
@@ -298,9 +319,8 @@ async fn bound_client_with_forwarded(
         let mut config = Config::from_custom_kubeconfig(kubeconfig, &options)
             .await
             .map_err(AppError::from)?;
-        if forwarded {
-            configure_forwarding(&mut config);
-        }
+        apply_credential_mode_for(mode, &mut config, &cluster_context_owned)?;
+        let impersonation = ImpersonationLayer::for_mode(mode, current_scope.as_deref())?;
         #[cfg(all(
             feature = "credential-plugin-path",
             any(target_os = "linux", target_os = "macos")
@@ -309,19 +329,21 @@ async fn bound_client_with_forwarded(
             super::plugin_path::apply(&mut config).await;
         }
 
-        let bound_bearer = match (forwarded, current_scope, bound_principal) {
-            (true, Some(scope), Some(principal)) => ForwardedBearerLayer::bound(
-                scope.bearer_slot(),
-                scope.credential_namespace().map(str::to_owned),
-                principal,
-            ),
-            (true, _, _) => {
+        let bound_bearer = match (mode, current_scope, bound_principal) {
+            (CredentialMode::ForwardedBearer, Some(scope), Some(principal)) => {
+                ForwardedBearerLayer::bound(
+                    scope.bearer_slot(),
+                    scope.credential_namespace().map(str::to_owned),
+                    principal,
+                )
+            }
+            (CredentialMode::ForwardedBearer, _, _) => {
                 return Err(AppError::new(
                     "Kubernetes request outside a signed-in session",
                     AppErrorKind::Forbidden,
                 ));
             }
-            (false, _, _) => ForwardedBearerLayer::passthrough(),
+            _ => ForwardedBearerLayer::passthrough(),
         };
 
         let client = tokio::task::spawn_blocking(move || {
@@ -339,10 +361,13 @@ async fn bound_client_with_forwarded(
                     .with_layer(&HttpActivityLayer::new(&HTTP_ACTIVITY))
                     .with_layer(&RequestCancellationLayer::new(generation.token.clone()))
                     .with_layer(&bound_bearer)
+                    .with_layer(&impersonation)
                     .build(),
-                ClientPath::Operation => {
-                    builder.with_layer(&stall).with_layer(&bound_bearer).build()
-                }
+                ClientPath::Operation => builder
+                    .with_layer(&stall)
+                    .with_layer(&bound_bearer)
+                    .with_layer(&impersonation)
+                    .build(),
                 ClientPath::Live => unreachable!("bound_client rejects live intent"),
             };
             Ok(client)
@@ -440,13 +465,13 @@ mod tests {
         let source = Arc::new(KubeconfigSource::from_e2e_path(kc_path.clone()));
 
         let (client, _) = Arc::clone(&scope)
-            .run(bound_client_with_forwarded(
+            .run(bound_client_with_mode(
                 source,
                 "src-retry",
                 ClientIntent::ConfirmedOperation,
                 "dev",
                 None,
-                true,
+                CredentialMode::ForwardedBearer,
             ))
             .await
             .expect("bound forwarded client");

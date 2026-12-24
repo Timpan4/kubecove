@@ -9,8 +9,11 @@
 #[cfg(any(feature = "test-support", test))]
 use super::{ClusterAccess, Source};
 #[cfg(any(feature = "test-support", test))]
-use crate::commands::helpers::forwarded_bearer::forwarded_bearer_enabled;
-use crate::commands::helpers::session_scope::SessionScope;
+use crate::commands::helpers::credential_mode::credential_mode;
+use crate::commands::helpers::{
+    credential_mode::CredentialMode, impersonation::no_session_identity,
+    session_scope::SessionScope,
+};
 use crate::models::{AppError, AppErrorKind};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use kube::config::{AuthInfo, Cluster, Context, ExecConfig, ExecInteractiveMode, Kubeconfig};
@@ -56,7 +59,7 @@ impl ClusterAccess {
         &self,
         cluster_context: &str,
     ) -> Result<ConnectionFingerprint, AppError> {
-        let forwarded = forwarded_bearer_enabled();
+        let mode = credential_mode();
         let scope = SessionScope::current();
         match &self.source {
             Source::Kubeconfig(source) => {
@@ -65,7 +68,7 @@ impl ClusterAccess {
                     &self.source_key,
                     cluster_context,
                     &mut kubeconfig,
-                    forwarded,
+                    mode,
                     scope.as_deref(),
                 )?;
                 Ok(fingerprint)
@@ -75,7 +78,7 @@ impl ClusterAccess {
                 &self.source_key,
                 cluster_context,
                 &fixed.connection_tag(),
-                forwarded,
+                mode,
                 scope.as_deref(),
             ),
         }
@@ -87,14 +90,18 @@ pub(super) fn fixed_connection_fingerprint(
     source_key: &str,
     cluster_context: &str,
     tag: &str,
-    forwarded_bearer: bool,
+    mode: CredentialMode,
     scope: Option<&SessionScope>,
 ) -> Result<ConnectionFingerprint, AppError> {
     let mut hasher = fixed_hasher(source_key, cluster_context, tag);
-    if forwarded_bearer {
-        let principal = forwarded_bearer_principal_digest(scope)?;
-        hash_str(&mut hasher, "forwarded-bearer");
-        hash_bytes(&mut hasher, &principal);
+    match mode {
+        CredentialMode::Kubeconfig => {}
+        CredentialMode::ForwardedBearer => {
+            let principal = forwarded_bearer_principal_digest(scope)?;
+            hash_str(&mut hasher, "forwarded-bearer");
+            hash_bytes(&mut hasher, &principal);
+        }
+        CredentialMode::Impersonation => hash_impersonated_identity(&mut hasher, scope)?,
     }
     Ok(finish(hasher))
 }
@@ -123,7 +130,7 @@ pub(crate) fn fingerprint_kubeconfig_with_principal(
     source_key: &str,
     cluster_context: &str,
     kubeconfig: &mut Kubeconfig,
-    forwarded_bearer: bool,
+    mode: CredentialMode,
     scope: Option<&SessionScope>,
 ) -> Result<(ConnectionFingerprint, Option<[u8; 32]>), AppError> {
     let context = find_context(kubeconfig, cluster_context)?.clone();
@@ -140,7 +147,7 @@ pub(crate) fn fingerprint_kubeconfig_with_principal(
         inline_and_hash_cluster(&mut hasher, cluster)?;
     }
 
-    let bound_principal = if forwarded_bearer {
+    let bound_principal = if mode == CredentialMode::ForwardedBearer {
         let principal = forwarded_bearer_principal_digest(scope)?;
         hash_str(&mut hasher, "forwarded-bearer");
         hash_bytes(&mut hasher, &principal);
@@ -162,10 +169,27 @@ pub(crate) fn fingerprint_kubeconfig_with_principal(
                 hash_str(&mut hasher, "user-none");
             }
         }
+        // The identity, and not the ID token: a refresh that changes neither username nor
+        // groups leaves pending reviews valid (ADR 0039).
+        if mode == CredentialMode::Impersonation {
+            hash_impersonated_identity(&mut hasher, scope)?;
+        }
         None
     };
 
     Ok((finish(hasher), bound_principal))
+}
+
+fn hash_impersonated_identity(
+    hasher: &mut Sha256Context,
+    scope: Option<&SessionScope>,
+) -> Result<(), AppError> {
+    let identity = scope
+        .and_then(SessionScope::effective_identity)
+        .ok_or_else(no_session_identity)?;
+    hash_str(hasher, "impersonated");
+    hash_bytes(hasher, identity.digest());
+    Ok(())
 }
 
 /// Computes the exact forwarded-bearer credential digest under

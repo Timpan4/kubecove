@@ -1,3 +1,4 @@
+use crate::accounts::{Signal, claims::UserClaims};
 use crate::observe::{self, AuthMode};
 use crate::security::{equal_secret, install_tls_provider};
 use crate::{ApiError, access::AccessIdentity};
@@ -11,7 +12,7 @@ use kubecove_lib::{commands::SessionScope, models::AppErrorKind};
 use openidconnect::{
     AuthorizationCode, ClientId, ClientSecret, CsrfToken, EndpointMaybeSet, EndpointNotSet,
     EndpointSet, IssuerUrl, Nonce, OAuth2TokenResponse, PkceCodeChallenge, PkceCodeVerifier,
-    RedirectUrl, TokenResponse,
+    RedirectUrl, Scope, TokenResponse,
     core::{
         CoreAuthenticationFlow, CoreClient, CoreErrorResponseType, CoreIdTokenClaims,
         CoreIdTokenVerifier, CoreProviderMetadata,
@@ -20,11 +21,10 @@ use openidconnect::{
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::time::Instant;
+use tokio::{sync::mpsc::UnboundedSender, time::Instant};
 use tokio_util::sync::CancellationToken;
 
 pub const TRANSACTION_COOKIE: &str = "__Host-kubecove_oidc_tx";
@@ -34,12 +34,20 @@ pub const AUTH_COOKIE: &str = "__Host-kubecove_oidc";
 mod refresh;
 use refresh::Credentials;
 
+#[path = "oidc_config.rs"]
+mod config;
+pub use config::OidcConfig;
+
+#[path = "oidc_registry.rs"]
+mod registry;
+pub(crate) use registry::SignIn;
+
 #[path = "oidc_validate.rs"]
 mod validate;
+use validate::validate_metadata;
 pub(crate) use validate::validate_public_origin;
 #[cfg(test)]
 use validate::{test_metadata, test_origin};
-use validate::{validate_issuer, validate_metadata};
 
 #[path = "oidc_native.rs"]
 mod native;
@@ -61,57 +69,6 @@ type OidcClient = CoreClient<
     EndpointMaybeSet,
 >;
 
-#[derive(Clone)]
-pub struct OidcConfig {
-    issuer: String,
-    client_id: String,
-    secret_file: Option<PathBuf>,
-    login_timeout: Duration,
-    /// The API server's `--oidc-client-id`, when ID tokens are forwarded.
-    kubernetes_audience: Option<String>,
-}
-
-impl OidcConfig {
-    /// Send Kubernetes requests with the signed-in user's ID token instead of
-    /// the server's kubeconfig credentials (ADR 0022 amendment). The token
-    /// must also be issued to `audience`, the API server's OIDC client ID.
-    pub fn with_forwarded_credentials(mut self, audience: String) -> Result<Self, String> {
-        if audience.trim().is_empty() || audience == self.client_id {
-            return Err(
-                "the Kubernetes audience must be the API server's own OIDC client ID".into(),
-            );
-        }
-        self.kubernetes_audience = Some(audience);
-        Ok(self)
-    }
-
-    pub fn new(
-        issuer: String,
-        client_id: String,
-        secret_file: Option<PathBuf>,
-        login_timeout: Duration,
-    ) -> Result<Self, String> {
-        validate_issuer(&issuer)?;
-        if client_id.trim().is_empty() {
-            return Err("OIDC client ID must not be empty".into());
-        }
-        if login_timeout.is_zero()
-            || std::time::Instant::now()
-                .checked_add(login_timeout)
-                .is_none()
-        {
-            return Err("OIDC login timeout must be positive and representable".into());
-        }
-        Ok(Self {
-            issuer,
-            client_id,
-            secret_file,
-            login_timeout,
-            kubernetes_audience: None,
-        })
-    }
-}
-
 pub struct AuthSession {
     pub identity: AccessIdentity,
     pub revoked: CancellationToken,
@@ -122,7 +79,7 @@ pub struct AuthSession {
 #[derive(Clone)]
 pub struct OidcCredential(pub String);
 
-// A forwarding session outlives its 5-minute ID token: the refresher renews
+// A per-user session outlives its 5-minute ID token: the refresher renews
 // the token, and a refusal from the provider revokes the session. This caps
 // the session even while the provider keeps renewing it.
 const FORWARDING_SESSION_CAP: Duration = Duration::from_hours(12);
@@ -144,6 +101,8 @@ pub struct Oidc {
     /// The open sessions, each with the sign-in whose ID token its
     /// Kubernetes requests carry.
     bound: Mutex<Vec<Binding>>,
+    /// Set when a lost sign-in must end its sessions (ADR 0039).
+    signals: OnceLock<UnboundedSender<Signal>>,
     allow_http_test: bool,
 }
 
@@ -153,6 +112,7 @@ struct Credential {
     revoked: CancellationToken,
     tokens: Option<Tokens>,
     refreshing: Arc<tokio::sync::Mutex<()>>,
+    user: registry::SignedIn,
 }
 
 #[derive(Clone)]
@@ -174,6 +134,7 @@ struct Binding {
 struct Verified {
     subject: String,
     exp: u64,
+    claims: UserClaims,
     tokens: Option<Tokens>,
     /// The desktop request and its deadline, for a native transaction.
     native: Option<(NativeRequest, u64)>,
@@ -238,6 +199,7 @@ impl Oidc {
             credentials: Mutex::default(),
             codes: Mutex::default(),
             bound: Mutex::new(Vec::new()),
+            signals: OnceLock::new(),
             allow_http_test: false,
         })
     }
@@ -274,6 +236,7 @@ impl Oidc {
                 CsrfToken::new_random,
                 Nonce::new_random,
             )
+            .add_scopes(self.config.scopes.iter().cloned().map(Scope::new))
             .set_pkce_challenge(challenge)
             .url();
         let expires_at = unix_now()
@@ -322,6 +285,7 @@ impl Oidc {
         let Verified {
             subject,
             exp,
+            claims,
             tokens,
             native,
         } = verified;
@@ -358,6 +322,7 @@ impl Oidc {
             revoked: CancellationToken::new(),
             tokens,
             refreshing: Arc::default(),
+            user: registry::SignedIn::new(issuer.clone(), subject, claims, unix_now()),
         };
         let mut credentials = self.credentials.lock().map_err(|_| oidc_unavailable())?;
         self.prune_expired(&mut credentials);
@@ -435,10 +400,10 @@ impl Oidc {
         let claims = id_token
             .claims(&self.id_token_verifier(&client), &nonce)
             .map_err(|_| invalid_callback())?;
-        let (subject, exp) = self
+        let (subject, exp, claims) = self
             .accept_claims(claims, &id_token.to_string())
             .ok_or_else(invalid_callback)?;
-        let tokens = self.forwards_credentials().then(|| Tokens {
+        let tokens = self.renews_tokens().then(|| Tokens {
             id_token: id_token.to_string(),
             id_expires_unix: exp,
             refresh_token: response.refresh_token().map(|token| token.secret().clone()),
@@ -448,13 +413,18 @@ impl Oidc {
         Ok(Verified {
             subject,
             exp,
+            claims,
             tokens,
             native: transaction.native.map(|request| (request, transaction.exp)),
         })
     }
 
-    /// The subject and expiry of an acceptable ID token.
-    fn accept_claims(&self, claims: &CoreIdTokenClaims, raw: &str) -> Option<(String, u64)> {
+    /// The subject, expiry and user claims of an acceptable ID token.
+    fn accept_claims(
+        &self,
+        claims: &CoreIdTokenClaims,
+        raw: &str,
+    ) -> Option<(String, u64, UserClaims)> {
         let client_id = self.config.client_id.as_str();
         if claims
             .authorized_party()
@@ -482,11 +452,21 @@ impl Oidc {
             return None;
         }
         let exp: u64 = claims.expiration().timestamp().try_into().ok()?;
-        (exp > unix_now()).then(|| (subject.to_owned(), exp))
+        let user = UserClaims::read(raw, &self.config.claims)?;
+        (exp > unix_now()).then(|| (subject.to_owned(), exp, user))
+    }
+
+    /// Whether sign-ins keep their tokens in memory to renew them.
+    pub fn renews_tokens(&self) -> bool {
+        self.forwards_credentials() || self.config.group_staleness.is_some()
+    }
+
+    pub(crate) fn groups_claim(&self) -> &str {
+        &self.config.claims.groups_claim
     }
 
     pub fn forwards_credentials(&self) -> bool {
-        self.config.kubernetes_audience.is_some()
+        self.config.forwards_credentials()
     }
 
     /// Trusts the API server's audience beside the client ID when forwarding,
@@ -537,6 +517,7 @@ impl Oidc {
             credentials: Mutex::default(),
             codes: Mutex::default(),
             bound: Mutex::new(Vec::new()),
+            signals: OnceLock::new(),
             allow_http_test: true,
         })
     }
@@ -556,6 +537,12 @@ impl Oidc {
                 revoked: CancellationToken::new(),
                 tokens: None,
                 refreshing: Arc::default(),
+                user: registry::SignedIn::new(
+                    issuer.to_owned(),
+                    subject.to_owned(),
+                    UserClaims::default(),
+                    unix_now(),
+                ),
             },
         );
         token
@@ -699,7 +686,7 @@ fn invalid_callback() -> ApiError {
         AppErrorKind::Forbidden,
     )
 }
-fn invalid_auth() -> ApiError {
+pub(crate) fn invalid_auth() -> ApiError {
     ApiError::new(
         StatusCode::UNAUTHORIZED,
         "OIDC sign-in is required or has expired",
@@ -722,4 +709,4 @@ mod log_tests;
 pub(crate) mod mock;
 #[cfg(test)]
 #[path = "oidc_tests.rs"]
-mod tests;
+pub(crate) mod tests;

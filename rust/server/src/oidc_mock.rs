@@ -25,9 +25,20 @@ struct ProviderState {
     extra_audience: Option<String>,
     refresh_gate: Arc<tokio::sync::Mutex<()>>,
     refresh_started: Arc<tokio::sync::Notify>,
+    user_claims: Arc<Mutex<Value>>,
+    scopes: Arc<Mutex<Option<String>>>,
 }
 
 impl ProviderState {
+    /// Merges the test's claims over the defaults, such as `sub`, `name` and `groups`.
+    fn user(&self, claims: &mut Value) {
+        if let (Some(claims), Value::Object(extra)) =
+            (claims.as_object_mut(), &*self.user_claims.lock().unwrap())
+        {
+            claims.extend(extra.clone());
+        }
+    }
+
     fn audience(&self, claims: &mut Value) {
         if let Some(extra) = &self.extra_audience {
             claims["aud"] = json!([claims["aud"], extra]);
@@ -75,11 +86,23 @@ pub(crate) struct MockProvider {
     refreshes: Arc<std::sync::atomic::AtomicUsize>,
     pub(crate) refresh_gate: Arc<tokio::sync::Mutex<()>>,
     pub(crate) refresh_started: Arc<tokio::sync::Notify>,
+    user_claims: Arc<Mutex<Value>>,
+    scopes: Arc<Mutex<Option<String>>>,
 }
 
 impl MockProvider {
     pub(crate) fn set_claim_mode(&self, mode: ClaimMode) {
         *self.claim_mode.lock().unwrap() = mode;
+    }
+
+    /// Claims for the next ID tokens, at sign-in and at refresh.
+    pub(crate) fn set_user_claims(&self, claims: Value) {
+        *self.user_claims.lock().unwrap() = claims;
+    }
+
+    /// The scopes of the last authorization request.
+    pub(crate) fn requested_scopes(&self) -> Option<String> {
+        self.scopes.lock().unwrap().clone()
     }
 
     pub(crate) fn exchanges(&self) -> usize {
@@ -105,6 +128,7 @@ struct AuthorizationRequest {
     nonce: String,
     code_challenge: String,
     client_id: String,
+    scope: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -124,6 +148,15 @@ pub(crate) async fn fixture(public_origin: &str) -> Result<(Oidc, MockProvider),
 pub(crate) async fn fixture_with(
     public_origin: &str,
     kubernetes_audience: Option<&str>,
+) -> Result<(Oidc, MockProvider), String> {
+    fixture_configured(public_origin, kubernetes_audience, |config| config).await
+}
+
+/// `configure` sets the claim rules, scopes and group staleness.
+pub(crate) async fn fixture_configured(
+    public_origin: &str,
+    kubernetes_audience: Option<&str>,
+    configure: impl FnOnce(OidcConfig) -> OidcConfig,
 ) -> Result<(Oidc, MockProvider), String> {
     let origin = test_loopback_origin(public_origin)?;
     let listener = TcpListener::bind("127.0.0.1:0")
@@ -155,7 +188,11 @@ pub(crate) async fn fixture_with(
         extra_audience: kubernetes_audience.map(str::to_owned),
         refresh_gate: Arc::default(),
         refresh_started: Arc::default(),
+        user_claims: Arc::new(Mutex::new(json!({}))),
+        scopes: Arc::default(),
     };
+    let user_claims = Arc::clone(&state.user_claims);
+    let scopes = Arc::clone(&state.scopes);
     let claim_mode = Arc::clone(&state.claim_mode);
     let exchanges = Arc::clone(&state.exchanges);
     let refreshes = Arc::clone(&state.refreshes);
@@ -181,6 +218,12 @@ pub(crate) async fn fixture_with(
         secret_file: None,
         login_timeout: Duration::from_secs(60),
         kubernetes_audience: kubernetes_audience.map(str::to_owned),
+        ..configure(OidcConfig::new(
+            "https://id.example".into(),
+            "kubecove-test-client".into(),
+            None,
+            Duration::from_mins(1),
+        )?)
     };
     let http = client(config.login_timeout, false)?;
     let metadata = discover_metadata(&config.issuer, &http).await?;
@@ -197,6 +240,7 @@ pub(crate) async fn fixture_with(
         credentials: Mutex::default(),
         codes: Mutex::default(),
         bound: Mutex::new(Vec::new()),
+        signals: OnceLock::new(),
         allow_http_test: true,
     };
     Ok((
@@ -210,6 +254,8 @@ pub(crate) async fn fixture_with(
             refreshes,
             refresh_gate,
             refresh_started,
+            user_claims,
+            scopes,
         },
     ))
 }
@@ -257,6 +303,7 @@ async fn authorize(
     Query(query): Query<AuthorizationRequest>,
 ) -> Result<Redirect, StatusCode> {
     let code = crate::security::random_token().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    provider.scopes.lock().unwrap().clone_from(&query.scope);
     provider
         .codes
         .lock()
@@ -341,6 +388,7 @@ async fn token(
         "iss": provider.issuer, "aud": authorization.client_id, "sub": "mock-user",
         "exp": now + 300, "iat": now, "nonce": authorization.nonce,
     });
+    provider.user(&mut claims);
     if !matches!(mode, ClaimMode::WithoutExtraAudience) {
         provider.audience(&mut claims);
     }
@@ -443,6 +491,7 @@ fn refresh(
         "exp": now + lifetime, "iat": now, "nonce": nonce,
         "jti": crate::security::random_token().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
     });
+    provider.user(&mut claims);
     provider.audience(&mut claims);
     if matches!(mode, ClaimMode::NonceMismatch) {
         claims["nonce"] = json!("wrong-nonce");

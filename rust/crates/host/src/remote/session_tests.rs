@@ -4,7 +4,7 @@
 // sign-in that stays stored; Disconnect that drops the sign-in or Sign out
 // that keeps it; a lost socket that falls back to anything but its own
 // session; and a session state that does not follow the server's signals.
-use super::sign_in::{ACCESS_UNAVAILABLE, NATIVE_SIGN_IN_UNSUPPORTED, NOT_COMPLETED};
+use super::sign_in::{ACCESS_UNAVAILABLE, NATIVE_SIGN_IN_UNSUPPORTED, NOT_COMPLETED, SignOutScope};
 use super::store::SIGN_IN_SERVICE;
 use super::test_server::{Browser, CODE, CREDENTIAL, FakeBrowser, FakeServer, MemoryStore};
 use super::*;
@@ -398,7 +398,9 @@ async fn a_revoked_sign_in_is_forgotten_wherever_the_server_refuses_it() {
 async fn sign_out_revokes_at_the_server_and_forgets_the_sign_in() {
     let harness = harness(Browser::Complete).await;
     harness.signed_in().await;
-    let summary = session::sign_out(&harness.store).await.unwrap();
+    let summary = session::sign_out(&harness.store, SignOutScope::ThisApp)
+        .await
+        .unwrap();
     assert_eq!(summary.session_state, RemoteSessionState::SignInRequired);
     assert_eq!(*harness.server.state.logouts.lock().unwrap(), [CREDENTIAL]);
     assert!(harness.stored().is_none());
@@ -409,7 +411,9 @@ async fn sign_out_revokes_at_the_server_and_forgets_the_sign_in() {
     harness.store_sign_in();
     harness.select().await.unwrap();
     harness.store_sign_in();
-    session::sign_out(&harness.store).await.unwrap();
+    session::sign_out(&harness.store, SignOutScope::ThisApp)
+        .await
+        .unwrap();
     assert!(harness.stored().is_none());
 }
 

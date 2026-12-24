@@ -288,22 +288,37 @@ fn forwarded_bearer_binds_exact_credential_and_rejects_rotation_change_or_expiry
 
     let alice_scope = SessionScope::new(Some("oidc:alice".into()));
     alice_scope.set_bearer(Some(("alice-token-v1", u64::MAX)));
-    let (fp_alice_1, _) =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .expect("alice 1");
+    let (fp_alice_1, _) = fingerprint_kubeconfig_with_principal(
+        "src-1",
+        "dev",
+        &mut kc,
+        CredentialMode::ForwardedBearer,
+        Some(&alice_scope),
+    )
+    .expect("alice 1");
 
     // Identical credential produces identical fingerprint.
-    let (fp_alice_same, _) =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .expect("alice same");
+    let (fp_alice_same, _) = fingerprint_kubeconfig_with_principal(
+        "src-1",
+        "dev",
+        &mut kc,
+        CredentialMode::ForwardedBearer,
+        Some(&alice_scope),
+    )
+    .expect("alice same");
     assert_eq!(fp_alice_1, fp_alice_same);
 
     // Any token replacement/rotation invalidates the review (fail-closed against
     // custom Kubernetes OIDC claim mappings).
     alice_scope.set_bearer(Some(("alice-token-v2", u64::MAX)));
-    let (fp_alice_rotated, _) =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .expect("alice rotated");
+    let (fp_alice_rotated, _) = fingerprint_kubeconfig_with_principal(
+        "src-1",
+        "dev",
+        &mut kc,
+        CredentialMode::ForwardedBearer,
+        Some(&alice_scope),
+    )
+    .expect("alice rotated");
     assert_ne!(fp_alice_1, fp_alice_rotated);
 
     // Two JWT-shaped credentials with identical identity claims and only a
@@ -320,36 +335,108 @@ fn forwarded_bearer_binds_exact_credential_and_rejects_rotation_change_or_expiry
             .encode(br#"{"iss":"https://idp.example","sub":"alice","exp":2000003600}"#)
     );
     alice_scope.set_bearer(Some((&jwt_1, u64::MAX)));
-    let (fp_jwt_1, _) =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .expect("jwt 1");
+    let (fp_jwt_1, _) = fingerprint_kubeconfig_with_principal(
+        "src-1",
+        "dev",
+        &mut kc,
+        CredentialMode::ForwardedBearer,
+        Some(&alice_scope),
+    )
+    .expect("jwt 1");
     alice_scope.set_bearer(Some((&jwt_2, u64::MAX)));
-    let (fp_jwt_2, _) =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .expect("jwt 2");
+    let (fp_jwt_2, _) = fingerprint_kubeconfig_with_principal(
+        "src-1",
+        "dev",
+        &mut kc,
+        CredentialMode::ForwardedBearer,
+        Some(&alice_scope),
+    )
+    .expect("jwt 2");
     assert_ne!(fp_jwt_1, fp_jwt_2);
 
     // Different session principal namespace invalidates the fingerprint.
     let bob_scope = SessionScope::new(Some("oidc:bob".into()));
     bob_scope.set_bearer(Some(("alice-token-v1", u64::MAX)));
-    let (fp_bob_scope, _) =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&bob_scope))
-            .expect("bob scope");
+    let (fp_bob_scope, _) = fingerprint_kubeconfig_with_principal(
+        "src-1",
+        "dev",
+        &mut kc,
+        CredentialMode::ForwardedBearer,
+        Some(&bob_scope),
+    )
+    .expect("bob scope");
     assert_ne!(fp_alice_1, fp_bob_scope);
 
     // Installed bearer with an expiry in the past fails closed.
     alice_scope.set_bearer(Some(("alice-expired-token", 1)));
-    let expired_err =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .unwrap_err();
+    let expired_err = fingerprint_kubeconfig_with_principal(
+        "src-1",
+        "dev",
+        &mut kc,
+        CredentialMode::ForwardedBearer,
+        Some(&alice_scope),
+    )
+    .unwrap_err();
     assert_eq!(expired_err.kind, AppErrorKind::Forbidden);
 
     // Cleared bearer slot fails closed.
     alice_scope.set_bearer(None);
-    let cleared_err =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, true, Some(&alice_scope))
-            .unwrap_err();
+    let cleared_err = fingerprint_kubeconfig_with_principal(
+        "src-1",
+        "dev",
+        &mut kc,
+        CredentialMode::ForwardedBearer,
+        Some(&alice_scope),
+    )
+    .unwrap_err();
     assert_eq!(cleared_err.kind, AppErrorKind::Forbidden);
+}
+
+#[test]
+fn an_impersonated_review_binds_the_identity_and_not_the_sign_in() {
+    let mut kc = Kubeconfig::from_yaml(&kubeconfig_yaml(
+        "https://127.0.0.1:6443",
+        "",
+        "    token: server-account",
+    ))
+    .expect("parse kubeconfig");
+    let mut of = |username: &str, groups: &[&str]| {
+        let scope = SessionScope::new(Some("oidc:alice".into()));
+        let identity = crate::commands::identity::EffectiveIdentity::new(
+            username,
+            groups.iter().map(|group| (*group).to_owned()).collect(),
+            "alice",
+        )
+        .unwrap();
+        assert!(scope.activate_identity(identity.into()));
+        fingerprint_kubeconfig_with_principal(
+            "src-1",
+            "dev",
+            &mut kc,
+            CredentialMode::Impersonation,
+            Some(&scope),
+        )
+        .expect("fingerprint")
+        .0
+    };
+    // A refreshed ID token with the same claims resolves to the same identity.
+    assert_eq!(of("alice", &["a", "b"]), of("alice", &["b", "a"]));
+    assert_ne!(of("alice", &["a", "b"]), of("alice", &["a"]));
+    assert_ne!(of("alice", &["a"]), of("bob", &["a"]));
+
+    let closed = SessionScope::new(Some("oidc:alice".into()));
+    closed.close_credentials();
+    for scope in [None, Some(&*closed)] {
+        let error = fingerprint_kubeconfig_with_principal(
+            "src-1",
+            "dev",
+            &mut kc,
+            CredentialMode::Impersonation,
+            scope,
+        )
+        .unwrap_err();
+        assert_eq!(error.kind, AppErrorKind::Forbidden);
+    }
 }
 
 fn der_tlv(tag: u8, content: &[u8]) -> Vec<u8> {
@@ -473,8 +560,14 @@ async fn file_backed_tls_snapshot_inlines_bytes_and_builds_client_after_file_rem
     ))
     .expect("parse kubeconfig");
 
-    let (fp, _) = fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, false, None)
-        .expect("snapshot tls files");
+    let (fp, _) = fingerprint_kubeconfig_with_principal(
+        "src-1",
+        "dev",
+        &mut kc,
+        CredentialMode::Kubeconfig,
+        None,
+    )
+    .expect("snapshot tls files");
     assert!(format!("{fp:?}").starts_with("ConnectionFingerprint("));
 
     // Delete all source TLS files on disk and assert removal succeeded.
@@ -533,8 +626,14 @@ fn inline_tls_data_takes_precedence_over_stale_unused_file_paths() {
     ))
     .expect("parse kubeconfig");
 
-    let (fp, _) = fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, false, None)
-        .expect("inline TLS data should ignore stale file paths");
+    let (fp, _) = fingerprint_kubeconfig_with_principal(
+        "src-1",
+        "dev",
+        &mut kc,
+        CredentialMode::Kubeconfig,
+        None,
+    )
+    .expect("inline TLS data should ignore stale file paths");
     assert!(format!("{fp:?}").starts_with("ConnectionFingerprint("));
     assert!(
         kc.clusters[0]
@@ -571,8 +670,14 @@ fn debug_formatting_never_exposes_credentials() {
         &format!("    token: {sentinel}"),
     ))
     .expect("parse kubeconfig");
-    let (fp, _) =
-        fingerprint_kubeconfig_with_principal("src-1", "dev", &mut kc, false, None).expect("fp");
+    let (fp, _) = fingerprint_kubeconfig_with_principal(
+        "src-1",
+        "dev",
+        &mut kc,
+        CredentialMode::Kubeconfig,
+        None,
+    )
+    .expect("fp");
     let debug = format!("{fp:?}");
     assert!(!debug.contains(sentinel));
     assert!(!debug.contains("c2Vuc2l0aXZlLWNh"));

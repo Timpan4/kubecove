@@ -1,3 +1,4 @@
+use super::helpers::credential_mode::{CredentialMode, credential_mode};
 use crate::models::AppErrorKind;
 use crate::models::{AppError, ClusterContext};
 use kube::{
@@ -238,9 +239,7 @@ impl KubeconfigSource {
             .map_err(AppError::from)?;
         // The signed-in user's token replaces the kubeconfig's identity, and
         // the server's own credentials must never stand in for it.
-        if super::helpers::forwarded_bearer::forwarded_bearer_enabled() {
-            super::helpers::forwarded_bearer::configure_forwarding(&mut config);
-        }
+        super::helpers::apply_credential_mode(&mut config, cluster_context)?;
         Ok((config, origin))
     }
 
@@ -297,6 +296,19 @@ impl KubeconfigSource {
     }
 
     fn read_configured_kubeconfig(&self, fallback: Fallback) -> Result<LoadedKubeconfig, AppError> {
+        // A user's identity must reach only the cluster the operator chose (ADR 0039).
+        let fallback = if credential_mode() == CredentialMode::Kubeconfig {
+            fallback
+        } else {
+            Fallback::Refuse
+        };
+        self.read_kubeconfig_files(fallback)
+    }
+
+    pub(super) fn read_kubeconfig_files(
+        &self,
+        fallback: Fallback,
+    ) -> Result<LoadedKubeconfig, AppError> {
         let Some(paths) = self.configured_paths() else {
             let (kubeconfig, files) = read_standard_kubeconfig()?;
             return Ok(LoadedKubeconfig {
@@ -348,7 +360,7 @@ impl KubeconfigSource {
         if fallback == Fallback::Refuse {
             return Err(AppError::new(
                 format!(
-                    "none of the configured kubeconfig sources could be loaded; refusing to fall back to the default kubeconfig for a cluster-changing action: {}",
+                    "none of the configured kubeconfig sources could be loaded; refusing to fall back to the default kubeconfig: {}",
                     warnings
                         .iter()
                         .map(|warning| warning.message.as_str())
@@ -574,7 +586,7 @@ fn save_persisted_sources(settings: &PersistedKubeconfigSources) -> Result<(), A
     if matches!(
         super::helpers::session_scope::SessionScope::current_or_process().source_policy(),
         super::cluster_access::SourcePolicy::Operator
-    ) || super::helpers::forwarded_bearer::forwarded_bearer_enabled()
+    ) || credential_mode() != CredentialMode::Kubeconfig
     {
         return Err(AppError::new(
             "kubeconfig sources are set by the server operator",

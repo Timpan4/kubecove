@@ -7,6 +7,7 @@
 // publishes its session or acts on its refusal; and a code exchange whose
 // caller went away, which leaves an issued credential unrevoked.
 use super::session_tests::harness;
+use super::sign_in::SignOutScope;
 use super::store::SIGN_IN_SERVICE;
 use super::test_server::{Browser, CREDENTIAL, FakeServer};
 use super::*;
@@ -36,7 +37,9 @@ async fn a_token_response_after_the_sign_in_ended_is_revoked_not_kept() {
         server.token_requested.notified().await;
         match ending {
             Ending::SignOut => {
-                session::sign_out(&harness.store).await.unwrap();
+                session::sign_out(&harness.store, SignOutScope::ThisApp)
+                    .await
+                    .unwrap();
             }
             Ending::Cancel => session::cancel_sign_in(&harness.store),
             Ending::Disconnect => disconnect(&harness.store).await,
@@ -86,7 +89,8 @@ async fn sign_out_forgets_the_sign_in_before_the_server_answers() {
             .stall_logouts
             .store(true, Ordering::Release);
         let store = Arc::clone(&harness.store);
-        let signing_out = tokio::spawn(async move { session::sign_out(&store).await });
+        let signing_out =
+            tokio::spawn(async move { session::sign_out(&store, SignOutScope::ThisApp).await });
         harness.server.state.logout_requested.notified().await;
         assert!(harness.stored().is_none(), "connected: {connected}");
         assert!(
@@ -110,7 +114,9 @@ async fn a_sign_in_the_credential_store_cannot_delete_is_reported_and_not_reused
         .state
         .refuse_logouts
         .store(true, Ordering::Release);
-    let summary = session::sign_out(&harness.store).await.unwrap();
+    let summary = session::sign_out(&harness.store, SignOutScope::ThisApp)
+        .await
+        .unwrap();
     assert_eq!(summary.session_state, RemoteSessionState::SignInRequired);
     assert!(not_deleted(&summary), "Sign out reports the kept entry");
     assert_eq!(harness.stored().as_deref(), Some(CREDENTIAL));
@@ -164,7 +170,9 @@ async fn stalled_select(
 async fn a_session_that_answers_after_sign_out_stays_signed_out() {
     let harness = harness(Browser::Idle).await;
     let connecting = stalled_select(&harness).await;
-    session::sign_out(&harness.store).await.unwrap();
+    session::sign_out(&harness.store, SignOutScope::ThisApp)
+        .await
+        .unwrap();
     harness.server.state.release_sessions.notify_one();
     let summary = connecting.await.unwrap().unwrap();
     assert_eq!(summary.session_state, RemoteSessionState::SignInRequired);

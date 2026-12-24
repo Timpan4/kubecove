@@ -1,3 +1,4 @@
+use crate::account::AccessRefusal;
 use crate::credential::{CredentialFailure, CredentialIdentity, CredentialPluginError};
 use serde::{Deserialize, Serialize};
 use std::{error::Error, fmt, sync::Arc};
@@ -5,6 +6,12 @@ use std::{error::Error, fmt, sync::Arc};
 #[derive(Debug, thiserror::Error)]
 #[error("workspace request cancelled")]
 pub struct WorkspaceRequestCancelled;
+
+/// A request `KubeCove` refused before sending it to Kubernetes, because the session's
+/// identity is missing or this deployment does not allow the action (ADR 0039).
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct RequestRefused(pub String);
 
 /// Stable categories serialized at the frontend boundary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,6 +98,9 @@ pub struct AppError {
     /// Set only for the desktop user's own credential plugin (ADR 0038).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credential: Option<Box<CredentialFailure>>,
+    /// Set when a verified sign-in may not open a session (ADR 0039).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<Box<AccessRefusal>>,
     // Sources stay in Rust, including when errors are cloned into read caches.
     #[serde(skip)]
     source: Option<Arc<dyn Error + Send + Sync>>,
@@ -102,6 +112,7 @@ impl AppError {
             message: message.into(),
             kind,
             credential: None,
+            access: None,
             source: None,
         }
     }
@@ -171,6 +182,8 @@ impl From<Arc<kube::Error>> for AppError {
             credential_error.credential =
                 credential_identity(&*error).map(|identity| Box::new(identity.failure(auth)));
             credential_error
+        } else if let Some(refused) = request_refused(&*error) {
+            Self::new(refused.0.clone(), AppErrorKind::Forbidden)
         } else {
             Self::new(error.to_string(), kube_error_kind(&error))
         };
@@ -185,6 +198,17 @@ fn credential_identity<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a Crede
     while let Some(source) = current {
         if let Some(tagged) = source.downcast_ref::<CredentialPluginError>() {
             return Some(tagged.identity());
+        }
+        current = source.source();
+    }
+    None
+}
+
+fn request_refused<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a RequestRefused> {
+    let mut current = Some(error);
+    while let Some(source) = current {
+        if let Some(refused) = source.downcast_ref::<RequestRefused>() {
+            return Some(refused);
         }
         current = source.source();
     }
@@ -235,6 +259,9 @@ impl From<kube::config::KubeconfigError> for AppError {
 pub fn kube_error_kind(error: &kube::Error) -> AppErrorKind {
     if auth_error(error).is_some() {
         return AppErrorKind::CredentialUnavailable;
+    }
+    if request_refused(error).is_some() {
+        return AppErrorKind::Forbidden;
     }
     let mut current: Option<&(dyn Error + 'static)> = Some(error);
     while let Some(source) = current {

@@ -6,6 +6,7 @@ use super::models::{
     RemoteAuthMode, RemoteConnectionSummary, RemoteCredentials, RemoteSessionState, ServerSession,
 };
 use super::session_signal::signal_session_changed;
+use super::sign_in::SignOutScope;
 use super::tunnels::RemoteTunnelRegistry;
 use futures_util::{SinkExt, StreamExt};
 use kubecove_kube::runtime::Channel;
@@ -261,10 +262,10 @@ impl RemoteConnection {
         drop(self.close_on("session/close"));
     }
 
-    /// Signs out at the server, which revokes the sign-in and closes this
+    /// Signs out at the server, which revokes the sign-in, or all of the user's, and closes this
     /// session, and closes the connection here (ADR 0031).
-    pub(super) async fn sign_out(&self) {
-        let _ = self.close_on("oidc/logout").await;
+    pub(super) async fn sign_out(&self, scope: SignOutScope) {
+        let _ = self.close_on(scope.endpoint()).await;
     }
 
     /// Stops local use at once; the server request runs in the background
@@ -427,6 +428,7 @@ pub(super) async fn connect(
         session_state: RemoteSessionState::Connected,
         sign_in_memory_only: false,
         sign_in_not_deleted: false,
+        access_refusal: None,
     };
     let socket = connect_websocket(&credentials)
         .await
@@ -669,8 +671,14 @@ fn handle_text(connection: &RemoteConnection, text: &str) -> bool {
         .get("type")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    if kind == "session_moved" {
-        connection.end(RemoteSessionState::SessionEnded);
+    let ended = match kind {
+        "session_moved" => Some(RemoteSessionState::SessionEnded),
+        "access_changed" => Some(RemoteSessionState::AccessChanged),
+        "signed_out" => Some(RemoteSessionState::SignInExpired),
+        _ => None,
+    };
+    if let Some(state) = ended {
+        connection.end(state);
         return true;
     }
     if (kind == "tunnel_closed" || kind == "tunnel_error")

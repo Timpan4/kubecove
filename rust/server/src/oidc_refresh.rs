@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{
     ApiError,
+    accounts::{Signal, claims::UserClaims},
     observe::{self, RefreshOutcome},
 };
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
@@ -37,6 +38,14 @@ pub(super) struct Credentials {
 impl Credentials {
     pub(super) fn get(&self, key: &str) -> Option<&Credential> {
         self.entries.get(key)
+    }
+
+    pub(super) fn get_mut(&mut self, key: &str) -> Option<&mut Credential> {
+        self.entries.get_mut(key)
+    }
+
+    pub(super) fn iter(&self) -> impl Iterator<Item = (&String, &Credential)> {
+        self.entries.iter()
     }
 
     pub(super) fn insert(&mut self, key: String, entry: Credential) {
@@ -114,7 +123,7 @@ impl Oidc {
         let token = entry
             .tokens
             .as_ref()
-            .filter(|tokens| tokens.id_expires_unix > unix_now())
+            .filter(|tokens| self.forwards_credentials() && tokens.id_expires_unix > unix_now())
             .map(|tokens| {
                 (
                     tokens.id_token.as_str(),
@@ -143,27 +152,43 @@ impl Oidc {
     }
 
     pub fn deactivate(&self, credential: &str) {
-        self.unbind(|binding| binding.credential == credential);
+        let ended = self.unbind(|binding| binding.credential == credential);
+        if !ended.is_empty()
+            && let Some(signals) = self.signals.get()
+        {
+            let _ = signals.send(Signal::SignInEnded(
+                ended
+                    .into_iter()
+                    .map(|binding| {
+                        binding.scope.close_credentials();
+                        binding.owner
+                    })
+                    .collect(),
+            ));
+        }
     }
 
     pub fn release_owner(&self, owner: &str) {
         self.unbind(|binding| binding.owner == owner);
     }
 
-    fn unbind(&self, matches: impl Fn(&Binding) -> bool) {
+    fn unbind(&self, matches: impl Fn(&Binding) -> bool) -> Vec<Binding> {
         let Ok(mut bound) = self.bound.lock() else {
-            return;
+            return Vec::new();
         };
-        bound.retain(|binding| {
-            let remove = matches(binding);
-            if remove {
-                binding.scope.set_bearer(None);
-            }
-            !remove
-        });
+        let removed = bound
+            .extract_if(.., |binding| matches(binding))
+            .collect::<Vec<_>>();
+        for binding in &removed {
+            binding.scope.set_bearer(None);
+        }
+        removed
     }
 
     fn publish(&self, credential: &str) {
+        if !self.forwards_credentials() {
+            return;
+        }
         let Ok(mut credentials) = self.credentials.lock() else {
             return;
         };
@@ -248,19 +273,18 @@ impl Oidc {
         let tokens = {
             let mut credentials = self.credentials.lock().map_err(|_| oidc_unavailable())?;
             self.prune_expired(&mut credentials);
-            let tokens = credentials
+            let entry = credentials
                 .entries
                 .get(credential)
-                .ok_or_else(invalid_auth)?
-                .tokens
-                .as_ref()
                 .ok_or_else(invalid_auth)?;
-            if tokens.id_expires_unix > unix_now() + REFRESH_MARGIN_SECONDS {
+            let tokens = entry.tokens.as_ref().ok_or_else(invalid_auth)?;
+            if self.usable_until(entry, tokens) > unix_now() + REFRESH_MARGIN_SECONDS {
                 return Ok(());
             }
-            tokens.clone()
+            (tokens.clone(), entry.user.claims.clone())
         };
-        let result = self.refresh(&tokens).await;
+        let (tokens, claims) = tokens;
+        let result = self.refresh(&tokens, &claims).await;
         {
             let mut credentials = self.credentials.lock().map_err(|_| oidc_unavailable())?;
             // Expiry or logout during the provider request is final.
@@ -270,8 +294,15 @@ impl Oidc {
                 .get_mut(credential)
                 .ok_or_else(invalid_auth)?;
             match result {
-                Ok(renewed) => {
+                Ok((renewed, claims)) => {
                     entry.tokens = Some(renewed);
+                    entry.user.confirmed_unix = unix_now();
+                    if entry.user.claims != claims {
+                        entry.user.claims = claims;
+                        if let Some(signals) = self.signals.get() {
+                            let _ = signals.send(Signal::ClaimsChanged);
+                        }
+                    }
                     observe::oidc_refresh(RefreshOutcome::Renewed);
                 }
                 Err(RefreshFailure::Unusable(rotated)) => {
@@ -280,7 +311,7 @@ impl Oidc {
                     }
                     observe::oidc_refresh(RefreshOutcome::Unusable);
                 }
-                Err(RefreshFailure::Refused) if tokens.id_expires_unix <= unix_now() => {
+                Err(RefreshFailure::Refused) if self.usable_until(entry, &tokens) <= unix_now() => {
                     entry.revoked.cancel();
                     credentials.remove(credential);
                     self.deactivate(credential);
@@ -297,7 +328,27 @@ impl Oidc {
         Ok(())
     }
 
-    async fn refresh(&self, tokens: &Tokens) -> Result<Tokens, RefreshFailure> {
+    /// When the server must stop using what this sign-in last proved. A forwarded token is
+    /// valid until it expires; impersonated groups also need a recent confirmation, unless
+    /// the provider issued nothing to confirm them with.
+    pub(super) fn usable_until(&self, entry: &Credential, tokens: &Tokens) -> u64 {
+        let expires = tokens.id_expires_unix.min(entry.expires_unix);
+        match self.config.group_staleness {
+            Some(staleness) if tokens.refresh_token.is_some() => expires.min(
+                entry
+                    .user
+                    .confirmed_unix
+                    .saturating_add(staleness.as_secs()),
+            ),
+            _ => expires,
+        }
+    }
+
+    async fn refresh(
+        &self,
+        tokens: &Tokens,
+        previous: &UserClaims,
+    ) -> Result<(Tokens, UserClaims), RefreshFailure> {
         let refresh_token = RefreshToken::new(
             tokens
                 .refresh_token
@@ -353,19 +404,22 @@ impl Oidc {
                 },
             )
             .map_err(|_| unusable())?;
-        let (subject, exp) = self
+        let (subject, exp, claims) = self
             .accept_claims(claims, &id_token.to_string())
             .ok_or_else(unusable)?;
-        if subject != tokens.subject {
+        if subject != tokens.subject
+            || (self.config.group_staleness.is_some() && !claims.confirms(previous))
+        {
             return Err(unusable());
         }
-        Ok(Tokens {
+        let tokens = Tokens {
             id_token: id_token.to_string(),
             id_expires_unix: exp,
             refresh_token: rotated.or_else(|| tokens.refresh_token.clone()),
             nonce: tokens.nonce.clone(),
             subject,
-        })
+        };
+        Ok((tokens, claims))
     }
 
     pub(super) fn prune_expired(&self, credentials: &mut Credentials) {
