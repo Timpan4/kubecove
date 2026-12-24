@@ -89,7 +89,7 @@ jobs:
         run: cargo install cargo-packager --version 0.11.8 --locked
 
       - name: Cache Rust
-        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1
+        uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1
         with:
           version: "1.30.0"
           backend: local
