@@ -1455,21 +1455,48 @@ test("parity shares one immutable timing snapshot across shard families and reru
 
 // Failure modes: a path filter on pull_request leaves the required "CodSpeed Performance
 // Analysis" or "Typecheck and test" check pending on a docs-only pull request, and a filter
-// wider than documentation skips a main push that changed what these suites read.
-test("only main pushes skip Parity and CodSpeed for documentation, and CI never skips", async () => {
+// wider than the suite's inputs skips a main push that changed what it reads. An ignored path
+// that selects the full parity suite also makes every later pull request run all of it, because
+// their selection starts at the newest commit with a map.
+test("only main pushes skip Parity, CodSpeed and E2E for paths they do not read, and CI never skips", async () => {
   const read = (name) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
   const triggers = (text) => {
     const on = /^on:\n([\s\S]*?)\n(?=\S)/m.exec(text)[1];
     return Object.fromEntries([...on.matchAll(/^ {2}([\w-]+):\n?((?: {4}.*\n?|\n)*)/gm)].map(([, name, body]) => [name, body]));
   };
-  for (const name of ["parity.yml", "codspeed.yml"]) {
+  const ignored = {};
+  for (const name of ["parity.yml", "codspeed.yml", "e2e.yml"]) {
     const on = triggers(read(name));
-    assert.match(on.push, /^ {4}paths-ignore:\n {6}- "\*\*\.md"\n {6}- "docs\/\*\*"\n/m, name);
+    assert.match(on.push, /^ {4}paths-ignore:\n/m, name);
+    ignored[name] = [...on.push.matchAll(/^ {6}- "?([^"\n]+)"?$/gm)].map(([, glob]) => glob).filter((glob) => glob !== "main");
+    assert.ok(ignored[name].includes("**.md") && ignored[name].includes("docs/**"), name);
     for (const [event, body] of Object.entries(on)) {
       if (event !== "push") assert.doesNotMatch(body, /paths/, `${name} ${event}`);
     }
   }
   assert.ok(Object.hasOwn(triggers(read("codspeed.yml")), "pull_request"));
+  // Every glob must match a tracked file, or a rename leaves it ignoring nothing.
+  const tracked = (glob) => {
+    const result = spawnSync("git", ["ls-files", "-z", "--", `:(glob)${glob === "**.md" ? "**/*.md" : glob}`], { cwd: new URL("../", import.meta.url), encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.split("\0").filter(Boolean);
+  };
+  const files = Object.fromEntries(Object.entries(ignored).map(([name, globs]) => [name, globs.flatMap((glob) => {
+    const matches = tracked(glob);
+    assert.ok(matches.length, `${name} ignores ${glob}, which matches no file`);
+    return matches;
+  })]));
+  // A workflow never ignores itself or a workflow it calls.
+  for (const own of ["parity.yml", "parity-suite.yml"]) assert.ok(!files["parity.yml"].includes(`.github/workflows/${own}`), own);
+  for (const own of ["codspeed.yml", "e2e.yml"]) assert.ok(!files[own].includes(`.github/workflows/${own}`), own);
+  // The rules that select the full parity suite name none of the ignored files.
+  const rules = /^const FULL_SUITE = \[\n([\s\S]*?)^\];/m.exec(readFileSync(new URL("../e2e/parity/changed-scenarios.ts", import.meta.url), "utf8"))[1];
+  const fullSuite = [...rules.matchAll(/^\t(\/.+\/),$/gm)].map(([, literal]) => new RegExp(literal.slice(1, -1)));
+  assert.ok(fullSuite.length > 5 && fullSuite.some((rule) => rule.test("package.json")));
+  for (const path of files["parity.yml"]) assert.ok(!fullSuite.some((rule) => rule.test(path)), `${path} selects the full parity suite`);
+  // The Kind suite's compiler key lists its Rust inputs, and the native client is not one.
+  assert.match(read("e2e.yml"), /ci-rust-cache-key\.mjs e2e \.github\/workflows\/e2e\.yml e2e\/lifecycle\.ts rust ':!rust\/gpui'/);
+  for (const path of ["rust/server/Cargo.toml", "rust/src/lib.rs", "src/main-svelte.ts", "package.json", "e2e/lifecycle.ts"]) assert.ok(!files["e2e.yml"].includes(path), path);
   assert.doesNotMatch(workflow, /^ +paths(-ignore)?:/m);
   // CI's own change detection treats every ignored path as documentation only.
   for (const path of ["README.md", "docs/development-workflow.md", "docs/assets/wiki/screenshot.png", "rust/gpui/README.md"]) {
