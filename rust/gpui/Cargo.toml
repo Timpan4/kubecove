@@ -51,10 +51,6 @@ e2e = [
   "dep:kubecove-mcp", "dep:rmcp", "dep:schemars", "dep:image", "dep:tokio-util",
 ]
 
-# `e2e/parity/gpui-coverage-map.ts` defines the Rust flags used when PARITY_COVERAGE=1.
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kubecove_coverage)"] }
-
 [dependencies]
 gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "assets", "tree-sitter-yaml", "x11"] }
 kubecove = { path = "..", default-features = false, features = ["mcp-host", "credential-plugin-path", "desktop-release"] }

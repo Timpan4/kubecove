@@ -10,31 +10,29 @@ import { newestAttempts } from "./shard-attempts";
 export type Range = [number, number];
 /**
  * What one scenario executed in one file. `active` is whether code beyond the module's top level
- * ran. For Svelte, `code` lists the lines compiled component code maps to, executed or not. For
- * Rust, `functions` lists the line spans of the functions that ran.
+ * ran. For Svelte, `code` lists the lines compiled component code maps to, executed or not.
  */
-export type FileCoverage = { lines: Range[]; active: boolean; code?: Range[]; functions?: Range[] };
+export type FileCoverage = { lines: Range[]; active: boolean; code?: Range[] };
 export type ScenarioCoverage = { id: string; files: Record<string, FileCoverage> };
 
 /**
  * Scenario sets are indices into `scenarios`, stored once in `sets`. Per file, `lines` holds
  * flat `[set, start, end]` triples, `loaded` the scenarios that executed anything there, and
  * `active` those that ran code beyond the top level (for Svelte, rendered the component).
- * `code` holds flat `[start, end]` pairs of lines that have code of their own: Rust lines with
- * a coverage count, and Svelte lines that compiled component code maps to. `functions` holds
- * flat `[set, start, end]` triples: each Rust function's line span and the scenarios that ran it.
+ * `code` holds flat `[start, end]` pairs of the Svelte lines that compiled component code maps to.
+ * Maps recorded before 2026-12-24 also list Rust files, which selection never reads.
  */
 export type CoverageMap = {
 	version: 1;
 	commit: string;
 	scenarios: string[];
 	sets: number[][];
-	/** Repository files the instrumented parity binary compiled, from cargo dep-info. */
+	/** Repository files the GPUI parity binary compiled, from cargo dep-info. */
 	compiled: string[];
-	files: Record<string, { loaded: number; active: number; lines: number[]; code?: number[]; functions?: number[] }>;
+	files: Record<string, { loaded: number; active: number; lines: number[]; code?: number[] }>;
 };
 
-export type CodeInfo = { code: Record<string, Range[]>; compiled: string[]; functions?: Record<string, Range[]> };
+export type CodeInfo = { code: Record<string, Range[]>; compiled: string[] };
 
 export function toRanges(lines: Iterable<number>): Range[] {
 	const sorted = [...new Set(lines)].sort((left, right) => left - right);
@@ -58,17 +56,13 @@ export function encodeMap(commit: string, records: ScenarioCoverage[], info: Cod
 		if (index === undefined) { index = sets.length; sets.push(ids); setIndex.set(key, index); }
 		return index;
 	};
-	const byFile = new Map<string, { loaded: number[]; active: number[]; lines: Map<number, number[]>; functions: Map<string, number[]> }>();
+	const byFile = new Map<string, { loaded: number[]; active: number[]; lines: Map<number, number[]> }>();
 	for (const [index, record] of records.entries()) {
 		for (const [path, file] of Object.entries(record.files)) {
 			let entry = byFile.get(path);
-			if (!entry) { entry = { loaded: [], active: [], lines: new Map(), functions: new Map() }; byFile.set(path, entry); }
+			if (!entry) { entry = { loaded: [], active: [], lines: new Map() }; byFile.set(path, entry); }
 			entry.loaded.push(index);
 			if (file.active) entry.active.push(index);
-			for (const range of file.functions ?? []) {
-				const key = range.join(":");
-				entry.functions.set(key, [...(entry.functions.get(key) ?? []), index]);
-			}
 			for (const [start, end] of file.lines) {
 				for (let line = start; line <= end; line++) {
 					const ids = entry.lines.get(line);
@@ -78,10 +72,9 @@ export function encodeMap(commit: string, records: ScenarioCoverage[], info: Cod
 		}
 	}
 	const files: CoverageMap["files"] = {};
-	// Rust files no scenario ran still list their functions, so a change there selects nothing.
-	const paths = new Set([...byFile.keys(), ...Object.keys(info.code), ...Object.keys(info.functions ?? {})]);
+	const paths = new Set([...byFile.keys(), ...Object.keys(info.code)]);
 	for (const path of [...paths].sort()) {
-		const entry = byFile.get(path) ?? { loaded: [], active: [], lines: new Map(), functions: new Map() };
+		const entry = byFile.get(path) ?? { loaded: [], active: [], lines: new Map() };
 		const lines: number[] = [];
 		let run: { set: number; start: number; end: number } | undefined;
 		for (const line of [...entry.lines.keys()].sort((left, right) => left - right)) {
@@ -91,12 +84,8 @@ export function encodeMap(commit: string, records: ScenarioCoverage[], info: Cod
 		}
 		if (run) lines.push(run.set, run.start, run.end);
 		const code = info.code[path];
-		const functions = [...new Set([...(info.functions?.[path] ?? []).map((range) => range.join(":")), ...entry.functions.keys()])]
-			.sort((left, right) => Number(left.split(":")[0]) - Number(right.split(":")[0]))
-			.flatMap((key) => [intern(entry.functions.get(key) ?? []), ...key.split(":").map(Number)]);
 		const file: CoverageMap["files"][string] = { loaded: intern(entry.loaded), active: intern(entry.active), lines };
 		if (code) file.code = code.flat();
-		if (functions.length) file.functions = functions;
 		files[path] = file;
 	}
 	return { version: 1, commit, scenarios: records.map((record) => record.id), sets, compiled: [...new Set(info.compiled)].sort(), files };
@@ -105,7 +94,6 @@ export function encodeMap(commit: string, records: ScenarioCoverage[], info: Cod
 export function decodeMap(map: CoverageMap) {
 	const records: ScenarioCoverage[] = map.scenarios.map((id) => ({ id, files: {} }));
 	const code: Record<string, Range[]> = {};
-	const functions: Record<string, Range[]> = {};
 	const member = (set: number) => map.sets[set] ?? [];
 	for (const [path, file] of Object.entries(map.files)) {
 		for (const index of member(file.loaded)) {
@@ -121,15 +109,8 @@ export function decodeMap(map: CoverageMap) {
 			for (const index of member(set)) records[index]?.files[path]?.lines.push([start, end]);
 		}
 		if (file.code) code[path] = pairs(file.code);
-		for (const [set, start, end] of triples(file.functions ?? [])) {
-			functions[path] = [...(functions[path] ?? []), [start, end]];
-			for (const index of member(set)) {
-				const entry = records[index]?.files[path];
-				if (entry) entry.functions = [...(entry.functions ?? []), [start, end]];
-			}
-		}
 	}
-	return { records, info: { code, compiled: map.compiled, functions } };
+	return { records, info: { code, compiled: map.compiled } };
 }
 
 function triples(flat: number[]): [number, number, number][] {
@@ -180,7 +161,6 @@ function parseMap<Value>(value: Value): CoverageMap {
 			for (const [start, end] of pairs(code)) range(start, end);
 			files[path].code = code;
 		}
-		if (file.functions !== undefined) files[path].functions = spans(flat(file.functions, 3));
 	}
 	return { version: 1, commit: string(input.commit), scenarios, sets, compiled: strings(input.compiled, true), files };
 }
@@ -202,7 +182,7 @@ async function gitHead(): Promise<string> {
 
 /**
  * Builds the map for one run from its per-scenario files in `<artifacts>/coverage/`. Only
- * scenarios both drivers passed and recorded count; selection always runs the others.
+ * scenarios both drivers passed and the web driver recorded count; selection always runs the others.
  */
 export async function writeRunMap(artifacts: string, out: string, passedByBoth: ReadonlySet<string>): Promise<CoverageMap> {
 	const directory = join(artifacts, "coverage");
@@ -213,12 +193,11 @@ export async function writeRunMap(artifacts: string, out: string, passedByBoth: 
 	const records: ScenarioCoverage[] = [];
 	for (const [index, id] of ids.entries()) {
 		if (!passedByBoth.has(id)) continue;
-		const [webFiles, gpuiFiles] = await Promise.all([read(`web-${index}.json`), read(`gpui-${index}.json`)]);
-		if (webFiles?.id !== id || gpuiFiles?.id !== id) continue;
-		records.push({ id, files: { ...webFiles.files, ...gpuiFiles.files } });
+		const web = await read(`web-${index}.json`);
+		if (web?.id === id) records.push(web);
 	}
-	// SAFETY: recordGpuiCoverage in gpui-coverage-map.ts writes gpui-code.json as a CodeInfo.
-	const info = JSON.parse(await readFile(join(directory, "gpui-code.json"), "utf8")) as CodeInfo;
+	const compiled = strings(JSON.parse(await readFile(join(directory, "gpui-compiled.json"), "utf8")), true);
+	const info: CodeInfo = { code: {}, compiled };
 	// A function V8 never compiled in one scenario can be compiled in another, so take the union.
 	const webCode = new Map<string, Set<number>>();
 	for (const record of records) {
@@ -245,12 +224,11 @@ export async function mergeMaps(out: string, inputs: string[]): Promise<Coverage
 	const commits = new Set(maps.map((map) => map.commit));
 	if (commits.size !== 1) throw new Error(`Shard maps come from different commits: ${[...commits].join(", ")}`);
 	const records = new Map<string, ScenarioCoverage>();
-	const info: CodeInfo = { code: {}, compiled: [], functions: {} };
+	const info: CodeInfo = { code: {}, compiled: [] };
 	for (const map of maps) {
 		const decoded = decodeMap(map);
 		for (const record of decoded.records) records.set(record.id, record);
 		for (const [path, ranges] of Object.entries(decoded.info.code)) info.code[path] = toRanges([...(info.code[path] ?? []), ...ranges].flatMap(expand));
-		Object.assign(info.functions ?? {}, decoded.info.functions);
 		info.compiled.push(...decoded.info.compiled);
 	}
 	const map = encodeMap(maps[0]?.commit ?? "", [...records.values()], info);

@@ -15,6 +15,7 @@ const contract: Contract = { scenarios: ids.map((id) => ({ id, title: id, steps:
 const report = (driver: Driver, ...ids: string[]) => ({ driver, scenarios: ids.map((id) => ({ id, status: "passed" })) });
 const planner = resolve("e2e/parity/ci-selection.ts");
 const RUST = "rust/gpui/src/page.rs";
+const WEB = "src/feature.ts";
 const RUST_SOURCE = "use super::loading::Phase;\npub use super::names::Name;\n\npub fn first() -> Phase {\n    Phase::Ready\n}\nuse super::shapes::{\n    Circle,\n    Square,\n};\npub use super::kinds::{\n    Kind, // one; per line\n    Sort,\n};\npub use super::more::{ /* outer /* nested ; */ ; */\n    Extra,\n};\npub\nuse super::split::{\n    Split,\n};\n";
 
 async function run(cwd: string, args: string[], env = process.env) {
@@ -40,11 +41,9 @@ async function fixture(work: (root: string, base: string) => Promise<void>) {
 		const records = ids.map((id, index): ScenarioCoverage => {
 			const files: ScenarioCoverage["files"] = {};
 			if (index < 2) files["src/feature.ts"] = { active: true, lines: [[index * 3 + 1, index * 3 + 3]] };
-			// Only the first scenario runs the Rust function on lines 4 to 6.
-			if (index === 0) files[RUST] = { active: true, lines: [[5, 5]], functions: [[4, 6]] };
 			return { id, files };
 		});
-		await writeFile(join(root, "map.json"), JSON.stringify(encodeMap(base, records, { code: { [RUST]: [[5, 5]] }, compiled: [RUST], functions: { [RUST]: [[4, 6]] } })));
+		await writeFile(join(root, "map.json"), JSON.stringify(encodeMap(base, records, { code: { [WEB]: [[2, 2]] }, compiled: [RUST] })));
 		await work(root, base);
 	} finally { await rm(root, { recursive: true, force: true }); }
 }
@@ -97,6 +96,30 @@ test("job counts follow empty, partial, spike-only and full contracts", () => {
 	}
 });
 
+// Failure mode: main's newest map predates the change that stopped recording Rust lines, and a
+// pull request that reads it falls back to the full suite or ignores a compiled Rust change.
+test("a map that still lists Rust line coverage selects the same scenarios", async () => {
+	await fixture(async (root) => {
+		const map = JSON.parse(await readFile(join(root, "map.json"), "utf8"));
+		const { loaded, active } = map.files[WEB];
+		map.files[RUST] = { loaded, active, lines: [loaded, 5, 5], code: [5, 5], functions: [loaded, 4, 6] };
+		await writeFile(join(root, "old-map.json"), JSON.stringify(map));
+		const commit = async (path: string, text: string) => {
+			await writeFile(join(root, path), text);
+			await run(root, ["git", "add", "src", "rust"]);
+			await run(root, ["git", "-c", "user.name=Parity test", "-c", "user.email=parity@example.invalid", "commit", "--quiet", "-m", "Fixture edit"]);
+		};
+		await commit(WEB, "export function first() {\n return 3;\n}\nexport function second() {\n return 2;\n}\n");
+		for (const name of ["map.json", "old-map.json"]) expect((await plan(root, name)).ids, name).toEqual(["one"]);
+		await commit(RUST, `${RUST_SOURCE}// edited\n`);
+		for (const name of ["map.json", "old-map.json"]) {
+			const result = await plan(root, name);
+			expect(result.ids, name).toEqual(ids);
+			expect(result.fallback, name).toContain("compiled Rust input");
+		}
+	});
+});
+
 test("real git diffs select covered code, nothing for docs, and full suite on every unavailable selection", async () => {
 	await fixture(async (root, base) => {
 		const commit = async () => {
@@ -122,13 +145,13 @@ test("real git diffs select covered code, nothing for docs, and full suite on ev
 		const aside = await run(root, ["git", "-c", "user.name=Parity test", "-c", "user.email=parity@example.invalid", "commit-tree", tree, "-p", base, "-m", "Not in the tested head"]);
 		// Then a map whose files refer to scenario sets it does not define, and maps of another
 		// shape: a file list where records belong, a cut-off range, a missing field.
-		const record = map.files[RUST];
-const damaged = [["lines", record.lines.slice(0, 2)], ["functions", record.functions.slice(1)], ["code", [5]], ["loaded", "0"], ["active", -1], ["loaded", 99], ["lines", [99, 5, 5]], ["functions", [99, 4, 6]],
-  ...["lines", "functions"].flatMap((field) => [[field, [record.loaded, 6, 4]], [field, [record.loaded, 0, 0]]]), ["code", [6, 4]], ["code", [0, 0]]]
-			.map(([field, value]) => ({ files: { ...map.files, [RUST]: { ...record, [String(field)]: value } } }));
+		const record = map.files[WEB];
+		const damaged = [["lines", record.lines.slice(0, 2)], ["code", [5]], ["loaded", "0"], ["active", -1], ["loaded", 99], ["lines", [99, 5, 5]],
+  ["lines", [record.loaded, 6, 4]], ["lines", [record.loaded, 0, 0]], ["code", [6, 4]], ["code", [0, 0]]]
+			.map(([field, value]) => ({ files: { ...map.files, [WEB]: { ...record, [String(field)]: value } } }));
 		for (const broken of [
 			{ commit: "0".repeat(40) }, { commit: aside }, { sets: [] }, { sets: map.sets.map(() => [ids.length]) },
-			{ files: [] }, { files: { ...map.files, [RUST]: null } }, { compiled: null }, { scenarios: ids.map((_, index) => index) }, { sets: [["0"]] },
+			{ files: [] }, { files: { ...map.files, [WEB]: null } }, { compiled: null }, { scenarios: ids.map((_, index) => index) }, { sets: [["0"]] },
 			...damaged,
 		]) {
 			await writeFile(join(root, "bad-map.json"), JSON.stringify({ ...map, ...broken }));
