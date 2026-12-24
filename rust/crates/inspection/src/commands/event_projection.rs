@@ -4,50 +4,6 @@ use k8s_openapi::{
 };
 use serde::{Deserialize, Deserializer};
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn event_projection_preserves_filtering_ordering_source_and_timestamp_fallbacks() {
-        use serde_json::json;
-        for timestamp in [
-            "eventTime",
-            "lastTimestamp",
-            "firstTimestamp",
-            "creationTimestamp",
-        ] {
-            for component in [Some("controller"), Some(""), None] {
-                let mut value = json!({"apiVersion":"v1", "kind":"Event",
-                    "metadata":{"name":"event", "namespace":"tenant", "managedFields":[{"fieldsV1":{"f:message":{}}}]},
-                    "involvedObject":{"kind":"Pod", "name":"app", "namespace":"tenant", "uid":"uid"},
-                    "count":3, "message":"failure", "reason":"Failed", "type":"Warning",
-                    "source":{"component":"fallback"}, "reportingComponent":component});
-                if timestamp == "creationTimestamp" {
-                    value["metadata"][timestamp] = json!("2026-10-01T00:00:00Z");
-                } else {
-                    value[timestamp] = json!("2026-10-01T00:00:00Z");
-                }
-                let full: Event = serde_json::from_value(value.clone()).unwrap();
-                let projected: EventProjection = serde_json::from_value(value).unwrap();
-                let summarize = |event| {
-                    super::super::events::resource_events_after_fetch_at(
-                        vec![event],
-                        "Pod",
-                        "app",
-                        Some("tenant"),
-                        Some("uid"),
-                        None,
-                    )
-                };
-                assert_eq!(
-                    serde_json::to_vec(&summarize(full)).unwrap(),
-                    serde_json::to_vec(&summarize(projected.0)).unwrap()
-                );
-            }
-        }
-    }
-}
-
 #[derive(Clone, Deserialize)]
 #[serde(from = "Fields")]
 pub(crate) struct EventProjection(pub(crate) Event);
@@ -111,5 +67,49 @@ impl From<Fields> for EventProjection {
             type_: value.type_,
             ..Event::default()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn event_projection_preserves_filtering_ordering_source_and_timestamp_fallbacks() {
+        use serde_json::json;
+        for timestamp in [
+            "eventTime",
+            "lastTimestamp",
+            "firstTimestamp",
+            "creationTimestamp",
+        ] {
+            for component in [Some("controller"), Some(""), None] {
+                let mut value = json!({"apiVersion":"v1", "kind":"Event",
+                    "metadata":{"name":"event", "namespace":"tenant", "managedFields":[{"fieldsV1":{"f:message":{}}}]},
+                    "involvedObject":{"kind":"Pod", "name":"app", "namespace":"tenant", "uid":"uid"},
+                    "count":3, "message":"failure", "reason":"Failed", "type":"Warning",
+                    "source":{"component":"fallback"}, "reportingComponent":component});
+                if timestamp == "creationTimestamp" {
+                    value["metadata"][timestamp] = json!("2026-10-01T00:00:00Z");
+                } else {
+                    value[timestamp] = json!("2026-10-01T00:00:00Z");
+                }
+                let full: Event = serde_json::from_value(value.clone()).unwrap();
+                let projected: EventProjection = serde_json::from_value(value).unwrap();
+                let summarize = |event| {
+                    super::super::events::resource_events_after_fetch_at(
+                        vec![event],
+                        "Pod",
+                        "app",
+                        Some("tenant"),
+                        Some("uid"),
+                        None,
+                    )
+                };
+                assert_eq!(
+                    serde_json::to_vec(&summarize(full)).unwrap(),
+                    serde_json::to_vec(&summarize(projected.0)).unwrap()
+                );
+            }
+        }
     }
 }
