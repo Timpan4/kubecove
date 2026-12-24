@@ -20,6 +20,8 @@ The frontend receives safe summaries such as configured source labels, paths, wa
 
 A workspace may display **Context unavailable** when its primary saved context is absent from the discovered kubeconfig. You can still edit or delete it. On open, the overview identifies unavailable contexts, group members, namespaces, and kinds; available scope remains usable.
 
+Browser tabs share saved workspaces and settings, and each tab follows what another saves. Auto-start and keeping live sessions are the exception: a change there applies to other tabs after a reload, so it never starts or stops their sessions. Turning on **Skip change review** or **Allow YAML force-conflicts**, or turning off **Redact secrets**, also applies to other tabs only after a reload. Restoring one of these safeguards applies at once. An open workspace keeps the scope it was opened with. If another tab changes that scope or deletes the workspace, a notice says so and your page stays open. A deleted workspace is not saved again.
+
 ## Choose scope
 
 - **Context** is the primary cluster context used for context-specific discovery and GitOps detection. GitOps, Helm, RBAC, Incidents, Usage, and the Cluster Overview still use only the primary context.

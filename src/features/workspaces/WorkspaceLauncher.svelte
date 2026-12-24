@@ -37,6 +37,7 @@
 		SelectTrigger,
 		SelectValue,
 	} from "@/components/ui/svelte";
+	import { copyToast } from "@/components/CopyToast.svelte";
 	import { cnfast } from "@/lib/utils";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import {
@@ -104,6 +105,11 @@
 	const editingWorkspace = $derived(
 		$workspaces.find((workspace) => workspace.id === editingId) ?? null,
 	);
+	$effect(() => {
+		if (!editingId || editingWorkspace) return;
+		editingId = null;
+		copyToast.set("Another tab deleted the workspace you were editing. Saving the form creates a new one.");
+	});
 	const effectiveContext = $derived(pickEffectiveContext(selectedContext, contexts));
 	const selectedClusterContexts = $derived(
 		uniqueWorkspaceContexts(effectiveContext, selectedGroupContexts),

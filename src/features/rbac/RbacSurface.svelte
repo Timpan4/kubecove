@@ -69,5 +69,5 @@
 	{onVerifierReturn}
 	{verifierReturnLabel}
 	reviewRecords={workspace.rbacReviews ?? []}
-	onReviewRecordsChange={(records) => workspaceStore.setRbacReviews(workspace.id, records)}
+	onReviewRecordsChange={(change) => workspaceStore.updateRbacReviews(workspace.id, change)}
 />

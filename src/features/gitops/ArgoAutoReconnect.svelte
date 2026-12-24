@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { useQueryClient } from "@tanstack/svelte-query";
 	import { eligibleArgoProfiles } from "@/lib/argo-connection-policy";
 	import { queryMatchers } from "@/lib/queryKeys";
@@ -13,9 +14,14 @@
 	// One silent attempt per profile while the workspace is open; a failed attempt waits for
 	// a manual reconnect in the Argo CD connection dialog.
 	const attempted = new Set<string>();
+	const scopeKey = $derived(context.sourceReady ? JSON.stringify([context.clusterContext, context.workspaceId, context.kubeconfigSourceKey]) : "");
 
+	// Runs when the workspace opens, not when a profile is saved here or in another tab.
 	$effect(() => {
-		if (!context.sourceReady) return;
+		if (scopeKey) untrack(reconnect);
+	});
+
+	function reconnect() {
 		const profiles = eligibleArgoProfiles(
 			$settingsStore.argoProfiles,
 			context.clusterContext,
@@ -32,5 +38,5 @@
 		void reconnectRememberedArgoProfiles(client, scope, profiles).then(() =>
 			queryClient.invalidateQueries({ predicate: queryMatchers.argoConnectionStatuses() }),
 		);
-	});
+	}
 </script>

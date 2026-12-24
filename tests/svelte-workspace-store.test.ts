@@ -5,6 +5,7 @@ import {
 	readPersistedWorkspaces,
 	writePersistedWorkspaces,
 } from "../src/features/workspaces/workspaceStore";
+import { storageSaveError } from "../src/lib/storage-save-error";
 import type { ResourceSummary } from "../src/lib/types";
 import {
 	createSavedPortForward,
@@ -151,7 +152,7 @@ describe("svelte workspace store", () => {
 			reviewedAt: "2026-08-24T10:00:00.000Z",
 		};
 
-		store.setRbacReviews(workspace.id, [review]);
+		store.updateRbacReviews(workspace.id, () => [review]);
 
 		expect(readPersistedWorkspaces(storage)[0]?.rbacReviews).toEqual([review]);
 	});
@@ -341,5 +342,148 @@ describe("svelte workspace store", () => {
 			second.id,
 			first.id,
 		]);
+	});
+
+	describe("two tabs on one storage", () => {
+		const input = (name: string) => ({ name, clusterContext: "kind-dev", namespaces: ["default"] });
+		function openTabs() {
+			const storage = makeStorage();
+			const shared = createWorkspaceRecord(input("Shared"));
+			writePersistedWorkspaces([shared], storage);
+			return { storage, shared, tabA: createWorkspaceStore(storage), tabB: createWorkspaceStore(storage) };
+		}
+
+		test("opening a resource keeps a workspace the other tab created", () => {
+			const { storage, shared, tabA, tabB } = openTabs();
+			const created = tabA.createWorkspace(input("New"));
+
+			tabB.recordRecentResource(shared.id, resource("api"));
+
+			expect(readPersistedWorkspaces(storage).map((item) => item.id)).toEqual([created.id, shared.id]);
+		});
+
+		test("both tabs' changes to one workspace are kept", () => {
+			const { storage, shared, tabA, tabB } = openTabs();
+			tabA.saveSavedPortForward(shared.id, { clusterContext: "kind-dev", namespace: "default", serviceName: "api", servicePort: 80 });
+			tabB.updateNamedViews(shared.id, (stored) => [...stored, { id: "view" }]);
+			tabA.updateWorkspace(shared.id, input("Renamed"));
+			tabB.togglePinnedResource(shared.id, resource("api"));
+
+			const [saved] = readPersistedWorkspaces(storage);
+			expect(saved).toMatchObject({ name: "Renamed", namedViews: [{ id: "view" }] });
+			expect(saved?.portForwards).toHaveLength(1);
+			expect(saved?.entryPoints?.pinned).toHaveLength(1);
+		});
+
+		test("a refresh follows the other tab but keeps the open workspace in its scope", () => {
+			const { shared, tabA, tabB } = openTabs();
+			tabB.openWorkspace(shared.id);
+			tabA.createWorkspace(input("New"));
+			tabA.updateWorkspace(shared.id, input("Renamed"));
+			tabB.refreshFromStorage();
+			expect(get(tabB.workspaces)).toHaveLength(2);
+			expect(get(tabB.selectedWorkspace)?.name).toBe("Renamed");
+			expect(get(tabB.selectedWorkspaceNotice)).toBeNull();
+
+			tabA.updateWorkspace(shared.id, { ...input("Renamed"), clusterContext: "kind-prod" });
+			tabB.refreshFromStorage();
+			expect(get(tabB.selectedWorkspace)?.scope.clusterContext).toBe("kind-dev");
+			expect(get(tabB.selectedWorkspaceNotice)).toContain("scope");
+
+			tabB.recordRecentResource(shared.id, resource("api"));
+			tabA.refreshFromStorage();
+			expect(get(tabA.workspaces).find((item) => item.id === shared.id)?.scope.clusterContext).toBe("kind-prod");
+		});
+
+		test("a workspace deleted in the other tab stays open and is not saved again", () => {
+			const { storage, shared, tabA, tabB } = openTabs();
+			tabB.openWorkspace(shared.id);
+			tabA.deleteWorkspace(shared.id);
+
+			tabB.recordRecentResource(shared.id, resource("api"));
+			tabB.togglePinnedResource(shared.id, resource("api"));
+			expect(() => tabB.updateNamedViews(shared.id, (stored) => stored)).toThrow();
+			tabB.refreshFromStorage();
+
+			expect(readPersistedWorkspaces(storage)).toEqual([]);
+			expect(get(tabB.selectedWorkspace)?.id).toBe(shared.id);
+			expect(get(tabB.selectedWorkspaceNotice)).toContain("deleted");
+		});
+
+		test("a save that the stored workspace cannot hold is refused", () => {
+			const { storage, shared, tabA, tabB } = openTabs();
+			const forward = { clusterContext: "kind-dev", namespace: "default", serviceName: "api", servicePort: 80 };
+			tabA.updateWorkspace(shared.id, { ...input("Shared"), clusterContext: "kind-prod" });
+			expect(() => tabB.saveSavedPortForward(shared.id, forward)).toThrow("kind-dev");
+
+			tabA.deleteWorkspace(shared.id);
+			expect(() => tabB.saveSavedPortForward(shared.id, forward)).toThrow("deleted");
+			expect(() => tabB.updateRbacReviews(shared.id, (stored) => stored)).toThrow("deleted");
+			expect(() => tabB.updateSavedPortForward(shared.id, "forward", { lastStatus: "error" })).not.toThrow();
+			expect(readPersistedWorkspaces(storage)).toEqual([]);
+		});
+
+		test("a save elsewhere is not a scope change for the tab that created the workspace", () => {
+			const { storage, tabA } = openTabs();
+			const created = tabA.createWorkspace(input("New"));
+			createWorkspaceStore(storage).togglePinnedResource(created.id, resource("api"));
+			tabA.refreshFromStorage();
+			expect(get(tabA.selectedWorkspaceNotice)).toBeNull();
+			expect(get(tabA.selectedWorkspace)?.entryPoints?.pinned).toHaveLength(1);
+		});
+
+		test("moving a forward to a context the other tab removed keeps the forward as it was", () => {
+			const { storage, shared, tabA, tabB } = openTabs();
+			tabA.updateWorkspace(shared.id, { ...input("Shared"), clusterContexts: ["kind-dev", "kind-prod"] });
+			tabA.saveSavedPortForward(shared.id, { clusterContext: "kind-dev", namespace: "default", serviceName: "api", servicePort: 80 });
+			const before = readPersistedWorkspaces(storage)[0]?.portForwards ?? [];
+			tabA.updateWorkspace(shared.id, input("Shared"));
+
+			tabB.updateSavedPortForward(shared.id, before[0]?.id ?? "", { clusterContext: "kind-prod", servicePort: 81 });
+
+			expect(before).toHaveLength(1);
+			expect(readPersistedWorkspaces(storage)[0]?.portForwards).toEqual(before);
+		});
+
+		test("a new cluster group name is not a scope change", () => {
+			const { shared, tabA, tabB } = openTabs();
+			const group = { ...input("Shared"), clusterContexts: ["kind-dev", "kind-prod"] };
+			tabA.updateWorkspace(shared.id, group);
+			tabB.refreshFromStorage();
+			tabB.openWorkspace(shared.id);
+			tabA.updateWorkspace(shared.id, { ...group, clusterGroupName: "Renamed" });
+			tabB.refreshFromStorage();
+			expect(get(tabB.selectedWorkspaceNotice)).toBeNull();
+			expect(get(tabB.selectedWorkspace)?.scope.clusterGroup?.name).toBe("Renamed");
+		});
+
+		test("an unreadable list leaves this tab's own, and the next change repairs it", () => {
+			const { storage, shared, tabB } = openTabs();
+			for (const broken of ["{", "{}"]) {
+				storage.setItem("kubecove-workspaces", broken);
+				tabB.refreshFromStorage();
+				expect(get(tabB.workspaces).map((item) => item.id)).toEqual([shared.id]);
+			}
+			tabB.togglePinnedResource(shared.id, resource("api"));
+			expect(readPersistedWorkspaces(storage).map((item) => item.id)).toEqual([shared.id]);
+		});
+	});
+
+	test("full storage reports a rejected change but does not stop navigation", () => {
+		const storage = makeStorage();
+		const store = createWorkspaceStore(storage);
+		const workspace = store.createWorkspace({ name: "Ops", clusterContext: "kind-dev", namespaces: [] });
+		storage.setItem = () => { throw new Error("QuotaExceededError"); };
+		storageSaveError.set("");
+
+		expect(() => store.recordRecentResource(workspace.id, resource("api"))).not.toThrow();
+		expect(get(storageSaveError)).toBe("");
+		expect(() => store.deleteWorkspace(workspace.id)).toThrow();
+		const messages: string[] = [];
+		const unsubscribe = storageSaveError.subscribe((message) => messages.push(message));
+		expect(() => store.deleteWorkspace(workspace.id)).toThrow();
+		unsubscribe();
+		expect(messages).toEqual([expect.stringContaining("not saved"), "", expect.stringContaining("not saved")]);
+		expect(get(store.workspaces)).toHaveLength(1);
 	});
 });

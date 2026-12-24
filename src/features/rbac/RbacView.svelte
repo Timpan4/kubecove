@@ -82,7 +82,7 @@
 		onVerifierReturn?: () => void;
 		verifierReturnLabel?: string;
 		reviewRecords: RbacReviewRecord[];
-		onReviewRecordsChange: (records: RbacReviewRecord[]) => void;
+		onReviewRecordsChange: (change: (stored: RbacReviewRecord[]) => RbacReviewRecord[]) => void;
 	} = $props();
 
 	let bucket = $state<RbacRiskBucket>("all");

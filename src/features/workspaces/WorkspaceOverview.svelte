@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { AlertTriangle, Boxes } from "lucide-svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
@@ -126,10 +127,15 @@
 	}
 	const rows = $derived(resourcesQuery.data?.resources ?? []);
 	const entryPoints = $derived(normalizeEntryPoints(workspace.entryPoints));
+	// The query rewrites its fields on every workspace change. This derived value changes only with a new read.
+	const currentRead = $derived(
+		resourcesQuery.isSuccess && !resourcesQuery.isPlaceholderData ? resourcesQuery.data : undefined,
+	);
 	$effect(() => {
-		if (resourcesQuery.isSuccess && !resourcesQuery.isPlaceholderData) {
-			onReconcileEntryPoints(rows, resourcesQuery.data?.coverage ?? []);
-		}
+		const read = currentRead;
+		if (!read) return;
+		// Only a new read may prune entry points. Old rows do not know what another tab just pinned.
+		untrack(() => onReconcileEntryPoints(read.resources, read.coverage ?? []));
 	});
 	const health = $derived(buildWorkspaceHealthSummary(rows));
 

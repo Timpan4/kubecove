@@ -1,4 +1,7 @@
 import { derived, get, type Readable, writable } from "svelte/store";
+import { diagnosticLog } from "@/lib/diagnostics";
+import { kindKey } from "@/lib/kind-identity";
+import { reportStorageSaveError } from "@/lib/storage-save-error";
 import { isRecord, isString } from "@/lib/type-guards";
 import type { JsonValue, ResourceSummary } from "@/lib/types";
 import {
@@ -23,6 +26,8 @@ import {
 	type SavePortForwardInput,
 	updateWorkspaceRecord,
 	type WorkspaceRbacReview,
+	type WorkspaceScope,
+	workspaceScopeContexts,
 } from "@/lib/workspace-model";
 import {
 	applyWorkspaceImport,
@@ -40,7 +45,8 @@ interface StorageLike {
 
 interface WorkspaceState {
 	workspaces: SavedWorkspace[];
-	selectedWorkspaceId: string | null;
+	/** Outlives its entry in `workspaces` when another tab deletes the workspace that is open here. */
+	selectedWorkspace: SavedWorkspace | null;
 }
 
 export interface WorkspaceStore {
@@ -48,20 +54,29 @@ export interface WorkspaceStore {
 	workspaces: Readable<SavedWorkspace[]>;
 	selectedWorkspaceId: Readable<string | null>;
 	selectedWorkspace: Readable<SavedWorkspace | null>;
+	/** What another tab did to the open workspace that this tab does not follow. */
+	selectedWorkspaceNotice: Readable<string | null>;
+	/** Reads what another tab saved. The open workspace stays open, in the scope it was opened with. */
 	refreshFromStorage: () => void;
 	createWorkspace: (input: CreateWorkspaceInput) => SavedWorkspace;
 	updateWorkspace: (id: string, input: CreateWorkspaceInput) => void;
+	/** Throws, and changes nothing, if the stored workspace cannot hold the forward. */
 	saveSavedPortForward: (
 		workspaceId: string,
 		input: SavePortForwardInput,
 	) => void;
+	/** Changes nothing if another tab deleted the workspace or the forward, or removed the forward's context. */
 	updateSavedPortForward: (
 		workspaceId: string,
 		portForwardId: string,
 		updates: SavedPortForwardUpdates,
 	) => void;
 	deleteSavedPortForward: (workspaceId: string, portForwardId: string) => void;
-	setRbacReviews: (workspaceId: string, reviews: WorkspaceRbacReview[]) => void;
+	/** Throws, and changes nothing, if the workspace is no longer stored. */
+	updateRbacReviews: (
+		workspaceId: string,
+		change: (stored: WorkspaceRbacReview[]) => WorkspaceRbacReview[],
+	) => void;
 	togglePinnedResource: (workspaceId: string, resource: ResourceSummary) => void;
 	/** Changes a workspace's stored named views. Throws, and changes nothing, if they cannot be saved. */
 	updateNamedViews: (workspaceId: string, change: (stored: JsonValue[]) => JsonValue[]) => void;
@@ -88,16 +103,26 @@ export interface WorkspaceStore {
 }
 
 function browserStorage(): StorageLike | null {
-	return globalThis.localStorage ?? null;
+	try {
+		return globalThis.localStorage ?? null;
+	} catch {
+		// The browser blocks storage for this site. Workspaces then last as long as the page.
+		return null;
+	}
 }
 
 export function readPersistedWorkspaces(
 	storage: StorageLike | null = browserStorage(),
 ): SavedWorkspace[] {
-	if (!storage) return [];
-	const raw = storage.getItem(WORKSPACE_STORAGE_KEY);
-	if (!raw) return [];
+	return parsePersistedWorkspaces(storage) ?? [];
+}
+
+/** Null when storage cannot be read or holds something else than a workspace list. */
+function parsePersistedWorkspaces(storage: StorageLike | null): SavedWorkspace[] | null {
+	if (!storage) return null;
 	try {
+		const raw = storage.getItem(WORKSPACE_STORAGE_KEY);
+		if (!raw) return [];
 		const parsed: JsonValue = JSON.parse(raw);
 		const state = isRecord(parsed) && isRecord(parsed.state) ? parsed.state : null;
 		return Array.isArray(state?.workspaces)
@@ -105,9 +130,9 @@ export function readPersistedWorkspaces(
 					const sanitized = sanitizePersistedWorkspace(workspace);
 					return sanitized ? [sanitized] : [];
 				})
-			: [];
+			: null;
 	} catch {
-		return [];
+		return null;
 	}
 }
 
@@ -205,22 +230,115 @@ export function serializePersistedWorkspaces(workspaces: SavedWorkspace[]): stri
 	return JSON.stringify({ state: { workspaces }, version: 0 });
 }
 
+function saveWorkspaces(workspaces: SavedWorkspace[], storage?: StorageLike | null): void {
+	try {
+		writePersistedWorkspaces(workspaces, storage);
+	} catch (error) {
+		reportStorageSaveError("The workspace change was not saved. Browser storage is full or unavailable.");
+		throw error;
+	}
+}
+
+function sameJson<Value>(left: Value, right: Value): boolean {
+	return JSON.stringify(left) === JSON.stringify(right);
+}
+
+/**
+ * Compares what the scope selects, field by field: a stored scope lacks the keys that are undefined here.
+ * The cluster group name and the shortcut preferences select nothing.
+ */
+function sameScope(left: WorkspaceScope, right: WorkspaceScope): boolean {
+	const selection = (scope: WorkspaceScope) => [
+		workspaceScopeContexts(scope),
+		scope.namespaces,
+		scope.kinds.map(kindKey),
+		scope.gitOpsFilter ?? "",
+		scope.argoAppFilter,
+		scope.layout,
+	];
+	return sameJson(selection(left), selection(right));
+}
+
+/** Another tab changed the workspace so that it cannot hold a change. The message is written for the user. */
+export class WorkspaceChangedError extends Error {}
+
+function requireSavedWorkspace(workspaces: SavedWorkspace[], id: string): SavedWorkspace {
+	const workspace = workspaces.find((item) => item.id === id);
+	if (!workspace) {
+		throw new WorkspaceChangedError("Not saved. Another tab deleted this workspace. Open or create another workspace to save it.");
+	}
+	return workspace;
+}
+
+/** Throws unless the workspace is stored and its scope has the context. */
+export function requireSavedWorkspaceContext(workspaces: SavedWorkspace[], id: string, clusterContext: string): SavedWorkspace {
+	const workspace = requireSavedWorkspace(workspaces, id);
+	if (!workspaceScopeContexts(workspace.scope).includes(clusterContext)) {
+		throw new WorkspaceChangedError(`Not saved. Another tab removed the context ${clusterContext} from this workspace. Add the context back, or save it in another workspace.`);
+	}
+	return workspace;
+}
+
+/**
+ * The open workspace follows what other tabs save, except for its scope: the
+ * page must not move to another cluster or namespace while someone works in it.
+ */
+function withStoredSelection(state: WorkspaceState): WorkspaceState {
+	const open = state.selectedWorkspace;
+	const stored = state.workspaces.find((workspace) => workspace.id === open?.id);
+	if (!open || !stored) return state;
+	if (sameScope(stored.scope, open.scope)) return { ...state, selectedWorkspace: stored };
+	return {
+		...state,
+		selectedWorkspace: {
+			...stored,
+			scope: open.scope,
+			shortcuts: open.shortcuts,
+			portForwards: reconcileSavedPortForwardsForScope(stored.portForwards ?? [], open.scope),
+		},
+	};
+}
+
+function selectedWorkspaceNotice({ workspaces, selectedWorkspace: open }: WorkspaceState): string | null {
+	if (!open) return null;
+	const stored = workspaces.find((workspace) => workspace.id === open.id);
+	if (!stored) return "This workspace was deleted in another tab. You can finish here, but changes to the workspace are no longer saved.";
+	if (sameScope(stored.scope, open.scope)) return null;
+	return "The scope of this workspace was changed in another tab. This tab keeps the scope it opened with until you reload the page.";
+}
+
 export function createWorkspaceStore(
 	storage: StorageLike | null = browserStorage(),
 ): WorkspaceStore {
 	const state = writable<WorkspaceState>({
 		workspaces: readPersistedWorkspaces(storage),
-		selectedWorkspaceId: null,
+		selectedWorkspace: null,
 	});
+
+	/**
+	 * The state with the stored list, which another tab may have changed. An
+	 * unreadable list leaves this tab's own, so the next change repairs it.
+	 * Unchanged workspaces keep their identity.
+	 */
+	function readState(): WorkspaceState {
+		const current = get(state);
+		const stored = parsePersistedWorkspaces(storage);
+		if (!stored) return current;
+		return {
+			...current,
+			workspaces: stored.map((workspace) => {
+				const known = current.workspaces.find((item) => item.id === workspace.id);
+				return known && sameJson(known, workspace) ? known : workspace;
+			}),
+		};
+	}
 
 	function updateAndPersist(
 		recipe: (current: WorkspaceState) => WorkspaceState,
 	) {
-		state.update((current) => {
-			const next = recipe(current);
-			writePersistedWorkspaces(next.workspaces, storage);
-			return next;
-		});
+		const next = recipe(readState());
+		saveWorkspaces(next.workspaces, storage);
+		state.set(withStoredSelection(next));
 	}
 
 	function updateWorkspaceEntryPoints(
@@ -229,8 +347,9 @@ export function createWorkspaceStore(
 			entryPoints: ReturnType<typeof normalizeEntryPoints>,
 			now: string,
 		) => ReturnType<typeof normalizeEntryPoints>,
+		save = writePersistedWorkspaces,
 	) {
-		const current = get(state);
+		const current = readState();
 		const now = new Date().toISOString();
 		const workspaces = updateWorkspaceEntryPointsInCollection(
 			current.workspaces,
@@ -239,42 +358,44 @@ export function createWorkspaceStore(
 			now,
 		);
 		if (!workspaces) return;
-		writePersistedWorkspaces(workspaces, storage);
-		state.set({ ...current, workspaces });
+		save(workspaces, storage);
+		state.set(withStoredSelection({ ...current, workspaces }));
+	}
+
+	/** For entries the app keeps by itself: full storage must not stop the navigation that caused them. */
+	function updateEntryPointsIfPossible(...change: Parameters<typeof updateWorkspaceEntryPoints>) {
+		try {
+			updateWorkspaceEntryPoints(...change);
+		} catch (error) {
+			diagnosticLog("workspace.entry-points.save.error", {
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
 	}
 
 	function updateNamedViews(workspaceId: string, change: (stored: JsonValue[]) => JsonValue[]) {
-		const current = get(state);
+		const current = readState();
+		requireSavedWorkspace(current.workspaces, workspaceId);
 		const workspaces = current.workspaces.map((workspace) => workspace.id === workspaceId
 			? { ...workspace, namedViews: change(Array.isArray(workspace.namedViews) ? workspace.namedViews : []) }
 			: workspace);
 		writePersistedWorkspaces(workspaces, storage);
-		state.set({ ...current, workspaces });
+		state.set(withStoredSelection({ ...current, workspaces }));
 	}
 
 	return {
 		subscribe: state.subscribe,
 		updateNamedViews,
 		workspaces: derived(state, ($state) => $state.workspaces),
-		selectedWorkspaceId: derived(state, ($state) => $state.selectedWorkspaceId),
-		selectedWorkspace: derived(state, ($state) => {
-			return (
-				$state.workspaces.find(
-					(workspace) => workspace.id === $state.selectedWorkspaceId,
-				) ?? null
-			);
-		}),
-		refreshFromStorage: () => {
-			state.set({
-				workspaces: readPersistedWorkspaces(storage),
-				selectedWorkspaceId: null,
-			});
-		},
+		selectedWorkspaceId: derived(state, ($state) => $state.selectedWorkspace?.id ?? null),
+		selectedWorkspace: derived(state, ($state) => $state.selectedWorkspace),
+		selectedWorkspaceNotice: derived(state, selectedWorkspaceNotice),
+		refreshFromStorage: () => state.set(withStoredSelection(readState())),
 		createWorkspace: (input) => {
 			const workspace = createWorkspaceRecord(input);
 			updateAndPersist((current) => ({
 				workspaces: [workspace, ...current.workspaces],
-				selectedWorkspaceId: workspace.id,
+				selectedWorkspace: workspace,
 			}));
 			return workspace;
 		},
@@ -288,21 +409,23 @@ export function createWorkspaceStore(
 		},
 		saveSavedPortForward: (workspaceId, input) => {
 			const savedPortForward = createSavedPortForward(input);
-			updateAndPersist((current) => ({
-				...current,
-				workspaces: current.workspaces.map((workspace) =>
-					workspace.id === workspaceId
-						? {
-								...workspace,
-								portForwards: reconcileSavedPortForwardsForScope(
-									[savedPortForward, ...(workspace.portForwards ?? [])],
-									workspace.scope,
-								),
-								updatedAt: savedPortForward.updatedAt,
-							}
-						: workspace,
-				),
-			}));
+			updateAndPersist((current) => {
+				requireSavedWorkspaceContext(current.workspaces, workspaceId, savedPortForward.clusterContext);
+				return {
+					...current,
+					workspaces: current.workspaces.map((workspace) => {
+						if (workspace.id !== workspaceId) return workspace;
+						return {
+							...workspace,
+							portForwards: reconcileSavedPortForwardsForScope(
+								[savedPortForward, ...(workspace.portForwards ?? [])],
+								workspace.scope,
+							),
+							updatedAt: savedPortForward.updatedAt,
+						};
+					}),
+				};
+			});
 		},
 		updateSavedPortForward: (workspaceId, portForwardId, updates) => {
 			updateAndPersist((current) => {
@@ -317,6 +440,7 @@ export function createWorkspaceStore(
 										(workspace.portForwards ?? []).map((portForward) => {
 											if (portForward.id !== portForwardId) return portForward;
 											const next = { ...portForward, ...updates };
+											if (!workspaceScopeContexts(workspace.scope).includes(next.clusterContext.trim())) return portForward;
 											return {
 												...next,
 												...normalizeSavedPortForwardInput(next),
@@ -351,14 +475,15 @@ export function createWorkspaceStore(
 				};
 			});
 		},
-		setRbacReviews: (workspaceId, reviews) => {
+		updateRbacReviews: (workspaceId, change) => {
 			updateAndPersist((current) => {
+				requireSavedWorkspace(current.workspaces, workspaceId);
 				const now = new Date().toISOString();
 				return {
 					...current,
 					workspaces: current.workspaces.map((workspace) =>
 						workspace.id === workspaceId
-							? { ...workspace, rbacReviews: reviews, updatedAt: now }
+							? { ...workspace, rbacReviews: change(workspace.rbacReviews ?? []), updatedAt: now }
 							: workspace,
 					),
 				};
@@ -367,10 +492,11 @@ export function createWorkspaceStore(
 		togglePinnedResource: (workspaceId, resource) => {
 			updateWorkspaceEntryPoints(workspaceId, (entryPoints, now) =>
 				togglePinnedEntry(entryPoints, entryPointFromResource(resource, now)),
+				saveWorkspaces,
 			);
 		},
 		recordRecentNamespace: (workspaceId, clusterContext, namespace) => {
-			updateWorkspaceEntryPoints(workspaceId, (entryPoints, now) =>
+			updateEntryPointsIfPossible(workspaceId, (entryPoints, now) =>
 				recordRecentEntry(
 					entryPoints,
 					entryPointFromNamespace(clusterContext, namespace, now),
@@ -378,7 +504,7 @@ export function createWorkspaceStore(
 			);
 		},
 		recordRecentApplication: (workspaceId, clusterContext, name, namespace) => {
-			updateWorkspaceEntryPoints(workspaceId, (entryPoints, now) =>
+			updateEntryPointsIfPossible(workspaceId, (entryPoints, now) =>
 				recordRecentEntry(
 					entryPoints,
 					entryPointFromApplication(clusterContext, name, namespace, now),
@@ -386,12 +512,12 @@ export function createWorkspaceStore(
 			);
 		},
 		recordRecentResource: (workspaceId, resource) => {
-			updateWorkspaceEntryPoints(workspaceId, (entryPoints, now) =>
+			updateEntryPointsIfPossible(workspaceId, (entryPoints, now) =>
 				recordRecentEntry(entryPoints, entryPointFromResource(resource, now)),
 			);
 		},
 		reconcileEntryPoints: (workspaceId, resources, coverage) => {
-			updateWorkspaceEntryPoints(workspaceId, (entryPoints) =>
+			updateEntryPointsIfPossible(workspaceId, (entryPoints) =>
 				reconcileEntryPoints(entryPoints, resources, coverage),
 			);
 		},
@@ -406,7 +532,7 @@ export function createWorkspaceStore(
 				result = applyWorkspaceImport(current.workspaces, preview, decisions);
 				return {
 					workspaces: result.workspaces,
-					selectedWorkspaceId: current.selectedWorkspaceId,
+					selectedWorkspace: current.selectedWorkspace,
 				};
 			});
 			return result;
@@ -414,26 +540,28 @@ export function createWorkspaceStore(
 		deleteWorkspace: (id) => {
 			updateAndPersist((current) => ({
 				workspaces: current.workspaces.filter((workspace) => workspace.id !== id),
-				selectedWorkspaceId:
-					current.selectedWorkspaceId === id
+				selectedWorkspace:
+					current.selectedWorkspace?.id === id
 						? null
-						: current.selectedWorkspaceId,
+						: current.selectedWorkspace,
 			}));
 		},
 		openWorkspace: (id) => {
 			state.update((current) => ({
 				...current,
-				selectedWorkspaceId: current.workspaces.some(
-					(workspace) => workspace.id === id,
-				)
-					? id
-					: null,
+				selectedWorkspace:
+					current.workspaces.find((workspace) => workspace.id === id) ?? null,
 			}));
 		},
 		clearSelectedWorkspace: () => {
-			state.update((current) => ({ ...current, selectedWorkspaceId: null }));
+			state.update((current) => ({ ...current, selectedWorkspace: null }));
 		},
 	};
 }
 
 export const workspaceStore = createWorkspaceStore();
+
+// The browser reports only what other tabs wrote. A null key means they cleared everything.
+globalThis.window?.addEventListener?.("storage", ({ key }) => {
+	if (key === WORKSPACE_STORAGE_KEY || key === null) workspaceStore.refreshFromStorage();
+});

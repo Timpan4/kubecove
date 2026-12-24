@@ -45,7 +45,7 @@
 		startResourcePortForward,
 		stopPortForward,
 	} from "@/features/live-sessions/portForwardLifecycle";
-	import { workspaceStore } from "@/features/workspaces/workspaceStore";
+	import { WorkspaceChangedError, workspaceStore } from "@/features/workspaces/workspaceStore";
 	import { settingsStore } from "@/lib/settings-store";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import type { TauriClient } from "@/lib/tauri";
@@ -213,14 +213,19 @@
 			saveMessage = "Preset already saved for this Service.";
 			return;
 		}
-		workspaceStore.saveSavedPortForward(activeWorkspace.id, {
-			clusterContext: resource.cluster,
-			namespace: resource.namespace ?? "",
-			serviceName: resource.name,
-			servicePort: parsed.remotePort,
-			localPort: parsed.localPort,
-		});
-		saveMessage = "Saved Service forward to this workspace.";
+		try {
+			workspaceStore.saveSavedPortForward(activeWorkspace.id, {
+				clusterContext: resource.cluster,
+				namespace: resource.namespace ?? "",
+				serviceName: resource.name,
+				servicePort: parsed.remotePort,
+				localPort: parsed.localPort,
+			});
+			saveMessage = "Saved Service forward to this workspace.";
+		} catch (caught) {
+			if (caught instanceof WorkspaceChangedError) validationMessage = caught.message;
+			else saveError = caught;
+		}
 	}
 
 	function stopForward(id: string): Promise<boolean> {
