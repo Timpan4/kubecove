@@ -189,3 +189,63 @@ console.log(JSON.stringify({ driverFailed: Boolean(problem), ids: [...selected.g
 		await rm(directory, { recursive: true });
 	}
 });
+
+// Failure modes: the export reads dep-info from the wrong directory, or a run writes the inventory
+// where the coverage map does not look, and only main's coverage run would notice.
+test.skipIf(process.platform === "win32")("the compiled inventory reaches the coverage map from a build and from an exported binary", async () => {
+	await mkdir("e2e/artifacts", { recursive: true });
+	const directory = await mkdtemp(resolve("e2e/artifacts/gpui-inventory-test-"));
+	try {
+		await mkdir(join(directory, "rust", "gpui"), { recursive: true });
+		await Promise.all([
+			writeFile(join(directory, "git"), `#!/bin/sh
+if [ "$1" = rev-parse ]; then echo ${"a".repeat(40)}; fi
+`, { mode: 0o755 }),
+			writeFile(join(directory, "rustc"), `#!/bin/sh
+echo "host: x86_64-unknown-linux-gnu"
+`, { mode: 0o755 }),
+			writeFile(join(directory, "cargo"), `#!/usr/bin/env bun
+import { chmodSync } from "node:fs";
+const out = process.env.CARGO_BUILD_BUILD_DIR + "/debug/build/kubecove-gpui/hash/out";
+await Bun.write(out + "/parity.d", out + "/parity: src/lib.rs src/page.rs\\n");
+await Bun.write(out + "/parity", \`#!/usr/bin/env bun
+const artifacts = process.env.KUBECOVE_E2E_ARTIFACTS;
+await Bun.write(artifacts + "/gpui-claims/0", "0");
+await Bun.write(artifacts + "/gpui-0.json", JSON.stringify({ driver: "gpui", scenarios: [{ id: "one", status: "passed" }] }));
+\`);
+chmodSync(out + "/parity", 0o755);
+console.log(JSON.stringify({ reason: "compiler-artifact", target: { name: "parity" }, executable: out + "/parity", features: [] }));
+`, { mode: 0o755 }),
+		]);
+		const child = Bun.spawn([process.execPath, "-e", `
+import { mkdir } from "node:fs/promises";
+import { exportGpuiParity, runGpui } from ${JSON.stringify(join(import.meta.dir, "gpui-run.ts"))};
+const signal = new AbortController().signal;
+const run = async (artifacts) => {
+	await mkdir(artifacts);
+	await Bun.write(artifacts + "/gpui-scenarios.txt", "one");
+	const problem = await runGpui({ scenarios: [{ id: "one", title: "one", steps: [] }] }, artifacts, { path: "", exit: Promise.resolve(0) }, 1, signal, () => {}, true);
+	if (problem) throw new Error(problem);
+	return await Bun.file(artifacts + "/coverage/gpui-compiled.json").json();
+};
+const built = await run("built");
+process.env.KUBECOVE_PARITY_MANIFEST = await exportGpuiParity("export", true, signal);
+console.log(JSON.stringify([built, await run("replayed")]));
+`], {
+			cwd: directory,
+			env: {
+				...process.env, PATH: [directory, process.env.PATH].join(delimiter), RUSTC: join(directory, "rustc"),
+				CARGO_BUILD_TARGET: undefined, CARGO_TARGET_DIR: join(directory, "target"),
+				CARGO_BUILD_BUILD_DIR: join(directory, "build"), KUBECOVE_PARITY_MANIFEST: undefined,
+			},
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+		if (code !== 0) throw new Error(`Inventory probe failed: ${stderr}`);
+		const inventory = ["rust/gpui/src/lib.rs", "rust/gpui/src/page.rs"];
+		expect(JSON.parse(stdout.trimEnd().split("\n").at(-1) ?? "")).toEqual([inventory, inventory]);
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+});
