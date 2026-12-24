@@ -245,9 +245,38 @@ describe("Argo operation tracking", () => {
 			expect(get(tracker).get(argoTrackingKey(application))).toMatchObject({
 				phase: "error",
 				busy: false,
+				message: "Nothing was submitted.",
 				error: "applications patch forbidden",
 			});
 			expect(submissions).toBe(0);
+		} finally {
+			stop();
+			queryClient.clear();
+		}
+	});
+	test("a sync that Argo CD refuses is not called unconfirmed", async () => {
+		let submissions = 0;
+		const client = createMockTauriClient({
+			get_argo_application_inspector: () => snapshot(),
+			preflight_argo_operation: () => ({ allowed: true, sessionId: "review", expiresAt: 1, reviewedRequest: request }),
+			run_argo_operation: () => {
+				submissions++;
+				throw { kind: "forbidden", message: "applications patch forbidden" };
+			},
+			cancel_backend_requests: () => true,
+		});
+		const queryClient = new QueryClient();
+		const tracker = createArgoOperationTracker(queryClient, client);
+		const stop = tracker.activate(application);
+		try {
+			await tracker.run(request);
+			expect(get(tracker).get(argoTrackingKey(application))).toMatchObject({
+				phase: "error",
+				busy: false,
+				message: "The operation was refused.",
+				error: "applications patch forbidden",
+			});
+			expect(submissions).toBe(1);
 		} finally {
 			stop();
 			queryClient.clear();

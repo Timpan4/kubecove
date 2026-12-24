@@ -1,8 +1,8 @@
 //! A focused connected comparison belongs to its current Application tab and selection.
+use super::super::resource_actions::reported;
 use super::*;
-use crate::argo_app::{Change, identity_key};
 use gpui_kit::component::highlighter::HighlightTheme;
-use kubecove_lib::models::{ArgoManagedResource, ArgoResourceComparison};
+use kubecove_lib::models::ArgoResourceComparison;
 
 /// A comparison of the focused resource with its change, accessible label and
 /// diff highlights, built off the UI thread.
@@ -51,6 +51,7 @@ impl Inspector {
         state.focus = index;
         // Cancels the comparison of the resource that had the focus.
         state.comparison = Fetch::Idle;
+        state.actions = Fetch::Idle;
         cx.notify();
         // Leaving the focus shows every change again, some perhaps for the first time.
         self.ensure_argo_editors(window, cx);
@@ -72,13 +73,11 @@ impl Inspector {
         let Some(change) = view.changes.get(index) else {
             return;
         };
-        if snapshot
+        // The snapshot can bring the comparison but never the actions, so both cases read it.
+        let compared = snapshot
             .comparisons
             .iter()
-            .any(|c| identity_key(&c.resource).as_ref() == Some(&change.key))
-        {
-            return;
-        }
+            .any(|c| identity_key(&c.resource).as_ref() == Some(&change.key));
         let Some(resource) = snapshot
             .resources
             .iter()
@@ -92,7 +91,34 @@ impl Inspector {
             connection_id,
             source,
         };
-        let read = self.backend.compare_argo(request, resource.clone());
+        // The backend finds the resource by identity, so its manifests stay here.
+        let selected = ArgoManagedResource {
+            target_state: None,
+            live_state: None,
+            ..resource.clone()
+        };
+        let read = self.backend.compare_argo(request, selected);
+        if compared {
+            let task = cx.spawn_in(window, async move |this, cx| {
+                let result = read.await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    let actions = match result {
+                        Ok(comparison) => {
+                            Fetch::Ready(reported(&comparison.available_actions, window, cx))
+                        }
+                        Err(error) => Fetch::Failed(error.message),
+                    };
+                    if let Some(state) = this.argo_tab_state() {
+                        state.actions = actions;
+                    }
+                    cx.notify();
+                });
+            });
+            if let Some(state) = self.argo_tab_state() {
+                state.actions = Fetch::start(task);
+            }
+            return;
+        }
         let theme = gpui_kit::component::Theme::global(cx)
             .highlight_theme
             .clone();
@@ -103,12 +129,19 @@ impl Inspector {
                 .spawn(async move { prepare(result, &resource, &theme) })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
+                let actions = match &prepared {
+                    Ok((comparison, ..)) => {
+                        Fetch::Ready(reported(&comparison.available_actions, window, cx))
+                    }
+                    Err(message) => Fetch::Failed(message.clone()),
+                };
                 let Detail::Ready(detail) = &mut this.detail else {
                     return;
                 };
                 let Some(state) = detail.argo.as_mut() else {
                     return;
                 };
+                state.actions = actions;
                 state.comparison = match prepared {
                     Ok((comparison, change, highlights)) => {
                         if let ArgoLoad::Ready(view) = &mut state.load {

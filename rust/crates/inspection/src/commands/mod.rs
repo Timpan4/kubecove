@@ -19,7 +19,8 @@ pub const MAX_LIST_CONCURRENCY: usize = 16;
 
 pub(crate) use kubecove_kube::commands::{
     BackendCancellationRegistry, ClusterAccess, ClusterLiveStore, ConnectionFingerprint,
-    FiniteRead, ListClient, MIN_RESOURCES_PER_THREAD, builtin_kinds, diagnostic_field, helpers,
+    FiniteRead, ListClient, MIN_RESOURCES_PER_THREAD, ReviewStore, ReviewedOperation,
+    builtin_kinds, diagnostic_field, helpers,
 };
 #[cfg(test)]
 pub(crate) use kubecove_kube::commands::{ClientIntent, FIXED_SOURCE_KEY, FixedClusterAccess};

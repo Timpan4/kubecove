@@ -5,9 +5,11 @@ pub mod flux;
 mod gitops_crd;
 pub mod helm;
 mod json;
+mod recovery;
 
 pub(crate) use kubecove_kube::commands::{
-    BackendCancellationRegistry, ClusterAccess, FiniteRead, diagnostic_field, helpers,
+    BackendCancellationRegistry, ClusterAccess, ConnectionFingerprint, FiniteRead,
+    diagnostic_field, helpers,
 };
 #[cfg(test)]
 pub(crate) use kubecove_kube::commands::{FIXED_SOURCE_KEY, FixedClusterAccess};
@@ -33,3 +35,4 @@ pub use helm::{
     get_helm_release_details, get_helm_release_reconciliation, helm_release_details_from,
     helm_release_from, helm_release_reconciliation_from, helm_releases_from, list_helm_releases,
 };
+pub use recovery::{get_recovery_report, get_recovery_snapshot};

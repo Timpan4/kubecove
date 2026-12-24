@@ -543,7 +543,7 @@ mod tests {
             transport: "kubernetes".into(),
             ..Default::default()
         };
-        let (id, _) = issue(&sessions, request, None, None).unwrap();
+        let (id, _) = issue(&sessions, request, None, None, None, None).unwrap();
         let reviewed = peek(&sessions, &id, None).unwrap();
         consume(&sessions, reviewed).unwrap();
 

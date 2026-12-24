@@ -1,15 +1,10 @@
 //! One Rust-owned, single-use review per selected Application.
-use super::super::{
-    Inspector,
-    controls::{Variant, button},
-    detail::Detail,
-    request::InFlight,
-};
-use crate::targets::TestSupportExt;
-use crate::{theme::Tokens, ui};
-use gpui_kit::{Context, Window, div, prelude::*, px};
+use super::super::{Inspector, detail::Detail, recovery::Subject, request::InFlight};
+use super::observed;
+use gpui_kit::{Context, Task, Window};
 use kubecove_lib::models::{
-    ArgoApplicationInspector, ArgoOperationConfirmation, ArgoOperationRequest,
+    AppError, ArgoActiveOperation, ArgoApplicationInspector, ArgoOperationConfirmation,
+    ArgoOperationPreflight, ArgoOperationRequest, ArgoRecordedSync, DeliveryObjectRef,
 };
 use std::rc::Rc;
 
@@ -26,42 +21,102 @@ pub(super) enum Phase {
     },
     Review(Box<Reviewed>),
     Submitting(Submission),
-    /// Retry reviews `retry` again.
+    /// Retry reviews `retry` again. `outcome` tells whether the request was sent.
     Failed {
+        outcome: &'static str,
         message: String,
         retry: Box<ArgoOperationRequest>,
     },
-    /// The submission's result is unknown; only a reload can tell.
-    Unconfirmed {
-        message: String,
-        action: String,
-    },
 }
+/// The check failed, so the operation was never sent.
+const NOT_SUBMITTED: &str = "Nothing was submitted.";
+/// The request was sent and the answer says that it was not accepted.
+pub(super) const REFUSED: &str = "The operation was refused.";
+
 impl Phase {
     /// The action whose operation is in flight, which disables the operation buttons
     /// and spins the one that started it.
     pub(super) fn in_flight(&self) -> Option<&str> {
         match self {
-            Phase::Checking { action, .. } | Phase::Unconfirmed { action, .. } => Some(action),
+            Phase::Checking { action, .. } => Some(action),
             Phase::Submitting(submission) => Some(&submission.action),
             Phase::Idle | Phase::Review(_) | Phase::Failed { .. } => None,
         }
     }
 }
 
+/// What the backend read from the live Application for this review.
+pub(super) enum Evidence {
+    /// The request's own settings are all there is to review.
+    Settings,
+    RecordedSync(Box<ArgoRecordedSync>),
+    ActiveOperation(ArgoActiveOperation),
+    ResourceAction,
+}
+
 /// An allowed preflight, parsed once when it arrives.
 pub(super) struct Reviewed {
-    session_id: String,
+    pub(super) session_id: String,
     /// The canonical request the backend reviewed. The panel shows it and the
     /// outcome observer watches it.
-    request: ArgoOperationRequest,
-    action: String,
-    transport: String,
+    pub(super) request: ArgoOperationRequest,
+    pub(super) action: String,
+    pub(super) transport: String,
     /// The Application as it was before the operation, which tells the observer
     /// whether Argo CD has acted on it since.
-    baseline: ArgoApplicationInspector,
+    pub(super) baseline: ArgoApplicationInspector,
     /// The request the user asked for, which a refused submission retries.
-    asked: ArgoOperationRequest,
+    pub(super) asked: ArgoOperationRequest,
+    pub(super) evidence: Evidence,
+    /// Every option a sync runs with, the Application's own included.
+    pub(super) sync_options: Option<Vec<String>>,
+    /// What the recovery panel observes afterwards. `None` for a refresh.
+    pub(super) subject: Option<Subject>,
+    /// Why the state before the operation could not be read. The user confirms again without it.
+    pub(super) unobserved: Option<AppError>,
+}
+
+impl Reviewed {
+    /// The review, or why this operation is not available.
+    fn new(
+        review: ArgoOperationPreflight,
+        baseline: ArgoApplicationInspector,
+        asked: ArgoOperationRequest,
+        origin: Option<DeliveryObjectRef>,
+        epoch: u64,
+    ) -> Result<Self, String> {
+        let (true, Some(session_id), Some(request)) =
+            (review.allowed, review.session_id, review.reviewed_request)
+        else {
+            return Err(review
+                .reason
+                .unwrap_or_else(|| "Operation unavailable".into()));
+        };
+        // Nobody may confirm a retry or a termination without seeing what it acts on.
+        let evidence = match asked.action.as_str() {
+            "retry" => Evidence::RecordedSync(Box::new(review.recorded_sync.ok_or(
+                "The recorded sync settings are missing from the review, so it cannot be confirmed.",
+            )?)),
+            "terminate" => Evidence::ActiveOperation(review.active_operation.ok_or(
+                "The running operation is missing from the review, so it cannot be confirmed.",
+            )?),
+            "resourceAction" => Evidence::ResourceAction,
+            _ => Evidence::Settings,
+        };
+        let subject = observed::subject(&request, &evidence, &baseline, origin, epoch)?;
+        Ok(Self {
+            session_id,
+            request,
+            action: review.action,
+            transport: review.transport,
+            baseline,
+            asked,
+            evidence,
+            sync_options: review.sync_options,
+            subject,
+            unobserved: None,
+        })
+    }
 }
 
 /// A confirmed review whose submission runs. Closing the detail moves it to
@@ -74,8 +129,20 @@ pub(super) struct Submission {
     action: String,
     _read: InFlight,
 }
+
+impl Submission {
+    pub(super) fn new(id: Rc<()>, application: String, action: String, task: Task<()>) -> Self {
+        Self {
+            id,
+            application,
+            action,
+            _read: task.into(),
+        }
+    }
+}
+
 impl Inspector {
-    /// Moves a submission in flight out of the detail that is about to close,
+    /// Moves a submission in flight out of the tab that is about to close or reload,
     /// so its outcome still reaches the observer.
     pub(in crate::inspector) fn keep_argo_submission(&mut self) {
         if let Detail::Ready(detail) = &mut self.detail
@@ -87,14 +154,42 @@ impl Inspector {
         }
     }
 
+    /// A request for `action` on the open Application, without settings of its own.
+    pub(super) fn argo_request(&self, action: &str) -> Option<ArgoOperationRequest> {
+        let Detail::Ready(detail) = &self.detail else {
+            return None;
+        };
+        let snapshot = detail.argo.as_ref()?.inspector.as_ref()?;
+        Some(ArgoOperationRequest {
+            kubeconfig_env_var: self.argo_source_key().map(str::to_owned),
+            connection_id: (snapshot.transport == "connected")
+                .then(|| self.argo_detail_connection_id())
+                .flatten(),
+            transport: snapshot.transport.clone(),
+            application: snapshot.application.clone(),
+            action: action.to_owned(),
+            resource_version: snapshot.application.resource_version.clone(),
+            cluster_context: snapshot.application.context.clone(),
+            ..Default::default()
+        })
+    }
+
     pub(super) fn review_argo_operation(
         &mut self,
         label: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let connection_id = self.argo_detail_connection_id();
-        let source = self.argo_source_key().map(str::to_owned);
+        let action = match label {
+            "Refresh" => "refresh",
+            "Hard refresh" => "hardRefresh",
+            "Sync" | "Advanced Sync" => "sync",
+            "Rollback" => "rollback",
+            _ => return,
+        };
+        let Some(request) = self.argo_request(action) else {
+            return;
+        };
         if let Detail::Ready(d) = &self.detail
             && let Some(snapshot) = d.argo.as_ref().and_then(|s| s.inspector.as_ref())
             && self.argo_operation_busy(&snapshot.application)
@@ -113,29 +208,11 @@ impl Inspector {
         let Some(snapshot) = &state.inspector else {
             return;
         };
-        let action = match label {
-            "Refresh" => "refresh",
-            "Hard refresh" => "hardRefresh",
-            "Sync" | "Advanced Sync" => "sync",
-            "Rollback" => "rollback",
-            _ => return,
-        };
         let advanced = label == "Advanced Sync";
         if advanced && state.options.name.read(cx).value().as_str() != snapshot.application.name {
             return;
         }
         let request = ArgoOperationRequest {
-            kubeconfig_env_var: source,
-            connection_id: if snapshot.transport == "connected" {
-                connection_id
-            } else {
-                None
-            },
-            transport: snapshot.transport.clone(),
-            application: snapshot.application.clone(),
-            action: action.into(),
-            resource_version: snapshot.application.resource_version.clone(),
-            cluster_context: snapshot.application.context.clone(),
             history_id: if action == "rollback" {
                 state
                     .options
@@ -144,7 +221,8 @@ impl Inspector {
             } else {
                 None
             },
-            revision: advanced
+            // Rust refuses one revision for several sources, which Argo CD would ignore.
+            revision: (advanced && !state.multi_source())
                 .then(|| state.options.revision.read(cx).value().trim().to_owned())
                 .filter(|s| !s.is_empty()),
             prune: if advanced {
@@ -163,8 +241,8 @@ impl Inspector {
                 None
             },
             dry_run: (action == "sync").then_some(advanced && state.options.dry_run),
-            force: (action == "sync").then_some(advanced && state.options.force),
-            ..Default::default()
+            replace: (action == "sync").then_some(advanced && state.options.replace),
+            ..request
         };
         state.refresh_options = false;
         state.options.open = false;
@@ -181,7 +259,7 @@ impl Inspector {
         let request = ArgoOperationRequest::clone(retry);
         self.start_argo_review(request, window, cx);
     }
-    fn start_argo_review(
+    pub(super) fn start_argo_review(
         &mut self,
         request: ArgoOperationRequest,
         window: &mut Window,
@@ -214,16 +292,25 @@ impl Inspector {
             if request.application.uid.is_some()
                 && request.application.uid != before.application.uid
             {
-                return Err(kubecove_lib::models::AppError::new(
+                return Err(AppError::new(
                     "Application was replaced. Reload before reviewing.",
                     kubecove_lib::models::AppErrorKind::ArgoConnection,
                 ));
             }
             // An operation started elsewhere is not in this client's outcomes, and the
-            // Kubernetes transport would patch over it, so the fresh read decides.
-            if super::outcomes::operation_pending(&before) {
-                return Err(kubecove_lib::models::AppError::new(
+            // Kubernetes transport would patch over it, so the fresh read decides. Only
+            // termination is for an Application with an operation in progress.
+            let refusal = if request.action == "terminate" {
+                (!super::outcomes::operation_active(&before))
+                    .then_some("No operation is running on this Application.")
+            } else {
+                super::outcomes::operation_pending(&before).then_some(
                     "This Application already has an operation in progress. Wait for it to finish.",
+                )
+            };
+            if let Some(refusal) = refusal {
+                return Err(AppError::new(
+                    refusal,
                     kubecove_lib::models::AppErrorKind::ArgoConnection,
                 ));
             }
@@ -244,32 +331,22 @@ impl Inspector {
         let check = cx.spawn_in(window, async move |this, cx| {
             let result = read.await;
             let _ = this.update(cx, |this, cx| {
+                let epoch = this.recovery_epoch();
+                let origin = this.recovery_origin();
                 let Some(state) = this.argo_tab_state() else {
                     return;
                 };
-                state.operation = match result {
-                    Ok((baseline, review)) => {
-                        match (review.allowed, review.session_id, review.reviewed_request) {
-                            (true, Some(session_id), Some(request)) => {
-                                Phase::Review(Box::new(Reviewed {
-                                    session_id,
-                                    request,
-                                    action: review.action,
-                                    transport: review.transport,
-                                    baseline,
-                                    asked: retry,
-                                }))
-                            }
-                            _ => Phase::Failed {
-                                message: review
-                                    .reason
-                                    .unwrap_or_else(|| "Operation unavailable".into()),
-                                retry: Box::new(retry),
-                            },
-                        }
-                    }
-                    Err(error) => Phase::Failed {
-                        message: error.message,
+                let reviewed =
+                    result
+                        .map_err(|error| error.message)
+                        .and_then(|(baseline, review)| {
+                            Reviewed::new(review, baseline, retry.clone(), origin, epoch)
+                        });
+                state.operation = match reviewed {
+                    Ok(reviewed) => Phase::Review(Box::new(reviewed)),
+                    Err(message) => Phase::Failed {
+                        outcome: NOT_SUBMITTED,
+                        message,
                         retry: Box::new(retry),
                     },
                 };
@@ -299,9 +376,13 @@ impl Inspector {
             return;
         }
         // Take the review before issuing a request. A failed submission cannot replay it.
-        let Phase::Review(review) = std::mem::take(&mut state.operation) else {
+        let Phase::Review(mut review) = std::mem::take(&mut state.operation) else {
             return;
         };
+        if let Some(subject) = review.subject.take() {
+            self.submit_observed_argo(review, subject, window, cx);
+            return;
+        }
         let Reviewed {
             session_id,
             request,
@@ -312,7 +393,6 @@ impl Inspector {
         let id = Rc::new(());
         let current = id.clone();
         let action = asked.action.clone();
-        let unconfirmed_action = action.clone();
         let application = super::outcomes::key(&request.application);
         let read = self.backend.run_argo(ArgoOperationConfirmation {
             confirmation: session_id.clone(),
@@ -322,28 +402,21 @@ impl Inspector {
             let result = read.await;
             let _ = this.update(cx, |this, cx| {
                 let accepted = result.as_ref().is_ok_and(|r| r.accepted);
-                let unconfirmed = result.is_err();
+                let unconfirmed = result.as_ref().is_err_and(observed::unconfirmed);
                 let message = match result {
                     Ok(result) => result.message,
-                    Err(error) => format!(
-                        "Outcome unconfirmed. Reload before retrying. {}",
-                        error.message
-                    ),
+                    Err(error) => error.message,
                 };
                 // A closed or reopened detail has no matching review to update. Its
                 // result goes to the workspace outcomes instead, as the web tracker does.
                 let shown = if let Some(state) = this.argo_tab_state()
                     && matches!(&state.operation, Phase::Submitting(s) if Rc::ptr_eq(&s.id, &current))
                 {
-                    state.operation = if accepted {
+                    state.operation = if accepted || unconfirmed {
                         Phase::Idle
-                    } else if unconfirmed {
-                        Phase::Unconfirmed {
-                            message: message.clone(),
-                            action: unconfirmed_action,
-                        }
                     } else {
                         Phase::Failed {
+                            outcome: REFUSED,
                             message: message.clone(),
                             retry: Box::new(asked),
                         }
@@ -355,140 +428,25 @@ impl Inspector {
                 // The submission has finished, so a closed detail's entry is done too.
                 this.argo.submissions
                     .retain(|submission| !Rc::ptr_eq(&submission.id, &current));
+                if accepted || unconfirmed {
+                    // The panel of an earlier operation would read as this one's result.
+                    if let Some(key) = observed::recovery_key(&request.application) {
+                        this.forget_recovery(&key);
+                    }
+                }
                 if accepted {
                     this.observe_argo_operation(request, baseline, cx);
+                } else if unconfirmed {
+                    this.observe_lost_refresh(request, baseline, message, cx);
                 } else if !shown {
-                    this.record_argo_outcome(request, baseline, message);
+                    this.record_argo_outcome(request, baseline, format!("{REFUSED} {message}"));
                 }
                 cx.notify();
             });
         });
         if let Some(state) = self.argo_tab_state() {
-            state.operation = Phase::Submitting(Submission {
-                id,
-                application,
-                action,
-                _read: task.into(),
-            });
+            state.operation = Phase::Submitting(Submission::new(id, application, action, task));
         }
         cx.notify();
-    }
-}
-pub(super) fn panel(phase: &Phase, cx: &mut Context<Inspector>) -> gpui_kit::AnyElement {
-    let body = div().flex().flex_col().gap(px(8.));
-    match phase {
-        Phase::Idle => body.into_any_element(),
-        Phase::Checking { .. } => body
-            .child(ui::xs("Checking exact Application and authorization…"))
-            .child(
-                button(Variant::Outline, 24., false)
-                    .id("argo-review-cancel")
-                    .test_support()
-                    .child("Cancel review")
-                    .on_click(cx.listener(|this, _, _, cx| this.cancel_argo_review(cx))),
-            )
-            .into_any_element(),
-        Phase::Submitting(_) => body
-            .child(ui::xs("Submitting reviewed operation…"))
-            .into_any_element(),
-        Phase::Failed { message, .. } | Phase::Unconfirmed { message, .. } => {
-            let unconfirmed = matches!(phase, Phase::Unconfirmed { .. });
-            body.child(
-                ui::xs(message.clone())
-                    .id("argo-operation-result")
-                    .test_support()
-                    .aria_label(message.clone())
-                    .text_color(Tokens::destructive()),
-            )
-            .child(
-                button(Variant::Outline, 24., false)
-                    .id("argo-operation-retry")
-                    .test_support()
-                    .child(if unconfirmed {
-                        "Retry state refresh"
-                    } else {
-                        "Retry operation"
-                    })
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        if this
-                            .argo_tab_state()
-                            .is_some_and(|s| matches!(s.operation, Phase::Unconfirmed { .. }))
-                        {
-                            this.reload_argo(window, cx);
-                        } else {
-                            this.retry_argo_operation(window, cx);
-                        }
-                    })),
-            )
-            .into_any_element()
-        }
-        Phase::Review(review) => {
-            let request = &review.request;
-            let target = format!(
-                "{} {} {} Application {} {}",
-                review.action,
-                review.transport,
-                request.application.context.as_deref().unwrap_or_default(),
-                request.application.namespace.as_deref().unwrap_or_default(),
-                request.application.name
-            );
-            let summary = format!(
-                "Revision: {}. History: {}. Prune: {}. Dry run: {}. Force: {}.",
-                request.revision.as_deref().unwrap_or("Application default"),
-                request
-                    .history_id
-                    .map_or_else(|| "none".into(), |id| id.to_string()),
-                flag(request.prune),
-                flag(request.dry_run),
-                flag(request.force)
-            );
-            body.id("argo-review")
-                .test_support()
-                .aria_label(target.clone())
-                .p(px(12.))
-                .rounded(px(10.))
-                .border_1()
-                .border_color(Tokens::border())
-                .child(ui::sm("Review Argo CD operation"))
-                .child(ui::xs(target))
-                .child(
-                    ui::xs(summary.clone())
-                        .id("argo-review-options")
-                        .test_support()
-                        .aria_label(summary),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(8.))
-                        .child(
-                            button(Variant::Default, 24., false)
-                                .id("argo-review-confirm")
-                                .test_support()
-                                .child("Confirm Argo CD operation")
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.confirm_argo_review(window, cx)
-                                })),
-                        )
-                        .child(
-                            button(Variant::Outline, 24., false)
-                                .id("argo-review-cancel")
-                                .test_support()
-                                .child("Cancel review")
-                                .on_click(
-                                    cx.listener(|this, _, _, cx| this.cancel_argo_review(cx)),
-                                ),
-                        ),
-                )
-                .into_any_element()
-        }
-    }
-}
-fn flag(value: Option<bool>) -> &'static str {
-    match value {
-        Some(true) => "true",
-        Some(false) => "false",
-        None => "not applicable",
     }
 }

@@ -295,6 +295,7 @@ pub(super) fn connected(
 }
 impl Inspector {
     pub(super) fn reload_argo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.keep_argo_submission();
         if let Detail::Ready(d) = &mut self.detail {
             d.argo = None;
         }

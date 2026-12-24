@@ -82,6 +82,7 @@ mod presentation;
 mod preset_table;
 mod rbac;
 mod read_scope;
+mod recovery;
 mod remote_notice;
 mod request;
 mod resource_filter_controls;
@@ -240,6 +241,7 @@ pub struct Inspector {
     gitops: gitops_section::GitOpsState,
     gitops_page: gitops_page::GitOpsPage,
     argo: argo::ArgoState,
+    recovery: recovery::RecoveryState,
     /// Resource action executions still in flight when their detail closed.
     running_actions: Vec<actions::RunningAction>,
     helm_page: helm_page::HelmPage,
@@ -384,6 +386,7 @@ impl Inspector {
             gitops: Default::default(),
             gitops_page: gitops_page::GitOpsPage::new(),
             argo: argo::ArgoState::new(window, cx),
+            recovery: Default::default(),
             running_actions: Vec::new(),
             helm_page: helm_page::HelmPage::new(window, cx),
             cluster: Default::default(),

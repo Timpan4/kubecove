@@ -166,14 +166,14 @@ export interface ArgoSyncSettings {
 	revision: string;
 	prune: boolean;
 	dryRun: boolean;
-	force: boolean;
+	replace: boolean;
 }
 
 export const defaultArgoSyncSettings: ArgoSyncSettings = {
 	revision: "",
 	prune: false,
 	dryRun: false,
-	force: false,
+	replace: false,
 };
 
 export function argoSyncNeedsConfirmation(
@@ -184,7 +184,7 @@ export function argoSyncNeedsConfirmation(
 		settings.revision.trim() !== defaults.revision.trim() ||
 		settings.prune !== defaults.prune ||
 		settings.dryRun !== defaults.dryRun ||
-		settings.force !== defaults.force
+		settings.replace !== defaults.replace
 	);
 }
 
@@ -209,7 +209,7 @@ export function withArgoSyncSettings(
 		resources: [],
 		prune: settings.prune,
 		dryRun: settings.dryRun,
-		force: settings.force,
+		replace: settings.replace,
 	};
 }
 

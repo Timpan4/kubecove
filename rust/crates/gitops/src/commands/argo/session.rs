@@ -1,10 +1,11 @@
 use super::credential_store::{SESSION_SERVICE, SecureStore as SharedSecureStore, active_store};
+use crate::commands::ConnectionFingerprint;
 use crate::models::AppErrorKind;
 use crate::models::{AppError, ArgoApplicationRef, ArgoOperationRequest};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, PoisonError},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
@@ -31,6 +32,11 @@ impl SecureStore for SessionCredentialStore {
 
 pub const SESSION_TTL: Duration = Duration::from_mins(5);
 
+// Every tab of one user reads the same stored reviews, but each session has its
+// own `SessionStore`. Without one lock, two sessions could both read a review
+// before either wrote its tombstone, and both would run it.
+static CONSUMING: Mutex<()> = Mutex::new(());
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OperationSession {
@@ -43,6 +49,19 @@ pub(crate) struct OperationSession {
     pub(crate) connection_id: Option<String>,
     pub(crate) connection_generation: Option<String>,
     pub(crate) connection_instance_id: Option<String>,
+    /// What Argo CD reported for a reviewed resource action. Execution refuses another definition.
+    #[serde(default)]
+    pub(crate) resource_action_definition: Option<serde_json::Value>,
+    /// Never stored, so a Kubernetes review can only run in the session that made it.
+    #[serde(skip)]
+    pub(crate) reviewed_cluster: Option<ReviewedCluster>,
+}
+
+/// The cluster connection that a Kubernetes review read.
+#[derive(Debug, Clone)]
+pub(crate) struct ReviewedCluster {
+    pub(crate) source_key: String,
+    pub(crate) fingerprint: ConnectionFingerprint,
 }
 
 pub(crate) struct SessionStore {
@@ -61,7 +80,7 @@ impl Default for SessionStore {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Consumed {
     consumed_at: u64,
@@ -74,10 +93,19 @@ fn now() -> u64 {
         .as_secs()
 }
 
-fn already_used() -> AppError {
+fn unknown() -> AppError {
     AppError::new(
-        "operation session expired or already used",
+        "operation session is unknown or expired",
         AppErrorKind::ArgoOperationUnavailable,
+    )
+}
+
+/// A client or proxy can send a confirmation again after it lost the answer to the first one. Only
+/// the first knows its result, so this one does not claim that nothing was written.
+fn already_submitted() -> AppError {
+    AppError::new(
+        "this review was already submitted, so its result is not known here. Check the Application before you start a new review",
+        AppErrorKind::Transport,
     )
 }
 
@@ -93,6 +121,14 @@ fn expired() -> AppError {
         "operation session expired",
         AppErrorKind::ArgoOperationUnavailable,
     )
+}
+
+/// Refuses a review whose time ran out while its last checks were running.
+pub(crate) fn ensure_unexpired(expires_at: u64) -> Result<(), AppError> {
+    if expires_at <= now() {
+        return Err(expired());
+    }
+    Ok(())
 }
 
 fn state_error() -> AppError {
@@ -126,6 +162,8 @@ pub(crate) fn issue(
     request: ArgoOperationRequest,
     connection_generation: Option<String>,
     connection_instance_id: Option<String>,
+    resource_action_definition: Option<serde_json::Value>,
+    reviewed_cluster: Option<ReviewedCluster>,
 ) -> Result<(String, OperationSession), AppError> {
     let issued_at = now();
     let session = OperationSession {
@@ -133,6 +171,8 @@ pub(crate) fn issue(
         connection_id: request.connection_id.clone(),
         connection_generation,
         connection_instance_id,
+        resource_action_definition,
+        reviewed_cluster,
         workspace_id: request.application.workspace_id.clone(),
         transport: request.transport.clone(),
         request,
@@ -175,9 +215,12 @@ fn load(store: &SessionStore, id: &str) -> Result<(OperationSession, String), Ap
 }
 
 fn load_stored(store: &SessionStore, id: &str) -> Result<(OperationSession, String), AppError> {
-    let serialized = store.secure.read(id)?.ok_or_else(already_used)?;
+    let serialized = store.secure.read(id)?.ok_or_else(unknown)?;
+    if serde_json::from_str::<Consumed>(&serialized).is_ok() {
+        return Err(already_submitted());
+    }
     let session =
-        serde_json::from_str(&serialized).map_err(|error| already_used().with_source(error))?;
+        serde_json::from_str(&serialized).map_err(|error| unknown().with_source(error))?;
     Ok((session, serialized))
 }
 
@@ -192,7 +235,7 @@ pub(crate) fn peek(
         .map_err(|_| state_error())?
         .contains(id)
     {
-        return Err(already_used());
+        return Err(already_submitted());
     }
     let (session, fingerprint) = load(store, id)?;
     if session.expires_at <= now_override.unwrap_or_else(now) {
@@ -211,11 +254,12 @@ pub(crate) fn consume(
     store: &SessionStore,
     expected: SessionSnapshot,
 ) -> Result<OperationSession, AppError> {
+    let _consuming = CONSUMING.lock().unwrap_or_else(PoisonError::into_inner);
     let id = expected.id.as_str();
     let mut records = store.records.lock().map_err(|_| state_error())?;
     let mut consumed = store.consumed.lock().map_err(|_| state_error())?;
     if consumed.contains(id) {
-        return Err(already_used());
+        return Err(already_submitted());
     }
     let (record, fingerprint) = if let Some(record) = records.get(id).cloned() {
         let fingerprint =
@@ -282,6 +326,23 @@ mod tests {
         }
     }
 
+    /// Holds each write long enough for a competing session to read first.
+    #[derive(Default)]
+    struct SlowWrites(Memory);
+
+    impl SecureStore for SlowWrites {
+        fn read(&self, id: &str) -> Result<Option<String>, AppError> {
+            self.0.read(id)
+        }
+        fn write(&self, id: &str, value: &str) -> Result<(), AppError> {
+            std::thread::sleep(Duration::from_millis(100));
+            self.0.write(id, value)
+        }
+        fn delete(&self, id: &str) -> Result<(), AppError> {
+            self.0.delete(id)
+        }
+    }
+
     fn session() -> OperationSession {
         let request = ArgoOperationRequest {
             transport: "kubernetes".into(),
@@ -292,6 +353,8 @@ mod tests {
             connection_id: None,
             connection_generation: None,
             connection_instance_id: None,
+            resource_action_definition: None,
+            reviewed_cluster: None,
             workspace_id: None,
             transport: request.transport.clone(),
             request,
@@ -308,7 +371,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_kubernetes_session_without_connection_instance_id_remains_usable() {
+    fn legacy_kubernetes_session_without_connection_instance_id_remains_readable() {
         let memory = Arc::new(Memory::default());
         let store = SessionStore::with_secure(memory.clone());
         let mut legacy = serde_json::to_value(session()).unwrap();
@@ -329,15 +392,36 @@ mod tests {
     }
 
     #[test]
+    fn the_reviewed_cluster_stays_in_memory() {
+        let memory = Arc::new(Memory::default());
+        let store = SessionStore::with_secure(memory.clone());
+        let cluster = ReviewedCluster {
+            source_key: "kubeconfigSource=reviewed".into(),
+            fingerprint: ConnectionFingerprint::from_test_seed("reviewed"),
+        };
+        let (id, _) = issue(&store, session().request, None, None, None, Some(cluster)).unwrap();
+        let held = peek(&store, &id, None).unwrap().session.reviewed_cluster;
+        assert_eq!(
+            held.expect("held in memory").source_key,
+            "kubeconfigSource=reviewed"
+        );
+        let stored = memory.read(&id).unwrap().expect("stored review");
+        assert!(!stored.contains("reviewedCluster") && !stored.contains("kubeconfigSource"));
+        let restarted = SessionStore::with_secure(memory);
+        let read = peek(&restarted, &id, None).unwrap().session;
+        assert!(read.reviewed_cluster.is_none());
+    }
+
+    #[test]
     fn consume_requires_durable_write_and_is_single_use() {
         let memory = Arc::new(Memory::default());
         let store = SessionStore::with_secure(memory.clone());
-        let (id, _) = issue(&store, session().request.clone(), None, None).unwrap();
+        let (id, _) = issue(&store, session().request.clone(), None, None, None, None).unwrap();
         let reviewed = peek(&store, &id, Some(10)).unwrap();
         let competing = peek(&store, &id, Some(10)).unwrap();
         assert!(consume(&store, reviewed).is_ok());
         assert!(consume(&store, competing).is_err());
-        let (id, _) = issue(&store, session().request, None, None).unwrap();
+        let (id, _) = issue(&store, session().request, None, None, None, None).unwrap();
         let reviewed = peek(&store, &id, Some(10)).unwrap();
         *memory.fail_write.lock().unwrap() = true;
         assert!(consume(&store, reviewed).is_err());
@@ -349,7 +433,7 @@ mod tests {
     fn consume_rechecks_expiry_after_review() {
         let memory = Arc::new(Memory::default());
         let store = SessionStore::with_secure(memory.clone());
-        let (id, _) = issue(&store, session().request, None, None).unwrap();
+        let (id, _) = issue(&store, session().request, None, None, None, None).unwrap();
         let mut expired = store.records.lock().unwrap().get(&id).unwrap().clone();
         expired.expires_at = now();
         let fingerprint = serde_json::to_string(&expired).unwrap();
@@ -371,7 +455,7 @@ mod tests {
     fn changed_session_cannot_be_consumed() {
         let memory = Arc::new(Memory::default());
         let store = SessionStore::with_secure(memory);
-        let (id, _) = issue(&store, session().request, None, None).unwrap();
+        let (id, _) = issue(&store, session().request, None, None, None, None).unwrap();
         let reviewed = peek(&store, &id, Some(10)).unwrap();
         store
             .records
@@ -390,7 +474,7 @@ mod tests {
     fn concurrent_consumers_have_one_winner_and_tombstone_blocks_restart_replay() {
         let memory = Arc::new(Memory::default());
         let store = Arc::new(SessionStore::with_secure(memory.clone()));
-        let (id, _) = issue(&store, session().request, None, None).unwrap();
+        let (id, _) = issue(&store, session().request, None, None, None, None).unwrap();
         let left_reviewed = peek(&store, &id, Some(10)).unwrap();
         let right_reviewed = peek(&store, &id, Some(10)).unwrap();
         let start = Arc::new(std::sync::Barrier::new(3));
@@ -417,5 +501,53 @@ mod tests {
         );
         let restarted = SessionStore::with_secure(memory);
         assert!(peek(&restarted, &id, Some(10)).is_err());
+    }
+
+    #[test]
+    fn two_sessions_of_one_user_cannot_both_run_a_stored_review() {
+        let secure = Arc::new(SlowWrites::default());
+        let stores = [
+            SessionStore::with_secure(secure.clone()),
+            SessionStore::with_secure(secure),
+        ];
+        let (id, _) = issue(&stores[0], session().request, None, None, None, None).unwrap();
+        let start = std::sync::Barrier::new(2);
+        let consumed = std::thread::scope(|scope| {
+            let runs = stores.each_ref().map(|store| {
+                let reviewed = peek(store, &id, Some(10)).unwrap();
+                let start = &start;
+                scope.spawn(move || {
+                    start.wait();
+                    consume(store, reviewed).is_ok()
+                })
+            });
+            runs.map(|run| run.join().unwrap())
+        });
+        assert_eq!(consumed.into_iter().filter(|ran| *ran).count(), 1);
+    }
+
+    #[test]
+    fn a_stored_review_is_invisible_to_another_identity() {
+        use super::super::credential_store::{in_session_namespace, tests::Memory as SharedMemory};
+        use crate::commands::helpers::session_scope::SessionScope;
+
+        let shared: Arc<dyn SharedSecureStore> = Arc::new(SharedMemory::default());
+        let store_for = |subject: &str| {
+            let secure = SessionScope::new(Some(subject.into()))
+                .run_sync(|| in_session_namespace(Arc::clone(&shared)));
+            SessionStore::with_secure(Arc::new(SessionCredentialStore(secure)))
+        };
+        let (id, _) = issue(
+            &store_for("oidc:alice"),
+            session().request,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+
+        assert!(peek(&store_for("oidc:bob"), &id, Some(10)).is_err());
+        assert!(peek(&store_for("oidc:alice"), &id, Some(10)).is_ok());
     }
 }

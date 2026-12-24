@@ -4,6 +4,8 @@ mod argo;
 mod argo_gaps;
 #[path = "native/argo_outcomes.rs"]
 mod argo_outcomes;
+#[path = "native/argo_recovery.rs"]
+mod argo_recovery;
 #[cfg(feature = "e2e")]
 #[path = "native/automation.rs"]
 mod automation;
@@ -199,31 +201,7 @@ impl Backend for Controlled {
         request: kubecove_gpui::backend::ArgoInspection,
         resource: kubecove_lib::models::ArgoManagedResource,
     ) -> Read<kubecove_lib::models::ArgoResourceComparison> {
-        assert_eq!(request.application.context.as_deref(), Some("mock-dev"));
-        assert_eq!(request.application.uid.as_deref(), Some("original"));
-        assert!(request.connection_id.is_some());
-        assert_eq!(resource.namespace.as_deref(), Some("payments"));
-        let gate = self.argo.comparison_gate.lock().unwrap().take();
-        let fail = self.argo.comparison_fail.load(Ordering::SeqCst);
-        Box::pin(async move {
-            if let Some(gate) = gate {
-                let _ = gate.await;
-            }
-            if fail {
-                return Err(AppError::new(
-                    "Fixture comparison refused",
-                    AppErrorKind::Forbidden,
-                ));
-            }
-            Ok(kubecove_lib::models::ArgoResourceComparison {
-                target_state: Some(
-                    json!({"kind": resource.kind, "metadata": {"name":"same-name"}}),
-                ),
-                resource,
-                exact: Some(true),
-                ..Default::default()
-            })
-        })
+        self.argo.compare(request, resource)
     }
     fn forget_argo(&self, profile: kubecove_lib::models::ArgoConnectionProfile) -> Read<()> {
         if self.argo.forget_fail.load(Ordering::SeqCst) {
@@ -272,6 +250,21 @@ impl Backend for Controlled {
         request: kubecove_gpui::backend::ArgoInspection,
     ) -> Read<ArgoApplicationInspector> {
         self.argo.inspect(request)
+    }
+    fn recovery_snapshot(
+        &self,
+        context: String,
+        target: kubecove_lib::models::RecoveryTarget,
+        workload: Option<kubecove_lib::models::DeliveryObjectRef>,
+    ) -> Read<kubecove_lib::models::RecoverySnapshot> {
+        self.argo.recovery.snapshot(context, target, workload)
+    }
+    fn recovery_report(
+        &self,
+        _: String,
+        request: kubecove_lib::models::RecoveryRequest,
+    ) -> Read<kubecove_lib::models::RecoveryReport> {
+        self.argo.recovery.report(request)
     }
     fn reveal_secret(&self, _: ResourceSummary, _: String) -> Read<String> {
         self.secret.reveal()
@@ -539,7 +532,10 @@ impl Backend for Controlled {
         _: kubecove_lib::models::DeliveryTraceTarget,
     ) -> Read<kubecove_lib::models::DeliveryTrace> {
         self.live.delivery_reads.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Err(AppError::new("No trace", AppErrorKind::Network)) })
+        let trace = self.argo.recovery.trace.lock().unwrap().clone();
+        Box::pin(
+            async move { trace.ok_or_else(|| AppError::new("No trace", AppErrorKind::Network)) },
+        )
     }
     fn events(&self, _: ResourceSummary, _: Option<String>) -> Read<Vec<ResourceEventSummary>> {
         self.live.events()

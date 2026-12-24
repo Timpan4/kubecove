@@ -3,12 +3,12 @@
 //!
 //! `live` observes workloads and Pods, `argo` and `flux` report one controller each, and
 //! `verdict` combines them without filling gaps.
-mod argo;
+pub(super) mod argo;
 mod consumers;
-mod flux;
+pub(super) mod flux;
 pub(crate) mod list_facts;
-mod live;
-mod redact;
+pub(super) mod live;
+pub(super) mod redact;
 mod verdict;
 
 pub use flux::get_flux_automation_trace;
@@ -31,20 +31,20 @@ use kube::Client;
 use kubecove_kube::commands::helpers::{validate_namespace, validate_path_segment};
 
 /// Workloads read live for one controller. The rest are reported as a truncated read.
-const MAX_CONTROLLER_WORKLOADS: usize = 8;
+pub(super) const MAX_CONTROLLER_WORKLOADS: usize = 8;
 
 /// One controller to read, with the workload whose claim named it.
-struct ControllerQuery<'a> {
-    client: &'a Client,
-    cluster: &'a str,
-    kind: &'a str,
-    name: &'a str,
+pub(super) struct ControllerQuery<'a> {
+    pub(super) client: &'a Client,
+    pub(super) cluster: &'a str,
+    pub(super) kind: &'a str,
+    pub(super) name: &'a str,
     /// Unknown for a claim that names only an Argo CD Application.
-    namespace: Option<&'a str>,
+    pub(super) namespace: Option<&'a str>,
     /// The UID the user opened. Another live UID is a gap, never a silent match.
-    uid: Option<&'a str>,
+    pub(super) uid: Option<&'a str>,
     /// The object that claims this controller, to confirm against the controller's own report.
-    managed: Option<&'a DeliveryObjectRef>,
+    pub(super) managed: Option<&'a DeliveryObjectRef>,
 }
 
 struct ControllerRead {
@@ -87,7 +87,7 @@ pub async fn get_delivery_trace(
         .await
 }
 
-fn validate_target(cluster: &str, target: &DeliveryTraceTarget) -> Result<(), AppError> {
+pub(super) fn validate_target(cluster: &str, target: &DeliveryTraceTarget) -> Result<(), AppError> {
     let supported = match target.role {
         DeliveryTargetRole::Workload => live::is_workload(&target.kind),
         DeliveryTargetRole::Controller => provider_of(&target.kind).is_some(),
@@ -164,7 +164,18 @@ async fn trace(
     cluster: &str,
     target: &DeliveryTraceTarget,
 ) -> Result<DeliveryTrace, AppError> {
-    let mut trace = DeliveryTrace {
+    let mut trace = unread(cluster, target);
+    match target.role {
+        DeliveryTargetRole::Workload => trace_workload(client, &mut trace).await?,
+        DeliveryTargetRole::Controller => trace_controller(client, &mut trace).await?,
+    }
+    verdict::conclude(&mut trace);
+    Ok(trace)
+}
+
+/// A trace of `target` before anything is read.
+pub(super) fn unread(cluster: &str, target: &DeliveryTraceTarget) -> DeliveryTrace {
+    DeliveryTrace {
         cluster: cluster.to_string(),
         read_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
         target: DeliveryObjectRef {
@@ -184,13 +195,7 @@ async fn trace(
         controllers: Vec::new(),
         workloads: Vec::new(),
         gaps: Vec::new(),
-    };
-    match target.role {
-        DeliveryTargetRole::Workload => trace_workload(client, &mut trace).await?,
-        DeliveryTargetRole::Controller => trace_controller(client, &mut trace).await?,
     }
-    verdict::conclude(&mut trace);
-    Ok(trace)
 }
 
 async fn trace_workload(client: &Client, trace: &mut DeliveryTrace) -> Result<(), AppError> {
@@ -309,7 +314,7 @@ async fn trace_controller(client: &Client, trace: &mut DeliveryTrace) -> Result<
     Ok(())
 }
 
-fn identity(expected: Option<&str>, observed: Option<&str>) -> DeliveryIdentity {
+pub(super) fn identity(expected: Option<&str>, observed: Option<&str>) -> DeliveryIdentity {
     match (expected, observed) {
         (Some(expected), Some(observed)) if expected == observed => DeliveryIdentity::Verified,
         (Some(_), Some(_)) => DeliveryIdentity::Replaced,
@@ -317,7 +322,7 @@ fn identity(expected: Option<&str>, observed: Option<&str>) -> DeliveryIdentity 
     }
 }
 
-fn replaced_gap(object: &DeliveryObjectRef) -> DeliveryGap {
+pub(super) fn replaced_gap(object: &DeliveryObjectRef) -> DeliveryGap {
     DeliveryGap {
         reason: DeliveryGapReason::Missing,
         message: format!(
@@ -330,7 +335,10 @@ fn replaced_gap(object: &DeliveryObjectRef) -> DeliveryGap {
 
 /// The gap a failed read of `object` leaves. Cancellation and an expired sign-in are not evidence
 /// gaps, so they stay errors.
-fn read_gap(error: AppError, object: DeliveryObjectRef) -> Result<DeliveryGap, AppError> {
+pub(super) fn read_gap(
+    error: AppError,
+    object: DeliveryObjectRef,
+) -> Result<DeliveryGap, AppError> {
     let reason = match error.kind {
         AppErrorKind::Cancelled | AppErrorKind::CredentialUnavailable => return Err(error),
         AppErrorKind::Forbidden => DeliveryGapReason::Denied,
@@ -349,7 +357,11 @@ fn read_gap(error: AppError, object: DeliveryObjectRef) -> Result<DeliveryGap, A
     })
 }
 
-fn evidence(basis: DeliveryBasis, object: &DeliveryObjectRef, field: &str) -> DeliveryEvidence {
+pub(super) fn evidence(
+    basis: DeliveryBasis,
+    object: &DeliveryObjectRef,
+    field: &str,
+) -> DeliveryEvidence {
     DeliveryEvidence {
         basis,
         object: object.clone(),

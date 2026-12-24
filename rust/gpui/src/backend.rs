@@ -343,6 +343,23 @@ pub trait Backend: Send + Sync + 'static {
     ) -> Read<kubecove_lib::models::DeliveryTrace> {
         settings_integrations::unavailable("Delivery trace unavailable")
     }
+    /// The controller and its workloads before a reviewed operation, for [`Self::recovery_report`].
+    fn recovery_snapshot(
+        &self,
+        _context: String,
+        _target: kubecove_lib::models::RecoveryTarget,
+        _workload: Option<kubecove_lib::models::DeliveryObjectRef>,
+    ) -> Read<kubecove_lib::models::RecoverySnapshot> {
+        settings_integrations::unavailable("Recovery evidence unavailable")
+    }
+    /// What the operation did since the snapshot. It never submits anything.
+    fn recovery_report(
+        &self,
+        _context: String,
+        _request: kubecove_lib::models::RecoveryRequest,
+    ) -> Read<kubecove_lib::models::RecoveryReport> {
+        settings_integrations::unavailable("Recovery evidence unavailable")
+    }
     /// `get_gateway_inspection` for a Gateway, HTTPRoute or GRPCRoute.
     fn gateway_inspection(
         &self,
@@ -585,6 +602,7 @@ mod delivery_workspace;
 pub use delivery_workspace::APPLICATION_KINDS;
 mod detail_reads;
 mod mcp;
+mod recovery;
 mod remote;
 mod security;
 pub mod settings_integrations;

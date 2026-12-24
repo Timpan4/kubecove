@@ -254,6 +254,12 @@ pub(super) fn run_scenario(
         if step["action"] == "ageArgoProfileId" {
             argo::age_profile_id(&backend, string(step, "url"));
         }
+        if step["action"] == "configureArgoRecovery" {
+            backend.argo_recovery.configure(string(step, "state"));
+        }
+        if step["action"] == "expectArgoSubmissions" {
+            assert_eq!(backend.argo_recovery.submissions(), number(step, "count"));
+        }
         if step["action"] == "configureArgoMock" {
             backend.argo.configure(string(step, "script"));
             if step["script"] == "snapshot-error" {

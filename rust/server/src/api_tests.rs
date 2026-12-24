@@ -379,6 +379,24 @@ async fn access_login_needs_no_token_and_never_creates_a_token_cookie() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
+    // A command cut off by the end of the sign-in can already have written, so the clients must
+    // not read its error as a refusal.
+    let mut cut_off = access_post(
+        "/api/v1/invoke/get_backend_diagnostics",
+        "first",
+        Some(resume),
+        &json!({}),
+    );
+    let revoked = CancellationToken::new();
+    revoked.cancel();
+    cut_off
+        .extensions_mut()
+        .insert(AuthenticationRevoked(revoked));
+    let response = app.clone().oneshot(cut_off).await.unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let error: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
+    assert_eq!(error["kind"], "session");
     for path in [
         "/api/v1/session",
         "/api/v1/invoke/get_backend_diagnostics",

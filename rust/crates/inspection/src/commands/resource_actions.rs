@@ -109,7 +109,7 @@ pub async fn execute_resource_action(
     confirmation: ResourceActionConfirmation,
     reviews: State<'_, ResourceActionReviewStore>,
 ) -> Result<ClusterOperationResult, AppError> {
-    let (reviewed, deadline) = reviews.consume(&confirmation)?;
+    let (reviewed, deadline) = reviews.consume(&confirmation.review_id)?;
     let request = reviewed.request;
     validate_resource_action_request(&request)?;
     let access = ClusterAccess::resolve(request.kubeconfig_env_var.as_deref())?;
@@ -162,7 +162,7 @@ pub async fn execute_resource_action(
             &preview_exact_delete_params(&reviewed.uid, &reviewed.resource_version),
         )
         .await?;
-        reviews.authorize_write(client, &request, deadline).await?;
+        reviews::authorize_write(&reviews, client, &request, deadline).await?;
         api.delete(
             &request.target.name,
             &exact_delete_params(&reviewed.uid, &reviewed.resource_version),
@@ -179,7 +179,7 @@ pub async fn execute_resource_action(
             reviews::require_reviewed_after(reviewed.reviewed_after.as_ref())?,
             &dry_run,
         )?;
-        reviews.authorize_write(client, &request, deadline).await?;
+        reviews::authorize_write(&reviews, client, &request, deadline).await?;
         api.patch(&request.target.name, &PatchParams::default(), &patch)
             .await?;
     }

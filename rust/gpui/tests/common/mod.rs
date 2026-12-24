@@ -3,6 +3,7 @@
 //! Svelte client does in the visual comparison and the parity scenarios.
 
 mod argo;
+mod argo_recovery;
 mod context_topology;
 mod coverage;
 mod delivery;
@@ -70,6 +71,8 @@ pub struct Fixture {
     mcp: mcp::McpFixture,
     #[serde(rename = "argoConnected")]
     pub argo: argo::Argo,
+    #[serde(rename = "argoRecovery", default)]
+    pub argo_recovery: argo_recovery::ArgoRecovery,
     #[serde(rename = "secretReveals")]
     secret_reveals: Vec<serde_json::Value>,
     #[serde(skip)]
@@ -299,27 +302,50 @@ impl Backend for Fixture {
         request: kubecove_gpui::backend::ArgoInspection,
         resource: kubecove_lib::models::ArgoManagedResource,
     ) -> Read<kubecove_lib::models::ArgoResourceComparison> {
-        self.argo.compare(request, resource)
+        let read = self.argo.compare(request.clone(), resource.clone());
+        self.argo_recovery.compare(&request, &resource, read)
     }
     fn inspect_argo(
         &self,
         request: kubecove_gpui::backend::ArgoInspection,
     ) -> Read<ArgoApplicationInspector> {
-        self.argo.inspect(request)
+        let read = self.argo.inspect(request.clone());
+        self.argo_recovery.inspect(&request, read)
     }
     fn preflight_argo(
         &self,
         request: kubecove_lib::models::ArgoOperationRequest,
     ) -> Read<kubecove_lib::models::ArgoOperationPreflight> {
-        self.argo.preflight(request)
+        self.argo_recovery
+            .preflight(&request)
+            .unwrap_or_else(|| self.argo.preflight(request))
     }
     fn run_argo(
         &self,
         confirmation: kubecove_lib::models::ArgoOperationConfirmation,
     ) -> Read<kubecove_lib::models::ArgoOperationResult> {
         // The web mock routes this command through mockTiming with an empty context.
-        self.timing
-            .wrap("run_argo_operation", "", self.argo.run(confirmation))
+        let run = self
+            .argo_recovery
+            .run(&confirmation)
+            .unwrap_or_else(|| self.argo.run(confirmation));
+        self.timing.wrap("run_argo_operation", "", run)
+    }
+    fn recovery_snapshot(
+        &self,
+        context: String,
+        target: kubecove_lib::models::RecoveryTarget,
+        workload: Option<kubecove_lib::models::DeliveryObjectRef>,
+    ) -> Read<kubecove_lib::models::RecoverySnapshot> {
+        self.argo_recovery
+            .snapshot(&context, &target, workload.as_ref())
+    }
+    fn recovery_report(
+        &self,
+        context: String,
+        request: kubecove_lib::models::RecoveryRequest,
+    ) -> Read<kubecove_lib::models::RecoveryReport> {
+        self.argo_recovery.report(&context, &request)
     }
     fn reorder_kubeconfig_paths(&self, paths: Vec<String>) -> Read<KubeconfigSourcesSummary> {
         self.reorder_kubeconfig_read(paths)

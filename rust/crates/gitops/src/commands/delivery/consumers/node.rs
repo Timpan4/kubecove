@@ -1,6 +1,7 @@
 //! One listed object, reduced to what links it to a source and the revisions it reports.
 use super::repository::{Repository, RepositoryKind};
-use crate::commands::delivery::argo::report::{Report, Source, application_set_owner, repository};
+use crate::commands::delivery::argo::report::{Report, application_set_owner};
+use crate::commands::delivery::argo::source::{Source, repository};
 use crate::commands::delivery::evidence;
 use crate::commands::delivery::flux::object::{FluxObject, text};
 use crate::commands::delivery::flux::{revisions, source::configured_ref};

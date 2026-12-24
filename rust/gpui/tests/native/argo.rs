@@ -37,10 +37,49 @@ pub struct ArgoControls {
     pub tokens: Mutex<Vec<Option<String>>>,
     preview_gate: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     preview_fail: AtomicBool,
+    pub recovery: super::argo_recovery::RecoveryControls,
 }
 impl ArgoControls {
+    pub(super) fn compare(
+        &self,
+        request: kubecove_gpui::backend::ArgoInspection,
+        resource: kubecove_lib::models::ArgoManagedResource,
+    ) -> Read<kubecove_lib::models::ArgoResourceComparison> {
+        assert_eq!(request.application.context.as_deref(), Some("mock-dev"));
+        assert_eq!(request.application.uid.as_deref(), Some("original"));
+        assert!(request.connection_id.is_some());
+        assert_eq!(resource.namespace.as_deref(), Some("payments"));
+        let gate = self.comparison_gate.lock().unwrap().take();
+        let fail = self.comparison_fail.load(Ordering::SeqCst);
+        let available_actions = self.recovery.actions.lock().unwrap().clone();
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                let _ = gate.await;
+            }
+            if fail {
+                return Err(AppError::new(
+                    "Fixture comparison refused",
+                    AppErrorKind::Forbidden,
+                ));
+            }
+            Ok(kubecove_lib::models::ArgoResourceComparison {
+                target_state: Some(
+                    json!({"kind": resource.kind, "metadata": {"name":"same-name"}}),
+                ),
+                resource,
+                exact: Some(true),
+                available_actions,
+                ..Default::default()
+            })
+        })
+    }
     pub fn preflight(&self, request: ArgoOperationRequest) -> Read<ArgoOperationPreflight> {
         self.reviews.lock().unwrap().push(request.clone());
+        let mut request = request;
+        if request.action == "sync" {
+            request.sync_payload = Some(json!({"prune": false, "revision": "main"}));
+        }
+        let evidence = self.recovery.evidence(&request.action);
         Box::pin(async move {
             Ok(ArgoOperationPreflight {
                 allowed: true,
@@ -48,7 +87,7 @@ impl ArgoControls {
                 action: request.action.clone(),
                 session_id: Some("native-review".into()),
                 reviewed_request: Some(request),
-                ..Default::default()
+                ..evidence
             })
         })
     }
@@ -57,9 +96,13 @@ impl ArgoControls {
         self.submitted.fetch_add(1, Ordering::SeqCst);
         let gate = self.run_gate.lock().unwrap().take();
         let accept = self.accept.load(Ordering::SeqCst);
+        let failure = self.recovery.failure.lock().unwrap().clone();
         Box::pin(async move {
             if let Some(gate) = gate {
                 let _ = gate.await;
+            }
+            if let Some(failure) = failure {
+                return Err(failure);
             }
             if accept {
                 return Ok(ArgoOperationResult {
@@ -148,6 +191,7 @@ impl ArgoControls {
         let gate = self.inspect_gate.lock().unwrap().take();
         let observation = self.observation.load(Ordering::SeqCst);
         let repeated_revision = self.repeated_revision.load(Ordering::SeqCst);
+        let operation = self.recovery.operation.lock().unwrap().clone();
         Box::pin(async move {
             if let Some(gate) = gate {
                 let _ = gate.await;
@@ -189,10 +233,13 @@ impl ArgoControls {
                     vec![]
                 },
                 history: if repeated_revision {
-                    serde_json::from_value(json!([
-                        {"id":18,"revision":"same-commit","revisions":[],"deployedAt":null,"initiatedBy":null,"source":null,"sources":[]},
-                        {"id":17,"revision":"same-commit","revisions":[],"deployedAt":null,"initiatedBy":null,"source":null,"sources":[]}
-                    ])).unwrap()
+                    // The finished sync of observation 7 delivered another one.
+                    let ids = if observation == 7 { 17..=19 } else { 17..=18 };
+                    let entries: Vec<_> = ids
+                        .rev()
+                        .map(|id| json!({"id":id,"revision":"same-commit","revisions":[],"deployedAt":null,"initiatedBy":null,"source":null,"sources":[]}))
+                        .collect();
+                    serde_json::from_value(json!(entries)).unwrap()
                 } else {
                     Vec::new()
                 },
@@ -201,7 +248,8 @@ impl ArgoControls {
                         json!({"phase":"Failed","startedAt":"new-operation","message":"Fixture sync failed"}),
                     ),
                     5 => Some(json!({"phase":"Failed","message":"Fixture sync failed"})),
-                    _ => None,
+                    7 => Some(json!({"phase":"Succeeded","startedAt":"new-operation"})),
+                    _ => operation,
                 },
                 operation_requested: observation == 4,
                 transport: if request.connection_id.is_some() {
@@ -256,6 +304,8 @@ pub(super) fn connect_remembered(cx: &mut TestAppContext, h: gpui_kit::AnyWindow
 }
 fn connect_with(cx: &mut TestAppContext, h: gpui_kit::AnyWindowHandle, remember: bool) {
     step(cx, h, |w, cx| {
+        // The controls above it can fill the small test window.
+        scroll::reveal(w, "detail-body", "argo-connect-open", cx);
         w.click("argo-connect-open", cx);
         w.render_frame(cx);
         // The dialog selects a discovered in-cluster server first, as the web does.

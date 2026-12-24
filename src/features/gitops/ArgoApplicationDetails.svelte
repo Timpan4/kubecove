@@ -1,11 +1,17 @@
 <script lang="ts">
-	import { getArgoOperationTracker, argoTrackingKey } from "./argo-operation-tracker";
+	import { argoOperationFor, getArgoOperationTracker, argoTrackingKey } from "./argo-operation-tracker";
 	import { argoOperationProgress } from "./argo-operation-progress";
 	import FriendlyError from "@/components/FriendlyError.svelte";
 	import ArgoApplicationDelivery from "./ArgoApplicationDelivery.svelte";
 	import { argoBooleanAt as booleanAt, argoStatusValue as statusValue, argoStringAt as stringAt } from "./argo-application-display";
 	import ArgoApplicationConnection from "./ArgoApplicationConnection.svelte";
+	import ArgoOperationReview from "./ArgoOperationReview.svelte";
+	import { createArgoReviewGate } from "./argo-operation-review";
 	import ArgoOperationProgress from "./ArgoOperationProgress.svelte";
+	import ArgoRecordedOperation from "./ArgoRecordedOperation.svelte";
+	import RecoveryPanel from "./recovery/RecoveryPanel.svelte";
+	import { recoveryWorkload, takeRecoveryOrigin } from "./recovery/recovery-origin";
+	import { getRecoveryTracker, recoveryFor } from "./recovery/recovery-tracker";
 	import ArgoReconciliationPane from "./ArgoReconciliationPane.svelte";
 	import { useQueryClient } from "@tanstack/svelte-query";
 	import {
@@ -38,15 +44,19 @@
 		Spinner,
 		buttonClass,
 	} from "@/components/ui/svelte";
-	import { applicationSpecFromYaml } from "./argo-application-yaml";
+	import { applicationSpecFromYaml, argoHasSeveralSources } from "./argo-application-yaml";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import { argoApplicationRef } from "@/lib/argo-application-inspection";
 	import { argoApplicationInspection } from "@/lib/argo-application-inspection.svelte";
+	import { untrack } from "svelte";
+	import type { DeliveryObjectRef } from "@/lib/delivery-types";
 	import { createTauriClient } from "@/lib/tauri";
 	import type {
 		ArgoApplicationRef,
 		ArgoApplicationSummary,
+		ArgoManagedResource,
 		ArgoOperationAction,
+		ArgoOperationPreflight,
 		ArgoOperationRequest,
 		ResourceDetailsFull,
 		ResourceSummary,
@@ -85,6 +95,7 @@
 	const client = createTauriClient();
 	const queryClient = useQueryClient();
 	const tracker = getArgoOperationTracker(queryClient);
+	const recovery = getRecoveryTracker(queryClient);
 
 	// A delivery list or resource table can open an Application of another workspace context. Reads
 	// and operations go to the cluster it is in, never to one with the same name in the primary.
@@ -112,12 +123,6 @@
 		}),
 	);
 	const trackingKey = $derived(argoTrackingKey(applicationRequest, kubeconfigEnvVar));
-	const trackedOperation = $derived($tracker.get(trackingKey));
-	const operationPhase = $derived(trackedOperation?.phase === "pending" ? "refreshing" : trackedOperation?.phase ?? "idle");
-	const operationMessage = $derived(trackedOperation?.message ?? null);
-	const operationError = $derived(trackedOperation?.error ?? null);
-	const observationPending = $derived(trackedOperation?.phase === "unknown");
-	const lastOperationRequest = $derived(trackedOperation?.request ?? null);
 
 	let selectedHistoryKey = $state<string | null>(null);
 	let rollbackHistoryId = $state<number | null>(null);
@@ -139,6 +144,20 @@
 		kubernetesOnly: !inPrimaryContext,
 	}));
 	const snapshot = $derived(inspection.current.data);
+	// A result belongs to the object it was read for, not to one that took its name.
+	const liveUid = $derived(snapshot?.application.uid ?? applicationRequest.uid);
+	const trackedRecovery = $derived(recoveryFor($recovery.get(trackingKey), liveUid));
+	const trackedOperation = $derived(argoOperationFor($tracker.get(trackingKey), liveUid));
+	const operationPhase = $derived(trackedOperation?.phase === "pending" ? "refreshing" : trackedOperation?.phase ?? "idle");
+	const operationError = $derived(trackedOperation?.error ?? null);
+	const unconfirmed = $derived(trackedOperation?.phase === "unconfirmed");
+	const awaitingAnswer = $derived(unconfirmed && Boolean(trackedOperation?.busy || trackedRecovery?.blocking));
+	const operationMessage = $derived(awaitingAnswer ? "Waiting to see whether Argo CD stored the operation." : trackedOperation?.message ?? null);
+	const observationPending = $derived(unconfirmed || trackedOperation?.phase === "unknown");
+	// The running operation can be the lost one, so only a lost termination blocks another.
+	const terminating = $derived(trackedOperation?.request.action === "terminate" && (awaitingAnswer || ["pending", "unknown"].includes(trackedOperation.phase)));
+	const requesting = $derived(["authorizing", "submitting"].includes(trackedOperation?.phase ?? "") || terminating);
+	const lastOperationRequest = $derived(trackedOperation?.request ?? null);
 	const connectionPolicy = $derived(inspection.current.choice);
 	const transport = $derived(connectionPolicy.transport);
 	const connectionId = $derived(connectionPolicy.connectionId ?? "");
@@ -208,17 +227,20 @@
 			stringAt(applicationSpec, "sources", "0", "targetRevision") ??
 			"Revision unavailable",
 	);
+	const fieldId = $props.id();
+	const severalSources = $derived(argoHasSeveralSources(applicationSpec));
+	const defaultRevision = $derived(severalSources ? "Each source's own revision" : configuredRevision);
 	const applicationSyncDefaults = $derived<ArgoSyncSettings>({
 		revision: "",
 		prune: booleanAt(applicationSpec, "syncPolicy", "automated", "prune") ?? false,
 		dryRun: false,
-		force: false,
+		replace: false,
 	});
 	const loading = $derived(inspection.current.loading);
 	const loadingIndicator = loadingDelay(() => loading);
 	const dataError = $derived(inspection.current.error);
 	const busy = $derived(
-		Boolean(trackedOperation?.busy || (snapshot && (argoOperationProgress(snapshot).active || snapshot.refreshRequested))),
+		Boolean(trackedOperation?.busy || trackedRecovery?.blocking || (snapshot && (argoOperationProgress(snapshot).active || snapshot.refreshRequested))),
 	);
 	const operationTarget = $derived(
 		argoOperationTarget(resourceSummary, clusterContext, transport),
@@ -273,7 +295,7 @@
 			resources: [],
 			prune: null,
 			dryRun: null,
-			force: null,
+			replace: null,
 			historyId: null,
 			resourceAction: null,
 			resourceActionParameters: null,
@@ -283,26 +305,61 @@
 		};
 	}
 
-	let review = $state<import("@/lib/types").ArgoOperationPreflight | null>(null);
-	let resolveReview: ((confirmed: boolean) => void) | undefined;
-	function closeOperationReview(confirmed = false) {
-		resolveReview?.(confirmed);
-		resolveReview = undefined;
-		review = null;
-	}
+	let review = $state.raw<ArgoOperationPreflight | null>(null);
+	let reviewRecoveryError = $state<string | null>(null);
+	/** The workload the user came from, for a recovery that is about it. */
+	let originWorkload: DeliveryObjectRef | undefined;
+	$effect(() => {
+		void scopeKey;
+		originWorkload = untrack(() => takeRecoveryOrigin(resourceSummary));
+	});
+	const reviewGate = () => createArgoReviewGate((next, recoveryError) => {
+		review = next;
+		reviewRecoveryError = recoveryError;
+	});
+	let gate = reviewGate();
+	const closeOperationReview = (confirmed = false) => gate.answer(confirmed);
 	$effect(() => {
 		void scopeKey;
 		return () => closeOperationReview();
 	});
+	$effect(() => {
+		// Another Application in this detail gets its own gate, so a late review cannot open on it.
+		void trackingKey;
+		const opened = reviewGate();
+		gate = opened;
+		return () => opened.close();
+	});
 	async function executeOperation(requested: ArgoOperationRequest) {
-		if (!busy) await tracker.run(requested, (next) => new Promise<boolean>((resolve) => {
-			review = next;
-			resolveReview = resolve;
-		}));
+		if (busy && requested.action !== "terminate") return;
+		const resource = requested.action === "resourceAction" ? requested.resources?.[0] : undefined;
+		await tracker.run(requested, {
+			workload: resource ? managedWorkload(resource) : originWorkload,
+			confirm: gate.ask,
+		});
+	}
+
+	function managedWorkload({ group, version, kind, namespace, name }: ArgoManagedResource) {
+		if (!kind || !name) return undefined;
+		return recoveryWorkload({ cluster: clusterContext, apiVersion: group ? `${group}/${version}` : version ?? undefined, kind, namespace, name });
+	}
+
+	function reviewResourceAction({ group, version, kind, namespace, name }: ArgoManagedResource, action: string, parameters: Record<string, string>) {
+		void executeOperation({
+			...operation("resourceAction"),
+			resources: [{ group, version, kind, namespace, name }],
+			resourceAction: action,
+			resourceActionParameters: parameters,
+		});
+	}
+
+	/** Reads the Application too, so that the rest of the tab agrees with the report. */
+	async function checkRecovery() {
+		await Promise.all([recovery.check(trackingKey), tracker.observe(trackingKey)]);
 	}
 
 	async function retryAcceptedRefresh() {
-		await tracker.observe(trackingKey);
+		await Promise.all([tracker.observe(trackingKey), trackedRecovery?.unconfirmed != null && recovery.check(trackingKey)]);
 	}
 
 	function refresh(hard = false) {
@@ -328,7 +385,7 @@
 
 	function requestAdvancedSync() {
 		syncMenuOpen = false;
-		const requested = { ...advancedSync };
+		const requested = { ...advancedSync, revision: severalSources ? "" : advancedSync.revision };
 		if (argoSyncNeedsConfirmation(requested, applicationSyncDefaults)) {
 			confirmationName = "";
 			pendingSync = requested;
@@ -419,11 +476,11 @@
 							<PopoverTrigger type="button" class={buttonClass({ size: "icon-sm", className: "rounded-l-none border-l border-primary-foreground/20" })} aria-label="Sync options" disabled={!canOperate || busy}><ChevronDown /></PopoverTrigger>
 							<PopoverContent align="end" class="w-80 max-w-[calc(100vw-2rem)] space-y-3">
 								<div><div class="text-sm font-semibold">Sync with options</div><div class="mt-0.5 text-xs leading-relaxed text-muted-foreground">Main Sync uses Application defaults. Choices beyond those defaults require confirmation.</div></div>
-								<Field><FieldLabel>Revision override</FieldLabel><Input value={advancedSync.revision} placeholder={configuredRevision} oninput={(event: Event) => advancedSync = { ...advancedSync, revision: (event.currentTarget as HTMLInputElement).value }} /></Field>
+								<Field><FieldLabel for="{fieldId}-revision">Revision override</FieldLabel><Input id="{fieldId}-revision" value={severalSources ? "" : advancedSync.revision} placeholder={defaultRevision} disabled={severalSources} oninput={(event: Event) => advancedSync = { ...advancedSync, revision: (event.currentTarget as HTMLInputElement).value }} />{#if severalSources}<p class="text-xs text-muted-foreground">Argo CD ignores a single revision for an Application with several sources.</p>{/if}</Field>
 								<div class="grid grid-cols-2 gap-2">
 									<label class="flex items-center gap-2 rounded-md border p-2 text-xs"><Checkbox checked={advancedSync.prune} onCheckedChange={(checked) => advancedSync = { ...advancedSync, prune: checked === true }} />Prune</label>
 									<label class="flex items-center gap-2 rounded-md border p-2 text-xs"><Checkbox checked={advancedSync.dryRun} onCheckedChange={(checked) => advancedSync = { ...advancedSync, dryRun: checked === true }} />Dry run</label>
-									<label class="col-span-2 flex items-center gap-2 rounded-md border p-2 text-xs"><Checkbox checked={advancedSync.force} onCheckedChange={(checked) => advancedSync = { ...advancedSync, force: checked === true }} />Force / replace</label>
+									<label class="col-span-2 flex items-center gap-2 rounded-md border p-2 text-xs"><Checkbox checked={advancedSync.replace} onCheckedChange={(checked) => advancedSync = { ...advancedSync, replace: checked === true }} />Replace</label>
 								</div>
 								<Button type="button" class="w-full" disabled={!canOperate || busy} onclick={requestAdvancedSync}>Sync with these options</Button>
 							</PopoverContent>
@@ -451,13 +508,7 @@
 	{/if}
 
 	{#if review?.reviewedRequest}
-		<section aria-label="Review Argo CD operation" class="rounded-lg border bg-surface-1 p-3 text-xs space-y-2">
-			<h3>Review Argo CD operation</h3>
-			<p>{review.action} {review.transport} {review.reviewedRequest.application.context} Application {review.reviewedRequest.application.namespace} {review.reviewedRequest.application.name}</p>
-			<p>Revision: {review.reviewedRequest.revision ?? "Application default"}. History: {review.reviewedRequest.historyId ?? "none"}. Prune: {String(review.reviewedRequest.prune)}. Dry run: {String(review.reviewedRequest.dryRun)}. Force: {String(review.reviewedRequest.force)}.</p>
-			<Button size="sm" onclick={() => closeOperationReview(true)}>Confirm Argo CD operation</Button>
-			<Button size="sm" variant="outline" onclick={() => closeOperationReview()}>Cancel review</Button>
-		</section>
+		<ArgoOperationReview {review} request={review.reviewedRequest} recoveryError={reviewRecoveryError} onClose={closeOperationReview} />
 	{/if}
 
 	{#if inPrimaryContext}
@@ -466,16 +517,22 @@
 		<p class="rounded-lg border bg-surface-1 p-3 text-xs text-muted-foreground">Uses the Kubernetes API of {clusterContext}. A connected Argo CD profile works only in the primary context, {workspace.clusterContext}.</p>
 	{/if}
 
-	{#if snapshot}<ArgoOperationProgress inspector={snapshot} />{/if}
+	{#if snapshot}
+		<ArgoOperationProgress inspector={snapshot} />
+		<ArgoRecordedOperation inspector={snapshot} {transport} {canOperate} retryBlocked={busy} terminateBlocked={Boolean(requesting)}
+			onRetry={() => void executeOperation(operation("retry"))} onTerminate={() => void executeOperation(operation("terminate"))} />
+	{/if}
 	{#if operationMessage}
 		<div class="flex items-center gap-2 rounded-lg border bg-surface-1 p-3 text-xs" role="status" aria-live="polite" aria-atomic="true">
-			{#if busy}<Spinner class="size-3.5" />{/if}<span>{operationMessage}</span>
+			{#if trackedOperation?.busy || awaitingAnswer}<Spinner class="size-3.5" />{/if}<span>{operationMessage}</span>
 		</div>
 	{/if}
 	{#if operationError}
 		<Alert variant="destructive">
 			<AlertTitle>
-				{observationPending
+				{unconfirmed
+					? "Operation unconfirmed"
+					: observationPending
 					? "Operation status unavailable"
 					: operationBlocker === "permission"
 						? "Permission blocker"
@@ -486,6 +543,7 @@
 			<AlertDescription class="flex flex-wrap items-center justify-between gap-2"><span>{operationError}</span>{#if observationPending}<Button type="button" size="sm" variant="outline" onclick={() => void retryAcceptedRefresh()}>Retry state refresh</Button>{:else if lastOperationRequest}<Button type="button" size="sm" variant="outline" disabled={busy} onclick={retryOperation}>Retry operation</Button>{/if}</AlertDescription>
 		</Alert>
 	{/if}
+	{#if trackedRecovery}<RecoveryPanel recovery={trackedRecovery} onCheck={() => void checkRecovery()} />{/if}
 	{#if dataError}
 		<FriendlyError
 			error={dataError}
@@ -508,6 +566,7 @@
 		{client} {applicationRequest} {scopeKey} {clusterContext} {workspaceId} {kubeconfigEnvVar}
 		{managedResources} {snapshot} request={inspection.current.request} sourceReady={workspaceReadContext.sourceReady}
 		{connectionReady} {transport} {connectionId} {active} {loading} {dataError}
+		actionsDisabled={!canOperate || busy} onResourceAction={reviewResourceAction}
 	>
 		{#snippet delivery()}
 			<ArgoApplicationDelivery {matchingSummary} {applicationSpec} {configuredRevision}
@@ -522,10 +581,10 @@
 		<DialogHeader><DialogTitle>Confirm advanced sync</DialogTitle><DialogDescription>These choices go beyond Application defaults. Type Application name to continue.</DialogDescription></DialogHeader>
 		{#if pendingSync}
 			<div class="grid grid-cols-[5rem_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-md border bg-muted/20 p-3 text-xs">
-				<span class="text-muted-foreground">Revision</span><span class="break-all">{pendingSync.revision || configuredRevision}</span>
+				<span class="text-muted-foreground">Revision</span><span class="break-all">{pendingSync.revision || defaultRevision}</span>
 				<span class="text-muted-foreground">Prune</span><span>{pendingSync.prune ? "Enabled" : "Disabled"}</span>
 				<span class="text-muted-foreground">Dry run</span><span>{pendingSync.dryRun ? "Enabled" : "Disabled"}</span>
-				<span class="text-muted-foreground">Force</span><span>{pendingSync.force ? "Enabled" : "Disabled"}</span>
+				<span class="text-muted-foreground">Replace</span><span>{pendingSync.replace ? "Enabled" : "Disabled"}</span>
 			</div>
 		{/if}
 		<Field><FieldLabel>Type {resourceSummary.name} to confirm</FieldLabel><Input bind:value={confirmationName} /></Field>

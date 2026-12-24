@@ -11,6 +11,7 @@
 	import { getArgoResourceComparison, type TauriClient } from "@/lib/tauri";
 	import type { ArgoApplicationRef, ArgoManagedResource } from "@/lib/types";
 	import type { argoApplicationInspection } from "@/lib/argo-application-inspection.svelte";
+	import ArgoResourceActions from "./ArgoResourceActions.svelte";
 	import ArgoResourceDiff from "./ArgoResourceDiff.svelte";
 	import { projectArgoResourceComparison, resolveArgoResourceComparison } from "./argo-resource-display";
 	import { argoComparisonIndex, argoReconciliationResources, argoResourceIdentityKey, preserveArgoResourceSelection } from "./argo-workspace-model";
@@ -20,7 +21,7 @@
 	let {
 		client, applicationRequest, scopeKey, clusterContext, workspaceId, kubeconfigEnvVar,
 		managedResources, snapshot, request, sourceReady, connectionReady, transport, connectionId,
-		active, loading, dataError, delivery,
+		active, loading, dataError, delivery, actionsDisabled, onResourceAction,
 	}: {
 		client: TauriClient;
 		applicationRequest: ArgoApplicationRef;
@@ -39,6 +40,8 @@
 		loading: boolean;
 		dataError: unknown;
 		delivery: Snippet;
+		actionsDisabled: boolean;
+		onResourceAction: (resource: ArgoManagedResource, action: string, parameters: Record<string, string>) => void;
 	} = $props();
 	const loadingIndicator = loadingDelay(() => loading);
 	const redactSecrets = $derived($settingsStore.redactSecrets);
@@ -185,6 +188,13 @@
 	</div>
 </section>
 
+
+{#if selectedResource}
+	{#key selectedResourceKey}
+		<ArgoResourceActions actions={lazyComparisonEnabled ? selectedComparison.data?.availableActions : undefined} error={selectedComparison.error} {transport}
+			disabled={actionsDisabled} onReview={(action, parameters) => selectedResource && onResourceAction(selectedResource, action, parameters)} />
+	{/key}
+{/if}
 
 {@render delivery()}
 

@@ -513,7 +513,8 @@ async fn invoke(
         ),
         () = authentication_ended(identity.as_ref(), revoked.as_ref()) => (
             CommandOutcome::AuthenticationEnded,
-            Err(ApiError::new(StatusCode::UNAUTHORIZED, "authentication expired or was revoked", AppErrorKind::Forbidden)),
+            // Not `Forbidden`: a write can already be stored, so nobody may read this as a refusal.
+            Err(ApiError::new(StatusCode::UNAUTHORIZED, "authentication expired or was revoked", AppErrorKind::Session)),
         ),
         result = dispatch::dispatch(&owner.backend, &owner.channels, &command, &args) => match result {
             Ok(body) => (CommandOutcome::Ok, Ok(body)),

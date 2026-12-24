@@ -11,7 +11,7 @@
 //!
 //! Another port, host alias, mirror or redirect is a different repository. Such a match is always
 //! labelled inferred.
-use crate::commands::delivery::argo::report::without_password;
+use crate::commands::delivery::argo::source::without_password;
 
 /// What the address names. A Git repository and a chart repository at one address differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

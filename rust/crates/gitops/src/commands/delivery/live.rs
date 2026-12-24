@@ -42,21 +42,21 @@ fn api_resource(kind: &str) -> Option<ApiResource> {
     })
 }
 
-pub(super) fn is_workload(kind: &str) -> bool {
+pub(in crate::commands) fn is_workload(kind: &str) -> bool {
     api_resource(kind).is_some()
 }
 
-pub(super) struct LiveObject {
+pub(in crate::commands) struct LiveObject {
     kind: &'static str,
-    reference: DeliveryObjectRef,
-    metadata: ObjectMeta,
-    data: Value,
+    pub(in crate::commands) reference: DeliveryObjectRef,
+    pub(in crate::commands) metadata: ObjectMeta,
+    pub(in crate::commands) data: Value,
 }
 
 /// The top of a workload's owner chain and the `GitOps` claims it carries.
-pub(super) struct Owned {
-    pub(super) workload: Option<LiveObject>,
-    pub(super) claims: Vec<DeliveryClaim>,
+pub(in crate::commands) struct Owned {
+    pub(in crate::commands) workload: Option<LiveObject>,
+    pub(in crate::commands) claims: Vec<DeliveryClaim>,
 }
 
 fn live_object(cluster: &str, resource: &ApiResource, object: DynamicObject) -> LiveObject {
@@ -86,7 +86,7 @@ fn live_object(cluster: &str, resource: &ApiResource, object: DynamicObject) -> 
 }
 
 /// Reads one workload object by reference. The inner error is a gap in the evidence.
-pub(super) async fn fetch(
+pub(in crate::commands) async fn fetch(
     client: &Client,
     reference: &DeliveryObjectRef,
 ) -> Result<Result<LiveObject, DeliveryGap>, AppError> {
@@ -134,7 +134,7 @@ pub(super) async fn fetch(
 
 /// Follows controller owner references by UID from the trace target to the object no other
 /// workload controls. Returns `None` when the target itself could not be established.
-pub(super) async fn resolve(
+pub(in crate::commands) async fn resolve(
     client: &Client,
     trace: &mut DeliveryTrace,
 ) -> Result<Option<Owned>, AppError> {
@@ -248,7 +248,7 @@ fn claims(object: &LiveObject, trace: &mut DeliveryTrace) -> Vec<DeliveryClaim> 
 }
 
 /// Observes the workload's Pods, matched by owner UID, and how far its rollout got.
-pub(super) async fn observe(
+pub(in crate::commands) async fn observe(
     client: &Client,
     cluster: &str,
     workload: &LiveObject,
@@ -323,18 +323,23 @@ async fn controlled_pods(
                             Some("Succeeded" | "Failed")
                         )
                     })
-                    .map(|object| DeliveryPod {
-                        revision: pod_revision(workload, object, current_set.as_deref()).map(
-                            |revision| {
+                    .map(|object| {
+                        let revision = pod_revision(workload, object, current_set.as_deref());
+                        let found = DeliveryPod {
+                            revision: revision.map(|revision| {
                                 if *held_back {
                                     DeliveryPodRevision::Previous
                                 } else {
                                     revision
                                 }
-                            },
-                        ),
-                        ..pod(cluster, &object.reference, &object.data)
+                            }),
+                            ..pod(cluster, &object.reference, &object.data)
+                        };
+                        (object.metadata.deletion_timestamp.is_some(), found)
                     })
+                    // On a lost node a deleted Pod stays until the node returns.
+                    .filter(|(deleted, pod)| !deleted || pod.ready)
+                    .map(|(_, pod)| pod)
                     .collect()
             }),
     )
@@ -624,7 +629,7 @@ fn container(spec: &Value, statuses: &[Value], init: bool) -> DeliveryContainer 
 
 /// A container that cannot start, with its Pod, among the Pods of the current template. One left
 /// from an earlier template says nothing about this rollout.
-pub(super) fn failing_container(
+pub(in crate::commands) fn failing_container(
     pods: &[DeliveryPod],
 ) -> Option<(&DeliveryPod, &DeliveryContainer)> {
     failing(pods, Some(DeliveryPodRevision::Current))
@@ -672,6 +677,9 @@ fn rollout(workload: &LiveObject, pods: &[DeliveryPod], held_back: bool) -> Deli
         "StatefulSet" => {
             let desired = count("/spec/replicas").unwrap_or(1);
             let revision = |field| workload.data.pointer(field).and_then(Value::as_str);
+            // Kubernetes advances `currentRevision` only while it rolls the Pods itself.
+            let on_delete = workload.data.pointer("/spec/updateStrategy/type")
+                == Some(&Value::String("OnDelete".into()));
             // A partition keeps the lower ordinals on the old revision on purpose.
             let partition = count("/spec/updateStrategy/rollingUpdate/partition").unwrap_or(0);
             observed("/status/readyReplicas") >= desired
@@ -679,7 +687,9 @@ fn rollout(workload: &LiveObject, pods: &[DeliveryPod], held_back: bool) -> Deli
                     observed("/status/updatedReplicas") >= desired - partition
                 } else {
                     // During a rollback the revisions can match while a Pod still has the other one.
-                    revision("/status/currentRevision") == revision("/status/updateRevision")
+                    (on_delete
+                        || revision("/status/currentRevision")
+                            == revision("/status/updateRevision"))
                         && observed("/status/updatedReplicas") >= desired
                 }
         }

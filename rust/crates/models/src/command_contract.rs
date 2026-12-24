@@ -309,6 +309,21 @@ macro_rules! command_contract {
                 requestId: Option<String>,
                 cancelScope: Option<String>,
             ) with State<BackendCancellationRegistry>;
+            both async fn get_recovery_snapshot(
+                clusterContext: String,
+                target: RecoveryTarget,
+                workload: Option<DeliveryObjectRef>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_recovery_report(
+                clusterContext: String,
+                request: RecoveryRequest,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
             both async fn get_gitops_controller_health(
                 clusterContext: String,
                 namespaces: Vec<String>,

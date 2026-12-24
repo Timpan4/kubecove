@@ -365,6 +365,7 @@ impl Inspector {
         self.table_scroll.opened = Some(opened);
         self.table_scroll.returned = None;
         self.visit_resource(&resource, cx);
+        self.arrive_from_workload(&resource);
         let read = self.backend.details(resource.clone());
         let read = self.timings.measure("get_resource_details", read);
         let read = cx.spawn_in(window, async move |this, cx| {
