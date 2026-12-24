@@ -51,6 +51,7 @@ export * from "./tauri-workload-diagnosis";
 export * from "./tauri-flux-automation";
 export * from "./tauri-profile";
 export * from "./tauri-recovery";
+export * from "./tauri-flux-operations";
 export * from "./tauri-source-consumers";
 export * from "./tauri-streams";
 export * from "./gateway-inspection";

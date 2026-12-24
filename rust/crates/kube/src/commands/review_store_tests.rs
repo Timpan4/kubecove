@@ -18,7 +18,10 @@ fn a_new_preview_supersedes_the_previous_review_even_if_it_finishes_first() {
     assert!(store.complete(&first, Reviewed).is_err());
     store.complete(&second, Reviewed).unwrap();
     assert!(store.consume(&first).is_err());
+    assert!(!store.was_consumed(&second));
     assert!(store.consume(&second).is_ok());
+    assert!(store.was_consumed(&second));
+    assert!(!store.was_consumed(&first));
 }
 
 #[test]

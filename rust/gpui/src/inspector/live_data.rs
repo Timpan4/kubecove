@@ -509,7 +509,7 @@ impl Inspector {
                 continue;
             }
             self.row_changes.notice(&patch);
-            open_changed |= self.changes_open_delivery(&patch);
+            open_changed |= self.changes_open_object(&patch);
             self.rollout_rows_changed(&patch.scope.context, &patch.key, patch.names.as_ref());
             let (rows, change) = self.patch_kind(
                 &patch.scope,
@@ -530,6 +530,7 @@ impl Inspector {
         }
         if open_changed {
             self.refresh_delivery(cx);
+            self.refresh_flux_operations(cx);
         }
         self.update_saved_overview();
         self.filter_search(cx);

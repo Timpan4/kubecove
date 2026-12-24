@@ -13,6 +13,7 @@ mod error;
 mod events;
 mod flux;
 mod flux_automation;
+mod flux_operations;
 mod gateway;
 mod gitops_controllers;
 mod health;
@@ -81,6 +82,13 @@ pub use flux::{
 pub use flux_automation::{
     FluxAutomationSupport, FluxAutomationTarget, FluxAutomationTrace, FluxImagePath, FluxImageStep,
     FluxImageStepKind, FluxImageStepState, FluxTraceObject, FluxTraceRole,
+};
+pub use flux_operations::{
+    FluxFieldChange, FluxOperationAvailability, FluxOperationConfirmation, FluxOperationConsumers,
+    FluxOperationKind, FluxOperationObservation, FluxOperationPermission, FluxOperationPreview,
+    FluxOperationRequest, FluxOperationResult, FluxOperationState, FluxOperationStateRequest,
+    FluxOperationTarget, FluxQueuedChange, FluxQueuedState, FluxReleaseSettings, FluxRemediation,
+    FluxSubmission,
 };
 pub use gateway::{
     GatewayAttachedRoute, GatewayBackend, GatewayClassDetail, GatewayCondition, GatewayDetail,

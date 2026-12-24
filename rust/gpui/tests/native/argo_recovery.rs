@@ -28,9 +28,9 @@ pub struct RecoveryControls {
     pub actions: Mutex<Vec<Value>>,
     /// Leaves the recorded sync and the running operation out of the review.
     withhold_evidence: AtomicBool,
-    snapshot_fail: AtomicBool,
+    pub snapshot_fail: AtomicBool,
     /// Reports do not show the submitted request.
-    lost: AtomicBool,
+    pub lost: AtomicBool,
     /// `None` answers `inProgress`.
     verdict: Mutex<Option<&'static str>>,
     reports: Mutex<Vec<RecoveryRequest>>,

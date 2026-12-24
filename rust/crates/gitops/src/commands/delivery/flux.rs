@@ -496,7 +496,7 @@ pub(in crate::commands) fn destination(object: &FluxObject) -> DeliveryDestinati
 
 /// Claims on the Flux object itself. Nested ownership is valid, such as an Argo CD Application
 /// that manages a `HelmRelease`.
-fn managed_by(object: &FluxObject) -> Vec<DeliveryClaim> {
+pub(super) fn managed_by(object: &FluxObject) -> Vec<DeliveryClaim> {
     claims(object)
         .into_iter()
         .map(|claim| DeliveryClaim {

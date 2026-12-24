@@ -21,6 +21,7 @@ mod events;
 mod events_tab;
 mod exec;
 mod feedback;
+mod flux_operations;
 mod foreground_bar;
 mod forward_tab;
 mod friendly_error;
@@ -242,6 +243,7 @@ pub struct Inspector {
     gitops_page: gitops_page::GitOpsPage,
     argo: argo::ArgoState,
     recovery: recovery::RecoveryState,
+    flux: flux_operations::FluxSubmissions,
     /// Resource action executions still in flight when their detail closed.
     running_actions: Vec<actions::RunningAction>,
     helm_page: helm_page::HelmPage,
@@ -387,6 +389,7 @@ impl Inspector {
             gitops_page: gitops_page::GitOpsPage::new(),
             argo: argo::ArgoState::new(window, cx),
             recovery: Default::default(),
+            flux: Default::default(),
             running_actions: Vec::new(),
             helm_page: helm_page::HelmPage::new(window, cx),
             cluster: Default::default(),

@@ -22,6 +22,7 @@ import {
 import { gitOpsControllerHealthMock, gitOpsControllerRow } from "./tauri-dev-mock-gitops-controllers";
 import { mockCase, mockCaseRows, workloadDiagnosis } from "./tauri-dev-mock-composition";
 import { fluxAutomationRow } from "./tauri-dev-mock-flux-automation";
+import { fluxOperationHandlers, fluxRecoveryHandlers, withFluxOperationIdentity } from "./tauri-dev-mock-flux-operations";
 import { helmReleases, helmReleasesFor } from "./tauri-dev-mock-gitops-data";
 import { paymentsConfig, paymentsPodSpec, withDetailStatusFixture } from "./tauri-dev-mock-detail-status";
 import { evictedWorkerName, evictedWorkerStatus } from "./tauri-dev-mock-incidents";
@@ -150,6 +151,7 @@ const kubeconfigSummary = () => ({ ...kubeconfigSource, sourceKey: kubeconfigSou
 const kubeconfigSources = () => shellKubeconfigSourcesRead(kubeconfigSummary());
 
 const argoHandlers = argoMockHandlers(genericYaml);
+const argoRecovery = argoRecoveryHandlers(argoHandlers);
 const handlers = {
 	remote_connect: (args) => connectRemoteMock(args.serverUrl ?? "", args.token ?? ""),
 	remote_disconnect: disconnectRemoteMock,
@@ -253,7 +255,7 @@ const handlers = {
 	get_resource_yaml: (args) => builtInYamlFor(args),
 	get_resource_details: (args) => mockCase(args)?.details ?? coverageDetails(withDetailStatusFixture(detailsFor(args))),
 	get_workload_diagnosis: workloadDiagnosis,
-	get_dynamic_resource_details: (args) => withDetailStatusFixture(detailsFor(args)),
+	get_dynamic_resource_details: (args) => withFluxOperationIdentity(withDetailStatusFixture(detailsFor(args))),
 	prepare_yaml_apply: (args) => coverageYamlPreview(args?.request?.forceConflicts, applyPreview(args)),
 	apply_yaml: unavailable("YAML apply is unavailable in browser mock mode."),
 	lint_kubernetes_yaml: (args) => lintMockYaml(args.request),
@@ -283,7 +285,9 @@ const handlers = {
 	list_resource_metrics: () => metrics(),
 	...argoHandlers,
 	...deliveryListHandlers(argoHandlers),
-	...argoRecoveryHandlers(argoHandlers),
+	...argoRecovery,
+	...fluxOperationHandlers,
+	...fluxRecoveryHandlers(argoRecovery),
 	get_gitops_controller_health: (args) => gitOpsControllerHealthMock(args.clusterContext),
 	reveal_secret_data_value: () => "c2VjcmV0",
 	list_helm_releases: (args) => coverageHelm({ releases: helmReleasesFor(args?.clusterContext), warnings: [] } satisfies HelmReleaseList),

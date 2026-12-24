@@ -1,8 +1,8 @@
 use kubecove_lib::{
     commands::{
         AppUsageMonitor, ArgoConnectionStore, BackendCancellationRegistry, ClusterLiveStore,
-        PodExecRegistry, PortForwardRegistry, ResourceActionReviewStore, SessionScope,
-        StreamRegistry, cancel_workspace_requests,
+        FluxOperationReviewStore, PodExecRegistry, PortForwardRegistry, ResourceActionReviewStore,
+        SessionScope, StreamRegistry, cancel_workspace_requests,
     },
     models::AppError,
     runtime::State,
@@ -18,6 +18,7 @@ pub struct BackendState {
     pub usage: AppUsageMonitor,
     pub argo: ArgoConnectionStore,
     pub resource_action_reviews: ResourceActionReviewStore,
+    pub flux_operation_reviews: FluxOperationReviewStore,
     pub scope: Arc<SessionScope>,
 }
 
@@ -41,6 +42,7 @@ impl BackendState {
             usage: AppUsageMonitor::default(),
             argo,
             resource_action_reviews: ResourceActionReviewStore::default(),
+            flux_operation_reviews: FluxOperationReviewStore::default(),
             scope,
         }
     }
@@ -85,4 +87,5 @@ managed_state! {
     usage: AppUsageMonitor,
     argo: ArgoConnectionStore,
     resource_action_reviews: ResourceActionReviewStore,
+    flux_operation_reviews: FluxOperationReviewStore,
 }

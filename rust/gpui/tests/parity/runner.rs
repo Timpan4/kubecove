@@ -251,6 +251,7 @@ pub(super) fn run_scenario(
         if step["action"] == "configureGitOpsControllers" {
             *backend.gitops_controller_mode.lock().unwrap() = string(step, "mode").into();
         }
+        flux_operations::prepare(&backend, step);
         if step["action"] == "ageArgoProfileId" {
             argo::age_profile_id(&backend, string(step, "url"));
         }

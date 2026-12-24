@@ -47,6 +47,8 @@ mod diagnosis;
 mod diagnostics;
 #[path = "parity/feedback.rs"]
 mod feedback;
+#[path = "parity/flux_operations.rs"]
+mod flux_operations;
 #[path = "parity/gateway.rs"]
 mod gateway;
 #[path = "parity/gitops_controllers.rs"]
@@ -297,6 +299,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || delivery_trace::act(window, cx, step)
         || resource_profile::act(window, cx, step)
         || source_consumers::act(window, cx, step)
+        || flux_operations::act(window, cx, step)
         || yaml_folds::act(window, cx, step)
         || yaml_diagnostics::act(window, cx, step))
     {

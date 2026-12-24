@@ -71,6 +71,7 @@ const F = {
 	fluxResourceDetails: finite("flux-resource-details"),
 	gitOpsControllers: finite("gitops-controllers"),
 	fluxAutomation: finite("flux-automation"),
+	fluxOperationState: finite("flux-operation-state"),
 	helmReleases: finite("helm-releases"),
 	helmReleaseDetails: finite("helm-release-details"),
 	helmReleaseReconciliation: finite("helm-release-reconciliation"),
@@ -317,6 +318,10 @@ export const queryKeys = {
 			yamlViewMode,
 			yamlEncoding,
 		),
+	fluxOperationStateScope: (resource: ResourceSummary, source?: string) =>
+		resourceKey(F.fluxOperationState, resource, source),
+	fluxOperationState: (resource: ResourceSummary, source?: string, uid?: string) =>
+		resourceKey(F.fluxOperationState, resource, source, uid ?? ""),
 	fluxAutomation: (context: string, target: FluxAutomationTarget, source?: string) =>
 		scoped(F.fluxAutomation, source, context, target.apiVersion, target.kind, target.namespace, target.name, target.uid ?? ""),
 	helmReleases: contextRead(F.helmReleases),
@@ -374,7 +379,7 @@ function startsWith(query: Query, prefix: QueryKeyParts): boolean {
 function dependsOnResource(
 	query: Query,
 	families: ReadFamily[],
-	resource: ResourceSummary,
+	resource: Pick<ResourceSummary, "cluster" | "apiVersion" | "kind" | "namespace" | "name">,
 	source: string | undefined,
 	view: QueryKeyParts = [],
 ): boolean {
@@ -439,6 +444,13 @@ export const queryMatchers = {
 			) ||
 			lists.some((prefix) => startsWith(query, prefix)) ||
 			matchesWorkspaceContext(query, sourceKey, resource.cluster);
+	},
+	/** ADR 0039: what the written Flux object allows and shows, plus the Flux lists of its context. */
+	fluxOperation: (resource: Pick<ResourceSummary, "cluster" | "apiVersion" | "kind" | "namespace" | "name">, source?: string): QueryMatch => {
+		const lists = scoped(F.fluxResources, source, resource.cluster);
+		return (query) =>
+			dependsOnResource(query, [F.fluxOperationState, F.resourceDetails, F.resourceYaml, F.deliveryTrace], resource, source) ||
+			startsWith(query, lists);
 	},
 	/** Cached resource lists in one context, whichever view loaded them. */
 	resourceLists: (context: string, source?: string): QueryMatch => {

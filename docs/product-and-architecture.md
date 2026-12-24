@@ -43,7 +43,7 @@ Health labels, incident signals, topology, and metrics are navigation evidence. 
 The resource browser works without Argo CD, Flux, or Helm. GitOps and package information enrich Kubernetes inspection rather than replacing it.
 
 - Argo CD and Flux discovery starts from installed Kubernetes Custom Resource Definitions.
-- Flux remains Kubernetes-API-first and inspection-only.
+- Flux remains Kubernetes-API-first. Its only writes are the reviewed reconcile, suspend and resume of [ADR 0039](decisions/0039-guarded-flux-operations.md).
 - Helm reconciliation compares decoded release manifest references with live Kubernetes evidence and remains inspection-only.
 - Connected Argo CD uses an eligible HTTPS profile for bounded, whole-result inspection and reviewed operations. When a Connected inspection fails, the backend discards partial Connected data and, when possible, returns one complete Kubernetes result with visible fallback provenance.
 
@@ -172,7 +172,7 @@ Argo CD, Flux, and Helm keep distinct capability boundaries:
 
 - Argo Kubernetes transport reads CRDs and can submit only the reviewed Application operations supported by that transport.
 - Connected Argo transport provides bounded HTTP inspection, comparison, and reviewed operations after explicit connection and preflight.
-- Flux reads installed provider CRDs and does not mutate them.
+- Flux reads installed provider CRDs. After a review it can request a reconcile, or suspend or resume one object.
 - Helm reads release and live-object evidence and does not install, upgrade, rollback, or uninstall.
 
 Connected inspection may visibly replace a failed whole-result attempt with one complete Kubernetes result; it never mixes transports. Argo operation sessions bind execution to the reviewed transport and never switch after confirmation. RBAC inventory is observed policy evidence; exact authorization uses an explicit live access review.
@@ -187,6 +187,6 @@ Future changes should preserve explicit workspace defaults. Adaptive behavior mu
 
 Future work is tracked through GitHub Issues and GitHub Milestones rather than checklists in documentation. Candidate areas require evidence and prioritization there; this document does not promise delivery dates.
 
-Security-sensitive areas such as broader exec targets, Git-writing, Flux or Helm mutations, provider CLI integration, or AI-assisted operations require a fresh ADR before implementation.
+Security-sensitive areas such as broader exec targets, Git-writing, further Flux mutations, Helm mutations, provider CLI integration, or AI-assisted operations require a fresh ADR before implementation.
 
 Exact dependency and application versions live in `package.json`, the backend, server and GPUI Cargo manifests and lockfiles, and release metadata. Kubernetes support policy lives in [ADR 0011](decisions/0011-rolling-kubernetes-support.md) and the E2E matrix.

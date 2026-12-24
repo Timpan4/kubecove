@@ -73,6 +73,13 @@ pub(super) fn operation_token(action: RecoveryAction, report: &RecoveryReport) -
         .clone()
 }
 
+pub(super) fn is_flux(action: RecoveryAction) -> bool {
+    matches!(
+        action,
+        RecoveryAction::FluxReconcile | RecoveryAction::FluxSuspend | RecoveryAction::FluxResume
+    )
+}
+
 /// Reads stop here. Only a failed Argo CD operation is final: a crashing Pod starts again within
 /// minutes, and Flux tries again.
 fn settled(report: &RecoveryReport) -> bool {

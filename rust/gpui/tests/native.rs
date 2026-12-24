@@ -27,6 +27,8 @@ mod exec_context_menu;
 mod exec_edge_drag;
 #[path = "native/flux_automation.rs"]
 mod flux_automation;
+#[path = "native/flux_operations.rs"]
+mod flux_operations;
 #[path = "native/inspection.rs"]
 mod inspection;
 #[path = "native/interaction.rs"]
@@ -136,6 +138,7 @@ struct Controlled {
     pending: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     detail: detail_tabs::DetailControls,
     flux: flux_automation::FluxControls,
+    flux_operations: flux_operations::FluxOperationControls,
     workspace: workspaces::WorkspaceControls,
     views: named_views::ViewControls,
     namespaces: namespace_reads::NamespaceControls,
@@ -149,6 +152,7 @@ fn resource(context: &str) -> ResourceSummary {
 }
 
 impl Backend for Controlled {
+    flux_operations::controlled!();
     fn updates_enabled(&self) -> bool {
         self.shell.unpublished_release.load(Ordering::SeqCst)
     }
@@ -330,7 +334,8 @@ impl Backend for Controlled {
             .rows
             .read(&scope.context)
             .or_else(|| self.map_live.rows(&scope.context))
-            .or_else(|| self.flux.rows(&scope.context));
+            .or_else(|| self.flux.rows(&scope.context))
+            .or_else(|| self.flux_operations.rows(&scope.context));
         let versions = self.live.list_versions.clone();
         let returned = self.live.returned_lists.clone();
         Box::pin(async move {
@@ -431,7 +436,7 @@ impl Backend for Controlled {
             YAML
         };
         let gate = self.detail.details_gate.lock().unwrap().take();
-        let summary = self.flux.live(summary);
+        let summary = self.flux_operations.live(self.flux.live(summary));
         Box::pin(async move {
             if let Some(gate) = gate {
                 let _ = gate.await;

@@ -1,3 +1,10 @@
+mod operations;
+
+pub use operations::{
+    FluxOperationReviewStore, execute_flux_operation, get_flux_operation_state,
+    preview_flux_operation,
+};
+
 use crate::commands::ClusterAccess;
 use crate::commands::gitops_crd::{
     discover_api_resources, find_discovered_api_resource, get_crd_object, list_crd_objects,

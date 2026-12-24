@@ -120,6 +120,9 @@ pub const COMMAND_OWNERSHIP: &[CommandGroup] = &[
             "get_recovery_report",
             "get_gitops_controller_health",
             "get_flux_automation_trace",
+            "get_flux_operation_state",
+            "preview_flux_operation",
+            "execute_flux_operation",
             "get_resource_profile",
             "get_source_consumers",
             "list_helm_releases",
@@ -370,6 +373,7 @@ mod tests {
         "PortForwardRegistry",
         "PodExecRegistry",
         "ResourceActionReviewStore",
+        "FluxOperationReviewStore",
         "ArgoConnectionStore",
         "Channel",
     ];
