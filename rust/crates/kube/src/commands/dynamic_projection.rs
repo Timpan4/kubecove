@@ -1,4 +1,4 @@
-use crate::commands::flux_catalog::without_notification_secrets;
+use crate::commands::flux_catalog::{suspension, without_notification_secrets};
 use crate::commands::helpers::{
     argo_app_name, extract_git_ops_owner, extract_helm_release, extract_owner_ref,
     extract_owner_ref_summary, k8s_creation_timestamp_to_rfc3339, k8s_timestamp_to_datetime,
@@ -102,7 +102,8 @@ pub fn dynamic_resource_summary_at(
     let health_assessment = if is_argo_application(resource_kind) {
         argo_application_health_assessment(&data)
     } else {
-        dynamic_health_assessment(&data)
+        let (group, kind) = (&resource_kind.group, &resource_kind.kind);
+        dynamic_health_assessment(&data, suspension(group, kind, &object.metadata, &data))
     };
 
     ResourceSummary::from(ResourceFields {
@@ -164,9 +165,16 @@ fn argo_application_health_assessment(data: &Value) -> HealthAssessment {
     )
 }
 
-fn dynamic_health_assessment(data: &Value) -> HealthAssessment {
-    let conditions = data.pointer("/status/conditions").and_then(Value::as_array);
-    let evidence: Vec<HealthAssessmentEvidence> = conditions
+/// The conditions of a Flux object with a `suspension` stay as evidence, but classify nothing.
+fn dynamic_health_assessment(
+    data: &Value,
+    suspension: Option<HealthAssessmentEvidence>,
+) -> HealthAssessment {
+    let conditions = data
+        .get("status")
+        .and_then(|status| status.get("conditions"))
+        .and_then(Value::as_array);
+    let mut evidence: Vec<HealthAssessmentEvidence> = conditions
         .into_iter()
         .flatten()
         .filter_map(|condition| {
@@ -187,15 +195,104 @@ fn dynamic_health_assessment(data: &Value) -> HealthAssessment {
                     source: HealthAssessmentSource::Kubernetes,
                     raw: condition_evidence(condition),
                     state: Some(state),
-                    current: true,
+                    current: suspension.is_none(),
                     reason: format!("Kubernetes {kind} condition is {status}"),
                 }
             })
         })
         .collect();
+    evidence.extend(suspension);
     evaluate_health(HealthAssessmentInput {
         recognized_semantics: !evidence.is_empty(),
         provider_available: true,
         evidence,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::list_projection::{Dynamic, DynamicRow};
+    use serde_json::json;
+
+    fn state(group: &str, object: &DynamicObject) -> HealthAssessment {
+        let kind: DiscoveredResourceKind = serde_json::from_value(json!({
+            "group": group, "version": "v1", "apiVersion": format!("{group}/v1"),
+            "kind": "Kustomization", "plural": "kustomizations", "namespaced": true,
+        }))
+        .unwrap();
+        dynamic_resource_summary("dev", &kind, object)
+            .health_assessment
+            .clone()
+    }
+
+    // Failure modes: a suspended Flux object shown healthy in its details, a list row that
+    // disagrees with them, and another group's `spec.suspend` read as Flux's.
+    #[test]
+    fn a_suspended_flux_object_is_not_healthy_in_any_read() {
+        const FLUX: &str = "kustomize.toolkit.fluxcd.io";
+        let value = |spec: Value| {
+            json!({
+                "metadata": { "name": "apps", "namespace": "flux-system" },
+                "spec": spec,
+                "status": { "conditions": [
+                    { "type": "Ready", "status": "True" }, { "type": "Healthy", "status": "True" },
+                ] },
+            })
+        };
+        let reads = |spec: Value| -> [DynamicObject; 3] {
+            let text = value(spec).to_string();
+            [
+                serde_json::from_str(&text).unwrap(),
+                serde_json::from_str::<DynamicRow>(&text).unwrap().into(),
+                serde_json::from_str::<Dynamic>(&text).unwrap().into(),
+            ]
+        };
+        for object in reads(json!({ "path": { "a": [1] }, "suspend": true })) {
+            let held = state(FLUX, &object);
+            assert_eq!(held.state, HealthAssessmentState::Unknown);
+            assert!(held.reasons[0].starts_with("Suspended"));
+            assert_eq!(held.evidence.len(), 3);
+            assert_eq!(
+                state("example.com", &object).state,
+                HealthAssessmentState::Healthy
+            );
+        }
+        // An ArtifactGenerator is suspended by an annotation, which a list row must keep.
+        for (value, expected) in [
+            ("Disabled", HealthAssessmentState::Unknown),
+            ("enabled", HealthAssessmentState::Healthy),
+        ] {
+            let kind: DiscoveredResourceKind = serde_json::from_value(json!({
+                "group": "source.extensions.fluxcd.io", "version": "v1beta1",
+                "apiVersion": "source.extensions.fluxcd.io/v1beta1",
+                "kind": "ArtifactGenerator", "plural": "artifactgenerators", "namespaced": true,
+            }))
+            .unwrap();
+            let text = json!({
+                "metadata": { "name": "app", "annotations": { "source.extensions.fluxcd.io/reconcile": value } },
+                "status": { "conditions": [{ "type": "Ready", "status": "True" }] },
+            })
+            .to_string();
+            for object in [
+                serde_json::from_str::<DynamicObject>(&text).unwrap(),
+                serde_json::from_str::<DynamicRow>(&text).unwrap().into(),
+                serde_json::from_str::<Dynamic>(&text).unwrap().into(),
+            ] {
+                let row = dynamic_resource_summary("dev", &kind, &object);
+                assert_eq!(row.health_assessment.state, expected);
+            }
+        }
+        for spec in [
+            json!({ "suspend": false }),
+            json!({}),
+            json!(null),
+            json!([1]),
+            json!("x"),
+        ] {
+            for object in reads(spec) {
+                assert_eq!(state(FLUX, &object).state, HealthAssessmentState::Healthy);
+            }
+        }
+    }
 }

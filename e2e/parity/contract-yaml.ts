@@ -1,6 +1,6 @@
 import { type StepParsers, boolean, count, isBoolean, isString, object, oneOf, optionalBoolean, string, strings, noPayload, withOptional } from "./contract-values";
 
-function utcTimestamp(stamp: string): string {
+export function utcTimestamp(stamp: string): string {
 	const date = new Date(stamp);
 	if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(stamp) ||
 		!Number.isFinite(date.getTime()) || date.toISOString().replace(".000Z", "Z") !== stamp) {

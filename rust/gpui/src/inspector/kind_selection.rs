@@ -1,7 +1,6 @@
 //! Sidebar discovery search and resource-kind checkbox scope.
 use super::navigation_state::PickerSelection;
 use super::{Inspector, live_data};
-use crate::backend::Scope;
 use crate::targets::TestSupportExt;
 use crate::{theme::Tokens, ui};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -9,9 +8,13 @@ use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, SharedString, Subscription, Window, div,
     prelude::*, px,
 };
+use kubecove_lib::commands::MAX_LIST_CONCURRENCY;
 use kubecove_lib::models::{DiscoveredResourceKind, WatchResourceKey};
 use std::collections::{BTreeMap, HashSet};
+use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Instant;
+use tokio::sync::Semaphore;
 
 const SEARCH_PLACEHOLDER: &str = "Search custom resources";
 /// The component's horizontal padding at its default size.
@@ -23,6 +26,8 @@ pub(super) struct KindSelection {
     pub chosen: Option<HashSet<String>>,
     pub picker: Option<PickerSelection>,
     pub reads: std::collections::HashMap<String, KindRead>,
+    /// The lists that every checked kind may read at once, all kinds together.
+    lists: Arc<Semaphore>,
     /// The API of each custom kind that an earlier catalog had, by `identity`.
     pub described: BTreeMap<String, DiscoveredResourceKind>,
     _subscriptions: Vec<Subscription>,
@@ -31,7 +36,7 @@ pub(super) struct KindSelection {
 /// A newly checked kind's list read in every watched context. Its watches wait
 /// until the rows land, so they start at their version.
 pub(super) struct KindRead {
-    /// The `watch_id` of the kind in each context read.
+    /// The `watch_id` of the kind in each context and namespace read.
     ids: Vec<String>,
     started: Instant,
     superseded_errors: HashSet<String>,
@@ -87,6 +92,7 @@ impl KindSelection {
             chosen: None,
             picker: None,
             reads: Default::default(),
+            lists: Arc::new(Semaphore::new(MAX_LIST_CONCURRENCY)),
             described: BTreeMap::new(),
             _subscriptions: subscriptions.into(),
         }
@@ -226,6 +232,7 @@ impl Inspector {
         })
     }
 
+    /// Each kind's id, label and watch key, without the namespaces `scoped_keys` adds.
     pub(super) fn available_kind_keys(&self) -> Vec<(String, String, WatchResourceKey)> {
         let mut keys: Vec<_> = self
             .picker_builtin_kinds()
@@ -234,7 +241,7 @@ impl Inspector {
                 (
                     (*kind).to_owned(),
                     (*kind).to_owned(),
-                    live_data::key(kind, self.scope.namespace.clone()),
+                    live_data::key(kind, None),
                 )
             })
             .collect();
@@ -243,7 +250,7 @@ impl Inspector {
                 (
                     identity(kind),
                     kind.kind.clone(),
-                    crate::backend::discovered_key(kind, self.scope.namespace.clone()),
+                    crate::backend::discovered_key(kind, None),
                 )
             }));
         }
@@ -310,38 +317,39 @@ impl Inspector {
         else {
             return;
         };
-        let scope = self.scope.clone();
-        let (contexts, ids): (Vec<_>, _) = contexts
-            .into_iter()
-            .map(|context| {
-                let id = crate::backend::watch_id(&context, &key);
-                (context, id)
+        let request = self.request.clone();
+        let keys = self.scoped_keys(key);
+        let (targets, ids): (Vec<_>, _) = contexts
+            .iter()
+            .flat_map(|context| {
+                let scope = self.read_scope(context.clone());
+                keys.iter().map(move |key| (scope.clone(), key.clone()))
             })
-            .filter(|(_, id)| self.supports_watch(&key, id))
+            .map(|(scope, key)| {
+                let id = crate::backend::watch_id(&scope.context, &key);
+                ((scope, key), id)
+            })
+            .filter(|((_, key), id)| self.supports_watch(key, id))
             .unzip();
         let backend = self.backend.clone();
-        let read_key = key.clone();
-        let namespace = scope.namespace.clone();
         let executor = cx.background_executor().clone();
+        let lists = self.kind_selection.lists.clone();
         let started = Instant::now();
         // A backend can prepare a snapshot before returning its read future.
         let read = cx.background_executor().spawn(async move {
-            let reads = contexts
-                .into_iter()
-                .map(|context| {
-                    let backend = backend.clone();
-                    let read_scope = Scope {
-                        context: context.clone(),
-                        namespace: namespace.clone(),
-                    };
-                    let read_key = read_key.clone();
-                    let read = crate::read_retry::read(executor.clone(), move || {
+            let reads = targets.into_iter().map(|(scope, key)| {
+                let (backend, executor) = (backend.clone(), executor.clone());
+                let lists = lists.clone();
+                async move {
+                    let _permit = lists.acquire().await;
+                    let (read_scope, read_key) = (scope.clone(), key.clone());
+                    let read = crate::read_retry::read(executor, move || {
                         backend.kind_resources(read_scope.clone(), read_key.clone())
                     });
-                    (context, read)
-                })
-                .collect();
-            crate::workspaces::reads::settle(reads).await
+                    (scope, key, read.await)
+                }
+            });
+            futures_util::future::join_all(reads).await
         });
         let selected = id.clone();
         let task = cx.spawn(async move |this, cx| {
@@ -351,18 +359,18 @@ impl Inspector {
                 if let Some(read) = this.kind_selection.reads.get_mut(&selected) {
                     read.loading = false;
                 }
-                if this.scope != scope
+                if !Rc::ptr_eq(&this.request, &request)
                     || !this.kind_selected(&selected)
                     || this.live_keys().is_none()
                 {
                     return;
                 }
-                for (context, result) in results {
-                    let id = crate::backend::watch_id(&context, &key);
+                for (scope, key, result) in results {
+                    let id = crate::backend::watch_id(&scope.context, &key);
                     let Some(read) = this.kind_selection.reads.get(&selected) else {
                         return;
                     };
-                    if !read.ids.contains(&id) || !this.watch_contexts().contains(&context) {
+                    if !read.ids.contains(&id) || !this.watch_contexts().contains(&scope.context) {
                         continue;
                     }
                     match result {
@@ -371,11 +379,8 @@ impl Inspector {
                             resource_version,
                         }) => this.queue_live_patch(
                             super::resource_observation::Patch {
-                                scope: Scope {
-                                    context,
-                                    namespace: scope.namespace.clone(),
-                                },
-                                key: key.clone(),
+                                scope,
+                                key,
                                 rows,
                                 resource_version,
                                 names: None,
@@ -386,11 +391,12 @@ impl Inspector {
                         ),
                         Err(error) if !read.superseded_errors.contains(&id) => {
                             this.observation.record_kind_error(
-                                &context,
+                                &scope.context,
                                 &key,
                                 format!(
-                                    "{} in {context}, {}: {}",
+                                    "{} in {}, {}: {}",
                                     key.resource_kind.kind,
+                                    scope.context,
                                     key.namespace.as_deref().unwrap_or("all namespaces"),
                                     error.message
                                 ),

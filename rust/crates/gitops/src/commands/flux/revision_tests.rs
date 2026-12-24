@@ -181,3 +181,42 @@ fn ready_reason_without_status_does_not_establish_readiness() {
     assert_eq!(source.ready_status, None);
     assert_eq!(source.ready_reason.as_deref(), Some("SourceArtifactReady"));
 }
+
+// Failure mode: the last Ready report of a suspended object shown as its health now.
+#[test]
+fn a_suspended_object_keeps_its_last_report_without_being_healthy_or_degraded() {
+    let summary = |kind: &str, suspend: bool, ready: &str| {
+        let catalog = flux_kinds()
+            .into_iter()
+            .find(|candidate| candidate.kind == kind)
+            .expect("catalog kind");
+        let object: DynamicObject = serde_json::from_value(json!({
+            "metadata": { "name": "apps", "namespace": "flux-system" },
+            "spec": { "suspend": suspend },
+            "status": { "conditions": [{ "type": "Ready", "status": ready }] },
+        }))
+        .expect("dynamic object");
+        flux_summary("test-cluster", &Arc::new(catalog), &object)
+    };
+    for kind in ["Kustomization", "HelmRelease"] {
+        for ready in ["True", "False"] {
+            let held = summary(kind, true, ready);
+            let health = &held.health_assessment;
+            assert_eq!(health.state, HealthAssessmentState::Unknown, "{kind}");
+            assert_eq!(
+                health.reasons,
+                [
+                    "Suspended, so Flux is not reconciling it and its conditions are the last it reported"
+                ]
+            );
+            let report = &health.evidence[0];
+            assert_eq!((&report.raw, report.current), (&json!(ready), false));
+            assert_eq!(held.ready_status.as_deref(), Some(ready));
+            // The rows of a list share it.
+            assert!(health.shares(&summary(kind, true, ready).health_assessment));
+        }
+        let state = |ready| summary(kind, false, ready).health_assessment.state;
+        assert_eq!(state("True"), HealthAssessmentState::Healthy);
+        assert_eq!(state("False"), HealthAssessmentState::Degraded);
+    }
+}

@@ -21,6 +21,8 @@ mod detail_tabs;
 mod e2e_interlock;
 #[path = "native/exec_context_menu.rs"]
 mod exec_context_menu;
+#[path = "native/exec_edge_drag.rs"]
+mod exec_edge_drag;
 #[path = "native/flux_automation.rs"]
 mod flux_automation;
 #[path = "native/inspection.rs"]
@@ -43,6 +45,8 @@ mod map_motion;
 mod motion;
 #[path = "native/named_views.rs"]
 mod named_views;
+#[path = "native/namespace_reads.rs"]
+mod namespace_reads;
 #[path = "native/overlay_motion.rs"]
 mod overlay_motion;
 #[path = "native/overview.rs"]
@@ -130,6 +134,7 @@ struct Controlled {
     flux: flux_automation::FluxControls,
     workspace: workspaces::WorkspaceControls,
     views: named_views::ViewControls,
+    namespaces: namespace_reads::NamespaceControls,
     kubeconfig: source_refresh::KubeconfigControls,
 }
 
@@ -308,6 +313,9 @@ impl Backend for Controlled {
         self.default_retry.calls.fetch_add(1, Ordering::SeqCst);
         if let Some(kind) = self.default_retry.errors.lock().unwrap().pop_front() {
             return Box::pin(async move { Err(AppError::new("scripted resource failure", kind)) });
+        }
+        if let Some(read) = self.namespaces.read(&scope) {
+            return read;
         }
         if let Some(read) = self.workspace.read(&scope) {
             return read;

@@ -3,7 +3,9 @@
 //! `incident-events.ts` and `eventsTabModel.ts`.
 
 use crate::incidents::{guidance::Tone, signals};
-use chrono::{DateTime, FixedOffset, Local};
+use crate::model::exact_timestamp;
+use crate::preferences::TimestampTimezone;
+use chrono::{DateTime, FixedOffset};
 use kubecove_lib::models::{ResourceEventSummary, ResourceSummary};
 use serde_json::Value;
 use std::cmp::Ordering;
@@ -65,13 +67,9 @@ pub(crate) fn millis(value: Option<&str>) -> Option<i64> {
     parse(value).map(|time| time.timestamp_millis())
 }
 
-/// `formatFullTimestamp`: local `YYYY-MM-DD HH:MM:SS.mmm`, else the raw value.
-pub fn full_timestamp(value: &str) -> String {
-    parse(Some(value)).map_or(value.to_owned(), |time| {
-        time.with_timezone(&Local)
-            .format("%Y-%m-%d %H:%M:%S%.3f")
-            .to_string()
-    })
+/// `formatFullTimestamp`: the exact time in the Timestamp timezone, else the raw value.
+fn full_timestamp(value: &str, timezone: TimestampTimezone) -> String {
+    exact_timestamp(value, timezone).unwrap_or_else(|| value.to_owned())
 }
 
 pub(crate) fn is_warning(event: &ResourceEventSummary) -> bool {
@@ -143,11 +141,15 @@ pub fn status_tone(status: Option<&str>) -> SignalTone {
 }
 
 /// A container signal with its timestamps formatted.
-fn container_signal(signal: signals::Signal, source: &'static str) -> IncidentSignal {
+fn container_signal(
+    signal: signals::Signal,
+    source: &'static str,
+    timezone: TimestampTimezone,
+) -> IncidentSignal {
     let mut value = signal.value;
     // Backwards, so each range still fits. A message that quotes the same time stays as reported.
     for time in signal.times.into_iter().rev() {
-        let shown = full_timestamp(&value[time.clone()]);
+        let shown = full_timestamp(&value[time.clone()], timezone);
         value.replace_range(time, &shown);
     }
     IncidentSignal {
@@ -169,12 +171,13 @@ pub fn incident_signals(
     conditions: &[ConditionRow],
     events: &[ResourceEventSummary],
     status: Option<&Value>,
+    timezone: TimestampTimezone,
 ) -> Vec<IncidentSignal> {
     let (containers, container_restarts) =
         signals::container_signals(resource, status.unwrap_or(&Value::Null));
     let mut signals: Vec<_> = containers
         .into_iter()
-        .map(|signal| container_signal(signal, "container"))
+        .map(|signal| container_signal(signal, "container", timezone))
         .collect();
     if let Some(value) = warning_summary(events) {
         signals.push(IncidentSignal {
@@ -186,7 +189,8 @@ pub fn incident_signals(
     }
     let restarts = resource.restarts.unwrap_or(0);
     if resource.kind == "Pod" {
-        signals.extend(container_restarts.map(|signal| container_signal(signal, "status")));
+        signals
+            .extend(container_restarts.map(|signal| container_signal(signal, "status", timezone)));
     } else if restarts > 0 {
         signals.push(IncidentSignal {
             label: "Restarts".into(),
@@ -212,7 +216,7 @@ pub fn incident_signals(
             value.push_str(&format!(" · {reason}"));
         }
         if let Some(time) = &condition.last_transition {
-            value.push_str(&format!(" · since {}", full_timestamp(time)));
+            value.push_str(&format!(" · since {}", full_timestamp(time, timezone)));
         }
         signals.push(IncidentSignal {
             label: "Condition".into(),

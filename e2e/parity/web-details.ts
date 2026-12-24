@@ -31,7 +31,8 @@ async function openDetailTab(page: Page, name: string) {
 /** Details metadata controls are matched by visible text, the same text the native driver labels. */
 export const detailsActions = {
 	async clickDetailControl(page, step) {
-		await page.getByText(step.label, { exact: true }).first().click();
+		// A link that shows only an object's name states its kind in the accessible name.
+		await page.getByText(step.label, { exact: true }).or(page.getByRole("button", { name: step.label, exact: true })).first().click();
 	},
 	async showYaml(page) {
 		await openDetailTab(page, "YAML");

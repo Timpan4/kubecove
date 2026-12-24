@@ -477,10 +477,13 @@ impl Inspector {
                                     // the terminal still selects and autoscrolls.
                                     let owner = entity.clone();
                                     window.on_mouse_event(
-                                        move |event: &gpui_kit::MouseMoveEvent, phase, _, cx| {
+                                        move |event: &gpui_kit::MouseMoveEvent,
+                                              phase,
+                                              window,
+                                              cx| {
                                             if phase == gpui_kit::DispatchPhase::Capture {
                                                 owner.update(cx, |this, cx| {
-                                                    this.drag_exec(event, cx)
+                                                    this.drag_exec(event, window, cx)
                                                 });
                                             }
                                         },

@@ -246,7 +246,6 @@ fn a_scope_change_clears_the_history_and_refuses_a_late_reply() {
     case.history.set_scope("prod/shop".into());
     let reply = diagnosis(RolloutState::Stuck, vec![pod("a", "3")]);
     case.history.observe(late, &reply, case.now);
-    case.history.set_scope("dev/shop".into());
     case.read(vec![pod("a", "4")]);
     assert!(case.view("a").is_none());
     case.read(vec![pod("a", "5")]);

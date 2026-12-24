@@ -34,11 +34,20 @@ fn app(sync: &str, health: &str, automated: bool, status: Value) -> DeliveryList
 }
 
 fn flux(spec: Value, generations: (i64, i64), conditions: Value) -> DeliveryListFacts {
+    flux_with(spec, generations, conditions, |_| {})
+}
+
+fn flux_with(
+    spec: Value,
+    generations: (i64, i64),
+    conditions: Value,
+    change: impl FnOnce(&mut Value),
+) -> DeliveryListFacts {
     let kind = crate::commands::flux::flux_kinds()
         .into_iter()
         .find(|kind| kind.kind == "Kustomization")
         .expect("kind");
-    let value = json!({
+    let mut value = json!({
         "metadata": {
             "name": "shop", "namespace": "apps", "generation": generations.0,
             "labels": {
@@ -54,6 +63,7 @@ fn flux(spec: Value, generations: (i64, i64), conditions: Value) -> DeliveryList
             "conditions": conditions,
         },
     });
+    change(&mut value);
     let reference = DeliveryObjectRef {
         cluster: "dev".into(),
         api_version: Some(kind.api_version),
@@ -86,7 +96,7 @@ fn application_problems_follow_the_report() {
         "conditions": [{ "type": "ComparisonError", "message": "no such path" }],
         "sync": { "status": "Unknown", "comparedTo": { "source": { "path": "old" } } },
     });
-    let cases: [(&str, &str, bool, &Value, DeliveryProblem); 12] = [
+    let cases: [(&str, &str, bool, &Value, DeliveryProblem); 14] = [
         ("Synced", "Healthy", true, &none, NoneReported),
         // Green workloads on an older revision are not delivery.
         ("OutOfSync", "Healthy", true, &none, Unverified),
@@ -101,6 +111,8 @@ fn application_problems_follow_the_report() {
         ("Synced", "Degraded", true, &none, Failed),
         ("Synced", "Progressing", true, &none, InProgress),
         ("Synced", "Suspended", true, &none, Held),
+        ("Synced", "Missing", true, &none, Unverified),
+        ("Synced", "Unknown", true, &none, Unverified),
     ];
     for (sync, health, automated, status, problem) in cases {
         let facts = app(sync, health, automated, status.clone());
@@ -217,6 +229,21 @@ fn flux_problems_follow_the_report() {
     );
     assert_eq!(held.suspension, "Suspended");
     assert_eq!(held.readiness, "Not ready: BuildFailed");
+    assert_eq!(
+        held.reason,
+        "Kustomization apps/shop is suspended. Last attempted revision: main@sha1:aaaa. Its last report: BuildFailed: bad"
+    );
+    // A last success is a last report too, and says which revision it was about.
+    let applied = flux(
+        json!({ "suspend": true }),
+        (2, 2),
+        ready("True", "ReconciliationSucceeded", ""),
+    );
+    assert_eq!(applied.problem, Held);
+    assert_eq!(
+        applied.reason,
+        "Kustomization apps/shop is suspended. Last attempted revision: main@sha1:aaaa. Its last report: ReconciliationSucceeded"
+    );
 }
 
 #[test]
@@ -228,6 +255,28 @@ fn a_flux_report_on_an_older_spec_is_unverified() {
     );
     assert_eq!(facts.problem, Unverified);
     assert_eq!(facts.freshness, "Latest spec not reconciled");
+}
+
+#[test]
+fn a_ready_flux_object_is_unverified_until_the_attempted_revision_and_spec_are_applied() {
+    let problem = |observed, change: fn(&mut Value)| {
+        let conditions = json!([{ "type": "Ready", "status": "True", "observedGeneration": 3 }]);
+        flux_with(json!({}), (3, observed), conditions, change).problem
+    };
+    assert_eq!(problem(3, |_| {}), NoneReported);
+    assert_eq!(problem(2, |_| {}), Unverified);
+    let attempted = |value: &mut Value| {
+        value["status"]["lastAttemptedRevision"] = json!("main@sha1:bbbb");
+    };
+    assert_eq!(problem(3, attempted), Unverified);
+    let nothing_applied = |value: &mut Value| {
+        value["status"]["lastAppliedRevision"] = Value::Null;
+    };
+    assert_eq!(problem(3, nothing_applied), Unverified);
+    let deleted = |value: &mut Value| {
+        value["metadata"]["deletionTimestamp"] = json!("2026-12-22T09:00:00Z");
+    };
+    assert_eq!(problem(3, deleted), Unverified);
 }
 
 #[test]

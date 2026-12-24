@@ -204,10 +204,16 @@ mod tests {
 
     #[test]
     fn a_copied_tracking_annotation_is_not_a_claim() {
-        let id = "shop:apps/Deployment:staging/api";
-        let metadata = deployment(&[(ANNOTATION_ARGOCD_TRACKING_ID, id)], &[]);
-        let claims = git_ops_claims(&metadata, "apps", "Deployment");
-        assert_eq!(claims.claims, []);
-        assert_eq!(claims.foreign_tracking_id.as_deref(), Some(id));
+        for id in [
+            "shop:apps/Deployment:staging/api",
+            "shop:apps/Deployment:prod/worker",
+            "shop:apps/StatefulSet:prod/api",
+            "shop:example.org/Deployment:prod/api",
+        ] {
+            let metadata = deployment(&[(ANNOTATION_ARGOCD_TRACKING_ID, id)], &[]);
+            let claims = git_ops_claims(&metadata, "apps", "Deployment");
+            assert_eq!(claims.claims, [], "{id}");
+            assert_eq!(claims.foreign_tracking_id.as_deref(), Some(id));
+        }
     }
 }

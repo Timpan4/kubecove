@@ -80,6 +80,8 @@ A healthy matching profile is selected automatically unless you explicitly choos
 
 Flux is Kubernetes-API-first and inspection-only in this release. Use its installed CRDs to inspect resources, YAML, metadata, status, source references, revisions, and inventory.
 
+While a resource is suspended, Flux does not update its conditions. KubeCove then shows its health as Unknown and keeps the last report and revision as evidence.
+
 Flux reconcile, suspend, resume, Git-writing actions, CLI integration, a connected Flux API transport, and mutation workflows are not available. Flux CRD status is not an exact desired-versus-live comparison.
 
 ## Resolve common failures

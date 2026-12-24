@@ -45,7 +45,8 @@ impl Inspector {
         self.live.kind_locked = false;
         // The section has no namespace; the web scope falls back to the
         // workspace namespaces, which are all namespaces here.
-        if self.scope.namespace.take().is_some() {
+        self.scope.namespace = None;
+        if !self.reads_cover_choice() {
             self.load_scope(false, window, cx);
         } else {
             self.load_cluster(false, cx);

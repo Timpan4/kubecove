@@ -78,7 +78,7 @@ impl Cluster {
     }
 
     /// Moves the `generation` a test wrote in a spec to the metadata.
-    fn generations(mut self) -> Self {
+    pub(super) fn generations(mut self) -> Self {
         for value in self.0.values_mut() {
             let objects = match value.get_mut("items") {
                 Some(items) => items.as_array_mut().unwrap().iter_mut().collect(),
@@ -291,7 +291,12 @@ async fn a_flux_report_on_an_earlier_spec_is_not_of_the_source_it_names_now() {
         consumer(&found, "dev", "current").revision_state,
         Revision::Lacks
     );
-    for name in ["behind", "suspended", "release", "chart", "moved"] {
+    // What a suspended one shows is in `releases`.
+    assert_eq!(
+        consumer(&found, "dev", "suspended").revision_state,
+        Revision::Unknown
+    );
+    for name in ["behind", "release", "chart", "moved"] {
         let one = consumer(&found, "dev", name);
         assert_eq!(
             (one.revision_state, &one.applied),

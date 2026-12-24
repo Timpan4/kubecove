@@ -22,6 +22,8 @@ pub(super) struct Workload {
     observed_generation: Option<i64>,
     /// The current rollout stopped, while Pods of an earlier template can still be ready.
     rollout_failed: bool,
+    /// Pods of an earlier template still stand in for the current one.
+    outdated: bool,
     available_since: Option<Time>,
     /// Each container's name and image.
     images: Vec<(String, Option<String>)>,
@@ -36,15 +38,28 @@ fn images(template: PodTemplateSpec) -> Vec<(String, Option<String>)> {
         .collect()
 }
 
+/// Whether the current template has too few Pods, or an earlier one still has some, which can be
+/// the ones that are ready.
+fn outdated(desired: i32, replicas: i32, updated: Option<i32>) -> bool {
+    let updated = updated.unwrap_or(0);
+    updated < desired || updated < replicas
+}
+
 impl From<Deployment> for Workload {
     fn from(deployment: Deployment) -> Self {
         let spec = deployment.spec;
         let status = deployment.status.unwrap_or_default();
+        let desired = spec.replicas.unwrap_or(1);
         Self {
             kind: "Deployment",
             metadata: deployment.metadata,
             selector: spec.selector,
-            desired: spec.replicas.unwrap_or(1),
+            desired,
+            outdated: outdated(
+                desired,
+                status.replicas.unwrap_or(0),
+                status.updated_replicas,
+            ),
             ready: status.ready_replicas.unwrap_or(0),
             observed_generation: status.observed_generation,
             rollout_failed: status.conditions.iter().flatten().any(|condition| {
@@ -66,14 +81,17 @@ impl From<StatefulSet> for Workload {
     fn from(set: StatefulSet) -> Self {
         let spec = set.spec;
         let status = set.status.unwrap_or_default();
+        let desired = spec.replicas.unwrap_or(1);
         Self {
             kind: "StatefulSet",
             metadata: set.metadata,
             selector: spec.selector,
-            desired: spec.replicas.unwrap_or(1),
+            desired,
             ready: status.ready_replicas.unwrap_or(0),
             observed_generation: status.observed_generation,
             rollout_failed: false,
+            // `OnDelete` and a partition leave Pods of the earlier template in place.
+            outdated: outdated(desired, status.replicas, status.updated_replicas),
             available_since: None,
             images: images(spec.template),
         }
@@ -154,6 +172,9 @@ impl Workload {
             GitOpsControllerState::Unknown
         } else if self.rollout_failed || self.ready < self.desired {
             GitOpsControllerState::Degraded
+        } else if self.outdated {
+            // The version is the template's, and the ready Pods can run another one.
+            GitOpsControllerState::Unknown
         } else {
             GitOpsControllerState::Ready
         }

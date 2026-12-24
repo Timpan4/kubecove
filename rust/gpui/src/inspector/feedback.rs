@@ -9,7 +9,6 @@ use super::{
 };
 use crate::targets::TestSupportExt;
 use crate::{
-    backend::Scope,
     theme::{Palette, Tokens},
     ui,
 };
@@ -68,7 +67,7 @@ impl Feedback {
 
 struct Origin {
     page: Page,
-    scope: Scope,
+    scope: super::read_scope::ChosenScope,
     workspace: Option<u64>,
     resource: Option<ResourceSummary>,
     tab: Option<DetailTab>,
@@ -484,7 +483,7 @@ impl Inspector {
             return;
         }
         if self.scope.context != cluster {
-            self.scope = Scope {
+            self.scope = super::read_scope::ChosenScope {
                 context: cluster,
                 namespace: None,
             };

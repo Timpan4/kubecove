@@ -56,7 +56,8 @@ pub fn namespaces_for_context(
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Scope {
     pub context: String,
-    pub namespace: Option<String>,
+    /// The namespaces a read covers, one list each. Empty means every namespace.
+    pub namespaces: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -303,7 +304,7 @@ pub trait Backend: Send + Sync + 'static {
         self.resources(
             Scope {
                 context: application.cluster,
-                namespace: None,
+                namespaces: Vec::new(),
             },
             refresh,
         )
@@ -577,7 +578,7 @@ pub mod adapters;
 mod argo;
 mod live_data;
 pub use argo::{ArgoConnect, ArgoInspection, ArgoTarget};
-pub use live_data::{WatchTarget, discovered_key, watch_signature};
+pub use live_data::{WatchTarget, discovered_key, scoped_keys, watch_signature};
 mod delivery;
 mod delivery_list;
 mod delivery_workspace;

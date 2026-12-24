@@ -25,6 +25,25 @@
       ]
     },
     {
+      "id": "delivery-list.suspended-last-report",
+      "title": "A suspended Kustomization names its last report and revision, and its details do not call it healthy",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openDeliveries", "from": "page" },
+        { "action": "expectDeliveryRow", "context": "admin@solid-k8s", "kind": "Kustomization", "namespace": "flux-system", "name": "databases", "uid": "mock-uid-solid-databases", "facts": ["Held", "Kustomization flux-system/databases is suspended. Last attempted revision: main@sha1:82ca371. Its last report: ReconciliationSucceeded: Applied revision: main@sha1:82ca371"] },
+        { "action": "openDeliveryRow", "context": "admin@solid-k8s", "kind": "Kustomization", "namespace": "flux-system", "name": "databases" },
+        { "action": "expectDetail", "kind": "Kustomization", "namespace": "flux-system", "name": "databases" },
+        { "action": "toggleDetailDisclosure", "label": "Health evidence" },
+        { "action": "expectPageText", "text": "Kubernetes status/conditions: True — Flux Ready condition is True (historical)" },
+        { "action": "expectPageText", "text": "Kubernetes status/conditions: {\"suspend\":true} — Suspended, so Flux is not reconciling it and its conditions are the last it reported" }
+      ]
+    },
+    {
       "id": "delivery-list.denied-context",
       "title": "A context that denies the list stays visible as a gap with its reason",
       "steps": [

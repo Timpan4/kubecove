@@ -1,5 +1,5 @@
 use super::*;
-use kubecove_gpui::backend::{INSPECTION_KINDS, ListVersions, Listed, discovered_key};
+use kubecove_gpui::backend::{INSPECTION_KINDS, ListVersions, Listed, discovered_key, scoped_keys};
 use kubecove_lib::models::{ResourceFields, WatchResourceKey, WatchResourceKind};
 
 impl Fixture {
@@ -84,7 +84,8 @@ impl Fixture {
             })
             .filter(|row| !CLUSTER_KINDS.contains(&row.kind.as_str()) && !forbidden(&row.kind))
             .filter(|row| {
-                scope.namespace.is_none() || row.namespace.as_deref() == scope.namespace.as_deref()
+                scope.namespaces.is_empty()
+                    || (row.namespace.as_ref()).is_some_and(|name| scope.namespaces.contains(name))
             })
             .map(|row| {
                 ResourceSummary::from(ResourceFields {
@@ -98,23 +99,28 @@ impl Fixture {
         let mut listed: Vec<_> = INSPECTION_KINDS
             .iter()
             .filter(|kind| !forbidden(kind))
-            .map(|kind| WatchResourceKey {
-                resource_kind: WatchResourceKind {
-                    kind: (*kind).to_owned(),
-                    group: None,
-                    version: None,
-                    api_version: None,
-                    plural: None,
-                    namespaced: Some(true),
-                },
-                namespace: scope.namespace.clone(),
+            .flat_map(|kind| {
+                scoped_keys(
+                    &scope.namespaces,
+                    WatchResourceKey {
+                        resource_kind: WatchResourceKind {
+                            kind: (*kind).to_owned(),
+                            group: None,
+                            version: None,
+                            api_version: None,
+                            plural: None,
+                            namespaced: Some(true),
+                        },
+                        namespace: None,
+                    },
+                )
             })
             .collect();
         listed.extend(
             self.kinds
                 .iter()
                 .filter(|kind| resources.iter().any(|row| row.kind == kind.kind))
-                .map(|kind| discovered_key(kind, scope.namespace.clone())),
+                .flat_map(|kind| scoped_keys(&scope.namespaces, discovered_key(kind, None))),
         );
         let listed = listed
             .into_iter()
@@ -128,12 +134,12 @@ impl Fixture {
         } else {
             vec![]
         };
-        let (resources, versions) = self.listed_snapshot(&resources, scope.namespace.as_deref());
+        let (resources, versions) = self.listed_snapshot(&resources, &scope.namespaces);
         let namespaces = self.namespaces.clone();
         let read = self.timing.read(
             "list_resource_scope",
             &scope.context,
-            scope.namespace.as_deref().unwrap_or_default(),
+            &scope.namespaces.join(","),
             (namespaces, resources, versions),
         );
         Box::pin(async move {
@@ -158,12 +164,12 @@ impl Fixture {
     fn listed_snapshot(
         &self,
         resources: &[ResourceSummary],
-        namespace: Option<&str>,
+        namespaces: &[String],
     ) -> (Vec<ResourceSummary>, ListVersions) {
         loop {
             let before = self.list_version();
             let rows = self.with_removed_resource(resources.to_vec());
-            let versions = self.list_versions(namespace);
+            let versions = self.list_versions(namespaces);
             if self.list_version() == before {
                 return (rows, versions);
             }
@@ -245,11 +251,11 @@ impl Fixture {
             targets.extend(app.destination_namespace);
         }
         let versions = if targets.is_empty() {
-            self.list_versions(None)
+            self.list_versions(&[])
         } else {
             targets
                 .iter()
-                .flat_map(|namespace| self.list_versions(Some(namespace)))
+                .flat_map(|namespace| self.list_versions(std::slice::from_ref(namespace)))
                 .collect()
         };
         Box::pin(async move {
@@ -270,7 +276,7 @@ impl Fixture {
             .filter(|row| CLUSTER_KINDS.contains(&row.kind.as_str()))
             .cloned()
             .collect();
-        let versions = self.list_versions(None);
+        let versions = self.list_versions(&[]);
         let listed = CLUSTER_KINDS
             .iter()
             .map(|kind| Listed {
@@ -317,10 +323,9 @@ impl Fixture {
                             && row.kind == kind.kind
                             && row.api_version.as_ref() == Some(&kind.api_version)
                             // A cluster-wide scope has no namespace and reads every namespace.
-                            && scope
-                                .namespace
-                                .as_ref()
-                                .is_none_or(|namespace| row.namespace.as_ref() == Some(namespace))
+                            && (scope.namespaces.is_empty()
+                                || (row.namespace.as_ref())
+                                    .is_some_and(|name| scope.namespaces.contains(name)))
                         })
             })
             .cloned()

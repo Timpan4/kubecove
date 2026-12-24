@@ -13,13 +13,13 @@ use crate::models::{
 };
 use kube::Client;
 use kube::api::{ApiResource, DynamicObject};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::{Arc, LazyLock};
 
 pub const MAX_FLUX_INVENTORY_ENTRIES: usize = 2048;
 
 use kubecove_kube::commands::flux_catalog::{
-    FLUX_KINDS, hide_notification_secrets, notification_text,
+    FLUX_KINDS, hide_notification_secrets, notification_text, suspension_evidence,
 };
 
 pub async fn detect_flux(
@@ -258,17 +258,18 @@ fn flux_summary(
     let source = |field| Some(source_ref?.get(field)?.as_str()?.to_string());
     let entries = inventory_entries(status);
     let ready_status = ready_text("status");
+    let suspended = spec
+        .and_then(|spec| spec.get("suspend"))
+        .and_then(Value::as_bool);
     FluxResourceSummary {
         cluster: identity.cluster,
         name: identity.name,
         namespace: identity.namespace,
         age: object_age(&object.metadata),
         created_at: k8s_creation_timestamp_to_rfc3339(&object.metadata.creation_timestamp),
-        health_assessment: flux_health_assessment(ready_status),
+        health_assessment: flux_health_assessment(ready_status, suspended == Some(true)),
         ready_status: ready_status.map(str::to_string),
-        suspended: spec
-            .and_then(|spec| spec.get("suspend"))
-            .and_then(Value::as_bool),
+        suspended,
         source_kind: source("kind"),
         source_name: source("name"),
         source_namespace: source("namespace"),
@@ -302,18 +303,26 @@ pub fn benchmark_flux_summary(
     flux_summary(cluster_context, resource_kind, object)
 }
 
-fn flux_health_assessment(ready_status: Option<&str>) -> HealthAssessment {
-    // Almost every row has one of these two, so they all share two allocations.
-    static READY: LazyLock<HealthAssessment> = LazyLock::new(|| assess_ready(Some("True")));
-    static NOT_READY: LazyLock<HealthAssessment> = LazyLock::new(|| assess_ready(Some("False")));
-    match ready_status {
-        Some("True") => READY.clone(),
-        Some("False") => NOT_READY.clone(),
-        other => assess_ready(other),
+/// A suspended object keeps its last Ready report as evidence, but that classifies nothing.
+fn flux_health_assessment(ready_status: Option<&str>, suspended: bool) -> HealthAssessment {
+    // Almost every row has one of these four, so they all share four allocations.
+    static READY: LazyLock<HealthAssessment> = LazyLock::new(|| assess_ready(Some("True"), false));
+    static NOT_READY: LazyLock<HealthAssessment> =
+        LazyLock::new(|| assess_ready(Some("False"), false));
+    static HELD_READY: LazyLock<HealthAssessment> =
+        LazyLock::new(|| assess_ready(Some("True"), true));
+    static HELD_NOT_READY: LazyLock<HealthAssessment> =
+        LazyLock::new(|| assess_ready(Some("False"), true));
+    match (ready_status, suspended) {
+        (Some("True"), false) => READY.clone(),
+        (Some("False"), false) => NOT_READY.clone(),
+        (Some("True"), true) => HELD_READY.clone(),
+        (Some("False"), true) => HELD_NOT_READY.clone(),
+        (other, _) => assess_ready(other, suspended),
     }
 }
 
-fn assess_ready(ready_status: Option<&str>) -> HealthAssessment {
+fn assess_ready(ready_status: Option<&str>, suspended: bool) -> HealthAssessment {
     let evidence = ready_status
         .map(|status| HealthAssessmentEvidence {
             source: HealthAssessmentSource::Kubernetes,
@@ -323,10 +332,11 @@ fn assess_ready(ready_status: Option<&str>) -> HealthAssessment {
                 "False" => HealthAssessmentState::Degraded,
                 _ => HealthAssessmentState::Unknown,
             }),
-            current: true,
+            current: !suspended,
             reason: format!("Flux Ready condition is {status}"),
         })
         .into_iter()
+        .chain(suspended.then(|| suspension_evidence(json!({ "suspend": true }))))
         .collect();
     evaluate_health(HealthAssessmentInput {
         recognized_semantics: true,
@@ -355,7 +365,6 @@ mod revision_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn installed_flux_kinds_preserve_discovered_api_identity() {
@@ -423,9 +432,9 @@ mod tests {
 
     #[test]
     fn classifies_flux_ready_condition_as_kubernetes_health_evidence() {
-        let healthy = flux_health_assessment(Some("True"));
-        let degraded = flux_health_assessment(Some("False"));
-        let unknown = flux_health_assessment(None);
+        let healthy = flux_health_assessment(Some("True"), false);
+        let degraded = flux_health_assessment(Some("False"), false);
+        let unknown = flux_health_assessment(None, false);
 
         assert_eq!(healthy.state, HealthAssessmentState::Healthy);
         assert_eq!(degraded.state, HealthAssessmentState::Degraded);

@@ -329,7 +329,10 @@ impl Inspector {
             super::timestamp_text::with_tooltip(
                 format!("exec-started:{id}"),
                 Some(session.started_at.clone()),
-                text(super::incident_guide::timestamp(&session.started_at)),
+                text(
+                    self.exact_timestamp_seconds(&session.started_at)
+                        .unwrap_or_else(|| session.started_at.clone()),
+                ),
             ),
             if self.exec.session_stop_owned(&id) {
                 text("Stopping…")

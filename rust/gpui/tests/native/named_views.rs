@@ -9,7 +9,7 @@ use kubecove_lib::models::{DiscoveredResourceKind, WatchResourceKey, WatchResour
 #[derive(Default)]
 pub(super) struct ViewControls {
     /// The custom kinds every context serves.
-    kinds: Mutex<Vec<DiscoveredResourceKind>>,
+    pub kinds: Mutex<Vec<DiscoveredResourceKind>>,
     /// Holds the next discovery of kinds.
     held: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     nodes_denied: AtomicBool,

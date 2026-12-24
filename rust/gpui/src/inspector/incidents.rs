@@ -246,7 +246,7 @@ impl Inspector {
         let backend = self.backend.clone();
         let scope = Scope {
             context: resource.cluster.clone(),
-            namespace: Some(namespace),
+            namespaces: vec![namespace],
         };
         let selected = state.enriched.clone();
         state.topology = Fetch::start(cx.spawn(async move |this, cx| {

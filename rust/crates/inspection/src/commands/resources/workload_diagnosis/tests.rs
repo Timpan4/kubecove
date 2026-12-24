@@ -276,6 +276,32 @@ async fn denied_node_and_pod_lists_leave_a_partial_explanation() {
 }
 
 #[tokio::test]
+async fn node_room_is_never_summed_from_a_truncated_list() {
+    let more = |item: Value, count: usize| {
+        let mut page = list(json!(vec![item; count]));
+        page["metadata"]["continue"] = json!("more");
+        page
+    };
+    let mut nodes = pending_cluster();
+    nodes.insert("/api/v1/nodes", more(node("a", "8"), 1000));
+    let nodes = run(nodes, "Pod", "api-1", None).await.0.unwrap();
+    assert!(nodes.scheduling.unwrap().capacity.is_none());
+    assert!(
+        nodes
+            .gaps
+            .iter()
+            .any(|gap| gap.message.starts_with("Nodes: only 1000"))
+    );
+
+    let mut pods = pending_cluster();
+    pods.insert("/api/v1/pods", more(running("a", "0"), 10_000));
+    let pods = run(pods, "Pod", "api-1", None).await.0.unwrap();
+    let capacity = pods.scheduling.unwrap().capacity.unwrap();
+    assert_eq!(capacity.pods_read, None);
+    assert_eq!(capacity.nodes[0].amounts[0].requested, None);
+}
+
+#[tokio::test]
 async fn a_replaced_or_assigned_or_gated_pod_is_not_explained_by_node_room() {
     let error = run(pending_cluster(), "Pod", "api-1", Some("earlier"))
         .await
@@ -442,6 +468,22 @@ fn capacity_never_claims_more_than_the_amounts_show() {
     assert_eq!(
         first(capacity(nodes, Some(full), &wanted("1", "1Gi"))),
         "Every node currently holds as many Pods as it allows."
+    );
+
+    // An amount that cannot be read is not room.
+    let four = wanted("4", "0");
+    let unread = json!([running("a", "x"), running("b", "7")]);
+    assert_eq!(
+        first(capacity(
+            json!([node("a", "8"), node("b", "8")]),
+            Some(unread),
+            &four
+        )),
+        "Allocatable alone does not rule out every node. How much of it is requested is unknown."
+    );
+    assert_eq!(
+        first(capacity(json!([node("a", "x")]), Some(json!([])), &four)),
+        "Some nodes report an allocatable amount that could not be parsed."
     );
 }
 

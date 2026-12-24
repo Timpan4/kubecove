@@ -1,4 +1,5 @@
 use super::*;
+use crate::backend::{discovered_key, live_data, scoped_keys};
 
 pub(super) async fn inventory(
     remote: Arc<RemoteConnectionStore>,
@@ -24,20 +25,21 @@ pub(super) async fn inventory(
             }
         }
     };
+    // Each kind's lists go in one request, which the server spreads over its namespaces.
+    let typed = kinds
+        .iter()
+        .map(|kind| scoped_keys(&scope.namespaces, typed_watch_key(kind)))
+        .collect::<Vec<_>>();
+    let custom = discovered
+        .iter()
+        .map(|kind| scoped_keys(&scope.namespaces, discovered_key(kind, None)))
+        .collect::<Vec<_>>();
     if refresh {
-        let mut keys = kinds
-            .iter()
-            .map(|kind| typed_watch_key(kind, typed_namespace(kind, &scope)))
-            .collect::<Vec<_>>();
-        keys.extend(
-            discovered
-                .iter()
-                .map(|kind| discovered_watch_key(kind, discovered_namespace(kind, &scope))),
-        );
+        let keys = typed.iter().chain(&custom).flatten().collect::<Vec<_>>();
         let _: Value = invoke(
             remote.clone(),
             "refresh_resource_cache",
-            json!({"clusterContext":scope.context,"keys":keys,"namespaces":scope.namespace.iter().collect::<Vec<_>>()}),
+            json!({"clusterContext":scope.context,"keys":keys,"namespaces":scope.namespaces}),
         )
         .await?;
     }
@@ -62,62 +64,63 @@ pub(super) async fn inventory(
         versions: Default::default(),
         listed: vec![],
     };
-    for kind in kinds {
-        let namespace = typed_namespace(kind, &scope);
-        match list_request(
-            remote.clone(),
-            &scope.context,
-            typed_request(kind, namespace.clone()),
-        )
-        .await
-        {
-            Ok(list) => {
-                let key = typed_watch_key(kind, namespace);
-                append_list(&mut result, &scope.context, key, list);
-            }
-            Err(error) if error.kind == AppErrorKind::Forbidden => {
-                result.warnings.push(format!("{kind}: {}", error.message))
-            }
-            Err(error) => return Err(error),
-        }
+    for keys in typed {
+        let list = list_keys(remote.clone(), &scope.context, &keys).await?;
+        append_lists(&mut result, &scope, keys, list);
     }
-    for kind in discovered {
-        let namespace = discovered_namespace(&kind, &scope);
-        match list_request(
-            remote.clone(),
-            &scope.context,
-            discovered_request(kind.clone(), namespace.clone()),
-        )
-        .await
-        {
-            Ok(list) => {
-                let key = discovered_watch_key(&kind, namespace);
-                append_list(&mut result, &scope.context, key, list);
+    for keys in custom {
+        match list_keys(remote.clone(), &scope.context, &keys).await {
+            Ok(list) => append_lists(&mut result, &scope, keys, list),
+            Err(error) => {
+                let kind = &keys[0].resource_kind.kind;
+                result.warnings.push(format!("{kind}: {}", error.message));
             }
-            Err(error) => result
-                .warnings
-                .push(format!("{}: {}", kind.kind, error.message)),
         }
     }
     Ok(result)
 }
 
-fn append_list(
-    result: &mut ScopeResult,
+async fn list_keys(
+    remote: Arc<RemoteConnectionStore>,
     context: &str,
-    key: kubecove_lib::models::WatchResourceKey,
-    list: VersionedList<ResourceSummary>,
+    keys: &[WatchResourceKey],
+) -> Result<ResourceScopeResult, AppError> {
+    let requests: Vec<_> = keys.iter().map(key_request).collect();
+    invoke(
+        remote,
+        "list_resource_scope",
+        json!({"clusterContext":context,"requests":requests}),
+    )
+    .await
+}
+
+/// Adds the lists of one kind's `keys`, which differ only in namespace. A
+/// denied one adds its warning and leaves the others' rows.
+fn append_lists(
+    result: &mut ScopeResult,
+    scope: &Scope,
+    keys: Vec<WatchResourceKey>,
+    list: ResourceScopeResult,
 ) {
-    result.resources.extend(list.items);
-    if let Some(version) = list.resource_version {
-        result
-            .versions
-            .insert(crate::backend::live_data::watch_signature(&key), version);
+    result.resources.extend(list.resources);
+    for key in keys {
+        let same = |request: &ResourceListRequest| request.namespace == key.namespace;
+        if let Some(failure) = list.failures.iter().find(|failure| same(&failure.request)) {
+            let warning = live_data::list_warning(scope, &key, &failure.error.message);
+            result.warnings.push(warning);
+            continue;
+        }
+        if let Some(version) = (list.resource_versions.iter()).find(|list| same(&list.request)) {
+            result.versions.insert(
+                live_data::watch_signature(&key),
+                version.resource_version.clone(),
+            );
+        }
+        result.listed.push(crate::backend::Listed {
+            context: scope.context.clone(),
+            key,
+        });
     }
-    result.listed.push(crate::backend::Listed {
-        context: context.to_owned(),
-        key,
-    });
 }
 
 /// Lists one request with `list_resource_scope`, the command whose result carries the
@@ -186,25 +189,8 @@ fn discovered_request(
     }
 }
 
-/// The namespace a typed kind lists in. Cluster-scoped kinds list with none.
-fn typed_namespace(kind: &str, scope: &Scope) -> Option<String> {
-    if CLUSTER_KINDS.contains(&kind) {
-        None
-    } else {
-        scope.namespace.clone()
-    }
-}
-
-fn discovered_namespace(kind: &DiscoveredResourceKind, scope: &Scope) -> Option<String> {
-    if kind.namespaced {
-        scope.namespace.clone()
-    } else {
-        None
-    }
-}
-
 /// The watch key a view uses for a typed kind. Its list version is stored under it.
-fn typed_watch_key(kind: &str, namespace: Option<String>) -> WatchResourceKey {
+fn typed_watch_key(kind: &str) -> WatchResourceKey {
     WatchResourceKey {
         resource_kind: WatchResourceKind {
             kind: kind.into(),
@@ -214,24 +200,6 @@ fn typed_watch_key(kind: &str, namespace: Option<String>) -> WatchResourceKey {
             plural: None,
             namespaced: Some(!CLUSTER_KINDS.contains(&kind)),
         },
-        namespace,
-    }
-}
-
-/// The watch key a view uses for a discovered custom resource kind.
-fn discovered_watch_key(
-    kind: &DiscoveredResourceKind,
-    namespace: Option<String>,
-) -> WatchResourceKey {
-    WatchResourceKey {
-        resource_kind: WatchResourceKind {
-            kind: kind.kind.clone(),
-            group: Some(kind.group.clone()),
-            version: Some(kind.version.clone()),
-            api_version: Some(kind.api_version.clone()),
-            plural: Some(kind.plural.clone()),
-            namespaced: Some(kind.namespaced),
-        },
-        namespace,
+        namespace: None,
     }
 }

@@ -3,6 +3,25 @@ use super::{Inspector, delivery_ui::ViewMode, detail::Detail};
 use crate::preferences::{DeliveryMode, YamlFormat, YamlShape};
 use gpui_kit::Context;
 
+/// `formatExactTimestamp` with a chrono `format`: local time has no suffix, UTC is marked.
+pub(super) fn format_timestamp(
+    value: &str,
+    timezone: crate::preferences::TimestampTimezone,
+    format: &str,
+) -> Option<String> {
+    let time = chrono::DateTime::parse_from_rfc3339(value).ok()?;
+    Some(match timezone {
+        crate::preferences::TimestampTimezone::Utc => time
+            .with_timezone(&chrono::Utc)
+            .format(&format!("{format} UTC"))
+            .to_string(),
+        crate::preferences::TimestampTimezone::Local => time
+            .with_timezone(&chrono::Local)
+            .format(format)
+            .to_string(),
+    })
+}
+
 impl Inspector {
     pub(super) fn preset_key(&self) -> String {
         let source = self
@@ -108,17 +127,7 @@ impl Inspector {
     }
 
     fn format_timestamp(&self, value: &str, format: &str) -> Option<String> {
-        let time = chrono::DateTime::parse_from_rfc3339(value).ok()?;
-        Some(match self.persisted.preferences.timestamp_timezone {
-            crate::preferences::TimestampTimezone::Utc => time
-                .with_timezone(&chrono::Utc)
-                .format(&format!("{format} UTC"))
-                .to_string(),
-            crate::preferences::TimestampTimezone::Local => time
-                .with_timezone(&chrono::Local)
-                .format(format)
-                .to_string(),
-        })
+        format_timestamp(value, self.persisted.preferences.timestamp_timezone, format)
     }
 
     pub(super) fn load_preferences(&mut self, cx: &mut Context<Self>) {

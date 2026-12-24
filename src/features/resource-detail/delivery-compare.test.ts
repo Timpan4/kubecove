@@ -162,7 +162,7 @@ describe("which side is behind", () => {
 			})));
 		};
 		expect(payments(several(true), several(true)).source.headline).toStartWith("Both last applied");
-		expect(payments(several(false), several(true)).source.lines[0]).toBe("No complete applied revision is reported for mock-dev.");
+		expect(payments(several(false), several(true)).source.lines[0]).toBe("The applied revision of mock-dev may be from an earlier source.");
 	});
 
 	test("a single source's revision from an earlier source is not compared", () => {
@@ -172,9 +172,14 @@ describe("which side is behind", () => {
 			for (const revision of trace.controllers[0].revisions) if (revision.role === "applied") delete revision.sourceIndex;
 		};
 		expect(payments(applied, applied).source.headline).toBe("Both last applied 1.0.0.");
+		const missing: Change = (trace) => { trace.controllers[0].revisions = trace.controllers[0].revisions.filter(({ role }) => role !== "applied"); };
+		expect(payments(switched, missing).source.lines.slice(0, 2)).toEqual([
+			"No complete applied revision is reported for admin@solid-k8s.",
+			"The applied revision of mock-dev may be from an earlier source.",
+		]);
 		const { source } = payments(switched, applied);
 		expect(source.headline).toBe("Neither side can be called behind.");
-		expect(source.lines[0]).toBe("No complete applied revision is reported for mock-dev.");
+		expect(source.lines[0]).toBe("The applied revision of mock-dev may be from an earlier source.");
 	});
 
 	test("Flux and Argo CD name one chart differently", () => {

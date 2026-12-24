@@ -103,16 +103,14 @@ impl ResourceObservation {
     pub(in crate::inspector) fn prepare_scope(
         &mut self,
         contexts: &[String],
-        namespace: Option<String>,
         in_view: bool,
     ) -> bool {
-        let rescoped = in_view && self.rows_namespace != namespace;
-        self.namespace = namespace;
+        let rescoped = in_view && self.rows_namespaces != self.namespaces;
         let kept = self.same_contexts(contexts) && !self.data.is_empty() && !rescoped;
         if !kept {
             self.status = Load::Loading;
             self.data = Rc::default();
-            self.rows_namespace.clone_from(&self.namespace);
+            self.rows_namespaces.clone_from(&self.namespaces);
         }
         kept
     }
@@ -177,7 +175,7 @@ impl ResourceObservation {
         } else {
             self.data = Rc::new(rows);
             if !self.loading() {
-                self.rows_namespace.clone_from(&self.namespace);
+                self.rows_namespaces.clone_from(&self.namespaces);
             }
             None
         };
@@ -224,7 +222,7 @@ impl ResourceObservation {
         let span = crate::frame_profile::scope("scope", "swap_rows");
         self.data = Rc::new(self.keep_failed_contexts(rows, &applied.kept));
         if applied.kept.is_empty() {
-            self.rows_namespace.clone_from(&self.namespace);
+            self.rows_namespaces.clone_from(&self.namespaces);
         }
         drop(span);
         self.refresh_settled(Ok(()));
@@ -300,7 +298,8 @@ mod tests {
             observation.install_arrival("dev", Ok(ScopeResult::default()), rows(), Instant::now());
         };
         let scope = |observation: &mut ResourceObservation, namespace: &str, in_view| {
-            let kept = observation.prepare_scope(&contexts, Some(namespace.into()), in_view);
+            observation.set_namespaces(vec![namespace.into()]);
+            let kept = observation.prepare_scope(&contexts, in_view);
             observation.start(contexts.clone(), &[], kept, gpui_kit::Task::ready(()));
             kept
         };

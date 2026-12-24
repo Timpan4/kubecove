@@ -336,8 +336,65 @@ fn watched_field<T: DeserializeOwned>(
     data.get(key).map_or(Ok(None), Option::<T>::deserialize)
 }
 
-/// A custom resource reduced to what its row reads: `status`, and metadata with
-/// only the labels and annotations that name an owner.
+/// Whether a custom resource's `spec` has `suspend: true`. The rest of it is skipped, whatever
+/// shape it has.
+#[derive(Clone, Copy, Default)]
+struct Suspend(bool);
+
+impl<'de> Deserialize<'de> for Suspend {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = Suspend;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a spec")
+            }
+            fn visit_map<M: serde::de::MapAccess<'de>>(
+                self,
+                mut map: M,
+            ) -> Result<Suspend, M::Error> {
+                let mut suspend = Suspend::default();
+                while let Some(key) = map.next_key::<Text<'de>>()? {
+                    if key.0 == "suspend" {
+                        suspend.0 = map.next_value::<serde_json::Value>()? == true;
+                    } else {
+                        map.next_value::<serde::de::IgnoredAny>()?;
+                    }
+                }
+                Ok(suspend)
+            }
+            fn visit_seq<S: serde::de::SeqAccess<'de>>(
+                self,
+                mut items: S,
+            ) -> Result<Suspend, S::Error> {
+                while items.next_element::<serde::de::IgnoredAny>()?.is_some() {}
+                Ok(Suspend::default())
+            }
+            fn visit_unit<E>(self) -> Result<Suspend, E> {
+                Ok(Suspend::default())
+            }
+            fn visit_bool<E>(self, _: bool) -> Result<Suspend, E> {
+                Ok(Suspend::default())
+            }
+            fn visit_i64<E>(self, _: i64) -> Result<Suspend, E> {
+                Ok(Suspend::default())
+            }
+            fn visit_u64<E>(self, _: u64) -> Result<Suspend, E> {
+                Ok(Suspend::default())
+            }
+            fn visit_f64<E>(self, _: f64) -> Result<Suspend, E> {
+                Ok(Suspend::default())
+            }
+            fn visit_str<E>(self, _: &str) -> Result<Suspend, E> {
+                Ok(Suspend::default())
+            }
+        }
+        deserializer.deserialize_any(Visitor)
+    }
+}
+
+/// A custom resource reduced to what its row reads: `status`, whether its `spec` suspends it, and
+/// metadata with only the labels and annotations that name an owner.
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DynamicRow {
@@ -345,6 +402,8 @@ pub struct DynamicRow {
     kind: Option<String>,
     #[serde(default, deserialize_with = "row_metadata")]
     metadata: ObjectMeta,
+    #[serde(default)]
+    spec: Suspend,
     #[serde(default, deserialize_with = "present_value")]
     status: Option<serde_json::Value>,
 }
@@ -355,6 +414,7 @@ impl From<DynamicRow> for DynamicObject {
             api_version: row.api_version,
             kind: row.kind,
             metadata: row.metadata,
+            spec: row.spec,
             status: row.status,
         }
         .into()
@@ -368,6 +428,8 @@ pub struct Dynamic {
     kind: Option<String>,
     #[serde(default, deserialize_with = "metadata")]
     metadata: ObjectMeta,
+    #[serde(default)]
+    spec: Suspend,
     #[serde(default, deserialize_with = "present_value")]
     status: Option<serde_json::Value>,
 }
@@ -381,6 +443,9 @@ fn present_value<'de, D: Deserializer<'de>>(
 impl From<Dynamic> for DynamicObject {
     fn from(value: Dynamic) -> Self {
         let mut data = serde_json::Map::new();
+        if value.spec.0 {
+            data.insert("spec".into(), serde_json::json!({ "suspend": true }));
+        }
         if let Some(status) = value.status {
             data.insert("status".into(), status);
         }

@@ -1,4 +1,5 @@
 import type { JsonObject } from "../../src/lib/types";
+import { utcTimestamp } from "./contract-yaml";
 import { type StepParsers, boolean, isString, oneOf, string, noPayload } from "./contract-values";
 
 const RBAC_CATEGORIES = ["Namespace Access", "Roles", "Cluster Roles", "Bindings", "Service Accounts"] as const;
@@ -14,6 +15,11 @@ export const governanceSteps = {
 	filterIncidents: (item) => ({ filter: string(item.filter) }),
 	expectIncidentGuide: (item) => ({ title: string(item.title) }),
 	openIncidentResources: noPayload,
+	expectIncidentTime: (item) => ({
+		place: oneOf(["guide", "rollout", "summary"], item.place, "a place that shows incident times"),
+		utc: utcTimestamp(string(item.utc)),
+		zone: oneOf(["local", "utc"], item.zone, "a timestamp timezone"),
+	}),
 	selectRbacCategory: (item) => ({ category: oneOf(RBAC_CATEGORIES, item.category, "an RBAC category") }),
 	expectRbacCategory: (item) => ({ category: oneOf(RBAC_CATEGORIES, item.category, "an RBAC category") }),
 	filterRbacRisk: (item) => ({ filter: oneOf(RBAC_RISKS, item.filter, "an RBAC risk filter") }),

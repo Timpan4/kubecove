@@ -8,9 +8,9 @@
 
 use super::detail::{Detail, DetailTab};
 use super::helm_page::HelmTarget;
+use super::read_scope::ChosenScope;
 use super::resource_filters::HealthFilter;
 use super::{Inspector, Load, Page};
-use crate::backend::Scope;
 use crate::table_sort::Sort;
 use gpui_kit::{Context, Window};
 use kubecove_lib::models::{DiscoveredResourceKind, ResourceSummary};
@@ -236,7 +236,7 @@ impl Inspector {
         // The Helm context and release are this workspace's own, never the previous workspace's.
         self.helm_page
             .restore(saved.as_ref().and_then(|saved| saved.helm.clone()));
-        self.scope = Scope {
+        self.scope = ChosenScope {
             context: context.to_owned(),
             namespace: saved.as_ref().and_then(|saved| saved.namespace.clone()),
         };

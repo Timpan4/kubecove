@@ -41,7 +41,7 @@ impl ResourceObservation {
     }
 
     pub(in crate::inspector) fn accepts(&self, scope: &Scope) -> bool {
-        scope.namespace == self.namespace && self.has_context(&scope.context)
+        scope.namespaces == self.namespaces && self.has_context(&scope.context)
     }
 
     pub(in crate::inspector) fn queue(&mut self, patch: Patch) {
@@ -113,7 +113,9 @@ impl Inspector {
     /// of `contexts`, in their order. Each entry settles once that context's
     /// versions are read, so the caller lists its rows after them; `None`
     /// when the context reads none. Custom kinds and cluster kinds come from
-    /// later reads, so their watches still wait for those rows.
+    /// later reads, so their watches still wait for those rows. So do those of
+    /// several namespaces: a version is a list request of its own, and one for
+    /// each kind and namespace would double the lists and hold back every row.
     pub(in crate::inspector) fn read_watch_starts(
         &mut self,
         contexts: &[String],
@@ -121,7 +123,9 @@ impl Inspector {
     ) -> Vec<Option<BoxFuture<'static, ()>>> {
         let keys: Vec<_> = self
             .live_keys()
-            .filter(|_| self.focused_application().is_none())
+            .filter(|_| {
+                self.focused_application().is_none() && self.observation.read_namespaces().len() < 2
+            })
             .unwrap_or_default()
             .into_iter()
             .filter(|key| {
@@ -136,10 +140,7 @@ impl Inspector {
                 if self.page == Page::ClusterOverview && *context != self.scope.context {
                     return None;
                 }
-                let scope = Scope {
-                    context: context.clone(),
-                    namespace: self.scope.namespace.clone(),
-                };
+                let scope = self.read_scope(context.clone());
                 let reads: Vec<_> = keys
                     .iter()
                     .filter_map(|key| {

@@ -324,6 +324,20 @@ async fn every_step_is_done_only_with_a_named_commit_and_running_pods() {
     );
 }
 
+// Flux records whole seconds. A push for another tag can share the second of this selection.
+#[tokio::test]
+async fn a_push_in_the_second_of_the_selection_is_not_called_later() {
+    let trace = source(selected(pushed("1.1.0", SELECTED)), NEW, LATER)
+        .trace("ImagePolicy", "apps/web")
+        .await;
+    let step = &only(&trace).steps[1];
+    assert_eq!(step.state, State_::Unknown);
+    assert!(
+        step.message.contains("is not known to be newer"),
+        "{step:#?}"
+    );
+}
+
 // The spec names the new tag while the old container still runs.
 #[tokio::test]
 async fn a_pod_updated_in_place_is_not_done_before_its_container_restarts() {

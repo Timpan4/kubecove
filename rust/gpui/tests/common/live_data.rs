@@ -1,6 +1,8 @@
 //! Scripted messages and reads shared with tauri-dev-mock-live.ts.
 use super::*;
-use kubecove_gpui::backend::{ListVersions, WatchTarget, discovered_key, watch_signature};
+use kubecove_gpui::backend::{
+    ListVersions, WatchTarget, discovered_key, scoped_keys, watch_signature,
+};
 use kubecove_lib::models::{ResourceFields, StreamMessage, StreamStatus, WatchResourceTarget};
 use tokio::sync::mpsc;
 
@@ -286,7 +288,7 @@ impl Fixture {
 
     /// The current list version under the watch signature of every kind a
     /// view can watch in `namespace`.
-    pub(super) fn list_versions(&self, namespace: Option<&str>) -> ListVersions {
+    pub(super) fn list_versions(&self, namespaces: &[String]) -> ListVersions {
         let version = self.list_version();
         let mut versions = ListVersions::new();
         for row in &self.resources {
@@ -294,7 +296,7 @@ impl Fixture {
                 kind.kind == row.kind && row.api_version.as_ref() == Some(&kind.api_version)
             });
             let key = match discovered {
-                Some(kind) => discovered_key(kind, namespace.map(str::to_owned)),
+                Some(kind) => discovered_key(kind, None),
                 None => {
                     let namespaced = !CLUSTER_KINDS.contains(&row.kind.as_str());
                     kubecove_lib::models::WatchResourceKey {
@@ -306,11 +308,13 @@ impl Fixture {
                             plural: None,
                             namespaced: Some(namespaced),
                         },
-                        namespace: namespace.filter(|_| namespaced).map(str::to_owned),
+                        namespace: None,
                     }
                 }
             };
-            versions.insert(watch_signature(&key), version.clone());
+            for key in scoped_keys(namespaces, key) {
+                versions.insert(watch_signature(&key), version.clone());
+            }
         }
         versions
     }

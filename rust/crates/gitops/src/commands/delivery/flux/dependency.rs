@@ -189,13 +189,15 @@ async fn follow(
 
 /// Whether an object's own controller reports it waits for a dependency.
 fn waits(object: &FluxObject) -> bool {
-    !object.suspended() && report(object).is_some()
+    report(object).is_some()
 }
 
-/// The controller's current report that a dependency of `object` is not ready.
+/// The controller's current report that a dependency of `object` is not ready. The last report of
+/// a suspended object is about the dependencies as they were.
 fn report<'a>(object: &'a FluxObject) -> Option<Condition<'a>> {
     object
         .ready()
+        .filter(|_| !object.suspended())
         .filter(|ready| ready.is("False") && ready.current && ready.reason == "DependencyNotReady")
 }
 

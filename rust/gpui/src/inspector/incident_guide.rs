@@ -6,6 +6,7 @@ use super::{
     argo::raw,
     detail::DetailTab,
     incidents::{enrichment, severity_badge},
+    preferences::format_timestamp,
     surface,
 };
 use crate::incidents::{
@@ -14,6 +15,7 @@ use crate::incidents::{
     resource_label,
 };
 use crate::model::health_source;
+use crate::preferences::TimestampTimezone;
 use crate::targets::TestSupportExt;
 use crate::theme::{Palette, Tokens};
 use crate::ui;
@@ -29,16 +31,9 @@ fn evidence_color(tone: Tone) -> Hsla {
     }
 }
 
-/// `TimestampText precision="second"` in local time.
-pub(super) fn timestamp(value: &str) -> String {
-    chrono::DateTime::parse_from_rfc3339(value).map_or_else(
-        |_| value.to_owned(),
-        |time| {
-            time.with_timezone(&chrono::Local)
-                .format("%Y-%m-%d %H:%M:%S")
-                .to_string()
-        },
-    )
+/// `TimestampText precision="second"`.
+fn timestamp(value: &str, timezone: TimestampTimezone) -> String {
+    format_timestamp(value, timezone, "%Y-%m-%d %H:%M:%S").unwrap_or_else(|| value.to_owned())
 }
 
 /// `rounded-md border bg-background/35` sections.
@@ -58,7 +53,7 @@ fn relaxed(text: impl Into<SharedString>) -> Div {
     ui::muted(ui::text(text, 12., 19.5))
 }
 
-fn evidence_row(evidence: &Evidence) -> Div {
+fn evidence_row(evidence: &Evidence, timezone: TimestampTimezone) -> Div {
     div()
         .relative()
         .overflow_hidden()
@@ -81,7 +76,16 @@ fn evidence_row(evidence: &Evidence) -> Div {
                 .gap(px(8.))
                 .child(ui::semibold(ui::xs(evidence.label.clone())))
                 .when_some(evidence.timestamp.as_deref(), |row, value| {
-                    row.child(ui::muted(ui::text(timestamp(value), 10., 16.)))
+                    let time = timestamp(value, timezone);
+                    row.child(
+                        ui::muted(ui::text(time.clone(), 10., 16.))
+                            .id(SharedString::from(format!(
+                                "incident-evidence-time:{}",
+                                evidence.id
+                            )))
+                            .test_support()
+                            .aria_label(time),
+                    )
                 }),
         )
         .child(relaxed(evidence.detail.clone()).mt(px(4.)))
@@ -392,6 +396,7 @@ impl Inspector {
 
     pub(super) fn incident_guide(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let state = &self.incidents;
+        let timezone = self.persisted.preferences.timestamp_timezone;
         let selected = state.selected_item();
         let container = div()
             .id("incident-guide")
@@ -552,6 +557,7 @@ impl Inspector {
                         super::rollout::RolloutSlot::Incident,
                         state.rollout.as_ref(),
                         None,
+                        timezone,
                         cx,
                     ))
                     .child(
@@ -573,7 +579,10 @@ impl Inspector {
                                     .flex_col()
                                     .gap(px(8.))
                                     .p(px(12.))
-                                    .children(guide.evidence.iter().map(evidence_row))
+                                    .children(guide
+                                        .evidence
+                                        .iter()
+                                        .map(|evidence| evidence_row(evidence, timezone)))
                             }),
                     )
                     .child(

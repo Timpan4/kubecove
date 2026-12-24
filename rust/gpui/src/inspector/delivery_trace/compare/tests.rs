@@ -140,7 +140,7 @@ fn revisions_are_ordered_only_for_one_target_and_the_sources_they_name() {
     let found = source(several("production", false), several("staging", true));
     assert_eq!(
         found.lines[0],
-        "No complete applied revision is reported for production."
+        "The applied revision of production may be from an earlier source."
     );
 }
 
@@ -149,11 +149,24 @@ fn a_revision_of_an_earlier_source_is_not_compared() {
     // The backend gives no index to a report that names another repository than the spec.
     let mut switched = trace("production", NEW, NEW);
     switched["controllers"][0]["revisions"][2]["sourceIndex"] = Value::Null;
+    let mut missing = trace("staging", NEW, NEW);
+    let revisions = missing["controllers"][0]["revisions"]
+        .as_array_mut()
+        .unwrap();
+    revisions.retain(|revision| revision["role"] != "applied");
+    let found = compare(switched.clone(), missing).1;
+    assert_eq!(
+        found.lines[..2],
+        [
+            "No complete applied revision is reported for staging.",
+            "The applied revision of production may be from an earlier source."
+        ]
+    );
     let found = compare(switched, trace("staging", NEW, NEW)).1;
     assert_eq!(found.headline, "Neither side can be called behind.");
     assert_eq!(
         found.lines[0],
-        "No complete applied revision is reported for production."
+        "The applied revision of production may be from an earlier source."
     );
 }
 

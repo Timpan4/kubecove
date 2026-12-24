@@ -719,6 +719,8 @@ impl Inspector {
             self.exec.blink_task = None;
         }
         if self.exec.active == Some(key) {
+            // A held selection must not scroll the tab that takes its place.
+            self.exec.drag = None;
             if self.dock.active_logs.is_none() && index == self.exec.tabs.len() {
                 self.dock.active_logs = self.dock.logs.first().map(|tab| tab.logs.id);
             }

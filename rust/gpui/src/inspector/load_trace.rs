@@ -46,11 +46,15 @@ pub(super) struct LoadTrace {
 }
 
 impl LoadTrace {
-    pub(super) fn start(kind: LoadKind, context: &str, namespace: Option<&str>) -> Self {
+    pub(super) fn start(kind: LoadKind, context: &str, namespaces: &[String]) -> Self {
         Self {
             kind,
             context: context.to_owned(),
-            namespace: namespace.unwrap_or("all").to_owned(),
+            namespace: if namespaces.is_empty() {
+                "all".to_owned()
+            } else {
+                namespaces.join(",")
+            },
             started: Instant::now(),
             http_start: HTTP_ACTIVITY.snapshot(),
             apply: Duration::ZERO,

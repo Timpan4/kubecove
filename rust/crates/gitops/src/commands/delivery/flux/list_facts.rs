@@ -99,12 +99,10 @@ fn problem(
         );
     }
     if object.suspended() {
-        let last = match ready {
-            Some(ready) if !ready.is("True") => format!(". Its last report: {ready}"),
-            _ => String::new(),
-        };
-        let reason = format!("{} is suspended{last}", object.title());
-        return (DeliveryProblem::Held, reason.into());
+        return (
+            DeliveryProblem::Held,
+            suspended(&object.reference, ready, attempted).into(),
+        );
     }
     let older = || {
         (
@@ -130,7 +128,7 @@ fn problem(
             because("Its source is not usable"),
         ),
         Report::Failed(ready) => (DeliveryProblem::Failed, failed(object, ready).0.into()),
-        Report::Working => (
+        Report::Working | Report::Earlier => (
             DeliveryProblem::InProgress,
             because("Flux is reconciling it"),
         ),
@@ -162,6 +160,45 @@ fn problem(
             )
         }
     }
+}
+
+/// The hold, and what the object last reported before it, in one allocation.
+fn suspended(
+    reference: &DeliveryObjectRef,
+    ready: Option<&Condition<'_>>,
+    attempted: Option<&str>,
+) -> String {
+    let namespace = reference.namespace.as_deref().unwrap_or_default();
+    // Before the report, whose length can cut off the rest.
+    let (attempt, attempted) =
+        attempted.map_or(("", ""), |value| (". Last attempted revision: ", value));
+    // Without a reason or message, the readiness beside it says as much.
+    let (report, reason, message) = ready
+        .map(|ready| (&*ready.reason, &*ready.message))
+        .filter(|(reason, message)| !reason.is_empty() || !message.is_empty())
+        .map_or(("", "", ""), |(reason, message)| {
+            (". Its last report: ", reason, message)
+        });
+    let between = if reason.is_empty() || message.is_empty() {
+        ""
+    } else {
+        ": "
+    };
+    [
+        &reference.kind,
+        " ",
+        namespace,
+        "/",
+        &reference.name,
+        " is suspended",
+        attempt,
+        attempted,
+        report,
+        reason,
+        between,
+        message,
+    ]
+    .concat()
 }
 
 /// The Flux object that applies this one, or else the Argo CD Application that tracks it.

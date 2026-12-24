@@ -10,7 +10,9 @@ use crate::models::{
     RolloutNextStep, RolloutNextTab, RolloutObjectRef, RolloutReplicas, RolloutRevision,
     RolloutState, evaluate_health, redact_sensitive_detail,
 };
+use chrono::Utc;
 use k8s_openapi::api::apps::v1::{Deployment, DeploymentCondition, ReplicaSet};
+use k8s_openapi::api::core::v1::PodTemplateSpec;
 use serde_json::json;
 use std::collections::HashSet;
 
@@ -22,6 +24,8 @@ pub(super) struct Findings {
     pub(super) deployment: Option<Deployment>,
     pub(super) deployment_ref: Option<RolloutObjectRef>,
     pub(super) new_set: Option<ReplicaSet>,
+    /// The Deployment was paused before its latest template got a `ReplicaSet`.
+    pub(super) held_back: bool,
     /// The Pod's owner, when the chain could not be followed to the end.
     pub(super) owner_set: Option<RolloutObjectRef>,
     pub(super) last_available: Option<ReplicaSet>,
@@ -70,7 +74,39 @@ fn is_rolled_out(counts: Counts) -> bool {
 
 pub(super) fn is_complete(deployment: &Deployment) -> bool {
     let counts = counts(deployment);
-    is_observed(deployment) && is_rolled_out(counts) && counts.available >= counts.updated
+    // Without replicas, the counts of a paused change that never started look the same.
+    let undecided = is_paused(deployment) && counts.desired == 0;
+    is_observed(deployment)
+        && is_rolled_out(counts)
+        && counts.available >= counts.updated
+        && !undecided
+}
+
+fn is_paused(deployment: &Deployment) -> bool {
+    deployment.spec.paused == Some(true)
+}
+
+/// Whether `set`, which the Deployment's revision names, is from before a change made while
+/// paused. The controller then creates no `ReplicaSet` and leaves the annotation as it was. It
+/// finds the new one by its template, and so does this.
+pub(super) fn is_held_back(deployment: &Deployment, set: &ReplicaSet) -> bool {
+    is_paused(deployment)
+        && set.spec.template.as_ref().is_some_and(|template| {
+            without_hash(template) != without_hash(&deployment.spec.template)
+        })
+}
+
+/// The controller adds this label to the template of each `ReplicaSet`.
+fn without_hash(template: &PodTemplateSpec) -> PodTemplateSpec {
+    let mut template = template.clone();
+    if let Some(labels) = template
+        .metadata
+        .as_mut()
+        .and_then(|metadata| metadata.labels.as_mut())
+    {
+        labels.remove("pod-template-hash");
+    }
+    template
 }
 
 fn empty(scope: &Scope, state: RolloutState, summary: String) -> RolloutDiagnosis {
@@ -171,10 +207,10 @@ fn state(findings: &Findings, conditions: &[RolloutCondition]) -> RolloutState {
     if observed && is_rolled_out(counts) && finished_before(deployment) {
         return RolloutState::Unavailable;
     }
-    let blocked = observed && conditions.iter().any(is_blocking);
+    let blocked = observed && !findings.held_back && conditions.iter().any(is_blocking);
     if blocked || !findings.failures.is_empty() {
         RolloutState::Stuck
-    } else if deployment.spec.paused == Some(true) {
+    } else if is_paused(deployment) {
         RolloutState::Paused
     } else if findings
         .gaps
@@ -209,7 +245,8 @@ fn finished_before(deployment: &Deployment) -> bool {
 pub(super) fn readiness_deadline(deployment: &Deployment) -> ReadinessDeadline {
     let observed = is_observed(deployment);
     let progressing = condition(deployment, "Progressing").filter(|_| observed);
-    // Kubernetes keeps this time for as long as the reason stays the same.
+    // Kubernetes moves this time with each sign of progress, and keeps it once the rollout
+    // finished or timed out.
     let since = progressing.and_then(|condition| {
         let changed = condition.last_transition_time.as_ref();
         let time = condition.last_update_time.as_ref().or(changed)?;
@@ -219,8 +256,14 @@ pub(super) fn readiness_deadline(deployment: &Deployment) -> ReadinessDeadline {
         .is_some_and(|condition| condition.reason.as_deref() == Some("ProgressDeadlineExceeded"));
     let finished = is_rolled_out(counts(deployment)) && finished_before(deployment);
     let default = ReadinessDeadline::DEFAULT.seconds;
+    let seconds = deployment.spec.progress_deadline_seconds.unwrap_or(default);
+    let waiting = !gave_up && !finished_before(deployment) && !is_paused(deployment);
     ReadinessDeadline {
-        seconds: deployment.spec.progress_deadline_seconds.unwrap_or(default),
+        seconds,
+        in_progress: waiting
+            && since.is_some_and(|since| {
+                Utc::now() - since < chrono::Duration::seconds(seconds.into())
+            }),
         gave_up: since.filter(|_| gave_up),
         completed: since.filter(|_| finished),
     }
@@ -392,6 +435,9 @@ fn summarize(
                 "{subject} finished rolling out earlier, but not every replica is available now."
             ),
         },
+        RolloutState::Paused if findings.held_back => {
+            "The rollout is paused, and the latest change is not rolled out.".to_owned()
+        }
         RolloutState::Paused => "The rollout is paused.".to_owned(),
         RolloutState::Unknown => match cause {
             Some(cause) => format!("{cause}. Its rollout could not be read."),

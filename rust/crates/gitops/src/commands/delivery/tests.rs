@@ -1,5 +1,6 @@
 //! Live reads and the combined verdict, against a fixture API server.
 mod partial;
+mod paused;
 
 use super::*;
 use crate::models::{

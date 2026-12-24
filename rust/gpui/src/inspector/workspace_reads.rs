@@ -55,11 +55,11 @@ impl Inspector {
         cx.notify();
     }
     /// True when the Overview read is the same request as the scope read of
-    /// `contexts`: the same set of workspace contexts, no namespace and no
-    /// focused Application.
+    /// `contexts`: the same set of workspace contexts, the workspace's own
+    /// namespaces and no focused Application.
     fn overview_matches_scope(&self, contexts: &[String]) -> bool {
         self.focused_application().is_none()
-            && self.scope.namespace.is_none()
+            && self.observation.read_namespaces() == self.workspace_namespaces()
             && super::resource_observation::same_contexts(contexts, &self.workspace_contexts())
     }
 
@@ -108,7 +108,7 @@ impl Inspector {
                 let backend = self.backend.clone();
                 let scope = Scope {
                     context: context.clone(),
-                    namespace: None,
+                    namespaces: self.workspace_namespaces(),
                 };
                 let read = crate::read_retry::read(cx.background_executor().clone(), move || {
                     backend.resources(scope.clone(), std::mem::take(&mut refresh))

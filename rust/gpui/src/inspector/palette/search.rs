@@ -53,7 +53,7 @@ impl Inspector {
                 let backend = self.backend.clone();
                 let scope = Scope {
                     context: read_context.clone(),
-                    namespace: None,
+                    namespaces: self.workspace_namespaces(),
                 };
                 let read = crate::read_retry::read(cx.background_executor().clone(), move || {
                     backend.resources(scope.clone(), false)

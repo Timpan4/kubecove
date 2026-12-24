@@ -2,13 +2,14 @@
 
 use super::{Rollout, RolloutSlot, text};
 use crate::inspector::details_tab::{Evidence, section_link};
-use crate::inspector::incident_guide::timestamp;
+use crate::inspector::preferences::format_timestamp;
 use crate::inspector::{Inspector, detail::DetailTab, partial, surface};
+use crate::preferences::TimestampTimezone;
 use crate::targets::TestSupportExt;
 use crate::theme::{Palette, Tokens};
 use crate::ui::{self, Tone};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::{AnyElement, Context, Div, ElementId, div, prelude::*, px};
+use gpui_kit::{AnyElement, Context, Div, ElementId, SharedString, div, prelude::*, px};
 use kubecove_lib::models::{
     ResourceSummary, RolloutCondition, RolloutDiagnosis, RolloutEvent, RolloutEvidence,
     RolloutFailure, RolloutFailureKind, RolloutNextStep, RolloutNextTab, RolloutObjectRef,
@@ -70,6 +71,7 @@ impl Inspector {
         slot: RolloutSlot,
         rollout: Option<&Rollout>,
         evidence: Option<&Evidence>,
+        timezone: TimestampTimezone,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let rollout = rollout?;
@@ -175,7 +177,7 @@ impl Inspector {
                         })),
                 )
             })
-            .child(events(diagnosis, evidence, cx))
+            .child(events(diagnosis, evidence, timezone, cx))
             .when(!diagnosis.next.is_empty(), |card| {
                 card.child(
                     div().flex().flex_wrap().gap(px(8.)).children(
@@ -411,6 +413,7 @@ fn condition_card(condition: &RolloutCondition) -> Div {
 fn events(
     diagnosis: &RolloutDiagnosis,
     evidence: Option<&Evidence>,
+    timezone: TimestampTimezone,
     cx: &mut Context<Inspector>,
 ) -> Div {
     if diagnosis.events.is_empty() {
@@ -433,7 +436,7 @@ fn events(
             let stated = matches!(diagnosis.failures.as_slice(), [failure]
                 if failure.message.as_deref() == Some(event.message.as_str())
                     && !text::repeats_image_pull(failure));
-            event_row(index, event, stated, evidence, cx)
+            event_row(index, event, stated, evidence, timezone, cx)
         }))
 }
 
@@ -456,6 +459,7 @@ fn event_row(
     event: &RolloutEvent,
     stated: bool,
     evidence: Option<&Evidence>,
+    timezone: TimestampTimezone,
     cx: &mut Context<Inspector>,
 ) -> Div {
     let id = |part: &str| format!("rollout-event:{index}:{part}");
@@ -467,7 +471,15 @@ fn event_row(
                 .gap(px(8.))
                 .child(ui::semibold(ui::xs(event.reason.clone())))
                 .when_some(event.last_seen_at.as_deref(), |row, seen| {
-                    row.child(ui::muted(ui::xs(timestamp(seen))))
+                    // `TimestampText` at its default minute precision.
+                    let time = format_timestamp(seen, timezone, "%Y-%m-%d %H:%M")
+                        .unwrap_or_else(|| seen.to_owned());
+                    row.child(
+                        ui::muted(ui::xs(time.clone()))
+                            .id(SharedString::from(id("time")))
+                            .test_support()
+                            .aria_label(time),
+                    )
                 })
                 .when(event.count > 1, |row| {
                     row.child(ui::muted(ui::xs(format!("{} times", event.count))))

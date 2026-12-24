@@ -28,6 +28,8 @@ pub(super) struct Sources {
     pub(super) gaps: Vec<DeliveryGap>,
     /// Inputs exist that were not read.
     partial: bool,
+    /// Flux may not use the reference.
+    pub(super) refused: bool,
 }
 
 /// A reference a spec or status holds, with its default namespace applied.
@@ -47,6 +49,10 @@ pub(super) async fn resolve(
     // The chart template names the repository the chart will come from.
     let template = named(reader, object, "/spec/chart/spec/sourceRef");
     let first = direct(reader, object);
+    let refused = refused.filter(|message| {
+        let reference = template.as_ref().or(first.as_ref());
+        reference.is_none_or(|named| still_refused(object, &named.reference, message))
+    });
     if let Some(message) = refused {
         // A refused template is why a HelmRelease has no chart, or still names an earlier one.
         if let Some(reference) = template.or(first) {
@@ -97,6 +103,44 @@ pub(super) async fn resolve(
     Ok(sources)
 }
 
+/// Whether a refusal is about `reference`. A suspended object keeps the refusal of the reference it
+/// had, so there it does not count when it names another object.
+fn still_refused(object: &FluxObject, reference: &DeliveryObjectRef, message: &str) -> bool {
+    let Some((kind, namespace, name)) = refused_object(message).filter(|_| object.suspended())
+    else {
+        return true;
+    };
+    // For a chart template, helm-controller names the HelmChart it would make in the namespace of
+    // the repository: `<release namespace>-<release name>`.
+    let generated = || {
+        object.data.pointer("/spec/chart/spec").is_some()
+            && name
+                .strip_prefix(object.namespace())
+                .is_some_and(|rest| rest.strip_prefix('-') == Some(object.reference.name.as_str()))
+    };
+    reference.namespace.as_deref() == Some(namespace)
+        && ((reference.kind == kind && reference.name == name)
+            || (kind == "HelmChart" && generated()))
+}
+
+/// The kind, namespace and name in a refusal. The controllers and their versions write
+/// `can't access 'Kind/namespace/name'`, `cannot access Kind/namespace/name` and
+/// `cannot access Kind namespace/name`.
+fn refused_object(message: &str) -> Option<(&str, &str, &str)> {
+    let (_, named) = message.split_once(" access ")?;
+    let mut words = named
+        .split([' ', '\'', ',', ':'])
+        .filter(|word| !word.is_empty());
+    let first = words.next()?;
+    let (kind, path) = match first.split_once('/') {
+        Some(parts) => parts,
+        None => (first, words.next()?),
+    };
+    let (namespace, name) = path.split_once('/')?;
+    kind.starts_with(|first: char| first.is_ascii_uppercase())
+        .then_some((kind, namespace, name))
+}
+
 fn direct(reader: &Reader<'_>, object: &FluxObject) -> Option<Named> {
     if object.reference.kind == "Kustomization" {
         return named(reader, object, "/spec/sourceRef");
@@ -132,6 +176,7 @@ fn named(reader: &Reader<'_>, object: &FluxObject, pointer: &str) -> Option<Name
 
 impl Sources {
     fn refuse(&mut self, named: Named, message: &str) {
+        self.refused = true;
         self.gaps.push(DeliveryGap {
             reason: DeliveryGapReason::Denied,
             message: format!(

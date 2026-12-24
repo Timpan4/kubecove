@@ -6,18 +6,63 @@ use serde_json::Value;
 use std::borrow::Cow;
 
 /// The attempted and applied revisions. `available` is the source's current artifact revision and
-/// `source` its position, or `None` when only a source that was not used yet is known.
+/// `source` its position, or `None` when only a source that was not used yet is known. A revision
+/// that may be of an earlier source gets no position.
 pub(in crate::commands::delivery) fn reported(
     object: &FluxObject,
     available: Option<&str>,
     source: Option<usize>,
 ) -> Vec<DeliveryRevision> {
-    let mut revisions = Vec::from_iter(attempted(object, available));
-    revisions.extend(applied(object, available));
-    for revision in &mut revisions {
-        revision.source_index = source;
-    }
-    revisions
+    let helm = object.reference.kind == "HelmRelease";
+    // The trace reports a hold on its own. Suspending alone does not change the source.
+    let attempt = source.filter(|_| !helm || object.suspended() || attempted_spec(object));
+    let release = attempt.filter(|_| !helm || made_by_last_attempt(object));
+    // A suspended release can have moved to another chart since. Unlike a changed template, only a
+    // digest shows that then, because two charts can have one version.
+    let moved = helm && object.data.pointer("/spec/chartRef").is_some() && !attempted_spec(object);
+    let at = |source_index: Option<usize>| {
+        move |revision: DeliveryRevision| DeliveryRevision {
+            source_index: source_index.filter(|_| !moved || revision.value.contains('@')),
+            ..revision
+        }
+    };
+    let attempted = attempted(object, available).map(at(attempt));
+    let applied = applied(object, available).map(at(release));
+    attempted.into_iter().chain(applied).collect()
+}
+
+/// Whether the last attempt of a `HelmRelease` was for its current spec. Flux also marks a
+/// generation observed when it refuses the source, without attempting a release.
+pub(in crate::commands::delivery) fn attempted_spec(object: &FluxObject) -> bool {
+    at(&object.data, "/status/lastAttemptedGeneration")
+        .and_then(Value::as_i64)
+        .is_none_or(|attempted| attempted >= object.generation())
+}
+
+/// Whether the deployed release is the result of the last attempt. After a failed upgrade it is
+/// from an earlier one, and no snapshot in the history names the source it came from. The failure
+/// counters do not say so, because an upgrade that succeeds on a retry keeps them.
+pub(in crate::commands::delivery) fn made_by_last_attempt(object: &FluxObject) -> bool {
+    let Some((_, release)) = newest_deployed(object) else {
+        return false;
+    };
+    let newest = at(&object.data, "/status/history")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .all(|other| other["version"].as_i64() <= release["version"].as_i64());
+    let failed = object
+        .condition("Released")
+        .is_some_and(|released| released.is("False"))
+        || object.condition("Remediated").is_some();
+    let attempted = |field: &str, deployed: &str| {
+        let attempted = object.text(field);
+        attempted.is_none_or(|attempted| Some(attempted) == text(release, deployed))
+    };
+    newest
+        && !failed
+        && attempted("/status/lastAttemptedRevision", "/chartVersion")
+        && attempted("/status/lastAttemptedConfigDigest", "/configDigest")
 }
 
 /// The revision of the last attempt, without its evidence.

@@ -184,7 +184,7 @@ impl Inspector {
                 .statuses
                 .insert(signature.clone(), WatchLink::Opening);
             let backend = self.backend.clone();
-            let scope = self.scope.clone();
+            let scope = self.read_scope(self.scope.context.clone());
             let context = scope.context.clone();
             self.page_refresh
                 .watches

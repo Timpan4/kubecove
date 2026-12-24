@@ -1,7 +1,9 @@
 //! Real transport against two controlled loopback endpoints. No cluster or
 //! external server is contacted and no credential is written or printed.
 use futures_util::StreamExt;
-use kubecove_gpui::backend::{Backend, DesktopBackend, NativeBackend, Scope, WatchTarget};
+use kubecove_gpui::backend::{
+    Backend, DesktopBackend, INSPECTION_KINDS, NativeBackend, Scope, WatchTarget,
+};
 use kubecove_lib::commands::REQUEST_READ_TIMEOUT;
 use kubecove_lib::models::{AppErrorKind, ArgoApplicationRef, WatchResourceKey, WatchResourceKind};
 use serde_json::json;
@@ -67,7 +69,12 @@ fn scope_result(arguments: &serde_json::Value) -> serde_json::Value {
             _ => None,
         })
         .collect();
-    json!({"resources":[],"completedRequests":requests,"resourceVersions":resource_versions,"failures":[]})
+    let failures: Vec<_> = requests
+        .iter()
+        .filter(|request| request["namespace"] == "denied")
+        .map(|request| json!({"clusterContext": arguments["clusterContext"], "request": request, "error": {"message": "refused", "kind": "forbidden"}}))
+        .collect();
+    json!({"resources":[],"completedRequests":requests,"resourceVersions":resource_versions,"failures":failures})
 }
 /// Every list on `same-kind-host` returns two custom resources that share kind, name and
 /// namespace but come from different API groups.
@@ -287,7 +294,7 @@ fn remote_reads_carry_list_versions_to_watch_starts() {
             .unwrap();
         let scope = Scope {
             context: "controlled-host".into(),
-            namespace: Some("payments".into()),
+            namespaces: vec!["payments".into()],
         };
         let kind = |name: &str| WatchResourceKey {
             resource_kind: WatchResourceKind {
@@ -336,6 +343,47 @@ fn remote_reads_carry_list_versions_to_watch_starts() {
                 break;
             }
         }
+        backend.disconnect_remote().await.unwrap();
+        task.abort();
+        let _ = task.await;
+    });
+}
+
+/// Failure modes: a selection of namespaces lists the whole remote cluster, takes a
+/// request per namespace, or loses the readable namespace's lists to a denied one.
+#[test]
+fn a_remote_selection_lists_its_namespaces_in_one_request_per_kind() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let backend = DesktopBackend::new(NativeBackend::new().unwrap());
+    runtime.block_on(async {
+        let (url, task, mut requests) = server("controlled-host").await;
+        backend
+            .connect_remote(url, "controlled-test-credential".into())
+            .await
+            .unwrap();
+        let scope = Scope {
+            context: "controlled-host".into(),
+            namespaces: vec!["denied".into(), "payments".into()],
+        };
+        let read = backend.resources(scope, false).await.unwrap();
+        let mut lists = 0;
+        while let Ok((command, args)) = requests.try_recv() {
+            if command == "list_resource_scope" {
+                lists += 1;
+                let named: Vec<_> = args["requests"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|request| request["namespace"].as_str().unwrap())
+                    .collect();
+                assert_eq!(named, ["denied", "payments"]);
+            }
+        }
+        assert_eq!(lists, INSPECTION_KINDS.len());
+        assert_eq!(read.listed.len(), lists);
+        assert!((read.listed.iter()).all(|list| list.key.namespace.as_deref() == Some("payments")));
+        assert_eq!(read.warnings.len(), lists);
+        assert!(read.warnings.contains(&"Pod in denied: refused".to_owned()));
         backend.disconnect_remote().await.unwrap();
         task.abort();
         let _ = task.await;
@@ -423,7 +471,7 @@ fn remote_delivery_dynamic_refresh_and_stream_requests_follow_the_shared_contrac
         let (command, args) = next_request(&mut requests).await;
         assert_eq!(command, "get_dynamic_resource_details");
         assert!(args.get("kind").is_none());
-        let scope = Scope { context: "controlled-host".into(), namespace: Some("payments".into()) };
+        let scope = Scope { context: "controlled-host".into(), namespaces: vec!["payments".into()] };
         backend.resources(scope.clone(), true).await.unwrap();
         let (command, _) = next_request(&mut requests).await;
         assert_eq!(command, "list_resource_kinds");

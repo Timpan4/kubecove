@@ -289,7 +289,7 @@ impl Inspector {
         self.live.primary_catalog_len = 0;
         self.row_index.invalidate_filters();
         self.live.discovery_warnings.clear();
-        let namespace = self.scope.namespace.clone();
+        let namespaces = self.observation.read_namespaces().to_vec();
         let backend = self.backend.clone();
         let timings = self.timings.clone();
         // The picker lists every discovered kind whatever the namespace, as the web's kind picker does.
@@ -313,8 +313,9 @@ impl Inspector {
                 if catalog_contexts.len() > 1 {
                     for (context, result) in catalog_contexts.iter().zip(&results) {
                         for kind in result.iter().flatten() {
-                            let key = discovered_key(kind, this.scope.namespace.clone());
-                            this.live.custom_watch_ids.insert(watch_id(context, &key));
+                            let keys = this.scoped_keys(discovered_key(kind, None));
+                            let ids = keys.iter().map(|key| watch_id(context, key));
+                            this.live.custom_watch_ids.extend(ids);
                         }
                     }
                 }
@@ -344,7 +345,7 @@ impl Inspector {
             let results = join_all(contexts.iter().map(|context| {
                 let scope = Scope {
                     context: context.clone(),
-                    namespace: namespace.clone(),
+                    namespaces: namespaces.clone(),
                 };
                 let (backend, timings, executor) =
                     (backend.clone(), timings.clone(), executor.clone());
@@ -388,7 +389,7 @@ impl Inspector {
                 if owner.page == self.page
                     && owner.launcher == self.launcher.active
                     && owner.context == self.scope.context
-                    && owner.namespace == self.scope.namespace =>
+                    && owner.namespaces == self.observation.read_namespaces() =>
             {
                 owner.compare(self.watch_contexts())
             }
@@ -409,7 +410,7 @@ impl Inspector {
                 self.launcher.active,
                 self.scope.context.clone(),
                 self.watch_contexts(),
-                self.scope.namespace.clone(),
+                self.observation.read_namespaces().to_vec(),
             ));
             self.live.owner_epoch += 1;
         }
@@ -471,10 +472,7 @@ impl Inspector {
                 self.live.registration(watch, context);
                 continue;
             }
-            let scope = Scope {
-                context: context.clone(),
-                namespace: self.scope.namespace.clone(),
-            };
+            let scope = self.read_scope(context.clone());
             let task = self.resource_watch_task(scope, key.clone(), watch.clone(), window, cx);
             self.live.registration(watch, context).phase = WatchPhase::Running {
                 _task: task.into(),

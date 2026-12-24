@@ -19,16 +19,13 @@ impl Inspector {
             return Some(Vec::new());
         }
         if let Some(kind) = &self.live.selected {
-            return Some(vec![crate::backend::discovered_key(
-                kind,
-                self.scope.namespace.clone(),
-            )]);
+            return Some(self.scoped_keys(crate::backend::discovered_key(kind, None)));
         }
         Some(
             self.available_kind_keys()
                 .into_iter()
                 .filter(|(id, _, _)| self.kind_selected(id))
-                .map(|(_, _, key)| key)
+                .flat_map(|(_, _, key)| self.scoped_keys(key))
                 .collect(),
         )
     }

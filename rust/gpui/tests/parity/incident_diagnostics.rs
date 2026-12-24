@@ -46,6 +46,33 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 "wrong latency report copy"
             );
         }
+        "expectIncidentTime" => {
+            let (id, format) = match string(step, "place") {
+                "guide" => ("incident-evidence-time:", "%Y-%m-%d %H:%M:%S"),
+                "rollout" => ("rollout-event:", "%Y-%m-%d %H:%M"),
+                _ => ("incident-signal:", "%Y-%m-%d %H:%M:%S%.3f"),
+            };
+            let time = chrono::DateTime::parse_from_rfc3339(string(step, "utc")).unwrap();
+            let shown = if string(step, "zone") == "utc" {
+                time.to_utc().format(&format!("{format} UTC")).to_string()
+            } else {
+                time.with_timezone(&chrono::Local)
+                    .format(format)
+                    .to_string()
+            };
+            let labels: Vec<_> = window
+                .elements()
+                .iter()
+                .filter(|element| {
+                    matches!(element.path().last(), Some(gpui_kit::ElementId::Name(name)) if name.starts_with(id))
+                })
+                .filter_map(|element| element.label().map(str::to_owned))
+                .collect();
+            assert!(
+                labels.iter().any(|label| label.ends_with(&shown)),
+                "no {id} time is {shown}: {labels:?}"
+            );
+        }
         _ => return false,
     }
     true

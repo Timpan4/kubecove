@@ -1,0 +1,34 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "incidents.guide-times-follow-timezone",
+      "title": "The open incident guide shows evidence and rollout times in the timezone setting, also after it changes",
+      "steps": [
+        { "action": "openPage", "page": "Incidents" },
+        { "action": "expectIncidentGuide", "title": "app waiting: CrashLoopBackOff" },
+        { "action": "setLogTimezone", "zone": "utc" },
+        { "action": "expectIncidentTime", "place": "guide", "utc": "2026-06-29T10:00:00Z", "zone": "utc" },
+        { "action": "expectIncidentTime", "place": "rollout", "utc": "2026-06-18T09:12:00Z", "zone": "utc" },
+        { "action": "setLogTimezone", "zone": "local" },
+        { "action": "expectIncidentTime", "place": "guide", "utc": "2026-06-29T10:00:00Z", "zone": "local" },
+        { "action": "expectIncidentTime", "place": "rollout", "utc": "2026-06-18T09:12:00Z", "zone": "local" }
+      ]
+    },
+    {
+      "id": "resource-details.incident-summary-times-follow-timezone",
+      "title": "An open incident summary shows when containers finished and conditions changed in the timezone setting",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "operations", "name": "operations-worker-evicted" },
+        { "action": "setLogTimezone", "zone": "utc" },
+        { "action": "expectIncidentTime", "place": "summary", "utc": "2026-09-30T09:56:47Z", "zone": "utc" },
+        { "action": "expectIncidentTime", "place": "summary", "utc": "2026-09-30T09:52:38Z", "zone": "utc" },
+        { "action": "setLogTimezone", "zone": "local" },
+        { "action": "expectIncidentTime", "place": "summary", "utc": "2026-09-30T09:56:47Z", "zone": "local" },
+        { "action": "expectIncidentTime", "place": "summary", "utc": "2026-09-30T09:52:38Z", "zone": "local" }
+      ]
+    }
+  ]
+}
