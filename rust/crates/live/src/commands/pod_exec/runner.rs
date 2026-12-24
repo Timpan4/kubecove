@@ -16,7 +16,7 @@ use super::registry::{
     COMMAND_CAPACITY, ExecCommand, INPUT_CHUNK_BYTES, PodExecRegistry, session_summary,
 };
 use super::validation::{ValidatedPodExecRequest, validate_request};
-use crate::commands::ClusterAccess;
+use crate::commands::{ClusterAccess, pod_identity::confirm_pod};
 
 pub const EXEC_OUTPUT_CHUNK_BYTES: usize = 4096;
 
@@ -126,6 +126,21 @@ async fn read_exec_output(
     Ok(())
 }
 
+/// Exec addresses a Pod by name, so the Pod is checked first. The command must not run in a
+/// replacement that nobody confirmed.
+async fn open_exec(
+    pods: &Api<Pod>,
+    request: &ValidatedPodExecRequest,
+    params: &AttachParams,
+) -> Result<AttachedProcess, String> {
+    if let Some(uid) = &request.pod_uid {
+        confirm_pod(pods, &request.pod_name, uid).await?;
+    }
+    pods.exec(&request.pod_name, request.command.clone(), params)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 async fn run_exec_session(
     summary: PodExecSessionSummary,
     request: ValidatedPodExecRequest,
@@ -172,13 +187,9 @@ async fn run_exec_session(
         params = params.container(container.clone());
     }
 
-    let mut attached = match pods
-        .exec(&request.pod_name, request.command.clone(), &params)
-        .await
-    {
+    let mut attached = match open_exec(&pods, &request, &params).await {
         Ok(attached) => attached,
-        Err(err) => {
-            let message = err.to_string();
+        Err(message) => {
             registry.mark_error(&session_id, message.clone());
             send(
                 &channel,
@@ -384,7 +395,56 @@ pub(super) async fn start_pod_exec_session_in_registry(
 
 #[cfg(test)]
 mod tests {
-    use super::take_utf8_prefix;
+    use super::{super::validation::validate_request, open_exec, take_utf8_prefix};
+    use crate::models::{PodExecConfirmation, PodExecSessionRequest, PodExecTerminalSize};
+    use http::{Request, Response};
+    use kube::{
+        Client,
+        api::{Api, AttachParams},
+        client::Body,
+    };
+
+    // Failure mode: the command runs in a Pod that took over the confirmed Pod's name.
+    #[tokio::test]
+    async fn exec_never_reaches_a_replaced_pod() {
+        let request = PodExecSessionRequest {
+            cluster_context: "kind-dev".into(),
+            kubeconfig_env_var: None,
+            namespace: "default".into(),
+            pod_name: "api-0".into(),
+            pod_uid: Some("old".into()),
+            container: None,
+            command: vec!["/bin/sh".into()],
+            stdin: true,
+            tty: true,
+            terminal_size: PodExecTerminalSize { cols: 80, rows: 24 },
+            confirmation: PodExecConfirmation {
+                acknowledged: true,
+                target: "kind-dev/default/Pod/api-0/container/<default>".into(),
+                command: "[\"/bin/sh\"]".into(),
+            },
+        };
+        let (request, _) = validate_request(&request).unwrap();
+        for (items, refusal) in [
+            (
+                serde_json::json!([{"metadata": {"name": "api-0", "uid": "new"}}]),
+                "The Pod was replaced.",
+            ),
+            (serde_json::json!([]), "The Pod is gone."),
+        ] {
+            let (service, mut requests) = tower_test::mock::pair::<Request<Body>, Response<Body>>();
+            let pods = Api::namespaced(Client::new(service, "default"), "default");
+            let params = AttachParams::default();
+            let server = async {
+                let (read, reply) = requests.next_request().await.unwrap();
+                assert_eq!(read.uri().path(), "/api/v1/namespaces/default/pods");
+                let body = serde_json::json!({"metadata": {}, "items": items}).to_string();
+                reply.send_response(Response::new(Body::from(body.into_bytes())));
+            };
+            let (opened, ()) = tokio::join!(open_exec(&pods, &request, &params), server);
+            assert_eq!(opened.err().as_deref(), Some(refusal));
+        }
+    }
 
     #[test]
     fn keeps_incomplete_multibyte_tail_for_next_chunk() {

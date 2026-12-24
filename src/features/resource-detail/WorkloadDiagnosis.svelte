@@ -5,15 +5,14 @@
 	import { builtinTarget } from "@/features/resources/targetCatalog";
 	import { messageFromError } from "@/lib/error-redaction";
 	import type { DeliveryObjectRef } from "@/lib/delivery-types";
-	import { createFiniteReadRequest, finiteRead } from "@/lib/finite-read-lifecycle";
+	import { finiteRead } from "@/lib/finite-read-lifecycle";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import { workloadPartial } from "@/lib/partial-evidence";
 	import { queryKeys } from "@/lib/queryKeys";
-	import { cancelBackendRequests, getResourceDetails, getWorkloadDiagnosis, isAppError, type TauriClient } from "@/lib/tauri";
+	import { getWorkloadDiagnosis, type TauriClient } from "@/lib/tauri";
 	import type { LogTarget } from "@/lib/path-state";
-	import { getSettingsSnapshot } from "@/lib/settings-store";
 	import type { ResourceSummary } from "@/lib/types";
-	import { buildResourceDetailReadSpec } from "./resourceDetailReadSpec";
+	import { ExactObjectOpener } from "./exactObjectOpener.svelte";
 	import { diagnosisBlocks, type DiagnosisRow } from "./workload-diagnosis";
 
 	let { client, resource, uid, kubeconfigSourceKey, formatTime, onInspect }: {
@@ -40,12 +39,8 @@
 	const blocks = $derived(query.data ? diagnosisBlocks(query.data, formatTime) : []);
 	const partial = $derived(workloadPartial(query.data?.gaps ?? []));
 
-	let opening = $state("");
-	let openError = $state("");
-	onDestroy(() => {
-		if (opening) void cancelBackendRequests(client, opening).catch(() => {});
-		opening = "";
-	});
+	const opener = new ExactObjectOpener(cache, () => ({ client, kubeconfigSourceKey }));
+	onDestroy(() => opener.dispose());
 
 	function canOpen({ open }: DiagnosisRow): boolean {
 		return Boolean(open?.apiVersion && builtinTarget({ kind: open.kind, apiVersion: open.apiVersion }));
@@ -55,37 +50,8 @@
 		return logs ? `Open ${logs.previous ? "previous " : ""}logs of ${logs.container} in ${name}` : `Open ${kind} ${name}`;
 	}
 
-	/** Reads the exact object first, so a replaced or deleted one is reported here instead of opened. */
-	async function openRow({ open: target, logs }: DiagnosisRow) {
-		if (!target || opening) return;
-		const request = createFiniteReadRequest("diagnosis", "diagnosis-target");
-		opening = request.requestId;
-		openError = "";
-		const source = kubeconfigSourceKey;
-		// Another source can hold another object with the same name.
-		const superseded = () => opening !== request.requestId || kubeconfigSourceKey !== source;
-		try {
-			const details = await getResourceDetails(client, target.cluster, target.kind, target.name,
-				target.namespace, source, { ...request, cancelScope: request.requestId });
-			if (superseded()) return;
-			const { summary } = details;
-			if (target.uid && summary.uid !== target.uid) {
-				openError = `${target.kind} ${target.name} has been replaced.`;
-				return;
-			}
-			// The panel that opens shows this read instead of starting the same one again.
-			const { yamlViewModeDefault, yamlEncodingDefault } = getSettingsSnapshot();
-			cache.setQueryData(buildResourceDetailReadSpec(summary, source, yamlViewModeDefault, yamlEncodingDefault).detailsQueryKey, details);
-			onInspect(summary, logs);
-		} catch (cause) {
-			if (superseded()) return;
-			const kind = isAppError(cause) ? cause.kind : undefined;
-			openError = kind === "notFound" ? `${target.kind} ${target.name} no longer exists.`
-				: kind === "forbidden" ? `Permission denied for ${target.kind} ${target.name}.`
-				: `Could not read ${target.kind} ${target.name}.`;
-		} finally {
-			if (opening === request.requestId) opening = "";
-		}
+	function openRow({ open: target, logs }: DiagnosisRow) {
+		if (target) void opener.open(target, (summary) => onInspect(summary, logs));
 	}
 </script>
 
@@ -121,7 +87,7 @@
 							<dd class="flex items-start justify-between gap-2 font-semibold">
 								<span class="min-w-0 break-words">{row.value}</span>
 								{#if row.open && canOpen(row)}
-									<Button variant="outline" size="xs" class="shrink-0" disabled={Boolean(opening)}
+									<Button variant="outline" size="xs" class="shrink-0" disabled={Boolean(opener.opening)}
 										aria-label={openLabel(row.open, row.logs)}
 										onclick={() => openRow(row)}>{row.logs ? row.logs.previous ? "Previous logs" : "Logs" : "Open"}</Button>
 								{/if}
@@ -131,6 +97,6 @@
 				</dl>
 			</div>
 		{/each}
-		{#if openError}<p role="status" class="text-xs text-destructive">{openError}</p>{/if}
+		{#if opener.error}<p role="status" class="text-xs text-destructive">{opener.error}</p>{/if}
 	</section>
 {/if}

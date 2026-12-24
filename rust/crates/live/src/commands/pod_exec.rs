@@ -17,6 +17,7 @@ pub fn benchmark_pod_exec_session_summary() -> PodExecSessionSummary {
         kubeconfig_source_label: Some("Benchmark source".to_string()),
         namespace: "payments".to_string(),
         pod_name: "checkout-0".to_string(),
+        pod_uid: None,
         container: Some("app".to_string()),
         command: vec![
             "sh".to_string(),

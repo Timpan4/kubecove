@@ -380,6 +380,7 @@
 				bind:status={tab.status}
 				{client}
 				resource={tab.resource}
+				podUid={tab.podUid}
 				kubeconfigSourceKey={tab.kubeconfigSourceKey}
 				container={tab.container}
 				command={tab.command}

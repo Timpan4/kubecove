@@ -8,6 +8,7 @@ fn valid_request() -> PodExecSessionRequest {
         kubeconfig_env_var: None,
         namespace: "default".to_string(),
         pod_name: "api-0".to_string(),
+        pod_uid: None,
         container: Some("api".to_string()),
         command: vec!["/bin/sh".to_string()],
         stdin: true,

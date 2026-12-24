@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { FOLLOW_ALL, logPodCounts, logSourceLabel, logSourceSuffix, selectsNoLogSource, setLogFollow, toggleLogContainer } from "../src/features/resource-detail/log-sources";
+import { FOLLOW_ALL, logPodCounts, logSourceIdentity, logSourceLabel, logSourceNotices, logSourceSuffix, selectsNoLogSource, setLogFollow, toggleLogContainer } from "../src/features/resource-detail/log-sources";
 import type { LogSourceState, LogSourcesMessage } from "../src/lib/types";
 
 const source = (podName: string, podUid: string, container: string, status: LogSourceState["status"]): LogSourceState => ({ podName, podUid, container, status });
@@ -35,4 +35,24 @@ test("the UID and container stay apart from the Pod name", () => {
 	expect(logSourceSuffix(line, new Set())).toBe("/api");
 	expect(logSourceSuffix(line, new Set(["api-0"]))).toBe(" (0a1b2c3d)/api");
 	expect(logSourceLabel(line, new Set(["api-0"]))).toBe("api-0 (0a1b2c3d)/api");
+});
+
+test("a restarted container is a stream of its own", () => {
+	const line = { podName: "api-0", podUid: "0a1b2c3d-0000", container: "api", restart: 2 };
+	const target = { kind: "StatefulSet", cluster: "dev", namespace: "shop", name: "api", age: "1m", health: "healthy" } as const;
+	expect(logSourceLabel(line, new Set())).toBe("api-0/api#2");
+	expect(logSourceLabel({ ...line, restart: 0 }, new Set())).toBe("api-0/api");
+	expect(logSourceIdentity(target, line)).toBe("dev / shop / api-0 / api · Pod UID 0a1b2c3d-0000 · Restart 2");
+});
+
+test("gaps, joins and clocks are dated, and an unverified Pod is not called joined", () => {
+	const current = report(
+		{ ...source("api-0", "a", "api", "streaming"), joined: true, joinedAt: "10:00:09", gap: true, gapAt: "10:00:30", restart: 1, clockOffset: 1200 },
+		{ ...source("api-1", "b", "api", "unverified"), joined: true, joinedAt: "10:00:10" },
+		{ ...source("api-2", "c", "api", "notFollowed"), joined: true, joinedAt: "10:00:11" },
+	);
+	expect(logSourceNotices(current, false, 1100, undefined, 1000)).toEqual({
+		problems: "Lines may be missing: api-0/api at 10:00:30. New Pods not followed: api-2. Owner not verified, so not read: api-1. Line times differ from arrival: api-0/api 1,200 s ahead.",
+		notes: "Joined: api-0 at 10:00:09. Only the newest 1,000 lines per container are searched, so this period can have more. 1,100 lines dropped while paused.",
+	});
 });

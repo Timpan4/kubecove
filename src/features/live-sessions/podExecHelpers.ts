@@ -10,6 +10,7 @@ export const POD_EXEC_SHELLS = [["/bin/sh"], ["/bin/bash"]] as const;
 export interface PodExecDraft {
 	command: readonly string[];
 	container?: string;
+	podUid?: string;
 	cols: number;
 	rows: number;
 }
@@ -62,6 +63,7 @@ export function buildPodExecRequest(
 		kubeconfigEnvVar: sessionRequestKubeconfigEnvVar(kubeconfigSource),
 		namespace: resource.namespace,
 		podName: resource.name,
+		podUid: draft.podUid,
 		container: draft.container || undefined,
 		command,
 		stdin: true,

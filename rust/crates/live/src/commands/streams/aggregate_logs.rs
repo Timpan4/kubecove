@@ -77,7 +77,10 @@ struct SourceUpdate {
 }
 
 enum SourceEvent {
-    Opened,
+    /// With the container's restart count, when the Pod was read.
+    Opened(Option<i32>),
+    /// How far the line timestamps are from their arrival.
+    Clock(Option<i64>),
     Closed(LogSourceStatus, Option<String>),
 }
 
@@ -88,8 +91,6 @@ struct SourceStreams {
     /// Sources whose log opened. Only the first open replays the tail, so a container that
     /// had not started yet loses nothing.
     attached: BTreeSet<LogSourceKey>,
-    /// Sources read before. By the next read the name may belong to a replacement.
-    tried: BTreeSet<LogSourceKey>,
     /// Sources that a pod event or watch renewal asked to retry while their task still
     /// ran or cooled down. They reconnect when that task finishes.
     retry: BTreeSet<LogSourceKey>,
@@ -321,10 +322,13 @@ impl AggregateLogs {
                                 cursor =
                                     usable_version(super::watch::watch_resource_version(&event));
                                 let pod_event = !matches!(event, WatchEvent::Bookmark(_));
-                                if let WatchEvent::Added(pod) | WatchEvent::Modified(pod) = &event {
-                                    self.verify_owners(std::slice::from_ref(pod)).await;
-                                }
-                                if self.pods.apply(event) {
+                                let settled = match &event {
+                                    WatchEvent::Added(pod) | WatchEvent::Modified(pod) => {
+                                        self.verify_owners(std::slice::from_ref(pod)).await
+                                    }
+                                    _ => false,
+                                };
+                                if self.pods.apply(event) || settled {
                                     if !self.sync_sources(true) {
                                         return;
                                     }
@@ -426,7 +430,11 @@ impl AggregateLogs {
 
     fn send_report(&mut self) {
         if self.report {
-            let report = self.board.report(&self.stream_id, self.pods.unverified());
+            let unverified = self
+                .selected
+                .iter()
+                .find_map(|source| self.pods.unverified(source));
+            let report = self.board.report(&self.stream_id, unverified);
             send(&self.channel, report);
         }
     }
@@ -447,21 +455,21 @@ impl AggregateLogs {
             return;
         }
         match event {
-            SourceEvent::Opened => {
-                let gap = !self.streams.attached.insert(source.clone());
-                self.board
-                    .set(&source, LogSourceStatus::Streaming, None, gap);
+            SourceEvent::Opened(restart) => {
+                let again = !self.streams.attached.insert(source.clone());
+                self.board.opened(&source, restart, again);
             }
-            SourceEvent::Closed(status, message) => self.board.set(&source, status, message, false),
+            SourceEvent::Clock(offset) => self.board.set_clock(&source, offset),
+            SourceEvent::Closed(status, message) => self.board.set(&source, status, message),
         }
     }
 
-    async fn verify_owners(&mut self, pods: &[Pod]) {
-        let before = self.pods.unverified().map(str::to_owned);
-        self.pods.verify(&self.client, &self.namespace, pods).await;
-        if self.pods.unverified() != before.as_deref() {
+    async fn verify_owners(&mut self, pods: &[Pod]) -> bool {
+        let settled = self.pods.verify(&self.client, &self.namespace, pods).await;
+        if settled {
             self.board.changed();
         }
+        settled
     }
 
     async fn relist(&mut self, pods: &[Pod], quiet: bool) -> bool {
@@ -506,6 +514,12 @@ impl AggregateLogs {
         // A replaced Pod has another UID, so its containers are other sources.
         let selected = self.pods.select(&self.selection, &self.selected);
         self.board.sync(&selected.active, &selected.left_out);
+        for (source, status) in &selected.left_out {
+            if *status == LogSourceStatus::Unverified {
+                let reason = self.pods.unverified(source).map(str::to_owned);
+                self.board.set(source, *status, reason);
+            }
+        }
         let changed = selected.active != self.selected || selected.wanted != self.wanted;
         self.selected = selected.active;
         self.wanted = selected.wanted;
@@ -519,9 +533,6 @@ impl AggregateLogs {
         let desired = std::mem::take(&mut self.selected);
         self.streams
             .attached
-            .retain(|source| desired.binary_search(source).is_ok());
-        self.streams
-            .tried
             .retain(|source| desired.binary_search(source).is_ok());
         self.streams
             .retry
@@ -567,7 +578,6 @@ impl AggregateLogs {
         if self.streams.attached.contains(&source) {
             options.tail_lines = Some(0);
         }
-        let retried = !self.streams.tried.insert(source.clone());
         let follow = options.range.is_none();
         let stream = stream_log_source(
             self.client.clone(),
@@ -578,7 +588,7 @@ impl AggregateLogs {
             self.stream_id.clone(),
             SourceReporter {
                 updates: self.updates.0.clone(),
-                verify: retried && self.report,
+                verify: self.report && !source.pod_uid.is_empty(),
                 inline_errors: !self.report,
             },
         );

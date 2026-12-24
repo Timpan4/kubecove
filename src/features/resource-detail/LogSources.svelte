@@ -16,11 +16,14 @@
 	let {
 		report,
 		selection,
+		service,
 		onSelect,
 		open = $bindable(false),
 	}: {
 		report: LogSourcesMessage;
 		selection: LogSourceSelection;
+		/** A Service owns no Pods, so its selector alone decides who joins. */
+		service: boolean;
 		onSelect: (selection: LogSourceSelection) => void;
 		open?: boolean;
 	} = $props();
@@ -53,7 +56,7 @@
 		<div class="flex items-center justify-between gap-3">
 			<span>
 				<span class="block font-medium">Follow new Pods</span>
-				<span class="block text-muted-foreground">{follow ? "Pods that join are read too." : "Only the selected Pods are read."}</span>
+				<span class="block text-muted-foreground">{!follow ? "Only the selected Pods are read." : service ? "Pods that match the Service selector are read too." : "Pods that join are read too."}</span>
 			</span>
 			<Switch
 				checked={follow}

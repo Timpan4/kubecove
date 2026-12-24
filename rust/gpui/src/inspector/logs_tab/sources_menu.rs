@@ -25,7 +25,12 @@ pub(super) fn sources_picker(
     cx: &mut Context<Inspector>,
 ) -> Option<AnyElement> {
     let id = logs.id;
-    let report = logs.sources.report.as_ref()?;
+    // A Pod stream reports only its clock.
+    let report = logs
+        .sources
+        .report
+        .as_ref()
+        .filter(|_| logs.is_aggregate())?;
     let (selected, total) = report.pod_counts(&logs.sources.selection);
     let title = format!("{selected} of {total} Pods selected");
     let text = if selected == total {
@@ -83,10 +88,11 @@ fn sources_menu(
     let id = logs.id;
     let selection = &logs.sources.selection;
     let follow = matches!(selection.pods, LogPodSelection::Follow { .. });
-    let follow_text = if follow {
-        "Pods that join are read too."
-    } else {
-        "Only the selected Pods are read."
+    // A Service owns no Pods, so its selector alone decides who joins.
+    let follow_text = match (follow, logs.resource.kind == "Service") {
+        (false, _) => "Only the selected Pods are read.",
+        (true, true) => "Pods that match the Service selector are read too.",
+        (true, false) => "Pods that join are read too.",
     };
     let next = set_follow(selection, report, !follow);
     let containers = report.containers();

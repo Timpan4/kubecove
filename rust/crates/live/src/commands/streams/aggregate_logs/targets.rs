@@ -146,6 +146,10 @@ fn map_label_selector(selector: &BTreeMap<String, String>) -> String {
 struct PodContainers {
     uid: Option<String>,
     names: Vec<String>,
+    /// The controller whose own owner decides whether the Pod is the workload's.
+    replica_set: Option<String>,
+    /// Missing from the first list, so following it needs a verified owner.
+    joined: bool,
     /// Its containers may still run and log until the Pod is deleted.
     terminating: bool,
 }
@@ -155,6 +159,8 @@ pub(super) struct PodSources {
     owner: PodOwner,
     containers: BTreeMap<String, PodContainers>,
     total: usize,
+    /// Whether the first list was read.
+    listed: bool,
 }
 
 /// The sources to read, and those left out with the reason.
@@ -184,12 +190,22 @@ impl PodSources {
     }
 
     /// Reads who owns `pods`, so `replace` and `apply` can tell the workload's own.
-    pub(super) async fn verify(&mut self, client: &Client, namespace: &str, pods: &[Pod]) {
-        self.owner.verify(client, namespace, pods).await;
+    pub(super) async fn verify(&mut self, client: &Client, namespace: &str, pods: &[Pod]) -> bool {
+        let settled = self.owner.verify(client, namespace, pods).await;
+        if settled {
+            // One answer covers every Pod of the ReplicaSet, not only those in `pods`.
+            let owner = &self.owner;
+            self.containers
+                .retain(|_, pod| !owner.disowns(pod.replica_set.as_deref()));
+            self.total = self.containers.values().map(|pod| pod.names.len()).sum();
+        }
+        settled
     }
 
-    pub(super) fn unverified(&self) -> Option<&str> {
-        self.owner.unverified()
+    /// Why the source's Pod only matches by labels.
+    pub(super) fn unverified(&self, source: &LogSourceKey) -> Option<&str> {
+        let pod = self.containers.get(&source.pod_name)?;
+        self.owner.unverified(pod.replica_set.as_deref())
     }
 
     #[cfg(any(test, feature = "bench-support"))]
@@ -210,6 +226,7 @@ impl PodSources {
         for pod in pods {
             self.update(pod);
         }
+        self.listed = true;
     }
 
     pub(super) fn apply(&mut self, event: WatchEvent<Pod>) -> bool {
@@ -247,6 +264,10 @@ impl PodSources {
             .filter(|name| !name.is_empty());
         let previous = self.containers.get(name);
         let same_pod = previous.is_none_or(|entry| entry.uid == pod.metadata.uid);
+        let joined = match previous {
+            Some(entry) if same_pod => entry.joined,
+            _ => self.listed,
+        };
         let previous = previous.map_or(&[][..], |entry| entry.names.as_slice());
         if same_pod && containers.clone().eq(previous.iter().map(String::as_str)) {
             return false;
@@ -265,6 +286,8 @@ impl PodSources {
                 PodContainers {
                     uid: pod.metadata.uid.clone(),
                     names: containers,
+                    replica_set: self.owner.replica_set(&pod.metadata).map(str::to_owned),
+                    joined,
                     terminating: false,
                 },
             );
@@ -308,7 +331,15 @@ impl PodSources {
         let mut added = Vec::new();
         for (pod, containers) in &self.containers {
             let uid = containers.uid.as_deref().unwrap_or_default();
-            let pod_left_out = uids.contains(uid) == (listed == LogSourceStatus::Excluded);
+            let follow = listed == LogSourceStatus::Excluded;
+            let pod_left_out = uids.contains(uid) == follow;
+            // Labels alone must not attach a Pod that nobody chose.
+            let unverified = follow
+                && containers.joined
+                && self
+                    .owner
+                    .unverified(containers.replica_set.as_deref())
+                    .is_some();
             for container in &containers.names {
                 let key = LogSourceKey {
                     pod_name: pod.clone(),
@@ -319,6 +350,8 @@ impl PodSources {
                     selected.left_out.push((key, listed));
                 } else if selection.excluded_containers.contains(container) {
                     selected.left_out.push((key, LogSourceStatus::Excluded));
+                } else if unverified {
+                    selected.left_out.push((key, LogSourceStatus::Unverified));
                 } else if current.binary_search(&key).is_ok() {
                     selected.active.push(key);
                 } else if !containers.terminating {

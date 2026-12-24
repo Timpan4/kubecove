@@ -1,11 +1,19 @@
 use super::{
     log_batches::{emit_log_batch, read_log_batches},
+    log_clock::LogClock,
     log_window::{LogRange, log_params},
     send,
 };
-use crate::commands::ClusterAccess;
-use crate::models::{LogLineSource, PodLogStreamRequest, StreamMessage, StreamStatus};
+use crate::commands::{
+    ClusterAccess,
+    pod_identity::{confirm_pod, container_restarts, previous_run},
+};
+use crate::models::{
+    LogLineSource, LogSourceState, LogSourceStatus, PodLogStreamRequest, StreamMessage,
+    StreamStatus,
+};
 use crate::runtime::Channel;
+use chrono::Utc;
 use futures_util::{AsyncBufReadExt, io::AsyncBufRead};
 use k8s_openapi::api::core::v1::Pod;
 use kube::api::{Api, LogParams};
@@ -62,8 +70,9 @@ pub(super) async fn run_pod_log_stream(
 
     let source = LogLineSource {
         pod_name: request.pod_name,
-        pod_uid: None,
+        pod_uid: request.pod_uid,
         container: request.container,
+        restart: None,
     };
     let result = read_source(
         &pods,
@@ -96,7 +105,30 @@ pub(super) async fn read_source(
             .log_stream(&source.pod_name, params)
             .await
             .map_err(|err| err.to_string())?;
+        let mut source = source.clone();
+        // Read after the log opened, so a replacement's lines never carry the old UID.
+        if let Some(uid) = &source.pod_uid {
+            let pod = confirm_pod(pods, &source.pod_name, uid).await?;
+            let run = if params.previous {
+                previous_run
+            } else {
+                container_restarts
+            };
+            source.restart = source
+                .container
+                .as_deref()
+                .and_then(|container| run(&pod, container));
+        }
+        let source = &source;
+        let mut clock = LogClock::new();
         read_log_batches(&mut logs, stream_id, Some(source), range, |lines| {
+            if params.follow
+                && source.pod_uid.is_some()
+                && let Some(line) = lines.last()
+                && clock.observe(line, Utc::now())
+            {
+                send(channel, clock_report(stream_id, source, clock.offset));
+            }
             emit_log_batch(stream_id, Some(source), batch_lines, lines, |message| {
                 send(channel, message)
             })
@@ -114,6 +146,29 @@ pub(super) async fn read_source(
         Some(container) => format!("{}/{container}: {message}", source.pod_name),
         None => format!("{}: {message}", source.pod_name),
     })
+}
+
+/// A single-Pod stream reports its source only to say how its clock differs.
+fn clock_report(stream_id: &str, source: &LogLineSource, offset: Option<i64>) -> StreamMessage {
+    StreamMessage::LogSources {
+        stream_id: stream_id.to_owned(),
+        sources: vec![LogSourceState {
+            pod_name: source.pod_name.clone(),
+            pod_uid: source.pod_uid.clone(),
+            container: source.container.clone().unwrap_or_default(),
+            status: LogSourceStatus::Streaming,
+            message: None,
+            joined: false,
+            joined_at: None,
+            gap: false,
+            gap_at: None,
+            restart: source.restart,
+            clock_offset: offset,
+        }],
+        unlisted: 0,
+        limit: 1,
+        unverified: None,
+    }
 }
 
 // Product budget approved for a single log line; it excludes the truncation notice.
@@ -205,6 +260,82 @@ pub async fn benchmark_read_log_line(
 mod tests {
     use super::*;
     use futures_util::io::{BufReader, Cursor};
+    use http::{Request, Response};
+    use kube::{Client, client::Body};
+    use std::sync::{Arc, Mutex};
+
+    // Failure modes: a Pod that took over the name is read as the one the user opened, or a
+    // line does not say which run of the container wrote it.
+    #[tokio::test]
+    async fn a_pod_stream_reads_only_the_expected_uid() {
+        let running = serde_json::json!({"running": {}});
+        let backing_off = serde_json::json!({"waiting": {"reason": "CrashLoopBackOff"}});
+        for (previous, uid, state, expected) in [
+            (false, "one", &running, Ok(Some(3))),
+            (true, "one", &running, Ok(Some(2))),
+            // The run that ended is the last one counted.
+            (true, "one", &backing_off, Ok(Some(3))),
+            (false, "two", &running, Err("The Pod was replaced.")),
+        ] {
+            let (service, mut requests) = tower_test::mock::pair::<Request<Body>, Response<Body>>();
+            let pods = Api::namespaced(Client::new(service, "default"), "default");
+            let received = Arc::new(Mutex::new(Vec::new()));
+            let sink = Arc::clone(&received);
+            let channel = Channel::new(move |message| {
+                sink.lock().unwrap().push(message);
+                Ok(())
+            });
+            let source = LogLineSource {
+                pod_name: "api".into(),
+                pod_uid: Some("one".into()),
+                container: Some("app".into()),
+                restart: None,
+            };
+            let params = LogParams {
+                follow: !previous,
+                previous,
+                ..LogParams::default()
+            };
+            let server = async {
+                let (log, reply) = requests.next_request().await.unwrap();
+                assert_eq!(log.uri().path(), "/api/v1/namespaces/default/pods/api/log");
+                reply.send_response(Response::new(Body::from(b"line\n".to_vec())));
+                let (read, reply) = requests.next_request().await.unwrap();
+                assert_eq!(read.uri().path(), "/api/v1/namespaces/default/pods");
+                let pods = serde_json::json!({"metadata": {}, "items": [{
+                    "metadata": {"name": "api", "uid": uid},
+                    "status": {"containerStatuses": [{
+                        "name": "app", "image": "", "imageID": "", "ready": true,
+                        "restartCount": 3, "state": state
+                    }]},
+                }]});
+                reply.send_response(Response::new(Body::from(pods.to_string().into_bytes())));
+            };
+            let read = read_source(&pods, &params, &source, None, true, "logs", &channel);
+            let (result, ()) = tokio::join!(read, server);
+            let received = received.lock().unwrap();
+            match expected {
+                Ok(restart) => {
+                    assert_eq!(result, Ok(()));
+                    let [
+                        StreamMessage::LogLines {
+                            source: Some(source),
+                            ..
+                        },
+                    ] = received.as_slice()
+                    else {
+                        panic!("unexpected messages: {received:?}");
+                    };
+                    assert_eq!(source.pod_uid.as_deref(), Some("one"));
+                    assert_eq!(source.restart, restart);
+                }
+                Err(message) => {
+                    assert!(result.unwrap_err().contains(message));
+                    assert!(received.is_empty(), "a replacement's line was shown");
+                }
+            }
+        }
+    }
 
     #[tokio::test]
     async fn oversized_line_is_marked_and_next_line_is_preserved() {

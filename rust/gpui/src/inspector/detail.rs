@@ -22,7 +22,9 @@ use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, KeyDownEvent, MouseButton, MouseMoveEvent,
     ScrollHandle, SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
-use kubecove_lib::models::{AppError, HealthAssessment, ResourceDetailsFull, ResourceSummary};
+use kubecove_lib::models::{
+    AppError, HealthAssessment, LogTimeRange, ResourceDetailsFull, ResourceSummary,
+};
 use std::sync::Arc;
 
 mod pane;
@@ -41,6 +43,8 @@ pub(super) struct LoadingDetail {
     /// The tab `open_resource_on` asked for or the user picked while the read
     /// runs, shown once the read succeeds.
     pub tab: Option<DetailTab>,
+    /// The period its logs open on.
+    pub log_range: Option<LogTimeRange>,
     _read: Task<()>,
 }
 
@@ -148,6 +152,8 @@ pub(super) struct ResourceDetail {
     pub logs: Option<LogsState>,
     /// The run the Logs tab opens on instead of the first container's current one.
     pub log_target: Option<super::log_view::LogRun>,
+    /// The period that the timeline, an incident or a request path finding asked for.
+    pub log_range: Option<LogTimeRange>,
     pub(super) diagnosis: DiagnosisState,
     pub revisions: Option<RevisionsState>,
     pub(super) rollout: Option<super::rollout::Rollout>,
@@ -180,6 +186,12 @@ fn timeline_source(data: &ResourceDetailsFull) -> Arc<[u8]> {
 }
 
 impl ResourceDetail {
+    /// `timeRange` of the opened tab state: Events and logs share one period.
+    pub(super) fn set_period(&mut self, period: Option<LogTimeRange>) {
+        self.events.range.clone_from(&period);
+        self.log_range = period;
+    }
+
     pub fn new(
         data: ResourceDetailsFull,
         window: &mut Window,
@@ -247,6 +259,7 @@ impl ResourceDetail {
             storage: Default::default(),
             logs: None,
             log_target: None,
+            log_range: None,
             diagnosis: Default::default(),
             revisions: None,
             rollout: None,
@@ -364,6 +377,7 @@ impl Inspector {
         self.detail = Detail::Loading(Box::new(LoadingDetail {
             resource,
             tab,
+            log_range: None,
             _read: read,
         }));
         cx.notify();
@@ -430,8 +444,21 @@ impl Inspector {
                 return;
             }
         };
-        let LoadingDetail { resource, tab, .. } = loading;
-        self.show_loaded_detail(resource, tab, result, window, cx);
+        let LoadingDetail {
+            resource,
+            tab,
+            log_range,
+            ..
+        } = loading;
+        // The Logs tab starts its stream as it opens, so it opens once the period is set.
+        let logs = log_range.is_some() && tab == Some(DetailTab::Logs);
+        self.show_loaded_detail(resource, tab.filter(|_| !logs), result, window, cx);
+        if let Detail::Ready(detail) = &mut self.detail {
+            detail.set_period(log_range);
+            if logs && available(DetailTab::Logs, &detail.data.summary) {
+                self.set_tab(DetailTab::Logs, window, cx);
+            }
+        }
     }
 
     pub(super) fn show_loaded_detail(

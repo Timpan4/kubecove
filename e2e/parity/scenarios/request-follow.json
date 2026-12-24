@@ -1,0 +1,98 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "request-follow.change-events-logs",
+      "title": "A selector mismatch leads to the rollout change, the Events and the logs of its exact Pod for one time, in one step each",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "todo-web" },
+        { "action": "openResource", "kind": "Service", "namespace": "todo", "name": "todo-web" },
+        { "action": "expectPageText", "text": "The path to Service todo/todo-web breaks." },
+        { "action": "expectPageText", "text": "Configured routing and observed endpoint state. KubeCove does not send or observe requests." },
+        { "action": "coverageClick", "label": "Compare revisions of Deployment todo-web" },
+        { "action": "expectDetail", "kind": "Deployment", "namespace": "todo", "name": "todo-web" },
+        { "action": "expectDetailTab", "tab": "Revisions" },
+        { "action": "closeDetail" },
+        { "action": "openResource", "kind": "Service", "namespace": "todo", "name": "todo-web" },
+        { "action": "coverageClick", "label": "Events of Pod todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "expectDetail", "kind": "Pod", "namespace": "todo", "name": "todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "expectPageText", "text": "0 of 2 events are outside this time." },
+        { "action": "clickDetailControl", "label": "Show all events" },
+        { "action": "closeDetail" },
+        { "action": "openResource", "kind": "Service", "namespace": "todo", "name": "todo-web" },
+        { "action": "coverageClick", "label": "Logs of Pod todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "expectDetail", "kind": "Pod", "namespace": "todo", "name": "todo-web-54b7f7bdbc-5g7dz" },
+        { "action": "expectDetailTab", "tab": "Logs" },
+        { "action": "showTab", "tab": "Events" },
+        { "action": "expectPageText", "text": "0 of 2 events are outside this time." }
+      ]
+    },
+    {
+      "id": "request-follow.unread-change-and-replaced-pod",
+      "title": "A ready Pod behind a target port that it does not declare says what was not read, and a Pod that was replaced does not open",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "search", "value": "grafana" },
+        { "action": "openResource", "kind": "Service", "namespace": "monitoring", "name": "grafana" },
+        { "action": "expectPageText", "text": "1 matched, 1 ready" },
+        { "action": "expectPageText", "text": "Port service targets container port \"web\", which 1 of 1 Pod does not declare. KubeCove did not check what the containers listen on." },
+        { "action": "expectPageText", "text": "ReplicaSet grafana-5d7864bb9c could not be read: permission denied. The rollout change is unknown." },
+        { "action": "coverageClick", "label": "Logs of Pod grafana-5d7864bb9c-4twqz" },
+        { "action": "expectPageText", "text": "Pod grafana-5d7864bb9c-4twqz has been replaced." },
+        { "action": "expectDetail", "kind": "Service", "namespace": "monitoring", "name": "grafana" }
+      ]
+    },
+    {
+      "id": "request-follow.denied-reads-and-port-logs",
+      "title": "Denied EndpointSlice and NetworkPolicy reads are gaps, and a target port that differs from the EndpointSlice leads to the logs of one Pod for the time since the change",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openResources" },
+        { "action": "search", "value": "cert-manager" },
+        { "action": "openResource", "kind": "Service", "namespace": "cert-manager", "name": "cert-manager", "context": "admin@solid-k8s" },
+        { "action": "expectPageText", "text": "No break found in the parts of the path to Service cert-manager/cert-manager that could be read." },
+        { "action": "expectPageText", "text": "EndpointSlices could not be listed: permission denied. Endpoint state is unverified." },
+        { "action": "expectPageText", "text": "NetworkPolicies could not be listed: permission denied. Whether one selects these Pods is unverified." },
+        { "action": "closeDetail" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Service", "namespace": "payments", "name": "payments-api", "context": "admin@solid-k8s" },
+        { "action": "expectPageText", "text": "Port http targets 9090, which no container declares on 2 of 2 Pods. Declaring ports is optional, so the port may still be correct. KubeCove did not check what the containers listen on." },
+        { "action": "expectPageText", "text": "Port http is published on 8080 instead of 9090 for 2 ready Pods. The EndpointSlices may be behind the Service, so requests can go to the old port." },
+        { "action": "coverageClick", "label": "Logs of Pod payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "expectDetail", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "expectDetailContext", "context": "admin@solid-k8s" },
+        { "action": "expectLogRangeTooltip", "start": "2026-06-29T09:40:00Z", "end": "2026-06-29T10:00:03Z" }
+      ]
+    },
+    {
+      "id": "request-follow.compare-contexts",
+      "title": "The path of a Service is compared with the same Service in another context",
+      "steps": [
+        { "action": "openLauncher" },
+        { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
+        { "action": "saveWorkspace" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Service", "namespace": "payments", "name": "payments-api", "context": "mock-dev" },
+        { "action": "expectDetailContext", "context": "mock-dev" },
+        { "action": "openComparison" },
+        { "action": "chooseComparison", "context": "admin@solid-k8s", "namespace": "payments", "name": "payments-api" },
+        { "action": "runComparison" },
+        { "action": "expectPageText", "text": "2 parts of the configured path differ." },
+        { "action": "expectPageText", "text": "Port http is published on 8080 instead of 9090 for 2 ready Pods. The EndpointSlices may be behind the Service, so requests can go to the old port." },
+        { "action": "expectPageText", "text": "This copy: 80/TCP to targetPort 8080: 8080 on 2 Pods. EndpointSlices publish 8080" },
+        { "action": "expectPageText", "text": "Selected copy: 80/TCP to targetPort 9090: 9090 not declared on 2 Pods. EndpointSlices publish 8080" },
+        { "action": "closeComparison" },
+        { "action": "expectDetail", "kind": "Service", "namespace": "payments", "name": "payments-api" }
+      ]
+    }
+  ]
+}

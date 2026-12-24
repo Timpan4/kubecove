@@ -128,8 +128,8 @@ pub use rbac::{
 };
 pub use redaction::redact_sensitive_detail;
 pub use request_path::{
-    PathFinding, PathFindingCode, PathFindingSeverity, PathObject, PathStep, RequestPath,
-    RequestRoute, ServicePath,
+    PathChange, PathFinding, PathFindingCode, PathFindingSeverity, PathObject, PathRelated,
+    PathStep, RequestPath, RequestRoute, ServicePath,
 };
 pub use resource::{
     DeploymentRevision, GitOpsOwnerSummary, KubernetesYamlLintDiagnostic, KubernetesYamlLintResult,

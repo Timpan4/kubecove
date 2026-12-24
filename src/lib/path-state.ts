@@ -5,6 +5,7 @@ import type { TreeNodeId } from "./tree-nav";
 import { isBoolean, isRecord, isString } from "./type-guards";
 import type {
 	JsonValue,
+	LogTimeRange,
 	ResourceKindSelection,
 	ResourceSummary,
 	TopologyMode,
@@ -100,10 +101,12 @@ export interface PathStateResourceBrowserState {
 	tablePanelOpen: boolean;
 }
 
-/** A container whose logs to open. `previous` is its run before the last restart. */
+/** The logs to open. `previous` is the container's run before the last restart. */
 export interface LogTarget {
-	container: string;
+	container?: string;
 	previous?: boolean;
+	/** Reads only this time. */
+	timeRange?: LogTimeRange;
 }
 
 export interface PathStateResourceDetailState {
@@ -113,6 +116,8 @@ export interface PathStateResourceDetailState {
 	selectedContainer: string;
 	/** Set only by the control that opens the panel. A restored panel shows the current run. */
 	logPrevious?: boolean;
+	/** Set only by the control that opens the panel, for its Events or logs. */
+	timeRange?: LogTimeRange;
 	logFilter: string;
 	logWrapLines: boolean;
 	logLatestFirst: boolean;

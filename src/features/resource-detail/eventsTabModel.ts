@@ -1,4 +1,4 @@
-import type { ResourceEventSummary } from "../../lib/types";
+import type { LogTimeRange, ResourceEventSummary } from "../../lib/types";
 
 export type EventTypeFilter = "all" | "warning" | "normal";
 
@@ -76,13 +76,24 @@ function matchesSearch(event: ResourceEventSummary, query: string): boolean {
 		.some((value) => normalized(value).includes(query));
 }
 
+/** Both ends count. An event without a time stays, since nothing says that it is outside. */
+function inRange(event: ResourceEventSummary, start: number, end: number): boolean {
+	const time = eventTimeValue(event);
+	return !Number.isFinite(time) || (start <= time && time <= end);
+}
+
 export function filterResourceEvents(
 	events: ResourceEventSummary[],
 	typeFilter: EventTypeFilter,
 	query: string,
+	range?: LogTimeRange,
 ): ResourceEventSummary[] {
 	const searchQuery = normalized(query);
-	return events.filter(
+	const matching = events.filter(
 		(event) => matchesType(event, typeFilter) && matchesSearch(event, searchQuery),
 	);
+	if (!range) return matching;
+	const start = Date.parse(range.start);
+	const end = Date.parse(range.end);
+	return matching.filter((event) => inRange(event, start, end));
 }

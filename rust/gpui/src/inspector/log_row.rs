@@ -5,6 +5,7 @@ use super::controls::{Variant, button};
 use super::logs_state::LogsState;
 use super::overlay_motion::Tooltip;
 use super::timestamp_text;
+use crate::log_sources::source_identity;
 use crate::logs::{
     LogField, LogLevel, ParsedLogLine, highlight_ranges, inline_log_text, time_label,
 };
@@ -27,16 +28,10 @@ fn yellow300(alpha: f32) -> Hsla {
     oklch(0.905, 0.182, 98.111, alpha)
 }
 
-/// The exact Pod behind a source label.
-fn source_title(line: &ParsedLogLine, label: &SharedString) -> SharedString {
-    match line
-        .source
-        .as_ref()
-        .and_then(|source| source.pod_uid.as_ref())
-    {
-        Some(uid) => format!("{label} · Pod UID {uid}").into(),
-        None => label.clone(),
-    }
+/// The exact stream a line came from.
+fn source_title(line: &ParsedLogLine, logs: &LogsState) -> Option<SharedString> {
+    let source = line.source.as_ref()?;
+    Some(source_identity(&logs.resource, source).into())
 }
 
 /// The Pod and container a line came from. A narrow row shortens the Pod's name to its first
@@ -51,7 +46,7 @@ fn source_label(
         return None;
     }
     let label = logs.line_source(line);
-    let title = source_title(line, &label);
+    let title = source_title(line, logs).unwrap_or_else(|| label.clone());
     let name = line
         .source
         .as_ref()
@@ -59,8 +54,9 @@ fn source_label(
         .filter(|name| label.starts_with(*name))
         .unwrap_or(&label);
     let (name, suffix) = label.split_at(name.len());
-    // The UID needs more room beside the container than a plain name does.
-    let width = if suffix.starts_with(" (") { 0.5 } else { 0.3 };
+    // The UID or restart needs more room beside the container than a plain name does.
+    let wide = suffix.starts_with(" (") || suffix.contains('#');
+    let width = if wide { 0.5 } else { 0.3 };
     let mut name = div().min_w(px(25.)).truncate().child(name.to_owned());
     name.style().flex_shrink = Some(1000.);
     Some(
@@ -398,6 +394,18 @@ fn one_line_row(
             .when(!structure.fields.is_empty(), |details| {
                 details.child(field_chips(&structure.fields, term))
             })
+            .children(source_title(line, logs).map(|identity| {
+                div()
+                    .id(("log-identity", position))
+                    .test_support()
+                    .aria_label(identity.clone())
+                    .w_full()
+                    .font_family(MONO)
+                    .text_size(px(10.5))
+                    .line_height(px(15.))
+                    .text_color(Tokens::muted_foreground())
+                    .child(identity)
+            }))
             .child(copy_line(line, logs, position, cx))
     });
     div()

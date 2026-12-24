@@ -1,18 +1,19 @@
 //! Turns one Service and its related objects into the steps of its configured path.
 
+mod policies;
+mod service_ports;
+
 use super::super::topology_network::selector_matches;
 use super::endpoints::ObservedEndpoints;
-use super::outdated_port::outdated_port;
 use super::pod_state::{is_finished, is_ready, pod_state};
-use super::ports::{PodPort, protocol, resolve_on_pod, target_text};
 use crate::models::{
     PathFinding, PathFindingCode as Code, PathFindingSeverity as Severity, PathObject, PathStep,
     ServicePath,
 };
-use k8s_openapi::api::core::v1::{Pod, Service, ServicePort};
+use k8s_openapi::api::core::v1::{Pod, Service};
 use k8s_openapi::api::discovery::v1::EndpointSlice;
 use k8s_openapi::api::networking::v1::NetworkPolicy;
-use kube::core::{ObjectMeta, Selector, SelectorExt};
+use kube::core::ObjectMeta;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
@@ -46,6 +47,7 @@ pub(super) const DRAINING: &str =
 #[derive(Clone)]
 pub(super) struct Nearest {
     pub pod: PathObject,
+    pub metadata: ObjectMeta,
     /// How many Pods were compared, when the namespace holds more.
     pub only_first: Option<usize>,
 }
@@ -108,6 +110,22 @@ pub(super) fn object(
         name: metadata.name.clone().unwrap_or_default(),
         uid: metadata.uid.clone(),
         detail: None,
+    }
+}
+
+pub(super) fn slice_object(namespace: &str, slice: &EndpointSlice) -> PathObject {
+    object(
+        "discovery.k8s.io/v1",
+        "EndpointSlice",
+        namespace,
+        &slice.metadata,
+    )
+}
+
+pub(super) fn pod_object(namespace: &str, pod: &Pod) -> PathObject {
+    PathObject {
+        detail: Some(pod_state(pod)),
+        ..object("v1", "Pod", namespace, &pod.metadata)
     }
 }
 
@@ -210,10 +228,7 @@ impl<'a> Builder<'a> {
     }
 
     fn pod_object(&self, pod: &Pod) -> PathObject {
-        PathObject {
-            detail: Some(pod_state(pod)),
-            ..object("v1", "Pod", self.evidence.namespace, &pod.metadata)
-        }
+        pod_object(self.evidence.namespace, pod)
     }
 
     fn selector_and_pods(&mut self) {
@@ -344,94 +359,6 @@ impl<'a> Builder<'a> {
         ));
     }
 
-    fn port(&mut self, index: usize, port: &ServicePort, endpoints: Option<&ObservedEndpoints>) {
-        let target = target_text(port);
-        let mut resolved: BTreeMap<PodPort, Vec<&Pod>> = BTreeMap::new();
-        for pod in &self.active_pods {
-            resolved
-                .entry(resolve_on_pod(port, pod))
-                .or_default()
-                .push(pod);
-        }
-        let label = match port.name.as_deref().filter(|name| !name.is_empty()) {
-            Some(name) => format!("Port {name}"),
-            None => format!("Port {}", port.port),
-        };
-        let mut value = format!(
-            "{}/{} to targetPort {target}",
-            port.port,
-            protocol(port.protocol.as_ref())
-        );
-        let per_pod: Vec<_> = resolved
-            .iter()
-            .map(|(result, pods)| {
-                let pods = count(pods.len(), "Pod");
-                match result {
-                    PodPort::Declared(number) => format!("{number} on {pods}"),
-                    PodPort::Undeclared(number) => format!("{number} not declared on {pods}"),
-                    PodPort::NameMissing => format!("missing on {pods}"),
-                }
-            })
-            .collect();
-        if !per_pod.is_empty() {
-            let _ = write!(value, ": {}", per_pod.join(", "));
-        }
-        if let Some(endpoints) = endpoints.filter(|endpoints| !endpoints.endpoints.is_empty()) {
-            let published = endpoints.published_ports(port);
-            if published.is_empty() {
-                value.push_str(if self.slices_truncated() {
-                    ". The EndpointSlices read publish no port for it. More exist"
-                } else {
-                    ". EndpointSlices publish no port for it"
-                });
-            } else {
-                let numbers: Vec<_> = published.iter().map(ToString::to_string).collect();
-                let _ = write!(value, ". EndpointSlices publish {}", numbers.join(", "));
-            }
-        }
-        self.step(label.clone(), value, Vec::new());
-
-        for (result, pods) in &resolved {
-            let affected = format!("{} of {}", pods.len(), count(self.active_pods.len(), "Pod"));
-            let everywhere = pods.len() == self.active_pods.len() && !self.pods_truncated;
-            let (code, severity, message) = match result {
-                PodPort::Declared(_) => continue,
-                PodPort::NameMissing => (
-                    Code::NamedPortMissing,
-                    if everywhere && !self.headless {
-                        Severity::Break
-                    } else {
-                        Severity::Warning
-                    },
-                    format!(
-                        "{label} targets container port \"{target}\", which {affected} {} not declare.{}",
-                        if pods.len() == 1 { "does" } else { "do" },
-                        if self.headless {
-                            " Clients of a headless Service connect to the Pod port directly."
-                        } else {
-                            ""
-                        }
-                    ),
-                ),
-                PodPort::Undeclared(number) => (
-                    Code::PortNotDeclared,
-                    Severity::Warning,
-                    format!(
-                        "{label} targets {number}, which no container declares on {affected}. Declaring ports is optional, so the port may still be correct."
-                    ),
-                ),
-            };
-            let next = self.pod_object(pods[0]);
-            self.ports
-                .push((index, finding(code, severity, message, Some(next))));
-        }
-        if let Some(endpoints) = endpoints {
-            self.port_without_ready_endpoint(index, port, &label, endpoints);
-            let outdated = outdated_port(self.evidence, port, &label, endpoints);
-            self.ports.extend(outdated.map(|finding| (index, finding)));
-        }
-    }
-
     fn publishes_not_ready(&self) -> bool {
         let spec = self.evidence.service.spec.as_ref();
         spec.and_then(|spec| spec.publish_not_ready_addresses) == Some(true)
@@ -445,63 +372,6 @@ impl<'a> Builder<'a> {
                 ..
             }
         )
-    }
-
-    /// Ready endpoints of another port do not serve this one. `endpoints` reports a
-    /// Service that has none at all.
-    fn port_without_ready_endpoint(
-        &mut self,
-        index: usize,
-        port: &ServicePort,
-        label: &str,
-        endpoints: &ObservedEndpoints,
-    ) {
-        let explained = self
-            .ports
-            .iter()
-            .any(|(at, finding)| *at == index && finding.severity == Severity::Break);
-        if explained || endpoints.ready_for_port(port) > 0 {
-            return;
-        }
-        let truncated = self.slices_truncated();
-        let draining = !self.headless && endpoints.draining_for_port(port);
-        let any_ready = endpoints.count(|endpoint| endpoint.ready) > 0;
-        if !any_ready && (draining || !self.draining) {
-            return;
-        }
-        let severity = if truncated {
-            Severity::Unverified
-        } else if draining || self.headless {
-            // Clients of a headless Service connect to the Pod port directly.
-            Severity::Warning
-        } else {
-            Severity::Break
-        };
-        let message = match (truncated, any_ready) {
-            (true, _) => format!(
-                "{label} has no ready endpoint in the EndpointSlices read. More exist, so it is unverified."
-            ),
-            (false, true) => format!(
-                "{label} has no ready endpoint. The ready endpoints do not publish it.{}",
-                if draining { DRAINING } else { "" }
-            ),
-            (false, false) => format!(
-                "{label} has no endpoint that serves. The terminating endpoints that still serve do not publish it."
-            ),
-        };
-        let namespace = self.evidence.namespace;
-        let next = endpoints.slices.first().map(|slice| {
-            object(
-                "discovery.k8s.io/v1",
-                "EndpointSlice",
-                namespace,
-                &slice.metadata,
-            )
-        });
-        self.ports.push((
-            index,
-            finding(Code::EndpointsMissing, severity, message, next),
-        ));
     }
 
     fn endpoints(&mut self, endpoints: Option<&ObservedEndpoints>) {
@@ -546,14 +416,7 @@ impl<'a> Builder<'a> {
         let slices: Vec<_> = observed
             .slices
             .iter()
-            .map(|slice| {
-                object(
-                    "discovery.k8s.io/v1",
-                    "EndpointSlice",
-                    evidence.namespace,
-                    &slice.metadata,
-                )
-            })
+            .map(|slice| slice_object(evidence.namespace, slice))
             .collect();
         let first_slice = slices.first().cloned();
         self.step("EndpointSlices", value, slices);
@@ -630,8 +493,8 @@ impl<'a> Builder<'a> {
             .iter()
             .filter_map(|pod| pod.metadata.uid.as_deref())
             .collect();
-        let outdated =
-            observed.count(|endpoint| endpoint.pod_uid.is_some_and(|uid| !current.contains(uid)));
+        let replaced = |uid: &str| !current.contains(uid);
+        let outdated = observed.count(|endpoint| endpoint.pod_uid.is_some_and(replaced));
         if outdated > 0 {
             self.after_ports.push(finding(
                 Code::EndpointsOutdated,
@@ -644,78 +507,11 @@ impl<'a> Builder<'a> {
                         format!("{outdated} endpoints refer")
                     }
                 ),
-                None,
+                observed
+                    .slice_with_pod(replaced)
+                    .map(|slice| slice_object(evidence.namespace, slice)),
             ));
         }
-    }
-
-    fn policies(&mut self) {
-        if self.active_pods.is_empty() {
-            return;
-        }
-        let evidence = self.evidence;
-        let (value, objects) = match evidence.policies {
-            Listing::NotRead => return,
-            Listing::Unreadable(reason) => (format!("Unverified: {reason}"), Vec::new()),
-            Listing::Read { items, truncated } => {
-                let objects: Vec<_> = items
-                    .iter()
-                    .filter_map(|policy| self.selecting_policy(policy))
-                    .collect();
-                let scope = match (*truncated, self.pods_truncated) {
-                    (true, _) => " More policies exist.",
-                    (false, true) => " Only the listed Pods were compared.",
-                    (false, false) => "",
-                };
-                let value = match objects.len() {
-                    0 if *truncated => {
-                        format!("None of the policies read selects these Pods.{scope}")
-                    }
-                    0 => format!("None selects these Pods.{scope}"),
-                    1 => format!(
-                        "1 selects these Pods and may restrict traffic. Not evaluated.{scope}"
-                    ),
-                    n => format!(
-                        "{n} select these Pods and may restrict traffic. Not evaluated.{scope}"
-                    ),
-                };
-                (value, objects)
-            }
-        };
-        self.step("NetworkPolicies", value, objects);
-    }
-
-    fn selecting_policy(&self, policy: &NetworkPolicy) -> Option<PathObject> {
-        let spec = policy.spec.as_ref()?;
-        let none = BTreeMap::new();
-        // A selector this client cannot parse stays listed: it may select the Pods.
-        let selector = match &spec.pod_selector {
-            Some(selector) => Selector::try_from(selector.clone()).ok(),
-            None => Some(Selector::default()),
-        };
-        let selects = self.active_pods.iter().any(|pod| {
-            let labels = pod.metadata.labels.as_ref().unwrap_or(&none);
-            selector
-                .as_ref()
-                .is_none_or(|selector| selector.matches(labels))
-        });
-        if !selects {
-            return None;
-        }
-        let types = spec.policy_types.clone().unwrap_or_else(|| {
-            let mut types = vec!["Ingress".to_owned()];
-            types.extend(spec.egress.as_ref().map(|_| "Egress".to_owned()));
-            types
-        });
-        Some(PathObject {
-            detail: Some(types.join(", ")),
-            ..object(
-                "networking.k8s.io/v1",
-                "NetworkPolicy",
-                self.evidence.namespace,
-                &policy.metadata,
-            )
-        })
     }
 
     fn note(&self) -> Option<String> {
@@ -779,6 +575,7 @@ impl<'a> Builder<'a> {
                 summary,
                 findings,
                 steps: self.steps,
+                related: None,
             },
             before_ports: self.before_ports,
             ports: self.ports,

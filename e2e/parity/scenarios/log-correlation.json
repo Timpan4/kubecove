@@ -1,0 +1,113 @@
+{
+	"fixture": "browser-mocks",
+	"context": "mock-dev",
+	"scenarios": [
+		{
+			"id": "logs.correlation.rollout",
+			"title": "Follow reads both replacement Pods of a rollout by UID, dates the join and the gap, and leaving the workspace stops the stream",
+			"steps": [
+				{ "action": "openSettings" },
+				{ "action": "showSettingsSection", "section": "General" },
+				{ "action": "selectSettingOption", "setting": "Timestamp timezone", "value": "UTC" },
+				{ "action": "showSettingsSection", "section": "Appearance" },
+				{ "action": "selectSettingOption", "setting": "Log layout", "value": "One line" },
+				{ "action": "closeSettings" },
+				{ "action": "coverageScript", "script": "logs-pods" },
+				{ "action": "openResources" },
+				{ "action": "collapseSidebar" },
+				{ "action": "sidebarToggle", "path": ["Workloads"] },
+				{ "action": "sidebarSelect", "path": ["Workloads", "StatefulSet"] },
+				{ "action": "openResource", "kind": "StatefulSet", "namespace": "tenant-ledger", "name": "ledger" },
+				{ "action": "showTab", "tab": "Logs" },
+				{ "action": "resizeDetail", "key": "End" },
+				{ "action": "logPodsEvent", "event": "rollout" },
+				{ "action": "expectLogLines", "lines": ["ledger-1 boots", "ledger-0 replays journal", "{\"level\":\"info\",\"msg\":\"cut", "ledger-0 ready", "ledger-0 replacement ready", "ledger-1 replacement slow", "{\"level\":\"error\",\"msg\":"] },
+				{ "action": "expectLogRowSources", "sources": ["ledger-1 (1b2c3d4e)/ledger", "ledger-0 (0a1b2c3d)/ledger", "ledger-1 (1b2c3d4e)/ledger", "ledger-0 (0a1b2c3d)/ledger", "ledger-0 (9f8e7d6c)/ledger", "ledger-1 (8e7d6c5b)/ledger", "ledger-1 (8e7d6c5b)/ledger"] },
+				{ "action": "expectLogNotices", "problems": "Denied: ledger-2/ledger.", "notes": "Joined: ledger-0 (9f8e7d6c) at 10:00:09 UTC, ledger-1 (8e7d6c5b) at 10:00:14 UTC. Left: ledger-0 (0a1b2c3d), ledger-1 (1b2c3d4e). Lines are ordered by timestamp. Order across Pods is approximate." },
+				{ "action": "logPodsEvent", "event": "reconnect" },
+				{ "action": "expectLogLines", "lines": ["ledger-1 boots", "ledger-0 replays journal", "{\"level\":\"info\",\"msg\":\"cut", "ledger-0 ready", "ledger-0 replacement ready", "ledger-1 replacement slow", "{\"level\":\"error\",\"msg\":", "ledger-1 resumes"] },
+				{ "action": "expectLogNotices", "problems": "Denied: ledger-2/ledger. Lines may be missing: ledger-1 (8e7d6c5b)/ledger at 10:00:30 UTC. Line times differ from arrival: ledger-1 (8e7d6c5b)/ledger 42 s ahead.", "notes": "Joined: ledger-0 (9f8e7d6c) at 10:00:09 UTC, ledger-1 (8e7d6c5b) at 10:00:14 UTC. Left: ledger-0 (0a1b2c3d), ledger-1 (1b2c3d4e). Lines are ordered by timestamp. Order across Pods is approximate." },
+				{ "action": "expectLogRowSources", "sources": ["ledger-1 (1b2c3d4e)/ledger", "ledger-0 (0a1b2c3d)/ledger", "ledger-1 (1b2c3d4e)/ledger", "ledger-0 (0a1b2c3d)/ledger", "ledger-0 (9f8e7d6c)/ledger", "ledger-1 (8e7d6c5b)/ledger", "ledger-1 (8e7d6c5b)/ledger", "ledger-1 (8e7d6c5b)/ledger#1"] },
+				{ "action": "toggleLogRow", "line": "ledger-1 resumes" },
+				{ "action": "expectLogIdentity", "line": "ledger-1 resumes", "identity": "mock-dev / tenant-ledger / ledger-1 / ledger · Pod UID 8e7d6c5b-0000-4000-8000-000000000007 · Restart 1" },
+				{ "action": "expectLogPodStreams", "count": 1 },
+				{ "action": "dockControl", "operation": "openLogs" },
+				{ "action": "closeDetail" },
+				{ "action": "expectLogPodStreams", "count": 1 },
+				{ "action": "openLauncher" },
+				{ "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+				{ "action": "expectLogPodStreams", "count": 0 }
+			]
+		},
+		{
+			"id": "logs.correlation.pinned",
+			"title": "A pinned selection attaches to neither replacement Pod of a rollout",
+			"steps": [
+				{ "action": "coverageScript", "script": "logs-pods" },
+				{ "action": "openResources" },
+				{ "action": "collapseSidebar" },
+				{ "action": "sidebarToggle", "path": ["Workloads"] },
+				{ "action": "sidebarSelect", "path": ["Workloads", "StatefulSet"] },
+				{ "action": "openResource", "kind": "StatefulSet", "namespace": "tenant-ledger", "name": "ledger" },
+				{ "action": "showTab", "tab": "Logs" },
+				{ "action": "logSourcesControl", "operation": "open" },
+				{ "action": "logSourcesControl", "operation": "follow" },
+				{ "action": "logPodsEvent", "event": "rollout" },
+				{ "action": "expectLogSources", "sources": ["ledger-0 (0a1b2c3d)/ledger: Pod gone", "ledger-0 (0a1b2c3d)/audit: Pod gone", "ledger-1 (1b2c3d4e)/ledger: Pod gone", "ledger-2/ledger: denied", "ledger-0 (9f8e7d6c)/ledger: not followed", "ledger-1 (8e7d6c5b)/ledger: not followed"], "follow": false },
+				{ "action": "logSourcesControl", "operation": "close" },
+				{ "action": "expectLogLines", "lines": ["ledger-1 boots", "ledger-0 replays journal", "{\"level\":\"info\",\"msg\":\"cut", "ledger-0 ready"] },
+				{ "action": "expectLogNotices", "problems": "Denied: ledger-2/ledger. New Pods not followed: ledger-0 (9f8e7d6c), ledger-1 (8e7d6c5b).", "notes": "Left: ledger-0 (0a1b2c3d), ledger-1 (1b2c3d4e). Lines are ordered by timestamp. Order across Pods is approximate." }
+			]
+		},
+		{
+			"id": "logs.correlation.pause",
+			"title": "A paused view counts the lines that no longer fit",
+			"steps": [
+				{ "action": "coverageScript", "script": "logs-pods" },
+				{ "action": "openResources" },
+				{ "action": "collapseSidebar" },
+				{ "action": "sidebarToggle", "path": ["Workloads"] },
+				{ "action": "sidebarSelect", "path": ["Workloads", "StatefulSet"] },
+				{ "action": "openResource", "kind": "StatefulSet", "namespace": "tenant-ledger", "name": "ledger" },
+				{ "action": "showTab", "tab": "Logs" },
+				{ "action": "coverageClick", "label": "Pause" },
+				{ "action": "logPodsEvent", "event": "flood" },
+				{ "action": "coverageText", "text": "Paused · 1000 buffered, 100 dropped", "visible": true },
+				{ "action": "expectLogNotices", "problems": "Denied: ledger-2/ledger. Not started: ledger-0/audit.", "notes": "Only the newest 1,000 lines are kept. 100 lines dropped while paused. Lines are ordered by timestamp. Order across Pods is approximate." },
+				{ "action": "coverageClick", "label": "Resume" },
+				{ "action": "expectLogNotices", "problems": "Denied: ledger-2/ledger. Not started: ledger-0/audit.", "notes": "Only the newest 1,000 lines are kept. 100 lines dropped while paused. Lines are ordered by timestamp. Order across Pods is approximate." }
+			]
+		},
+		{
+			"id": "logs.correlation.timeline-range",
+			"title": "The timeline opens the logs of the period that it covers",
+			"steps": [
+				{ "action": "coverageScript", "script": "logs-options" },
+				{ "action": "openResources" },
+				{ "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+				{ "action": "coverageClick", "label": "Logs for this period" },
+				{ "action": "expectDetailTab", "tab": "Logs" },
+				{ "action": "expectLogLines", "lines": ["Selected app tail 1000 since any in range", "Selected app tail 1000 since any in range", "Selected app tail 1000 since any in range"] },
+				{ "action": "setLogTimezone", "zone": "local" },
+				{ "action": "expectLogRangeTooltip", "start": "2026-06-29T09:59:00Z", "end": "2026-06-29T10:01:00Z" },
+				{ "action": "setLogTimezone", "zone": "utc" },
+				{ "action": "coverageText", "text": "10:00:02.000 UTC", "visible": true },
+				{ "action": "expectLogNotices", "problems": "", "notes": "Only the newest 1,000 lines per container are searched, so this period can have more." }
+			]
+		},
+		{
+			"id": "logs.correlation.incident-range",
+			"title": "An incident opens the logs of the period that its evidence covers",
+			"steps": [
+				{ "action": "openPage", "page": "Incidents" },
+				{ "action": "expectIncidentGuide", "title": "app waiting: CrashLoopBackOff" },
+				{ "action": "coverageScript", "script": "logs-options" },
+				{ "action": "coverageClick", "label": "Read container logs" },
+				{ "action": "expectDetail", "kind": "Pod", "namespace": "operations", "name": "operations-crashloop-7f468cd8b8-lab01" },
+				{ "action": "expectDetailTab", "tab": "Logs" },
+				{ "action": "setLogTimezone", "zone": "local" },
+				{ "action": "expectLogRangeTooltip", "start": "2026-06-29T09:59:00Z", "end": "2026-06-29T10:01:00Z" }
+			]
+		}
+	]
+}

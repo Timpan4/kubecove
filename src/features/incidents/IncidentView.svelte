@@ -14,7 +14,7 @@
 	} from "@/components/ui/svelte";
 	import type { HealthFilter } from "@/features/resources";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
-	import type { PathStateDetailTab } from "@/lib/path-state";
+	import type { LogTarget, PathStateDetailTab } from "@/lib/path-state";
 	import type {
 		IncidentCockpitItem,
 		IncidentCockpitSummary,
@@ -80,7 +80,7 @@
 			initialGitOpsFilter?: string,
 			initialHealthFilter?: HealthFilter,
 		) => void;
-		onResourceInspect: (resource: ResourceSummary, detailTab?: PathStateDetailTab) => void;
+		onResourceInspect: (resource: ResourceSummary, detailTab?: PathStateDetailTab, logs?: LogTarget) => void;
 		onResourceSelect: (resource: ResourceSummary) => void;
 		rollout?: Snippet;
 	} = $props();

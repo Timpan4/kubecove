@@ -1,3 +1,5 @@
+import type { LogTimeRange } from "./log-types";
+
 /** The configured path of a request from an Ingress or Service to Pods. It never describes observed traffic. */
 export interface RequestPath {
 	clusterContext: string;
@@ -32,6 +34,27 @@ export interface ServicePath {
 	/** The first break in path order, then warnings and unverified parts. */
 	findings: PathFinding[];
 	steps: PathStep[];
+	/** Where to continue from the findings. Absent when there are none, or no Pod to name. */
+	related?: PathRelated;
+}
+
+/** The exact Pods behind the findings, and the time in which to read them. */
+export interface PathRelated {
+	/** The Pods that a finding names come first. */
+	pods: PathObject[];
+	omitted: number;
+	change: PathChange | null;
+	/** From the change, else from the oldest listed Pod, to this read. */
+	window: LogTimeRange | null;
+	gaps: string[];
+}
+
+/** The rollout that created the first of the related Pods. */
+export interface PathChange {
+	workload: PathObject;
+	revision: string | null;
+	/** When the ReplicaSet of that revision was created. */
+	createdAt: string | null;
 }
 
 export interface PathStep {
@@ -61,6 +84,7 @@ export interface PathFinding {
 		| "portNotDeclared"
 		| "endpointsMissing"
 		| "endpointsOutdated"
+		| "endpointPortDiffers"
 		| "readIncomplete";
 	severity: "break" | "warning" | "unverified";
 	message: string;

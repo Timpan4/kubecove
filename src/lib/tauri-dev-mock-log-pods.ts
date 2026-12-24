@@ -3,7 +3,7 @@ import type { AggregatedLogStreamRequest, LogSourceSelection, LogSourceState, Lo
 
 /**
  * A StatefulSet stream the "logs-pods" script drives: a rollout, a denied and a waiting
- * container, and the limits. `rust/gpui/tests/common/log_pods.rs` mirrors it for GPUI.
+ * container, a reconnect and the limits. `rust/gpui/tests/common/log_pods.rs` mirrors it for GPUI.
  */
 type MockSource = Omit<LogSourceState, "status"> & { status: string; lines: string[] };
 type PodStream = { sources: MockSource[]; selection: LogSourceSelection; send: (message: StreamMessage) => void };
@@ -17,8 +17,7 @@ function read(stream: PodStream, source: MockSource): boolean {
 }
 
 function report(id: string, stream: PodStream): void {
-	const sources = stream.sources.map(({ podName, podUid, container, message, joined, gap, status }): LogSourceState => {
-		const source = { podName, podUid, container, message, joined, gap, status };
+	const sources = stream.sources.map(({ lines: _lines, ...source }): LogSourceState => {
 		const pinnedOut = stream.selection.pods.mode === "pinned" && !stream.selection.pods.uids.includes(source.podUid ?? "");
 		// SAFETY: the fixture holds only statuses of the contract.
 		const own = source.status as LogSourceStatus;
@@ -30,8 +29,8 @@ function report(id: string, stream: PodStream): void {
 
 function lines(id: string, stream: PodStream, source: MockSource, batch = source.lines): void {
 	if (batch.length === 0 || source.status !== "streaming" || !read(stream, source)) return;
-	const { podName, podUid, container } = source;
-	stream.send({ type: "logLines", streamId: id, lines: batch, source: { podName, podUid, container } });
+	const { podName, podUid, container, restart } = source;
+	stream.send({ type: "logLines", streamId: id, lines: batch, source: { podName, podUid, container, restart } });
 }
 
 export function startLogPods(id: string, request: Pick<AggregatedLogStreamRequest, "selection">, send: (message: StreamMessage) => void): void {
@@ -62,11 +61,26 @@ export function openLogPods(): number {
 	return streams.size;
 }
 
-export function logPodsEvent(event: "roll" | "sidecar" | "crowd" | "flood"): void {
+export function logPodsEvent(event: "roll" | "rollout" | "reconnect" | "sidecar" | "crowd" | "flood"): void {
 	if (streams.size === 0) throw new Error("No controlled Pod log stream");
 	for (const [id, stream] of streams) {
 		const steady = stream.sources.find((source) => source.podName === "ledger-1");
 		if (!steady) throw new Error("The fixture lost its steady Pod");
+		if (event === "rollout") {
+			const replaced = new Set(data.rollout.map((source) => source.podName));
+			stream.sources = stream.sources.map((source) => replaced.has(source.podName) ? { ...source, status: "left", message: undefined } : source);
+			stream.sources.push(...data.rollout.map((source) => ({ ...source })));
+			report(id, stream);
+			for (const source of stream.sources.slice(-data.rollout.length)) lines(id, stream, source);
+			continue;
+		}
+		if (event === "reconnect") {
+			const source = stream.sources.at(-1) ?? steady;
+			Object.assign(source, data.reconnect);
+			report(id, stream);
+			lines(id, stream, source, [data.reconnected]);
+			continue;
+		}
 		if (event === "roll") {
 			const old = data.sources[0].podUid;
 			stream.sources = stream.sources.map((source) => source.podUid === old ? { ...source, status: "left", message: undefined } : source);

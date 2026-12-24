@@ -92,6 +92,18 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
                 );
             }
         }
+        "expectLogIdentity" => {
+            let line = string(step, "line");
+            let position = locate::mounted_rows(window, "log-row")
+                .into_iter()
+                .find(|(_, label)| label == line)
+                .map(|(position, _)| position)
+                .expect("the log row is mounted");
+            assert_eq!(
+                window.find(("log-identity", position)).label(),
+                Some(string(step, "identity"))
+            );
+        }
         // The runner asks the fixture.
         "logPodsEvent" | "expectLogPodStreams" => {}
         _ => return false,

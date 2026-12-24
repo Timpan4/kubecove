@@ -468,6 +468,7 @@ impl Inspector {
             kubeconfig_env_var: self.session_env_var(),
             namespace: resource.namespace.clone().unwrap_or_default(),
             pod_name: resource.name.clone(),
+            pod_uid: pod.uid.clone(),
             container: (!container.is_empty()).then(|| container.clone()),
             command: command.clone(),
             stdin: true,

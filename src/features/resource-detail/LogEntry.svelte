@@ -2,8 +2,9 @@
 	import { Copy } from "lucide-svelte";
 	import { Button } from "@/components/ui/svelte";
 	import type { LogLayout } from "@/lib/settings";
+	import type { ResourceSummary } from "@/lib/types";
 	import type { ParsedLogLine } from "./log-helpers";
-	import { logSourceSuffix } from "./log-sources";
+	import { logSourceIdentity, logSourceSuffix } from "./log-sources";
 	import { formatLogField, highlightSegments, inlineLogText, type LogLevel } from "./log-structure";
 
 	const LEVEL_LABELS = {
@@ -27,6 +28,7 @@
 		term,
 		levelColumn,
 		showSource,
+		target,
 		reusedPods,
 		onToggle,
 		formatFullTimestamp,
@@ -39,6 +41,7 @@
 		term: string;
 		levelColumn: boolean;
 		showSource: boolean;
+		target: ResourceSummary;
 		reusedPods: Set<string>;
 		onToggle: () => void;
 		formatFullTimestamp: (timestamp: string | null | undefined) => string;
@@ -51,9 +54,9 @@
 	const level = $derived(structure.level);
 	const sourceSuffix = $derived(line.source ? logSourceSuffix(line.source, reusedPods) : "");
 	const sourceLabel = $derived(showSource && line.source ? line.source.podName + sourceSuffix : "");
-	// The UID needs more room beside the container than a plain name does.
-	const sourceWidth = $derived(line.source && reusedPods.has(line.source.podName) ? "max-w-[50%]" : "max-w-[30%]");
-	const sourceTitle = $derived(line.source?.podUid ? `${sourceLabel} · Pod UID ${line.source.podUid}` : sourceLabel);
+	// The UID or restart needs more room beside the container than a plain name does.
+	const sourceWidth = $derived(line.source && (line.source.restart || reusedPods.has(line.source.podName)) ? "max-w-[50%]" : "max-w-[30%]");
+	const identity = $derived(line.source ? logSourceIdentity(target, line.source) : "");
 	const edgeClass = $derived(
 		level === "error"
 			? "border-l-red-500"
@@ -117,7 +120,7 @@
 		<span
 			data-log-source
 			class="overflow-hidden whitespace-nowrap font-mono text-[10.5px] text-muted-foreground {sourceWidth} {extra}"
-			title={sourceTitle}
+			title={identity}
 		><span class="min-w-[4ch] shrink-[1000] truncate">{line.source?.podName}</span><span data-log-source-suffix class="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{sourceSuffix}</span></span>
 	{/if}
 {/snippet}
@@ -226,6 +229,7 @@
 				<div data-log-details class="flex flex-col items-start gap-1 pb-1 pt-0.5">
 					{@render errorText("[overflow-wrap:anywhere]")}
 					{@render fieldChips()}
+					{#if identity}<div data-log-identity class="font-mono text-[10.5px] leading-[15px] text-muted-foreground [overflow-wrap:anywhere]">{identity}</div>{/if}
 					<Button variant="outline" size="xs" onclick={copyLine}>
 						<Copy data-icon="inline-start" />
 						{copied ? "Copied" : "Copy line"}

@@ -25,7 +25,7 @@
 		ResourceSummary,
 	} from "@/lib/types";
 	import type { TreeNodeId } from "@/lib/tree-nav";
-	import type { PathStateDetailTab, PathStateSurfacesState, PathStateTargetRef } from "@/lib/path-state";
+	import type { LogTarget, PathStateDetailTab, PathStateSurfacesState, PathStateTargetRef } from "@/lib/path-state";
 	import type { SavedWorkspace } from "@/lib/workspace-model";
 	import type { WorkspaceReadContext } from "@/lib/workspaceReadContext";
 	import type { RbacVerifierHandoff } from "@/features/rbac";
@@ -72,7 +72,7 @@
 			initialHealthFilter?: HealthFilter,
 			gitOpsFocusApplication?: ArgoApplicationSummary | null,
 		) => void;
-		onResourceInspect: (resource: ResourceSummary, detailTab?: PathStateDetailTab) => void;
+		onResourceInspect: (resource: ResourceSummary, detailTab?: PathStateDetailTab, logs?: LogTarget) => void;
 		onResourceSelect: (resource: ResourceSummary, nodeId: TreeNodeId) => void;
 		onTargetHelmReleaseResolved?: () => void;
 		onTargetGitOpsApplicationResolved?: () => void;

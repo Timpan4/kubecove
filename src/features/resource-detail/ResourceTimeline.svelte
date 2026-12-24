@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { ChevronRight, Clock } from "lucide-svelte";
 	import { Button } from "@/components/ui/svelte";
+	import type { LogTimeRange } from "@/lib/types";
 	import { settingsStore } from "@/lib/settings-store";
+	import { evidenceWindow } from "./evidence-window";
 	import type { IncidentTimelineItem, IncidentTimelineTone } from "./incident-timeline";
 	import {
 		groupIncidentTimelineByDay,
@@ -9,7 +11,14 @@
 		incidentTimelineTitle,
 	} from "./incident-timeline-labels";
 
-	let { items, resourceKind }: { items: IncidentTimelineItem[]; resourceKind: string } = $props();
+	let { items, resourceKind, onOpenLogs }: {
+		items: IncidentTimelineItem[];
+		resourceKind: string;
+		/** Set when the resource has logs. */
+		onOpenLogs?: (range: LogTimeRange) => void;
+	} = $props();
+	// The latest log line is a sample of the open stream, so it must not stretch the range.
+	const logRange = $derived(evidenceWindow(items.filter(({ source }) => source !== "log").map(({ timestamp }) => timestamp)));
 	let expansion = $state<{ defaultOpen: boolean; overrides: Record<string, boolean> }>({
 		defaultOpen: false,
 		overrides: {},
@@ -75,7 +84,7 @@
 <section aria-label="Incident timeline" class="px-1 py-2">
 	<div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b pb-2">
 		<div class="flex items-center gap-2"><Clock class="size-3.5 text-muted-foreground" /><h2 class="text-xs font-semibold">Timeline</h2><span class="text-[0.6875rem] text-muted-foreground">{entries.length} {entries.length === 1 ? "entry" : "entries"}</span></div>
-		<div class="flex items-center gap-1"><Button variant="ghost" size="sm" onclick={() => expandAll(true)}>Expand all</Button><Button variant="ghost" size="sm" onclick={() => expandAll(false)}>Collapse all</Button></div>
+		<div class="flex flex-wrap items-center gap-1">{#if onOpenLogs && logRange}<Button variant="ghost" size="sm" onclick={() => onOpenLogs(logRange)}>Logs for this period</Button>{/if}<Button variant="ghost" size="sm" onclick={() => expandAll(true)}>Expand all</Button><Button variant="ghost" size="sm" onclick={() => expandAll(false)}>Collapse all</Button></div>
 	</div>
 	<p class="mb-2 text-[0.6875rem] text-muted-foreground">Oldest first{timezone === "utc" ? ", UTC" : ""}</p>
 	{#if entries.length === 0}<p class="py-4 text-xs text-muted-foreground">No incident timeline entries for this resource.</p>

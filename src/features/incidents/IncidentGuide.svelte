@@ -14,7 +14,7 @@
 		Spinner,
 	} from "@/components/ui/svelte";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
-	import type { PathStateDetailTab } from "@/lib/path-state";
+	import type { LogTarget, PathStateDetailTab } from "@/lib/path-state";
 	import type { IncidentCockpitItem, ResourceSummary } from "@/lib/types";
 	import { cnfast } from "@/lib/utils";
 	import type {
@@ -37,7 +37,7 @@
 		guidance: IncidentGuidance | null;
 		detailsState: IncidentEnrichmentState;
 		topologyState: IncidentEnrichmentState;
-		onResourceInspect: (resource: ResourceSummary, detailTab?: PathStateDetailTab) => void;
+		onResourceInspect: (resource: ResourceSummary, detailTab?: PathStateDetailTab, logs?: LogTarget) => void;
 		onResourceSelect: (resource: ResourceSummary) => void;
 		/** The rollout behind this signal, when it is a Deployment or a Pod. */
 		rollout?: Snippet;
@@ -185,7 +185,7 @@
 									variant="outline"
 									size="sm"
 									class="self-start"
-									onclick={() => onResourceInspect(step.target, step.tab)}
+									onclick={() => onResourceInspect(step.target, step.tab, step.logs)}
 								>
 									Open {step.tab === "details" ? "details" : step.tab}
 									<ArrowRight data-icon="inline-end" />
@@ -197,7 +197,7 @@
 								data-incident-investigation-step
 								variant="outline"
 								size="sm"
-								onclick={() => onResourceInspect(step.target, step.tab)}
+								onclick={() => onResourceInspect(step.target, step.tab, step.logs)}
 							>
 								{step.title}
 								<ArrowRight data-icon="inline-end" />

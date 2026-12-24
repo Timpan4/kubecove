@@ -96,7 +96,7 @@ pub(super) struct LogsState {
     pub container: Option<String>,
     pub container_picker: Option<Entity<SelectState<SearchableVec<SharedString>>>>,
     aggregate: bool,
-    task: Option<Task<()>>,
+    pub(super) task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -268,7 +268,11 @@ impl LogsState {
     /// `statusLabel`.
     pub fn status_label(&self) -> String {
         if self.paused {
-            return format!("Paused · {} buffered", self.pending.len());
+            let dropped = match self.sources.paused_drops {
+                0 => String::new(),
+                lines => format!(", {lines} dropped"),
+            };
+            return format!("Paused · {} buffered{dropped}", self.pending.len());
         }
         match self.status {
             _ if self.nothing_selected() => "Not reading",
@@ -419,6 +423,7 @@ impl LogsState {
         self.toggled.clear();
         self.copied_line = None;
         self.sources.dropped = false;
+        self.sources.paused_drops = 0;
         self.view.kept = None;
         self.list.reset(0);
         if !self.latest_first {
@@ -435,7 +440,8 @@ impl LogsState {
         } else {
             self.buffer.len()
         };
-        self.sources.dropped |= held + batch.len() > MAX_RETAINED_LOG_LINES;
+        let arrived = held + batch.len();
+        self.sources.dropped |= arrived > MAX_RETAINED_LOG_LINES;
         if self.paused {
             self.pending.extend(batch);
             if self.aggregate && self.pending.len() > MAX_RETAINED_LOG_LINES {
@@ -444,6 +450,7 @@ impl LogsState {
             while self.pending.len() > MAX_RETAINED_LOG_LINES {
                 self.pending.pop_front();
             }
+            self.sources.paused_drops += arrived - self.pending.len();
             return;
         }
         if self.aggregate {
@@ -473,7 +480,9 @@ impl LogsState {
     /// `togglePause`.
     pub fn toggle_pause(&mut self) {
         self.paused = !self.paused;
-        if !self.paused {
+        if self.paused {
+            self.sources.paused_drops = 0;
+        } else {
             let pending = Vec::from(std::mem::take(&mut self.pending));
             self.append(pending);
         }
@@ -518,6 +527,7 @@ impl LogsState {
                 kubeconfig_env_var: None,
                 namespace,
                 pod_name: summary.name.clone(),
+                pod_uid: self.started_uid.clone(),
                 previous: self.view.previous,
                 container: Some(self.container.clone()?),
                 tail_lines,
@@ -656,7 +666,11 @@ impl Inspector {
         };
         let logs = detail.logs.get_or_insert_with(|| {
             let requested = detail.log_target.as_ref();
-            LogsState::new(id, &detail.data, requested, window, cx)
+            let mut logs = LogsState::new(id, &detail.data, requested, window, cx);
+            if let Some(range) = detail.log_range.clone() {
+                logs.read_range(range, window, cx);
+            }
+            logs
         });
         if logs.task.is_none()
             || logs.status == LogStatus::Error
@@ -684,11 +698,11 @@ impl Inspector {
         let Some(logs) = self.logs_state(id) else {
             return;
         };
-        let target = logs.target();
         let check = docked && logs.is_pod();
         if !docked {
             logs.started_uid = current_uid;
         }
+        let target = logs.target();
         logs.task = None;
         if check && target.is_some() {
             logs.keep_lines();

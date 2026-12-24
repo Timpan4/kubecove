@@ -29,6 +29,7 @@
 	] as const;
 	let open = $state(false);
 	let draftZone = $state<TimestampTimezone>();
+	let draftRange = $state.raw<LogTimeRange>();
 	const editZone = $derived(open && draftZone ? draftZone : timezone);
 	const zone = $derived(editZone === "utc" ? "UTC" : "local time");
 	const start = $derived(timeRange ? logRangeInput(timeRange.start, timezone) : "");
@@ -52,8 +53,10 @@
 	}
 
 	function setOpen(next: boolean) {
-		if (next && draftZone !== timezone) {
+		// The timeline can set a range too.
+		if (next && (draftZone !== timezone || draftRange !== timeRange)) {
 			draftZone = timezone;
+			draftRange = timeRange;
 			from = start;
 			until = end;
 			invalid = false;

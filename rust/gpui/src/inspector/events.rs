@@ -15,7 +15,7 @@ use gpui_kit::{
     div, prelude::*, px,
 };
 use kubecove_lib::models::redact_sensitive_detail;
-use kubecove_lib::models::{AppError, ResourceEventSummary};
+use kubecove_lib::models::{AppError, LogTimeRange, ResourceEventSummary};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Instant;
@@ -32,6 +32,8 @@ pub(super) struct EventsState {
     pub load: EventsLoad,
     pub search: Entity<InputState>,
     pub filter: EventFilter,
+    /// The time that the control which opened this tab asked for.
+    pub range: Option<LogTimeRange>,
     /// `ResourceTimeline.svelte` expansion: entries follow the default
     /// (`expandTimelineByDefault`, off) unless toggled.
     pub default_open: bool,
@@ -58,6 +60,7 @@ impl EventsState {
             load: EventsLoad::Pending,
             search,
             filter: EventFilter::All,
+            range: None,
             default_open: false,
             overrides: HashMap::new(),
             rows: Windowed::default(),

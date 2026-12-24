@@ -6,7 +6,7 @@
 	} from "@/features/resource-detail";
 	import { resourceTopologyQuery, type HealthFilter } from "@/features/resources";
 	import { hasRollout, RolloutDiagnosis, verifiedOwner } from "@/features/rollout-diagnosis";
-	import type { PathStateDetailTab } from "@/lib/path-state";
+	import type { LogTarget, PathStateDetailTab } from "@/lib/path-state";
 	import { queryKeys } from "@/lib/queryKeys";
 	import { resourceKey } from "@/lib/resource-identity";
 	import type { RolloutDiagnosis as RolloutDiagnosisData } from "@/lib/rollout-types";
@@ -51,7 +51,7 @@
 			initialGitOpsFilter?: string,
 			initialHealthFilter?: HealthFilter,
 		) => void;
-		onResourceInspect: (resource: ResourceSummary, detailTab?: PathStateDetailTab) => void;
+		onResourceInspect: (resource: ResourceSummary, detailTab?: PathStateDetailTab, logs?: LogTarget) => void;
 		onResourceSelect: (resource: ResourceSummary) => void;
 	} = $props();
 

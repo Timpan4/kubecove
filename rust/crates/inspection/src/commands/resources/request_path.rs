@@ -6,6 +6,7 @@ mod evaluate;
 mod outdated_port;
 mod pod_state;
 mod ports;
+mod related;
 #[cfg(test)]
 mod tests;
 
@@ -474,17 +475,17 @@ async fn follow_service(
         } if items.is_empty() => nearest_pod(client, namespace, service).await,
         _ => None,
     };
-    evaluate(
-        &Evidence {
-            namespace,
-            service,
-            pods,
-            slices,
-            policies,
-            nearest,
-        },
-        routed_ports,
-    )
+    let evidence = Evidence {
+        namespace,
+        service,
+        pods,
+        slices,
+        policies,
+        nearest,
+    };
+    let mut evaluation = evaluate(&evidence, routed_ports);
+    evaluation.path.related = related::related(client, &evidence, &evaluation.path.findings).await;
+    evaluation
 }
 
 async fn selected_pods(client: &Client, namespace: &str, service: &Service) -> Listing<Pod> {
@@ -540,6 +541,7 @@ async fn nearest_pod(client: &Client, namespace: &str, service: &Service) -> Opt
     let more = pods.metadata.continue_.as_deref();
     Some(Nearest {
         pod: object,
+        metadata: nearest.clone(),
         only_first: more
             .is_some_and(|token| !token.is_empty())
             .then_some(pods.items.len()),

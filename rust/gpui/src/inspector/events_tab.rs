@@ -18,7 +18,7 @@ use gpui_kit::{
     AnyElement, Context, Div, FontWeight, HighlightStyle, SharedString, StyledText, div,
     prelude::*, px,
 };
-use kubecove_lib::models::ResourceEventSummary;
+use kubecove_lib::models::{LogTimeRange, ResourceEventSummary};
 
 const FILTERS: &[(EventFilter, &str, &str)] = &[
     (EventFilter::All, "events-filter-all", "All"),
@@ -217,6 +217,64 @@ fn event_row(event: &ResourceEventSummary, index: usize, timezone: TimestampTime
         )
 }
 
+/// Which time the list is limited to, and what that leaves out.
+fn range_notice(
+    events: &[ResourceEventSummary],
+    range: &LogTimeRange,
+    timezone: TimestampTimezone,
+    cx: &mut Context<Inspector>,
+) -> Div {
+    let time = |value: &str| exact_timestamp(value, timezone).unwrap_or_else(|| value.to_owned());
+    let outside = events
+        .iter()
+        .filter(|event| !incident::in_range(event, range))
+        .count();
+    let left_out = format!(
+        "{outside} of {} events are outside this time.",
+        events.len()
+    );
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(8.))
+        .p(px(8.))
+        .rounded(px(8.))
+        .border_1()
+        .border_color(Tokens::border())
+        .bg(Tokens::background().opacity(0.4))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(ui::xs(format!(
+                    "Events from {} to {}.",
+                    time(&range.start),
+                    time(&range.end)
+                )))
+                .child(
+                    ui::muted(ui::xs(left_out.clone()))
+                        .id("events-range")
+                        .test_support()
+                        .aria_label(left_out),
+                ),
+        )
+        .child(
+            controls::button(controls::Variant::Outline, 24., false)
+                .id("events-range-clear")
+                .test_support()
+                .role(gpui_kit::Role::Button)
+                .aria_label("Show all events")
+                .child("Show all events")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(events) = this.events_state() {
+                        events.range = None;
+                    }
+                    cx.notify();
+                })),
+        )
+}
+
 pub(super) fn events_tab(
     detail: &ResourceDetail,
     timezone: TimestampTimezone,
@@ -268,7 +326,11 @@ pub(super) fn events_tab(
     };
     let summary = incident::event_summary(events);
     let query = state.search.read(cx).value().to_string();
-    let visible = incident::filter_events(events, state.filter, &query);
+    let range = state.range.as_ref();
+    let mut visible = incident::filter_events(events, state.filter, &query);
+    if let Some(range) = range {
+        visible.retain(|event| incident::in_range(event, range));
+    }
     let latest = summary.latest.map_or(tile_value("-"), |event| {
         // The reason and its `ml-1 text-xs font-normal` time truncate as one line.
         let reason = event.reason.clone();
@@ -341,7 +403,11 @@ pub(super) fn events_tab(
     let list = if visible.is_empty() {
         empty(
             "No matching events",
-            "Adjust the search text or event type filter.",
+            if range.is_some() {
+                "Adjust the search text, time or event type filter."
+            } else {
+                "Adjust the search text or event type filter."
+            },
             112.,
         )
         .into_any_element()
@@ -464,6 +530,7 @@ pub(super) fn events_tab(
                 ))
                 .child(badge(outline(), 10., None, summary.namespace.clone())),
         )
+        .children(range.map(|range| range_notice(events, range, timezone, cx)))
         .child(list)
         .into_any_element()
 }

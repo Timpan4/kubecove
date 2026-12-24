@@ -92,9 +92,10 @@ impl Inspector {
     }
 
     /// The newest docked stream that answers for the open target: any of its streams, unless
-    /// another container's logs, or another run's, were asked for.
+    /// another container's logs, another run's or another period's were asked for.
     pub(super) fn docked_answer(&self, detail: &ResourceDetail) -> Option<&LogTab> {
         self.docked_logs(&detail.data.summary)
+            .filter(|tab| detail.log_range.is_none() || tab.logs.view.range == detail.log_range)
             .filter(|tab| {
                 detail.log_target.as_ref().is_none_or(|asked| {
                     tab.logs.container.as_ref() == Some(&asked.container)

@@ -207,6 +207,8 @@
 	sources={session.sources}
 	selection={session.selection}
 	dropped={session.dropped}
+	pausedDrops={session.pausedDrops}
+	target={session.source.resource}
 	onSelectSources={(selection) => session.select(selection)}
 	logPaused={session.paused}
 	pendingCount={session.pendingCount}

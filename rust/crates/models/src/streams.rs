@@ -58,7 +58,7 @@ pub struct ResourceWatchStart {
     pub resource_version: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LogTimeRange {
     /// RFC 3339, inclusive.
@@ -79,6 +79,9 @@ pub struct PodLogStreamRequest {
     pub kubeconfig_env_var: Option<String>,
     pub namespace: String,
     pub pod_name: String,
+    /// The Pod the caller shows. A Pod that took over its name is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pod_uid: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub container: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -163,6 +166,8 @@ pub enum LogSourceStatus {
     Excluded,
     /// Outside a pinned selection.
     NotFollowed,
+    /// Joined later, and its owner could not be verified. Only a pinned selection reads it.
+    Unverified,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -178,9 +183,22 @@ pub struct LogSourceState {
     /// The Pod joined after the stream started.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub joined: bool,
+    /// When it joined, RFC 3339.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joined_at: Option<String>,
     /// The stream reconnected, so lines between the two reads may be missing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub gap: bool,
+    /// When it last reconnected, RFC 3339.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gap_at: Option<String>,
+    /// How often the container had restarted when its log opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<i32>,
+    /// Seconds the line timestamps are ahead of their arrival. Negative when behind,
+    /// which is a slow clock or a late delivery. Absent while they agree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock_offset: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -192,6 +210,9 @@ pub struct LogLineSource {
     pub pod_uid: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub container: Option<String>,
+    /// How often the container had restarted when its log opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

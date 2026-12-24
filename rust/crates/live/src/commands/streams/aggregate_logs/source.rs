@@ -1,6 +1,7 @@
 //! Reads the log of one container and reports how that went.
 use super::super::{
     log_batches::{emit_log_batch, read_log_batches},
+    log_clock::LogClock,
     log_window::log_params,
     logs::MAX_LOG_LINE_BYTES,
     send,
@@ -9,13 +10,12 @@ use super::{
     LogSourceKey, LogStreamOptions, MAX_AGGREGATED_LOG_SOURCES, SourceEvent, SourceOutcome,
     SourceUpdate,
 };
+use crate::commands::pod_identity::{POD_REPLACED, container_restarts, read_pod};
 use crate::models::{LogLineSource, LogSourceStatus, StreamMessage};
 use crate::runtime::Channel;
+use chrono::Utc;
 use k8s_openapi::api::core::v1::Pod;
-use kube::{
-    Client,
-    api::{Api, ListParams},
-};
+use kube::{Client, api::Api};
 use tokio::sync::mpsc;
 
 // All failed sources share one terminal frame, including JSON escaping.
@@ -62,13 +62,9 @@ fn open_failure(error: &kube::Error) -> LogSourceStatus {
 
 /// The log API takes no UID. The Pod behind the name is read after the log opened, so a
 /// replacement's lines never carry the old Pod's UID.
-async fn same_pod(pods: &Api<Pod>, source: &LogSourceKey) -> Result<bool, kube::Error> {
-    let params = ListParams::default().fields(&format!("metadata.name={}", source.pod_name));
-    let list = pods.list_metadata(&params).await?;
-    Ok(list
-        .items
-        .iter()
-        .any(|pod| pod.metadata.uid.as_deref() == Some(source.pod_uid.as_str())))
+async fn same_pod(pods: &Api<Pod>, source: &LogSourceKey) -> Result<Option<Pod>, kube::Error> {
+    let pod = read_pod(pods, &source.pod_name).await?;
+    Ok(pod.filter(|pod| pod.metadata.uid.as_deref() == Some(source.pod_uid.as_str())))
 }
 
 pub(super) async fn stream_log_source(
@@ -88,27 +84,33 @@ pub(super) async fn stream_log_source(
         false,
         options.range,
     );
-    let line_source = log_line_source(&source);
+    let mut line_source = log_line_source(&source);
     let read = async {
         let mut logs = pods
             .log_stream(&source.pod_name, &params)
             .await
             .map_err(|error| (open_failure(&error), error.to_string()))?;
         if reporter.verify {
-            let same = same_pod(&pods, &source)
+            let pod = same_pod(&pods, &source)
                 .await
-                .map_err(|error| (LogSourceStatus::Failed, error.to_string()))?;
-            if !same {
-                return Err((LogSourceStatus::Failed, "The Pod was replaced.".into()));
-            }
+                .map_err(|error| (LogSourceStatus::Failed, error.to_string()))?
+                .ok_or_else(|| (LogSourceStatus::Failed, POD_REPLACED.to_owned()))?;
+            line_source.restart = container_restarts(&pod, &source.container);
         }
-        reporter.send(&source, SourceEvent::Opened);
+        reporter.send(&source, SourceEvent::Opened(line_source.restart));
+        let mut clock = LogClock::new();
         read_log_batches(
             &mut logs,
             &stream_id,
             Some(&line_source),
             options.range,
             |lines| {
+                if params.follow
+                    && let Some(line) = lines.last()
+                    && clock.observe(line, Utc::now())
+                {
+                    reporter.send(&source, SourceEvent::Clock(clock.offset));
+                }
                 emit_log_batch(
                     &stream_id,
                     Some(&line_source),
@@ -168,6 +170,7 @@ fn log_line_source(source: &LogSourceKey) -> LogLineSource {
         pod_name: source.pod_name.clone(),
         pod_uid: source.uid(),
         container: Some(source.container.clone()),
+        restart: None,
     }
 }
 

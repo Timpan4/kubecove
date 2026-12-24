@@ -156,6 +156,7 @@ pub fn log_messages(cases: &[Result<Vec<String>, std::io::ErrorKind>]) -> Vec<St
                         pod_name: "api-17".to_string(),
                         pod_uid: None,
                         container: Some("app".to_string()),
+                        restart: None,
                     }),
                 })
                 .collect::<Vec<_>>(),

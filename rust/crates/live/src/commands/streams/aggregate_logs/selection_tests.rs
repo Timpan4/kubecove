@@ -24,6 +24,8 @@ enum Log {
 struct World {
     pods: Vec<Pod>,
     logs: Map<String, Log>,
+    /// The Pods behind the names by the time a source checks its own, when not `pods`.
+    taken_over: Vec<Pod>,
     replica_sets: Map<String, (u16, serde_json::Value)>,
     /// `pod?query` of every log GET.
     requests: Vec<String>,
@@ -91,9 +93,14 @@ fn answer(
         });
         return Response::new(StreamBody::new(frames).boxed_unsync());
     }
+    let pods = if query.contains("fieldSelector") && !world.taken_over.is_empty() {
+        &world.taken_over
+    } else {
+        &world.pods
+    };
     respond(
         200,
-        &json!({"metadata": {"resourceVersion": "10"}, "items": world.pods}),
+        &json!({"metadata": {"resourceVersion": "10"}, "items": pods}),
     )
 }
 
@@ -104,7 +111,16 @@ struct Run {
 }
 
 impl Run {
+    /// A Pod that joins or leaves does so in later lists too.
     fn event(&self, kind: &str, pod: &Pod) {
+        {
+            let pods = &mut self.world.lock().unwrap().pods;
+            match kind {
+                "ADDED" => pods.push(pod.clone()),
+                "DELETED" => pods.retain(|known| known.metadata.uid != pod.metadata.uid),
+                _ => {}
+            }
+        }
         let event = json!({"type": kind, "object": pod});
         self.events.send(Bytes::from(format!("{event}\n"))).unwrap();
     }
@@ -274,7 +290,8 @@ async fn a_rollout_names_every_pod_and_only_follow_attaches_a_replacement() {
                 run.event("ADDED", &pod_uid("api-0", "new", &["app"]));
                 settle().await;
                 assert_eq!(run.status("api-0/old/app"), LogSourceStatus::Left);
-                assert!(run.sources()["api-0/new/app"].joined);
+                let joined = &run.sources()["api-0/new/app"];
+                assert!(joined.joined && joined.joined_at.is_some());
                 assert_eq!(
                     run.log_requests("api-1").len(),
                     1,
@@ -432,7 +449,8 @@ async fn a_waiting_container_replays_its_tail_once_it_starts() {
             run.event("MODIFIED", &api);
             settle().await;
             assert!(run.log_requests("api")[2].contains("tailLines=0"));
-            assert!(run.sources()["api/one/app"].gap);
+            let reopened = &run.sources()["api/one/app"];
+            assert!(reopened.gap && reopened.gap_at.is_some());
         },
     )
     .await;
@@ -467,6 +485,54 @@ async fn a_retry_never_reads_a_replacement_as_the_old_pod() {
         },
     )
     .await;
+}
+
+// Failure modes: the name was taken over between the first list and the first read, or a line
+// does not say which run of the container wrote it.
+#[tokio::test(start_paused = true)]
+async fn a_first_read_is_bound_to_the_listed_pod_and_names_the_run() {
+    let mut api = pod_uid("api", "one", &["app"]);
+    api.status = Some(
+        serde_json::from_value(json!({"containerStatuses": [{
+            "name": "app", "image": "", "imageID": "", "ready": true, "restartCount": 2
+        }]}))
+        .unwrap(),
+    );
+    for taken_over in [false, true] {
+        let world = World {
+            pods: vec![api.clone()],
+            logs: Map::from([("api".into(), Log::Open("line"))]),
+            taken_over: if taken_over {
+                vec![pod_uid("api", "two", &["app"])]
+            } else {
+                Vec::new()
+            },
+            ..Default::default()
+        };
+        run(
+            world,
+            PodOwner::Selector,
+            LogSourceSelection::default(),
+            async |run: Arc<Run>| {
+                settle().await;
+                let state = &run.sources()["api/one/app"];
+                if taken_over {
+                    assert!(run.lines().is_empty(), "{:?}", run.lines());
+                    assert_eq!(state.status, LogSourceStatus::Failed);
+                    assert_eq!(state.message.as_deref(), Some("The Pod was replaced."));
+                    return;
+                }
+                assert_eq!(state.restart, Some(2));
+                let world = run.world.lock().unwrap();
+                let restart = world.received.iter().find_map(|message| match message {
+                    StreamMessage::LogLine { source, .. } => source.as_ref()?.restart,
+                    _ => None,
+                });
+                assert_eq!(restart, Some(2));
+            },
+        )
+        .await;
+    }
 }
 
 // Failure modes: a selection change restarts the streams that stay, or a source that comes
@@ -562,8 +628,8 @@ async fn the_stream_limit_is_reported_and_keeps_running_streams() {
     .await;
 }
 
-// Failure modes: a Pod of another Deployment with matching labels is read as this one's, or
-// Pods whose owner cannot be read are shown as verified.
+// Failure modes: a Pod of another Deployment with matching labels is read as this one's, Pods
+// whose owner cannot be read are shown as verified, or following attaches such a Pod.
 #[tokio::test(start_paused = true)]
 async fn deployment_pods_are_verified_by_controller_uid() {
     let owned_by = |kind: &str, name: &str, uid: &str| {
@@ -588,11 +654,21 @@ async fn deployment_pods_are_verified_by_controller_uid() {
         pods: vec![
             owned_pod("api-mine", "mine"),
             owned_pod("api-stale", "stale"),
+            owned_pod("api-early", "hidden"),
             pod_uid("api-loose", "loose", &["app"]),
         ],
-        logs: ["api-mine", "api-stale", "api-loose", "api-hidden"]
-            .map(|name| (name.to_owned(), Log::Open("line")))
-            .into(),
+        logs: [
+            "api-mine",
+            "api-stale",
+            "api-early",
+            "api-loose",
+            "api-hidden",
+            "api-slow",
+            "web-1",
+            "web-2",
+        ]
+        .map(|name| (name.to_owned(), Log::Open("line")))
+        .into(),
         replica_sets: Map::from([
             ("mine".into(), (200, set("mine", "live"))),
             ("stale".into(), (200, set("stale", "deleted"))),
@@ -600,6 +676,8 @@ async fn deployment_pods_are_verified_by_controller_uid() {
                 "hidden".into(),
                 (403, failure(403, "replicasets is forbidden")),
             ),
+            ("slow".into(), (500, failure(500, "try again"))),
+            ("web".into(), (500, failure(500, "try again"))),
         ]),
         ..Default::default()
     };
@@ -618,20 +696,67 @@ async fn deployment_pods_are_verified_by_controller_uid() {
                         StreamMessage::LogSources { unverified, .. } => Some(unverified.clone()),
                         _ => None,
                     })
+                    .flatten()
             };
             settle().await;
+            let mut sources: Vec<_> = run.sources().into_keys().collect();
+            sources.sort();
             assert_eq!(
-                run.sources().into_keys().collect::<Vec<_>>(),
-                ["api-mine/api-mine/app"]
+                sources,
+                ["api-early/api-early/app", "api-mine/api-mine/app"]
             );
-            assert_eq!(unverified(), Some(None));
-            run.event("ADDED", &owned_pod("api-hidden", "hidden"));
+            assert_eq!(unverified().as_deref(), Some("ReplicaSets cannot be read"));
+
+            // The Pods of the first list are what the user opened. A later one is not.
+            for (name, set) in [("api-hidden", "hidden"), ("api-slow", "slow")] {
+                run.event("ADDED", &owned_pod(name, set));
+            }
+            settle().await;
+            for name in ["api-hidden", "api-slow"] {
+                let state = &run.sources()[&format!("{name}/{name}/app")];
+                assert_eq!(state.status, LogSourceStatus::Unverified);
+                assert!(state.message.is_some());
+                assert_eq!(run.log_requests(name), Vec::<String>::new());
+            }
+
+            // A later read that names this Deployment attaches it.
+            run.world
+                .lock()
+                .unwrap()
+                .replica_sets
+                .insert("slow".into(), (200, set("slow", "live")));
+            run.event("MODIFIED", &owned_pod("api-slow", "slow"));
+            settle().await;
+            assert_eq!(
+                run.status("api-slow/api-slow/app"),
+                LogSourceStatus::Streaming
+            );
+
+            // One that names another Deployment drops every Pod of the ReplicaSet at once.
+            for name in ["web-1", "web-2"] {
+                run.event("ADDED", &owned_pod(name, "web"));
+            }
+            settle().await;
+            assert_eq!(run.status("web-2/web-2/app"), LogSourceStatus::Unverified);
+            run.world
+                .lock()
+                .unwrap()
+                .replica_sets
+                .insert("web".into(), (200, set("web", "other")));
+            run.event("MODIFIED", &owned_pod("web-1", "web"));
+            settle().await;
+            for name in ["web-1", "web-2"] {
+                assert!(!run.sources().contains_key(&format!("{name}/{name}/app")));
+                assert_eq!(run.log_requests(name), Vec::<String>::new());
+            }
+
+            // The user can still choose the Pod itself.
+            run.selections.send(pinned(&["api-hidden"])).unwrap();
             settle().await;
             assert_eq!(
                 run.status("api-hidden/api-hidden/app"),
                 LogSourceStatus::Streaming
             );
-            assert!(unverified().flatten().is_some());
         },
     )
     .await;

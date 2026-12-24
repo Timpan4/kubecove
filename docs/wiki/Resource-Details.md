@@ -21,6 +21,10 @@ Pods and their controllers show **Related objects** when a ScaledObject targets 
 
 When something is wrong, the section that explains it comes first: **Storage diagnosis**, **Image pull evidence**, **Diagnosis**, **Rollout diagnosis** or **Configured path**. Supporting sections follow, and sections without a problem come after **Incident summary**. **Profile** comes first only when it reports a failed condition or a related object that is missing or replaced. **Used by** always comes last. A cause is stated once. Other sections that report the same cause link to it, and sections that disagree both stay visible.
 
+**Configured path** of a Service or Ingress describes configured routing and observed endpoint state. KubeCove sends no request, so it does not show whether traffic arrives. A container port declaration is optional, so a target port that no container declares is not proof of a failure. When a finding has Pods, **Rollout change, Events and logs** opens the revisions of their Deployment or StatefulSet, and the Events and logs of each exact Pod for one time. That time starts five minutes before the ReplicaSet was created, or when the oldest listed Pod was created. A change to the Service itself is not dated, and a rollback can reuse an older ReplicaSet.
+
+**Compare resources** on a Service or Ingress also compares the configured paths of both copies. Parts that could not be read are stated and can hide more differences.
+
 **Delivery** and **Storage diagnosis** keep their supporting facts under **Evidence**. Reads that were denied, missing or truncated stay visible while it is closed.
 
 **Storage diagnosis**, **Diagnosis** and **Rollout diagnosis** show a badge beside their heading when they lack evidence. It names what was not read, such as **Partial · Nodes denied**, or says **Partial** when several reads are missing. The section explains each gap.
@@ -44,18 +48,21 @@ Entries run oldest first without same-time groups. The date heading is hidden wh
 
 Use **Expand all** or **Collapse all** for the current timeline. **Settings > General > Expand timeline by default** controls the initial state across resources and workspaces. It is off initially. Individual entries can still be opened or closed, and changing resources uses the saved default again.
 
+**Logs for this period** opens the Logs tab on the time that the entries cover, with a minute on either side. **Read container logs** in an incident does the same for its evidence. The range stays until you change it in the log view.
+
 ## Read logs of several Pods
 
-The Logs tab of a Deployment, StatefulSet or Service reads the app containers of its Pods in one view. Each line names its Pod and container. When a Pod is replaced by one with the same name, both names also show the start of their UID.
+The Logs tab of a Deployment, StatefulSet or Service reads the app containers of its Pods in one view. Each line names its Pod and container. When a Pod is replaced by one with the same name, both names also show the start of their UID. `#1` after the container means that it had restarted once when its log opened. Point at the name, or open a line in the one-line layout, for the context, namespace, Pod, container, full UID and restart count.
 
 **Pods** lists every Pod and container with its state. Clear a checkbox to leave one out. The other streams keep running. The button counts selected Pods, and the list says how many of their containers are read.
 
 - **Follow new Pods** is on by default and also reads Pods that join the workload. Turn it off to keep to the Pods you see now. A new Pod is then named but not read until you select it.
-- The view names what it lacks: denied logs, containers that have not started, streams that ended or were cut off, and gaps after a reconnect. It also says when Pods could only be matched by labels.
+- A Pod that joins a Deployment or StatefulSet is followed only when its owner UIDs lead to that workload. Otherwise the view says **Owner not verified, so not read**. A Service owns no Pods, so every Pod that matches its selector is followed.
+- The view names what it lacks: denied logs, containers that have not started, streams that ended or were cut off, and gaps after a reconnect, with the time of each gap and of each Pod that joined. It also says when Pods could only be matched by labels.
 - If the selection leaves out every container of the current Pods, the view says **No selected containers on current Pods.** and **Review Pods** opens the list. While following, a matching container that joins is still read.
 - A Pod that is shutting down is read until Kubernetes deletes it. Pods that were already shutting down when the view opened are not read.
-- KubeCove reads at most 50 containers at a time and keeps the newest 1,000 lines. A Pod that is shutting down keeps its place until it is gone, so a new Pod can wait during a rollout. The view says when either limit is reached.
-- Lines are ordered by timestamp. Clocks differ between nodes, so the order across Pods is approximate.
+- KubeCove reads at most 50 containers at a time and keeps the newest 1,000 lines. A Pod that is shutting down keeps its place until it is gone, so a new Pod can wait during a rollout. The view says when either limit is reached, and how many lines were dropped while it was paused.
+- Lines are ordered by timestamp. Clocks differ between nodes, so the order across Pods is approximate. The view says when the timestamps of a container are more than 5 seconds off from when its lines arrive.
 
 ## Keep a log stream open
 

@@ -2,8 +2,11 @@
 //! `src/features/resource-detail/log-sources.ts`. Both clients render the same text.
 
 use crate::logs::MAX_RETAINED_LOG_LINES;
+use crate::preferences::TimestampTimezone;
+use chrono::{DateTime, Local, Utc};
 use kubecove_lib::models::{
     LogLineSource, LogPodSelection, LogSourceSelection, LogSourceState, LogSourceStatus,
+    ResourceSummary,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -146,6 +149,7 @@ pub fn status_label(status: LogSourceStatus) -> &'static str {
         LogSourceStatus::OverLimit => "over the limit",
         LogSourceStatus::Excluded => "not included",
         LogSourceStatus::NotFollowed => "not followed",
+        LogSourceStatus::Unverified => "owner not verified",
     }
 }
 
@@ -156,17 +160,41 @@ fn pod_label(name: &str, uid: Option<&str>, reused: &HashSet<String>) -> String 
     }
 }
 
-/// `logSourceLabel`: the Pod, told apart by UID when its name was reused, and the container.
+/// `logSourceLabel`: the Pod, told apart by UID when its name was reused, the container and
+/// how often it had restarted.
 pub fn source_label(source: &LogLineSource, reused: &HashSet<String>) -> String {
     let pod = pod_label(&source.pod_name, source.pod_uid.as_deref(), reused);
-    match source
-        .container
-        .as_deref()
-        .filter(|container| !container.is_empty())
-    {
+    let label = match named_container(source) {
         Some(container) => format!("{pod}/{container}"),
         None => pod,
+    };
+    match source.restart.filter(|restart| *restart > 0) {
+        Some(restart) => format!("{label}#{restart}"),
+        None => label,
     }
+}
+
+fn named_container(source: &LogLineSource) -> Option<&str> {
+    source.container.as_deref().filter(|name| !name.is_empty())
+}
+
+/// `logSourceIdentity`: the exact stream a line came from. Names are reused and containers
+/// restart.
+pub fn source_identity(resource: &ResourceSummary, source: &LogLineSource) -> String {
+    let path = [
+        Some(resource.cluster.as_str()),
+        resource.namespace.as_deref(),
+        Some(source.pod_name.as_str()),
+        named_container(source),
+    ];
+    let path: Vec<_> = path.into_iter().flatten().collect();
+    let uid = source.pod_uid.as_deref().filter(|uid| !uid.is_empty());
+    let parts = [
+        Some(path.join(" / ")),
+        uid.map(|uid| format!("Pod UID {uid}")),
+        source.restart.map(|restart| format!("Restart {restart}")),
+    ];
+    parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
 fn pod_included(selection: &LogSourceSelection, uid: &str) -> bool {
@@ -261,8 +289,43 @@ fn names(items: impl IntoIterator<Item = String>) -> Option<String> {
     }
 }
 
+/// `toLocaleString("en-US")`.
+fn grouped(value: u64) -> String {
+    let digits = value.to_string();
+    let mut text = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
+fn at(name: String, time: Option<&str>, timezone: TimestampTimezone) -> String {
+    let Some(value) = time else {
+        return name;
+    };
+    let clock = match (DateTime::parse_from_rfc3339(value), timezone) {
+        (Ok(time), TimestampTimezone::Utc) => {
+            time.with_timezone(&Utc).format("%H:%M:%S UTC").to_string()
+        }
+        (Ok(time), TimestampTimezone::Local) => {
+            time.with_timezone(&Local).format("%H:%M:%S").to_string()
+        }
+        (Err(_), _) => value.to_owned(),
+    };
+    format!("{name} at {clock}")
+}
+
 /// `logSourceNotices`: what the view lacks, then how to read it.
-pub fn notices(report: Option<&SourceReport>, dropped: bool) -> (String, String) {
+pub fn notices(
+    report: Option<&SourceReport>,
+    dropped: bool,
+    paused_drops: usize,
+    searched: Option<i64>,
+    timezone: TimestampTimezone,
+) -> (String, String) {
     use LogSourceStatus::*;
     let mut problems = Vec::new();
     let mut notes = Vec::new();
@@ -282,11 +345,28 @@ pub fn notices(report: Option<&SourceReport>, dropped: bool) -> (String, String)
         problem("Ended or cut off", names(by(Ended).map(label)));
         problem(
             "Lines may be missing",
-            names(by(Streaming).filter(|state| state.gap).map(label)),
+            names(
+                by(Streaming)
+                    .filter(|state| state.gap)
+                    .map(|state| at(label(state), state.gap_at.as_deref(), timezone)),
+            ),
         );
         problem(
             "New Pods not followed",
             names(by(NotFollowed).filter(|state| state.joined).map(pod)),
+        );
+        problem(
+            "Owner not verified, so not read",
+            names(by(Unverified).map(pod)),
+        );
+        problem(
+            "Line times differ from arrival",
+            names(sources.iter().filter_map(|state| {
+                let offset = state.clock_offset.filter(|offset| *offset != 0)?;
+                let side = if offset > 0 { "ahead" } else { "behind" };
+                let seconds = grouped(offset.unsigned_abs());
+                Some(format!("{} {seconds} s {side}", label(state)))
+            })),
         );
         if let Some(over) = names(by(OverLimit).map(label)) {
             problems.push(format!(
@@ -305,17 +385,32 @@ pub fn notices(report: Option<&SourceReport>, dropped: bool) -> (String, String)
         };
         let joined = sources
             .iter()
-            .filter(|state| state.joined && !matches!(state.status, Left | NotFollowed));
-        note("Joined", names(joined.map(pod)));
+            .filter(|state| {
+                state.joined && !matches!(state.status, Left | NotFollowed | Unverified)
+            })
+            .map(|state| at(pod(state), state.joined_at.as_deref(), timezone));
+        note("Joined", names(joined));
         note("Left", names(by(Left).map(pod)));
         let left_out = by(Excluded).chain(by(NotFollowed).filter(|state| !state.joined));
         note("Not included", names(left_out.map(label)));
     }
-    if dropped {
-        // `toLocaleString("en-US")` of the one limit both clients share.
-        let (thousands, rest) = (MAX_RETAINED_LOG_LINES / 1000, MAX_RETAINED_LOG_LINES % 1000);
+    if let Some(tail) = searched {
         notes.push(format!(
-            "Only the newest {thousands},{rest:03} lines are kept."
+            "Only the newest {} lines per container are searched, so this period can have more.",
+            grouped(tail.unsigned_abs())
+        ));
+    }
+    if dropped {
+        notes.push(format!(
+            "Only the newest {} lines are kept.",
+            grouped(MAX_RETAINED_LOG_LINES as u64)
+        ));
+    }
+    if paused_drops > 0 {
+        let lines = if paused_drops == 1 { "line" } else { "lines" };
+        notes.push(format!(
+            "{} {lines} dropped while paused.",
+            grouped(paused_drops as u64)
         ));
     }
     let read: HashSet<_> = report
@@ -336,6 +431,36 @@ mod tests {
 
     fn report(sources: serde_json::Value) -> SourceReport {
         SourceReport::new(serde_json::from_value(sources).unwrap(), 0, 50, None)
+    }
+
+    #[test]
+    fn gaps_joins_and_clocks_are_dated_and_an_unverified_pod_is_not_called_joined() {
+        let current = report(serde_json::json!([
+            { "podName": "api-0", "podUid": "a", "container": "api", "status": "streaming",
+              "joined": true, "joinedAt": "2026-06-29T10:00:09.4Z", "gap": true,
+              "gapAt": "2026-06-29T10:00:30Z", "restart": 1, "clockOffset": 1200 },
+            { "podName": "api-1", "podUid": "b", "container": "api", "status": "unverified",
+              "joined": true, "joinedAt": "2026-06-29T10:00:10Z" },
+            { "podName": "api-2", "podUid": "c", "container": "api", "status": "notFollowed",
+              "joined": true, "joinedAt": "2026-06-29T10:00:11Z" }
+        ]));
+        let (problems, notes) = notices(
+            Some(&current),
+            false,
+            1100,
+            Some(1000),
+            TimestampTimezone::Utc,
+        );
+        assert_eq!(
+            problems,
+            "Lines may be missing: api-0/api at 10:00:30 UTC. New Pods not followed: api-2. \
+             Owner not verified, so not read: api-1. Line times differ from arrival: api-0/api 1,200 s ahead."
+        );
+        assert_eq!(
+            notes,
+            "Joined: api-0 at 10:00:09 UTC. Only the newest 1,000 lines per container are \
+             searched, so this period can have more. 1,100 lines dropped while paused."
+        );
     }
 
     #[test]

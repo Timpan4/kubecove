@@ -11,6 +11,8 @@ export interface PodLogStreamRequest {
 	kubeconfigEnvVar?: string;
 	namespace: string;
 	podName: string;
+	/** The Pod the view shows. A Pod that took over its name is refused. */
+	podUid?: string;
 	container?: string;
 	tailLines?: number;
 	sinceSeconds?: number;
@@ -36,6 +38,8 @@ export interface LogLineSource {
 	/** Pod names are reused, so the UID tells a replaced Pod from its successor. */
 	podUid?: string;
 	container?: string;
+	/** How often the container had restarted when its log opened. */
+	restart?: number;
 }
 
 /** Which Pods and containers an aggregate log stream reads. */
@@ -57,7 +61,9 @@ export type LogSourceStatus =
 	| "left"
 	| "overLimit"
 	| "excluded"
-	| "notFollowed";
+	| "notFollowed"
+	/** Joined later, and its owner could not be verified. Only a pinned selection reads it. */
+	| "unverified";
 
 export interface LogSourceState {
 	podName: string;
@@ -67,8 +73,16 @@ export interface LogSourceState {
 	message?: string;
 	/** The Pod joined after the stream started. */
 	joined?: boolean;
+	/** When it joined, RFC 3339. */
+	joinedAt?: string;
 	/** The stream reconnected, so lines between the two reads may be missing. */
 	gap?: boolean;
+	/** When it last reconnected, RFC 3339. */
+	gapAt?: string;
+	/** How often the container had restarted when its log opened. */
+	restart?: number;
+	/** Seconds the line timestamps are ahead of their arrival. Negative when behind. */
+	clockOffset?: number;
 }
 
 /** Every source of an aggregate stream. Each message replaces the last one. */
