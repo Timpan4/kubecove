@@ -77,9 +77,9 @@ function matchesSearch(event: ResourceEventSummary, query: string): boolean {
 }
 
 /** Both ends count. An event without a time stays, since nothing says that it is outside. */
-function inRange(event: ResourceEventSummary, range: LogTimeRange | undefined): boolean {
+function inRange(event: ResourceEventSummary, start: number, end: number): boolean {
 	const time = eventTimeValue(event);
-	return !range || !Number.isFinite(time) || (Date.parse(range.start) <= time && time <= Date.parse(range.end));
+	return !Number.isFinite(time) || (start <= time && time <= end);
 }
 
 export function filterResourceEvents(
@@ -89,7 +89,11 @@ export function filterResourceEvents(
 	range?: LogTimeRange,
 ): ResourceEventSummary[] {
 	const searchQuery = normalized(query);
-	return events.filter(
-		(event) => inRange(event, range) && matchesType(event, typeFilter) && matchesSearch(event, searchQuery),
+	const matching = events.filter(
+		(event) => matchesType(event, typeFilter) && matchesSearch(event, searchQuery),
 	);
+	if (!range) return matching;
+	const start = Date.parse(range.start);
+	const end = Date.parse(range.end);
+	return matching.filter((event) => inRange(event, start, end));
 }
