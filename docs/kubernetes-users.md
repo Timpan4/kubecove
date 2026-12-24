@@ -52,12 +52,18 @@ People in `developers` now see what `view` allows. Settings → Account shows ea
 
 - `oidc.groupsClaim` names the ID token claim with the groups. The default is `groups`. Most providers need an extra scope or a claim mapping.
 - `oidc.groupsPrefix` is added to every group. Use it when names from your provider could match groups you use for something else.
-- KubeCove ignores groups that start with `system:` or `kubecove:` in any letter case, are not printable ASCII, or have outer spaces. It never trims or changes a name.
+- KubeCove ignores groups that start with `system:` or `kubecove:`, are not printable ASCII, or have outer spaces. It never trims or changes a name.
 - `users.defaultGroup` gives everyone who can sign in one group. Without it, a person with no usable group and no username gets no access.
 - A person without a username acts as `kubecove:user`. Never bind a role to that name, because many people share it. The `kubecove.io/subject` audit field tells them apart.
 - `oidc.usernameClaim` takes the Kubernetes username from a claim. Use only a claim that your provider's admins control and that never changes. Anyone who can edit it can become any other user.
 
-Kubernetes ends access when groups change, but KubeCove learns about it from the provider. It renews sign-ins in the background and ends a session once groups have not been confirmed for `users.maxGroupStaleness`, 15 minutes by default. A sign-in lasts at most 12 hours. If your provider issues no refresh token, the sign-in ends with the ID token or at that limit, whichever is first. Some providers need the `offline_access` scope.
+KubeCove learns about group changes from the provider, by renewing sign-ins in the background. A session ends when a renewal states other groups, and it reopens with the new ones.
+
+- With `impersonation`, a session also ends once groups have not been confirmed for `users.maxGroupStaleness`, 15 minutes by default.
+- With `forwardToken`, a renewal happens shortly before the ID token expires. Groups are therefore as old as your provider's ID token lifetime allows, because Kubernetes accepts the token until then.
+- Without a refresh token, KubeCove cannot confirm groups again. The sign-in ends with the ID token. Some providers need the `offline_access` scope to issue a refresh token.
+
+A sign-in never lasts longer than 12 hours.
 
 ## Manage users
 
@@ -160,11 +166,15 @@ Setting either list restricts both. KubeCove leaves out groups that are not list
 | `capabilities.userManagement` | Changes on the Users page |
 | `capabilities.extraReadApiGroups` | Reading more custom resources. The chart lists the built-in, Argo CD, Flux, cert-manager, Cilium and KEDA groups. |
 
-The cap ends if KubeCove's account also holds the plain `impersonate` verb or a `*` verb through any other binding. The server checks this at startup and every ten minutes, and stops serving users when it finds one.
+The cap ends if KubeCove's account also holds the plain `impersonate` verb or a `*` verb through any other binding. The server checks this at startup and every ten minutes, and stops serving users when it finds one. The check covers cluster-wide grants, KubeCove's own namespace and `default`. Look for RoleBindings to KubeCove's ServiceAccount in other namespaces yourself:
+
+```sh
+kubectl get rolebindings -A -o wide | grep kubecove/kubecove
+```
 
 ## Move from the example manifest
 
-[`deploy/kubernetes/kubecove.yaml`](../deploy/kubernetes/kubecove.yaml) binds KubeCove's ServiceAccount to `view`. With per-user access that account must not read workloads, and the server refuses to start while it can.
+[`deploy/kubernetes/kubecove.yaml`](../deploy/kubernetes/kubecove.yaml) binds KubeCove's ServiceAccount to `view`. With per-user access that account must not read workloads, and the server refuses to start while that binding exists.
 
 1. Set up the OIDC application, the TLS Secret and `values.yaml` as above. To keep the data volume, set `persistence.existingClaim: kubecove-data`.
 2. Remove the old workload and its permissions. The PersistentVolumeClaim and namespace stay.

@@ -124,10 +124,22 @@ struct Tokens {
     subject: String,
 }
 
+/// `renewable` is `None` where the server does not act with the sign-in in Kubernetes.
+fn sign_in_expiry(id_token: u64, renewable: Option<bool>, now: u64) -> u64 {
+    let cap = now + FORWARDING_SESSION_CAP.as_secs();
+    match renewable {
+        Some(true) => cap,
+        Some(false) => id_token.min(cap),
+        None => id_token,
+    }
+}
+
 struct Binding {
     credential: String,
     owner: String,
     scope: Arc<SessionScope>,
+    /// What the sign-in stated when the session opened.
+    claims: UserClaims,
     ended: CancellationToken,
 }
 
@@ -291,15 +303,12 @@ impl Oidc {
         } = verified;
         let issuer = &self.config.issuer;
         // Without a refresh token the session ends with the ID token, as it
-        // does when forwarding is off.
-        let exp = if tokens
-            .as_ref()
-            .is_some_and(|tokens| tokens.refresh_token.is_some())
-        {
-            unix_now() + FORWARDING_SESSION_CAP.as_secs()
-        } else {
-            exp
-        };
+        // does when forwarding is off. Kubernetes access never outlives the cap.
+        let exp = sign_in_expiry(
+            exp,
+            tokens.as_ref().map(|tokens| tokens.refresh_token.is_some()),
+            unix_now(),
+        );
         let opaque = crate::security::random_token().map_err(|_| oidc_unavailable())?;
         let expiry = UNIX_EPOCH
             .checked_add(Duration::from_secs(exp))

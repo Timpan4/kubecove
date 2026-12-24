@@ -200,6 +200,7 @@ describe("browser OIDC session lifecycle", () => {
 				}, 403);
 			}
 			if (path === "/api/v1/session") return jsonResponse({ resumeToken: "resume", serverVersion: "test", credentialStore: "memory", sessionGraceSeconds: 30 });
+			if (path === "/api/v1/invoke/list_namespaces") return jsonResponse({ kind: "session", message: "session closed or expired" }, 409);
 			return jsonResponse({});
 		});
 
@@ -216,6 +217,14 @@ describe("browser OIDC session lifecycle", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(getBrowserSessionState()).toMatchObject({ status: "refused", accessRefusal: { reason: "blocked" } });
 		expect(storage.has("kubecove-browser-resume")).toBe(false);
+
+		// A client that slept through the message learns it from its next command.
+		refused = false;
+		await takeOverBrowserSession();
+		refused = true;
+		await expect(createBrowserTauriClient().invoke("list_namespaces")).rejects.toThrow();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(getBrowserSessionState()).toMatchObject({ status: "refused", accessRefusal: { reason: "blocked" } });
 
 		await signOutBrowserEverywhere();
 		expect(paths.at(-1)).toBe("/api/v1/oidc/logout-everywhere");

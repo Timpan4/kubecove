@@ -12,7 +12,7 @@ use axum::{
     http::{Request, header},
 };
 use fake_users::FakeUsers;
-use kubecove_lib::models::IgnoredGroupReason;
+use kubecove_lib::{control::UserEvent, models::IgnoredGroupReason};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 use tower::ServiceExt;
@@ -608,6 +608,53 @@ async fn forwarding_uses_users_only_to_block_and_never_needs_groups() {
     harness.users.edit(&anna.user, |user| user.blocked = true);
     ended(&session).await;
     assert_eq!(harness.refused(&anna).await["reason"], "blocked");
+}
+
+#[tokio::test]
+async fn forwarding_ends_a_session_whose_token_lost_a_group_or_expired() {
+    let harness = harness_with(Route::Forwarding, true, ImpersonationPolicy::default()).await;
+    let oidc = harness.state.oidc.as_ref().unwrap();
+    let accounts = harness.state.accounts.as_ref().unwrap();
+    let anna = harness.sign_in("anna", &["dev", "admin"]).await;
+    let session = harness.session(&anna).await;
+    let renew = async |groups: &[&str]| {
+        harness
+            .provider
+            .set_user_claims(json!({"sub": "anna", "name": "Anna B", "groups": groups}));
+        oidc.expire_id_token_for_test(&anna.credential, 5);
+        oidc.ensure_fresh(&anna.credential).await.unwrap();
+        accounts.reconcile().await;
+    };
+    renew(&["admin", "dev"]).await;
+    assert!(!session.ended.is_cancelled());
+    // Open streams were authorized with the group that is gone now.
+    renew(&["dev"]).await;
+    ended(&session).await;
+    let session = harness.session(&anna).await;
+    oidc.expire_id_token_for_test(&anna.credential, 0);
+    accounts.reconcile().await;
+    ended(&session).await;
+}
+
+#[tokio::test]
+async fn a_slow_read_does_not_bring_a_deleted_user_back() {
+    let users = FakeUsers::new();
+    let directory = UserDirectory::new(Arc::clone(&users) as _, STALENESS);
+    let read = users.insert("https://id.example.com/", "anna");
+    let name = read.name.clone();
+    directory.apply(UserEvent::Changed(read.clone()));
+    directory.apply(UserEvent::Deleted {
+        name: name.clone(),
+        version: Some("9".into()),
+    });
+    directory.store_read(read.clone());
+    assert!(directory.get(&name).is_none());
+    // The next object with this name is newer than anything the watch reported.
+    directory.store_read(UserRecord {
+        resource_version: Some("10".into()),
+        ..read
+    });
+    assert!(directory.get(&name).is_some());
 }
 
 #[tokio::test]

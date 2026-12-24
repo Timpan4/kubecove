@@ -59,6 +59,8 @@ pub(crate) struct BoundSession {
     pub credential: String,
     pub owner: String,
     pub scope: Arc<SessionScope>,
+    /// What the sign-in stated when the session opened.
+    pub claims: UserClaims,
 }
 
 impl Oidc {
@@ -139,6 +141,7 @@ impl Oidc {
                 credential: binding.credential.clone(),
                 owner: binding.owner.clone(),
                 scope: Arc::clone(&binding.scope),
+                claims: binding.claims.clone(),
             })
             .collect()
     }
@@ -182,6 +185,15 @@ impl Oidc {
             for key in keys {
                 self.revoke_entry(credentials, &key);
             }
+        });
+    }
+
+    /// Makes the ID token expire `seconds` from now.
+    #[cfg(test)]
+    pub(crate) fn expire_id_token_for_test(&self, credential: &str, seconds: u64) {
+        self.read(|credentials| {
+            let entry = credentials.get_mut(credential).unwrap();
+            entry.tokens.as_mut().unwrap().id_expires_unix = unix_now() + seconds;
         });
     }
 

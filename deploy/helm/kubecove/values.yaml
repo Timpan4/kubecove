@@ -64,7 +64,8 @@ users:
   # A Kubernetes group for everyone who can sign in. Impersonation only. Set it only when your
   # identity provider already limits who can open KubeCove.
   defaultGroup: ""
-  # Access ends when the provider has not confirmed a user's groups for this long.
+  # With impersonation, access ends when the provider has not confirmed a user's groups for this
+  # long. In both modes it also ends when KubeCove cannot read User objects for this long.
   maxGroupStaleness: 15m
 
 impersonation:

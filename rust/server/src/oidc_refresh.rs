@@ -140,12 +140,18 @@ impl Oidc {
                 AppErrorKind::Session,
             ));
         }
-        bound.retain(|binding| binding.owner != owner);
+        // A resumed session may still hold streams from when it opened, so it keeps the
+        // claims it opened with.
+        let opened_with = bound
+            .extract_if(.., |binding| binding.owner == owner)
+            .last()
+            .map_or_else(|| entry.user.claims.clone(), |binding| binding.claims);
         scope.set_bearer(token);
         bound.push(Binding {
             credential: credential.0.clone(),
             owner: owner.to_owned(),
             scope,
+            claims: opened_with,
             ended: ended.clone(),
         });
         Ok(())

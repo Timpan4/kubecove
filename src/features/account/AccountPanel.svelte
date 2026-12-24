@@ -53,7 +53,7 @@
 			{/if}
 		</SettingsRow>
 		{#if account.hasVisibleAccess === false}
-			<div role="status" class="flex flex-col gap-1 rounded-md border bg-warning-surface p-3 text-sm text-warning-foreground">
+			<div role="status" class="flex flex-col gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-200">
 				<p class="font-medium">{NO_VISIBLE_ACCESS_TITLE}</p>
 				<p>{NO_VISIBLE_ACCESS}</p>
 			</div>

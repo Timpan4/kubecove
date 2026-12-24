@@ -370,6 +370,9 @@ pub(super) fn run_scenario(
         if step["action"] == "configureSettingsMock" {
             backend.settings_script(string(step, "script"));
         }
+        if step["action"] == "configureAccountMock" {
+            backend.configure_account(string(step, "script"));
+        }
         if step["action"] == "dropRemoteConnection" {
             backend.drop_remote_connection();
         }

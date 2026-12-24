@@ -381,7 +381,8 @@ async fn oidc_logout(
             .await
             .is_ok()
         {
-            state.sessions.close(resume, CloseReason::Logout).await?;
+            // The sign-in is already revoked, and its session may have ended with it.
+            let _ = state.sessions.close(resume, CloseReason::Logout).await;
         }
     }
     signed_out(oidc)
@@ -517,6 +518,7 @@ async fn login(
                     .sessions
                     .close(&owner.resume_token, CloseReason::ActivationFailed)
                     .await;
+                oidc.release_owner(&owner.resume_token);
             }
             return Err(error);
         }

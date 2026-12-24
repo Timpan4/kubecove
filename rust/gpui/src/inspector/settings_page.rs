@@ -33,6 +33,7 @@ pub(super) struct SettingsState {
     pub(super) confirming_skip_review: bool,
     pub(super) integrations: super::settings_integrations::Integrations,
     pub(super) mcp: super::settings_mcp::McpState,
+    pub(super) account: super::settings_account::AccountState,
     category: Category,
     search: Entity<InputState>,
     pub(super) env_var: Entity<InputState>,
@@ -75,6 +76,7 @@ impl SettingsState {
             confirming_skip_review: false,
             integrations: super::settings_integrations::Integrations::new(window, cx),
             mcp: super::settings_mcp::McpState::new(window, cx),
+            account: super::settings_account::AccountState::new(window, cx),
             category: Category::General,
             search,
             env_var,
@@ -113,6 +115,7 @@ impl Inspector {
         self.run_kubeconfig(read, window, cx);
         self.initialize_settings_integrations(window, cx);
         self.initialize_mcp(window, cx);
+        self.read_account(window, cx);
         self.open_page(Page::Settings, cx);
     }
 
@@ -259,6 +262,9 @@ impl Inspector {
                                 this.settings
                                     .search
                                     .update(cx, |input, cx| input.set_value("", window, cx));
+                                if category == Category::Account {
+                                    this.read_account(window, cx);
+                                }
                                 cx.notify();
                             },
                         ))
@@ -267,6 +273,9 @@ impl Inspector {
     }
 
     fn settings_category(&self, category: Category, cx: &mut Context<Self>) -> AnyElement {
+        if category == Category::Account {
+            return self.account_settings_section(cx).into_any_element();
+        }
         if category == Category::Agents {
             return self.mcp_settings_section(cx).into_any_element();
         }

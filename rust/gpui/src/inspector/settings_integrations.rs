@@ -196,6 +196,18 @@ impl Inspector {
         self.scope = Default::default();
         self.settings.sources = None;
         self.settings.integrations.scope_reread = true;
+        // Access is read again for the new runtime. It is read only while Settings is open or
+        // the remote is live, as the web reads it on mount and while its session is open.
+        self.settings.account.clear();
+        let live = self
+            .settings
+            .integrations
+            .remote
+            .as_ref()
+            .is_some_and(remote_notice::is_live);
+        if live || self.page == Page::Settings {
+            self.read_account(window, cx);
+        }
         let sources = self.kubeconfig_sources_read(cx);
         self.run_kubeconfig(sources, window, cx);
         self.load_contexts(window, cx);
@@ -243,7 +255,7 @@ impl Inspector {
                         remote.server_version, remote.session_grace_seconds
                     ))).id("remote-server-session").test_support().aria_label(format!("Server {}. Session grace: {} seconds.", remote.server_version, remote.session_grace_seconds)));
             }
-            if let Some(notice) = remote.notice() {
+            if let Some(notice) = remote_notice::notice_text(remote) {
                 body = body.child(self.remote_notice(
                     &notice,
                     remote,

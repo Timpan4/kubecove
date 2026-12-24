@@ -1,6 +1,7 @@
 //! Session notices for a selected remote that is not connected, and their
 //! actions (ADR 0031). Settings > Remote and the workspace content area show
 //! the same notice.
+use super::account_details::refusal_details;
 use super::{
     Inspector, Page,
     controls::{Variant, button},
@@ -9,9 +10,37 @@ use crate::targets::TestSupportExt;
 use crate::{backend::RemoteConnectionSummary, theme::Tokens, ui};
 use gpui_kit::{ClipboardItem, Context, Div, SharedString, Window, div, prelude::*, px};
 use kubecove_host::remote::{
-    RemoteAuthMode, RemoteNotice, RemoteNoticeAction, RemoteSessionState, SIGN_IN_MEMORY_ONLY,
+    RemoteAuthMode, RemoteNoticeAction, RemoteSessionState, SIGN_IN_MEMORY_ONLY,
     SIGN_IN_NOT_DELETED,
 };
+
+/// The text of a notice. A refused sign-in shows its refusal's own title and message.
+pub(super) struct NoticeText {
+    pub(super) title: Option<String>,
+    pub(super) message: String,
+    pub(super) actions: &'static [RemoteNoticeAction],
+}
+
+/// The notice for the remote's state, or `None` while its session is connected.
+pub(super) fn notice_text(remote: &RemoteConnectionSummary) -> Option<NoticeText> {
+    let notice = remote.notice()?;
+    let refusal = remote
+        .access_refusal
+        .as_ref()
+        .filter(|_| remote.session_state == RemoteSessionState::AccessRefused);
+    Some(match refusal {
+        Some(refusal) => NoticeText {
+            title: Some(refusal.title.clone()),
+            message: refusal.message.clone(),
+            actions: notice.actions,
+        },
+        None => NoticeText {
+            title: notice.title.map(str::to_owned),
+            message: notice.message.to_owned(),
+            actions: notice.actions,
+        },
+    })
+}
 
 /// Notes on how this computer keeps the sign-in, shown under a remote's
 /// status or notice.
@@ -135,7 +164,7 @@ impl Inspector {
                 })
                 .detach();
             }
-            RemoteNoticeAction::StartNewSession => {
+            RemoteNoticeAction::StartNewSession | RemoteNoticeAction::TryAgain => {
                 if self.settings.integrations.remote_call.is_some() || !self.can_leave(cx) {
                     return;
                 }
@@ -148,6 +177,7 @@ impl Inspector {
                 let read = self.backend.remote_start_new_session();
                 self.run_remote_change(read, window, cx);
             }
+            RemoteNoticeAction::SignOut => self.sign_out_settings_remote(window, cx),
             RemoteNoticeAction::CancelConnecting => {
                 if !self.can_leave(cx) {
                     return;
@@ -248,7 +278,7 @@ impl Inspector {
         self.refresh_remote_status(window, cx);
     }
 
-    fn apply_remote_summary(
+    pub(super) fn apply_remote_summary(
         &mut self,
         summary: Option<RemoteConnectionSummary>,
         window: &mut Window,
@@ -277,7 +307,7 @@ impl Inspector {
             return None;
         }
         let remote = self.settings.integrations.remote.as_ref()?;
-        let notice = remote.notice()?;
+        let notice = notice_text(remote)?;
         Some(
             div()
                 .flex()
@@ -303,7 +333,7 @@ impl Inspector {
 
     pub(super) fn remote_notice(
         &self,
-        notice: &RemoteNotice,
+        notice: &NoticeText,
         remote: &RemoteConnectionSummary,
         place: NoticePlace,
         cx: &mut Context<Self>,
@@ -311,20 +341,28 @@ impl Inspector {
         let (prefix, buttons) = (place.text(), place.button());
         let busy = self.settings.integrations.remote_call.is_some();
         let mut body = div().flex().flex_col().gap(px(8.));
-        if let Some(title) = notice.title {
+        if let Some(title) = &notice.title {
             body = body.child(
-                ui::medium(ui::sm(title))
+                ui::medium(ui::sm(title.clone()))
                     .id(SharedString::from(format!("{prefix}-title")))
                     .test_support()
-                    .aria_label(title),
+                    .aria_label(title.clone()),
             );
         }
         body = body.child(
-            ui::sm(notice.message)
+            ui::sm(notice.message.clone())
                 .id(SharedString::from(format!("{prefix}-message")))
                 .test_support()
-                .aria_label(notice.message),
+                .aria_label(notice.message.clone()),
         );
+        // What to send an admin when access was refused (ADR 0039).
+        if let Some(refusal) = remote
+            .access_refusal
+            .as_ref()
+            .filter(|_| remote.session_state == RemoteSessionState::AccessRefused)
+        {
+            body = body.child(refusal_details(prefix, refusal));
+        }
         body = body.children(sign_in_notes(remote, prefix));
         let mut actions = div().flex().flex_wrap().gap(px(8.));
         for (index, action) in notice.actions.iter().copied().enumerate() {

@@ -3,6 +3,7 @@
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Map, Value};
+use std::collections::BTreeSet;
 
 const MAX_DISPLAY_NAME: usize = 256;
 
@@ -85,6 +86,16 @@ impl UserClaims {
             groups,
             username,
         })
+    }
+
+    /// Whether both state the same username and groups, in any order. The display name grants
+    /// nothing.
+    pub fn same_access(&self, other: &Self) -> bool {
+        let set = |claims: &Self| match &claims.groups {
+            GroupsClaim::Present(groups) => groups.iter().cloned().collect::<BTreeSet<_>>(),
+            GroupsClaim::Absent { .. } => BTreeSet::new(),
+        };
+        self.username == other.username && set(self) == set(other)
     }
 
     /// Whether a refreshed token still says everything the previous one said. A provider that

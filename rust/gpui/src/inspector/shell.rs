@@ -45,7 +45,8 @@ impl Render for Inspector {
         // sidebar, drawer and workspace pages stay out of the tree.
         let workspace = self.workspace_open();
         let page = if workspace || self.page == Page::Settings {
-            self.page_view(window, cx)
+            let view = self.page_view(window, cx);
+            self.with_access_notice(view, cx)
         } else {
             div().into_any_element()
         };

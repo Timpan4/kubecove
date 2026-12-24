@@ -458,6 +458,9 @@ impl Inspector {
         if let Some(dialog) = self.exec_leave_dialog(cx) {
             overlays.push(dialog);
         }
+        if let Some(dialog) = self.account_dialog(cx) {
+            overlays.push(dialog);
+        }
         if self.launcher.open {
             for id in self
                 .launcher

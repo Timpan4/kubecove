@@ -3,7 +3,7 @@
   "context": "mock-dev",
   "scenarios": [
     {
-      "id": "account.local-and-shared",
+      "id": "settings-account.local-and-shared",
       "title": "Account names the local kubeconfig, and a shared server account says everyone uses it",
       "steps": [
         {
@@ -66,7 +66,7 @@
       ]
     },
     {
-      "id": "account.member",
+      "id": "settings-account.member",
       "title": "A member sees their Kubernetes identity, ignored groups, deployment limits and sessions, and cannot manage users",
       "steps": [
         {
@@ -131,7 +131,7 @@
       ]
     },
     {
-      "id": "account.no-visible-access-notice",
+      "id": "settings-account.no-visible-access-notice",
       "title": "A signed-in person with nothing to read gets a workspace notice they can dismiss",
       "steps": [
         {
@@ -184,7 +184,7 @@
       ]
     },
     {
-      "id": "account.manage-users",
+      "id": "settings-users.manage",
       "title": "An admin creates, groups, blocks, unblocks and signs out users after confirming each change",
       "steps": [
         {
@@ -335,7 +335,7 @@
       ]
     },
     {
-      "id": "account.sign-out-everywhere",
+      "id": "settings-account.sign-out-everywhere",
       "title": "Sign out everywhere asks first, then returns the selected server to its sign-in",
       "steps": [
         {
@@ -412,7 +412,7 @@
       ]
     },
     {
-      "id": "account.access-refused-and-changed",
+      "id": "settings-account.access-refused-and-changed",
       "title": "A refused sign-in says what to send an admin, and changed access offers a new session",
       "steps": [
         {

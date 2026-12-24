@@ -104,12 +104,12 @@ impl Users {
         if user.blocked {
             return Verdict::Refused(AccessRefusalReason::Blocked);
         }
-        let Some(policy) = &self.impersonation else {
-            return Verdict::Allowed(None);
-        };
         if sign_in.is_stale() {
             return Verdict::Refused(AccessRefusalReason::GroupsStale);
         }
+        let Some(policy) = &self.impersonation else {
+            return Verdict::Allowed(None);
+        };
         match policy
             .evaluate(&sign_in.subject, &sign_in.claims, user)
             .identity
@@ -295,7 +295,9 @@ impl Accounts {
                     && self.oidc.sign_in(&session.credential).is_ok_and(|sign_in| {
                         let name = user_object_name(&sign_in.issuer, &sign_in.subject);
                         match users.verdict(&sign_in, users.directory.get(&name).as_ref()) {
-                            Verdict::Allowed(None) => true,
+                            // Kubernetes authorized open streams with the token they
+                            // started with.
+                            Verdict::Allowed(None) => session.claims.same_access(&sign_in.claims),
                             Verdict::Allowed(identity) => {
                                 session.scope.effective_identity() == identity
                             }

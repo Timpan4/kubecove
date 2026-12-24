@@ -19,7 +19,7 @@
 </script>
 
 {#if shown}
-	<div role="status" aria-label={NO_VISIBLE_ACCESS_TITLE} class="flex items-start justify-between gap-3 border-b bg-warning-surface px-4 py-3 text-sm text-warning-foreground">
+	<div role="status" aria-label={NO_VISIBLE_ACCESS_TITLE} class="flex items-start justify-between gap-3 border-b bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-200">
 		<div class="flex min-w-0 flex-col gap-1">
 			<p class="font-medium">{NO_VISIBLE_ACCESS_TITLE}</p>
 			<p>{NO_VISIBLE_ACCESS}</p>

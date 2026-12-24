@@ -83,6 +83,8 @@ impl UserSource for ControlClient {
 #[derive(Default)]
 struct State {
     users: HashMap<String, UserRecord>,
+    /// The newest version the list or watch reported. `users` holds every object up to it.
+    seen: Option<String>,
     last_contact: Option<Instant>,
     /// A self-check found that the server's own account is not safe to use.
     unsafe_account: bool,
@@ -157,11 +159,17 @@ impl UserDirectory {
 
     /// Reads one user directly, so a new session never relies on a lagging watch.
     pub async fn fetch(&self, name: &str) -> Result<Option<UserRecord>, AppError> {
+        let before = self.get(name);
         let user = self.source.get(name).await?;
         if let Some(user) = &user {
-            self.store(user.clone());
+            self.store_read(user.clone());
         } else {
-            self.state().users.remove(name);
+            let mut state = self.state();
+            // Another request may have stored a newer object during the read.
+            if state.users.get(name) == before.as_ref() {
+                state.users.remove(name);
+            }
+            drop(state);
             self.changed.notify_one();
         }
         Ok(user)
@@ -169,8 +177,21 @@ impl UserDirectory {
 
     pub async fn create(&self, issuer: &str, subject: &str) -> Result<UserRecord, AppError> {
         let user = self.source.create(issuer, subject).await?;
-        self.store(user.clone());
+        self.store_read(user.clone());
         Ok(user)
+    }
+
+    /// Stores a direct read, unless the watch has already reported its deletion.
+    pub(super) fn store_read(&self, user: UserRecord) {
+        let state = self.state();
+        let deleted = !state.users.contains_key(&user.name)
+            && is_older(user.resource_version.as_deref(), state.seen.as_deref());
+        drop(state);
+        if deleted {
+            self.changed.notify_one();
+        } else {
+            self.store(user);
+        }
     }
 
     fn store(&self, user: UserRecord) {
@@ -189,11 +210,15 @@ impl UserDirectory {
         self.changed.notify_one();
     }
 
-    fn apply(&self, event: UserEvent) {
+    pub(super) fn apply(&self, event: UserEvent) {
         self.state().last_contact = Some(Instant::now());
         match event {
-            UserEvent::Changed(user) => self.store(user),
+            UserEvent::Changed(user) => {
+                self.see(user.resource_version.as_deref());
+                self.store(user);
+            }
             UserEvent::Deleted { name, version } => {
+                self.see(version.as_deref());
                 let mut state = self.state();
                 // A direct read may already have stored the next object with this name.
                 if state.users.get(&name).is_some_and(|known| {
@@ -209,6 +234,13 @@ impl UserDirectory {
         }
     }
 
+    fn see(&self, version: Option<&str>) {
+        let mut state = self.state();
+        if !is_older(version, state.seen.as_deref()) {
+            state.seen = version.map(str::to_owned);
+        }
+    }
+
     fn replace(&self, users: Vec<UserRecord>, version: &str) {
         let mut state = self.state();
         let mut next = users
@@ -221,6 +253,7 @@ impl UserDirectory {
             }
         }
         state.users = next;
+        state.seen = Some(version.to_owned());
         state.last_contact = Some(Instant::now());
         drop(state);
         self.synced.notify_waiters();

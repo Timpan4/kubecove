@@ -476,9 +476,25 @@ async function checkOidcAuthenticationAfterSocketClose(): Promise<void> {
 	} catch {
 		// A temporary auth-check failure falls back to the existing session grace retry.
 	}
-	if (sessionSnapshot.status !== "ready") return;
+	await reopenIfSessionEnded();
+	if (sessionSnapshot.status !== "ready" || link.kind !== "down") return;
 	publish({ status: "ready", error: "Connection interrupted. Reconnecting to the current session." });
 	scheduleReconnect();
+}
+
+/** Opens a new session when the server ended this one and its message was missed. */
+async function reopenIfSessionEnded(): Promise<void> {
+	const checked = resumeToken;
+	if (sessionSnapshot.status !== "ready" || !checked) return;
+	const response = await fetch(apiUrl(BROWSER_SESSION_PATH), {
+		method: "POST",
+		credentials: "same-origin",
+		cache: "no-store",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ resumeToken: checked }),
+	}).catch(() => null);
+	if (resumeToken !== checked || (response?.status !== 409 && response?.status !== 403)) return;
+	await reopenAfterAccessChange();
 }
 
 function scheduleReconnect(): void {
@@ -558,6 +574,8 @@ export function createBrowserTauriClient(): TauriClient {
 					if (response.status === 401 && sessionSnapshot.authenticationMode === "oidc") {
 						returnToOidcSignIn();
 					}
+					// Terminals and port forwards use the same kind, so ask about this session.
+					if (response.status === 409 && sessionSnapshot.authenticationMode === "oidc") void reopenIfSessionEnded();
 					const error = new Error(parseSessionErrorMessage(result, `Command ${command} failed (${response.status}).`));
 					// oxlint-disable-next-line anti-slop/no-runtime-typeof -- The optional HTTP error field is untrusted JSON.
 					if (isJsonObject(result) && typeof result.kind === "string") Object.assign(error, { kind: result.kind });
