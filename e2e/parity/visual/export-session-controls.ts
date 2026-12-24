@@ -1,13 +1,14 @@
 import { buildPodExecRequest } from "../../../src/features/live-sessions/podExecHelpers";
 import type { TauriClient } from "../../../src/lib/tauri";
 import { execEndMessage, forwardReplayState } from "../../../src/lib/tauri-dev-mock-session-controls";
+import { isRecord, isString } from "../../../src/lib/type-guards";
 import type { PodExecSessionMessage, PodExecSessionRequest, PodExecSessionSummary, PortForwardRequest, PortForwardSessionSummary, ResourceDetailsFull, ResourceSummary } from "../../../src/lib/types";
 
 /** The UID both clients send with a log or exec request, so the native mock answers only for the opened Pod. */
 export async function openedPodUid(client: TauriClient, clusterContext: string, namespace: string | null | undefined, name: string): Promise<string> {
     const { summary, metadata } = await client.invoke<ResourceDetailsFull>("get_resource_details", { clusterContext, kind: "Pod", name, namespace });
-    const uid = summary.uid ?? (metadata as { uid?: string } | undefined)?.uid;
-    if (!uid) throw new Error(`Pod fixture ${clusterContext}/${name} has no UID`);
+    const uid = summary.uid ?? (isRecord(metadata) ? metadata.uid : undefined);
+    if (!isString(uid) || !uid) throw new Error(`Pod fixture ${clusterContext}/${name} has no UID`);
     return uid;
 }
 
