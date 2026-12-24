@@ -817,6 +817,10 @@ test("CI installs the per-package GPUI profile in the checkout without replacing
   try {
     assert.match(step("Set up the GPUI CI profile"), /matrix.task == 'gpui-clippy' \|\| matrix.task == 'gpui-test'/);
     assert.match(config, /^\[profile\.dev\.package\.kubecove\]\ndebug = "line-tables-only"\n$/);
+    // Local builds use the same debug info, so their links stay as small as those on CI.
+    const manifest = readFileSync(new URL("../rust/gpui/Cargo.toml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+    assert.match(manifest, /^\[profile\.dev\]\ndebug = "line-tables-only"$/m);
+    assert.ok(manifest.includes(config));
     const result = run();
     assert.equal(result.status, 0, result.stderr);
     const path = join(root, ".cargo", "config.toml");

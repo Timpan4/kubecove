@@ -131,16 +131,22 @@ name = "frames"
 harness = false
 
 # Dependency debug info made up 846 MB of the 1 GB visual test binary, and
-# linking it peaked at 4.7 GB RSS. KubeCove's own crates keep full debug info.
+# linking it peaked at 4.7 GB RSS. This package and `kubecove` keep line
+# tables, so their backtraces show file and line. Full debug info took linking from 1.9 to
+# 3.2 GB RSS and the test binaries to about twice the size (2026-12-24).
+# docs/development-workflow.md shows how to get it for a debugger.
 # Unoptimized GPUI layout, text shaping and rendering made parity scenarios average
 # 11 to 13 s each on CI runners (2026-11-12), so dependencies, which build once and stay
 # cached, are optimized. KubeCove's own crates stay at opt-level 0 to keep their edit loop.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package."*"]
 debug = false
 opt-level = 2
 
 [profile.dev.package.kubecove]
-debug = true
+debug = "line-tables-only"
 opt-level = 0
 
 [profile.dev.package.kubecove-gitops]

@@ -79,6 +79,12 @@ Changes to Rust files compiled by the parity binary select the full suite. Execu
 
 When a user-level Cargo configuration sets a shared build directory, override both `CARGO_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` for isolated builds. The target directory alone does not override Cargo's intermediate build directory.
 
+Development builds keep line tables for `kubecove-gpui` and `kubecove`, so their backtraces show file and line but a debugger cannot print local variables. Other crates, including those under `rust/crates/`, have no debug info. For a debugger session, ask for full debug info and add a `--config` for each other crate you step into, such as `kubecove-live`:
+
+```sh
+cargo run --locked --manifest-path rust/gpui/Cargo.toml --config 'profile.dev.debug="full"' --config 'profile.dev.package.kubecove.debug="full"' --config 'profile.dev.package.kubecove-live.debug="full"'
+```
+
 ## Headless Server Development
 
 The server is a separate Rust binary under `rust/server` and uses the shared backend. Build the browser runtime before compiling the server so the binary embeds the generated `dist/` assets:
