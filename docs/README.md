@@ -13,6 +13,7 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 
 ## Engineering
 
+- [Kubernetes-native users and access](decisions/0039-kubernetes-native-users-and-access.md): generic OIDC, in-cluster `User` CRDs, `kubectl`-matching Kubernetes RBAC via token forwarding or impersonation, Helm hardening profiles, and multi-cluster / future Agent mode direction.
 - [Credential plugin failure detail](decisions/0038-credential-plugin-failure-detail.md): what a failed kubeconfig sign-in plugin shows the desktop user, how its stderr line is redacted, and what never leaves Rust.
 - [Revoke session credentials and reauthorize reviewed actions](decisions/0037-session-revocation-and-action-authorization.md) defines session teardown, review expiry and final permission checks.
 - [Install GPUI from Tauri](decisions/0036-tauri-gpui-upgrade-bridge.md) records the 0.15.x side-by-side installation and workspace migration to the consolidated GPUI client.
@@ -45,7 +46,7 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 - [Domain language](../GLOSSARY.md): resource observation, shown evidence, and freshness.
 - [Architecture decisions](decisions/) — accepted technical and safety decisions.
 - [Planning and milestones](milestones.md) — GitHub Issue and Milestone tracking direction.
-- [Multiple user sessions and persistence](decisions/0023-multi-user-sessions-and-persistence.md) — implemented session baseline and proposed private-source provisioning, persistent user workspaces, settings and migration.
+- [Multiple user sessions and persistence](decisions/0023-multi-user-sessions-and-persistence.md) — implemented session baseline and proposed persistent user workspaces, settings and migration (private-source provisioning replaced by [ADR 0039](decisions/0039-kubernetes-native-users-and-access.md)).
 - [Single command contract](decisions/0025-single-command-contract.md) records the shared command declaration used by `kubecove-server` HTTP dispatch and GPUI remote access, as well as the removal of legacy name-only operation commands.
 - [Cluster access by intent](decisions/0026-cluster-access-by-intent.md) — single module for Kubernetes clients named by intent, and the server's restriction to operator-configured kubeconfig sources.
 - [Server observability](decisions/0027-server-observability.md): structured server logs, redaction rules and the opt-in Prometheus metrics listener.
