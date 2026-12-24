@@ -59,7 +59,7 @@ async fn stalled_renewal_does_not_block_other_sign_ins_or_later_ticks() {
         .unwrap()
         .revoked
         .clone();
-    let mut renewals = Box::pin(oidc.refresh_forever());
+    let mut renewals = std::pin::pin!(oidc.refresh_forever());
     assert!(renewals.as_mut().now_or_never().is_none());
     tokio::time::advance(REFRESH_INTERVAL).await;
     assert!(renewals.as_mut().now_or_never().is_none());
