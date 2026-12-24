@@ -3,7 +3,6 @@ use super::navigation_state::PickerSelection;
 use super::{Inspector, live_data};
 use crate::targets::TestSupportExt;
 use crate::{theme::Tokens, ui};
-use futures_util::StreamExt as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, SharedString, Subscription, Window, div,
@@ -13,7 +12,9 @@ use kubecove_lib::commands::MAX_LIST_CONCURRENCY;
 use kubecove_lib::models::{DiscoveredResourceKind, WatchResourceKey};
 use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Instant;
+use tokio::sync::Semaphore;
 
 const SEARCH_PLACEHOLDER: &str = "Search custom resources";
 /// The component's horizontal padding at its default size.
@@ -25,6 +26,8 @@ pub(super) struct KindSelection {
     pub chosen: Option<HashSet<String>>,
     pub picker: Option<PickerSelection>,
     pub reads: std::collections::HashMap<String, KindRead>,
+    /// The lists that every checked kind may read at once, all kinds together.
+    lists: Arc<Semaphore>,
     /// The API of each custom kind that an earlier catalog had, by `identity`.
     pub described: BTreeMap<String, DiscoveredResourceKind>,
     _subscriptions: Vec<Subscription>,
@@ -89,6 +92,7 @@ impl KindSelection {
             chosen: None,
             picker: None,
             reads: Default::default(),
+            lists: Arc::new(Semaphore::new(MAX_LIST_CONCURRENCY)),
             described: BTreeMap::new(),
             _subscriptions: subscriptions.into(),
         }
@@ -329,21 +333,23 @@ impl Inspector {
             .unzip();
         let backend = self.backend.clone();
         let executor = cx.background_executor().clone();
+        let lists = self.kind_selection.lists.clone();
         let started = Instant::now();
         // A backend can prepare a snapshot before returning its read future.
         let read = cx.background_executor().spawn(async move {
             let reads = targets.into_iter().map(|(scope, key)| {
-                let backend = backend.clone();
-                let (read_scope, read_key) = (scope.clone(), key.clone());
-                let read = crate::read_retry::read(executor.clone(), move || {
-                    backend.kind_resources(read_scope.clone(), read_key.clone())
-                });
-                async move { (scope, key, read.await) }
+                let (backend, executor) = (backend.clone(), executor.clone());
+                let lists = lists.clone();
+                async move {
+                    let _permit = lists.acquire().await;
+                    let (read_scope, read_key) = (scope.clone(), key.clone());
+                    let read = crate::read_retry::read(executor, move || {
+                        backend.kind_resources(read_scope.clone(), read_key.clone())
+                    });
+                    (scope, key, read.await)
+                }
             });
-            futures_util::stream::iter(reads)
-                .buffered(MAX_LIST_CONCURRENCY)
-                .collect::<Vec<_>>()
-                .await
+            futures_util::future::join_all(reads).await
         });
         let selected = id.clone();
         let task = cx.spawn(async move |this, cx| {

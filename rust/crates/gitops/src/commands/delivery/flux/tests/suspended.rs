@@ -80,6 +80,14 @@ async fn a_refusal_holds_only_the_source_it_was_about() {
     let gated = gated.trace().await;
     assert!(gated.gaps.iter().any(denied), "{:?}", gated.gaps);
 
+    // The same name in another kind is another source.
+    let kind = suspended(git(), status(A, "False", "AccessDenied", gate));
+    let kind = kind.trace().await;
+    assert_eq!(kind.state, DeliveryState::Held);
+    assert_eq!(kinds(&kind), [DeliveryBlockerKind::Suspended]);
+    assert!(!kind.gaps.iter().any(denied), "{:?}", kind.gaps);
+    assert_eq!(value(&kind, DeliveryRevisionRole::Available), Some(B));
+
     let renamed = suspended(other("repo-2"), refused()).trace().await;
     assert!(!renamed.gaps.iter().any(denied), "{:?}", renamed.gaps);
 }

@@ -15,6 +15,8 @@ pub(super) struct NamespaceControls {
     cluster_denied: AtomicBool,
     denied: Mutex<Option<&'static str>>,
     held: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+    /// Holds every read while it is locked for writing.
+    gate: Arc<tokio::sync::RwLock<()>>,
     scopes: Mutex<Vec<Vec<String>>>,
 }
 
@@ -54,10 +56,12 @@ impl NamespaceControls {
             }
         }
         let held = self.held.lock().unwrap().take();
+        let gate = self.gate.clone();
         Some(Box::pin(async move {
             if let Some(held) = held {
                 let _ = held.await;
             }
+            drop(gate.read().await);
             Ok(result)
         }))
     }
@@ -230,22 +234,27 @@ fn several_namespaces_read_no_start_versions(cx: &mut TestAppContext) {
     }
 }
 
+// Failure mode: each checked kind keeps to the limit by itself, so all kinds together pass it.
 #[gpui_kit::test]
-fn a_checked_kind_lists_at_most_16_namespaces_at_once(cx: &mut TestAppContext) {
+fn checked_kinds_read_at_most_16_lists_at_once(cx: &mut TestAppContext) {
     let backend = Arc::new(Controlled::default());
     let names = name_list(20);
     let names: Vec<_> = names.iter().map(String::as_str).collect();
     let handle = open_resources(cx, &backend, &names);
     click(cx, handle, "kinds-picker");
     click(cx, handle, "pick-kind:Deployment");
-    backend.views.kind_reads.lock().unwrap().clear();
-    let (release, held) = tokio::sync::oneshot::channel();
-    *backend.namespaces.held.lock().unwrap() = Some(held);
-    click(cx, handle, "pick-kind:Deployment");
-    assert_eq!(backend.views.kind_reads.lock().unwrap().len(), 16);
-    release.send(()).unwrap();
-    cx.run_until_parked();
-    assert_eq!(backend.views.kind_reads.lock().unwrap().len(), 20);
+    for (control, several) in [("pick-kind:Deployment", false), ("select-all-kinds", true)] {
+        backend.views.kind_reads.lock().unwrap().clear();
+        let held = backend.namespaces.gate.clone().try_write_owned().unwrap();
+        click(cx, handle, control);
+        assert_eq!(backend.views.kind_reads.lock().unwrap().len(), 16);
+        drop(held);
+        cx.run_until_parked();
+        let reads = backend.views.kind_reads.lock().unwrap();
+        let kinds: std::collections::HashSet<_> = reads.iter().map(|(_, kind)| kind).collect();
+        assert_eq!(kinds.len() > 1, several, "{control}: {kinds:?}");
+        assert!(reads.len() >= 20, "{control}: {}", reads.len());
+    }
 }
 
 // Failure mode: the reads still cover only an Application's namespaces after its
