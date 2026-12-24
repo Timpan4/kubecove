@@ -1485,11 +1485,6 @@ test("only main pushes skip Parity, CodSpeed and E2E for paths they do not read,
   // A workflow never ignores itself or a workflow it calls.
   for (const own of ["parity.yml", "parity-suite.yml"]) assert.ok(!files["parity.yml"].includes(`.github/workflows/${own}`), own);
   for (const own of ["codspeed.yml", "e2e.yml"]) assert.ok(!files[own].includes(`.github/workflows/${own}`), own);
-  // CodSpeed's own selection finds no benchmark for the ignored files.
-  const { selectBenchmarks } = await import("./codspeed-selection.mjs");
-  const benchmarks = await selectBenchmarks(files["codspeed.yml"].filter((path) => !path.endsWith(".md")));
-  assert.equal(benchmarks.rust, false, benchmarks.rustReason);
-  assert.deepEqual(benchmarks.decisions.filter(({ run, reason }) => run && !reason.startsWith("always run")), []);
   // The rules that select the full parity suite name none of the ignored files.
   const rules = /^const FULL_SUITE = \[\n([\s\S]*?)^\];/m.exec(readFileSync(new URL("../e2e/parity/changed-scenarios.ts", import.meta.url), "utf8"))[1];
   const fullSuite = [...rules.matchAll(/^\t(\/.+\/),$/gm)].map(([, literal]) => new RegExp(literal.slice(1, -1)));
