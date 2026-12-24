@@ -170,7 +170,10 @@ fn dynamic_health_assessment(
     data: &Value,
     suspension: Option<HealthAssessmentEvidence>,
 ) -> HealthAssessment {
-    let conditions = data.pointer("/status/conditions").and_then(Value::as_array);
+    let conditions = data
+        .get("status")
+        .and_then(|status| status.get("conditions"))
+        .and_then(Value::as_array);
     let mut evidence: Vec<HealthAssessmentEvidence> = conditions
         .into_iter()
         .flatten()

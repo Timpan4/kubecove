@@ -145,8 +145,9 @@ pub(crate) fn suspension(
     data: &Value,
 ) -> Option<HealthAssessmentEvidence> {
     let raw = if group.ends_with(".toolkit.fluxcd.io") {
-        (data.pointer("/spec/suspend") == Some(&Value::Bool(true)))
-            .then(|| json!({ "suspend": true }))
+        // `pointer` would allocate for each part of the path, on every row.
+        let suspend = data.get("spec").and_then(|spec| spec.get("suspend"));
+        (suspend == Some(&Value::Bool(true))).then(|| json!({ "suspend": true }))
     } else {
         let generator = group == "source.extensions.fluxcd.io" && kind == "ArtifactGenerator";
         (generator && generator_disabled(metadata))
