@@ -28,6 +28,7 @@ import { diagnosisActions } from "./web-diagnosis";
 import { diagnosticsActions } from "./web-diagnostics";
 import { feedbackActions } from "./web-feedback";
 import { incidentDiagnosticsActions } from "./web-incident-diagnostics";
+import { keyboardFocusActions } from "./web-keyboard-focus";
 import { kubeconfigSettingsActions } from "./web-kubeconfig-settings";
 import { liveMenuActions } from "./web-live-menu";
 import { liveSessionActions } from "./web-live-sessions";
@@ -80,6 +81,7 @@ const handlers: WebActions = mergeActionMaps(
 	diagnosticsActions,
 	feedbackActions,
 	incidentDiagnosticsActions,
+	keyboardFocusActions,
 	kubeconfigSettingsActions,
 	liveMenuActions,
 	liveSessionActions,

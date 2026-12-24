@@ -9,6 +9,7 @@ use super::helm_card;
 use super::helm_details::HelmDetails;
 use super::loading::Phase;
 use super::{Inspector, friendly_error::Operation, request::Query, surface};
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::helm;
 use crate::targets::TestSupportExt;
 use crate::theme::{Palette, Tokens};
@@ -385,6 +386,7 @@ impl Inspector {
                 )
                 .size_full(),
             )
+            .reveal_focus_in_list(&page.list)
             .into_any_element()
     }
 

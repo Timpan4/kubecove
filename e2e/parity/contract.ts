@@ -14,6 +14,7 @@ import { detailsCompositionSteps } from "./contract-details-composition";
 import { diagnosisSteps } from "./contract-diagnosis";
 import { governanceSteps } from "./contract-governance";
 import { integrationsSteps } from "./contract-integrations";
+import { keyboardFocusSteps } from "./contract-keyboard-focus";
 import { logSourcesSteps } from "./contract-log-sources";
 import { namedViewsSteps } from "./contract-named-views";
 import { overlayMotionSteps } from "./contract-overlay-motion";
@@ -41,6 +42,7 @@ const parsers = mergeActionMaps(
 	diagnosisSteps,
 	governanceSteps,
 	integrationsSteps,
+	keyboardFocusSteps,
 	logSourcesSteps,
 	namedViewsSteps,
 	overlayMotionSteps,

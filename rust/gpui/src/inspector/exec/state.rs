@@ -103,7 +103,7 @@ pub(in crate::inspector) struct ExecState {
     pub(super) active: Option<usize>,
     pub(super) next: usize,
     pub(super) focus: FocusHandle,
-    pub(super) menu: bool,
+    pub(in crate::inspector) menu: bool,
     pub(super) composition: Option<String>,
     pub(super) leave: LeaveDialog,
     pub(super) bounds: Option<gpui_kit::Bounds<gpui_kit::Pixels>>,

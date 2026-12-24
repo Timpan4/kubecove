@@ -10,15 +10,19 @@ use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
 use gpui_kit::{
-    AnimationExt, AnyElement, Context, Div, SharedString, deferred, div, prelude::*, px,
+    AnimationExt, AnyElement, App, Context, Div, FocusHandle, SharedString, deferred, div,
+    prelude::*, px,
 };
 use std::{cell::Cell, rc::Rc};
 
 /// Whether the popover is open, and the version it last opened for. As on the
 /// web, a version opens the popover once, and closing it keeps it closed.
-#[derive(Default)]
 pub(super) struct PanelState {
     pub(super) open: bool,
+    /// It opened by itself, so it leaves the keyboard where the user has it.
+    pub(super) offered: bool,
+    /// Contains focus while it is inside the popover.
+    pub(super) focus: FocusHandle,
     auto_opened: Option<String>,
     /// The download bar while the popover shows it.
     fill: Rc<Cell<Option<Fill>>>,
@@ -34,6 +38,16 @@ struct Fill {
 }
 
 impl PanelState {
+    pub(super) fn new(cx: &mut App) -> Self {
+        Self {
+            open: false,
+            offered: false,
+            focus: cx.focus_handle(),
+            auto_opened: None,
+            fill: Rc::default(),
+        }
+    }
+
     /// The download bar with the web's `transition-[width]`: a new width starts
     /// from the width shown. The first width a popover shows appears at once,
     /// as a mounted element has nothing to transition from.
@@ -76,6 +90,8 @@ impl Inspector {
             self.persisted.updates.dismissed_version.as_deref() == Some(version.as_str());
         let auto_opened = self.update_panel.auto_opened.as_deref() == Some(version.as_str());
         if !dismissed && !auto_opened {
+            // One that the user has open keeps Tab inside.
+            self.update_panel.offered |= !self.update_panel.open;
             self.update_panel.open = true;
             self.update_panel.auto_opened = Some(version);
         }
@@ -90,6 +106,7 @@ impl Inspector {
 
     pub(super) fn close_update_panel(&mut self) {
         self.update_panel.open = false;
+        self.update_panel.offered = false;
         if let Some(version) = self.available_version() {
             self.update_panel.auto_opened = Some(version);
         }
@@ -154,6 +171,16 @@ impl Inspector {
                     }
                     cx.notify();
                 }),
+            )
+            // The press above opens it for the pointer. Enter and Space arrive as a click.
+            .on_click(
+                cx.listener(move |this, event: &gpui_kit::ClickEvent, _, cx| {
+                    if event.is_keyboard() {
+                        this.update_panel.open = true;
+                        this.update_panel.offered = false;
+                        cx.notify();
+                    }
+                }),
             );
         let mut wrapper = div().relative().mr(px(4.)).child(trigger);
         // The dot marks an update to act on: offered, downloading, or waiting for its relaunch.
@@ -171,23 +198,26 @@ impl Inspector {
         if let Some(shown) = self
             .overlay_motion
             .sample(Overlay::UpdateStatus, self.update_panel.open)
+            .map(|shown| shown.takes_focus(!self.update_panel.offered))
         {
             wrapper = wrapper.child(
                 deferred(
-                    shown.surface(
-                        self.update_panel_card(cx)
-                            .id("update-status-popover")
-                            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                                this.close_update_panel();
-                                cx.notify();
-                            }))
-                            .occlude()
-                            .absolute()
-                            .top(px(36.))
-                            .right_0()
-                            .w(px(384.))
-                            .shadow_lg(),
-                    ),
+                    shown
+                        .surface(
+                            self.update_panel_card(cx)
+                                .id("update-status-popover")
+                                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                                    this.close_update_panel();
+                                    cx.notify();
+                                }))
+                                .occlude()
+                                .absolute()
+                                .top(px(36.))
+                                .right_0()
+                                .w(px(384.))
+                                .shadow_lg(),
+                        )
+                        .focus_within(&self.update_panel.focus),
                 )
                 .with_priority(1),
             );

@@ -343,7 +343,14 @@ impl Inspector {
                 let toggle = row.toggle;
                 let element = div()
                     .id(SharedString::from(row.id))
-                    .test_support()
+                    // A folding row takes no focus, as the web's sliding list is inert.
+                    .map(|element| {
+                        if inert {
+                            element.pointer_target()
+                        } else {
+                            element.test_support()
+                        }
+                    })
                     .aria_selected(selected)
                     .relative()
                     .flex()
@@ -385,7 +392,7 @@ impl Inspector {
                     .child(
                         div()
                             .id(SharedString::from(format!("nav-toggle:{}", row.label)))
-                            .test_support()
+                            .pointer_target()
                             .flex()
                             .flex_none()
                             .items_center()
@@ -420,11 +427,31 @@ impl Inspector {
                             .truncate()
                             .when(row.depth == 0, |text| text.font_weight(FontWeight::MEDIUM)),
                     )
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| match open {
-                        Open::GitOps(focus) => this.open_gitops(focus, cx),
-                        Open::Helm => this.open_helm(cx),
-                        Open::Nothing => {}
-                    }));
+                    // The chevron answers the pointer only; these keys fold for it.
+                    .when_some(toggle, |element, node| {
+                        element.on_key_down(cx.listener(
+                            move |this, event: &gpui_kit::KeyDownEvent, _, cx| {
+                                let open = match event.keystroke.key.as_str() {
+                                    "right" => true,
+                                    "left" => false,
+                                    _ => return,
+                                };
+                                if this.nav_open(node) != open {
+                                    this.toggle_nav(node, cx);
+                                }
+                                cx.stop_propagation();
+                            },
+                        ))
+                    })
+                    .when(!matches!(open, Open::Nothing), |element| {
+                        element.on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| match open {
+                                Open::GitOps(focus) => this.open_gitops(focus, cx),
+                                Open::Helm => this.open_helm(cx),
+                                Open::Nothing => {}
+                            },
+                        ))
+                    });
                 let element = element.into_any_element();
                 let element = if inert {
                     sidebar_fold::inert(element)

@@ -10,7 +10,7 @@ use std::time::Duration;
 #[derive(Default)]
 pub(super) struct UsageState {
     pub visible: bool,
-    open: bool,
+    pub(super) open: bool,
     sample: Option<Result<AppUsageMetrics, String>>,
     task: Option<Task<()>>,
 }

@@ -4,6 +4,7 @@
 
 use super::{Inspector, controls, resources};
 use crate::control_motion;
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::targets::TestSupportExt;
 use crate::theme::{HEADING, Palette, Tokens};
 use crate::ui;
@@ -42,8 +43,8 @@ pub(super) fn horizontal(
             .id(SharedString::from(id))
             .w_full()
             .overflow_x_scroll()
-            .track_scroll(scroll)
-            .child(body.w(px(width.max(minimum)))),
+            .child(body.w(px(width.max(minimum))))
+            .reveal_focus_in(scroll),
     )
 }
 
@@ -191,7 +192,8 @@ pub(super) fn rail(beside: bool, sections: Vec<Div>) -> Div {
                     .overflow_x_scroll()
                     .flex()
                     .gap(px(20.))
-                    .children(sections),
+                    .children(sections)
+                    .reveal_focus(),
             )
     }
 }

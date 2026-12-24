@@ -16,7 +16,7 @@
 //! while the sample is `Some`, which covers the exit after it closed. Time comes
 //! from the executor clock, so test drivers move it. A frame asks for the next
 //! one only while a run is in progress, and reduced motion ends every run at once.
-use super::Inspector;
+use super::{Inspector, keyboard_focus};
 use gpui_kit::{
     Animation, AnimationExt, AnyElement, AnyView, App, AppContext, Bounds, ContentMask, Context,
     Element, ElementId, FocusHandle, GlobalElementId, InspectorElementId, IntoElement, LayoutId,
@@ -131,6 +131,12 @@ pub(super) enum Overlay {
 impl Overlay {
     const COUNT: usize = Self::Detail as usize + 1;
 
+    /// Whether the overlay keeps Tab inside while it is open. The detail panel
+    /// sits beside the page, and the map's context list keeps focus on its trigger.
+    fn takes_focus(self) -> bool {
+        !matches!(self, Self::Detail | Self::DrawerBackdrop | Self::MapContext)
+    }
+
     fn spec(self) -> Spec {
         match self {
             Self::Palette
@@ -214,6 +220,7 @@ pub(super) struct Shown {
     /// Only the initial transparent frame, never a reduced-motion frame.
     pub starts_hidden: bool,
     exiting: bool,
+    takes_focus: bool,
     slide: (f32, f32),
 }
 
@@ -221,6 +228,15 @@ impl Shown {
     /// The overlay closed and plays its exit. It keeps no focus.
     pub(super) fn exiting(self) -> bool {
         self.exiting
+    }
+
+    /// Whether the overlay takes focus and keeps Tab inside. One the user did not
+    /// open must not: the next key press is meant for what they were doing.
+    pub(super) fn takes_focus(self, takes_focus: bool) -> Self {
+        Self {
+            takes_focus,
+            ..self
+        }
     }
 
     /// The surface with this frame's fade and slide. An exiting surface takes
@@ -232,6 +248,8 @@ impl Shown {
             overlay: self.overlay,
             child: surface.opacity(self.share).into_any_element(),
             offset: point(px(self.slide.0 * away), px(self.slide.1 * away)),
+            takes_focus: self.takes_focus && !self.exiting,
+            within: None,
             inert: self.exiting,
         }
     }
@@ -242,11 +260,30 @@ pub(super) struct Shifted {
     overlay: Overlay,
     child: AnyElement,
     offset: Point<Pixels>,
+    takes_focus: bool,
+    within: Option<FocusHandle>,
     inert: bool,
 }
 
+impl Shifted {
+    /// Tells through `within` whether focus is inside the surface.
+    pub(super) fn focus_within(self, within: &FocusHandle) -> Self {
+        Self {
+            within: Some(within.clone()),
+            ..self
+        }
+    }
+}
+
+/// Whether focus is inside an overlay's surface.
+struct SurfaceFocus {
+    within: FocusHandle,
+    /// Focus has moved in since the overlay opened.
+    entered: bool,
+}
+
 impl Element for Shifted {
-    type RequestLayoutState = ();
+    type RequestLayoutState = FocusHandle;
     type PrepaintState = ();
 
     fn id(&self) -> Option<ElementId> {
@@ -263,8 +300,32 @@ impl Element for Shifted {
         _: Option<&InspectorElementId>,
         window: &mut Window,
         cx: &mut App,
-    ) -> (LayoutId, ()) {
-        (self.child.request_layout(window, cx), ())
+    ) -> (LayoutId, FocusHandle) {
+        // A handle on this element's dispatch node tells whether focus is
+        // inside the surface, and moves it there when the surface opens.
+        let key = ElementId::from(("overlay-surface", self.overlay as usize));
+        let takes_focus = self.takes_focus;
+        let provided = self.within.take();
+        let within = window.with_global_id(key, |id, window| {
+            let (within, enters) =
+                window.with_element_state(id, |surface: Option<SurfaceFocus>, _| {
+                    let mut surface = surface.unwrap_or_else(|| SurfaceFocus {
+                        within: provided.unwrap_or_else(|| cx.focus_handle()),
+                        entered: false,
+                    });
+                    let enters = takes_focus && !surface.entered;
+                    surface.entered = takes_focus;
+                    ((surface.within.clone(), enters), surface)
+                });
+            if takes_focus {
+                keyboard_focus::trap(&within, window, cx);
+            }
+            if enters {
+                keyboard_focus::enter(within.clone(), window, cx);
+            }
+            within
+        });
+        (self.child.request_layout(window, cx), within)
     }
 
     fn prepaint(
@@ -272,21 +333,13 @@ impl Element for Shifted {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         _: Bounds<Pixels>,
-        _: &mut (),
+        within: &mut FocusHandle,
         window: &mut Window,
         cx: &mut App,
     ) {
-        // A handle on this element's dispatch node tells whether focus is
-        // inside the surface. An exiting surface gives that focus up, so a
-        // key press reaches the window as if the overlay had left the tree.
-        let key = ElementId::from(("overlay-surface", self.overlay as usize));
-        let within = window.with_global_id(key, |id, window| {
-            window.with_element_state::<FocusHandle, _>(id, |handle, _| {
-                let handle = handle.unwrap_or_else(|| cx.focus_handle());
-                (handle.clone(), handle)
-            })
-        });
-        window.set_focus_handle(&within, cx);
+        // An exiting surface gives its focus up, so a key press reaches the
+        // window as if the overlay had left the tree.
+        window.set_focus_handle(within, cx);
         if self.inert && within.contains_focused(window, cx) {
             window.blur(cx);
         }
@@ -306,7 +359,7 @@ impl Element for Shifted {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         _: Bounds<Pixels>,
-        _: &mut (),
+        _: &mut FocusHandle,
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
@@ -393,6 +446,7 @@ impl OverlayMotion {
                 share: 1.,
                 starts_hidden: false,
                 exiting: false,
+                takes_focus: overlay.takes_focus(),
                 slide: (0., 0.),
             });
         };
@@ -435,6 +489,7 @@ impl OverlayMotion {
             share,
             starts_hidden: entering && share == 0. && running,
             exiting: !open,
+            takes_focus: overlay.takes_focus(),
             slide: spec.slide,
         })
     }

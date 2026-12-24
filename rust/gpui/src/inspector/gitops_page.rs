@@ -10,6 +10,7 @@ use super::friendly_error::Operation;
 use super::gitops_card;
 use super::loading::Phase;
 use super::{Inspector, Page};
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::gitops::GitOpsInventory;
 use crate::gitops_surface::list::{Collapsed, Entry, Group};
 use crate::gitops_surface::{self as model, Focus, Provider, Row, Selection, Tone};
@@ -360,6 +361,7 @@ impl Inspector {
                 )
                 .size_full(),
             )
+            .reveal_focus_in_list(&self.gitops_page.list)
             .into_any_element()
     }
 

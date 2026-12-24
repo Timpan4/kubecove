@@ -3,6 +3,7 @@
 //! action works from the keyboard.
 
 use super::{EditMode, Inspector};
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::inspector::controls::{Variant, button};
 use crate::inspector::surface::small_button;
 use crate::targets::{ObservedElement, TestSupportExt};
@@ -165,7 +166,7 @@ impl Inspector {
                     .min_h_0()
                     .overflow_y_scroll()
                     .child(list)
-                    .children(kept),
+                    .children(kept).reveal_focus(),
             )
             .child(
                 div().flex().justify_end().child(

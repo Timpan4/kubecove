@@ -144,6 +144,7 @@ impl Inspector {
                         .child(
                             button(Variant::Ghost, 28., false)
                                 .id("exec-custom-back")
+                                .test_support()
                                 .child(ui::xs("Back"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.exec.custom = None;

@@ -1,5 +1,6 @@
 //! The workspace header in `ArgoApplicationWorkspaceHeader.svelte`.
 use super::{Inspector, Page, Snapshot};
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::inspector::{
     controls::{self, Variant},
     delivery_ui as dui,
@@ -254,37 +255,42 @@ impl Inspector {
                     div()
                         .id("argo-workspace-summary")
                         .overflow_x_scroll()
-                        .child(route),
+                        .child(route)
+                        .reveal_focus(),
                 ),
             );
         }
-        let cards = div().id("argo-workspace-route").overflow_x_scroll().child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .p(px(10.))
-                .min_w(px(1120.))
-                .child(
-                    route("1", "Repository", repo, path, cx)
-                        .min_w(px(256.))
-                        .flex_grow(1.),
-                )
-                .child(ui::icon("arrow-right", 16., Tokens::muted_foreground()))
-                .child(
-                    route("2", "Release", resolved, &format!("from {configured}"), cx)
-                        .min_w(px(144.))
-                        .flex_grow(0.55),
-                )
-                .child(ui::icon("arrow-right", 16., Tokens::muted_foreground()))
-                .child(
-                    route("3", "Cluster target", destination, &destination_detail, cx)
-                        .min_w(px(176.))
-                        .flex_grow(0.65),
-                )
-                .child(ui::icon("arrow-right", 16., Tokens::muted_foreground()))
-                .child(result_card(state.counts).min_w(px(384.)).flex_grow(1.2)),
-        );
+        let cards = div()
+            .id("argo-workspace-route")
+            .overflow_x_scroll()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .p(px(10.))
+                    .min_w(px(1120.))
+                    .child(
+                        route("1", "Repository", repo, path, cx)
+                            .min_w(px(256.))
+                            .flex_grow(1.),
+                    )
+                    .child(ui::icon("arrow-right", 16., Tokens::muted_foreground()))
+                    .child(
+                        route("2", "Release", resolved, &format!("from {configured}"), cx)
+                            .min_w(px(144.))
+                            .flex_grow(0.55),
+                    )
+                    .child(ui::icon("arrow-right", 16., Tokens::muted_foreground()))
+                    .child(
+                        route("3", "Cluster target", destination, &destination_detail, cx)
+                            .min_w(px(176.))
+                            .flex_grow(0.65),
+                    )
+                    .child(ui::icon("arrow-right", 16., Tokens::muted_foreground()))
+                    .child(result_card(state.counts).min_w(px(384.)).flex_grow(1.2)),
+            )
+            .reveal_focus();
         Some(
             panel.child(cards).child(
                 ui::muted(ui::xs("Sync is unavailable in this overview."))

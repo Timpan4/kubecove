@@ -1,6 +1,7 @@
 //! The incident signal queue and empty states, mirroring `IncidentQueue.svelte`.
 
 use super::{Inspector, incidents::severity_badge, surface};
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::incidents::{self, Row};
 use crate::targets::TestSupportExt;
 use crate::theme::{Palette, Tokens};
@@ -245,7 +246,14 @@ impl Inspector {
                     )
                     .child(surface::secondary_badge(state.queue.visible.to_string())),
             )
-            .child(div().id("incident-queue").flex_1().min_h_0().child(rows))
+            .child(
+                div()
+                    .id("incident-queue")
+                    .flex_1()
+                    .min_h_0()
+                    .child(rows)
+                    .reveal_focus_in_list(&state.list),
+            )
     }
 
     pub(super) fn empty_state(
@@ -284,6 +292,7 @@ impl Inspector {
                 empty.child(
                     ui::outline_button()
                         .id("incidents-empty-open-resources")
+                        .test_support()
                         .h(px(28.))
                         .pl(px(6.))
                         .pr(px(8.))

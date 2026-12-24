@@ -221,6 +221,7 @@ pub(in crate::inspector) fn list_row(
                     let key = key.clone();
                     div()
                         .id(SharedString::from(format!("gitops-list-name:{key}")))
+                        .test_support()
                         .flex_none()
                         .max_w_full()
                         .min_w_0()

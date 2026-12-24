@@ -3,6 +3,7 @@
 
 use super::{Inspector, Page, overlay_motion::Overlay, surface};
 use crate::backend::LiveSessions;
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::live_sessions::{
     exec_command, exec_control_name, exec_status, forward_control_name, forward_status,
     forward_title, local_url,
@@ -62,6 +63,15 @@ impl Inspector {
                 cx.listener(move |this, _, _, cx| {
                     this.sessions.popover = !open;
                     cx.notify();
+                }),
+            )
+            // The press above opens it for the pointer. Enter and Space arrive as a click.
+            .on_click(
+                cx.listener(move |this, event: &gpui_kit::ClickEvent, _, cx| {
+                    if event.is_keyboard() {
+                        this.sessions.popover = !open;
+                        cx.notify();
+                    }
                 }),
             );
         let mut wrapper = div().relative().child(trigger);
@@ -187,7 +197,8 @@ impl Inspector {
                     .gap(px(8.))
                     .max_h(px(320.))
                     .overflow_y_scroll()
-                    .children(rows),
+                    .children(rows)
+                    .reveal_focus(),
             )
     }
 

@@ -54,7 +54,9 @@ enum ControlAction {
 
 /// A zoom control: a focusable button labeled as xyflow labels its controls.
 /// A disabled control leaves Tab order, as a disabled `<button>` does on the web.
+/// One that is disabled while it holds focus keeps it, so Tab goes on from there.
 fn zoom_control(
+    window: &Window,
     cx: &mut Context<Inspector>,
     action: ControlAction,
     (id, label, icon): (&'static str, &'static str, &'static str),
@@ -79,8 +81,8 @@ fn zoom_control(
         .hover(|button| button.bg(Tokens::muted()))
         .child(ui::icon(icon, 12., Tokens::muted_foreground()));
     let button = match focus {
-        Some(focus) if !disabled => button
-            .track_focus(focus)
+        Some(focus) if !disabled || focus.is_focused(window) => button
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .focus_visible(|style| style.bg(Tokens::muted())),
         _ => button,
     };
@@ -88,7 +90,11 @@ fn zoom_control(
     let clicked_focus = focus.filter(|_| !disabled).cloned();
     button
         .on_click(
-            cx.listener(move |this, _: &gpui_kit::ClickEvent, window, cx| {
+            cx.listener(move |this, event: &gpui_kit::ClickEvent, window, cx| {
+                // The key handler owns Enter and Space, which GPUI also reports as a click.
+                if event.is_keyboard() {
+                    return;
+                }
                 if let Some(focus) = &clicked_focus {
                     focus.focus(window, cx);
                 }
@@ -370,12 +376,15 @@ impl Inspector {
                             view.reference_stops.len() > 1,
                         ))
                         .child(content)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            // The release of a pan lands on the node that moved under the pointer.
-                            if !this.map.pan_moved {
-                                this.activate_map_node(index, window, cx);
-                            }
-                        }))
+                        .on_click(cx.listener(
+                            move |this, event: &gpui_kit::ClickEvent, window, cx| {
+                                // The release of a pan lands on the node that moved under the
+                                // pointer, and the key handler owns Enter and Space.
+                                if !this.map.pan_moved && !event.is_keyboard() {
+                                    this.activate_map_node(index, window, cx);
+                                }
+                            },
+                        ))
                         .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                             if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                                 this.activate_map_node(index, window, cx);
@@ -413,6 +422,7 @@ impl Inspector {
                     .border_color(Tokens::border())
                     .bg(Tokens::card().opacity(0.92))
                     .child(zoom_control(
+                        window,
                         cx,
                         ControlAction::ZoomIn,
                         ("map-zoom-in", "Zoom In", "plus"),
@@ -421,6 +431,7 @@ impl Inspector {
                         viewport.is_some_and(|viewport| viewport.zoom >= MAX_ZOOM),
                     ))
                     .child(zoom_control(
+                        window,
                         cx,
                         ControlAction::ZoomOut,
                         ("map-zoom-out", "Zoom Out", "minus"),
@@ -429,6 +440,7 @@ impl Inspector {
                         viewport.is_some_and(|viewport| viewport.zoom <= MIN_ZOOM),
                     ))
                     .child(zoom_control(
+                        window,
                         cx,
                         ControlAction::Fit,
                         ("map-fit", "Fit View", "scan"),
@@ -437,6 +449,7 @@ impl Inspector {
                         false,
                     ))
                     .child(zoom_control(
+                        window,
                         cx,
                         ControlAction::Grid,
                         (

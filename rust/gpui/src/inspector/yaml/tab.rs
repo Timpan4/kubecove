@@ -583,6 +583,16 @@ pub(in crate::inspector) fn yaml_tab(
             div()
                 .id("yaml-editor")
                 .test_support()
+                // Tab indents while editing, so Escape is the keyboard's way out.
+                // The editor keeps an Escape that closes its search or completions.
+                .when(editing, |editor| {
+                    editor.on_key_down(|event: &gpui_kit::KeyDownEvent, window, cx| {
+                        if event.keystroke.key == "escape" {
+                            window.focus_next(cx);
+                            cx.stop_propagation();
+                        }
+                    })
+                })
                 .relative()
                 .flex()
                 .flex_col()

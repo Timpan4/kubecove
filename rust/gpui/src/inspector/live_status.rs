@@ -198,6 +198,15 @@ impl Inspector {
                     this.live_menu_open = !open;
                     cx.notify();
                 }),
+            )
+            // The press above opens it for the pointer. Enter and Space arrive as a click.
+            .on_click(
+                cx.listener(move |this, event: &gpui_kit::ClickEvent, _, cx| {
+                    if event.is_keyboard() {
+                        this.live_menu_open = !open;
+                        cx.notify();
+                    }
+                }),
             );
         let mut control = div().relative().child(trigger);
         if let Some(shown) = self.overlay_motion.sample(Overlay::LiveStatus, open) {

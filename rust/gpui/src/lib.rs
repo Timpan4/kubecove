@@ -8,6 +8,7 @@ mod collate;
 pub mod control_motion;
 pub mod crash_log;
 pub mod deliveries;
+mod focus_reveal;
 pub mod frame_profile;
 pub mod gitops;
 mod gitops_surface;
@@ -39,6 +40,8 @@ mod ui;
 mod unified_diff;
 pub mod workspaces;
 
+#[doc(hidden)]
+pub use focus_reveal::focused_control;
 pub use inspector::Inspector;
 
 /// Loads fonts and applies the KubeCove theme. Call after `gpui_kit::init`.

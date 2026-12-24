@@ -2,6 +2,7 @@
 //! and `SidebarTreeNode.svelte`.
 
 use super::{Inspector, Page, overlay_motion::Overlay, sidebar_fold::Row};
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
@@ -149,7 +150,7 @@ impl Inspector {
             .child(
                 div()
                     .id(SharedString::from(toggle))
-                    .test_support()
+                    .pointer_target()
                     .flex()
                     .items_center()
                     .justify_center()
@@ -202,16 +203,19 @@ impl Inspector {
                 let target = node.target;
                 let focus = self.sidebar_tree.focus_handle(node.label, cx);
                 vec![
-                    self.tree_row(
-                        SharedString::from(format!("nav:{}", node.label)),
-                        node.label.into(),
-                        (node.icon, (node.tone)()),
-                        node.expandable,
-                        selected,
-                        cx,
+                    crate::targets::focus_ring(
+                        self.tree_row(
+                            SharedString::from(format!("nav:{}", node.label)),
+                            node.label.into(),
+                            (node.icon, (node.tone)()),
+                            node.expandable,
+                            selected,
+                            cx,
+                        )
+                        .test_support()
+                        .track_focus(&focus),
+                        false,
                     )
-                    .test_support()
-                    .track_focus(&focus)
                     .tab_index(0)
                     .on_key_down(cx.listener(
                         move |this, event: &gpui_kit::KeyDownEvent, window, cx| {
@@ -302,7 +306,7 @@ impl Inspector {
                     backdrop.surface(
                         div()
                             .id("navigation-backdrop")
-                            .test_support()
+                            .pointer_target()
                             .absolute()
                             .top_0()
                             .bottom_0()
@@ -451,7 +455,6 @@ impl Inspector {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .track_scroll(&self.sidebar_tree.scroll)
                     .py(px(8.))
                     .child(self.section_header("Workspace", None))
                     .children(self.nodes(WORKSPACE, cx))
@@ -486,7 +489,8 @@ impl Inspector {
                             ),
                         ),
                     )
-                    .child(namespaces),
+                    .child(namespaces)
+                    .reveal_focus_in(&self.sidebar_tree.scroll),
             )
     }
 }

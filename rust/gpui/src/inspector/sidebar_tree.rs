@@ -447,7 +447,8 @@ impl Inspector {
         let row = div()
             .id(SharedString::from(id))
             .test_support()
-            .track_focus(&focus)
+            .track_focus(&focus);
+        let row = crate::targets::focus_ring(row, false)
             .tab_index(0)
             .role(gpui_kit::Role::TreeItem)
             .aria_label(label.clone())
@@ -472,7 +473,7 @@ impl Inspector {
             .child(
                 div()
                     .id(SharedString::from(format!("tree-toggle:{chevron}")))
-                    .test_support()
+                    .pointer_target()
                     .flex()
                     .items_center()
                     .justify_center()

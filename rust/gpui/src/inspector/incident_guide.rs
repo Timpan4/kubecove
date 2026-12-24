@@ -9,6 +9,7 @@ use super::{
     preferences::format_timestamp,
     surface,
 };
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::incidents::{
     self,
     guidance::{self, Enrichment, Evidence, Tone},
@@ -409,19 +410,21 @@ impl Inspector {
             .border_color(Tokens::border())
             .bg(Tokens::card());
         let Some(item) = selected else {
-            return container.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(4.))
-                    .min_h(px(320.))
-                    .child(ui::heading("Choose an incident signal", 14., 20.))
-                    .child(ui::muted(ui::xs(
-                        "Select a queue item to build a guided investigation.",
-                    ))),
-            );
+            return container
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(4.))
+                        .min_h(px(320.))
+                        .child(ui::heading("Choose an incident signal", 14., 20.))
+                        .child(ui::muted(ui::xs(
+                            "Select a queue item to build a guided investigation.",
+                        ))),
+                )
+                .reveal_focus();
         };
         let (details_state, details) = (enrichment(&state.details), state.details.ready());
         let topology_state = enrichment(&state.topology);
@@ -608,5 +611,6 @@ impl Inspector {
                         body.child(self.actions_section(guide.actions, cx))
                     }),
             )
+            .reveal_focus()
     }
 }

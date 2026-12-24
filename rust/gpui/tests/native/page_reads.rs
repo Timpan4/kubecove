@@ -8,6 +8,8 @@ pub(super) struct PageControls {
     pub gate: Mutex<Option<(String, tokio::sync::oneshot::Receiver<()>)>>,
     pub fail: AtomicBool,
     pub reads: AtomicUsize,
+    /// Incidents besides the usual two.
+    pub incidents: AtomicUsize,
 }
 
 #[gpui_kit::test]

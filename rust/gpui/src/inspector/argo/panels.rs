@@ -5,6 +5,7 @@ use super::super::Inspector;
 use super::super::controls::{self, Variant};
 use super::tab::ArgoTab;
 use crate::argo_app::ArgoView;
+use crate::focus_reveal::RevealFocusExt as _;
 use crate::model::exact_timestamp;
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
@@ -117,7 +118,8 @@ pub(super) fn navigator(view: &ArgoView, state: &ArgoTab, cx: &mut Context<Inspe
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.focus_argo_resource(Some(index), window, cx)
                     }))
-                })),
+                }))
+                .reveal_focus(),
         )
 }
 

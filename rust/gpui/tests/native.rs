@@ -77,6 +77,8 @@ mod shell;
 mod sidebar_focus;
 #[path = "native/source_refresh.rs"]
 mod source_refresh;
+#[path = "native/tab_order.rs"]
+mod tab_order;
 #[path = "native/tauri_migration.rs"]
 mod tauri_migration;
 #[path = "native/tauri_migration_lifecycle.rs"]
@@ -159,7 +161,13 @@ impl Backend for Controlled {
                 ..Default::default()
             })
         };
-        Box::pin(async move { Ok(status) })
+        let pending = self.shell.update_pending.lock().unwrap().take();
+        Box::pin(async move {
+            if let Some(pending) = pending {
+                let _ = pending.await;
+            }
+            Ok(status)
+        })
     }
 
     fn load_preferences(&self) -> Result<kubecove_gpui::preferences::Document, AppError> {
@@ -549,9 +557,14 @@ impl Backend for Controlled {
                 "signals": [{"kind": kind, "label": format!("{name} signal"), "message": "needs attention", "source": "test", "state": "active"}],
             })
         };
+        let mut items = vec![
+            item("Deployment", "payments-api", "attention"),
+            item("Pod", "payments-api-0", "degraded"),
+        ];
+        let more = 1..=self.pages.incidents.load(Ordering::SeqCst);
+        items.extend(more.map(|index| item("Pod", &format!("payments-api-{index}"), "degraded")));
         let summary = json!({
-            "cluster": cluster, "generatedAt": "", "requestedScope": [], "warnings": [],
-            "items": [item("Deployment", "payments-api", "attention"), item("Pod", "payments-api-0", "degraded")],
+            "cluster": cluster, "generatedAt": "", "requestedScope": [], "warnings": [], "items": items,
         });
         self.pages.read(
             "Incidents",
