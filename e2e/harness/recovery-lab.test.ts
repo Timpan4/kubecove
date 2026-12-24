@@ -107,7 +107,7 @@ describe("disposable Git commits", () => {
 			const git = (...args: string[]) => execFileSync("git", ["-C", repository, ...args], { encoding: "utf8" }).trim();
 			const run = (files: Record<string, string | null>) => execFileSync("sh", ["-s"], { input: commitScript({ branch: "lab-one", message: "it's one", files }, repository, join(root, "work")), encoding: "utf8" }).trim();
 			execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", repository]);
-			const main = git("commit-tree", "-m", "seed", git("hash-object", "-t", "tree", "-w", "--stdin"));
+			const main = git("-c", "user.name=Lab test", "-c", "user.email=lab@example.invalid", "commit-tree", "-m", "seed", git("hash-object", "-t", "tree", "-w", "--stdin"));
 			git("update-ref", "refs/heads/main", main);
 			const first = run({ "app/a.yaml": "quote: 'é'\n", "app/b.yaml": "b" });
 			const second = run({ "app/a.yaml": "two", "app/b.yaml": null });
