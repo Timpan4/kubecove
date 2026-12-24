@@ -232,12 +232,12 @@ CodSpeed, E2E and Parity and deletes every Rust build cache on `main` that has a
 newer one of the same name (`scripts/ci-prune-rust-caches.mjs`; without
 `--delete` it only lists them). Usage can still pass the quota for the minutes
 between a save and the cleanup.
-Jobs that share one cache key, such as the CodSpeed Rust shards and the main
-parity shards, let one job save, because the action fails a job whose save loses
+Jobs that share one cache key, such as the CodSpeed Rust shards, let one job save, because the action fails a job whose save loses
 GitHub's reservation of the key to another job. The others set GitHub's
 `cache-mode: read` on the job, which gives them read-only cache access.
 `cache-mode` takes one literal value per job, so the saving CodSpeed shard is the
-`rust-saver` job, and in `parity.yml` the spike job saves for the main shards.
+`rust-saver` job. In `parity.yml` only main's GPUI build saves, and the pull request
+build restores that cache because both build the same binary.
 Setting `ACTIONS_CACHE_MODE` in a step's `env` does nothing: the runner sets that
 variable from the job's `cache-mode`, and only for actions, so a `run` step
 cannot read it. The "Set up job" log of every job prints the access it got as

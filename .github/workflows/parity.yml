@@ -291,7 +291,7 @@ jobs:
         run: bun e2e/parity/merge-reports.ts parity-reports
 
   main-gpui-build:
-    name: Build instrumented parity GPUI (main)
+    name: Build parity GPUI (main)
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     uses: ./.github/workflows/parity-suite.yml
     with:
@@ -327,14 +327,6 @@ jobs:
       prefix: settings-diagnostics.topology-spike-harness
       gpui-artifact: ${{ needs.main-gpui-build.outputs.gpui-artifact }}
       rust-version: ${{ needs.main-gpui-build.outputs.rust-version }}
-
-  # Seed the uninstrumented object cache used by the pull request build job.
-  main-build-cache:
-    name: Parity build cache (main)
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    uses: ./.github/workflows/parity-suite.yml
-    with:
-      build: cache
 
   publish-timings:
     name: Publish parity timings (main)

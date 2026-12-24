@@ -9,7 +9,6 @@ const build = {
 	rustcVersion: "rustc test toolchain",
 	features: [],
 	profile: "test",
-	instrumented: true,
 	sourceRoot: resolve("."),
 };
 
@@ -21,15 +20,15 @@ test("publishes a manifest and verifies its binary and compiled source inventory
 		await writeFile(input, "test binary");
 		const compiled = ["rust/gpui/src/lib.rs"];
 		const path = await writePrebuiltParity(directory, input, build, compiled);
-		const prebuilt = await verifyPrebuiltParity(path, build);
+		const prebuilt = await verifyPrebuiltParity(path, build, true);
 		expect(prebuilt.compiled).toEqual(compiled);
+		expect((await verifyPrebuiltParity(path, build)).compiled).toBeUndefined();
 		expect(prebuilt.executable).toBe(join(directory, process.platform === "win32" ? "parity.exe" : "parity"));
 		await expect(writePrebuiltParity(directory, input, build, compiled)).rejects.toThrow("EEXIST");
 		await expect(verifyPrebuiltParity(path, { ...build, gitSha: "a".repeat(40) })).rejects.toThrow("gitSha");
 		await expect(verifyPrebuiltParity(path, { ...build, target: "aarch64-unknown-linux-gnu" })).rejects.toThrow("target");
 		await expect(verifyPrebuiltParity(path, { ...build, profile: "release" })).rejects.toThrow("profile");
 		await expect(verifyPrebuiltParity(path, { ...build, features: ["e2e"] })).rejects.toThrow("features");
-		await expect(verifyPrebuiltParity(path, { ...build, instrumented: false })).rejects.toThrow("instrumented");
 		await expect(verifyPrebuiltParity(path, { ...build, sourceRoot: directory })).rejects.toThrow("sourceRoot");
 		await expect(verifyPrebuiltParity(path, { ...build, rustcVersion: "another toolchain" })).rejects.toThrow("rustcVersion");
 		await writeFile(prebuilt.executable, "changed binary");

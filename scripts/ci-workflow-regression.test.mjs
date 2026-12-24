@@ -1093,7 +1093,7 @@ test("parity jobs select pull request scenarios and preserve full main coverage"
   const read = (name) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
   const parity = read("parity.yml");
   const suite = read("parity-suite.yml");
-  assert.deepEqual([...parity.slice(parity.indexOf("\njobs:\n")).matchAll(/^ {2}([\w-]+):$/gm)].map((match) => match[1]), ["timings", "pull-request-selection", "pull-request-web", "pull-request-gpui-build", "pull-request-web-spike", "pull-request-gpui-spike", "pull-request-gpui", "pull-request-result", "main-gpui-build", "main", "main-spike", "main-build-cache", "publish-timings", "coverage-map"]);
+  assert.deepEqual([...parity.slice(parity.indexOf("\njobs:\n")).matchAll(/^ {2}([\w-]+):$/gm)].map((match) => match[1]), ["timings", "pull-request-selection", "pull-request-web", "pull-request-gpui-build", "pull-request-web-spike", "pull-request-gpui-spike", "pull-request-gpui", "pull-request-result", "main-gpui-build", "main", "main-spike", "publish-timings", "coverage-map"]);
   const selection = job("pull-request-selection", parity);
   assert.match(selection, /^ {6}contents: read\n {6}actions: read$/m);
   assert.match(selection, /^ {10}fetch-depth: 0$/m);
@@ -1256,14 +1256,14 @@ test("parity jobs select pull request scenarios and preserve full main coverage"
   assert.match(suite, /^ {10}PARITY_STEP_SCREENSHOTS: "0"$/m);
   const run = suite.slice(suite.indexOf("- name: Run parity suite"), suite.indexOf("- name: Upload parity artifacts"));
   const command = block(run, "run", 8);
-  const runners = (cpus, driver) => spawnSync("bash", ["-e", "-c", `unset PARITY_JOBS PARITY_WEB_JOBS PARITY_GPUI_COVERAGE_JOBS; nproc() { echo ${cpus}; }; bun() { echo "\${PARITY_JOBS:-default} \${PARITY_WEB_JOBS:-default} \${PARITY_GPUI_COVERAGE_JOBS:-default}"; }; ${command}`], { env: { ...process.env, PARITY_DRIVER: driver, KUBECOVE_PARITY_TIMINGS_PATH: fileURLToPath(import.meta.url) }, encoding: "utf8" }).stdout.trim();
-  for (const driver of ["web", "gpui"]) assert.equal(runners(4, driver), "4 4 default");
-  assert.equal(runners(4, ""), "default default default");
+  const runners = (cpus, driver) => spawnSync("bash", ["-e", "-c", `unset PARITY_JOBS PARITY_WEB_JOBS; nproc() { echo ${cpus}; }; bun() { echo "\${PARITY_JOBS:-default} \${PARITY_WEB_JOBS:-default}"; }; ${command}`], { env: { ...process.env, PARITY_DRIVER: driver, KUBECOVE_PARITY_TIMINGS_PATH: fileURLToPath(import.meta.url) }, encoding: "utf8" }).stdout.trim();
+  for (const driver of ["web", "gpui"]) assert.equal(runners(4, driver), "4 4");
+  assert.equal(runners(4, ""), "default default");
   assert.match(result, /^ {10}pattern: parity-pull_request-\*$/m);
   assert.match(result, /PARITY_SELECTION_ATTEMPT: \$\{\{ needs.pull-request-selection.outputs.attempt \}\}/);
   assert.match(result, /run: bun e2e\/parity\/merge-reports\.ts parity-reports/);
   assert.ok(result.includes(`if: \${{ needs.pull-request-web.result == 'success' || needs.pull-request-web-spike.result == 'success' }}`));
-  const chromium = suite.slice(suite.indexOf("- name: Install Chromium"), suite.indexOf("- name: Seed the uninstrumented GPUI cache"));
+  const chromium = suite.slice(suite.indexOf("- name: Install Chromium"), suite.indexOf("- name: Export the GPUI parity binary"));
   assert.match(chromium, /if: \$\{\{ inputs.build == '' && inputs.driver != 'gpui' \}\}/);
   assert.match(suite, /uses: \.\/\.github\/actions\/setup-linux-native-deps/);
   assert.doesNotMatch(suite, /\.bun\/install\/cache/);
@@ -1305,16 +1305,13 @@ test("parity builds each GPUI binary once and runs shards from the matching arti
 
   const prBuild = job("pull-request-gpui-build", parity);
   const mainBuild = job("main-gpui-build", parity);
-  const seed = job("main-build-cache", parity);
-  for (const build of [prBuild, mainBuild, seed]) assert.match(build, /uses: \.\/\.github\/workflows\/parity-suite\.yml/);
+  for (const build of [prBuild, mainBuild]) assert.match(build, /uses: \.\/\.github\/workflows\/parity-suite\.yml/);
   assert.match(prBuild, /^ {4}cache-mode: read$/m);
   assert.match(prBuild, /^ {6}build: artifact$/m);
   assert.doesNotMatch(prBuild, /coverage:|matrix:/);
   assert.match(mainBuild, /^ {6}build: artifact\n {6}coverage: true$/m);
-  assert.match(seed, /^ {6}build: cache$/m);
-  assert.doesNotMatch(`${mainBuild}${seed}`, /cache-mode:|matrix:/);
-  assert.doesNotMatch(seed, /coverage:/);
-  for (const build of [mainBuild, seed]) assert.ok(build.includes(`if: \${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}`));
+  assert.doesNotMatch(mainBuild, /cache-mode:|matrix:/);
+  assert.ok(mainBuild.includes(`if: \${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}`));
 
   for (const [build, coverage, consumers] of [
     ["pull-request-gpui-build", false, ["pull-request-gpui", "pull-request-gpui-spike"]],
@@ -1337,16 +1334,16 @@ test("parity builds each GPUI binary once and runs shards from the matching arti
   }
   assert.match(step("Set up the GPUI CI profile"), /uses: \.\/\.github\/actions\/setup-gpui-ci-profile/);
   assert.match(step("Install GPUI Linux dependencies"), /if: \$\{\{ inputs.driver != 'web' \}\}\n {8}uses: \.\/\.github\/actions\/setup-linux-native-deps/);
-  assert.match(step("Key the Rust cache by its inputs"), /parity\$\{\{ inputs.coverage && '-coverage' \|\| '' \}\} \.github\/workflows\/parity-suite\.yml/);
+  assert.match(step("Key the Rust cache by its inputs"), /ci-rust-cache-key\.mjs parity \.github\/workflows\/parity-suite\.yml/);
   assert.match(step("Cache Rust builds"), /uses: jdx\/mr-boxington-action@[a-f0-9]{40} # v1\n/);
   for (const line of ['version: "1.30.0"', "working-directory: rust/gpui", `cache-key: \${{ steps.rust-cache.outputs.key }}`, `restore-keys: \${{ steps.rust-cache.outputs.prefix }}`, "github-cache-mode: objects", "isolate-objects-cache: true", "clean-target-before-export: true"]) {
     assert.ok(step("Cache Rust builds").includes(`\n          ${line}\n`), `Missing cache setting: ${line}`);
   }
   assert.match(step("Activate Cargo caching"), /run: node scripts\/ci-mbx-cargo\.mjs/);
   assert.doesNotMatch(suite, /swatinem\/rust-cache|^ *cache-mode:|ACTIONS_CACHE_MODE: /im);
-  const seedStep = step("Seed the uninstrumented GPUI cache");
-  assert.ok(seedStep.includes(`if: \${{ inputs.build == 'cache' }}`));
-  assert.match(seedStep, /cargo test --manifest-path rust\/gpui\/Cargo\.toml --test parity --no-run --message-format=json-render-diagnostics$/m);
+  // Main's build is the only one that saves the cache pull requests restore. A second build
+  // mode, such as an instrumented one, would leave them without it.
+  assert.doesNotMatch(suite, /inputs\.build == 'cache'|instrument-coverage|llvm-tools/);
 
   const build = step("Export the GPUI parity binary");
   const run = step("Run parity suite");
@@ -1363,7 +1360,6 @@ test("parity builds each GPUI binary once and runs shards from the matching arti
     assert.ok(step(name).includes(`if: \${{ inputs.build == '' && inputs.driver != 'web' }}`));
   }
   assert.ok(step("Setup the GPUI build's Rust release").includes(`toolchain: \${{ inputs.rust-version }}`));
-  assert.ok(step("Setup the GPUI build's Rust release").includes(`components: \${{ inputs.coverage && 'llvm-tools' || '' }}`));
   assert.ok(step("Download the GPUI binary").includes(`artifact-ids: \${{ inputs.gpui-artifact }}`));
   assert.doesNotMatch(step("Download the GPUI binary"), /run-id:|github-token:/);
   assert.ok(run.includes(`KUBECOVE_PARITY_MANIFEST: \${{ inputs.driver != 'web' && format('{0}/gpui-parity/manifest.json', runner.temp) || '' }}`));

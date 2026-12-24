@@ -10,7 +10,6 @@ export type ParityBuild = {
 	rustcVersion: string;
 	features: string[];
 	profile: string;
-	instrumented: boolean;
 	sourceRoot: string;
 };
 
@@ -21,7 +20,7 @@ export function rustcHost(version: string): string | undefined {
 	return /^host: (\S+)$/m.exec(version)?.[1];
 }
 
-export async function parityBuild(instrumented: boolean): Promise<ParityBuild> {
+export async function parityBuild(): Promise<ParityBuild> {
 	const sourceRoot = await realpath(".");
 	const get = async (args: string[], cwd: string) => {
 		const child = Bun.spawn(args, { cwd, stdout: "pipe", stderr: "inherit" });
@@ -38,7 +37,7 @@ export async function parityBuild(instrumented: boolean): Promise<ParityBuild> {
 	const target = rustcHost(rustcVersion);
 	if (!target || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(gitSha)) throw new Error("Could not determine the GPUI parity target or Git SHA");
 	// The parity test target has no optional GPUI features and uses Cargo's test profile.
-	return { gitSha, target, rustcVersion, features: [], profile: "test", instrumented, sourceRoot };
+	return { gitSha, target, rustcVersion, features: [], profile: "test", sourceRoot };
 }
 
 async function digest(file: string): Promise<string> {
@@ -55,8 +54,7 @@ function compiledPaths(files: string[]): string[] {
 }
 
 export async function writePrebuiltParity(directory: string, executable: string, build: ParityBuild, compiled?: string[]): Promise<string> {
-	if (build.instrumented) compiledPaths(strings(compiled, true));
-	else if (compiled !== undefined) throw new Error("Uninstrumented GPUI parity has no compiled source inventory");
+	if (compiled) compiledPaths(compiled);
 	const binary = join(directory, binaryFile);
 	await copyFile(executable, binary, constants.COPYFILE_EXCL);
 	const manifest = join(directory, "manifest.json");
@@ -64,17 +62,16 @@ export async function writePrebuiltParity(directory: string, executable: string,
 	return manifest;
 }
 
-export async function verifyPrebuiltParity(path: string, expected: ParityBuild): Promise<{ executable: string; compiled?: string[] }> {
+export async function verifyPrebuiltParity(path: string, expected: ParityBuild, coverage = false): Promise<{ executable: string; compiled?: string[] }> {
 	const manifest = object(JSON.parse(await readFile(path, "utf8")));
 	// Both binaries locate scenario files using the embedded CARGO_MANIFEST_DIR.
-	for (const key of ["gitSha", "target", "rustcVersion", "profile", "instrumented", "sourceRoot"] as const) {
+	for (const key of ["gitSha", "target", "rustcVersion", "profile", "sourceRoot"] as const) {
 		if (manifest[key] !== expected[key]) throw new Error(`GPUI parity manifest mismatch: ${key}`);
 	}
 	const features = strings(manifest.features, true);
 	if (JSON.stringify(features) !== JSON.stringify(expected.features)) throw new Error("GPUI parity manifest mismatch: features");
 	if (manifest.binaryFile !== binaryFile) throw new Error("GPUI parity manifest mismatch: binaryFile");
-	const compiled = expected.instrumented ? compiledPaths(strings(manifest.compiled, true)) : undefined;
-	if (!expected.instrumented && manifest.compiled !== undefined) throw new Error("Uninstrumented GPUI parity has no compiled source inventory");
+	const compiled = coverage ? compiledPaths(strings(manifest.compiled, true)) : undefined;
 	const executable = resolve(dirname(path), binaryFile);
 	const file = await lstat(executable).catch((error) => {
 		if (error instanceof Error && "code" in error && error.code === "ENOENT") throw new Error(`Missing GPUI parity binary: ${executable}`, { cause: error });
