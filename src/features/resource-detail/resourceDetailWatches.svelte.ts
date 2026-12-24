@@ -25,7 +25,7 @@ export function resourceDetailWatches(
 		resource: WatchedResource;
 		watchKey: ResourceDetailReadSpec["resourceWatchKey"];
 		detailsQueryKey: ResourceDetailReadSpec["detailsQueryKey"];
-		/** Prefixes of the delivery and profile reads. */
+		/** Prefixes of the delivery, profile and Flux operation reads. */
 		relatedQueryKeys: readonly (readonly unknown[])[];
 		argoReads: QueryMatch | null;
 		source: string | undefined;

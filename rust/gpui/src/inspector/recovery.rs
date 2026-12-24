@@ -471,14 +471,20 @@ impl Inspector {
                         .test_support()
                         .aria_label(waiting)
                 }))
-                .children(observation.lost_answer().map(|message| {
-                    let label = format!("Operation unconfirmed. {message}");
-                    ui::xs(label.clone())
-                        .id("recovery-unconfirmed")
-                        .test_support()
-                        .aria_label(label)
-                        .text_color(Tokens::destructive())
-                }))
+                // The answer above a Flux panel already says this.
+                .children(
+                    observation
+                        .lost_answer()
+                        .filter(|_| !model::is_flux(entry.subject.action))
+                        .map(|message| {
+                            let label = format!("Operation unconfirmed. {message}");
+                            ui::xs(label.clone())
+                                .id("recovery-unconfirmed")
+                                .test_support()
+                                .aria_label(label)
+                                .text_color(Tokens::destructive())
+                        }),
+                )
                 .children(report.map(|report| stages(&report.stages)))
                 .children(report.into_iter().flat_map(|report| {
                     report

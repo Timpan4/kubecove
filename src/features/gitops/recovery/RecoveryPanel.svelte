@@ -5,7 +5,12 @@
 	import { RECOVERY_VERDICTS, recoveryBadge, recoveryOperationText, recoveryStageText } from "./recovery-presentation";
 	import type { TrackedRecovery } from "./recovery-tracker";
 
-	let { recovery, onCheck }: { recovery: TrackedRecovery; onCheck: () => void } = $props();
+	let { recovery, onCheck, answerShown = false }: {
+		recovery: TrackedRecovery;
+		onCheck: () => void;
+		/** The caller already shows why the answer to the submission is not known. */
+		answerShown?: boolean;
+	} = $props();
 	const report = $derived(recovery.report);
 	const submittedAt = $derived(recovery.operation.request.submittedAt);
 	const operation = $derived(recoveryOperationText(recovery.operation, formatExactTimestamp(submittedAt, $settingsStore.timestampTimezone, "second") ?? submittedAt));
@@ -21,7 +26,7 @@
 		<Button type="button" size="xs" variant="outline" disabled={recovery.reading} onclick={onCheck}>Check again</Button>
 	</div>
 	<p class="mt-1 break-words text-muted-foreground">{operation}</p>
-	{#if recovery.unconfirmed !== null}<p class="mt-1.5 break-words">{recovery.unconfirmed}</p>{/if}
+	{#if recovery.unconfirmed !== null && !answerShown}<p class="mt-1.5 break-words">{recovery.unconfirmed}</p>{/if}
 	<p class="mt-1.5 break-words" role="status" aria-live="polite">{report?.summary ?? (recovery.error ? "" : "Reading what the controller reports…")}</p>
 	{#if recovery.error}
 		<p class="mt-1 break-words text-destructive">The result could not be read. {recovery.error}</p>

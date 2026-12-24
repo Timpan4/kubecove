@@ -6,6 +6,7 @@
 pub(super) mod argo;
 mod consumers;
 pub(super) mod flux;
+pub(crate) mod flux_operation;
 pub(crate) mod list_facts;
 pub(super) mod live;
 pub(super) mod redact;

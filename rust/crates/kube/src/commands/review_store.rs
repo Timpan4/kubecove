@@ -27,6 +27,8 @@ struct ReviewSlot<T> {
 struct ReviewState<T> {
     closed: bool,
     pending: Option<ReviewSlot<T>>,
+    /// The last review that was taken for execution.
+    consumed: Option<String>,
 }
 
 /// Holds at most one review. A new review replaces the pending one, a confirmation consumes it
@@ -41,6 +43,7 @@ impl<T> Default for ReviewStore<T> {
             state: Mutex::new(ReviewState {
                 closed: false,
                 pending: None,
+                consumed: None,
             }),
         }
     }
@@ -95,7 +98,16 @@ impl<T: ReviewedOperation> ReviewStore<T> {
         }
         let slot = state.pending.take().ok_or_else(unavailable::<T>)?;
         check_deadline::<T>(slot.deadline)?;
-        Ok((slot.review.ok_or_else(unavailable::<T>)?, slot.deadline))
+        let review = slot.review.ok_or_else(unavailable::<T>)?;
+        state.consumed = Some(slot.id);
+        Ok((review, slot.deadline))
+    }
+
+    /// Whether this is the last review that was taken for execution. A repeated confirmation then
+    /// cannot say that nothing was written. It also answers after the session ended.
+    pub fn was_consumed(&self, review_id: &str) -> bool {
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.consumed.as_deref() == Some(review_id)
     }
 
     /// Call after the last permission check and before the write: expiry and session closure can

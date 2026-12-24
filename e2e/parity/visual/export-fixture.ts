@@ -34,6 +34,7 @@ import { exportDelivery } from "./export-delivery";
 import { exportRollouts } from "./export-rollouts";
 import { exportProfiles } from "./export-profiles";
 import { exportDetailTabs } from "./export-detail-tabs";
+import { exportFluxOperations } from "./export-flux-operations";
 import { exportGateway } from "./export-gateway";
 import { exportDeliveryLists, exportFluxAutomation, exportGitOpsControllers, exportGitOpsPage, exportHelm } from "./export-gitops-helm";
 import { exportPageReads } from "./export-page-reads";
@@ -216,5 +217,6 @@ await writeFile(output, JSON.stringify({
 	gitopsControllers,
 	deliveryLists: deliveryLists.modes,
 	gateway,
+	fluxOperations: exportFluxOperations(clusterContext, flux ?? []),
 }, null, "\t"));
 console.log(`fixture: ${resources.length} resources, ${details.length} details -> ${output}`);

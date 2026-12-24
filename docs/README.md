@@ -14,6 +14,8 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 ## Engineering
 
 - [Argo CD advanced sync](decisions/0043-argocd-advanced-sync.md) (proposed): selective sync, revisions per source, destructive options, and why automated sync blocks rollback.
+- [Flux retry reset, forced releases and image automation](decisions/0044-flux-exceptional-recovery.md) (Proposed): two separately reviewed HelmRelease requests, and why image automation has no actions.
+- [Guarded Flux reconcile, suspend and resume](decisions/0039-guarded-flux-operations.md): the fields KubeCove writes, the kinds and versions allowed, the review and what its result does and does not prove.
 - [Credential plugin failure detail](decisions/0038-credential-plugin-failure-detail.md): what a failed kubeconfig sign-in plugin shows the desktop user, how its stderr line is redacted, and what never leaves Rust.
 - [Revoke session credentials and reauthorize reviewed actions](decisions/0037-session-revocation-and-action-authorization.md) defines session teardown, review expiry and final permission checks.
 - [Install GPUI from Tauri](decisions/0036-tauri-gpui-upgrade-bridge.md) records the 0.15.x side-by-side installation and workspace migration to the consolidated GPUI client.

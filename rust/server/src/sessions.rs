@@ -32,6 +32,7 @@ pub struct Owner {
 impl Owner {
     fn mark_ended(&self) {
         self.backend.resource_action_reviews.close();
+        self.backend.flux_operation_reviews.close();
         self.backend.scope.close_bearer();
         self.ended.cancel();
     }

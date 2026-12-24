@@ -141,6 +141,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     argo::defaults!();
     mcp::defaults!();
+    flux_operations::defaults!();
     fn remote_status(&self) -> Read<Option<RemoteConnectionSummary>> {
         Box::pin(async { Ok(None) })
     }
@@ -601,6 +602,7 @@ mod delivery_list;
 mod delivery_workspace;
 pub use delivery_workspace::APPLICATION_KINDS;
 mod detail_reads;
+mod flux_operations;
 mod mcp;
 mod recovery;
 mod remote;
@@ -636,6 +638,7 @@ pub struct NativeBackend {
     streams: Arc<StreamRegistry>,
     argo_connections: Arc<ArgoConnectionStore>,
     resource_action_reviews: Arc<commands::ResourceActionReviewStore>,
+    flux_operation_reviews: Arc<commands::FluxOperationReviewStore>,
 }
 
 impl NativeBackend {
@@ -660,6 +663,7 @@ impl NativeBackend {
             streams: Arc::default(),
             argo_connections: Arc::default(),
             resource_action_reviews: Arc::default(),
+            flux_operation_reviews: Arc::default(),
         })
     }
 

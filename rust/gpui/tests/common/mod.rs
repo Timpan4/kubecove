@@ -11,6 +11,7 @@ mod delivery_list;
 mod delivery_trace;
 mod detail_tabs;
 mod diagnosis;
+mod flux_operations;
 mod gateway;
 mod launcher_sources;
 mod live_data;
@@ -69,6 +70,8 @@ pub struct Fixture {
     #[serde(skip)]
     page_read_phase: Mutex<String>,
     mcp: mcp::McpFixture,
+    #[serde(rename = "fluxOperations", default)]
+    pub flux_operations: flux_operations::FluxOperationsFixture,
     #[serde(rename = "argoConnected")]
     pub argo: argo::Argo,
     #[serde(rename = "argoRecovery", default)]
@@ -231,6 +234,7 @@ impl Backend for Fixture {
         }
     }
     mcp::fixture!();
+    flux_operations::fixture!();
     fn delivery_trace(
         &self,
         context: String,
@@ -337,15 +341,23 @@ impl Backend for Fixture {
         target: kubecove_lib::models::RecoveryTarget,
         workload: Option<kubecove_lib::models::DeliveryObjectRef>,
     ) -> Read<kubecove_lib::models::RecoverySnapshot> {
-        self.argo_recovery
-            .snapshot(&context, &target, workload.as_ref())
+        if target.kind == "Application" {
+            self.argo_recovery
+                .snapshot(&context, &target, workload.as_ref())
+        } else {
+            self.flux_operations.snapshot(&target)
+        }
     }
     fn recovery_report(
         &self,
         context: String,
         request: kubecove_lib::models::RecoveryRequest,
     ) -> Read<kubecove_lib::models::RecoveryReport> {
-        self.argo_recovery.report(&context, &request)
+        if request.target.kind == "Application" {
+            self.argo_recovery.report(&context, &request)
+        } else {
+            self.flux_operations.report(&request)
+        }
     }
     fn reorder_kubeconfig_paths(&self, paths: Vec<String>) -> Read<KubeconfigSourcesSummary> {
         self.reorder_kubeconfig_read(paths)
@@ -542,7 +554,8 @@ impl Backend for Fixture {
         self.workspace_events_fixture(context, namespace)
     }
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
-        self.details_fixture(resource)
+        self.flux_operations
+            .identify(self.details_fixture(resource))
     }
     fn application_resources(&self, app: ArgoApplicationSummary, _: bool) -> Read<ScopeResult> {
         self.application_resources_fixture(app)
