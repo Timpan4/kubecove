@@ -323,7 +323,9 @@ impl Inspector {
                         let path = path.clone();
                         this.navigate_or_defer(window, cx, move |this, window, cx| {
                             this.close_detail(cx);
-                            if this.scope.namespace.is_some() {
+                            if this.scope.namespace.is_some()
+                                || this.gitops_page.workspace.is_some()
+                            {
                                 this.select_namespace(None, window, cx);
                             }
                             this.set_page(Page::Resources);
@@ -333,7 +335,12 @@ impl Inspector {
                             this.kind_selection.chosen = None;
                             this.live.kind_locked = true;
                             this.live.picker_open = false;
-                            this.filter(cx);
+                            // An Application's workspace can leave reads of its namespaces.
+                            if this.reads_cover_choice() {
+                                this.filter(cx);
+                            } else {
+                                this.load_scope(false, window, cx);
+                            }
                         });
                     }));
                 Row::new(row.into_any_element(), ROW_HEIGHT)

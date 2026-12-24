@@ -3,11 +3,13 @@ use super::navigation_state::PickerSelection;
 use super::{Inspector, live_data};
 use crate::targets::TestSupportExt;
 use crate::{theme::Tokens, ui};
+use futures_util::StreamExt as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, SharedString, Subscription, Window, div,
     prelude::*, px,
 };
+use kubecove_lib::commands::MAX_LIST_CONCURRENCY;
 use kubecove_lib::models::{DiscoveredResourceKind, WatchResourceKey};
 use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
@@ -338,7 +340,10 @@ impl Inspector {
                 });
                 async move { (scope, key, read.await) }
             });
-            futures_util::future::join_all(reads).await
+            futures_util::stream::iter(reads)
+                .buffered(MAX_LIST_CONCURRENCY)
+                .collect::<Vec<_>>()
+                .await
         });
         let selected = id.clone();
         let task = cx.spawn(async move |this, cx| {

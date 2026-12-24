@@ -366,7 +366,7 @@ fn load_at_list_version(
     release
 }
 
-fn start_versions_backend() -> Arc<Controlled> {
+pub(super) fn start_versions_backend() -> Arc<Controlled> {
     Arc::new(Controlled {
         live: LiveControls {
             start_versions: Some(false),

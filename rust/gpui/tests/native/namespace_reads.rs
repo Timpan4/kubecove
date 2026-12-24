@@ -211,6 +211,86 @@ fn switching_during_a_read_shows_only_the_last_selection(cx: &mut TestAppContext
     assert_eq!(watched(&backend), some(&["a"]));
 }
 
+fn name_list(count: usize) -> Vec<String> {
+    (0..count).map(|index| format!("ns-{index}")).collect()
+}
+
+// Failure mode: every kind and namespace reads its start version at once, so the
+// lists double, pass the limit of 16 and hold back every row.
+#[gpui_kit::test]
+fn several_namespaces_read_no_start_versions(cx: &mut TestAppContext) {
+    for (count, reads) in [(1, true), (20, false)] {
+        let backend = super::live_data::start_versions_backend();
+        let names = name_list(count);
+        let names: Vec<_> = names.iter().map(String::as_str).collect();
+        open_resources(cx, &backend, &names);
+        assert_eq!(watched(&backend).len(), count);
+        let log = backend.live.reads.lock().unwrap();
+        assert_eq!(log.contains(&"version"), reads, "{count} namespaces");
+    }
+}
+
+#[gpui_kit::test]
+fn a_checked_kind_lists_at_most_16_namespaces_at_once(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    let names = name_list(20);
+    let names: Vec<_> = names.iter().map(String::as_str).collect();
+    let handle = open_resources(cx, &backend, &names);
+    click(cx, handle, "kinds-picker");
+    click(cx, handle, "pick-kind:Deployment");
+    backend.views.kind_reads.lock().unwrap().clear();
+    let (release, held) = tokio::sync::oneshot::channel();
+    *backend.namespaces.held.lock().unwrap() = Some(held);
+    click(cx, handle, "pick-kind:Deployment");
+    assert_eq!(backend.views.kind_reads.lock().unwrap().len(), 16);
+    release.send(()).unwrap();
+    cx.run_until_parked();
+    assert_eq!(backend.views.kind_reads.lock().unwrap().len(), 20);
+}
+
+// Failure mode: the reads still cover only an Application's namespaces after its
+// workspace closed, and the custom kind hides the others under "All namespaces".
+#[gpui_kit::test]
+fn a_custom_kind_after_an_application_covers_every_namespace(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    let widget = json!({"group":"example.test","version":"v1","apiVersion":"example.test/v1","kind":"Widget","plural":"widgets","namespaced":true,"shortNames":[]});
+    *backend.views.kinds.lock().unwrap() = vec![serde_json::from_value(widget).unwrap()];
+    let app = json!({"cluster":"mock-dev","name":"shop","namespace":"argocd","age":"1d","project":"default","resourceNamespaces":["a","b"],"destinationNamespace":"a","kind":"Application","sources":[],"healthAssessment":kubecove_lib::models::HealthAssessment::default()});
+    *backend.pages.inventory.lock().unwrap() = Some(kubecove_gpui::gitops::GitOpsInventory {
+        argo: Some(vec![serde_json::from_value(app).unwrap()]),
+        ..Default::default()
+    });
+    let handle = open_resources(cx, &backend, &[]);
+    click(cx, handle, "nav:Custom Resources");
+    super::interaction::advance_ms(cx, 1000);
+    click(cx, handle, "custom-group:example.test");
+    super::interaction::advance_ms(cx, 1000);
+    // Straight from the Application's resources, and after leaving them for another page.
+    for leave in [false, true] {
+        click(cx, handle, "nav:GitOps");
+        click(cx, handle, "gitops-resources:argoApp:mock-dev:argocd:shop");
+        cx.run_until_parked();
+        if leave {
+            click(cx, handle, "nav:Workspace Overview");
+        }
+        click(cx, handle, "custom-kind:example.test/v1:Widget");
+        cx.run_until_parked();
+        let streams = backend.live.streams.lock().unwrap();
+        let open: Vec<_> = streams
+            .iter()
+            .filter_map(|(target, sender)| match target {
+                WatchTarget::Resource { key, .. }
+                    if key.resource_kind.kind == "Widget" && !sender.is_closed() =>
+                {
+                    Some(key.namespace.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(open, [None], "left through the Overview: {leave}");
+    }
+}
+
 /// The requests of the real backend, counted and named by a fake API server.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod requests {

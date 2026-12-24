@@ -193,3 +193,21 @@ fn a_short_drag_or_a_drag_along_the_last_row_does_not_scroll(cx: &mut TestAppCon
         assert_eq!(shown(cx, handle), before, "window height {height}");
     }
 }
+
+// Failure mode: the scroll timer outlives the button and moves the view after the release.
+#[gpui_kit::test]
+fn releasing_the_button_stops_the_scroll(cx: &mut TestAppContext) {
+    let handle = terminal(cx);
+    cx.simulate_window_resize(handle, size(px(1440.), px(900.)));
+    settle(cx, handle);
+    let (_, from, bottom) = scroll_up(cx, handle);
+    let start = shown(cx, handle);
+    drag(cx, handle, from, bottom);
+    hold(cx, 400);
+    release_and_copy(cx, handle, bottom);
+    let released = shown(cx, handle);
+    assert_ne!(released, start, "the drag scrolled");
+    assert_ne!(released.last().map(String::as_str), Some("line 199"));
+    hold(cx, 1500);
+    assert_eq!(shown(cx, handle), released);
+}

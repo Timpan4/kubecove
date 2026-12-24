@@ -54,7 +54,9 @@ impl Inspector {
     /// The scope reads cover the current choice, so it needs no new read.
     pub(super) fn reads_cover_choice(&self) -> bool {
         let chosen = self.chosen_namespaces();
-        self.observation.read_namespaces() == chosen || self.observation.holds_namespaces(&chosen)
+        self.observation.same_contexts(&self.resource_contexts())
+            && (self.observation.read_namespaces() == chosen
+                || self.observation.holds_namespaces(&chosen))
     }
 
     /// The scope the resource reads and watches of `context` cover.
