@@ -180,7 +180,7 @@
 				context={{ operation: "liveSession", fallbackTitle: "Live-session action failed" }}
 			/>
 		{/if}
-		{#if savedPortForwardActionMessage}
+		{#if savedPortForwardActionMessage && savedPortForwardForm.mode === "closed"}
 			<Alert>
 				<AlertTitle>Saved forward</AlertTitle>
 				<AlertDescription>{savedPortForwardActionMessage}</AlertDescription>
@@ -299,6 +299,7 @@
 						{kubeconfigSourceKey}
 						form={savedPortForwardForm.values}
 						error={savedPortForwardForm.error}
+						message={savedPortForwardActionMessage}
 						portResetMessage={savedPortForwardForm.portResetField && resetMessages[savedPortForwardForm.portResetField]}
 						editing={savedPortForwardForm.mode === "edit"}
 						onValue={setSavedPortForwardFormValue}

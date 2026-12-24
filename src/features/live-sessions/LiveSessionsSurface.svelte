@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { get } from "svelte/store";
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-	import { workspaceStore } from "@/features/workspaces";
+	import { requireSavedWorkspaceContext, WorkspaceChangedError, workspaceStore } from "@/features/workspaces/workspaceStore";
 	import { getSettingsSnapshot, settingsStore } from "@/lib/settings-store";
 	import { createTauriClient } from "@/lib/tauri";
 	import type {
@@ -140,10 +141,12 @@
 	}
 
 	function beginAddSavedPortForward() {
+		savedPortForwardActionMessage = null;
 		savedForwardForm = { mode: "create", values: newSavedPortForwardForm(), error: null };
 	}
 
 	function beginEditSavedPortForward(portForward: SavedPortForward) {
+		savedPortForwardActionMessage = null;
 		savedForwardForm = {
 			mode: "edit",
 			id: portForward.id,
@@ -188,12 +191,24 @@
 			savedForwardForm = { ...form, error: parsed };
 			return;
 		}
-		if (form.mode === "edit") {
-			workspaceStore.updateSavedPortForward(workspace.id, form.id, parsed);
-			savedPortForwardActionMessage = "Saved forward updated.";
-		} else {
-			workspaceStore.saveSavedPortForward(workspace.id, parsed);
-			savedPortForwardActionMessage = "Saved forward added.";
+		savedPortForwardActionMessage = null;
+		rows.failure = null;
+		try {
+			if (form.mode === "edit") {
+				workspaceStore.updateSavedPortForward(workspace.id, form.id, parsed);
+				const stored = requireSavedWorkspaceContext(get(workspaceStore.workspaces), workspace.id, parsed.clusterContext);
+				if (!stored.portForwards.some(({ id }) => id === form.id)) {
+					throw new WorkspaceChangedError("Not saved. Another tab deleted this forward. Add it as a new forward to keep it.");
+				}
+				savedPortForwardActionMessage = "Saved forward updated.";
+			} else {
+				workspaceStore.saveSavedPortForward(workspace.id, parsed);
+				savedPortForwardActionMessage = "Saved forward added.";
+			}
+		} catch (error) {
+			if (error instanceof WorkspaceChangedError) savedPortForwardActionMessage = error.message;
+			else rows.failure = { action: "start", error };
+			return;
 		}
 		resetSavedPortForwardForm();
 	}

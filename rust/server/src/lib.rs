@@ -639,3 +639,6 @@ mod mcp_tests;
 
 #[cfg(test)]
 mod oidc_native_router_tests;
+
+#[cfg(test)]
+mod oidc_native_isolation_tests;

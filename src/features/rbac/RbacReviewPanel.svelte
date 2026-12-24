@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import TimestampText from "@/components/TimestampText.svelte";
 	import { Badge, Button, Textarea } from "@/components/ui/svelte";
 	import type { RbacInspectionSummary } from "@/lib/types";
@@ -26,12 +27,13 @@
 		bindingIndex: RbacBindingIndex;
 		entry: RbacCockpitItem;
 		records: RbacReviewRecord[];
-		onRecordsChange: (records: RbacReviewRecord[]) => void;
+		onRecordsChange: (change: (stored: RbacReviewRecord[]) => RbacReviewRecord[]) => void;
 	} = $props();
 
 	let note = $state("");
 	let error = $state("");
-	let editorKey = $state("");
+	let editorKey = "";
+	let loadedNote = "";
 	const record = $derived(
 		records.find(
 			(candidate) =>
@@ -43,19 +45,26 @@
 	const subjects = $derived(rbacReviewSubjectLabels(inspection, entry, bindingIndex));
 
 	$effect(() => {
-		const nextKey = `${inspection.cluster}:${entry.key}:${record?.reviewedAt ?? "none"}`;
-		if (editorKey === nextKey) return;
-		editorKey = nextKey;
-		note = record?.note ?? "";
-		error = "";
+		const nextKey = `${inspection.cluster}:${entry.key}`;
+		const nextNote = record?.note ?? "";
+		untrack(() => {
+			// Another tab can review the open entry. A note typed here stays.
+			const edited = editorKey === nextKey && note.trim() !== loadedNote;
+			if (editorKey === nextKey && loadedNote === nextNote) return;
+			editorKey = nextKey;
+			loadedNote = nextNote;
+			if (edited) return;
+			note = nextNote;
+			error = "";
+		});
 	});
 
 	function save(disposition: RbacReviewDisposition) {
 		const evidenceFingerprint = buildRbacEvidenceFingerprint(inspection, entry, bindingIndex);
 		if (!evidenceFingerprint) return;
 		try {
-			onRecordsChange(
-				upsertRbacReviewRecord(records, {
+			onRecordsChange((stored) =>
+				upsertRbacReviewRecord(stored, {
 					clusterContext: inspection.cluster,
 					objectKey: entry.key,
 					evidenceFingerprint,
@@ -71,9 +80,13 @@
 	}
 
 	function clearReview() {
-		onRecordsChange(removeRbacReviewRecord(records, inspection.cluster, entry.key));
-		note = "";
-		error = "";
+		try {
+			onRecordsChange((stored) => removeRbacReviewRecord(stored, inspection.cluster, entry.key));
+			note = "";
+			error = "";
+		} catch (caught) {
+			error = caught instanceof Error ? caught.message : String(caught);
+		}
 	}
 </script>
 

@@ -246,7 +246,7 @@
 		try {
 			const result = await connectArgoServer(client, request);
 			const profile = savedArgoProfile(result);
-			if (profile) settings.setArgoProfiles(upsertArgoProfileInSavedOrder(settings.argoProfiles, profile, saved?.id));
+			if (profile) settings.updateArgoProfiles((stored) => upsertArgoProfileInSavedOrder(stored, profile, saved?.id));
 			if (saved && saved.id === signInId) closeSignIn();
 			refreshStatuses();
 			step = { kind: "idle" };
@@ -278,7 +278,7 @@
 		return runProfileAction("Forgetting…", async () => {
 			await disconnectArgoServer(client, profile.id);
 			await forgetArgoCredential(client, { ...profile, url: argoEndpointUrl(profile.endpoint), transport: "connected" });
-			settings.setArgoProfiles(settings.argoProfiles.filter((item) => item.id !== profile.id));
+			settings.updateArgoProfiles((stored) => stored.filter((item) => item.id !== profile.id));
 		});
 	}
 
