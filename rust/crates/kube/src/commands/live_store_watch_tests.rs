@@ -340,7 +340,7 @@ async fn a_change_detaches_running_downloads_before_it_reaches_the_cached_lists(
 
         let pod_api: Api<k8s_openapi::api::core::v1::Pod> = Api::all(client.client().clone());
         let params = ListParams::default();
-        let mut read = Box::pin(client.list_objects(&pod_api, &params));
+        let mut read = std::pin::pin!(client.list_objects(&pod_api, &params));
         assert!(read.as_mut().now_or_never().is_none());
         assert_eq!(store.list_reads().running(), 1);
 
