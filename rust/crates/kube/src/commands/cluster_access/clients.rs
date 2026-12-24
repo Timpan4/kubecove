@@ -90,6 +90,14 @@ impl ClientPath {
     }
 }
 
+/// By default kube resends every method after a 429, 503 or 504. A write that was stored before
+/// such an answer would run twice, and the second answer would hide the first one's result.
+fn configure_retry(config: &mut Config, path: &ClientPath) {
+    if matches!(path, ClientPath::Operation) {
+        config.default_retry = false;
+    }
+}
+
 pub(super) async fn client(
     source: &KubeconfigSource,
     source_key: &str,
@@ -121,15 +129,8 @@ pub(super) async fn client(
         if let Some(client) = path.lookup(source_key, cluster_context, fingerprint) {
             return Ok(client);
         }
-        // Only the desktop plugin-path step below changes the config.
-        #[cfg_attr(
-            not(all(
-                feature = "credential-plugin-path",
-                any(target_os = "linux", target_os = "macos")
-            )),
-            allow(unused_mut)
-        )]
         let (mut config, origin) = source.config_for_context(cluster_context, fallback).await?;
+        configure_retry(&mut config, &path);
         // Task locals do not propagate to blocking workers. Capture the bearer
         // layer and cache owner before crossing that boundary.
         let bearer = forwarded_bearer_layer()?;
@@ -288,16 +289,10 @@ async fn bound_client_with_forwarded(
             context: Some(cluster_context_owned),
             ..Default::default()
         };
-        #[cfg_attr(
-            not(all(
-                feature = "credential-plugin-path",
-                any(target_os = "linux", target_os = "macos")
-            )),
-            allow(unused_mut)
-        )]
         let mut config = Config::from_custom_kubeconfig(kubeconfig, &options)
             .await
             .map_err(AppError::from)?;
+        configure_retry(&mut config, &path);
         if forwarded {
             configure_forwarding(&mut config);
         }

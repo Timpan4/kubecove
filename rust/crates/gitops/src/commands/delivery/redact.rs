@@ -9,7 +9,7 @@ const CLOSING: &[char] = &['"', '\'', '<', '>', '`', ')', ']', '}', ',', '.', ';
 ///
 /// A quote does not end a URL: a password or token may contain one. Text that follows a URL
 /// without a space can therefore be removed with its query, which is safer than showing a secret.
-pub(super) fn without_credentials(text: &str) -> String {
+pub(in crate::commands) fn without_credentials(text: &str) -> String {
     safe(text).into_owned()
 }
 

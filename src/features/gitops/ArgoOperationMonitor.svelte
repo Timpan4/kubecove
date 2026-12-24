@@ -8,10 +8,12 @@
 	import { queryKeys, queryMatchers } from "@/lib/queryKeys";
 	import type { WorkspaceReadContext } from "@/lib/workspaceReadContext";
 	import { getArgoOperationTracker } from "./argo-operation-tracker";
+	import { getRecoveryTracker } from "./recovery/recovery-tracker";
 	let { context }: { context: WorkspaceReadContext } = $props();
 	const client = createTauriClient();
 	const queryClient = useQueryClient();
 	const tracker = getArgoOperationTracker(queryClient);
+	const recovery = getRecoveryTracker(queryClient);
 	const detection = createQuery(() => ({
 		queryKey: queryKeys.argoDetect(context.clusterContext, context.kubeconfigSourceKey),
 		queryFn: () => detectArgoCD(client, context.clusterContext, context.kubeconfigSourceKey),
@@ -39,6 +41,9 @@
 	const operationScope = $derived(context.sourceReady ? JSON.stringify([context.clusterContext, context.workspaceId, context.kubeconfigSourceKey]) : "");
 	$effect(() => {
 		if (!operationScope) return;
-		return untrack(() => tracker.activate({ workspaceId: context.workspaceId }, context.kubeconfigSourceKey));
+		return untrack(() => {
+			const stops = [tracker.activate({ workspaceId: context.workspaceId }, context.kubeconfigSourceKey), recovery.activate()];
+			return () => stops.forEach((stop) => stop());
+		});
 	});
 </script>

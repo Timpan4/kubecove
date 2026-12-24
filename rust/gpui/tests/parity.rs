@@ -8,6 +8,8 @@ mod adapters;
 mod argo;
 #[path = "parity/argo_fields.rs"]
 mod argo_fields;
+#[path = "parity/argo_recovery.rs"]
+mod argo_recovery;
 #[path = "parity/code_coverage.rs"]
 mod code_coverage;
 mod common;
@@ -257,6 +259,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || log_toolbar::act(window, cx, step)
         || log_sources::apply(window, cx, step)
         || argo::act(window, cx, step)
+        || argo_recovery::act(window, cx, step)
         || adapters::act(window, cx, step)
         || mcp::act(window, cx, step)
         || live_sessions::apply(window, cx, step)

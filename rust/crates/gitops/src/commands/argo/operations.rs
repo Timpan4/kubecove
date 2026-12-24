@@ -1,21 +1,30 @@
+mod evidence;
 mod payload;
 mod resolve;
+mod resource_action;
+mod source;
 mod validation;
 
 #[cfg(feature = "bench-support")]
 pub use validation::benchmark_verify_kubernetes_application_identity;
 
+use evidence::{ensure_no_operation, verify_active_operation, verify_recorded_sync};
 use payload::{application_path, connected_payload, kubernetes_sync_payload};
 use resolve::{request_connection, required_cluster_context, resolve_request};
+use resource_action::{read_resource_action, verify_resource_action};
+use source::application_retry;
 use validation::{
-    ensure_kubernetes_transport_action, fallback_allowed, valid, validate_resource_action,
+    ensure_kubernetes_transport_action, fallback_allowed, fallback_context, valid,
     verify_application_identity, verify_kubernetes_application_identity,
 };
 
 use super::applications::application_api_resource;
 use super::connected::{ConnectedArgo, api_delete, api_get, api_post};
 use super::scope::{ConnectionLease, acquire_connection_lease};
-use super::session::{OperationSession, SessionSnapshot, consume, issue, peek};
+use super::session::{
+    OperationSession, ReviewedCluster, SessionSnapshot, consume, ensure_unexpired, issue, peek,
+};
+use super::transport::{api_post_action, api_refresh, unconfirmed_write};
 use crate::commands::ClusterAccess;
 use crate::models::AppErrorKind;
 #[cfg(test)]
@@ -25,6 +34,7 @@ use crate::models::{
     ArgoOperationResult,
 };
 use kube::{
+    Client,
     api::{Api, ApiResource, Patch, PatchParams},
     core::DynamicObject,
 };
@@ -35,28 +45,49 @@ pub async fn preflight_argo_operation(
     request: ArgoOperationRequest,
     store: crate::runtime::State<'_, super::ArgoConnectionStore>,
 ) -> Result<ArgoOperationPreflight, AppError> {
+    preflight_argo_operation_for_store(&store, request).await
+}
+
+async fn preflight_argo_operation_for_store(
+    store: &super::ArgoConnectionStore,
+    request: ArgoOperationRequest,
+) -> Result<ArgoOperationPreflight, AppError> {
     valid(&request)?;
     let access = ClusterAccess::resolve(request.kubeconfig_env_var.as_deref())?;
+    let mut kubernetes = None;
+    let mut reviewed_cluster = None;
     if request.transport == "kubernetes" {
         ensure_kubernetes_transport_action(&request.action)?;
-        fallback_allowed(&access, &request).await?;
+        let (client, fingerprint) = access
+            .preview_client_bound(fallback_context(&request)?)
+            .await?;
+        fallback_allowed(&client, &request).await?;
+        kubernetes = Some(client);
+        reviewed_cluster = Some(ReviewedCluster {
+            source_key: access.source_key().to_owned(),
+            fingerprint,
+        });
     }
-    let (resolved_request, connection_generation, connection_instance_id) =
-        resolve_request(&store, &access, &request).await?;
-    if resolved_request.transport == "connected" && resolved_request.action == "resourceAction" {
+    let mut resolved = resolve_request(store, &access, kubernetes.as_ref(), &request).await?;
+    let mut resource_action_definition = None;
+    if resolved.request.action == "resourceAction" {
         let connection = request_connection(
-            &store,
+            store,
             &access,
-            &resolved_request,
-            resolved_request.application.workspace_id.as_deref(),
+            &resolved.request,
+            resolved.request.application.workspace_id.as_deref(),
         )?;
-        validate_resource_action(&connection, &resolved_request).await?;
+        let action = read_resource_action(&connection, &resolved.request).await?;
+        resolved.request.resource_action_parameters = action.parameters;
+        resource_action_definition = Some(action.definition);
     }
     let (session_id, session) = issue(
         &store.sessions,
-        resolved_request,
-        connection_generation,
-        connection_instance_id,
+        resolved.request,
+        resolved.connection_generation,
+        resolved.connection_instance_id,
+        resource_action_definition,
+        reviewed_cluster,
     )?;
     Ok(ArgoOperationPreflight {
         allowed: true,
@@ -66,12 +97,17 @@ pub async fn preflight_argo_operation(
         session_id: Some(session_id),
         expires_at: Some(session.expires_at),
         reviewed_request: Some(session.request),
+        sync_options: resolved.sync_options,
+        recorded_sync: resolved.recorded_sync,
+        active_operation: resolved.active_operation,
     })
 }
 
-enum ExecutionBinding {
-    Connected(Arc<ConnectedArgo>),
-    Kubernetes { resource: ApiResource, uid: String },
+/// The reviewed Application, and a client bound to the connection its review read.
+struct KubernetesTarget {
+    client: Client,
+    resource: ApiResource,
+    uid: String,
 }
 
 async fn lease_connection(
@@ -114,8 +150,29 @@ fn reject_reviewed_operation(
     reviewed: SessionSnapshot,
     error: AppError,
 ) -> AppError {
-    let _ = consume(store, reviewed);
-    error
+    match consume(store, reviewed) {
+        // The same confirmation arrived twice and the other one went ahead, so the failed check can
+        // be its result.
+        Err(replayed) if replayed.kind == AppErrorKind::Transport => replayed,
+        _ => before_submission(error),
+    }
+}
+
+/// A read that failed before the write leaves nothing unconfirmed, so it must not carry a kind
+/// that says so.
+fn before_submission(error: AppError) -> AppError {
+    match error.kind {
+        AppErrorKind::Network
+        | AppErrorKind::Transport
+        | AppErrorKind::Serialization
+        | AppErrorKind::Internal
+        | AppErrorKind::Session
+        | AppErrorKind::Cancelled => AppError::new(
+            format!("Nothing was submitted. {}", error.message),
+            AppErrorKind::ArgoConnection,
+        ),
+        _ => error,
+    }
 }
 
 async fn run_connected_operation(
@@ -129,6 +186,10 @@ async fn run_connected_operation(
             Ok(lease) => lease,
             Err(error) => return Err(reject_reviewed_operation(&store.sessions, reviewed, error)),
         };
+    // Waiting for the lease can take a while, so the review is checked only once it is held.
+    if let Err(error) = verify_connected_review(&lease.connection, &reviewed.session).await {
+        return Err(reject_reviewed_operation(&store.sessions, reviewed, error));
+    }
     let request = consume(&store.sessions, reviewed)?.request;
     let path = match request.action.as_str() {
         "refresh" => application_path(&request.application, &[], Some("normal")),
@@ -147,11 +208,13 @@ async fn run_connected_operation(
         }
     };
     let value = if request.action == "refresh" || request.action == "hardRefresh" {
-        api_get(&lease.connection, &path).await?
+        api_refresh(&lease.connection, &path).await?
     } else if request.action == "terminate" {
         api_delete(&lease.connection, &path).await?
+    } else if request.action == "resourceAction" {
+        api_post_action(&lease.connection, &path, connected_payload(&request)?).await?
     } else {
-        api_post(&lease.connection, &path, connected_payload(&request)).await?
+        api_post(&lease.connection, &path, connected_payload(&request)?).await?
     };
     accepted("connected", value)
 }
@@ -168,26 +231,29 @@ async fn run_argo_operation_for_store(
     }
     let reviewed = peek(&store.sessions, &confirmation.session_id, None)?;
     valid(&reviewed.session.request)?;
-    let validation = async {
-        let access =
-            ClusterAccess::resolve(reviewed.session.request.kubeconfig_env_var.as_deref())?;
-        let binding = revalidate_session(store, &reviewed.session, &access).await?;
-        Ok((access, binding))
+    let access =
+        match ClusterAccess::resolve(reviewed.session.request.kubeconfig_env_var.as_deref()) {
+            Ok(access) => access,
+            Err(error) => return Err(reject_reviewed_operation(&store.sessions, reviewed, error)),
+        };
+    if reviewed.session.request.transport == "connected" {
+        let connection = request_connection(
+            store,
+            &access,
+            &reviewed.session.request,
+            reviewed.session.workspace_id.as_deref(),
+        );
+        return match connection {
+            Ok(connection) => run_connected_operation(store, reviewed, connection, &access).await,
+            Err(error) => Err(reject_reviewed_operation(&store.sessions, reviewed, error)),
+        };
     }
-    .await;
-    let (access, binding) = match validation {
-        Ok(binding) => binding,
+    let target = match verify_kubernetes_review(&reviewed.session, &access).await {
+        Ok(target) => target,
         Err(error) => return Err(reject_reviewed_operation(&store.sessions, reviewed, error)),
     };
-    match binding {
-        ExecutionBinding::Kubernetes { resource, uid } => {
-            let request = consume(&store.sessions, reviewed)?.request;
-            kubernetes_operation(&access, request, resource, &uid).await
-        }
-        ExecutionBinding::Connected(connection) => {
-            run_connected_operation(store, reviewed, connection, &access).await
-        }
-    }
+    let session = consume(&store.sessions, reviewed)?;
+    kubernetes_operation(target, session.request, session.expires_at).await
 }
 
 pub async fn run_argo_operation(
@@ -197,38 +263,61 @@ pub async fn run_argo_operation(
     run_argo_operation_for_store(&store, confirmation).await
 }
 
-async fn revalidate_session(
-    store: &super::ArgoConnectionStore,
+async fn verify_connected_review(
+    connection: &ConnectedArgo,
+    session: &OperationSession,
+) -> Result<(), AppError> {
+    let request = &session.request;
+    let current = api_get(
+        connection,
+        &application_path(&session.application, &[], None),
+    )
+    .await?;
+    let mut expected = session.application.clone();
+    if request.action == "terminate" {
+        // A running operation keeps updating its Application, so the start time binds it.
+        expected.resource_version = None;
+    }
+    verify_application_identity(&current, &expected)?;
+    match request.action.as_str() {
+        "sync" | "rollback" => ensure_no_operation(&current),
+        "terminate" => verify_active_operation(&current, request),
+        "retry" => verify_recorded_sync(&current, request),
+        "resourceAction" => {
+            verify_resource_action(
+                connection,
+                request,
+                session.resource_action_definition.as_ref(),
+            )
+            .await
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Every check and the write itself use one client, built from the connection that was reviewed.
+async fn verify_kubernetes_review(
     session: &OperationSession,
     access: &ClusterAccess,
-) -> Result<ExecutionBinding, AppError> {
+) -> Result<KubernetesTarget, AppError> {
     let request = &session.request;
-    if request.transport == "connected" {
-        let connection =
-            request_connection(store, access, request, session.workspace_id.as_deref())?;
-        if session.connection_id != request.connection_id
-            || session.connection_generation.as_deref() != Some(connection.generation.as_str())
-            || session.connection_instance_id.as_deref() != Some(connection.instance_id.as_str())
-        {
-            return Err(AppError::new(
-                "Argo CD connection was replaced",
-                AppErrorKind::ArgoOperationUnavailable,
-            ));
-        }
-        let current = api_get(
-            &connection,
-            &application_path(&session.application, &[], None),
+    let context = fallback_context(request)?;
+    let reviewed = session.reviewed_cluster.as_ref().ok_or_else(|| {
+        AppError::new(
+            "this review was made in another session; review the operation again",
+            AppErrorKind::ArgoOperationUnavailable,
         )
-        .await?;
-        verify_application_identity(&current, &session.application)?;
-        if request.action == "resourceAction" {
-            validate_resource_action(&connection, request).await?;
-        }
-        return Ok(ExecutionBinding::Connected(connection));
+    })?;
+    if access.source_key() != reviewed.source_key {
+        return Err(AppError::new(
+            "kubeconfig source changed since operation review",
+            AppErrorKind::ArgoOperationUnavailable,
+        ));
     }
-    fallback_allowed(access, request).await?;
-    let context = request.cluster_context.as_deref().expect("validated");
-    let client = access.preview_client(context).await?;
+    let client = access
+        .confirmed_operation_client_bound(context, &reviewed.fingerprint)
+        .await?;
+    fallback_allowed(&client, request).await?;
     let resource = application_api_resource(&client).await?;
     let current = Api::<DynamicObject>::namespaced_with(
         client.clone(),
@@ -238,13 +327,22 @@ async fn revalidate_session(
     .get(&request.application.name)
     .await?;
     verify_kubernetes_application_identity(&current, &session.application)?;
+    match request.action.as_str() {
+        "sync" => ensure_no_operation(&current.data)?,
+        "retry" => verify_recorded_sync(&current.data, request)?,
+        _ => {}
+    }
     let uid = current.metadata.uid.ok_or_else(|| {
         AppError::new(
             "Application UID unavailable during operation revalidation",
             AppErrorKind::ArgoOperationUnavailable,
         )
     })?;
-    Ok(ExecutionBinding::Kubernetes { resource, uid })
+    Ok(KubernetesTarget {
+        client,
+        resource,
+        uid,
+    })
 }
 
 fn accepted(transport: &str, operation: Value) -> Result<ArgoOperationResult, AppError> {
@@ -256,23 +354,43 @@ fn accepted(transport: &str, operation: Value) -> Result<ArgoOperationResult, Ap
     })
 }
 
+/// The API server's own refusal is definite. Anything else can follow a stored change, and so can
+/// the answer of a gateway, whose JSON may carry no `code`.
+fn patch_error(error: kube::Error) -> AppError {
+    let definite = match &error {
+        kube::Error::Api(status) => (400..500).contains(&status.code) && status.code != 408,
+        kube::Error::Auth(_) | kube::Error::BuildRequest(_) => true,
+        _ => false,
+    };
+    let error = AppError::from(error);
+    if definite {
+        error
+    } else {
+        unconfirmed_write(&error)
+    }
+}
+
 async fn kubernetes_operation(
-    access: &ClusterAccess,
+    target: KubernetesTarget,
     request: ArgoOperationRequest,
-    resource: ApiResource,
-    expected_uid: &str,
+    expires_at: u64,
 ) -> Result<ArgoOperationResult, AppError> {
     ensure_kubernetes_transport_action(&request.action)?;
-    let client = access
-        .confirmed_operation_client(request.cluster_context.as_deref().expect("validated"))
-        .await?;
+    let KubernetesTarget {
+        client,
+        resource,
+        uid,
+    } = target;
     let api = Api::<DynamicObject>::namespaced_with(
         client,
         request.application.namespace.as_deref().expect("validated"),
         &resource,
     );
-    let current = api.get(&request.application.name).await?;
-    if current.metadata.uid.as_deref() != Some(expected_uid) {
+    let current = api
+        .get(&request.application.name)
+        .await
+        .map_err(|error| before_submission(error.into()))?;
+    if current.metadata.uid.as_deref() != Some(uid.as_str()) {
         return Err(AppError::new(
             "Application identity changed before Kubernetes operation",
             AppErrorKind::ArgoOperationUnavailable,
@@ -282,14 +400,19 @@ async fn kubernetes_operation(
     let mut metadata = json!({
         "resourceVersion": request.resource_version.clone().expect("validated")
     });
-    metadata["uid"] = Value::String(expected_uid.into());
+    metadata["uid"] = Value::String(uid);
     let patch = match request.action.as_str() {
         "refresh" | "hardRefresh" => {
             metadata["annotations"] = json!({"argocd.argoproj.io/refresh":if request.action == "hardRefresh" { "hard" } else { "normal" }});
             json!({"metadata":metadata})
         }
         "sync" | "retry" => {
-            json!({"metadata":metadata,"operation":{"sync":kubernetes_sync_payload(&request)}})
+            ensure_no_operation(&current.data)?;
+            let mut operation = json!({"sync":kubernetes_sync_payload(&request)?});
+            if let Some(retry) = application_retry(&current.data) {
+                operation["retry"] = retry;
+            }
+            json!({"metadata":metadata,"operation":operation})
         }
         _ => {
             return Err(AppError::new(
@@ -298,12 +421,14 @@ async fn kubernetes_operation(
             ));
         }
     };
+    ensure_unexpired(expires_at)?;
     api.patch(
         &request.application.name,
         &PatchParams::default(),
         &Patch::Merge(&patch),
     )
-    .await?;
+    .await
+    .map_err(patch_error)?;
     Ok(ArgoOperationResult {
         accepted: true,
         transport: "kubernetes".into(),
@@ -315,6 +440,15 @@ async fn kubernetes_operation(
 #[cfg(test)]
 #[path = "operations_execution_tests.rs"]
 mod execution_tests;
+
+#[cfg(test)]
+mod connected_tests;
+
+#[cfg(test)]
+mod fake_argo;
+
+#[cfg(test)]
+mod sync_tests;
 
 #[cfg(test)]
 mod tests;

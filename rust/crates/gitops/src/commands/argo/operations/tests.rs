@@ -1,7 +1,7 @@
 use super::super::scope::scoped_connection;
 use super::super::session::SecureStore;
 use super::payload::resource_action_path;
-use super::resolve::{recorded_retry, recorded_sync_payload};
+use super::resolve::{recorded_retry, recorded_sync_payload, resolve_sync};
 use super::*;
 use crate::commands::{FIXED_SOURCE_KEY, FixedClusterAccess};
 use crate::models::{ArgoConnectionProfile, ArgoServerEndpoint};
@@ -26,7 +26,7 @@ impl SecureStore for MemorySessionStore {
     }
 }
 
-fn connection(generation: &str) -> Arc<ConnectedArgo> {
+pub(super) fn connection(generation: &str) -> Arc<ConnectedArgo> {
     crate::install_tls_provider();
     Arc::new(ConnectedArgo {
         profile: ArgoConnectionProfile {
@@ -52,7 +52,7 @@ fn connection(generation: &str) -> Arc<ConnectedArgo> {
 }
 
 /// A session whose requests resolve to the source the test connections were made in.
-fn cluster() -> Arc<FixedClusterAccess> {
+pub(super) fn cluster() -> Arc<FixedClusterAccess> {
     let (service, _) = tower_test::mock::pair::<
         http::Request<kube::client::Body>,
         http::Response<kube::client::Body>,
@@ -60,7 +60,7 @@ fn cluster() -> Arc<FixedClusterAccess> {
     FixedClusterAccess::new(kube::Client::new(service, "default"))
 }
 
-fn store() -> super::super::ArgoConnectionStore {
+pub(super) fn store() -> super::super::ArgoConnectionStore {
     super::super::ArgoConnectionStore {
         connections: Mutex::new(HashMap::new()),
         sessions: super::super::session::SessionStore::with_secure(Arc::new(
@@ -96,10 +96,31 @@ fn reviewed(store: &super::super::ArgoConnectionStore) -> (String, SessionSnapsh
         },
         Some(connection.generation.clone()),
         Some(connection.instance_id.clone()),
+        None,
+        None,
     )
     .unwrap();
     let reviewed = peek(&store.sessions, &id, None).unwrap();
     (id, reviewed)
+}
+
+// Failure mode: the same confirmation arrives twice, and the one whose check failed because the
+// other one wrote reads as a refusal.
+#[tokio::test]
+async fn a_failed_check_after_the_same_review_was_submitted_is_no_refusal() {
+    let store = store();
+    let connected = connection("generation");
+    store
+        .replace_connection("server".into(), connected)
+        .await
+        .unwrap();
+    let (id, submitted) = reviewed(&store);
+    let repeated = peek(&store.sessions, &id, None).unwrap();
+    consume(&store.sessions, submitted).unwrap();
+    let failed = AppError::new("in progress", AppErrorKind::ArgoOperationUnavailable);
+    let error = reject_reviewed_operation(&store.sessions, repeated, failed);
+    assert_eq!(error.kind, AppErrorKind::Transport);
+    assert!(error.message.contains("already submitted"));
 }
 
 #[tokio::test]
@@ -300,10 +321,10 @@ fn kubernetes_identity_includes_object_metadata() {
 
 #[test]
 fn sync_payload_matches_argocd_request_contract() {
-    let request = ArgoOperationRequest {
+    let mut request = ArgoOperationRequest {
         action: "sync".into(),
         revision: Some("main".into()),
-        force: Some(true),
+        replace: Some(true),
         resources: vec![crate::models::ArgoManagedResource {
             group: Some("apps".into()),
             version: Some("v1".into()),
@@ -314,18 +335,20 @@ fn sync_payload_matches_argocd_request_contract() {
         }],
         ..Default::default()
     };
+    assert!(connected_payload(&request).is_err(), "nothing was reviewed");
+    resolve_sync(&mut request, &json!({})).unwrap();
     assert_eq!(
-        connected_payload(&request),
-        json!({"revision":"main","resources":[{"group":"apps","kind":"Deployment","namespace":"default","name":"web"}],"prune":null,"dryRun":null,"syncOptions":{"items":["Force=true","Replace=true"]}})
+        connected_payload(&request).unwrap(),
+        json!({"appNamespace":null,"project":null,"revision":"main","resources":[{"group":"apps","kind":"Deployment","namespace":"default","name":"web"}],"prune":null,"dryRun":null,"syncOptions":{"items":["Replace=true"]}})
     );
 }
 
 #[test]
 fn recorded_retry_is_replayed_as_sync_request() {
-    let retry = recorded_retry(&ArgoOperationRequest { action: "retry".into(), ..Default::default() }, json!({"revision":"v2","prune":true,"syncOptions":{"items":["Force=true"]},"resources":[{"group":"apps","version":"v1","kind":"Deployment","namespace":"default","name":"web"}]})).expect("recorded sync");
+    let retry = recorded_retry(&ArgoOperationRequest { action: "retry".into(), ..Default::default() }, &json!({}), &json!({"revision":"v2","prune":true,"syncOptions":{"items":["Force=true"]},"resources":[{"group":"apps","version":"v1","kind":"Deployment","namespace":"default","name":"web"}]})).expect("recorded sync");
     assert_eq!(
-        connected_payload(&retry),
-        json!({"revision":"v2","resources":[{"group":"apps","kind":"Deployment","namespace":"default","name":"web"}],"prune":true,"syncOptions":{"items":["Force=true"]}})
+        connected_payload(&retry).unwrap(),
+        json!({"appNamespace":null,"project":null,"revision":"v2","resources":[{"group":"apps","kind":"Deployment","namespace":"default","name":"web"}],"prune":true,"syncOptions":{"items":["Force=true"]}})
     );
 }
 
@@ -351,37 +374,45 @@ fn resource_action_contract_is_flat_and_server_scoped() {
         ..Default::default()
     };
     assert_eq!(
-        connected_payload(&request),
+        connected_payload(&request).unwrap(),
         json!({"appNamespace":"argocd","project":"default","group":"apps","version":"v1","kind":"Deployment","namespace":"default","resourceName":"web","action":"restart","resourceActionParameters":[{"name":"mode","value":"safe"},{"name":"replicas","value":"3"}]})
     );
 }
 
 #[test]
 fn fallback_sync_uses_crd_option_array() {
-    let request = ArgoOperationRequest {
+    let mut request = ArgoOperationRequest {
         action: "sync".into(),
-        force: Some(true),
+        replace: Some(true),
         ..Default::default()
     };
+    resolve_sync(&mut request, &json!({})).unwrap();
     assert_eq!(
-        kubernetes_sync_payload(&request)["syncOptions"],
-        json!(["Force=true", "Replace=true"])
+        kubernetes_sync_payload(&request).unwrap()["syncOptions"],
+        json!(["Replace=true"])
     );
     assert_eq!(
-        connected_payload(&request)["syncOptions"],
-        json!({"items":["Force=true", "Replace=true"]})
+        connected_payload(&request).unwrap()["syncOptions"],
+        json!({"items":["Replace=true"]})
     );
 }
 
 #[test]
 fn recorded_sync_allowlists_and_maps_strategy() {
+    let recorded = |sync: Value| recorded_sync_payload(&json!({}), &sync);
     assert_eq!(
-        recorded_sync_payload(json!({"revision":"v1","syncStrategy":{"apply":{"force":true}}}))
-            .unwrap(),
+        recorded(json!({"revision":"v1","syncStrategy":{"apply":{"force":true}}})).unwrap(),
         json!({"revision":"v1","resources":[],"syncOptions":{"items":[]},"strategy":{"apply":{"force":true}}})
     );
-    assert!(recorded_sync_payload(json!({"source":{"repoURL":"secret"}})).is_err());
-    assert!(recorded_sync_payload(json!({"autoHealAttemptsCount":1})).is_err());
+    // Argo CD records the source of every sync its server or automation starts, so a source is no
+    // longer refused as such. It still is when the Application has another one now.
+    assert!(recorded(json!({"source":{"repoURL":"secret"}})).is_err());
+    let application = json!({"spec":{"source":{"repoURL":"secret"}}});
+    assert_eq!(
+        recorded_sync_payload(&application, &json!({"source":{"repoURL":"secret"}})).unwrap(),
+        json!({"resources":[],"syncOptions":{"items":[]}})
+    );
+    assert!(recorded(json!({"autoHealAttemptsCount":1})).is_err());
 }
 
 #[test]
@@ -392,23 +423,39 @@ fn fallback_retry_keeps_recorded_crd_sync_strategy() {
             transport: "kubernetes".into(),
             ..Default::default()
         },
-        json!({"syncStrategy":{"apply":{"force":true}}}),
+        &json!({}),
+        &json!({"syncStrategy":{"apply":{"force":true}}}),
     )
     .unwrap();
     assert_eq!(
-        kubernetes_sync_payload(&retry)["syncStrategy"],
+        kubernetes_sync_payload(&retry).unwrap()["syncStrategy"],
         json!({"apply":{"force":true}})
     );
 }
 
 #[test]
+fn a_recorded_force_option_is_replayed_but_not_called_a_forced_sync() {
+    let retry = recorded_retry(
+        &ArgoOperationRequest::default(),
+        &json!({}),
+        &json!({"syncOptions":["Force=true"]}),
+    )
+    .unwrap();
+    assert_eq!(
+        kubernetes_sync_payload(&retry).unwrap()["syncOptions"],
+        json!(["Force=true"])
+    );
+}
+
+#[test]
 fn recorded_sync_rejects_malformed_resources_and_options() {
-    assert!(recorded_sync_payload(json!({"resources":{}})).is_err());
-    assert!(recorded_sync_payload(json!({"resources":["Deployment"]})).is_err());
-    assert!(recorded_sync_payload(json!({"resources":[{"name":4}]})).is_err());
-    assert!(recorded_sync_payload(json!({"syncOptions":{}})).is_err());
-    assert!(recorded_sync_payload(json!({"syncOptions":{"items":"Force=true"}})).is_err());
-    assert!(recorded_sync_payload(json!({"syncOptions":[4]})).is_err());
+    let recorded = |sync: Value| recorded_sync_payload(&json!({}), &sync);
+    assert!(recorded(json!({"resources":{}})).is_err());
+    assert!(recorded(json!({"resources":["Deployment"]})).is_err());
+    assert!(recorded(json!({"resources":[{"name":4}]})).is_err());
+    assert!(recorded(json!({"syncOptions":{}})).is_err());
+    assert!(recorded(json!({"syncOptions":{"items":"Force=true"}})).is_err());
+    assert!(recorded(json!({"syncOptions":[4]})).is_err());
 }
 
 #[test]
@@ -427,7 +474,26 @@ fn rollback_payload_is_bound_to_application_and_flags() {
         ..Default::default()
     };
     assert_eq!(
-        connected_payload(&request),
+        connected_payload(&request).unwrap(),
         json!({"name":"app","appNamespace":"argo","project":"default","id":4,"prune":true,"dryRun":false})
     );
+}
+
+#[test]
+fn a_failure_before_the_write_never_reads_as_unconfirmed() {
+    // Both clients treat an answer of these kinds as a write that may have been stored.
+    for kind in [
+        AppErrorKind::Network,
+        AppErrorKind::Transport,
+        AppErrorKind::Serialization,
+        AppErrorKind::Internal,
+        AppErrorKind::Session,
+        AppErrorKind::Cancelled,
+    ] {
+        let error = before_submission(AppError::new("no answer", kind));
+        assert_eq!(error.kind, AppErrorKind::ArgoConnection);
+        assert_eq!(error.message, "Nothing was submitted. no answer");
+    }
+    let refused = before_submission(AppError::new("no", AppErrorKind::Forbidden));
+    assert_eq!(refused.kind, AppErrorKind::Forbidden);
 }

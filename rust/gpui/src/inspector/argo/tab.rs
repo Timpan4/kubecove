@@ -8,13 +8,16 @@ use super::super::request::Fetch;
 use super::super::{Inspector, surface};
 use super::panels::{delivery, navigator};
 use super::snapshot::{DiffView, snapshot};
-use crate::argo_app::ArgoView;
+use crate::argo_app::{ArgoView, Change, deployments, identity_key, operation_label};
 use crate::model::health_source;
 use crate::targets::TestSupportExt;
 use crate::theme::{MONO, Palette, Tokens};
 use crate::ui;
 use gpui_kit::{AnyElement, Context, Div, SharedString, Task, Window, div, prelude::*, px};
-use kubecove_lib::models::{AppError, ArgoApplicationInspector, ArgoApplicationRef};
+use kubecove_lib::models::{
+    AppError, ArgoApplicationHistory, ArgoApplicationInspector, ArgoApplicationRef,
+    ArgoManagedResource,
+};
 use std::sync::Arc;
 
 mod comparison;
@@ -47,7 +50,10 @@ pub(in crate::inspector) struct ArgoTab {
     /// The focused resource's connected comparison. Its result lands in
     /// `inspector.comparisons`, so `Ready` carries nothing.
     comparison: Fetch<()>,
+    /// What Argo CD offers for the focused resource, on the connected transport only.
+    pub(super) actions: super::resource_actions::Actions,
     pub(super) refresh_options: bool,
+    window: gpui_kit::AnyWindowHandle,
 }
 
 impl ArgoTab {
@@ -57,9 +63,78 @@ impl ArgoTab {
             ArgoLoad::Loading | ArgoLoad::Failed(_) => "Revision unavailable",
         }
     }
+
+    pub(super) fn multi_source(&self) -> bool {
+        matches!(&self.load, ArgoLoad::Ready(view) if view.multi_source)
+    }
+
+    fn focused_change(&self) -> Option<&Change> {
+        match &self.load {
+            ArgoLoad::Ready(view) => view.changes.get(self.focus?),
+            ArgoLoad::Loading | ArgoLoad::Failed(_) => None,
+        }
+    }
+
+    pub(super) fn focused_resource(&self) -> Option<&ArgoManagedResource> {
+        let key = &self.focused_change()?.key;
+        self.inspector
+            .as_ref()?
+            .resources
+            .iter()
+            .find(|resource| identity_key(resource).as_ref() == Some(key))
+    }
 }
 
 impl Inspector {
+    /// Shows a newer operation state in the open tab, so its operation buttons follow what Argo CD
+    /// runs, and the deployment history, so a rollback goes back from the current one. The rest of
+    /// the snapshot stays until a reload.
+    pub(super) fn adopt_argo_operation(
+        &mut self,
+        snapshot: &ArgoApplicationInspector,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(state) = self.argo_tab_state() else {
+            return;
+        };
+        let Some(shown) = state.inspector.as_mut().filter(|shown| {
+            shown.application.context == snapshot.application.context
+                && shown.application.uid.is_some()
+                && shown.application.uid == snapshot.application.uid
+        }) else {
+            return;
+        };
+        shown.operation_state.clone_from(&snapshot.operation_state);
+        shown.operation_requested = snapshot.operation_requested;
+        shown
+            .refresh_requested
+            .clone_from(&snapshot.refresh_requested);
+        if let ArgoLoad::Ready(view) = &mut state.load {
+            view.operation_state = operation_label(snapshot.operation_state.as_ref());
+            view.history = deployments(&snapshot.history);
+        }
+        let ids = |history: &[ArgoApplicationHistory]| -> Vec<_> {
+            history.iter().map(|entry| entry.id).collect()
+        };
+        if ids(&shown.history) == ids(&snapshot.history) {
+            return;
+        }
+        shown.history.clone_from(&snapshot.history);
+        let (handle, tab) = (state.window, cx.weak_entity());
+        // The observer that calls this has no window.
+        cx.defer(move |cx| {
+            let _ = cx.update_window(handle, |_, window, cx| {
+                tab.update(cx, |this, cx| {
+                    if let Some(state) = this.argo_tab_state()
+                        && let Some(shown) = &state.inspector
+                    {
+                        state.options.list_history(&shown.history, window, cx);
+                    }
+                })
+            });
+        });
+    }
+
     pub(super) fn argo_tab_state(&mut self) -> Option<&mut ArgoTab> {
         match &mut self.detail {
             Detail::Ready(detail) => detail.argo.as_mut(),
@@ -132,36 +207,8 @@ impl Inspector {
                     state.load = match prepared {
                         Ok((view, highlights, inspector)) => {
                             state.highlights = highlights;
+                            state.options.list_history(&inspector.history, window, cx);
                             state.inspector = Some(inspector);
-                            let options: Vec<super::options::HistoryChoice> = state
-                                .inspector
-                                .as_ref()
-                                .unwrap()
-                                .history
-                                .iter()
-                                .enumerate()
-                                .map(|(index, h)| super::options::HistoryChoice {
-                                    index,
-                                    revision: h
-                                        .revision
-                                        .clone()
-                                        .unwrap_or_else(|| "Unknown revision".into())
-                                        .into(),
-                                    id: h.id,
-                                })
-                                .collect();
-                            state.options.picker.update(cx, |picker, cx| {
-                                picker.set_items(
-                                    gpui_kit::component::select::SearchableVec::new(
-                                        options.clone(),
-                                    ),
-                                    window,
-                                    cx,
-                                );
-                                if let Some(first) = options.first() {
-                                    picker.set_selected_value(&first.index, window, cx);
-                                }
-                            });
                             state.options.prune = Some(view.default_prune);
                             state.options.default_prune = view.default_prune;
                             state.options.revision = cx.new(|cx| {
@@ -191,7 +238,9 @@ impl Inspector {
             editors: Vec::new(),
             _task: Some(task),
             comparison: Fetch::Idle,
+            actions: Fetch::Idle,
             refresh_options: false,
+            window: window.window_handle(),
         });
     }
 }
@@ -236,6 +285,8 @@ pub(super) struct ArgoConnectionState {
     pub unavailable: Option<String>,
     /// An operation on this Application is still running.
     pub busy: bool,
+    /// Terminating that operation has to wait too.
+    pub terminate_busy: bool,
 }
 
 impl Inspector {
@@ -245,23 +296,28 @@ impl Inspector {
         detail: &ResourceDetail,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let busy = detail
+        let application = detail
             .argo
             .as_ref()
             .and_then(|state| state.inspector.as_ref())
-            .is_some_and(|snapshot| self.argo_operation_busy(&snapshot.application));
+            .map(|snapshot| &snapshot.application);
+        let recovery = application
+            .and_then(super::observed::recovery_key)
+            .and_then(|key| self.recovery_panel(&key, cx));
         argo_tab(
             detail,
             self.persisted.preferences.timestamp_timezone,
             self.argo_connection_panel(cx)
-                .children(self.argo_outcome_panel(detail, cx)),
+                .children(self.argo_outcome_panel(detail, cx))
+                .children(recovery),
             ArgoConnectionState {
                 connected: self.argo_detail_connection_id().is_some(),
                 unavailable: self
                     .argo_detail_in_primary()
                     .then(|| self.argo_connection_unavailable())
                     .flatten(),
-                busy,
+                busy: application.is_some_and(|app| self.argo_operation_busy(app)),
+                terminate_busy: application.is_some_and(|app| self.argo_terminate_busy(app)),
             },
             &self.feedback.disclosure(),
             self,
@@ -487,6 +543,13 @@ fn argo_tab(
             selected.unavailable.is_some(),
             &inspector.overlay_motion,
             cx,
+        ))
+        .children(super::observed::controls(
+            state,
+            loading || selected.busy,
+            loading || selected.terminate_busy,
+            selected.unavailable.as_deref(),
+            cx,
         ));
     let counts = view.map_or_default(|view| view.counts);
     let signals = div()
@@ -529,7 +592,7 @@ fn argo_tab(
         .child(top)
         .when(
             !matches!(state.operation, super::operations::Phase::Idle),
-            |column| column.child(super::operations::panel(&state.operation, cx)),
+            |column| column.child(super::review_panel::panel(&state.operation, cx)),
         )
         .child(connection);
     if let ArgoLoad::Failed(error) = &state.load {
@@ -579,6 +642,9 @@ fn argo_tab(
                     )
             }))
             .child(navigator(view, state, cx))
+            .children(state.focused_change().map(|change| {
+                super::resource_actions::panel(state, change, !view.kubernetes, selected.busy, cx)
+            }))
             .child(delivery(view, state, timezone));
     }
     if let Some(error) = state.comparison.failure() {

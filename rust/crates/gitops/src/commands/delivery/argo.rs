@@ -8,7 +8,8 @@ mod cron;
 mod glob;
 mod lineage;
 mod list_facts;
-pub(super) mod report;
+pub(in crate::commands) mod report;
+pub(in crate::commands::delivery) mod source;
 mod sync_windows;
 
 #[cfg(test)]
@@ -40,7 +41,7 @@ pub(super) fn list_facts(
     list_facts::facts(cluster, app, Utc::now())
 }
 
-const GROUP: &str = "argoproj.io";
+pub(in crate::commands) const GROUP: &str = "argoproj.io";
 /// Applications are listed by name, one per namespace that has it.
 const MAX_NAMESAKES: u32 = 20;
 const ELSEWHERE: &str = "It may live in another management cluster.";
@@ -140,7 +141,7 @@ fn requested(query: &ControllerQuery<'_>) -> DeliveryObjectRef {
     }
 }
 
-async fn find_application(
+pub(in crate::commands) async fn find_application(
     query: &ControllerQuery<'_>,
     resources: &[ApiResource],
     requested: DeliveryObjectRef,

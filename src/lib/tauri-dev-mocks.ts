@@ -2,6 +2,7 @@ import type { StreamChannel } from "./stream-channel";
 import { stringify } from "yaml";
 import { cancelSignInRemoteMock, connectRemoteMock, disconnectRemoteMock, remoteMockStatus, saveWorkspaceMock, selectedDialogPath, selectedWorkspaceFile, signInLinkRemoteMock, signInRemoteMock, signOutRemoteMock, startNewSessionRemoteMock } from "./settings-integration-mocks";
 import { argoApplicationSummary, argoApplicationYaml, argoMockHandlers, customResourceKinds, inventoryApplication, presentCustomResourceKinds } from "./tauri-dev-mock-argo";
+import { argoRecoveryApplicationYaml, argoRecoveryHandlers } from "./tauri-dev-mock-argo-recovery";
 import { budgetDocument } from "./tauri-dev-mock-budgets";
 import { type MockArgs, type MockHandler, type MockLogOptions, type MockResult, readMockArgs } from "./tauri-dev-mock-contract";
 import { beforeCoverageRead, coverageDelivery, coverageDetails, coverageHelm, coverageIncidents, coverageLogs, coverageRbac, coverageRollout, coverageSessions, coverageStopExec, coverageStopForward, coverageTopology, coverageYamlPreview, registerCoverageLogStream, stopCoverageLogStream, logPodsScripted } from "./tauri-dev-mock-coverage";
@@ -282,6 +283,7 @@ const handlers = {
 	list_resource_metrics: () => metrics(),
 	...argoHandlers,
 	...deliveryListHandlers(argoHandlers),
+	...argoRecoveryHandlers(argoHandlers),
 	get_gitops_controller_health: (args) => gitOpsControllerHealthMock(args.clusterContext),
 	reveal_secret_data_value: () => "c2VjcmV0",
 	list_helm_releases: (args) => coverageHelm({ releases: helmReleasesFor(args?.clusterContext), warnings: [] } satisfies HelmReleaseList),
@@ -414,7 +416,7 @@ function yamlFor(args: MockArgs): string {
     if (row.namespace === "payments" && row.kind === "Service" && row.name === "payments-api") return stringify({ apiVersion: "v1", kind: "Service", metadata: { name: row.name, namespace: row.namespace }, spec: { selector: { app: "payments-api" }, ports: [{ name: "http", port: 80, targetPort: 8080, protocol: "TCP" }] } });
     if (row.namespace === "platform" && row.kind === "Service" && row.name === "metrics-gateway") return stringify({ apiVersion: "v1", kind: "Service", metadata: { name: row.name, namespace: row.namespace }, spec: { type: "ExternalName", externalName: "metrics.example.com" } });
 	const app = row.kind === "Application" ? inventoryApplication(row.name, row.namespace) : undefined;
-	if (app) return argoApplicationYaml(app);
+	if (app) return argoRecoveryApplicationYaml(app.name) ?? argoApplicationYaml(app);
 	if (row.name === evictedWorkerName) return `${genericYaml(row.kind, row.name, row.namespace, row.apiVersion)}${stringify({ status: evictedWorkerStatus })}`;
 	return genericYaml(row.kind, row.name, row.namespace, row.apiVersion);
 }

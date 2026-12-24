@@ -9,6 +9,7 @@ mod objects;
 mod pointer;
 
 pub(super) use model::zoned_timestamp;
+pub(super) use objects::workload_version;
 
 use super::Inspector;
 use super::controls::{Variant, button};
@@ -410,7 +411,7 @@ fn open_button(id: SharedString, open: &Open, cx: &mut Context<Inspector>) -> im
         .hover(|button| button.bg(Tokens::muted().opacity(0.5)))
         .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
         .on_click(cx.listener(move |this, _, window, cx| {
-            this.open_resource_on(resource.clone(), None, window, cx)
+            this.open_from_delivery(resource.clone(), window, cx)
         }))
 }
 
@@ -525,7 +526,7 @@ fn inspect_action(
             .aria_label(open.label.clone())
             .child(div().min_w_0().child(open.label.clone()))
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.open_resource_on(resource.clone(), None, window, cx)
+                this.open_from_delivery(resource.clone(), window, cx)
             }))
             .into_any_element(),
     )

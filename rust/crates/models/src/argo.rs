@@ -519,7 +519,8 @@ pub struct ArgoOperationRequest {
     pub resources: Vec<ArgoManagedResource>,
     pub prune: Option<bool>,
     pub dry_run: Option<bool>,
-    pub force: Option<bool>,
+    /// Adds `Replace=true` to the sync options. It never forces.
+    pub replace: Option<bool>,
     pub history_id: Option<i64>,
     pub resource_action: Option<String>,
     pub resource_action_parameters: Option<Value>,
@@ -527,6 +528,64 @@ pub struct ArgoOperationRequest {
     pub cluster_context: Option<String>,
     pub kubeconfig_env_var: Option<String>,
     pub sync_payload: Option<Value>,
+    /// The operation a terminate or retry review is about, as `status.operationState.startedAt`.
+    /// Rust sets it from the live Application and ignores a client's value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_operation_started_at: Option<String>,
+}
+
+/// The settings Argo CD recorded for its last sync, which a retry submits again.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is a separate Argo CD sync setting"
+)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArgoRecordedSync {
+    pub started_at: String,
+    pub phase: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiated_by: Option<String>,
+    /// Absent when the sync used the Application's target revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
+    pub revisions: Vec<String>,
+    pub prune: bool,
+    pub dry_run: bool,
+    pub force: bool,
+    /// Argo CD ran no sync hooks, so a retry runs none either.
+    #[serde(default)]
+    pub skips_hooks: bool,
+    pub sync_options: Vec<String>,
+    /// Empty when the sync covered the whole Application.
+    pub resources: Vec<ArgoRecordedSyncResource>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArgoRecordedSyncResource {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// The operation Argo CD is running now, which a terminate review targets.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArgoActiveOperation {
+    pub started_at: String,
+    pub phase: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiated_by: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -539,6 +598,13 @@ pub struct ArgoOperationPreflight {
     pub session_id: Option<String>,
     pub expires_at: Option<u64>,
     pub reviewed_request: Option<ArgoOperationRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded_sync: Option<ArgoRecordedSync>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_operation: Option<ArgoActiveOperation>,
+    /// Every sync option a reviewed sync or retry runs with, the Application's own included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_options: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

@@ -57,7 +57,7 @@ fn launcher(cx: &mut TestAppContext, handle: gpui_kit::AnyWindowHandle) {
     .unwrap();
     cx.run_until_parked();
 }
-fn create_group(cx: &mut TestAppContext, handle: gpui_kit::AnyWindowHandle) {
+pub(super) fn create_group(cx: &mut TestAppContext, handle: gpui_kit::AnyWindowHandle) {
     launcher(cx, handle);
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);

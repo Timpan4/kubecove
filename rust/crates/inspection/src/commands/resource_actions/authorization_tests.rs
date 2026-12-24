@@ -105,7 +105,7 @@ async fn refused_delete(
     assert_eq!(error.kind, expected);
     assert!(!error.message.contains("private detail"));
     assert!(handle.poll_request().is_pending());
-    assert!(reviews.consume(&confirmation).is_err());
+    assert!(reviews.consume(&confirmation.review_id).is_err());
 }
 
 #[tokio::test(start_paused = true)]

@@ -14,6 +14,14 @@ export function applicationSpecFromYaml(yaml: string | undefined): JsonObject | 
 }
 
 /**
+ * Argo CD syncs each entry of `sources` at its own revision, even when there is only one. A source
+ * hydrator takes precedence over them.
+ */
+export function argoHasSeveralSources(spec: JsonObject | null): boolean {
+	return Array.isArray(spec?.sources) && spec.sources.length > 0 && !isRecord(spec.sourceHydrator);
+}
+
+/**
  * Argo CD runs automated sync whenever `syncPolicy.automated` is set, unless
  * `automated.enabled` is false. `prune` and `selfHeal` only qualify it.
  */

@@ -64,6 +64,31 @@ export function argoObservation(inspector: ArgoApplicationInspector) {
 	};
 }
 
+/**
+ * Whether Argo CD shows any sign of an operation whose submission got no answer. A new sync can be
+ * someone else's, so this alone never confirms one.
+ */
+export function argoOperationArrived(
+	action: ArgoOperationAction,
+	baseline: ReturnType<typeof argoObservation>,
+	inspector: ArgoApplicationInspector,
+): boolean {
+	const current = argoObservation(inspector);
+	const progress = argoOperationProgress(inspector);
+	switch (action) {
+		case "refresh":
+		case "hardRefresh":
+			return progress.refreshing || current.reconciledAt !== baseline.reconciledAt;
+		case "terminate":
+			return progress.phase !== "Running" || current.operation !== baseline.operation;
+		// Argo CD records no operation for a resource action.
+		case "resourceAction":
+			return false;
+		default:
+			return progress.active || current.operation !== baseline.operation;
+	}
+}
+
 export function argoOperationOutcome(
 	action: ArgoOperationAction,
 	baseline: ReturnType<typeof argoObservation>,
@@ -80,6 +105,8 @@ export function argoOperationOutcome(
 			: "pending";
 	}
 	const progress = argoOperationProgress(inspector);
+	// The operation it ends was there before, and ends as Failed when that worked.
+	if (action === "terminate") return progress.active && current.operation === baseline.operation ? "pending" : "succeeded";
 	if (
 		progress.active ||
 		(!sawPending && current.operation === baseline.operation)
@@ -89,4 +116,12 @@ export function argoOperationOutcome(
 	if (progress.phase === "Failed" || progress.phase === "Error")
 		return "failed";
 	return "pending";
+}
+
+/** How a termination ended. The operation can also finish, or make way for a later one, on its own. */
+export function argoTerminationResult(baseline: ReturnType<typeof argoObservation>, inspector: ArgoApplicationInspector): string {
+	const finished = argoOperationProgress(inspector).phase === "Succeeded" && argoObservation(inspector).operation === baseline.operation;
+	return finished
+		? "The operation succeeded before it was terminated, so what it applied remains."
+		: "Argo CD ended the operation. Resources it already applied may remain.";
 }

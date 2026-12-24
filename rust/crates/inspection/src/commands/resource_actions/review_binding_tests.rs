@@ -228,6 +228,36 @@ async fn an_edit_whose_repeated_dry_run_result_changed_is_refused_before_the_rea
 }
 
 #[tokio::test]
+async fn another_session_cannot_execute_or_use_up_a_review_of_the_same_context() {
+    let (alice, handle) = mock_cluster();
+    let alice_reviews = ResourceActionReviewStore::default();
+    let (confirmation, _handle) = preview_answered_with(
+        &alice,
+        handle,
+        &alice_reviews,
+        execution_request("edit"),
+        configmap(),
+    )
+    .await;
+
+    let (bob, _bob_handle) = mock_cluster();
+    let error = bob
+        .scope()
+        .run(execute_resource_action(
+            confirmation.clone(),
+            State::new(&ResourceActionReviewStore::default()),
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind, AppErrorKind::ConfirmationRequired);
+    assert!(
+        bob.intents().is_empty(),
+        "the refused review reached a client"
+    );
+    assert!(alice_reviews.consume(&confirmation.review_id).is_ok());
+}
+
+#[tokio::test]
 async fn a_resolved_connection_change_after_preview_is_rejected_before_cluster_access() {
     let (cluster, handle) = mock_cluster();
     let reviews = ResourceActionReviewStore::default();

@@ -783,6 +783,6 @@ fn a_repository_shows_no_part_of_a_password_that_holds_a_separator() {
         ),
         ("https://bot:x@git.example/r?t=1#x", "https://git.example/r"),
     ] {
-        assert_eq!(super::report::repository(url), shown);
+        assert_eq!(super::source::repository(url), shown);
     }
 }

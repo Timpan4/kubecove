@@ -1,0 +1,352 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "argo-recovery.retry-recorded-sync",
+      "title": "A retry shows the recorded sync settings, submits them once and reports the recovered workload",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "blocked" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "connectArgoProfile", "url": "https://argocd.example.test" },
+        { "action": "expectArgoRecoveryControl", "control": "Terminate operation", "shown": false },
+        { "action": "reviewArgoRecovery", "control": "Retry recorded sync" },
+        { "action": "expectArgoReview", "operation": "retry", "name": "tenant-ledger", "namespace": "argocd", "transport": "connected" },
+        { "action": "expectArgoReviewFacts", "section": "Recorded sync settings", "facts": ["Started: 2026-06-29T09:12:00Z", "Result: Failed", "Message: one or more synchronization tasks completed unsuccessfully", "Started by: automated sync", "Revision: 9b7e4d2c81f05a3e6d9c2b1a0f8e7d6c5b4a3921", "Prune: Enabled", "Dry run: Disabled", "Force: Disabled", "Hooks: Skipped", "Sync options: CreateNamespace=true", "Resources: All resources"], "note": "Argo CD runs the recorded sync again with exactly these settings. Choices under Sync options do not apply." },
+        { "action": "expectArgoSubmissions", "count": 0 },
+        { "action": "confirmArgoReview" },
+        { "action": "expectRecovery", "verdict": "In progress", "summary": "The operation is still running.", "stages": ["Request accepted: Confirmed", "Picked up by the controller: Confirmed", "Operation finished: Waiting", "Revision applied: Waiting", "Workload recovered: Waiting"] },
+        { "action": "expectArgoSubmissions", "count": 1 },
+        { "action": "configureArgoRecovery", "state": "recovered" },
+        { "action": "checkRecoveryAgain" },
+        { "action": "expectRecovery", "verdict": "Recovered", "summary": "StatefulSet tenant-ledger/ledger rolled out, and its 1 Pod is ready.", "stages": ["Request accepted: Confirmed", "Picked up by the controller: Confirmed", "Operation finished: Confirmed", "Revision applied: Confirmed", "Workload recovered: Confirmed"] },
+        { "action": "expectArgoText", "text": "Argo CD confirmed completion" },
+        { "action": "expectArgoRecoveryControl", "control": "Terminate operation", "shown": false },
+        { "action": "expectArgoSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "argo-recovery.retry-still-failing",
+      "title": "A finished retry whose workload still fails is not reported as recovered, and the evidence survives closing the detail",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "blocked" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "connectArgoProfile", "url": "https://argocd.example.test" },
+        { "action": "reviewArgoRecovery", "control": "Retry recorded sync" },
+        { "action": "expectArgoReview", "operation": "retry", "name": "tenant-ledger", "namespace": "argocd", "transport": "connected" },
+        { "action": "confirmArgoReview" },
+        { "action": "expectRecovery", "verdict": "In progress", "summary": "The operation is still running.", "stages": ["Request accepted: Confirmed", "Picked up by the controller: Confirmed", "Operation finished: Waiting", "Revision applied: Waiting", "Workload recovered: Waiting"] },
+        { "action": "closeDetail" },
+        { "action": "configureArgoRecovery", "state": "still-failing" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "checkRecoveryAgain" },
+        { "action": "expectRecovery", "verdict": "Still failing", "summary": "StatefulSet tenant-ledger/ledger did not recover: container app in Pod ledger-0 reports CrashLoopBackOff.", "stages": ["Request accepted: Confirmed", "Picked up by the controller: Confirmed", "Operation finished: Confirmed", "Revision applied: Confirmed", "Workload recovered: Failed"], "note": "KubeCove keeps checking, because the workload can still recover." }
+      ]
+    },
+    {
+      "id": "argo-recovery.retry-operation-is-separate",
+      "title": "Retry operation repeats a failed review, and Retry recorded sync stays a separate choice",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "blocked" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "connectArgoProfile", "url": "https://argocd.example.test" },
+        { "action": "configureArgoRecovery", "state": "review-fails" },
+        { "action": "reviewArgoRecovery", "control": "Retry recorded sync" },
+        { "action": "expectArgoText", "text": "permission denied" },
+        { "action": "expectArgoRecoveryControl", "control": "Retry operation", "shown": true },
+        { "action": "expectArgoRecoveryControl", "control": "Retry recorded sync", "shown": true },
+        { "action": "expectArgoSubmissions", "count": 0 },
+        { "action": "configureArgoRecovery", "state": "blocked" },
+        { "action": "argoControl", "control": "Retry operation" },
+        { "action": "expectArgoReview", "operation": "retry", "name": "tenant-ledger", "namespace": "argocd", "transport": "connected" },
+        { "action": "cancelArgoReview" }
+      ]
+    },
+    {
+      "id": "argo-recovery.terminate-running-operation",
+      "title": "Terminate appears while an operation runs, names it and says that applied resources may remain",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "running" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "connectArgoProfile", "url": "https://argocd.example.test" },
+        { "action": "expectArgoRecoveryControl", "control": "Retry recorded sync", "shown": false },
+        { "action": "reviewArgoRecovery", "control": "Terminate operation" },
+        { "action": "expectArgoReview", "operation": "terminate", "name": "tenant-ledger", "namespace": "argocd", "transport": "connected" },
+        { "action": "expectArgoReviewFacts", "section": "Operation to terminate", "facts": ["Started: 2026-06-29T09:58:00Z", "Phase: Running", "Revision: 9b7e4d2c81f05a3e6d9c2b1a0f8e7d6c5b4a3921", "Started by: alex"], "note": "Argo CD stops this operation. Resources it already applied may remain in the cluster." },
+        { "action": "confirmArgoReview" },
+        { "action": "expectArgoText", "text": "Argo CD ended the operation. Resources it already applied may remain." },
+        { "action": "expectArgoRecoveryControl", "control": "Terminate operation", "shown": false },
+        { "action": "expectArgoSubmissions", "count": 1 },
+        { "action": "expectRecovery", "verdict": "Completed", "summary": "The operation ended as Failed, and resources it already applied may remain.", "stages": ["Request accepted: Confirmed", "Picked up by the controller: Confirmed", "Operation finished: Confirmed", "Revision applied: Not applicable", "Workload recovered: Not applicable"] }
+      ]
+    },
+    {
+      "id": "argo-recovery.terminate-replaced-operation",
+      "title": "A review of an operation that another one replaced is refused without a write",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "running" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "connectArgoProfile", "url": "https://argocd.example.test" },
+        { "action": "reviewArgoRecovery", "control": "Terminate operation" },
+        { "action": "expectArgoReview", "operation": "terminate", "name": "tenant-ledger", "namespace": "argocd", "transport": "connected" },
+        { "action": "configureArgoRecovery", "state": "replaced" },
+        { "action": "confirmArgoReview" },
+        { "action": "expectArgoText", "text": "The operation was refused." },
+        { "action": "expectArgoText", "text": "another Argo CD operation replaced the one you reviewed" },
+        { "action": "expectArgoSubmissions", "count": 0 }
+      ]
+    },
+    {
+      "id": "argo-recovery.resource-action",
+      "title": "One reported action runs on the selected resource with its reviewed parameter",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "blocked" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "connectArgoProfile", "url": "https://argocd.example.test" },
+        { "action": "focusArgoResource", "key": "apps:statefulset:tenant-ledger:ledger", "label": "StatefulSet · ledger" },
+        { "action": "expectArgoResourceAction", "name": "Restart", "enabled": false },
+        { "action": "expectArgoResourceActionsText", "text": "Argo CD reports this action as disabled for the resource's current state." },
+        { "action": "expectArgoResourceAction", "name": "Scale", "enabled": true },
+        { "action": "reviewArgoResourceAction", "name": "Scale", "parameter": "replicas", "value": "3" },
+        { "action": "expectArgoReview", "operation": "resourceAction", "name": "tenant-ledger", "namespace": "argocd", "transport": "connected" },
+        { "action": "expectArgoReviewFacts", "section": "Resource action", "facts": ["Action: scale", "Resource: StatefulSet tenant-ledger/ledger", "replicas: 3"], "note": "Argo CD changes the live resource directly. A later sync can overwrite it, so change the Application's source to keep it." },
+        { "action": "confirmArgoReview" },
+        { "action": "expectArgoText", "text": "Argo CD accepted the resource action." },
+        { "action": "expectArgoSubmissions", "count": 1 },
+        { "action": "expectRecovery", "verdict": "Not established", "summary": "StatefulSet tenant-ledger/ledger has 1 ready Pod, but nothing shows that the action replaced its Pods.", "stages": ["Request accepted: Not applicable", "Picked up by the controller: Not applicable", "Operation finished: Not applicable", "Revision applied: Not applicable", "Workload recovered: Unknown"] }
+      ]
+    },
+    {
+      "id": "argo-recovery.resource-action-withdrawn",
+      "title": "An action that Argo CD withdrew after the review is refused without a write",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "blocked" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "connectArgoProfile", "url": "https://argocd.example.test" },
+        { "action": "focusArgoResource", "key": "apps:statefulset:tenant-ledger:ledger", "label": "StatefulSet · ledger" },
+        { "action": "reviewArgoResourceAction", "name": "Scale", "parameter": "replicas", "value": "3" },
+        { "action": "expectArgoReview", "operation": "resourceAction", "name": "tenant-ledger", "namespace": "argocd", "transport": "connected" },
+        { "action": "configureArgoRecovery", "state": "withdrawn" },
+        { "action": "confirmArgoReview" },
+        { "action": "expectArgoText", "text": "resource action is not reported by Argo CD" },
+        { "action": "expectArgoSubmissions", "count": 0 }
+      ]
+    },
+    {
+      "id": "argo-recovery.unconfirmed-submission",
+      "title": "A lost answer is unconfirmed, and only a state refresh is offered",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "blocked" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "connectArgoProfile", "url": "https://argocd.example.test" },
+        { "action": "reviewArgoRecovery", "control": "Retry recorded sync" },
+        { "action": "expectArgoReview", "operation": "retry", "name": "tenant-ledger", "namespace": "argocd", "transport": "connected" },
+        { "action": "configureArgoRecovery", "state": "lost-answer" },
+        { "action": "confirmArgoReview" },
+        { "action": "expectArgoText", "text": "Operation unconfirmed" },
+        { "action": "expectRecovery", "verdict": "Unconfirmed", "summary": "The Application shows neither a pending nor a new operation.", "stages": ["Request accepted: Unknown", "Picked up by the controller: Unknown", "Operation finished: Unknown", "Revision applied: Unknown", "Workload recovered: Unknown"] },
+        { "action": "expectArgoRecoveryControl", "control": "Retry state refresh", "shown": true },
+        { "action": "expectArgoRecoveryControl", "control": "Retry operation", "shown": false },
+        { "action": "expectArgoText", "text": "Waiting to see whether Argo CD stored the operation." },
+        { "action": "expectArgoRecoveryControl", "control": "Retry recorded sync", "shown": true, "enabled": false },
+        { "action": "controlClock" },
+        { "action": "advanceClock", "ms": 15000 },
+        { "action": "argoControl", "control": "Retry state refresh" },
+        { "action": "advanceClock", "ms": 1000 },
+        { "action": "expectArgoText", "text": "Argo CD reports no new operation. Review again before you submit another." },
+        { "action": "expectArgoRecoveryControl", "control": "Retry operation", "shown": false },
+        { "action": "expectArgoRecoveryControl", "control": "Retry recorded sync", "shown": true },
+        { "action": "expectArgoSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "argo-recovery.unconfirmed-but-stored",
+      "title": "A lost answer is never matched to an operation with the same settings, and blocks a new review while that one runs",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "blocked" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "connectArgoProfile", "url": "https://argocd.example.test" },
+        { "action": "reviewArgoRecovery", "control": "Retry recorded sync" },
+        { "action": "expectArgoReview", "operation": "retry", "name": "tenant-ledger", "namespace": "argocd", "transport": "connected" },
+        { "action": "configureArgoRecovery", "state": "lost-answer-stored" },
+        { "action": "confirmArgoReview" },
+        { "action": "expectRecovery", "verdict": "Unconfirmed", "summary": "An operation with the same settings ran. KubeCove cannot tell whether it is this request.", "stages": ["Request accepted: Unknown", "Picked up by the controller: Unknown", "Operation finished: Waiting", "Revision applied: Waiting", "Workload recovered: Waiting"] },
+        { "action": "expectArgoText", "text": "Waiting to see whether Argo CD stored the operation." },
+        { "action": "configureArgoRecovery", "state": "recovered" },
+        { "action": "controlClock" },
+        { "action": "advanceClock", "ms": 15000 },
+        { "action": "checkRecoveryAgain" },
+        { "action": "advanceClock", "ms": 1000 },
+        { "action": "expectRecovery", "verdict": "Unconfirmed", "summary": "An operation with the same settings ran. KubeCove cannot tell whether it is this request.", "stages": ["Request accepted: Unknown", "Picked up by the controller: Unknown", "Operation finished: Unknown", "Revision applied: Unknown", "Workload recovered: Unknown"] },
+        { "action": "argoControl", "control": "Retry state refresh" },
+        { "action": "advanceClock", "ms": 1000 },
+        { "action": "expectArgoText", "text": "Argo CD reports a new operation, but KubeCove cannot tell whether it is this one. Check its result before you submit another." },
+        { "action": "expectArgoRecoveryControl", "control": "Retry recorded sync", "shown": true },
+        { "action": "expectArgoSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "argo-recovery.kubernetes-limits",
+      "title": "The Kubernetes transport keeps the recorded retry and explains why the other operations are missing",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "running" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "expectArgoRecoveryControl", "control": "Terminate operation", "shown": true, "enabled": false },
+        { "action": "expectArgoText", "text": "Terminating an operation needs a connected Argo CD profile." },
+        { "action": "focusArgoResource", "key": "apps:statefulset:tenant-ledger:ledger", "label": "StatefulSet · ledger" },
+        { "action": "expectArgoResourceActionsText", "text": "Resource actions need a connected Argo CD profile. The Kubernetes API does not report them." }
+      ]
+    },
+    {
+      "id": "argo-recovery.several-sources",
+      "title": "A sync review lists the Application's own options, and several sources take no single revision",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "several-sources" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "expectArgoRevisionOverride", "enabled": false, "note": "Argo CD ignores a single revision for an Application with several sources." },
+        { "action": "reviewArgoOperation", "operation": "Sync" },
+        { "action": "expectArgoReview", "operation": "sync", "name": "tenant-ledger", "namespace": "argocd", "transport": "kubernetes" },
+        { "action": "expectArgoText", "text": "Replace: true (set by the Application)." },
+        { "action": "expectArgoText", "text": "Sync options: ServerSideApply=true, Replace=true." },
+        { "action": "expectArgoText", "text": "Replace is on. Argo CD deletes and recreates every resource whose own sync options include Force=true." },
+        { "action": "cancelArgoReview" }
+      ]
+    },
+    {
+      "id": "argo-recovery.sync-recovers-later",
+      "title": "A sync names its result, stays failing while the workload does, and shows the later recovery",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "blocked" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "reviewArgoOperation", "operation": "Sync" },
+        { "action": "expectArgoReview", "operation": "sync", "name": "tenant-ledger", "namespace": "argocd", "transport": "kubernetes" },
+        { "action": "confirmArgoReview" },
+        { "action": "expectRecovery", "verdict": "In progress", "summary": "The operation is still running.", "stages": ["Request accepted: Confirmed", "Picked up by the controller: Confirmed", "Operation finished: Waiting", "Revision applied: Waiting", "Workload recovered: Waiting"] },
+        { "action": "expectRecoveryOperation", "operation": "Sync" },
+        { "action": "configureArgoRecovery", "state": "still-failing" },
+        { "action": "checkRecoveryAgain" },
+        { "action": "expectRecovery", "verdict": "Still failing", "summary": "StatefulSet tenant-ledger/ledger did not recover: container app in Pod ledger-0 reports CrashLoopBackOff.", "stages": ["Request accepted: Confirmed", "Picked up by the controller: Confirmed", "Operation finished: Confirmed", "Revision applied: Confirmed", "Workload recovered: Failed"], "note": "KubeCove keeps checking, because the workload can still recover." },
+        { "action": "configureArgoRecovery", "state": "recovered" },
+        { "action": "checkRecoveryAgain" },
+        { "action": "expectRecovery", "verdict": "Recovered", "summary": "StatefulSet tenant-ledger/ledger rolled out, and its 1 Pod is ready.", "stages": ["Request accepted: Confirmed", "Picked up by the controller: Confirmed", "Operation finished: Confirmed", "Revision applied: Confirmed", "Workload recovered: Confirmed"] },
+        { "action": "expectArgoSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "argo-recovery.lost-resource-action",
+      "title": "A scale without an answer stays unconfirmed, because its ready workload does not show who scaled it",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "blocked" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "connectArgoProfile", "url": "https://argocd.example.test" },
+        { "action": "focusArgoResource", "key": "apps:statefulset:tenant-ledger:ledger", "label": "StatefulSet \u00b7 ledger" },
+        { "action": "reviewArgoResourceAction", "name": "Scale", "parameter": "replicas", "value": "3" },
+        { "action": "expectArgoReview", "operation": "resourceAction", "name": "tenant-ledger", "namespace": "argocd", "transport": "connected" },
+        { "action": "configureArgoRecovery", "state": "lost-answer-stored" },
+        { "action": "confirmArgoReview" },
+        { "action": "expectRecovery", "verdict": "Unconfirmed", "summary": "StatefulSet tenant-ledger/ledger has not changed since the action was sent.", "stages": ["Request accepted: Not applicable", "Picked up by the controller: Not applicable", "Operation finished: Not applicable", "Revision applied: Not applicable", "Workload recovered: Waiting"] },
+        { "action": "expectRecoveryOperation", "operation": "scale" },
+        { "action": "expectArgoText", "text": "Waiting to see whether Argo CD stored the operation." },
+        { "action": "expectArgoRecoveryControl", "control": "Retry recorded sync", "shown": true, "enabled": false },
+        { "action": "configureArgoRecovery", "state": "recovered" },
+        { "action": "controlClock" },
+        { "action": "advanceClock", "ms": 15000 },
+        { "action": "checkRecoveryAgain" },
+        { "action": "advanceClock", "ms": 1000 },
+        { "action": "expectRecovery", "verdict": "Unconfirmed", "summary": "StatefulSet tenant-ledger/ledger has 1 ready Pod, but nothing shows that the action replaced its Pods.", "stages": ["Request accepted: Not applicable", "Picked up by the controller: Not applicable", "Operation finished: Not applicable", "Revision applied: Not applicable", "Workload recovered: Unknown"] },
+        { "action": "expectArgoRecoveryControl", "control": "Retry recorded sync", "shown": true },
+        { "action": "expectArgoSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "argo-recovery.lost-termination",
+      "title": "A termination without an answer blocks another one until a later read shows that the operation still runs",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "running" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "connectArgoProfile", "url": "https://argocd.example.test" },
+        { "action": "reviewArgoRecovery", "control": "Terminate operation" },
+        { "action": "expectArgoReview", "operation": "terminate", "name": "tenant-ledger", "namespace": "argocd", "transport": "connected" },
+        { "action": "configureArgoRecovery", "state": "lost-answer" },
+        { "action": "confirmArgoReview" },
+        { "action": "expectRecovery", "verdict": "Unconfirmed", "summary": "The operation still runs, and Argo CD does not report a termination.", "stages": ["Request accepted: Unknown", "Picked up by the controller: Unknown", "Operation finished: Unknown", "Revision applied: Not applicable", "Workload recovered: Not applicable"] },
+        { "action": "expectArgoText", "text": "Waiting to see whether Argo CD stored the operation." },
+        { "action": "expectArgoRecoveryControl", "control": "Terminate operation", "shown": true, "enabled": false },
+        { "action": "controlClock" },
+        { "action": "advanceClock", "ms": 15000 },
+        { "action": "argoControl", "control": "Retry state refresh" },
+        { "action": "advanceClock", "ms": 1000 },
+        { "action": "expectArgoText", "text": "Argo CD still runs the operation. Review again before you submit another." },
+        { "action": "expectArgoRecoveryControl", "control": "Terminate operation", "shown": true },
+        { "action": "expectArgoSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "argo-recovery.lost-refresh",
+      "title": "A refresh without an answer blocks other operations until a later read does not show it",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "blocked" },
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "connectArgoProfile", "url": "https://argocd.example.test" },
+        { "action": "reviewArgoOperation", "operation": "Refresh" },
+        { "action": "expectArgoReview", "operation": "refresh", "name": "tenant-ledger", "namespace": "argocd", "transport": "connected" },
+        { "action": "configureArgoRecovery", "state": "lost-answer" },
+        { "action": "controlClock" },
+        { "action": "confirmArgoReview" },
+        { "action": "advanceClock", "ms": 1000 },
+        { "action": "expectArgoText", "text": "Waiting to see whether Argo CD stored the operation." },
+        { "action": "expectArgoRecoveryControl", "control": "Retry state refresh", "shown": true },
+        { "action": "expectArgoRecoveryControl", "control": "Retry recorded sync", "shown": true, "enabled": false },
+        { "action": "closeDetail" },
+        { "action": "openGitOpsDetails", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "expectArgoRecoveryControl", "control": "Retry recorded sync", "shown": true, "enabled": false },
+        { "action": "advanceClock", "ms": 30000 },
+        { "action": "expectArgoText", "text": "Argo CD reports no new operation. Review again before you submit another." },
+        { "action": "expectArgoRecoveryControl", "control": "Retry recorded sync", "shown": true },
+        { "action": "expectArgoSubmissions", "count": 1 },
+        { "action": "reviewArgoOperation", "operation": "Refresh" },
+        { "action": "expectArgoReview", "operation": "refresh", "name": "tenant-ledger", "namespace": "argocd", "transport": "connected" },
+        { "action": "cancelArgoReview" }
+      ]
+    },
+    {
+      "id": "argo-recovery.from-failing-workload",
+      "title": "An Application opened from a failing workload reports the recovery of that workload",
+      "steps": [
+        { "action": "configureArgoRecovery", "state": "several-workloads" },
+        { "action": "openResources" },
+        { "action": "collapseSidebar" },
+        { "action": "sidebarToggle", "path": ["Workloads"] },
+        { "action": "sidebarSelect", "path": ["Workloads", "StatefulSet"] },
+        { "action": "openResource", "kind": "StatefulSet", "name": "ledger", "namespace": "tenant-ledger" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "openEvidence", "section": "Delivery" },
+        { "action": "openDeliveryObject", "object": "Application argocd/tenant-ledger" },
+        { "action": "expectDetail", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "showTab", "tab": "Argo CD" },
+        { "action": "reviewArgoRecovery", "control": "Retry recorded sync" },
+        { "action": "expectArgoReview", "operation": "retry", "name": "tenant-ledger", "namespace": "argocd", "transport": "kubernetes" },
+        { "action": "confirmArgoReview" },
+        { "action": "expectRecovery", "verdict": "In progress", "summary": "The operation is still running.", "stages": ["Request accepted: Confirmed", "Picked up by the controller: Confirmed", "Operation finished: Waiting", "Revision applied: Waiting", "Workload recovered: Waiting"] },
+        { "action": "configureArgoRecovery", "state": "recovered" },
+        { "action": "checkRecoveryAgain" },
+        { "action": "expectRecovery", "verdict": "Recovered", "summary": "StatefulSet tenant-ledger/ledger rolled out, and its 1 Pod is ready.", "stages": ["Request accepted: Confirmed", "Picked up by the controller: Confirmed", "Operation finished: Confirmed", "Revision applied: Confirmed", "Workload recovered: Confirmed"] }
+      ]
+    }
+  ]
+}

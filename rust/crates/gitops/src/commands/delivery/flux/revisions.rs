@@ -8,7 +8,7 @@ use std::borrow::Cow;
 /// The attempted and applied revisions. `available` is the source's current artifact revision and
 /// `source` its position, or `None` when only a source that was not used yet is known. A revision
 /// that may be of an earlier source gets no position.
-pub(in crate::commands::delivery) fn reported(
+pub(in crate::commands) fn reported(
     object: &FluxObject,
     available: Option<&str>,
     source: Option<usize>,

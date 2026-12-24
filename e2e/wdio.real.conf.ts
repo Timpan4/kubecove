@@ -15,6 +15,8 @@ export const config: typeof chrome = {
 	baseUrl: process.env.KUBECOVE_SERVER_ORIGIN,
 	logLevel: "silent",
 	specs: selectSpecs(),
+	// These need the Flux install and the Git server that `--recovery-lab` adds.
+	exclude: process.env.KUBECOVE_E2E_RECOVERY_LAB ? [] : ["./specs/real/recovery-*.e2e.ts"],
 	mochaOpts: { ui: "bdd", timeout: 90_000 + (memory ? LARGE_QUERY_GC_TIME_MS : 0) },
 	before: openServerPage,
 };

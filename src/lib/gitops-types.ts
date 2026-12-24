@@ -161,14 +161,18 @@ export interface ArgoResourceComparison {
 	availableActions: ArgoResourceAction[];
 }
 
+/** As Argo CD's resource actions endpoint reports it. */
 export interface ArgoResourceActionParameter {
 	name: string;
+	type?: string;
+	default?: string;
+	/** Only an explicit `false` lets a parameter without a default be left out. */
 	required?: boolean;
-	defaultValue?: string;
 }
 
 export interface ArgoResourceAction {
 	name: string;
+	displayName?: string;
 	disabled?: boolean;
 	params?: ArgoResourceActionParameter[];
 }
@@ -217,7 +221,8 @@ export interface ArgoOperationRequest {
 	resources: ArgoManagedResource[];
 	prune?: boolean | null;
 	dryRun?: boolean | null;
-	force?: boolean | null;
+	/** Adds `Replace=true` to the sync options. It never forces. */
+	replace?: boolean | null;
 	historyId?: number | null;
 	resourceAction?: string | null;
 	resourceActionParameters?: unknown;
@@ -225,6 +230,42 @@ export interface ArgoOperationRequest {
 	clusterContext?: string | null;
 	kubeconfigEnvVar?: string | null;
 	syncPayload?: unknown;
+	/** The operation a terminate or retry review is about. Rust sets it and ignores a client's value. */
+	expectedOperationStartedAt?: string;
+}
+
+/** The settings Argo CD recorded for its last sync, which a retry submits again. */
+export interface ArgoRecordedSync {
+	startedAt: string;
+	phase: string;
+	message?: string;
+	initiatedBy?: string;
+	/** Absent when the sync used the Application's target revision. */
+	revision?: string;
+	revisions: string[];
+	prune: boolean;
+	dryRun: boolean;
+	force: boolean;
+	/** Argo CD ran no sync hooks, so a retry runs none either. */
+	skipsHooks?: boolean;
+	syncOptions: string[];
+	/** Empty when the sync covered the whole Application. */
+	resources: ArgoRecordedSyncResource[];
+}
+
+export interface ArgoRecordedSyncResource {
+	group?: string;
+	kind?: string;
+	namespace?: string;
+	name?: string;
+}
+
+/** The operation Argo CD is running now, which a terminate review targets. */
+export interface ArgoActiveOperation {
+	startedAt: string;
+	phase: string;
+	revision?: string;
+	initiatedBy?: string;
 }
 
 export interface ArgoOperationPreflight {
@@ -235,6 +276,10 @@ export interface ArgoOperationPreflight {
 	sessionId?: string | null;
 	expiresAt?: number | null;
 	reviewedRequest?: ArgoOperationRequest | null;
+	recordedSync?: ArgoRecordedSync;
+	activeOperation?: ArgoActiveOperation;
+	/** Every sync option a reviewed sync or retry runs with, the Application's own included. */
+	syncOptions?: string[];
 }
 
 export interface ArgoOperationConfirmation {

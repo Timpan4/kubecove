@@ -15,6 +15,7 @@ export const safeDiagnosticCommands = [
 	["exec", "-n", "kube-system", "daemonset/cilium", "--", "cilium", "status", "--brief"],
 	["logs", "-n", "argocd", "statefulset/argocd-application-controller", "--tail=200"],
 	["logs", "-n", "argocd", "deployment/argocd-repo-server", "--tail=200"],
+	["get", "gitrepositories.source.toolkit.fluxcd.io,kustomizations.kustomize.toolkit.fluxcd.io,helmreleases.helm.toolkit.fluxcd.io", "-n", "flux-system", "-o", "wide"],
 	["logs", "-n", "operations", "-l", "app.kubernetes.io/name=operations-crashloop", "--tail=20", "--prefix=true"],
 ] as const;
 

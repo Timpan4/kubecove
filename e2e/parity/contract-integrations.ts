@@ -4,7 +4,7 @@ import { type StepParsers, boolean, count, isBoolean, oneOf, optionalBoolean, pl
 
 const ARGO_MOCK_SCRIPTS = ["base", "discovery-error", "target-mismatch", "preview-error", "snapshot-error", "operation-error", "lazy", "full-diff", "connect-pending", "disconnect-pending", "credential-error", "preview-pending"] as const satisfies readonly ArgoMockScript[];
 const ARGO_INVENTORY_MODES = ["base", "absent", "empty", "partial", "unavailable", "many", "same-name"] as const satisfies readonly ArgoInventoryMode[];
-const ARGO_OPTION_NAMES = ["Prune", "Dry run", "Force / replace"] as const;
+const ARGO_OPTION_NAMES = ["Prune", "Dry run", "Replace"] as const;
 
 function argoConnectionField(item: JsonObject) {
 	return { field: oneOf(["url", "rootPath", "tlsServerName", "token", "password"], item.field, "an Argo connection field"), value: plainString(item.value) };
@@ -82,7 +82,7 @@ export const integrationsSteps = {
 	argoConnectionDialog: (item) => ({ operation: oneOf(["open", "expectFocusIn", "tabCycle", "shiftTabCycle", "escape", "outsideClick", "expectOpen", "expectConnectForm", "expectRemember", "expectLocalLogin", "expectInsecure", "chooseLocalLogin", "chooseInsecure", "openDetail", "chooseFoundInCluster", "chooseExternalUrl", "expectFoundInCluster", "expectInWindow", "expectReachable"], item.operation, "an Argo connection dialog operation"), open: optionalBoolean(item.open) === true, checked: optionalBoolean(item.checked) === true, control: item.operation === "expectReachable" ? oneOf(["External URL", "Token", "Remember credential", "Connect"], item.control, "an Argo connection dialog control") : "" }),
 	tabArgoPopover: (item) => ({ control: oneOf(["Sync options", "Refresh options"], item.control, "an Argo options popover"), presses: count(item.presses) }),
 	expectArgoTriggerFocus: (item) => ({ control: oneOf(["Sync options", "Refresh options"], item.control, "an Argo options trigger") }),
-	expectArgoOptionFocusable: (item) => ({ name: oneOf(["Prune", "Dry run", "Force / replace"], item.name, "an Argo sync option") }),
+	expectArgoOptionFocusable: (item) => ({ name: oneOf(["Prune", "Dry run", "Replace"], item.name, "an Argo sync option") }),
 	expectArgoOperationState: (item) => ({ control: oneOf(["Sync", "Refresh", "Sync options", "Refresh options"], item.control, "an Argo operation control"), enabled: boolean(item.enabled) }),
 	selectArgoConnection: (item) => ({ url: string(item.url) }),
 	argoDocument: (item) => ({ view: oneOf(["Desired", "Live", "Changes"], item.view, "an Argo document"), contains: string(item.contains) }),

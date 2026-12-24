@@ -66,7 +66,7 @@ These replace the test that parsed `lib.rs` as text and the single-command camel
 
 ### Scope classification
 
-This decision does not classify commands by the operator, user or client-session scope proposed in [ADR 0023](0023-multi-user-sessions-and-persistence.md), which is still Proposed. Each entry already names its host-supplied state, and `kubecove-models` exposes the entries as the `DECLARED_COMMANDS` inventory. An entry can gain a scope field later without another list.
+This decision does not classify commands by the operator, user or client-session scope proposed in [ADR 0023](0023-multi-user-sessions-and-persistence.md), which is still Proposed. Each entry already names its host-supplied state, and `kubecove-models` exposes the entries as the `DECLARED_COMMANDS` inventory. The proposed classification is kept beside the contract in [`command_ownership.rs`](../../rust/crates/models/src/command_ownership.rs), where a test requires a decision for every entry.
 
 ## Consequences
 

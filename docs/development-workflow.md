@@ -158,6 +158,15 @@ The runner downloads checksum-verified tools and assets, creates one uniquely na
 
 The runner gathers allowlisted, redacted diagnostics, then deletes only its own cluster on success, failure, SIGINT, or SIGTERM. A local `--keep` preserves that run for inspection and is rejected in CI. Cleanup requires the recorded run ID. It never deletes by prefix or reads the user kubeconfig.
 
+The recovery specs change delivery state on purpose, so they need an extended lab:
+
+```sh
+bun run e2e:real -- --recovery-lab
+bun run e2e:real -- --recovery-lab --spec recovery-argo
+```
+
+`--recovery-lab` adds the pinned Flux source, kustomize and helm controllers, fetch-only HTTP access to the lab's Git server, and a second namespace for Argo CD Applications. Each spec commits to its own `lab-` branch and deletes only objects that carry the `kubecove.io/e2e-owner` label of its run. Specs for proposed operations skip when the server does not have them. CI does not run this lab.
+
 The generated E2E kubeconfig contains only dedicated contexts. Startup rejects non-absolute paths, unexpected contexts, non-loopback API servers, cluster mismatches, persisted sources, and fallback to the user default kubeconfig. Artifacts never include raw kubeconfig, tokens, keys, or certificate data.
 
 For manual development against the same fixtures:

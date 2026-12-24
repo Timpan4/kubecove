@@ -383,6 +383,26 @@ function traces(cluster: string): Map<string, Partial<DeliveryTrace>> {
 		workloads: [gatewayWorkload],
 	};
 
+	const ledgerApp = ref(ARGO_API, "Application", "argocd", "tenant-ledger");
+	const ledger = ref("apps/v1", "StatefulSet", "tenant-ledger", "ledger");
+	const ledgerPod = ref("v1", "Pod", "tenant-ledger", "ledger-0");
+	const ledgerImage = "example/ledger:3.1.0";
+	const ledgerMessage = "StatefulSet ledger did not roll out: container app in Pod ledger-0 reports CrashLoopBackOff";
+	const ledgerFailed: Partial<DeliveryTrace> = {
+		state: "failed",
+		summary: `StatefulSet ledger runs ${ledgerImage}. Application tenant-ledger last applied 3f2a9c1. ${ledgerMessage}.`,
+		claims: [claim("argo", ledgerApp, ledger, TRACKING_ID)],
+		controllers: [controller("argo", ledgerApp, "tenant-ledger", {
+			state: "failed",
+			sources: [{ label: "https://git.example.test/platform/fleet.git", path: "apps/tenant-ledger" }],
+			revisions: argoRevisions(ledgerApp, APPLIED),
+			statuses: argoStatuses(ledgerApp, "Synced", "Degraded"),
+			blockers: [{ kind: "rollout", intentional: false, message: ledgerMessage, evidence: [live(ledgerPod, "status.containerStatuses[app].state")], inspect: ledger }],
+			managedWorkloads: [ledger],
+		})],
+		workloads: [workload(ledger, [ledgerImage], "failed", [pod(ledgerPod, false, { name: "app", image: ledgerImage, ready: false, reason: "CrashLoopBackOff" })])],
+	};
+
 	// The other listed Applications have nothing pending. A controller never reads as unclaimed.
 	const settled = ["root-application", "platform-argocd", "platform-cilium", "tenant-ledger"].map((name): [string, Partial<DeliveryTrace>] => {
 		const app = ref(ARGO_API, "Application", "argocd", name);
@@ -399,6 +419,7 @@ function traces(cluster: string): Map<string, Partial<DeliveryTrace>> {
 
 	return new Map<string, Partial<DeliveryTrace>>([
 		...settled,
+		["StatefulSet/tenant-ledger/ledger", ledgerFailed],
 		["Deployment/payments/payments-api", held],
 		...paymentsPods.map((object): [string, Partial<DeliveryTrace>] => [`Pod/payments/${object.name}`, { ...held, ownerChain: [paymentsSet, payments] }]),
 		["ReplicaSet/payments/payments-api-7d9c9b7f8d", { ...held, ownerChain: [payments] }],

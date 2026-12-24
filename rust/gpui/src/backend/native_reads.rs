@@ -142,6 +142,44 @@ impl Backend for NativeBackend {
             .await
         })
     }
+    fn recovery_snapshot(
+        &self,
+        context: String,
+        target: kubecove_lib::models::RecoveryTarget,
+        workload: Option<kubecove_lib::models::DeliveryObjectRef>,
+    ) -> Read<kubecove_lib::models::RecoverySnapshot> {
+        let cancellations = self.cancellations.clone();
+        self.read(async move {
+            commands::get_recovery_snapshot(
+                context,
+                target,
+                workload,
+                None,
+                None,
+                None,
+                State::new(&cancellations),
+            )
+            .await
+        })
+    }
+    fn recovery_report(
+        &self,
+        context: String,
+        request: kubecove_lib::models::RecoveryRequest,
+    ) -> Read<kubecove_lib::models::RecoveryReport> {
+        let cancellations = self.cancellations.clone();
+        self.read(async move {
+            commands::get_recovery_report(
+                context,
+                request,
+                None,
+                None,
+                None,
+                State::new(&cancellations),
+            )
+            .await
+        })
+    }
     fn source_consumers(
         &self,
         context: String,

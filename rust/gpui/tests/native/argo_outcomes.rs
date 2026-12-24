@@ -36,6 +36,34 @@ fn click_sync(cx: &mut TestAppContext, h: gpui_kit::AnyWindowHandle) {
         w.click("argo-operation:Sync", cx);
     });
 }
+// Failure mode: after a sync delivers a new deployment, the history from before it makes a rollback
+// skip the deployment that ran until then.
+#[gpui_kit::test]
+fn a_rollback_after_a_sync_goes_back_from_the_new_deployment(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend.argo.repeated_revision.store(true, Ordering::SeqCst);
+    let h = submit(cx, backend.clone());
+    backend.argo.observation.store(7, Ordering::SeqCst);
+    cx.background_executor
+        .advance_clock(std::time::Duration::from_millis(15_000));
+    cx.run_until_parked();
+    argo::step(cx, h, |w, _| {
+        assert!(
+            w.find("argo-outcome")
+                .label()
+                .unwrap()
+                .contains("completion")
+        );
+    });
+    argo::step(cx, h, |w, cx| {
+        scroll::reveal(w, "detail-body", "argo-operation:Rollback", cx);
+        w.click("argo-operation:Rollback", cx);
+    });
+    argo::step(cx, h, |w, _| {
+        let options = w.find("argo-review-options").label().unwrap().to_owned();
+        assert!(options.contains("History: 18"), "{options}");
+    });
+}
 // Failure mode: an operation started outside this client is not in its outcomes,
 // so a review that trusts only those would patch a second sync over it.
 #[gpui_kit::test]
@@ -99,7 +127,7 @@ fn escape_dismisses_the_advanced_sync_confirmation(cx: &mut TestAppContext) {
 
 // Failure mode: closing the detail during submission and reopening the Application
 // gives an idle tab that submits a second operation, and the first one's
-// unconfirmed result is dropped with the closed tab.
+// refusal is dropped with the closed tab.
 #[gpui_kit::test]
 fn reopening_during_submission_blocks_a_second_operation(cx: &mut TestAppContext) {
     let backend = Arc::new(Controlled::default());
@@ -125,8 +153,39 @@ fn reopening_during_submission_blocks_a_second_operation(cx: &mut TestAppContext
             w.find("argo-outcome")
                 .label()
                 .unwrap()
-                .contains("Outcome unconfirmed")
+                .contains("Argo CD execution refused")
         );
+    });
+}
+
+// Failure mode: reloading the tab during submission drops the submission, so its result is lost and
+// the buttons offer a second one.
+#[gpui_kit::test]
+fn reloading_during_submission_blocks_a_second_operation(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    let (send, gate) = tokio::sync::oneshot::channel();
+    *backend.argo.run_gate.lock().unwrap() = Some(gate);
+    let h = argo::open_argo(cx, backend.clone());
+    click_sync(cx, h);
+    argo::step(cx, h, |w, cx| {
+        scroll::reveal(w, "detail-body", "argo-review-confirm", cx);
+        w.click("argo-review-confirm", cx);
+    });
+    argo::step(cx, h, |w, cx| {
+        scroll::reveal(w, "detail-body", "argo-inspection-preference", cx);
+        w.click("argo-inspection-preference", cx);
+        w.render_frame(cx);
+        for key in ["home", "down", "enter"] {
+            w.press(key, cx);
+        }
+    });
+    click_sync(cx, h);
+    assert_eq!(backend.argo.reviews.lock().unwrap().len(), 1);
+    send.send(()).unwrap();
+    cx.run_until_parked();
+    argo::step(cx, h, |w, _| {
+        let outcome = w.find("argo-outcome").label().unwrap().to_owned();
+        assert!(outcome.contains("Argo CD execution refused"), "{outcome}");
     });
 }
 
@@ -171,6 +230,27 @@ fn replacement_does_not_claim_completion(cx: &mut TestAppContext) {
         2,
         "Application was replaced",
     );
+}
+#[gpui_kit::test]
+fn a_result_does_not_show_on_a_replacement(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    let h = submit(cx, backend.clone());
+    backend.argo.observation.store(1, Ordering::SeqCst);
+    cx.background_executor
+        .advance_clock(std::time::Duration::from_millis(15_000));
+    cx.run_until_parked();
+    argo::step(cx, h, |w, _| assert!(w.try_find("argo-outcome").is_some()));
+    argo::step(cx, h, |w, cx| w.click("close-detail", cx));
+    backend.argo.observation.store(2, Ordering::SeqCst);
+    argo::step(cx, h, |w, cx| {
+        w.click("resource:Application:payments:payments-api:mock-dev", cx)
+    });
+    argo::step(cx, h, |w, cx| w.click("show-argo", cx));
+    argo::step(cx, h, |w, _| {
+        assert!(w.try_find("argo-operation:Sync").is_some());
+        assert!(w.try_find("argo-outcome").is_none());
+        assert!(w.try_find("recovery-panel").is_none());
+    });
 }
 #[gpui_kit::test]
 fn observation_errors_remain_pending(cx: &mut TestAppContext) {

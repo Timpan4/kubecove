@@ -17,6 +17,8 @@ import { gitRepositoryUrl, platformApplicationNames, tenantApplicationNames } fr
 import { captureProcessOutput, cleanEnvironment, type InterruptSignal, processOutput, rejectFailedPhases, trackChild } from "./harness/lifecycle-processes";
 import { assertOwned, assertOwnedOnDisk, assertOwnedPathOnDisk, expectedCluster, type Ownership, ownershipFromDisk, type Provider } from "./harness/ownership";
 import { chartPins, fixturePaths, gitDaemonPins, validateImmutablePins } from "./harness/platform";
+import { recoveryLab, recoveryLabAssets } from "./harness/recovery-lab";
+import { obscuraArchives, obscuraRelease, toolPins } from "./harness/tool-pins";
 
 type Kubeconfig = {
 	apiVersion?: string;
@@ -37,6 +39,8 @@ const profiling = action === "desktop-profile";
 const memoryFixture = option("--memory-fixture");
 if (memoryFixture && (!profiling || (memoryFixture !== "normal" && memoryFixture !== "large"))) throw new Error("--memory-fixture requires desktop-profile and normal or large");
 const keep = args.includes("--keep");
+const withRecoveryLab = args.includes("--recovery-lab");
+if (withRecoveryLab && action !== "run") throw new Error("--recovery-lab requires the real suite");
 const requestedRunId = option("--run-id") ?? process.env.E2E_RUN_ID;
 const generatedRunId = `${Date.now()}-${process.pid}-${randomUUID().slice(0, 8)}`;
 const runId = requestedRunId ?? generatedRunId;
@@ -66,23 +70,7 @@ function imageFor(version: string) {
 }
 // kubectl supports one minor of version skew: v1.35 covers clusters 1.34–1.36 and v1.36 covers 1.37.
 const kubectlRelease = kubernetes === "1.37" ? "v1.36.5" : "v1.35.9";
-const kubectlPins = {
-	"v1.35.9": { "darwin-amd64": "51a130a5ea965314a41d27e840e96a7f4e4c13c508ab5fa0fd101ee4c1829990", "darwin-arm64": "652548e6a9405266c5acd2719703bc8d36befa46e79e151a0d646904aa32c89b", "linux-amd64": "3cfeaf80be482b435b0aa214aff6e0b2c312ee23c0ff20810c75517b6004c6eb", "linux-arm64": "39c98bca82875d9a9ddfb6f3c5ab17c3f78ea0801230683e538a67d5c053308d", "windows-amd64": "160bebf50d49ac4b5892370803da09cc26bbeabed6a4cf22bf382bd72d14d4d7" },
-	"v1.36.5": { "darwin-amd64": "03338828c3ba74c37bf5964573fbfbab132eb5bb15da2f821c25a4043d6eb3f0", "darwin-arm64": "c5850a4a6b9469b26cce47c1ab456285f58e308283dcdf72b4ddda3db49b0ec0", "linux-amd64": "33bc88a24c3b09cf55bfd59e6ca977881b61fc3f25ab65bc80c65b430248648e", "linux-arm64": "88fc1aca8fd0c1b44fe379f67c39bd6858bdfc50241dc55775f84d0f5b31da3a", "windows-amd64": "5e87156aa0b20e3c1c66db22a11d898f9a5f787513a3bbd8df2633c207a5a855" },
-} as const;
-const pins = {
-	kind: { "darwin-amd64": "5a99f26f57246dc9319dd294803313197a0f34d33c525b3ea8b655db5916ece0", "darwin-arm64": "0c8c7dbe5e23594a198b786c4bc13dacc101fa6196b0cb0b23a1ca44e61f4b4f", "linux-amd64": "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d", "linux-arm64": "20022bee6cfcd5086cb7234d218e3454e6090022f2a8f55d1fa7fcf42c3867a2", "windows-amd64": "4b22adaa135368c5a465d56bbd8e520cbea87272a06ca00b6078e7b81515c9fc" },
-	kubectl: kubectlPins[kubectlRelease],
-	helm: { "darwin-amd64": "34bec4eba761ba5c16d1965ee6b8f5b0abe5993974a802274e2a4f0418893d89", "darwin-arm64": "6b4e61c8cd27d99e5a801e63ff25dd5c70b36875c2cd659d3e9ce6b76fc23198", "linux-amd64": "0403a88ae20913d11b10a2467b50087721fea7581736da6b9d3992f5357fe54b", "linux-arm64": "8cf8f66ecbc252ac8f7f06cca68aba88508ddfde3a6a34feb1678ad1694b4f88", "windows-amd64": "fcfd7b796dcf0f225abc40b5636a3b01f55f3de2fb1dfb18475df94e62c14112" },
-} as const;
-const obscuraRelease = "v0.2.5";
-const obscuraArchives = {
-	"darwin-amd64": { name: "obscura-x86_64-macos.tar.gz", sha256: "9f354cf929a577491d6ba0ef451e07baefffd19d34115330f69a0e463771d6cd" },
-	"darwin-arm64": { name: "obscura-aarch64-macos.tar.gz", sha256: "fcca31eba4280cd67a2e226ef4b015e432d5c089f78cefd074ad12bbc8e23345" },
-	"linux-amd64": { name: "obscura-x86_64-linux.tar.gz", sha256: "2116764b99bc084fae3668b68aa535b4cf456e4498845b47493ad4123e83ca36" },
-	"linux-arm64": { name: "obscura-aarch64-linux.tar.gz", sha256: "24c549a348b1d464e80aa3f643bc0c874b0a2942fb7836c683528028d0fbb190" },
-	"windows-amd64": { name: "obscura-x86_64-windows.zip", sha256: "9e56fa1cc1f9e4fb78926f7e9f36c40166b65177541ad7b7fd9645944c49174e" },
-} as const;
+const pins = toolPins(kubectlRelease);
 
 const runDir = (id = runId) => join(stateDir, "runs", id);
 const devDir = join(stateDir, "dev", workspaceHash);
@@ -288,13 +276,14 @@ async function namespaceFile(record: Ownership, name: string) {
 	await writeFile(target, `apiVersion: v1\nkind: Namespace\nmetadata:\n  name: ${name}\n`);
 	return target;
 }
-async function seedRepository(record: Ownership, kubectl: string, env: Record<string, string | undefined>) {
+async function seedRepository(record: Ownership, kubectl: string, env: Record<string, string | undefined>, recovery?: ReturnType<typeof recoveryLab>) {
 	const metrics = await verified(`platform-metricsServer-${chartPins.metricsServer.version}`, chartPins.metricsServer.manifest, chartPins.metricsServer.sha256);
 	const storage = await verified(`platform-localPath-${chartPins.localPath.version}`, chartPins.localPath.manifest, chartPins.localPath.sha256);
 	const gitDaemonPin = gitDaemonPins[cpu];
 	const gitDaemonPackage = await verified(`git-daemon-${gitDaemonPin.version}-${cpu}.apk`, gitDaemonPin.url, gitDaemonPin.sha256);
 	const worktree = join(record.dir, "git-seed");
 	await prepareGitSeed({ source: fixturePaths.gitops, destination: worktree, repositoryUrl: gitRepositoryUrl, metricsManifest: await readFile(metrics, "utf8"), storageManifest: await readFile(storage, "utf8") });
+	await recovery?.addArgoNamespace(join(worktree, "bootstrap", "platform-applications.yaml"));
 	for (const [name, pin] of [["argocd", chartPins.argocd], ["cilium", chartPins.cilium], ["traefik", chartPins.traefik]] as const) {
 		const archive = await verified(`platform-${name}-${pin.version}`, pin.repository, pin.sha256);
 		const destination = join(worktree, "vendor", name);
@@ -347,16 +336,20 @@ async function applyLab(record: Ownership) {
 	await execute(kubectl, ["rollout", "status", "deployment/coredns", "-n", "kube-system", "--timeout=240s"], env);
 	await applyFile(kubectl, fixturePaths.all, env);
 	await applyFile(kubectl, await namespaceFile(record, "argocd"), env);
-	const seedCommit = await seedRepository(record, kubectl, env);
-	await applyFile(kubectl, await materialize(record, "git-server.yaml", fixturePaths.gitServer, seedCommit), env);
+	const recovery = withRecoveryLab ? recoveryLab({ record, architecture: cpu, verified, kubectl: (command) => execute(kubectl, command, env), apply: (file) => applyFile(kubectl, file, env, true) }) : undefined;
+	const seedCommit = await seedRepository(record, kubectl, env, recovery);
+	const gitServer = await materialize(record, "git-server.yaml", fixturePaths.gitServer, seedCommit);
+	await recovery?.addGitHttp(gitServer);
+	await applyFile(kubectl, gitServer, env);
 	await execute(kubectl, ["rollout", "status", "deployment/git-server", "-n", "e2e-system", "--timeout=120s"], env);
 	await attempt(kubectl, ["delete", "pod", "git-probe", "-n", "argocd", "--ignore-not-found"], env);
 	await execute(kubectl, ["run", "git-probe", "-n", "argocd", "--image=alpine/git:v2.54.0@sha256:03228d7ded483b0b3e55e1de7fa660d70d3e1bb432fa7021d29e192640de11aa", "--restart=Never", "--command", "--", "git", "ls-remote", gitRepositoryUrl], env);
 	await execute(kubectl, ["wait", "--for=jsonpath={.status.phase}=Succeeded", "pod/git-probe", "-n", "argocd", "--timeout=120s"], env);
 	await execute(kubectl, ["delete", "pod", "git-probe", "-n", "argocd", "--wait=true"], env);
-	await applyTemplate(record, helm, kubectl, "argocd", chartPins.argocd, "argocd", fixturePaths.argoCdValues);
+	await applyTemplate(record, helm, kubectl, "argocd", chartPins.argocd, "argocd", await recovery?.argoValues(fixturePaths.argoCdValues) ?? fixturePaths.argoCdValues);
 	for (const deployment of ["argocd-server", "argocd-repo-server", "argocd-applicationset-controller"]) await execute(kubectl, ["rollout", "status", `deployment/${deployment}`, "-n", "argocd", "--timeout=240s"], env);
 	await execute(kubectl, ["rollout", "status", "statefulset/argocd-application-controller", "-n", "argocd", "--timeout=240s"], env);
+	await recovery?.installFlux();
 	await applyFile(kubectl, await materialize(record, "root-application.yaml", fixturePaths.rootApplication), env);
 	await waitApplication(kubectl, "root-application", env);
 	for (const name of platformApplicationNames) await waitApplication(kubectl, name, env);
@@ -411,7 +404,7 @@ async function diagnostics(record: Ownership) {
 	await writeFile(join(artifacts, "kubeconfig-summary.json"), JSON.stringify({ contexts: config.contexts.map(({ name }) => name), endpoint: new URL(config.clusters[0].cluster.server).host, loopback: true, sha256: sha256(bytes) }, null, 2));
 	if (existsSync(join(record.dir, "seed-commit.txt"))) await writeFile(join(artifacts, "seed-commit.txt"), await readFile(join(record.dir, "seed-commit.txt")));
 	const versions = await Promise.all([attempt(kind, ["version"]), attempt(kubectl, ["version", "--client", "-o", "yaml"]), attempt(helm, ["version", "--short"])]); await writeFile(join(artifacts, "versions.txt"), `${versions.map((value) => value?.stdout ?? "unavailable").join("\n")}\nimage ${imageFor(record.kubernetes)}\n`);
-	await writeFile(join(artifacts, "verified-assets.json"), JSON.stringify({ ...Object.fromEntries(Object.entries(chartPins).map(([name, pin]) => [name, { version: pin.version, appVersion: "appVersion" in pin ? pin.appVersion : undefined, sha256: pin.sha256 }])), gitDaemon: { version: gitDaemonPins[cpu].version, architecture: cpu, sha256: gitDaemonPins[cpu].sha256 } }, null, 2));
+	await writeFile(join(artifacts, "verified-assets.json"), JSON.stringify({ ...Object.fromEntries(Object.entries(chartPins).map(([name, pin]) => [name, { version: pin.version, appVersion: "appVersion" in pin ? pin.appVersion : undefined, sha256: pin.sha256 }])), gitDaemon: { version: gitDaemonPins[cpu].version, architecture: cpu, sha256: gitDaemonPins[cpu].sha256 }, recoveryLab: withRecoveryLab ? recoveryLabAssets : undefined }, null, 2));
 }
 
 function interrupt(signal: InterruptSignal) {
@@ -509,7 +502,7 @@ async function real() {
 		if (lab.status !== "fulfilled" || build.status !== "fulfilled") throw new Error("Real E2E prerequisites did not finish");
 		const record = lab.value;
 		const env = {
-			KUBECOVE_E2E_CLUSTER: record.cluster, KUBECOVE_E2E_KUBECTL: (await tools()).kubectl,
+			KUBECOVE_E2E_CLUSTER: record.cluster, KUBECOVE_E2E_KUBECTL: (await tools()).kubectl, KUBECOVE_E2E_RECOVERY_LAB: withRecoveryLab ? "1" : undefined,
 		};
 		await runServerWdio(build.value, record.dataDir, record.kubeconfig, env, artifacts, cancellation.signal, runWdio);
 	} finally {

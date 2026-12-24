@@ -318,6 +318,7 @@ impl Inspector {
             self.restore_argo_preferences();
             self.sync_argo_picker(window, cx);
             self.argo.outcomes.clear();
+            self.clear_recoveries();
             self.argo.connections.reconnect = Reconnect {
                 queue: self
                     .argo
@@ -505,6 +506,7 @@ impl Inspector {
         self.argo.connections.profiles.clear();
         self.argo.connections.scope.clear();
         self.argo.outcomes.clear();
+        self.clear_recoveries();
         self.restore_argo_preferences();
     }
     fn restore_argo_preferences(&mut self) {

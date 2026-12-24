@@ -2213,6 +2213,7 @@ dependencies = [
  "tokio-util",
  "tower",
  "tracing",
+ "uuid",
  "yaml_serde",
 ]
 
