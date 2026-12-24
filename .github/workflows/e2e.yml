@@ -4,6 +4,34 @@ on:
   push:
     branches:
       - main
+    # The Kind suite builds the server and the browser client. The nightly run still covers
+    # the native client.
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "nix/**"
+      - flake.nix
+      - flake.lock
+      - default.nix
+      - bun.nix
+      - "rust/gpui/**"
+      - .github/workflows/ci-cancel-obsolete.yml
+      - .github/workflows/ci-pr-closed.yml
+      - .github/workflows/ci.yml
+      - .github/workflows/codspeed.yml
+      - .github/workflows/dependabot-automerge.yml
+      - .github/workflows/gpui-release.yml
+      - .github/workflows/nix-lock-refresh.yml
+      - .github/workflows/parity-suite.yml
+      - .github/workflows/parity.yml
+      - .github/workflows/prepare-release.yml
+      - .github/workflows/publish-wiki.yml
+      - .github/workflows/release.yml
+      - .github/workflows/rust-cache-cleanup.yml
+      - .github/workflows/server-packaging.yml
+      - .github/workflows/tag-release.yml
+      - .github/workflows/tsrs.yml
+      - .github/workflows/yank-release.yml
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:

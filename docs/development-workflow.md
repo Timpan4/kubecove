@@ -119,14 +119,17 @@ branch deletion and validation startup/completion, including reruns. Non-PR conc
 include the commit SHA so a late rerun of an old commit cannot cancel current
 validation, including manual feature-branch runs. Before cancelling an older main run, cleanup requires a
 pending, running or successful current-main run of the same workflow and E2E mode.
-Parity and CodSpeed run every job on main whatever changed, so that run alone
-replaces an older one, including shards that wait for its build. CI, E2E, tsrs and
+Parity and CodSpeed run every job on main once their path filters let a push through,
+so that run alone replaces an older one, including shards that wait for its build. CI, E2E, tsrs and
 server packaging select jobs by what changed, so the current run must also select every job
 the older one did, with each pending, running or successful. CI's Nix job appears
 only after the matrix finishes, so the `Select Nix build` step of `Detect CI changes`
 reports the Nix selection earlier. A path filter or change selection that omits work
 preserves its latest relevant run. Release and publishing workflows stay outside
-this cleanup. Dispatches whose head name also names an existing tag are retained
+this cleanup. On main, `paths-ignore` skips Parity, CodSpeed and E2E for paths they never
+read, such as Nix files and other workflows. Do not add a path to the Parity list that
+selects the full suite in `e2e/parity/changed-scenarios.ts`: every later pull request would
+run all of it until main records a new map. Dispatches whose head name also names an existing tag are retained
 because the API does not distinguish that ambiguous ref.
 
 Run `node --test scripts/ci-cancel-obsolete.test.mjs` for the cancellation policy.
