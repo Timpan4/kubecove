@@ -255,7 +255,7 @@ impl Fixture {
         } else {
             targets
                 .iter()
-                .flat_map(|namespace| self.list_versions(&[namespace.to_owned()]))
+                .flat_map(|namespace| self.list_versions(std::slice::from_ref(namespace)))
                 .collect()
         };
         Box::pin(async move {
