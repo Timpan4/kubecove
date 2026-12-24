@@ -447,6 +447,28 @@ jobs:
           KUBECOVE_NATIVE_REMOTE_PROBE: "1"
         run: bun e2e/headless-smoke.ts --browser
 
+      # Plain etcd and kube-apiserver processes: the oldest version tested, and one with
+      # constrained impersonation. Hashes come from controller-tools' envtest-releases.yaml.
+      - name: Verify per-user Kubernetes access
+        id: per-user-access
+        if: ${{ (matrix.task == 'server') && steps.decide-pass.outputs.skip != 'true' }}
+        background: true
+        env:
+          KUBECOVE_ENVTEST_DIR: ${{ runner.temp }}/envtest
+        run: |
+          while read -r version hash; do
+            archive="$RUNNER_TEMP/envtest-$version.tar.gz"
+            curl --fail --silent --show-error --location --retry 3 --output "$archive" \
+              "https://github.com/kubernetes-sigs/controller-tools/releases/download/envtest-v$version/envtest-v$version-linux-amd64.tar.gz"
+            echo "$hash  $archive" | sha512sum --check
+            mkdir -p "$KUBECOVE_ENVTEST_DIR/$version"
+            tar --extract --gzip --file "$archive" --directory "$KUBECOVE_ENVTEST_DIR/$version" --strip-components=2
+          done <<'VERSIONS'
+          1.34.1 c5e7c237ae18a8c65d0df1214b864ecd19aa9ff4f1383dbd477c202546d778c0f74efe15750ec38f57d8de26ba17cd62f404446cdd3c975399a5d4589de35cdd
+          1.37.0 1d1c453633b72c161a5d5a886cde7ac850be1a2ac796a9e1d4ffacacc64868295bdd2d57aa66cd0c158f5ce510f5dfe3fbc61ac21bd3dcfb875bd70658aa663a
+          VERSIONS
+          bun run e2e:per-user-access
+
       - name: Test headless server
         id: test-server
         if: ${{ (matrix.task == 'server') && steps.decide-pass.outputs.skip != 'true' }}

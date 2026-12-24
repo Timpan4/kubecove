@@ -1,0 +1,9 @@
+apiVersion: v2
+name: kubecove
+description: KubeCove server with per-user Kubernetes access
+type: application
+version: 0.1.0
+kubeVersion: ">=1.30.0-0"
+home: https://github.com/Timpan4/kubecove
+sources:
+  - https://github.com/Timpan4/kubecove

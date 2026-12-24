@@ -131,7 +131,7 @@ function isRecord<Value>(value: Value): value is Value & JsonObject {
 
 export const messageFromFriendlyError = messageFromError;
 
-function appErrorKind(cause: unknown): string | null {
+export function appErrorKind(cause: unknown): string | null {
 	if (!isRecord(cause)) return null;
 	return String(cause.kind) === cause.kind ? cause.kind : null;
 }

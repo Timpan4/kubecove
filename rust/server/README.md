@@ -32,11 +32,11 @@ Clients run in independent sessions. Reconnects retain their session during `--s
 
 ## MCP
 
-`--mcp` serves read-only MCP tools for AI agents at `/mcp` on the main listener ([ADR 0028](../../docs/decisions/0028-read-only-mcp-server.md)). `src/mcp.rs` mounts the `kubecove-mcp` endpoint in the router. Requests need the bearer token stored in `<data-dir>/mcp-token`, created on first start with mode `0600` and reused afterwards. Without `--quiet`, startup prints its path, never the token. The MCP token opens only `/mcp`. The router guard still applies the Host policy, the Origin policy when an `Origin` header is present, and Cloudflare Access when configured. Tool calls run in one session scope with the operator's kubeconfig source. With OIDC browser sign-in, `/mcp` needs only the MCP token, not an OIDC session, so treat that file as a service credential. `--mcp` with `--oidc-kubernetes-credentials` fails at startup.
+`--mcp` serves read-only MCP tools for AI agents at `/mcp` on the main listener ([ADR 0028](../../docs/decisions/0028-read-only-mcp-server.md)). `src/mcp.rs` mounts the `kubecove-mcp` endpoint in the router. Requests need the bearer token stored in `<data-dir>/mcp-token`, created on first start with mode `0600` and reused afterwards. Without `--quiet`, startup prints its path, never the token. The MCP token opens only `/mcp`. The router guard still applies the Host policy, the Origin policy when an `Origin` header is present, and Cloudflare Access when configured. Tool calls run in one session scope with the operator's kubeconfig source. With OIDC browser sign-in, `/mcp` needs only the MCP token, not an OIDC session, so treat that file as a service credential. `--mcp` with `--oidc-kubernetes-credentials` or `--kubernetes-impersonation` fails at startup.
 
 ## Logs
 
-Log events follow [ADR 0027](../../docs/decisions/0027-server-observability.md). `src/observe.rs` is the only module that emits them, and it owns the redaction rules. Events go to stderr as text by default, or as one JSON object per line with `--log-format json`. `RUST_LOG` sets levels; the default is `warn,kubecove_server=info`. Each event has an `event` field: `server_started`, `server_failed`, `session_opened`, `session_resumed`, `session_closed`, `session_expired`, `session_cleanup_failed`, `sign_in`, `authentication_refused`, `request_refused`, `oidc_refresh`, `command_completed`, `metrics_listening` or `metrics_listener_failed`. Set `RUST_LOG=kubecove_server=debug` to add successful commands, token renewals and the Host and Origin values of refused requests. The startup login URL stays on stdout.
+Log events follow [ADR 0027](../../docs/decisions/0027-server-observability.md). `src/observe.rs` is the only module that emits them, and it owns the redaction rules. Events go to stderr as text by default, or as one JSON object per line with `--log-format json`. `RUST_LOG` sets levels; the default is `warn,kubecove_server=info`. Each event has an `event` field: `server_started`, `server_failed`, `session_opened`, `session_resumed`, `session_closed`, `session_expired`, `session_cleanup_failed`, `sign_in`, `authentication_refused`, `request_refused`, `oidc_refresh`, `access_refused`, `sign_in_revoked`, `user_directory_failed`, `user_status_failed`, `self_check_failed`, `command_completed`, `metrics_listening` or `metrics_listener_failed`. Set `RUST_LOG=kubecove_server=debug` to add successful commands, token renewals and the Host and Origin values of refused requests. The startup login URL stays on stdout.
 
 ## Metrics
 
@@ -112,6 +112,14 @@ an exact HTTPS `--public-origin`. Confidential clients additionally mount a priv
 `--oidc-client-secret-file`. The issuer application must register
 `<public-origin>/api/v1/oidc/callback` and restrict permitted users. See the
 [operator instructions](../../docs/wiki/Remote-Server.md#sign-in-through-openid-connect).
+
+Per-user access ([ADR 0039](../../docs/decisions/0039-kubernetes-native-users-and-access.md))
+lives in `src/accounts/`: `claims.rs` reads the ID token, `policy.rs` decides the Kubernetes
+identity, `directory.rs` mirrors `users.kubecove.io`, `mod.rs` opens and ends sessions, and
+`options.rs` owns the command-line switches. `src/oidc_registry.rs` holds the sign-ins. The
+server reaches `User` objects only through `kubecove_lib::control`, which no command can use.
+See [Per-user Kubernetes access](../../docs/kubernetes-users.md) for operators and the
+[per-user access test](../../e2e/per-user-access/README.md) for the check against real API servers.
 
 OIDC is mutually exclusive with Cloudflare Access. It generates no startup token.
 By default it authenticates KubeCove users only; Kubernetes uses the server's

@@ -1,0 +1,85 @@
+{
+  "refusal": {
+    "reason": "userNotCreated",
+    "title": "Waiting for access",
+    "message": "Your KubeCove user hasn't been created yet. Ask an admin to create your user.",
+    "nextSteps": ["Send your admin the user name, issuer and subject below."],
+    "user": {
+      "issuer": "https://id.example.com/",
+      "subject": "6f1c0b7e",
+      "displayName": "Anna Berg",
+      "userName": "u-6dad79fe775e363fde77c741e01a6e4f",
+      "usersNamespace": "kubecove",
+      "groupsClaim": "groups",
+      "ignoredGroups": [{ "name": "system:masters", "reason": "reservedName" }],
+      "groupsOverage": false
+    }
+  },
+  "scripts": {
+    "local": {
+      "account": { "route": "local", "user": null, "kubernetesUsername": null, "kubernetesGroups": [], "hasVisibleAccess": null, "readOnlyCap": null, "sessions": [] },
+      "users": null
+    },
+    "shared": {
+      "account": { "route": "sharedAccount", "user": null, "kubernetesUsername": "system:serviceaccount:kubecove:kubecove", "kubernetesGroups": ["system:serviceaccounts"], "hasVisibleAccess": null, "readOnlyCap": null, "sessions": [] },
+      "users": null
+    },
+    "member": {
+      "account": {
+        "route": "impersonation",
+        "user": {
+          "issuer": "https://id.example.com/",
+          "subject": "6f1c0b7e",
+          "displayName": "Anna Berg",
+          "userName": "u-6dad79fe775e363fde77c741e01a6e4f",
+          "usersNamespace": "kubecove",
+          "groupsClaim": "groups",
+          "ignoredGroups": [{ "name": "system:masters", "reason": "reservedName" }],
+          "groupsOverage": false
+        },
+        "kubernetesUsername": "kubecove:user",
+        "kubernetesGroups": ["developers"],
+        "hasVisibleAccess": false,
+        "readOnlyCap": { "secrets": false, "exec": true, "userManagement": false, "writeNamespaces": ["dev"] },
+        "sessions": [
+          { "id": "s1", "current": true, "connected": true, "openedAt": "2026-12-24T08:00:00Z" },
+          { "id": "s2", "current": false, "connected": false, "openedAt": "2026-12-24T07:00:00Z" }
+        ]
+      },
+      "users": null
+    },
+    "admin": {
+      "account": {
+        "route": "impersonation",
+        "user": {
+          "issuer": "https://id.example.com/",
+          "subject": "admin-1",
+          "displayName": "Alex Admin",
+          "userName": "u-00000000000000000000000000000001",
+          "usersNamespace": "kubecove",
+          "groupsClaim": "groups",
+          "ignoredGroups": [],
+          "groupsOverage": true
+        },
+        "kubernetesUsername": "alex",
+        "kubernetesGroups": ["platform-admins"],
+        "hasVisibleAccess": true,
+        "readOnlyCap": null,
+        "sessions": [{ "id": "s1", "current": true, "connected": true, "openedAt": "2026-12-24T08:00:00Z" }]
+      },
+      "users": {
+        "namespace": "kubecove",
+        "canCreate": true,
+        "canUpdate": true,
+        "readOnlyReason": null,
+        "assignsGroups": true,
+        "users": [
+          { "name": "u-6dad79fe775e363fde77c741e01a6e4f", "issuer": "https://id.example.com/", "subject": "6f1c0b7e", "displayName": "Anna Berg", "state": "waiting", "exists": false, "nameMatches": true, "kubernetesUsername": null, "groups": [], "blocked": false, "signInsNotBefore": null, "lastSignInTime": null, "resourceVersion": null, "isSelf": false },
+          { "name": "u-00000000000000000000000000000001", "issuer": "https://id.example.com/", "subject": "admin-1", "displayName": "Alex Admin", "state": "active", "exists": true, "nameMatches": true, "kubernetesUsername": "alex", "groups": [], "blocked": false, "signInsNotBefore": null, "lastSignInTime": "2026-12-24T08:00:00Z", "resourceVersion": "1", "isSelf": true },
+          { "name": "u-00000000000000000000000000000002", "issuer": "https://id.example.com/", "subject": "bo-2", "displayName": "Bo Lind", "state": "active", "exists": true, "nameMatches": true, "kubernetesUsername": null, "groups": ["kubecove:viewers"], "blocked": false, "signInsNotBefore": null, "lastSignInTime": "2026-12-23T08:00:00Z", "resourceVersion": "1", "isSelf": false },
+          { "name": "u-00000000000000000000000000000003", "issuer": "https://id.example.com/", "subject": "cam-3", "displayName": "Cam Holt", "state": "blocked", "exists": true, "nameMatches": true, "kubernetesUsername": null, "groups": [], "blocked": true, "signInsNotBefore": null, "lastSignInTime": "2026-12-20T08:00:00Z", "resourceVersion": "1", "isSelf": false }
+        ]
+      }
+    }
+  }
+}

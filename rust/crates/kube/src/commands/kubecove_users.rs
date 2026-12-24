@@ -47,7 +47,7 @@ pub struct UserRecord {
     pub groups: Vec<String>,
     pub blocked: bool,
     /// As written, for display.
-    pub signs_in_not_before: Option<String>,
+    pub sign_ins_not_before: Option<String>,
     /// Unix seconds. An unreadable time revokes every sign-in.
     pub not_before_unix: Option<i64>,
     pub display_name: Option<String>,
@@ -66,7 +66,7 @@ impl UserRecord {
         let text =
             |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
         let status = object.data.get("status").unwrap_or(&Value::Null);
-        let signs_in_not_before = text(spec, "signInsNotBefore");
+        let sign_ins_not_before = text(spec, "signInsNotBefore");
         Ok(Self {
             name: object.metadata.name.clone().ok_or_else(invalid)?,
             uid: object.metadata.uid.clone().ok_or_else(invalid)?,
@@ -85,11 +85,11 @@ impl UserRecord {
                         .collect()
                 }),
             blocked: spec.get("blocked").is_some_and(|value| *value != false),
-            not_before_unix: signs_in_not_before.as_deref().map(|time| {
+            not_before_unix: sign_ins_not_before.as_deref().map(|time| {
                 DateTime::parse_from_rfc3339(time)
                     .map_or(i64::MAX, |time| time.with_timezone(&Utc).timestamp())
             }),
-            signs_in_not_before,
+            sign_ins_not_before,
             display_name: text(status, "displayName"),
             last_sign_in_time: text(status, "lastSignInTime"),
         })

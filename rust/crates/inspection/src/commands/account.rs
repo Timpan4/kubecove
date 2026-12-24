@@ -295,7 +295,7 @@ fn waiting_user(user: SignedInUser) -> KubecoveUser {
         kubernetes_username: None,
         groups: Vec::new(),
         blocked: false,
-        signs_in_not_before: None,
+        sign_ins_not_before: None,
         last_sign_in_time: None,
         resource_version: None,
         is_self: false,
@@ -322,7 +322,7 @@ fn summarize(record: UserRecord, own: Option<&str>, refused: bool) -> KubecoveUs
         kubernetes_username: record.kubernetes_username,
         groups: record.groups,
         blocked: record.blocked,
-        signs_in_not_before: record.signs_in_not_before,
+        sign_ins_not_before: record.sign_ins_not_before,
         last_sign_in_time: record.last_sign_in_time,
         resource_version: record.resource_version,
     }

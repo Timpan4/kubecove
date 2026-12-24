@@ -1,0 +1,288 @@
+{{- $v := .Values }}
+{{- $name := include "kubecove.name" . }}
+{{- $labels := include "kubecove.labels" . }}
+{{- $tls := $v.tls.secretName }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-kubeconfig
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+data:
+  config: |
+    apiVersion: v1
+    kind: Config
+    clusters:
+      - name: in-cluster
+        cluster:
+          server: https://kubernetes.default.svc
+          certificate-authority: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+    contexts:
+      - name: in-cluster
+        context:
+          cluster: in-cluster
+          user: kubecove
+          namespace: default
+    current-context: in-cluster
+    users:
+      - name: kubecove
+        user:
+          tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+{{- if not $v.persistence.existingClaim }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-data
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $v.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $v.persistence.size }}
+{{- end }}
+{{- if $tls }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+spec:
+  type: {{ $v.service.type }}
+  selector: {{- include "kubecove.selector" . | nindent 4 }}
+  ports:
+    - name: https
+      port: {{ $v.service.port }}
+      targetPort: https
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+spec:
+  # Sessions live in one process, and one process writes the data directory.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {{- include "kubecove.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- $labels | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      {{- with $v.image.pullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      nodeSelector:
+        kubernetes.io/os: linux
+        {{- with $v.nodeSelector }}{{ toYaml . | nindent 8 }}{{ end }}
+      {{- with $v.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kubecove
+          image: "{{ $v.image.repository }}{{ with $v.image.digest }}@{{ . }}{{ else }}:{{ $v.image.tag }}{{ end }}"
+          imagePullPolicy: {{ $v.image.pullPolicy }}
+          # The server reads each option and its value as separate arguments.
+          command: [/usr/local/bin/kubecove-server]
+          args:
+            - --quiet
+            - --data-dir
+            - /data/kubecove
+            {{- if $tls }}
+            - --listen
+            - 0.0.0.0:8443
+            - --allow-remote
+            - --tls-cert
+            - /etc/kubecove/tls/tls.crt
+            - --tls-key
+            - /etc/kubecove/tls/tls.key
+            - --public-origin
+            - {{ $v.publicOrigin | toString | quote }}
+            {{- else }}
+            - --listen
+            - 127.0.0.1:8080
+            - --public-origin
+            - {{ default "http://localhost:8080" $v.publicOrigin | quote }}
+            {{- end }}
+            {{- if $v.oidc.issuer }}
+            - --oidc-issuer
+            - {{ $v.oidc.issuer | toString | quote }}
+            - --oidc-client-id
+            - {{ $v.oidc.clientId | toString | quote }}
+            {{- if $v.oidc.clientSecret.name }}
+            - --oidc-client-secret-file
+            - /etc/kubecove/oidc/client-secret
+            {{- end }}
+            - --oidc-login-timeout
+            - {{ $v.oidc.loginTimeout | toString | quote }}
+            {{- with $v.oidc.scopes }}
+            - --oidc-scopes
+            - {{ . | toString | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if include "kubecove.perUser" . }}
+            - --oidc-groups-claim
+            - {{ $v.oidc.groupsClaim | toString | quote }}
+            - --users-namespace
+            - {{ .Release.Namespace | toString | quote }}
+            - --auto-create-users
+            - {{ $v.autoCreateUsers | toString | quote }}
+            - --max-group-staleness
+            - {{ $v.users.maxGroupStaleness | toString | quote }}
+            {{- end }}
+            {{- if eq $v.kubernetesAccess.mode "forwardToken" }}
+            - --oidc-kubernetes-credentials
+            - {{ $v.kubernetesAccess.audience | toString | quote }}
+            {{- else if eq $v.kubernetesAccess.mode "impersonation" }}
+            - --kubernetes-impersonation
+            {{- with $v.oidc.groupsPrefix }}
+            - --oidc-groups-prefix
+            - {{ . | toString | quote }}
+            {{- end }}
+            {{- with $v.oidc.usernameClaim }}
+            - --oidc-username-claim
+            - {{ . | toString | quote }}
+            {{- end }}
+            {{- with $v.users.defaultGroup }}
+            - --default-group
+            - {{ . | toString | quote }}
+            {{- end }}
+            {{- range $v.impersonation.allowedGroups }}
+            - --impersonation-allowed-group
+            - {{ . | toString | quote }}
+            {{- end }}
+            {{- range $v.impersonation.allowedUsers }}
+            - --impersonation-allowed-user
+            - {{ . | toString | quote }}
+            {{- end }}
+            {{- if $v.capabilities.readOnly }}
+            - --read-only
+            {{- if $v.capabilities.secrets }}
+            - --read-only-allow
+            - secrets
+            {{- end }}
+            {{- if $v.capabilities.exec }}
+            - --read-only-allow
+            - exec
+            {{- end }}
+            {{- if $v.capabilities.userManagement }}
+            - --read-only-allow
+            - userManagement
+            {{- end }}
+            {{- range uniq $v.capabilities.writes.namespaces }}
+            - --read-only-allow
+            - {{ printf "writes:%s" . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- if $v.metrics.enabled }}
+            - --metrics-listen
+            - 0.0.0.0:9090
+            {{- end }}
+          {{- if or $tls $v.metrics.enabled }}
+          ports:
+            {{- if $tls }}
+            - name: https
+              containerPort: 8443
+            {{- end }}
+            {{- if $v.metrics.enabled }}
+            - name: metrics
+              containerPort: 9090
+            {{- end }}
+          {{- end }}
+          {{- if $tls }}
+          readinessProbe:
+            tcpSocket:
+              port: https
+          {{- end }}
+          env:
+            - name: KUBECONFIG
+              value: /etc/kubecove/kubeconfig/config
+            - name: XDG_CACHE_HOME
+              value: /tmp
+          {{- with $v.resources }}
+          resources: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: temporary
+              mountPath: /tmp
+            - name: kubeconfig
+              mountPath: /etc/kubecove/kubeconfig
+              readOnly: true
+            - name: service-account
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+            {{- if $tls }}
+            - name: tls
+              mountPath: /etc/kubecove/tls
+              readOnly: true
+            {{- end }}
+            {{- if and $v.oidc.issuer $v.oidc.clientSecret.name }}
+            - name: oidc
+              mountPath: /etc/kubecove/oidc
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-data" $name) $v.persistence.existingClaim }}
+        - name: temporary
+          emptyDir: {}
+        - name: kubeconfig
+          configMap:
+            name: {{ $name }}-kubeconfig
+        - name: service-account
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+        {{- if $tls }}
+        - name: tls
+          secret:
+            secretName: {{ $tls }}
+            defaultMode: 0440
+        {{- end }}
+        {{- if and $v.oidc.issuer $v.oidc.clientSecret.name }}
+        - name: oidc
+          secret:
+            secretName: {{ $v.oidc.clientSecret.name }}
+            defaultMode: 0440
+            items:
+              - key: {{ $v.oidc.clientSecret.key }}
+                path: client-secret
+        {{- end }}

@@ -246,7 +246,7 @@ pub struct KubecoveUser {
     pub kubernetes_username: Option<String>,
     pub groups: Vec<String>,
     pub blocked: bool,
-    pub signs_in_not_before: Option<String>,
+    pub sign_ins_not_before: Option<String>,
     pub last_sign_in_time: Option<String>,
     pub resource_version: Option<String>,
     /// The caller's own user, which the UI does not let them block.

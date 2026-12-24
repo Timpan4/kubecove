@@ -4,7 +4,7 @@
 
 ## Before you start
 
-- **Operator-managed sources.** Kubernetes uses the server's configured credentials by default. With `--oidc-kubernetes-credentials <AUD>`, requests use each signed-in user's verified ID token and Kubernetes RBAC evaluates that user. Client sessions cannot change the shared kubeconfig source settings, and each request can select only the operator's configured source.
+- **Operator-managed sources.** Kubernetes uses the server's configured credentials by default. With `--oidc-kubernetes-credentials <AUD>`, requests use each signed-in user's verified ID token and Kubernetes RBAC evaluates that user. With `--kubernetes-impersonation`, the server acts as each signed-in user instead. Client sessions cannot change the shared kubeconfig source settings, and each request can select only the operator's configured source.
 - **Independent sessions.** A new sign-in opens another session without taking over existing clients. Each session owns its live streams, Pod exec sessions and port forwards. Closing or expiring one session leaves the others active. Saved workspaces and UI settings still use client storage; durable per-user server storage remains proposed.
 - **One authentication mode per server.** Choose a per-start token, Cloudflare Access or OpenID Connect (OIDC) when starting the server. The modes cannot be combined.
 
@@ -109,6 +109,10 @@ The issuer must use HTTPS, and its discovery document must return the same issue
 
 To forward each user's ID token to Kubernetes, add `--oidc-kubernetes-credentials <AUD>`. Kubernetes must accept the configured issuer and audience, and the ID token must contain that audience. Kubeconfig still selects the cluster and CA, but its authentication is removed from forwarded requests. Refresh tokens stay in server memory; renewal cannot extend the sign-in beyond 12 hours. If the ID token is unavailable or expired, KubeCove blocks new Kubernetes requests locally, including watch reconnects. A successful renewal restores access for an active session. Closing the session permanently disables its bearer and discards pending Actions reviews.
 
+When the API server does not trust your identity provider, use impersonation instead. The server then calls Kubernetes as each signed-in user and their groups, so your RoleBindings apply. [Per-user Kubernetes access](https://github.com/Timpan4/kubecove/blob/main/docs/kubernetes-users.md) explains the Helm chart, `User` objects, blocking and hardening.
+
+Settings → Account shows the username and groups Kubernetes sees, your open sessions and **Sign out everywhere**, which ends your sign-ins on all devices. If an admin blocks you or your groups change, your session ends at once and KubeCove says why.
+
 **Sign out** revokes the current sign-in, clears its bound bearer slots and closes the session identified by a matching resume token. Other sockets using that sign-in close and follow the disconnect grace policy. Tabs sharing the cookie share its revocation; separate sign-ins remain valid, including another sign-in for the same user. Sign-out does not sign you out of the identity provider.
 
 For an Authentik example and Cloudflare Tunnel transport, see the [container deployment guide](https://github.com/Timpan4/kubecove/tree/main/deploy#openid-connect-with-authentik). The security contract is [ADR 0022](https://github.com/Timpan4/kubecove/blob/main/docs/decisions/0022-oidc-server-sign-in.md).
@@ -149,7 +153,7 @@ To chart them, import [`deploy/grafana/kubecove-server.json`](https://github.com
 
 - Non-loopback TCP requires `--allow-remote` and TLS. Unix sockets (`--socket`) use mode `0600`, cannot be combined with TLS or remote TCP, and need an exact `--public-origin` for browser access.
 - In shared-credential mode, anyone allowed to sign in gets the server's Kubernetes permissions, subject to KubeCove's guarded workflows. The server's OS account and startup token must remain trusted.
-- OIDC and Cloudflare Access control who can sign in to KubeCove. Kubernetes uses the server's configured credentials by default; grant that identity only what every permitted user should have. Opt-in OIDC forwarding uses each user's verified ID token and Kubernetes RBAC. Cloudflare Access does not forward its JWT to Kubernetes.
+- OIDC and Cloudflare Access control who can sign in to KubeCove. Kubernetes uses the server's configured credentials by default; grant that identity only what every permitted user should have. Opt-in OIDC forwarding and impersonation use each user's own Kubernetes RBAC. By default, impersonation lets the server's Kubernetes account act as anyone, so protect that account like a cluster admin. Cloudflare Access does not forward its JWT to Kubernetes.
 - Kubernetes and Argo CD access follows the [safety and data-handling rules](https://github.com/Timpan4/kubecove/wiki/Safety-Data-and-Architecture). KubeCove does not run arbitrary shell commands or deploy an in-cluster agent.
 
 For engineering and security contracts, see [ADR 0020: Headless Server Mode](https://github.com/Timpan4/kubecove/blob/main/docs/decisions/0020-headless-server-mode.md), [ADR 0021: File Credential Store Without a Keyring](https://github.com/Timpan4/kubecove/blob/main/docs/decisions/0021-file-credential-store-without-keyring.md) and [ADR 0022: OIDC Server Sign-in](https://github.com/Timpan4/kubecove/blob/main/docs/decisions/0022-oidc-server-sign-in.md). Published release assets decide whether a server build is available for download.

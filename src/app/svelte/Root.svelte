@@ -38,6 +38,8 @@
 		if (USE_BROWSER_DEV_MOCKS) return;
 		const unsubscribe = subscribeBrowserSession((state) => {
 			browserSession = state;
+			// Another session may belong to another person or carry other permissions.
+			if (state.status !== "ready") queryClient.clear();
 		});
 		void initializeBrowserSession();
 		return unsubscribe;

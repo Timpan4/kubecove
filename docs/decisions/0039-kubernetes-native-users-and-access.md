@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted 2026-12-24. Approved by the product owner after architectural review; implementation is starting now and nothing here is tested on a cluster yet.
+Accepted 2026-12-24. Approved by the product owner after architectural review; build steps 1 to 4 are implemented. The [per-user access test](../../e2e/per-user-access/README.md) covers them against real API servers from Kubernetes 1.34 to 1.37. Steps 5 and 6 are not started. Terminals, log streams and port forwards were not tested on a cluster with nodes.
+
+An implementation detail the design did not foresee: Kubernetes charges 350,000 units of CEL cost for each authorizer check and allows 1,000,000 per rule. The escalation policy therefore splits its group checks over eight rules, and the `User` schema allows at most 16 groups.
 
 This replaces the server-side personal kubeconfig upload and private-source provisioning proposals in [ADR 0023](0023-multi-user-sessions-and-persistence.md) (ADR 0023 stays Proposed for its remaining persistence and migration scope). It amends:
 

@@ -1,0 +1,89 @@
+{{- /* Reject settings that would be ignored, or that would grant more than they appear to. */}}
+{{- $v := .Values }}
+{{- $mode := $v.kubernetesAccess.mode }}
+{{- $cap := $v.capabilities }}
+{{- if not (has $mode (list "impersonation" "forwardToken" "shared")) }}
+{{- fail "kubernetesAccess.mode must be impersonation, forwardToken or shared" }}
+{{- end }}
+{{- if not (or $v.image.tag $v.image.digest) }}
+{{- fail "set image.tag or image.digest to a KubeCove release after 0.18.1, which has per-user access" }}
+{{- end }}
+{{- if and $v.oidc.issuer (not $v.oidc.clientId) }}
+{{- fail "oidc.issuer requires oidc.clientId" }}
+{{- end }}
+{{- if and (ne $mode "shared") (not $v.oidc.issuer) }}
+{{- fail (printf "kubernetesAccess.mode=%s requires oidc.issuer and oidc.clientId. Without OIDC, set kubernetesAccess.mode=shared, where everyone uses one Kubernetes account." $mode) }}
+{{- end }}
+{{- if and $v.oidc.issuer (or (not $v.tls.secretName) (not (hasPrefix "https://" $v.publicOrigin))) }}
+{{- fail "OIDC requires tls.secretName and an https:// publicOrigin" }}
+{{- end }}
+{{- if and $v.tls.secretName (not (hasPrefix "https://" $v.publicOrigin)) }}
+{{- fail "tls.secretName requires an https:// publicOrigin" }}
+{{- end }}
+{{- if and (eq $mode "forwardToken") (not $v.kubernetesAccess.audience) }}
+{{- fail "kubernetesAccess.mode=forwardToken requires kubernetesAccess.audience, the OIDC client ID that the API server accepts" }}
+{{- end }}
+{{- if ne $mode "impersonation" }}
+{{- $ignored := dict
+  "oidc.groupsPrefix" $v.oidc.groupsPrefix
+  "oidc.usernameClaim" $v.oidc.usernameClaim
+  "users.defaultGroup" $v.users.defaultGroup
+  "impersonation.allowedGroups" $v.impersonation.allowedGroups
+  "impersonation.allowedUsers" $v.impersonation.allowedUsers
+  "capabilities.readOnly" $cap.readOnly }}
+{{- range $name, $value := $ignored }}
+{{- if $value }}{{ fail (printf "%s has no effect with kubernetesAccess.mode=%s. Remove it or use impersonation." $name $mode) }}{{ end }}
+{{- end }}
+{{- end }}
+{{- if not $cap.readOnly }}
+{{- $exceptions := dict
+  "capabilities.secrets" $cap.secrets
+  "capabilities.exec" $cap.exec
+  "capabilities.writes.namespaces" $cap.writes.namespaces
+  "capabilities.userManagement" $cap.userManagement
+  "capabilities.extraReadApiGroups" $cap.extraReadApiGroups }}
+{{- range $name, $value := $exceptions }}
+{{- if $value }}{{ fail (printf "%s is an exception to capabilities.readOnly, which is off" $name) }}{{ end }}
+{{- end }}
+{{- end }}
+{{- if and $cap.readOnly (semverCompare "<1.36.0-0" .Capabilities.KubeVersion.Version) }}
+{{- fail (printf "capabilities.readOnly needs constrained impersonation from Kubernetes 1.36, and this cluster is %s. Set impersonation.allowedGroups to groups that only have read access instead." .Capabilities.KubeVersion.Version) }}
+{{- end }}
+{{- range $cap.extraReadApiGroups }}
+{{- if or (not .) (contains "*" .) }}
+{{- fail "capabilities.extraReadApiGroups must name API groups. An empty name or a wildcard would include Secrets and exec." }}
+{{- end }}
+{{- end }}
+{{- range $cap.writes.namespaces }}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" .) }}
+{{- fail "capabilities.writes.namespaces must list namespace names" }}
+{{- end }}
+{{- if eq . $.Release.Namespace }}
+{{- fail "capabilities.writes.namespaces cannot include KubeCove's own namespace, where a change could take over its ServiceAccount" }}
+{{- end }}
+{{- end }}
+{{- /* An empty resourceNames entry or list matches every name in RBAC. */}}
+{{- range $setting, $names := dict "impersonation.allowedGroups" $v.impersonation.allowedGroups "impersonation.allowedUsers" $v.impersonation.allowedUsers }}
+{{- range $names }}
+{{- if or (not (kindIs "string" .)) (not (regexMatch "^[!-~]([ -~]*[!-~])?$" (toString .))) (eq (toString .) "*") }}
+{{- fail (printf "%s must list exact names. Kubernetes does not expand wildcards there." $setting) }}
+{{- end }}
+{{- if hasPrefix "system:" (lower .) }}
+{{- fail (printf "%s cannot include system: names" $setting) }}
+{{- end }}
+{{- if and (eq $setting "impersonation.allowedUsers") (hasPrefix "kubecove:" (lower .)) (ne . "kubecove:user") }}
+{{- fail "impersonation.allowedUsers cannot include kubecove: names, except kubecove:user" }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- with $v.users.defaultGroup }}
+{{- if hasPrefix "system:" (lower .) }}
+{{- fail "users.defaultGroup cannot be a system: group" }}
+{{- end }}
+{{- if and (include "kubecove.allowlisted" $) (not (has . $v.impersonation.allowedGroups)) }}
+{{- fail "users.defaultGroup must also be in impersonation.allowedGroups" }}
+{{- end }}
+{{- end }}
+{{- if or (hasPrefix "system:" (lower $v.oidc.groupsPrefix)) (hasPrefix "kubecove:" (lower $v.oidc.groupsPrefix)) }}
+{{- fail "oidc.groupsPrefix cannot start with system: or kubecove:" }}
+{{- end }}

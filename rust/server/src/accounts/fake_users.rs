@@ -54,7 +54,7 @@ impl FakeUsers {
             kubernetes_username: None,
             groups: Vec::new(),
             blocked: false,
-            signs_in_not_before: None,
+            sign_ins_not_before: None,
             not_before_unix: None,
             display_name: None,
             last_sign_in_time: None,

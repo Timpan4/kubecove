@@ -1,4 +1,5 @@
 import { writable } from "svelte/store";
+import type { AccessRefusal } from "./account-types";
 
 // The browser parity driver exercises the native client's remote settings with fixtures.
 async function invoke<T>(command: string, args?: { serverUrl: string; token: string }): Promise<T> {
@@ -21,6 +22,8 @@ export type RemoteSessionState =
 	| "waitingForBrowser"
 	| "reconnecting"
 	| "sessionEnded"
+	| "accessChanged"
+	| "accessRefused"
 	| "signInExpired"
 	| "sessionExpired";
 
@@ -37,6 +40,8 @@ export interface RemoteConnectionSummary {
 	signInMemoryOnly: boolean;
 	/** Native credential storage could not delete an ended sign-in; the app does not use it again until a new sign-in replaces it. */
 	signInNotDeleted: boolean;
+	/** Why the server refused a verified sign-in (ADR 0039). */
+	accessRefusal: AccessRefusal | null;
 }
 
 let desktopRemoteSummary: RemoteConnectionSummary | null = null;
@@ -111,6 +116,13 @@ export async function startNewDesktopRemoteSession(): Promise<RemoteConnectionSu
 /** Revokes the sign-in at the server and forgets it here. The server stays selected. */
 export async function signOutDesktopRemote(): Promise<RemoteConnectionSummary> {
 	const summary = await invoke<RemoteConnectionSummary>("remote_sign_out");
+	setRemoteState(summary);
+	return summary;
+}
+
+/** Ends every session this person has on the server, on all devices. The server stays selected. */
+export async function signOutDesktopRemoteEverywhere(): Promise<RemoteConnectionSummary> {
+	const summary = await invoke<RemoteConnectionSummary>("remote_sign_out_everywhere");
 	setRemoteState(summary);
 	return summary;
 }

@@ -157,6 +157,11 @@ export const ADVANCED_ROWS = {
 	},
 } satisfies Record<string, SettingsRowMeta>;
 
+export const ACCOUNT_ROW: SettingsRowMeta = {
+	title: "Account",
+	description: "Who is signed in, their Kubernetes username and groups, active sessions, and KubeCove users.",
+};
+
 export const SERVER_INFO_ROW: SettingsRowMeta = {
 	title: "Server information",
 	description: "KubeCove server version and active credential storage on this host.",

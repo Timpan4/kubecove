@@ -586,4 +586,5 @@ export function isAppError<Value>(value: Value): value is Value & AppError {
 export * from "./tauri-inspection";
 export * from "./gitops-controllers";
 export * from "./tauri-diagnostics";
+export * from "./tauri-account";
 export * from "./tauri-rollout";

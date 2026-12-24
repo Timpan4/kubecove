@@ -39,6 +39,7 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 - [Product and architecture](product-and-architecture.md) — current product principles, desktop architecture, and trust boundaries.
 - [Release Guide](release.md) — release preparation and publishing.
 - [Headless server operations](wiki/Remote-Server.md) — supported remote-host setup and secure access.
+- [Per-user Kubernetes access](kubernetes-users.md): sign-in with your identity provider, `User` objects, the Helm chart, hardening options and migration from the example manifest.
 - [Container and Kubernetes deployment](../deploy/README.md) — image build, RBAC choice, private k0s access, Cloudflare Tunnel and Access, and OIDC with Authentik.
 
 ## Governance

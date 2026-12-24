@@ -1,0 +1,194 @@
+# Per-user Kubernetes access
+
+With per-user access, each person who signs in to `kubecove-server` acts in Kubernetes as themselves. Your existing RoleBindings decide what they can see and change. KubeCove has no permission system of its own. [ADR 0039](decisions/0039-kubernetes-native-users-and-access.md) records the design.
+
+Use the [Helm chart](../deploy/helm/kubecove). It installs the server, its RBAC, the `users.kubecove.io` custom resource and the admission policies.
+
+## Choose a mode
+
+| `kubernetesAccess.mode` | Who Kubernetes sees | Use it when |
+| --- | --- | --- |
+| `impersonation` (default) | The signed-in person, through [user impersonation](https://kubernetes.io/docs/reference/access-authn-authz/user-impersonation/) | The API server does not trust your identity provider. Works on every supported cluster. |
+| `forwardToken` | The signed-in person, from their own ID token | The API server accepts tokens from the same OIDC issuer. KubeCove's own account then has no way to act as anyone. |
+| `shared` | KubeCove's ServiceAccount, for everyone | One person, or a group that should all have the same access |
+
+Cloudflare Access sign-in and startup tokens always use the shared account.
+
+## Install
+
+You need Kubernetes 1.30 or later, an OIDC application with the redirect URI `https://<host>/api/v1/oidc/callback`, and a `kubernetes.io/tls` Secret. KubeCove terminates TLS itself. A proxy in front must connect over HTTPS and keep the Host header.
+
+```yaml
+# values.yaml
+image:
+  tag: "<version>" # a release after 0.18.1
+publicOrigin: https://kubecove.example.com
+tls:
+  secretName: kubecove-tls
+oidc:
+  issuer: https://id.example.com/
+  clientId: kubecove
+  clientSecret:
+    name: kubecove-oidc
+  scopes: "profile groups"
+```
+
+```sh
+kubectl create namespace kubecove
+helm install kubecove deploy/helm/kubecove --namespace kubecove --values values.yaml
+```
+
+The chart is installed from this repository. It is not published to a chart registry yet.
+
+Then bind a group from your provider to a role, as you would for `kubectl`:
+
+```sh
+kubectl create clusterrolebinding developers-view --clusterrole=view --group=developers
+```
+
+People in `developers` now see what `view` allows. Settings → Account shows each person the username and groups Kubernetes sees, and which groups KubeCove ignored.
+
+### Groups and usernames
+
+- `oidc.groupsClaim` names the ID token claim with the groups. The default is `groups`. Most providers need an extra scope or a claim mapping.
+- `oidc.groupsPrefix` is added to every group. Use it when names from your provider could match groups you use for something else.
+- KubeCove ignores groups that start with `system:` or `kubecove:` in any letter case, are not printable ASCII, or have outer spaces. It never trims or changes a name.
+- `users.defaultGroup` gives everyone who can sign in one group. Without it, a person with no usable group and no username gets no access.
+- A person without a username acts as `kubecove:user`. Never bind a role to that name, because many people share it. The `kubecove.io/subject` audit field tells them apart.
+- `oidc.usernameClaim` takes the Kubernetes username from a claim. Use only a claim that your provider's admins control and that never changes. Anyone who can edit it can become any other user.
+
+Kubernetes ends access when groups change, but KubeCove learns about it from the provider. It renews sign-ins in the background and ends a session once groups have not been confirmed for `users.maxGroupStaleness`, 15 minutes by default. A sign-in lasts at most 12 hours. If your provider issues no refresh token, the sign-in ends with the ID token or at that limit, whichever is first. Some providers need the `offline_access` scope.
+
+## Manage users
+
+KubeCove stores one `User` object per person in its own namespace:
+
+```yaml
+apiVersion: kubecove.io/v1alpha1
+kind: User
+metadata:
+  name: u-6dad79fe775e363fde77c741e01a6e4f
+  namespace: kubecove
+spec:
+  issuer: https://id.example.com/
+  subject: 6f1c0b7e
+  kubernetesUsername: anna   # optional: reuse Anna's personal RoleBindings
+  groups:                    # optional: extra groups, always kubecove:*
+    - kubecove:viewers
+  blocked: false
+```
+
+`kubernetesUsername` and `groups` apply only with `impersonation`. With `forwardToken` the object is used for blocking and signing out.
+
+By default the object is created at first sign-in, with only the issuer and subject. Set `autoCreateUsers: false` to require an admin to create it first. The person then sees a waiting screen with the name, issuer and subject to send you.
+
+Manage users with `kubectl`, GitOps, or Settings → Account → Users. The page uses your own Kubernetes permissions, so you need `list`, `create` and `patch` on `users.kubecove.io` in KubeCove's namespace.
+
+| Task | Change |
+| --- | --- |
+| Block a person | `blocked: true`. Their sessions, streams, terminals and port forwards end at once. |
+| End every sign-in made so far | Set `signInsNotBefore` to the current time. A future time also refuses new sign-ins until then. |
+| Remove a person | Block them. Deleting the object ends their sessions, but with `autoCreateUsers: true` they get a new one at the next sign-in. |
+
+Anyone can end their own sessions on all devices with **Sign out everywhere**. It needs no Kubernetes permission.
+
+### Write access to users is privileged
+
+Whoever sets `kubernetesUsername` or `groups` decides what a person can do in the cluster. Kubernetes RBAC does not check that by itself. The chart installs a `ValidatingAdmissionPolicy` that lets you add only usernames and groups that you may `impersonate`. For example, this lets support staff hand out one group:
+
+```yaml
+rules:
+  - apiGroups: [kubecove.io]
+    resources: [users]
+    verbs: [get, list, watch, create, patch]
+  - apiGroups: [""]
+    resources: [groups]
+    resourceNames: ["kubecove:viewers"]
+    verbs: [impersonate]
+```
+
+A GitOps controller that applies `User` objects needs the same permission. Do not aggregate `users.kubecove.io` into the built-in `admin` or `edit` roles. A second policy stops KubeCove's own ServiceAccount from writing anything except the issuer and subject.
+
+### Object names
+
+The name is `u-` and the first 32 hexadecimal characters of a SHA-256 hash. The hash input is the issuer's length in bytes as an 8-byte big-endian number, the issuer, the subject's length in the same form, and the subject. KubeCove ignores objects with any other name.
+
+```python
+import hashlib
+
+def user_name(issuer, subject):
+    parts = (value.encode() for value in (issuer, subject))
+    data = b"".join(len(part).to_bytes(8, "big") + part for part in parts)
+    return "u-" + hashlib.sha256(data).hexdigest()[:32]
+
+assert user_name("https://id.example.com/", "6f1c0b7e") == "u-6dad79fe775e363fde77c741e01a6e4f"
+```
+
+## What a stolen KubeCove pod can do
+
+KubeCove's code never impersonates `system:` users or groups. Someone who takes over the pod or its token can skip that code. Kubernetes RBAC is then the only limit:
+
+| Setup | What the attacker gets |
+| --- | --- |
+| `impersonation`, default | Effectively cluster-admin. The account may impersonate any user and group. |
+| `impersonation` with an allowlist | Whatever the listed groups and usernames can do |
+| `impersonation` with an allowlist and `readOnly` | Reads by the listed groups and usernames, without Secrets, exec or proxies |
+| `forwardToken` | The tokens held in memory, for as long as your provider renews them. The account itself reaches only `users.kubecove.io`. |
+| `shared` | Whatever `sharedClusterRole` allows |
+
+The default matches `kubectl` and needs no list to maintain. If the pod's exposure worries you, use `forwardToken` where the API server supports it, or the options below.
+
+### Limit who KubeCove can act as
+
+```yaml
+impersonation:
+  allowedGroups: [developers, "kubecove:viewers"]
+  allowedUsers: [anna]
+```
+
+Setting either list restricts both. KubeCove leaves out groups that are not listed and shows them under Settings → Account. A person whose username is not listed gets no access. `kubecove:user` is always allowed.
+
+### Read-only mode
+
+`capabilities.readOnly: true` caps everyone to reads, including cluster admins. Kubernetes enforces it through [constrained impersonation](https://kubernetes.io/docs/reference/access-authn-authz/user-impersonation/), which needs Kubernetes 1.36 or later with the `ConstrainedImpersonation` feature gate on. The chart refuses older versions. There, list only groups that have read access in `impersonation.allowedGroups`.
+
+| Exception | What it allows |
+| --- | --- |
+| `capabilities.secrets` | Reading Secrets. Helm keeps releases in Secrets, so Helm views are empty without it. |
+| `capabilities.exec` | Terminals and port forwards |
+| `capabilities.writes.namespaces` | Changes in the listed namespaces. KubeCove's own namespace is refused. |
+| `capabilities.userManagement` | Changes on the Users page |
+| `capabilities.extraReadApiGroups` | Reading more custom resources. The chart lists the built-in, Argo CD, Flux, cert-manager, Cilium and KEDA groups. |
+
+The cap ends if KubeCove's account also holds the plain `impersonate` verb or a `*` verb through any other binding. The server checks this at startup and every ten minutes, and stops serving users when it finds one.
+
+## Move from the example manifest
+
+[`deploy/kubernetes/kubecove.yaml`](../deploy/kubernetes/kubecove.yaml) binds KubeCove's ServiceAccount to `view`. With per-user access that account must not read workloads, and the server refuses to start while it can.
+
+1. Set up the OIDC application, the TLS Secret and `values.yaml` as above. To keep the data volume, set `persistence.existingClaim: kubecove-data`.
+2. Remove the old workload and its permissions. The PersistentVolumeClaim and namespace stay.
+
+   ```sh
+   kubectl -n kubecove delete deployment/kubecove configmap/kubecove-kubeconfig serviceaccount/kubecove
+   kubectl delete clusterrolebinding kubecove-view
+   ```
+
+   Also delete any other binding you gave that ServiceAccount, such as `cluster-admin`.
+3. Install the chart.
+4. Bind your provider's groups to roles before people sign in. Someone who relied on the shared account has only their own permissions now.
+
+Saved workspaces are kept in each person's browser or desktop app and are not affected. Connected Argo CD sign-ins on the server are kept per person.
+
+## When access fails
+
+| Message | Cause and fix |
+| --- | --- |
+| No cluster access yet | The token had no usable group. Compare `oidc.groupsClaim` and `oidc.scopes` with your provider, or assign the user a group. |
+| Your KubeCove user hasn't been created yet | `autoCreateUsers` is off. Create the `User` object with the values shown. |
+| No visible access | Sign-in worked, but no role is bound to the person's username or groups. |
+| KubeCove cannot check your access | The server cannot read `User` objects, or its self-check failed. The server log names the permission. |
+| `can list pods` at startup | The ServiceAccount still has a workload binding. Remove it. |
+| `--mcp cannot be combined with --kubernetes-impersonation` | MCP requests carry no person's identity, so the server refuses the combination. |
+
+Not available yet: workspaces stored per user on the server, and per-user access to several clusters. Users and permission checks use one kubeconfig context.

@@ -145,7 +145,7 @@ test("Rust pass records require exact inputs, runner identity and a pull request
     // GitHub leaves skipped background steps out of the steps context entirely.
     const server = { PASS_TASK: "server", PASS_KEY: key.replace("gpui-test", "server") };
     const serverIds = ["setup-mbx", "activate-cargo", "dependency-tree", "api-only", "browser-build", "test-server", "lint-server", "build-server", "headless-report"];
-    const background = ["server-command-contract", "http-lifecycle"];
+    const background = ["server-command-contract", "http-lifecycle", "per-user-access"];
     const base = Object.fromEntries(["setup-rust", "rust-cache", "rust-pass", "pass-cache", "decide-pass"].map((id) => [id, { outcome: "success", conclusion: "success" }]));
     const ran = { ...base, "decide-pass": { ...base["decide-pass"], outputs: { skip: "false" } }, ...Object.fromEntries([...serverIds, ...background].map((id) => [id, { outcome: "success", conclusion: "success" }])) };
     const serverKey = cache(server).key;
