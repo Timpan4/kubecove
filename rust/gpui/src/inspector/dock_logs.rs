@@ -5,7 +5,7 @@ use super::{
     controls::{Variant, button},
     detail::{Detail, DetailTab, ResourceDetail},
     dock::{DockTab, dock_button},
-    exec::{PodState, PodTarget},
+    exec::{PodState, PodTarget, details_uid},
     logs_state::{LogStatus, LogsState},
     logs_tab::logs_panel,
 };
@@ -16,7 +16,6 @@ use crate::{
     ui,
 };
 use gpui_kit::{AnyElement, Context, FocusHandle, Task, Window, div, prelude::*, px};
-use kubecove_lib::models::ResourceSummary;
 use std::time::Duration;
 
 /// `POD_CHECK_INTERVAL` in `SessionDock.svelte`.
@@ -81,20 +80,23 @@ fn status_dot(status: &str) -> gpui_kit::Div {
 }
 
 impl Inspector {
-    pub(super) fn docked_logs(&self, target: &ResourceSummary) -> impl Iterator<Item = &LogTab> {
-        self.dock.logs.iter().filter(|tab| {
+    fn docked_logs(&self, detail: &ResourceDetail) -> impl Iterator<Item = &LogTab> {
+        let target = &detail.data.summary;
+        let uid = details_uid(&detail.data).or(detail.listed_uid.as_deref());
+        self.dock.logs.iter().filter(move |tab| {
             let resource = &tab.logs.resource;
             resource.cluster == target.cluster
                 && resource.kind == target.kind
                 && resource.namespace == target.namespace
                 && resource.name == target.name
+                && (!tab.logs.is_pod() || uid.is_none() || tab.logs.started_uid.as_deref() == uid)
         })
     }
 
     /// The newest docked stream that answers for the open target: any of its streams, unless
     /// another container's logs, another run's or another period's were asked for.
     pub(super) fn docked_answer(&self, detail: &ResourceDetail) -> Option<&LogTab> {
-        self.docked_logs(&detail.data.summary)
+        self.docked_logs(detail)
             .filter(|tab| detail.log_range.is_none() || tab.logs.view.range == detail.log_range)
             .filter(|tab| {
                 detail.log_target.as_ref().is_none_or(|asked| {
@@ -307,10 +309,7 @@ impl Inspector {
         detail: &ResourceDetail,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let docked: Vec<_> = self
-            .docked_logs(&detail.data.summary)
-            .map(|tab| tab.logs.id)
-            .collect();
+        let docked: Vec<_> = self.docked_logs(detail).map(|tab| tab.logs.id).collect();
         let last = *docked.last()?;
         let shown = self.docked_answer(detail).map_or(last, |tab| tab.logs.id);
         let title = match docked.len() {

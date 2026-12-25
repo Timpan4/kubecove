@@ -385,15 +385,13 @@ function compareRevisions(
 	const waits = ({ provider, state }: DeliveryController) => provider !== "argo" || state !== "delivered";
 	const leftMatches = sameValues(revisionsOf(left, "available"), rightApplied);
 	const rightMatches = sameValues(revisionsOf(right, "available"), leftApplied);
-	const [leftBehind, rightBehind] = [leftMatches && waits(left), rightMatches && waits(right)];
-	if (leftMatches !== rightMatches && !leftBehind && !rightBehind) {
-		const [settled, other, revision] = leftMatches ? [leftName, rightName, rightApplied] : [rightName, leftName, leftApplied];
-		return { headline: NOT_BEHIND, lines: [`${other} applied ${short(revision)}. Argo CD found nothing to sync at it in ${settled}.`, ...lines] };
-	}
-	if (leftBehind === rightBehind) {
+	if (leftMatches === rightMatches) {
 		return { headline: NOT_BEHIND, lines: ["The applied revisions differ, but the evidence does not show which is newer.", ...lines] };
 	}
-	const [behind, ahead, applied] = leftBehind ? [leftName, rightName, rightApplied] : [rightName, leftName, leftApplied];
+	const [behind, ahead, applied] = leftMatches ? [leftName, rightName, rightApplied] : [rightName, leftName, leftApplied];
+	if (!waits(leftMatches ? left : right)) {
+		return { headline: NOT_BEHIND, lines: [`${ahead} applied ${short(applied)}. Argo CD found nothing to sync at it in ${behind}.`, ...lines] };
+	}
 	return {
 		headline: `${behind} is behind ${ahead}.`,
 		lines: [`${ahead} applied ${short(applied)}. It is available to ${behind} but not applied there.`, ...lines],

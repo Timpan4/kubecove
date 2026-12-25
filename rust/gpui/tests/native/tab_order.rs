@@ -189,6 +189,23 @@ fn a_popover_keeps_tab_inside_and_gives_focus_back(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn argo_options_open_from_the_keyboard_and_return_focus(cx: &mut TestAppContext) {
+    let handle = super::argo::open_argo(cx, Arc::new(Controlled::default()));
+    for (trigger, panel, key) in [
+        ("argo-refresh-options", "argo-refresh-panel", "enter"),
+        ("argo-sync-options", "argo-sync-panel", "space"),
+    ] {
+        tab_to(cx, handle, trigger);
+        press(cx, handle, key);
+        assert!(drawn(cx, handle, panel), "{key} did not open {trigger}");
+        assert_eq!(press(cx, handle, "escape"), trigger);
+        cx.background_executor
+            .advance_clock(std::time::Duration::from_secs(1));
+        assert!(!drawn(cx, handle, panel));
+    }
+}
+
+#[gpui_kit::test]
 fn the_launcher_keeps_tab_inside(cx: &mut TestAppContext) {
     let handle = open(cx, Arc::new(Controlled::default()));
     tab_to(cx, handle, "header-workspaces");

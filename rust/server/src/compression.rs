@@ -61,7 +61,9 @@ fn accepts_gzip(headers: &HeaderMap) -> bool {
         let (name, parameters) = item.split_once(';').unwrap_or((item, ""));
         let accepted = !parameters
             .trim()
-            .strip_prefix("q=")
+            .split_once('=')
+            .filter(|(key, _)| key.trim().eq_ignore_ascii_case("q"))
+            .map(|(_, quality)| quality)
             .is_some_and(|quality| quality.trim().parse::<f32>().is_ok_and(|q| q <= 0.0));
         match name.trim() {
             name if name.eq_ignore_ascii_case("gzip") => return accepted,
@@ -94,6 +96,8 @@ mod tests {
             ("list_resource_scope", "br, *;q=0.5", &large, true),
             ("list_resource_scope", "GZIP;q=0.5", &large, true),
             ("list_resource_scope", "gzip;q=0, *", &large, false),
+            ("list_resource_scope", "*, GZip;Q=0.000", &large, false),
+            ("list_resource_scope", "*;Q=0", &large, false),
             ("list_resource_scope", "br", &large, false),
             ("list_resource_scope", "", &large, false),
             ("list_resource_scope", "gzip", &small, false),

@@ -278,7 +278,11 @@
         { "action": "expectDockLogs", "lines": 1, "contains": "Previous app tail 200" },
         { "action": "coverageClick", "label": "Previous container" },
         { "action": "expectPageText", "text": "Lines from the earlier read of container app (previous instance)." },
-        { "action": "expectDockLogs", "lines": 1, "contains": "Previous app tail 200" }
+        { "action": "expectDockLogs", "lines": 1, "contains": "Previous app tail 200" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Logs" },
+        { "action": "dockControl", "operation": "openLogs" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p (Pod replaced) · logs · app, error", "mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · logs · app, live"] }
       ]
     },
     {
