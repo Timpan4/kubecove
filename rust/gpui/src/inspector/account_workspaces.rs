@@ -56,6 +56,12 @@ impl AccountWorkspaces {
     pub(super) fn is_on(&self) -> bool {
         self.on
     }
+
+    /// Whether the store can hold a person's workspaces. While the list is read, and after
+    /// that failed, what they made is in the same store.
+    pub(super) fn may_hold_personal(&self) -> bool {
+        self.on || self.load.is_some() || self.load_error.is_some()
+    }
 }
 
 fn now() -> String {
@@ -72,6 +78,7 @@ impl Inspector {
     /// server must neither see nor receive them.
     pub(super) fn forget_account_workspaces(&mut self) {
         let account = std::mem::take(&mut self.account_workspaces);
+        let personal = account.may_hold_personal();
         self.account_workspaces.reopen = self
             .launcher
             .active
@@ -79,8 +86,7 @@ impl Inspector {
             .map(|link| link.account_id.clone())
             // A second reset finds no links, and must not lose the open workspace.
             .or(account.reopen);
-        // After a failed read, workspaces that the person made are in the same store.
-        if !account.on && account.load_error.is_none() {
+        if !personal {
             return;
         }
         // The next load reads this store again. After a disconnect the selected store is this
