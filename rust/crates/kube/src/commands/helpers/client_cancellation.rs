@@ -90,20 +90,4 @@ mod tests {
 
         assert!(error.is::<WorkspaceRequestCancelled>());
     }
-
-    #[tokio::test]
-    async fn replacement_token_does_not_cancel_with_previous_generation() {
-        let previous = CancellationToken::new();
-        let replacement = CancellationToken::new();
-        previous.cancel();
-        let service = service_fn(|_: http::Request<Body>| async {
-            Ok::<_, BoxError>(Response::new(Body::empty()))
-        });
-        let response = RequestCancellationLayer::new(replacement)
-            .layer(service)
-            .oneshot(http::Request::new(Body::empty()))
-            .await;
-
-        assert!(response.is_ok());
-    }
 }

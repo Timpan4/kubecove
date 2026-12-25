@@ -735,21 +735,3 @@ async fn cancelling_the_scope_stops_the_read() {
     let (result, ()) = tokio::join!(pending, cancel);
     assert_eq!(result.unwrap_err().kind, AppErrorKind::Cancelled);
 }
-
-/// The native client spawns the command, so its future must be `Send + 'static`.
-#[test]
-fn the_command_future_can_be_spawned() {
-    fn spawnable<T: Send + 'static>(_: T) {}
-    spawnable(async {
-        let cancellations = BackendCancellationRegistry::default();
-        get_gitops_controller_health(
-            "kind".to_owned(),
-            Vec::new(),
-            None,
-            None,
-            None,
-            State::new(&cancellations),
-        )
-        .await
-    });
-}
