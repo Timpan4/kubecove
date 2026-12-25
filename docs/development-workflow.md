@@ -277,8 +277,8 @@ inputs, which the workflow regression checks enforce.
 | Task | Compiler-bundle inputs | Pass inputs |
 | --- | --- | --- |
 | rust | `rust :!rust/gpui :!rust/server notes` | Compiler inputs plus `shared` |
-| gpui-clippy | `rust :!rust/server notes src/lib/*-workspace.json src/lib/tauri-dev-mock-overview.json` | Compiler inputs plus `shared` |
-| gpui-test | `rust :!rust/server notes src/lib/*-workspace.json src/lib/tauri-dev-mock-overview.json` | Compiler inputs plus `shared src e2e/parity/visual` |
+| gpui-clippy | `rust :!rust/server notes src/lib/*-workspace.json src/lib/tauri-dev-mock-overview.json src/lib/account-mocks.json` | Compiler inputs plus `shared` |
+| gpui-test | `rust :!rust/server notes src/lib/*-workspace.json src/lib/tauri-dev-mock-overview.json src/lib/account-mocks.json` | Compiler inputs plus `shared src e2e/parity/visual` |
 | server | `rust :!rust/gpui notes` | Compiler inputs plus `shared src public e2e scripts deploy tests/server-command-contract.test.ts` |
 
 The server's generated `dist/` comes from its audited browser inputs. The

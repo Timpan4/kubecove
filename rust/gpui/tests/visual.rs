@@ -175,6 +175,13 @@ mod visual {
                 *backend.shell_read_phase.lock().unwrap() = "contexts-failed".into();
             }
             // The startup check opens the offer automatically. Clicking the trigger would close it.
+            if matches!(view.as_str(), "settings-account" | "settings-users") {
+                backend.configure_account(if view == "settings-users" {
+                    "admin"
+                } else {
+                    "member"
+                });
+            }
             if view == "settings-updates.header-popover" {
                 backend.settings_script("update-available");
             }
@@ -269,7 +276,9 @@ mod visual {
                         });
                     }
                 }
-                "settings-agents"
+                "settings-account"
+                | "settings-users"
+                | "settings-agents"
                 | "settings-appearance"
                 | "settings-sessions"
                 | "settings-yaml"
@@ -282,6 +291,7 @@ mod visual {
                         window.click("open-settings", cx)
                     });
                     let category = match view.as_str() {
+                        "settings-account" | "settings-users" => "Account",
                         "settings-agents" => "AI agents",
                         "settings-appearance" => "Appearance",
                         "settings-sessions" => "Live sessions",

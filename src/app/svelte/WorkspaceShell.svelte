@@ -56,6 +56,7 @@
 	import { workspaceStore } from "@/features/workspaces/workspaceStore";
 	import AppSurfaces from "./AppSurfaces.svelte";
 	import { USE_BROWSER_DEV_MOCKS } from "@/lib/build-env";
+	import NoVisibleAccessNotice from "@/features/account/NoVisibleAccessNotice.svelte";
 	import DeferredSurface from "@/components/DeferredSurface.svelte";
 	import { browserMockSurfaces } from "./browserMockSurfaces";
 	import { remoteNotice } from "@/lib/remote-notice";
@@ -392,6 +393,7 @@
 					{/if}
 				{/snippet}
 			<ScrollArea class="h-full">
+				<NoVisibleAccessNotice hidden={viewMode === "settings"} />
 				{#if browserMockSurfaces && remoteNoticeShown}
 					<DeferredSurface load={browserMockSurfaces.remoteNotice} label="remote workspace notice">
 						{#snippet children(RemoteWorkspaceNotice)}

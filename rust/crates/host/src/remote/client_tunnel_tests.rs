@@ -58,6 +58,7 @@ async fn fake_server(invoke_response: Value) -> FakeServer {
             session_state: crate::remote::RemoteSessionState::Connected,
             sign_in_memory_only: false,
             sign_in_not_deleted: false,
+            access_refusal: None,
         },
         outgoing,
         channels: Mutex::default(),

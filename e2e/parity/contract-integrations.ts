@@ -27,10 +27,10 @@ function connectArgoProfile(item: JsonObject) {
 export const integrationsSteps = {
 	controlClock: noPayload,
 	advanceClock: (item) => ({ ms: count(item.ms) }),
-	remoteSessionSignal: (item) => ({ state: oneOf(["reconnecting", "sessionEnded", "signInExpired", "sessionExpired"], item.state, "a remote session signal") }),
+	remoteSessionSignal: (item) => ({ state: oneOf(["reconnecting", "sessionEnded", "accessChanged", "accessRefused", "signInExpired", "sessionExpired"], item.state, "a remote session signal") }),
 	expectRemoteNotice: (item) => ({ value: string(item.value) }),
 	expectNoRemoteNotice: noPayload,
-	clickRemoteNoticeButton: (item) => ({ label: oneOf(["Sign in", "Copy sign-in link", "Cancel", "Start a new session", "Disconnect"], item.label, "a remote notice button") }),
+	clickRemoteNoticeButton: (item) => ({ label: oneOf(["Sign in", "Copy sign-in link", "Cancel", "Start a new session", "Try again", "Sign out", "Disconnect"], item.label, "a remote notice button") }),
 	fillMcpPort: (item) => ({ value: string(item.value) }),
 	mcpControl: (item) => ({ control: oneOf(["MCP server", "Submit port", "Save", "Copy token", "Copy Claude Code command", "Rotate token", "Reload settings"], item.control, "an MCP control") }),
 	configureMcpSettingsFile: (item) => ({ file: oneOf(["invalid", "valid"], item.file, "an MCP settings file state") }),

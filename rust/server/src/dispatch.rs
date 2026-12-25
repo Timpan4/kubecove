@@ -10,18 +10,20 @@ use kubecove_lib::models::{
 };
 use kubecove_lib::{
     commands::{
-        self, AppUsageMonitor, ArgoConnectionStore, BackendCancellationRegistry, ClusterLiveStore,
-        PodExecRegistry, PortForwardRegistry, ResourceActionReviewStore, StreamRegistry,
+        self, AccountStore, AppUsageMonitor, ArgoConnectionStore, BackendCancellationRegistry,
+        ClusterLiveStore, PodExecRegistry, PortForwardRegistry, ResourceActionReviewStore,
+        StreamRegistry,
     },
     models::{
         AggregatedLogStreamRequest, AppError, AppErrorKind, ArgoApplicationRef,
         ArgoConfirmedTarget, ArgoConnectionProfile, ArgoManagedResource, ArgoOperationConfirmation,
         ArgoOperationRequest, ArgoServerEndpoint, CommandArgs, DeliveryTraceTarget,
-        DiscoveredResourceKind, FluxAutomationTarget, FluxResourceKind, LiveSessionCleanupRequest,
-        LogSourceSelection, PodExecSessionRequest, PodExecTerminalSize, PodLogStreamRequest,
-        PortForwardRequest, ProfileTarget, RbacAccessReviewRequest, ResourceActionConfirmation,
-        ResourceActionRequest, ResourceActionStateRequest, ResourceListRequest, ResourceWatchStart,
-        WatchResourceKey, YamlApplyRequest, YamlEncoding, YamlViewMode,
+        DiscoveredResourceKind, FluxAutomationTarget, FluxResourceKind, KubecoveUserUpdate,
+        LiveSessionCleanupRequest, LogSourceSelection, PodExecSessionRequest, PodExecTerminalSize,
+        PodLogStreamRequest, PortForwardRequest, ProfileTarget, RbacAccessReviewRequest,
+        ResourceActionConfirmation, ResourceActionRequest, ResourceActionStateRequest,
+        ResourceListRequest, ResourceWatchStart, WatchResourceKey, YamlApplyRequest, YamlEncoding,
+        YamlViewMode,
     },
     runtime::{Channel, State},
 };

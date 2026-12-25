@@ -2,10 +2,12 @@
 	import { Alert, AlertDescription, AlertTitle, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input } from "@/components/ui/svelte";
 	import {
 		loginToBrowserServer,
+		signOutBrowserSession,
 		startBrowserOidcSignIn,
 		takeOverBrowserSession,
 		type BrowserSessionState,
 	} from "@/lib/browser-runtime";
+	import AccessRefusalDetails from "@/features/account/AccessRefusalDetails.svelte";
 	import { LockKeyhole } from "lucide-svelte";
 
 	let { session }: { session: BrowserSessionState } = $props();
@@ -39,6 +41,18 @@
 		}
 	}
 
+	async function signOut() {
+		busy = true;
+		message = null;
+		try {
+			await signOutBrowserSession();
+		} catch (error) {
+			message = error instanceof Error ? error.message : String(error);
+		} finally {
+			busy = false;
+		}
+	}
+
 	async function signIn(event: SubmitEvent) {
 		event.preventDefault();
 		busy = true;
@@ -61,19 +75,33 @@
 			<CardTitle>
 				{session.status === "checking" || session.status === "connecting"
 					? "Connecting to KubeCove"
-					: session.status === "moved"
+					: session.status === "refused"
+						? (session.accessRefusal?.title ?? "No access")
+						: session.status === "moved"
 						? "Session ended"
 						: session.authenticationMode === "oidc"
 							? "Sign in to KubeCove"
 							: "Connect to KubeCove"}
 			</CardTitle>
 			<CardDescription>
-				Connect to the KubeCove server on {window.location.host}. Cluster access uses the server host's kubeconfig.
+				{#if session.status === "refused"}
+					You are signed in to the KubeCove server on {window.location.host}.
+				{:else}
+					Connect to the KubeCove server on {window.location.host}. The server decides which clusters you can reach.
+				{/if}
 			</CardDescription>
 		</CardHeader>
 		<CardContent class="flex flex-col gap-4">
 			{#if session.status === "checking" || session.status === "connecting"}
 				<p class="text-sm text-muted-foreground">Opening an authenticated session…</p>
+			{:else if session.status === "refused" && session.accessRefusal}
+				<p class="text-sm">{session.accessRefusal.message}</p>
+				<AccessRefusalDetails refusal={session.accessRefusal} />
+				{#if message}<p role="alert" class="text-sm text-destructive">{message}</p>{/if}
+				<div class="flex flex-wrap gap-2">
+					<Button type="button" disabled={busy} onclick={takeOver}>Try again</Button>
+					<Button type="button" variant="outline" disabled={busy} onclick={signOut}>Sign out</Button>
+				</div>
 			{:else}
 				{#if session.status === "moved"}
 					<Alert>

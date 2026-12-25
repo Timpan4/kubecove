@@ -13,6 +13,7 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 
 ## Engineering
 
+- [Kubernetes-native users and access](decisions/0056-kubernetes-native-users-and-access.md): generic OIDC, in-cluster `User` CRDs, `kubectl`-matching Kubernetes RBAC via token forwarding or impersonation, Helm hardening profiles, and multi-cluster / future Agent mode direction.
 - [Argo CD advanced sync](decisions/0043-argocd-advanced-sync.md) (proposed): selective sync, revisions per source, destructive options, and why automated sync blocks rollback.
 - [Flux retry reset, forced releases and image automation](decisions/0044-flux-exceptional-recovery.md) (Proposed): two separately reviewed HelmRelease requests, and why image automation has no actions.
 - [Guarded Flux reconcile, suspend and resume](decisions/0039-guarded-flux-operations.md): the fields KubeCove writes, the kinds and versions allowed, the review and what its result does and does not prove.
@@ -41,6 +42,7 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 - [Product and architecture](product-and-architecture.md) — current product principles, desktop architecture, and trust boundaries.
 - [Release Guide](release.md) — release preparation and publishing.
 - [Headless server operations](wiki/Remote-Server.md) — supported remote-host setup and secure access.
+- [Per-user Kubernetes access](kubernetes-users.md): sign-in with your identity provider, `User` objects, the Helm chart, hardening options and migration from the example manifest.
 - [Container and Kubernetes deployment](../deploy/README.md) — image build, RBAC choice, private k0s access, Cloudflare Tunnel and Access, and OIDC with Authentik.
 
 ## Governance
@@ -48,7 +50,7 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 - [Domain language](../GLOSSARY.md): resource observation, shown evidence, and freshness.
 - [Architecture decisions](decisions/) — accepted technical and safety decisions.
 - [Planning and milestones](milestones.md) — GitHub Issue and Milestone tracking direction.
-- [Multiple user sessions and persistence](decisions/0023-multi-user-sessions-and-persistence.md) — implemented session baseline and proposed private-source provisioning, persistent user workspaces, settings and migration.
+- [Multiple user sessions and persistence](decisions/0023-multi-user-sessions-and-persistence.md) — implemented session baseline and proposed persistent user workspaces, settings and migration (private-source provisioning replaced by [ADR 0056](decisions/0056-kubernetes-native-users-and-access.md)).
 - [Single command contract](decisions/0025-single-command-contract.md) records the shared command declaration used by `kubecove-server` HTTP dispatch and GPUI remote access, as well as the removal of legacy name-only operation commands.
 - [Cluster access by intent](decisions/0026-cluster-access-by-intent.md) — single module for Kubernetes clients named by intent, and the server's restriction to operator-configured kubeconfig sources.
 - [Server observability](decisions/0027-server-observability.md): structured server logs, redaction rules and the opt-in Prometheus metrics listener.

@@ -1,3 +1,4 @@
+use kubecove_models::AccessRefusal;
 use serde::{Deserialize, Serialize};
 
 /// How the selected server authenticates this desktop.
@@ -28,6 +29,10 @@ pub enum RemoteSessionState {
     SignInExpired,
     /// The grace window elapsed without a reconnect.
     SessionExpired,
+    /// The server ended the session because the user's access changed (ADR 0056).
+    AccessChanged,
+    /// The sign-in is valid, but the server gives it no cluster access (ADR 0056).
+    AccessRefused,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,6 +54,9 @@ pub struct RemoteConnectionSummary {
     /// server. This app does not use it again until a new sign-in replaces it.
     #[serde(default)]
     pub sign_in_not_deleted: bool,
+    /// Why access was refused, with `AccessRefused`.
+    #[serde(default)]
+    pub access_refusal: Option<AccessRefusal>,
 }
 
 impl RemoteConnectionSummary {
@@ -68,6 +76,7 @@ impl RemoteConnectionSummary {
             session_state,
             sign_in_memory_only: false,
             sign_in_not_deleted: false,
+            access_refusal: None,
         }
     }
 }

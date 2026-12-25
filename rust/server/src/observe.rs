@@ -8,7 +8,7 @@ use crate::metrics::{
     self, AuthModeLabel, ErrorKindLabel, OutcomeLabel, ReasonLabel, RefusalLabels, SignInLabels,
 };
 use axum::http::{HeaderValue, Method, StatusCode};
-use kubecove_lib::models::AppErrorKind;
+use kubecove_lib::models::{AccessRefusalReason, AppErrorKind};
 use std::{fmt, time::Duration};
 use tracing::{Level, debug, error, info, warn};
 use tracing_subscriber::{EnvFilter, fmt::MakeWriter};
@@ -110,6 +110,8 @@ pub enum CloseReason {
     Shutdown,
     /// The sign-in could not be bound to the new session.
     ActivationFailed,
+    /// The user was blocked, removed or signed out, or has other groups (ADR 0056).
+    AccessChanged,
 }
 
 impl CloseReason {
@@ -119,6 +121,7 @@ impl CloseReason {
             Self::Logout => "logout",
             Self::Shutdown => "shutdown",
             Self::ActivationFailed => "activation_failed",
+            Self::AccessChanged => "access_changed",
         }
     }
 }
@@ -458,6 +461,44 @@ pub fn oidc_refresh(outcome: RefreshOutcome) {
     } else {
         warn!(event = "oidc_refresh", outcome = outcome.as_str());
     }
+}
+
+/// `user` is the deterministic `User` name, a hash that says nothing about the person.
+pub fn access_refused(reason: AccessRefusalReason, user: &str) {
+    let reason_code = match reason {
+        AccessRefusalReason::UserNotCreated => "user_not_created",
+        AccessRefusalReason::Blocked => "blocked",
+        AccessRefusalReason::NoAccess => "no_access",
+        AccessRefusalReason::IdentityConflict => "identity_conflict",
+        AccessRefusalReason::InvalidIdentity => "invalid_identity",
+        AccessRefusalReason::UsernameNotAllowed => "username_not_allowed",
+        AccessRefusalReason::DirectoryUnavailable => "directory_unavailable",
+        AccessRefusalReason::GroupsStale => "groups_stale",
+    };
+    // A conflicting object needs an administrator; the others are ordinary refusals.
+    if reason == AccessRefusalReason::IdentityConflict {
+        error!(event = "access_refused", reason = reason_code, user);
+    } else {
+        warn!(event = "access_refused", reason = reason_code, user);
+    }
+}
+
+/// `signInsNotBefore`, or a deleted `User`, ended a sign-in.
+pub fn sign_in_revoked(user: &str) {
+    info!(event = "sign_in_revoked", user);
+}
+
+pub fn user_directory_failed(kind: AppErrorKind) {
+    warn!(event = "user_directory_failed", error_kind = kind.as_str());
+}
+
+pub fn user_status_failed(kind: AppErrorKind) {
+    warn!(event = "user_status_failed", error_kind = kind.as_str());
+}
+
+/// The message names permissions of the server's own account, which is operator configuration.
+pub fn self_check_failed(message: &str) {
+    error!(event = "self_check_failed", message);
 }
 
 /// `command` is a declared command name or `unknown`, never request text.

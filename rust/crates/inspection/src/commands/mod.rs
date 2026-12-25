@@ -1,3 +1,4 @@
+pub mod account;
 pub mod discovery;
 mod event_projection;
 pub mod events;
@@ -25,6 +26,10 @@ pub(crate) use kubecove_kube::commands::{
 #[cfg(test)]
 pub(crate) use kubecove_kube::commands::{ClientIntent, FIXED_SOURCE_KEY, FixedClusterAccess};
 
+pub use account::{
+    AccountFacts, AccountProvider, AccountStore, UsersLocation, WaitingSignIn, get_my_account,
+    list_kubecove_users, update_kubecove_user,
+};
 pub use discovery::{list_present_custom_resource_kinds, list_resource_kinds, resource_kinds_from};
 pub use events::{list_resource_events, list_workspace_events, resource_events_from};
 pub use incidents::{incident_cockpit_from, list_incident_cockpit};

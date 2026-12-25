@@ -1,4 +1,5 @@
 import "./browser-token-bootstrap";
+import type { AccessRefusal } from "./account-types";
 import { BROWSER_SESSION_PATH, BROWSER_SESSION_STORAGE_KEY } from "./browser-session-contract";
 import { isDiagnosticsEnabled } from "./diagnostics";
 import { markProfileIpc, markStartup } from "./startup-marks";
@@ -15,7 +16,8 @@ export type BrowserSessionStatus =
 	| "login"
 	| "connecting"
 	| "ready"
-	| "moved";
+	| "moved"
+	| "refused";
 
 export interface BrowserSessionState {
 	status: BrowserSessionStatus;
@@ -25,6 +27,8 @@ export interface BrowserSessionState {
 	sessionGraceSeconds: number;
 	channelGap: number;
 	authenticationMode: "token" | "cloudflareAccess" | "oidc" | null;
+	/** Why a verified sign-in has no cluster access, with `refused`. */
+	accessRefusal: AccessRefusal | null;
 }
 
 const initialState: BrowserSessionState = {
@@ -35,6 +39,7 @@ const initialState: BrowserSessionState = {
 	sessionGraceSeconds: 0,
 	channelGap: 0,
 	authenticationMode: null,
+	accessRefusal: null,
 };
 
 const sessionState = writable<BrowserSessionState>(initialState);
@@ -118,8 +123,19 @@ function isString<Value>(value: Value): value is Value & string {
 	return typeof value === "string";
 }
 
+/** The access refusal a session request returned, or null for any other error. */
+function accessRefusalFrom(result: JsonValue): AccessRefusal | null {
+	if (!isJsonObject(result) || !isJsonObject(result.access)) return null;
+	const { reason, title, message, nextSteps, user } = result.access;
+	if (!isString(reason) || !isString(title) || !isString(message) || !Array.isArray(nextSteps) || !isJsonObject(user)) return null;
+	if (!isString(user.userName) || !isString(user.issuer) || !isString(user.subject) || !Array.isArray(user.ignoredGroups)) return null;
+	const access: JsonValue = result.access;
+	// SAFETY: the fields the refusal screen reads were checked above. The server serializes `AccessRefusal`.
+	return access as JsonValue & AccessRefusal;
+}
+
 async function postSession(body: { token?: string; resumeToken?: string }): Promise<void> {
-	publish({ status: "connecting", error: null });
+	publish({ status: "connecting", error: null, accessRefusal: null });
 	const response = await fetch(apiUrl(BROWSER_SESSION_PATH), {
 		method: "POST",
 		credentials: "same-origin",
@@ -131,6 +147,13 @@ async function postSession(body: { token?: string; resumeToken?: string }): Prom
 	if (!response.ok && response.status === 401 && sessionSnapshot.authenticationMode === "oidc") {
 		returnToOidcSignIn();
 		throw new Error("Your sign-in has expired. Sign in again.");
+	}
+	const refusal = response.status === 403 ? accessRefusalFrom(result) : null;
+	if (refusal) {
+		closeLink();
+		clearResumeToken();
+		publish({ status: "refused", error: null, accessRefusal: refusal });
+		return;
 	}
 	if (!response.ok) {
 		throw new BrowserSessionHttpError(
@@ -309,10 +332,19 @@ export async function startBrowserOidcSignIn(): Promise<void> {
 	window.location.assign(authorizationUrl.toString());
 }
 
+/** Ends every sign-in and session this person has on the server, on all devices. */
+export async function signOutBrowserEverywhere(): Promise<void> {
+	await signOutThrough("/api/v1/oidc/logout-everywhere");
+}
+
 export async function signOutBrowserSession(): Promise<void> {
+	await signOutThrough("/api/v1/oidc/logout");
+}
+
+async function signOutThrough(path: string): Promise<void> {
 	const headers: Record<string, string> = {};
 	if (resumeToken) headers["X-Kubecove-Session"] = resumeToken;
-	const response = await fetch(apiUrl("/api/v1/oidc/logout"), {
+	const response = await fetch(apiUrl(path), {
 		method: "POST",
 		credentials: "same-origin",
 		cache: "no-store",
@@ -323,10 +355,30 @@ export async function signOutBrowserSession(): Promise<void> {
 }
 
 function returnToOidcSignIn(): void {
+	dropSession();
+	publish({ status: "login", error: null, channelGap: 0, accessRefusal: null });
+}
+
+function dropSession(): void {
 	closeLink();
 	clearResumeToken();
 	for (const channel of channels.values()) channel.close();
-	publish({ status: "login", error: null, channelGap: 0 });
+}
+
+/**
+ * The server ended this session because the user's groups or permissions changed. Everything
+ * on screen was read with the old access, so the new session starts from an empty workspace.
+ */
+async function reopenAfterAccessChange(): Promise<void> {
+	dropSession();
+	publish({ channelGap: 0 });
+	try {
+		await postSession({});
+	} catch (error) {
+		// An ended sign-in already returned to the login screen.
+		if (sessionSnapshot.status === "login") return;
+		publish({ status: "moved", error: parseSessionErrorMessage(error, "Could not open a server session.") });
+	}
 }
 
 function cancelRetry(): void {
@@ -377,6 +429,10 @@ function connectSocket(): void {
 			next.close();
 			return;
 		}
+		if (message.type === "access_changed") {
+			void reopenAfterAccessChange();
+			return;
+		}
 		if (message.type === "channel_gap") {
 			if (Number.isSafeInteger(message.dropped) && Number(message.dropped) >= 0) {
 				publish({ channelGap: sessionSnapshot.channelGap + Number(message.dropped) });
@@ -420,9 +476,25 @@ async function checkOidcAuthenticationAfterSocketClose(): Promise<void> {
 	} catch {
 		// A temporary auth-check failure falls back to the existing session grace retry.
 	}
-	if (sessionSnapshot.status !== "ready") return;
+	await reopenIfSessionEnded();
+	if (sessionSnapshot.status !== "ready" || link.kind !== "down") return;
 	publish({ status: "ready", error: "Connection interrupted. Reconnecting to the current session." });
 	scheduleReconnect();
+}
+
+/** Opens a new session when the server ended this one and its message was missed. */
+async function reopenIfSessionEnded(): Promise<void> {
+	const checked = resumeToken;
+	if (sessionSnapshot.status !== "ready" || !checked) return;
+	const response = await fetch(apiUrl(BROWSER_SESSION_PATH), {
+		method: "POST",
+		credentials: "same-origin",
+		cache: "no-store",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ resumeToken: checked }),
+	}).catch(() => null);
+	if (resumeToken !== checked || (response?.status !== 409 && response?.status !== 403)) return;
+	await reopenAfterAccessChange();
 }
 
 function scheduleReconnect(): void {
@@ -502,6 +574,8 @@ export function createBrowserTauriClient(): TauriClient {
 					if (response.status === 401 && sessionSnapshot.authenticationMode === "oidc") {
 						returnToOidcSignIn();
 					}
+					// Terminals and port forwards use the same kind, so ask about this session.
+					if (response.status === 409 && sessionSnapshot.authenticationMode === "oidc") void reopenIfSessionEnded();
 					const error = new Error(parseSessionErrorMessage(result, `Command ${command} failed (${response.status}).`));
 					// oxlint-disable-next-line anti-slop/no-runtime-typeof -- The optional HTTP error field is untrusted JSON.
 					if (isJsonObject(result) && typeof result.kind === "string") Object.assign(error, { kind: result.kind });

@@ -42,6 +42,13 @@ async function show(page: Page, view: View) {
                 await page.getByRole("tabpanel").getByText("kubecove.dev/state", { exact: false }).first().scrollIntoViewIfNeeded();
             }
             return;
+        case "settings-account": case "settings-users":
+            await action(page, { action: "configureAccountMock", script: view === "settings-users" ? "admin" : "member" });
+            await page.getByRole("button", { name: "Open settings", exact: true }).click();
+            await page.getByRole("button", { name: "Account", exact: true }).click();
+            await page.getByRole("region", { name: "Kubernetes access", exact: true }).waitFor();
+            if (view === "settings-users") await page.getByRole("button", { name: "Refresh users", exact: true }).scrollIntoViewIfNeeded();
+            return;
         case "settings-appearance": case "settings-sessions": case "settings-yaml": case "settings-diagnostics": case "settings-advanced":
         case "settings-agents": case "settings-remote": case "settings-updates": case "settings-kubeconfig":
             await page.getByRole("button", { name: "Open settings", exact: true }).click();

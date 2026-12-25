@@ -34,6 +34,7 @@ const ICONS: &[(&str, &[u8])] = embedded![
     "chevrons-up-down",
     "circle-alert",
     "circle-check",
+    "circle-user",
     "circle-dashed",
     "clipboard",
     "circle-dot",

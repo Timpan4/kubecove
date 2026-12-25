@@ -286,6 +286,20 @@ impl Inspector {
         self.open_page(super::Page::Helm, cx);
     }
 
+    /// Drops the list and its details, also while a read runs. The next page load reads them again.
+    pub(super) fn forget_helm(&mut self) {
+        let page = &mut self.helm_page;
+        page.context.clear();
+        page.requested_context = None;
+        page.target = None;
+        page.load = Query::default();
+        page.namespace = None;
+        page.namespace_counts.clear();
+        page.filtered.clear();
+        page.selected = None;
+        page.details = HelmDetails::default();
+    }
+
     pub(super) fn cancel_helm_reads(&mut self) {
         self.helm_page.load.cancel();
         self.helm_page.details.cancel();

@@ -3,6 +3,7 @@
 	import {
 		Bot,
 		Bug,
+		CircleUser,
 		Cable,
 		FileCode2,
 		FolderCog,
@@ -33,9 +34,10 @@
 	import type { YamlEncoding, YamlViewMode } from "@/lib/types";
 	import DeferredSurface from "@/components/DeferredSurface.svelte";
 	import McpServerSettings from "./McpServerSettings.svelte";
+	import AccountPanel from "@/features/account/AccountPanel.svelte";
 	import DiagnosticsSettings from "./DiagnosticsSettings.svelte";
 	import KubeconfigSettings from "./KubeconfigSettings.svelte";
-	import { GENERAL_ROWS, SESSION_ROWS, APPEARANCE_ROWS, YAML_ROWS, KUBECONFIG_ROWS, UPDATES_ROWS, MCP_ROWS, ADVANCED_ROWS, SERVER_INFO_ROW, DIAGNOSTICS_ROWS, type SettingsRowMeta } from "./settingsCatalog";
+	import { GENERAL_ROWS, SESSION_ROWS, APPEARANCE_ROWS, YAML_ROWS, KUBECONFIG_ROWS, UPDATES_ROWS, MCP_ROWS, ADVANCED_ROWS, ACCOUNT_ROW, SERVER_INFO_ROW, DIAGNOSTICS_ROWS, type SettingsRowMeta } from "./settingsCatalog";
 	import SettingsRow from "./SettingsRow.svelte";
 	import { settingsStore } from "@/lib/settings-store";
 	import ResourceKindOrderSettings from "./ResourceKindOrderSettings.svelte";
@@ -43,6 +45,7 @@
 
 	type SettingsCategoryId =
 		| "general"
+		| "account"
 		| "appearance"
 		| "sessions"
 		| "yaml"
@@ -72,6 +75,7 @@
 			...Object.values(GENERAL_ROWS),
 			...(serverInformation ? [SERVER_INFO_ROW] : []),
 		],
+		account: [ACCOUNT_ROW],
 		appearance: Object.values(APPEARANCE_ROWS),
 		sessions: Object.values(SESSION_ROWS),
 		yaml: Object.values(YAML_ROWS),
@@ -87,6 +91,7 @@
 
 	const categories: Array<{ id: SettingsCategoryId; label: string }> = [
 		{ id: "general", label: "General" },
+		{ id: "account", label: "Account" },
 		{ id: "appearance", label: "Appearance" },
 		{ id: "sessions", label: "Live sessions" },
 		{ id: "yaml", label: "YAML" },
@@ -195,6 +200,7 @@
 					}}
 				>
 					{#if category.id === "general"}<SlidersHorizontal data-icon="inline-start" />
+					{:else if category.id === "account"}<CircleUser data-icon="inline-start" />
 					{:else if category.id === "appearance"}<Palette data-icon="inline-start" />
 					{:else if category.id === "sessions"}<Cable data-icon="inline-start" />
 					{:else if category.id === "yaml"}<FileCode2 data-icon="inline-start" />
@@ -310,6 +316,9 @@
 				/>
 			</SettingsRow>
 		</FieldGroup>
+		{/if}
+		{#if showCategory("account")}
+			<AccountPanel />
 		{/if}
 		{#if showCategory("appearance")}
 		<FieldGroup>

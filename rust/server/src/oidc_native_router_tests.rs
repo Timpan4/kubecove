@@ -26,6 +26,7 @@ pub(super) fn state_with(oidc: oidc::Oidc, host: &str, origin: &str) -> Arc<AppS
         credential_store: "encryptedFile".into(),
         access: None,
         oidc: Some(Arc::new(oidc)),
+        accounts: None,
         mcp: None,
     })
 }

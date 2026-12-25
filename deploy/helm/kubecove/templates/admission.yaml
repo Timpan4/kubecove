@@ -1,0 +1,87 @@
+{{- if include "kubecove.perUser" . }}
+{{- $labels := include "kubecove.labels" . }}
+{{- $clusterName := include "kubecove.clusterName" . }}
+# Kubernetes RBAC cannot see that writing a User grants its username and groups. This policy
+# requires the editor to hold `impersonate` on every username and group they add.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $clusterName }}-user-escalation
+  labels: {{- $labels | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [kubecove.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [users]
+  variables:
+    - name: oldGroups
+      expression: "oldObject != null && has(oldObject.spec.groups) ? oldObject.spec.groups : []"
+    - name: addedGroups
+      expression: "has(object.spec.groups) ? object.spec.groups.filter(g, !(g in variables.oldGroups)) : []"
+  validations:
+    - expression: >-
+        !has(object.spec.kubernetesUsername)
+        || (oldObject != null && has(oldObject.spec.kubernetesUsername) && oldObject.spec.kubernetesUsername == object.spec.kubernetesUsername)
+        || authorizer.group('').resource('users').name(object.spec.kubernetesUsername).check('impersonate').allowed()
+      message: You need the impersonate permission on spec.kubernetesUsername to set it.
+      reason: Forbidden
+    - expression: "size(variables.addedGroups) <= 16"
+      message: Add at most 16 groups.
+    # One rule may spend at most two authorizer checks of its CEL cost budget.
+    {{- range $rule := until 8 }}
+    {{- $first := mul $rule 2 }}
+    - expression: >-
+        [{{ $first }}, {{ add $first 1 }}].all(i, size(variables.addedGroups) <= i
+        || authorizer.group('').resource('groups').name(variables.addedGroups[i]).check('impersonate').allowed())
+      message: You need the impersonate permission on every group you add to spec.groups.
+      reason: Forbidden
+    {{- end }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $clusterName }}-user-escalation
+  labels: {{- $labels | nindent 4 }}
+spec:
+  policyName: {{ $clusterName }}-user-escalation
+  validationActions: [Deny]
+{{- if .Values.autoCreateUsers }}
+---
+# KubeCove's own account may create a User for a new sign-in and nothing else in it.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $clusterName }}-user-auto-create
+  labels: {{- $labels | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [kubecove.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [users]
+  matchConditions:
+    - name: kubecove-service-account
+      expression: "request.userInfo.username == 'system:serviceaccount:{{ .Release.Namespace }}:{{ include "kubecove.name" . }}'"
+  validations:
+    - expression: "request.operation == 'CREATE'"
+      message: KubeCove's own account cannot change users.
+      reason: Forbidden
+    - expression: "object.spec.all(field, field in ['issuer', 'subject'])"
+      message: KubeCove's own account may set only spec.issuer and spec.subject.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $clusterName }}-user-auto-create
+  labels: {{- $labels | nindent 4 }}
+spec:
+  policyName: {{ $clusterName }}-user-auto-create
+  validationActions: [Deny]
+{{- end }}
+{{- end }}

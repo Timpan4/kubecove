@@ -1,8 +1,8 @@
 use kubecove_lib::{
     commands::{
-        AppUsageMonitor, ArgoConnectionStore, BackendCancellationRegistry, ClusterLiveStore,
-        FluxOperationReviewStore, PodExecRegistry, PortForwardRegistry, ResourceActionReviewStore,
-        SessionScope, StreamRegistry, cancel_workspace_requests,
+        AccountStore, AppUsageMonitor, ArgoConnectionStore, BackendCancellationRegistry,
+        ClusterLiveStore, FluxOperationReviewStore, PodExecRegistry, PortForwardRegistry,
+        ResourceActionReviewStore, SessionScope, StreamRegistry, cancel_workspace_requests,
     },
     models::AppError,
     runtime::State,
@@ -18,18 +18,19 @@ pub struct BackendState {
     pub usage: AppUsageMonitor,
     pub argo: ArgoConnectionStore,
     pub resource_action_reviews: ResourceActionReviewStore,
+    pub account: AccountStore,
     pub flux_operation_reviews: FluxOperationReviewStore,
     pub scope: Arc<SessionScope>,
 }
 
 impl Default for BackendState {
     fn default() -> Self {
-        Self::new(SessionScope::new(None))
+        Self::new(SessionScope::new(None), AccountStore::default())
     }
 }
 
 impl BackendState {
-    pub fn new(scope: Arc<SessionScope>) -> Self {
+    pub fn new(scope: Arc<SessionScope>, account: AccountStore) -> Self {
         // The Argo CD review store takes its secure store when built, so it
         // is built in the scope that namespaces that store.
         let argo = Arc::clone(&scope).run_sync(ArgoConnectionStore::default);
@@ -42,6 +43,7 @@ impl BackendState {
             usage: AppUsageMonitor::default(),
             argo,
             resource_action_reviews: ResourceActionReviewStore::default(),
+            account,
             flux_operation_reviews: FluxOperationReviewStore::default(),
             scope,
         }
@@ -53,10 +55,14 @@ impl BackendState {
         Arc::clone(&self.scope).run(future).await
     }
 
-    pub async fn cleanup(&self) -> Result<(), AppError> {
+    pub(crate) fn stop_streams(&self) {
         self.streams.stop_all();
         self.pod_exec.stop_all();
         self.port_forwards.stop_all();
+    }
+
+    pub async fn cleanup(&self) -> Result<(), AppError> {
+        self.stop_streams();
         self.scoped(cancel_workspace_requests(
             State::new(&self.cancellation),
             State::new(&self.live_store),
@@ -87,5 +93,6 @@ managed_state! {
     usage: AppUsageMonitor,
     argo: ArgoConnectionStore,
     resource_action_reviews: ResourceActionReviewStore,
+    account: AccountStore,
     flux_operation_reviews: FluxOperationReviewStore,
 }

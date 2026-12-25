@@ -360,7 +360,7 @@ fn patch_error(error: kube::Error) -> AppError {
     let definite = match &error {
         kube::Error::Api(status) => (400..500).contains(&status.code) && status.code != 408,
         kube::Error::Auth(_) | kube::Error::BuildRequest(_) => true,
-        _ => false,
+        _ => crate::models::never_sent(&error),
     };
     let error = AppError::from(error);
     if definite {

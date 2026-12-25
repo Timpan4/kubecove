@@ -448,6 +448,10 @@ macro_rules! command_contract {
                 with State<BackendCancellationRegistry>;
             both async fn cancel_workspace_requests()
                 with State<BackendCancellationRegistry>, State<ClusterLiveStore>, State<ArgoConnectionStore>;
+            both async fn get_my_account(clusterContext: Option<String>, kubeconfigEnvVar: Option<String>)
+                with State<AccountStore>;
+            both async fn list_kubecove_users() with State<AccountStore>;
+            both async fn update_kubecove_user(update: KubecoveUserUpdate) with State<AccountStore>;
             desktop_only sync fn pick_kubeconfig_paths() with App;
             desktop_only sync fn save_workspace_export_json(fileName: String, content: String)
                 with App;
@@ -461,6 +465,7 @@ macro_rules! command_contract {
             desktop_only async fn remote_sign_in_link() with State<RemoteConnectionStore>;
             desktop_only async fn remote_start_new_session() with State<RemoteConnectionStore>;
             desktop_only async fn remote_sign_out() with State<RemoteConnectionStore>;
+            desktop_only async fn remote_sign_out_everywhere() with State<RemoteConnectionStore>;
             desktop_only async fn remote_invoke(command: String, args: Value)
                 with State<RemoteConnectionStore>;
             desktop_only async fn remote_subscribe_channel(channelId: u64)

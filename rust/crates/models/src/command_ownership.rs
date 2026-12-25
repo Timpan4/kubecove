@@ -131,6 +131,9 @@ pub const COMMAND_OWNERSHIP: &[CommandGroup] = &[
             "list_incident_cockpit",
             "list_rbac_inspection",
             "review_rbac_access",
+            "get_my_account",
+            "list_kubecove_users",
+            "update_kubecove_user",
         ],
     },
     // Live work that starts with the session's cluster credentials.
@@ -296,6 +299,7 @@ pub const COMMAND_OWNERSHIP: &[CommandGroup] = &[
             "remote_sign_in",
             "remote_start_new_session",
             "remote_sign_out",
+            "remote_sign_out_everywhere",
         ],
     },
     CommandGroup {
@@ -375,6 +379,7 @@ mod tests {
         "ResourceActionReviewStore",
         "FluxOperationReviewStore",
         "ArgoConnectionStore",
+        "AccountStore",
         "Channel",
     ];
     /// Host state that holds no user's data, or that no server has.

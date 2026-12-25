@@ -65,6 +65,8 @@ mod preferences_migration;
 mod presentation;
 #[path = "native/read_retry.rs"]
 mod read_retry;
+#[path = "native/remote_account.rs"]
+mod remote_account;
 #[path = "native/remote_connections.rs"]
 mod remote_connections;
 #[path = "native/scope_load.rs"]
@@ -143,6 +145,7 @@ struct Controlled {
     views: named_views::ViewControls,
     namespaces: namespace_reads::NamespaceControls,
     kubeconfig: source_refresh::KubeconfigControls,
+    remote: remote_account::RemoteControls,
 }
 
 const YAML: &str = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: payments-api\n  namespace: payments\n";
@@ -152,7 +155,11 @@ fn resource(context: &str) -> ResourceSummary {
 }
 
 impl Backend for Controlled {
+    fn my_account(&self, _: Option<String>) -> Read<kubecove_lib::models::MyAccount> {
+        session_controls::signed_in_account()
+    }
     flux_operations::controlled!();
+    remote_account::controlled!();
     fn updates_enabled(&self) -> bool {
         self.shell.unpublished_release.load(Ordering::SeqCst)
     }
@@ -573,6 +580,9 @@ impl Backend for Controlled {
         )
     }
     fn live_sessions(&self, _mode: kubecove_gpui::backend::SessionRead) -> Read<LiveSessions> {
+        if let Some(denied) = self.sessions.denied() {
+            return denied;
+        }
         let session = |id: &str, context: &str, source: &str| {
             json!({
                 "id": id, "clusterContext": context, "kubeconfigSourceKey": source,
@@ -703,11 +713,12 @@ impl Backend for Controlled {
     }
 
     fn helm_releases(&self, _: String) -> Read<HelmReleaseList> {
+        let releases = self.pages.releases.lock().unwrap().clone();
         self.pages.read(
             "Helm",
             Box::pin(async {
                 Ok(HelmReleaseList {
-                    releases: vec![],
+                    releases,
                     warnings: vec![],
                 })
             }),

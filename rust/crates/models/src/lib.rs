@@ -1,3 +1,4 @@
+mod account;
 mod argo;
 mod cancellation;
 mod cluster;
@@ -41,6 +42,11 @@ mod tunnel;
 mod usage;
 mod workload_diagnosis;
 
+pub use account::{
+    AccessRefusal, AccessRefusalReason, AccessRoute, AccountSession, IgnoredGroup,
+    IgnoredGroupReason, KubecoveUser, KubecoveUserChange, KubecoveUserState, KubecoveUserUpdate,
+    KubecoveUsers, MyAccount, ReadOnlyCap, SignedInUser,
+};
 pub use argo::normalize_service_tunnel_endpoint;
 pub use argo::{
     ArgoActiveOperation, ArgoAppProjectDetails, ArgoAppProjectSummary, ArgoApplicationDetails,
@@ -73,7 +79,9 @@ pub use diagnostics::{
 };
 pub use discovery::DiscoveredResourceKind;
 pub use error::{AppError, AppErrorKind};
-pub use error::{WorkspaceRequestCancelled, is_auth_error, kube_error_kind};
+pub use error::{
+    RequestRefused, WorkspaceRequestCancelled, is_auth_error, kube_error_kind, never_sent,
+};
 pub use events::{ResourceEventSummary, WorkspaceEvent, WorkspaceEvents};
 pub use flux::{
     FluxDetectionSummary, FluxInventoryResource, FluxResourceDetails, FluxResourceKind,
