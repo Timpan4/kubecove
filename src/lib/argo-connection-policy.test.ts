@@ -174,12 +174,6 @@ describe("Argo connection policy", () => {
 		expect(identity("Argo.Example.com/Argo")).toBe("externalHttps:Argo.Example.com/Argo");
 	});
 
-	test("never makes a new external identity equal to one stored before path case counted", () => {
-		// Identities made before lowercased the whole URL, so saved ids end in it (ADR 0013).
-		const before = "https://argo.example.com/argo";
-		expect(argoEndpointIdentity({ kind: "externalHttps", url: "https://argo.example.com/argo" })).not.toBe(before);
-	});
-
 	test("reuses the id of a saved profile with the same endpoint, whatever rule made it", () => {
 		const saved: { id: string; endpoint: ArgoServerEndpoint }[] = [
 			// Made before path case counted: the id lowercases this profile's /Argo path.

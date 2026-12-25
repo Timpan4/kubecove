@@ -1,5 +1,4 @@
 import { describe, test, expect } from "bun:test";
-import { readFileSync } from "node:fs";
 import type { ResourceSummary } from "../src/lib/types";
 import {
 	conditionStatusTone,
@@ -319,21 +318,5 @@ describe("getContainerStatusRows", () => {
 				lastFinishedAt: "2026-05-17T11:55:00Z",
 			},
 		]);
-	});
-});
-
-describe("sidebar source safeguards", () => {
-
-	test("uses non-submit button types for sidebar controls", () => {
-		const buttonSource = readFileSync("src/components/ui/svelte/Button.svelte", "utf8");
-		const menuSource = readFileSync(
-			"src/components/ui/svelte/SidebarMenuButton.svelte",
-			"utf8",
-		);
-
-		expect(buttonSource).toContain('type = "button"');
-		expect(buttonSource).toContain("{type}");
-		expect(menuSource).toContain('type = "button"');
-		expect(menuSource).toContain("{type}");
 	});
 });

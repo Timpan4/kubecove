@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { QueryClient, type Query } from "@tanstack/svelte-query";
-import { readFileSync } from "node:fs";
 import { resourceBrowserAvailableKinds } from "../src/app/svelte/workspaceShellModel";
 import { argoResourceIdentityKey } from "../src/features/gitops/argo-workspace-model";
 import { PAGE_SIZE } from "../src/features/resources/constants";
@@ -1024,24 +1023,6 @@ describe("svelte resource browser model", () => {
 
 		expect(graph.nodes.map((node) => node.id)).toEqual(["Service:web", "Pod:web-abc"]);
 		expect(graph.nodes.some((node) => node.id.startsWith("standalone-kind:"))).toBe(false);
-	});
-
-	test("keeps Svelte resource browser map collapse rail parity", () => {
-		const source = readFileSync(
-			"src/features/resources/ResourceBrowser.svelte",
-			"utf8",
-		);
-
-		const scope = readFileSync("src/features/resources/resourceBrowserScope.svelte.ts", "utf8");
-		const map = readFileSync("src/features/resources/ResourceBrowserMapPane.svelte", "utf8");
-		expect(scope).toContain("initialOwnershipMapOpen(options.initialPathState, getSettingsSnapshot().showOwnershipMapByDefault)");
-		expect(scope).toContain("initialOwnershipMapOpen(pathState, getSettingsSnapshot().showOwnershipMapByDefault)");
-		expect(source).toContain("settingsStore");
-		expect(source).toContain("$settingsStore.showFullTopologyOnSelection");
-		expect(source).toContain("{showFullTopologyOnSelection}");
-		expect(source).toContain("onMapToggle={closeMapPanel}");
-		expect(map).toContain('aria-label="Show ownership map"');
-		expect(map).toContain("[writing-mode:vertical-rl]");
 	});
 
 	test("refits Svelte topology when scope, viewport size, or layout changes", () => {

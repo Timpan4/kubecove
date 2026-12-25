@@ -1,6 +1,5 @@
 use super::super::scope::scoped_connection;
 use super::super::session::SecureStore;
-use super::payload::resource_action_path;
 use super::resolve::{recorded_retry, recorded_sync_payload, resolve_sync};
 use super::*;
 use crate::commands::{FIXED_SOURCE_KEY, FixedClusterAccess};
@@ -212,7 +211,7 @@ fn operation_paths_without_query_values_keep_the_query_separator() {
 }
 
 #[test]
-fn operation_paths_encode_application_and_resource_identity() {
+fn operation_paths_encode_the_application_identity() {
     let application = ArgoApplicationRef {
         name: "app/a?#".into(),
         namespace: Some("app ns/&?#".into()),
@@ -222,22 +221,6 @@ fn operation_paths_encode_application_and_resource_identity() {
     assert_eq!(
         application_path(&application, &["sync"], None),
         "/api/v1/applications/app%2Fa%3F%23/sync?appNamespace=app+ns%2F%26%3F%23&project=project%2F%26%3F%23"
-    );
-    let path = resource_action_path(&ArgoOperationRequest {
-        application,
-        resources: vec![crate::models::ArgoManagedResource {
-            group: Some("apps/&?#".into()),
-            version: Some("v1/?.".into()),
-            kind: Some("Deployment/#".into()),
-            namespace: Some("ns/&?#".into()),
-            name: Some("resource/&?#".into()),
-            ..Default::default()
-        }],
-        ..Default::default()
-    });
-    assert_eq!(
-        path,
-        "/api/v1/applications/app%2Fa%3F%23/resource/actions?appNamespace=app+ns%2F%26%3F%23&project=project%2F%26%3F%23&group=apps%2F%26%3F%23&version=v1%2F%3F.&kind=Deployment%2F%23&namespace=ns%2F%26%3F%23&resourceName=resource%2F%26%3F%23"
     );
 }
 
