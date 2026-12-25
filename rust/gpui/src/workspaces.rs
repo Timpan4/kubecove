@@ -163,6 +163,21 @@ pub fn availability(
     }
 }
 
+/// `missingScopeNames`: saved or selected names that discovery no longer
+/// lists. The form shows them so they can be removed.
+pub fn missing_names<'a>(
+    names: impl IntoIterator<Item = &'a String>,
+    known: impl Fn(&str) -> bool,
+) -> Vec<&'a str> {
+    let mut missing = Vec::<&str>::new();
+    for name in names {
+        if !known(name) && !missing.contains(&name.as_str()) {
+            missing.push(name);
+        }
+    }
+    missing
+}
+
 /// The launcher form's values, as `buildWorkspaceInput` reads them.
 pub struct Draft<'a> {
     pub name: &'a str,

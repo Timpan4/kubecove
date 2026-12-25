@@ -54,6 +54,7 @@
 	import {
 		buildWorkspaceInput,
 		getWorkspaceCreationAvailability,
+		missingScopeNames,
 		pickEffectiveContext,
 		submitWorkspaceIfAvailable,
 		uniqueWorkspaceContexts,
@@ -126,6 +127,30 @@
 		retry: false,
 	}));
 	const namespaces = $derived(namespacesQuery.data ?? []);
+	const missingGroupContexts = $derived(
+		contexts.length === 0
+			? []
+			: missingScopeNames(
+					editingWorkspace?.scope.clusterGroup?.members ?? [],
+					selectedGroupContexts,
+					contexts,
+				).filter(
+					(context) =>
+						context !== effectiveContext &&
+						context !== editingWorkspace?.scope.clusterContext,
+				),
+	);
+	const missingNamespaces = $derived(
+		namespacesQuery.isSuccess
+			? missingScopeNames(
+					editingWorkspace?.scope.clusterContext === effectiveContext
+						? editingWorkspace.scope.namespaces
+						: [],
+					selectedNamespaces,
+					namespaces,
+				)
+			: [],
+	);
 	const namespacesLoading = loadingDelay(
 		() => effectiveContext.length > 0 && (!sourceReady || namespacesQuery.isPending),
 	);
@@ -266,6 +291,21 @@
 		return workspaceScopeContexts(workspace.scope).length;
 	}
 </script>
+{#snippet missingRow(checkboxId: string, name: string, checked: boolean, toggle: () => void)}
+	<Field
+		orientation="horizontal"
+		class="h-7 items-center gap-2 rounded-sm px-2 text-xs hover:bg-muted"
+	>
+		<Checkbox id={checkboxId} {checked} onCheckedChange={toggle} />
+		<FieldLabel
+			for={checkboxId}
+			class="min-w-0 flex-1 cursor-pointer truncate font-normal"
+		>
+			{name}
+		</FieldLabel>
+		<span class="shrink-0 text-amber-300">Unavailable</span>
+	</Field>
+{/snippet}
 <section class="flex min-h-full flex-col justify-center p-4 md:p-6">
 	<div class="mx-auto grid w-full max-w-6xl gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
 		<WorkspaceFileTransfer {client} {sortedWorkspaces}>
@@ -314,9 +354,7 @@
 				{#each sortedWorkspaces as workspace (workspace.id)}
 					{@const unavailable =
 						contexts.length > 0 &&
-						!contexts.some(
-							(context) => context.name === workspace.scope.clusterContext,
-						)}
+						missingScopeNames(workspaceScopeContexts(workspace.scope), [], contexts).length > 0}
 					<Card
 						size="sm"
 						elevation="raised"
@@ -453,7 +491,7 @@
 							</Select>
 						</Field>
 
-						{#if contexts.length > 1}
+						{#if contexts.length > 1 || missingGroupContexts.length > 0}
 							<FieldSet class="gap-1.5">
 								<FieldLegend variant="label" class="text-muted-foreground">
 									Cluster group
@@ -485,6 +523,14 @@
 													{context.name}
 												</FieldLabel>
 											</Field>
+										{/each}
+										{#each missingGroupContexts as context (context)}
+											{@render missingRow(
+												elementId("workspace-context", context),
+												context,
+												selectedGroupContexts.includes(context),
+												() => toggleGroupContext(context),
+											)}
 										{/each}
 									</div>
 								</ScrollArea>
@@ -524,7 +570,7 @@
 											</Button>
 										</div>
 									{/if}
-									{#if !namespacesLoading.active && !namespacesError && namespaces.length === 0}
+									{#if !namespacesLoading.active && !namespacesError && namespaces.length === 0 && missingNamespaces.length === 0}
 										<div class="px-2 py-1.5 text-xs text-muted-foreground">
 											All namespaces
 										</div>
@@ -551,6 +597,14 @@
 													{namespace.name}
 												</FieldLabel>
 											</Field>
+										{/each}
+										{#each missingNamespaces as namespace (namespace)}
+											{@render missingRow(
+												elementId("workspace-namespace", namespace),
+												namespace,
+												selectedNamespaces.includes(namespace),
+												() => toggleNamespace(namespace),
+											)}
 										{/each}
 									{/if}
 								</div>

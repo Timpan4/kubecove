@@ -109,6 +109,25 @@
       ]
     },
     {
+      "id": "launcher-errors.remove-missing-scope",
+      "title": "Editing a saved workspace can remove a cluster group member and a namespace that no longer exist",
+      "steps": [
+        { "action": "configureSettingsMock", "script": "choose-unavailable-workspace" },
+        { "action": "openLauncher" },
+        { "action": "clickSettingsButton", "label": "Import" },
+        { "action": "clickSettingsButton", "label": "Apply import" },
+        { "action": "expectContextUnavailable", "name": "Unavailable scope" },
+        { "action": "editSavedWorkspace", "name": "Unavailable scope" },
+        { "action": "toggleWorkspaceContext", "context": "missing-context" },
+        { "action": "toggleWorkspaceNamespace", "namespace": "missing-space" },
+        { "action": "saveWorkspace" },
+        { "action": "expectSavedWorkspace", "name": "Unavailable scope", "summary": "mock-dev / All namespaces / Pod" },
+        { "action": "openSavedWorkspace", "name": "Unavailable scope" },
+        { "action": "openPage", "page": "Workspace Overview" },
+        { "action": "expectNoPageText", "text": "Unavailable saved scope" }
+      ]
+    },
+    {
       "id": "launcher-errors.no-saved-workspaces",
       "title": "Deleting the open saved workspace from the launcher shows the empty state",
       "steps": [
