@@ -153,7 +153,9 @@ impl Inspector {
         // Why "Sign out everywhere" failed stays on screen when it ended the session.
         let sign_out_error = self.settings.account.sign_out_error.take();
         // A new session may be another person's, so nothing of the previous account may stay.
-        let reopened = !had_session && self.remote_has_session() && self.account_workspaces.is_on();
+        let reopened = !had_session
+            && self.remote_has_session()
+            && self.account_workspaces.may_hold_personal();
         if switched || reopened {
             self.runtime_changed(window, cx);
         } else if self.remote_has_session() != had_session {

@@ -511,6 +511,38 @@ fn a_failed_read_leaves_nothing_for_the_next_person(cx: &mut TestAppContext) {
     assert!(!listed(cx, handle, "Anna secret"));
 }
 
+/// Failure mode: the sign-in ends while the list is still read, first or again after a failure.
+#[gpui_kit::test]
+fn an_unfinished_read_leaves_nothing_for_the_next_person(cx: &mut TestAppContext) {
+    for retried in [false, true] {
+        let backend = Arc::new(Controlled::default());
+        let refuse = &backend.remote.refuse_workspaces;
+        let stall = &backend.remote.stall_workspaces;
+        refuse.store(true, Ordering::SeqCst);
+        stall.store(!retried, Ordering::SeqCst);
+        let handle = signed_in(cx, &backend);
+        step(cx, handle, |window, cx| {
+            window.click("header-workspaces", cx)
+        });
+        if retried {
+            stall.store(true, Ordering::SeqCst);
+            step(cx, handle, |window, cx| {
+                window.click("settings-button:Load again", cx)
+            });
+        }
+        create(cx, handle, "Anna secret");
+        stall.store(false, Ordering::SeqCst);
+        backend.remote.signal(RemoteSessionState::SignInExpired);
+        cx.run_until_parked();
+        step(cx, handle, |window, cx| {
+            window.click("remote-content-notice-button:Sign in", cx)
+        });
+        settle(cx, handle);
+        assert!(shows(cx, handle, "settings-button:Load again"));
+        assert!(!listed(cx, handle, "Anna secret"), "retried: {retried}");
+    }
+}
+
 /// Failure mode: a creation without an answer is sent again after the deletion that followed it.
 #[gpui_kit::test]
 fn signing_out_does_not_bring_back_a_deleted_workspace(cx: &mut TestAppContext) {
