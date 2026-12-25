@@ -9,8 +9,8 @@ use crate::{
     ui,
 };
 use gpui_kit::{
-    AnyElement, Context, FocusHandle, KeyDownEvent, MouseButton, SharedString, Window, canvas, div,
-    prelude::*, px,
+    AnyElement, Context, FocusHandle, HitboxBehavior, KeyDownEvent, MouseButton, SharedString,
+    Window, canvas, div, prelude::*, px,
 };
 use std::rc::Rc;
 // Selection ring plus the shadow spread retained by the frame optimization.
@@ -140,7 +140,12 @@ impl Inspector {
 
     /// Zooms by `factor` about `anchor`, a point in viewport coordinates, so the graph
     /// point under it stays under it. d3-zoom's `scaleBy` does the same.
-    fn zoom_map_about(&mut self, factor: f32, anchor: (f32, f32), cx: &mut Context<Self>) {
+    pub(super) fn zoom_map_about(
+        &mut self,
+        factor: f32,
+        anchor: (f32, f32),
+        cx: &mut Context<Self>,
+    ) {
         let Some(view) = self.map.cache.clone() else {
             return;
         };
@@ -296,11 +301,14 @@ impl Inspector {
         };
         let grid = self.map.grid;
         let branches = view.clone();
+        let inspector = cx.entity();
         let edge_layer = canvas(
             move |bounds, window, _| {
                 measure_canvas(&origin, &size, bounds, window, entity);
+                window.insert_hitbox(bounds, HitboxBehavior::Normal)
             },
-            move |bounds, (), window, _| {
+            move |bounds, hitbox, window, _| {
+                super::pinch::listen(hitbox, inspector, window);
                 if let Some(viewport) = viewport {
                     if grid {
                         super::paint::grid(bounds, viewport, window);
@@ -527,20 +535,6 @@ impl Inspector {
                     cx.stop_propagation();
                 }),
             )
-            // Browsers report a trackpad pinch as Ctrl with the wheel. GPUI sends its own event,
-            // whose delta is the relative change in scale.
-            .on_pinch(cx.listener(|this, event: &gpui_kit::PinchEvent, _, cx| {
-                let (origin_x, origin_y) = this.map.origin.get();
-                let anchor = (
-                    f32::from(event.position.x) - origin_x,
-                    f32::from(event.position.y) - origin_y,
-                );
-                // The start and end of a gesture can carry no change.
-                if event.delta != 0. {
-                    this.zoom_map_about(1. + event.delta, anchor, cx);
-                }
-                cx.stop_propagation();
-            }))
             .into_any_element()
     }
 

@@ -243,6 +243,8 @@ fn pinch_at_node(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
     let before = window.find(node.clone()).bounds();
     let center = before.center();
     window.pointer_move(center, None, cx);
+    // A key press must not stop a pinch over the resting pointer.
+    window.press("f12", cx);
     window.dispatch_event(
         gpui_kit::PinchEvent {
             position: center,
