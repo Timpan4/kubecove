@@ -152,10 +152,17 @@ impl Inspector {
         state.remote = remote;
         // Why "Sign out everywhere" failed stays on screen when it ended the session.
         let sign_out_error = self.settings.account.sign_out_error.take();
-        if switched {
+        // A new session may be another person's, so nothing of the previous account may stay.
+        let reopened = !had_session
+            && self.remote_has_session()
+            && self.account_workspaces.may_hold_personal();
+        if switched || reopened {
             self.runtime_changed(window, cx);
-        } else if known && self.remote_has_session() != had_session {
-            self.reset_account(window, cx);
+        } else if self.remote_has_session() != had_session {
+            if known {
+                self.reset_account(window, cx);
+            }
+            self.load_account_workspaces(window, cx);
         }
         if !switched && sign_out_error.is_some() {
             self.settings.account.confirming_sign_out = true;
@@ -274,7 +281,7 @@ impl Inspector {
         if self.settings.integrations.remote_call.is_some() || !self.can_leave(cx) {
             return;
         }
-        let read = self.backend.remote_sign_out();
+        let read = self.after_account_saves(|backend| backend.remote_sign_out(), cx);
         self.run_remote_change(read, window, cx);
     }
 
@@ -323,7 +330,7 @@ impl Inspector {
     }
 
     /// Whether the selected remote's session is open, also while its socket reconnects.
-    fn remote_has_session(&self) -> bool {
+    pub(super) fn remote_has_session(&self) -> bool {
         self.settings
             .integrations
             .remote

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 pub const USERS_GROUP: &str = "kubecove.io";
 pub const USERS_VERSION: &str = "v1alpha1";
 pub const USERS_PLURAL: &str = "users";
-const USERS_KIND: &str = "User";
+pub const USERS_KIND: &str = "User";
 
 pub fn users_resource() -> ApiResource {
     ApiResource::from_gvk_with_plural(

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted 2026-12-24. Approved by the product owner after architectural review; build steps 1 to 4 are implemented. The [per-user access test](../../e2e/per-user-access/README.md) covers them against real API servers from Kubernetes 1.34 to 1.37. Steps 5 and 6 are not started. Terminals, log streams and port forwards were not tested on a cluster with nodes.
+Accepted 2026-12-24. Approved by the product owner after architectural review; build steps 1 to 5 are implemented. The [per-user access test](../../e2e/per-user-access/README.md) covers them against real API servers from Kubernetes 1.34 to 1.37. Step 6 is not started. Terminals, log streams and port forwards were not tested on a cluster with nodes.
 
 An implementation detail the design did not foresee: Kubernetes charges 350,000 units of CEL cost for each authorizer check and allows 1,000,000 per rule. The escalation policy therefore splits its group checks over eight rules, and the `User` schema allows at most 16 groups.
 
@@ -10,6 +10,7 @@ This replaces the server-side personal kubeconfig upload and private-source prov
 
 - [ADR 0020](0020-headless-server-mode.md): permits server impersonation under this boundary and defines an immediate revocation teardown path that skips reconnect grace.
 - [ADR 0022](0022-oidc-server-sign-in.md): adds generic OIDC scopes, groups claim parsing, and in-memory refresh for impersonation mode.
+- [ADR 0023](0023-multi-user-sessions-and-persistence.md): settles where a signed-in person's workspaces are stored, in place of its proposed file store. UI settings stay in the client.
 - [ADR 0024](0024-resource-actions-review.md): binds impersonated review fingerprints to `EffectiveIdentity` (keeping exact-token binding for direct OIDC forwarding) and requires confirmation for Users UI mutations.
 - [ADR 0026](0026-cluster-access-by-intent.md): disables the default-kubeconfig fallback for reads and streams in per-user mode and isolates the internal control client from command dispatch.
 - [ADR 0028](0028-read-only-mcp-server.md): refuses `--mcp` alongside per-user impersonation just as it does with forwarded OIDC credentials.
@@ -130,7 +131,8 @@ When the API server is not configured for OIDC, KubeCove authenticates to Kubern
 
 #### KubeCove's internal control client and ServiceAccount hygiene
 
-- **Internal control client:** Both Route 1 and Route 2 need a dedicated internal Kubernetes client (using KubeCove's ServiceAccount) scoped strictly to watching/reading `users.kubecove.io`, creating empty `User` CRDs when `autoCreateUsers: true`, patching `users/status`, and running startup self-checks. This internal client is never reachable from user command dispatch.
+- **Internal control client:** Both Route 1 and Route 2 need a dedicated internal Kubernetes client (using KubeCove's ServiceAccount) scoped strictly to watching/reading `users.kubecove.io`, creating empty `User` CRDs when `autoCreateUsers: true`, patching `users/status`, reading and writing `workspaces.kubecove.io` for the person the session belongs to, and running startup self-checks. This internal client is never reachable from user command dispatch.
+  The workspace commands are the one exception to the last rule. They pass only the owner from the verified session, never one from the request.
 - **Zero workload access on the SA:** KubeCove's own ServiceAccount holds no permissions on Pods, ConfigMaps, Secrets, workloads, or RBAC.
 - **Kubeconfig hardening:** On the impersonation route, KubeCove clears any `as`, `as-groups`, or `as-user-extra` fields from the operator kubeconfig (because `kube-client` appends configured impersonation headers), rejects kubeconfig exec plugins, and disables the [ADR 0026](0026-cluster-access-by-intent.md) default-kubeconfig fallback for reads and streams.
 - **Migration from existing manifest:** The repository currently ships [deploy/kubernetes/kubecove.yaml](../../deploy/kubernetes/kubecove.yaml) binding the built-in `view` role, and does not yet have a KubeCove Helm chart. Creating the Helm chart is new work; migrating an existing deployment to per-user mode requires removing the `view` binding before switching routes (the startup self-check refuses to start while `view` remains bound).
@@ -189,11 +191,13 @@ If an attacker compromises the KubeCove server pod and steals its ServiceAccount
 
 | Deployment mode | What an attacker with pod compromise gets |
 | --- | --- |
-| Direct OIDC ID token forwarding | KubeCove's SA can access only `users.kubecove.io` in its own namespace (zero workload access). However, stolen in-memory ID and refresh tokens remain usable for the **provider's** refresh lifetime (not KubeCove's 12-hour session cap; `offline_access` can make this much longer). |
+| Direct OIDC ID token forwarding | KubeCove's SA can access only `users.kubecove.io` and `workspaces.kubecove.io` in its own namespace (zero workload access). However, stolen in-memory ID and refresh tokens remain usable for the **provider's** refresh lifetime (not KubeCove's 12-hour session cap; `offline_access` can make this much longer). |
 | Default broad impersonation (K8s <= 1.35 or 1.36+ uncapped) | Effectively `cluster-admin`: plain `impersonate *` reaches `system:masters` directly on <= 1.35, and uncapped constrained impersonation on 1.36+ still reaches privileged `system:*` users (such as controllers) and custom admin groups (such as `kubeadm:cluster-admins`). |
 | Hardened Helm (`allowedGroups` + `readOnly: true` on 1.36+ constrained) | Only the listed groups/users, strictly capped to read-only (and no Secrets, exec, or proxies) by Kubernetes itself. |
 | Multi-cluster hub (`ops`) with remote impersonation credentials | Every remote cluster whose impersonation credential is stored in `ops` shares the hub's compromise blast radius (mitigated by direct OIDC forwarding, hardened caps, or future outbound Agent mode). |
 | Shared account | Whatever the shared ServiceAccount can do. |
+
+In both per-user modes the attacker can also read, change and delete everyone's saved workspaces. They hold names of clusters, namespaces and resources, port-forward targets and RBAC review notes, never resource contents or credentials.
 
 Helm documentation must state these tradeoffs plainly so operators choose between zero-maintenance broad impersonation, allowlisted/read-only hardening, and direct OIDC token forwarding knowingly.
 
@@ -234,6 +238,16 @@ Multi-cluster deployments (for example, KubeCove running in an `ops` cluster man
    - **Network reachability:** Remote clusters behind NAT or firewalls without exposing their Kubernetes API servers to `ops` or storing remote impersonation credentials in `ops`.
    - **Transport optimization:** Running the agent right beside each cluster's Kubernetes API lets it watch, filter, strip heavy metadata (such as `managedFields`), and stream compact deltas over one fast WebSocket/transport to both the browser UI and remote GPUI desktop clients, instead of sending raw Kubernetes payloads over WAN or mobile links.
 
+## Saved workspaces
+
+In both per-user modes, KubeCove keeps each person's saved workspaces as `workspaces.kubecove.io` objects in its own namespace. Clients keep them locally in every other mode, and where the custom resource definition is missing.
+
+- **Ownership:** The object name is a hash of the `User` name and the workspace ID. `spec.user` and `spec.id` cannot change. An owner reference with the `User`'s UID lets Kubernetes delete the workspaces with the `User`, and a `User` created again inherits nothing. The server takes the owner from the verified session and refuses people without current access.
+- **Written by KubeCove's own account:** Otherwise every person would need write access in KubeCove's namespace, and RBAC cannot limit a person to their own objects. People get no permission on the resource. Whoever may read or write it directly can read or change everyone's workspaces, so never aggregate it into `view`, `edit` or `admin`. A workspace grants nothing: Kubernetes still authorizes each person's own requests.
+- **Content:** `spec.document` is the JSON that the web client saves. The server reads its ID and name and stores the rest as is, so clients of different versions can share it. Clients validate it before use. A document is at most 64 KiB, and a person has at most 100. Parallel requests can exceed that count slightly.
+- **Concurrent changes:** A client sends the fields it changed, and their stored values that it started from. The server merges them with the stored one per top-level field. The last writer wins for the edit time and recent items. If two clients changed another field, the server saves nothing and returns the stored document, and the client shows it with a notice. A deleted workspace is not created again by a late change.
+- **Clients:** A client never writes workspaces from the server to local storage and drops them when the session ends or the person changes. If they cannot be loaded, the web client says so and saves new ones in the browser meanwhile. Workspaces from before sign-in are never uploaded by themselves. The web client offers to copy the browser's own workspaces.
+
 ## Verification plan
 
 Before marking implementation complete, run automated boundary and adversarial tests on the disposable Kind lab across Kubernetes 1.34, 1.35, 1.36, and 1.37+ ([ADR 0011](0011-rolling-kubernetes-support.md)) with a local generic OIDC provider (plus shared web + GPUI parity scenarios for all user-facing views):
@@ -252,7 +266,7 @@ Before marking implementation complete, run automated boundary and adversarial t
 2. `EffectiveIdentity` binding in `SessionScope`, immediate revocation teardown skipping reconnect grace, and watch-outage fail-closed handling (improving existing direct OIDC forwarding as well).
 3. Impersonation route (default broad `kubectl`-matching mode, internal control client separation, kubeconfig hardening, startup self-checks, and adversarial Kind lab tests across 1.34 through 1.37+).
 4. New KubeCove Helm chart and operator docs (`capabilities.readOnly: true` with explicit 1.36+ constrained impersonation rules, optional `capabilities.userManagement`, optional `impersonation.allowedGroups`/`allowedUsers`, `users.defaultGroup`, and migration from `deploy/kubernetes/kubecove.yaml`).
-5. Durable per-user `Workspace` CRDs owned by `User`.
+5. Durable per-user `Workspace` CRDs owned by `User`, as described under [Saved workspaces](#saved-workspaces).
 6. Multi-cluster security gate and direct `Cluster` registration in the hub cluster, followed by optional in-cluster Agent mode and delta-compressed transport for web and remote GPUI desktop clients.
 
 ## Sources

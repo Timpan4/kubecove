@@ -161,7 +161,7 @@ describe("a tab where nobody acts while another tab saves", () => {
 		await expect($("body")).not.toHaveText(expect.stringContaining("Workspace changed in another tab"));
 	});
 
-	const deleted = "Not saved. Another tab deleted this workspace. Open or create another workspace to save it.";
+	const deleted = "Not saved. Another tab or device deleted this workspace. Open or create another workspace to save it.";
 
 	it("says in the port-forward tab why a preset was not saved", async () => {
 		await $("button=Open resources").click();
@@ -204,7 +204,7 @@ describe("a tab where nobody acts while another tab saves", () => {
 		await saveInOtherTab(WORKSPACE_STORAGE_KEY, ({ workspaces: [workspace] }) => { delete workspace.scope.clusterGroup; });
 		await $("button=Save changes").click();
 
-		await expectShown("Another tab removed the context docker-desktop from this workspace.", "live-sessions-context-removed");
+		await expectShown("Another tab or device removed the context docker-desktop from this workspace.", "live-sessions-context-removed");
 		const [saved] = (await stored(WORKSPACE_STORAGE_KEY)).state.workspaces;
 		expect(saved.portForwards).toEqual([forward]);
 	});

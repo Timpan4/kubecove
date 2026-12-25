@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed 2026-10-11, revised 2026-12-23. Still Proposed: the owner has not accepted it. The revision adds the command inventory and isolation audit, splits the work into Wave 2 and Wave 3, and turns the open policies into numbered [owner decisions](#owner-decisions). Private sources and durable user state are not implemented.
+Proposed 2026-10-11, revised 2026-12-23. Still Proposed: the owner has not accepted it. The revision adds the command inventory and isolation audit, splits the work into Wave 2 and Wave 3, and turns the open policies into numbered [owner decisions](#owner-decisions). Private sources and durable user settings are not implemented. [ADR 0056](0056-kubernetes-native-users-and-access.md#saved-workspaces) settles durable workspaces: with per-user access they are Kubernetes objects.
 
 The product owner confirmed multiple user sessions per backend, concurrent tabs and devices for the same user, and support for both shared and per-user Kubernetes credentials. Concurrent session isolation and opt-in OIDC credential forwarding are implemented. Both operator-assigned private sources and user-provided credentials remain part of the broader multi-user plan. Their provisioning, durable storage and the policies identified below remain proposed.
 

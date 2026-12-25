@@ -22,6 +22,7 @@ mod helm;
 mod incidents;
 mod mcp;
 mod metrics;
+mod my_workspaces;
 mod namespace;
 mod operations;
 mod printer_columns;
@@ -129,6 +130,10 @@ pub use mcp::McpStatus;
 pub use metrics::{
     ResourceMetricSummary, ResourceMetricsAvailability, ResourceMetricsAvailabilityStatus,
     ResourceMetricsSummary,
+};
+pub use my_workspaces::{
+    MAX_WORKSPACE_BYTES, MAX_WORKSPACES_PER_USER, MyWorkspace, MyWorkspaceSaved, MyWorkspaceUpdate,
+    MyWorkspaces,
 };
 pub use namespace::NamespaceSummary;
 pub use operations::{ClusterOperationResult, ClusterOperationTarget};

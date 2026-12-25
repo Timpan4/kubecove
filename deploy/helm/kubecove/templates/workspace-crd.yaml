@@ -1,0 +1,65 @@
+{{- if include "kubecove.perUser" . }}
+# A template and not a crds/ file, so `helm upgrade` also upgrades the schema.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: workspaces.kubecove.io
+  labels: {{- include "kubecove.labels" . | nindent 4 }}
+  annotations:
+    # Uninstalling the chart must not delete everyone's saved workspaces.
+    helm.sh/resource-policy: keep
+spec:
+  group: kubecove.io
+  scope: Namespaced
+  names:
+    kind: Workspace
+    listKind: WorkspaceList
+    plural: workspaces
+    singular: workspace
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      additionalPrinterColumns:
+        - { name: User, type: string, jsonPath: .spec.user }
+        - { name: Workspace, type: string, jsonPath: .spec.document.name }
+        - { name: Age, type: date, jsonPath: .metadata.creationTimestamp }
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            metadata:
+              type: object
+              properties:
+                name:
+                  type: string
+                  pattern: "^w-[0-9a-f]{32}$"
+            spec:
+              description: One person's saved workspace, written by KubeCove's server. It grants nothing.
+              type: object
+              required: [user, id, document]
+              properties:
+                user:
+                  description: The User that owns this workspace. The owner reference must name it too.
+                  type: string
+                  pattern: "^u-[0-9a-f]{32}$"
+                  x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: user cannot change
+                id:
+                  description: The ID that KubeCove clients use.
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: id cannot change
+                document:
+                  description: The saved view as KubeCove clients write it. It names clusters, namespaces and resources, and never holds their contents.
+                  type: object
+                  # Clients of different versions share it, so unknown fields must survive.
+                  x-kubernetes-preserve-unknown-fields: true
+                  # Without this, managedFields lists every field of the document.
+                  x-kubernetes-map-type: atomic
+{{- end }}

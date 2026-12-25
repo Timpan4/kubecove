@@ -5,7 +5,7 @@
 ## Before you start
 
 - **Operator-managed sources.** Kubernetes uses the server's configured credentials by default. With `--oidc-kubernetes-credentials <AUD>`, requests use each signed-in user's verified ID token and Kubernetes RBAC evaluates that user. With `--kubernetes-impersonation`, the server acts as each signed-in user instead. Client sessions cannot change the shared kubeconfig source settings, and each request can select only the operator's configured source.
-- **Independent sessions.** A new sign-in opens another session without taking over existing clients. Each session owns its live streams, Pod exec sessions and port forwards. Closing or expiring one session leaves the others active. Saved workspaces and UI settings still use client storage; durable per-user server storage remains proposed.
+- **Independent sessions.** A new sign-in opens another session without taking over existing clients. Each session owns its live streams, Pod exec sessions and port forwards. Closing or expiring one session leaves the others active. UI settings use client storage. So do saved workspaces, unless the server uses [per-user access](https://github.com/Timpan4/kubecove/blob/main/docs/kubernetes-users.md#saved-workspaces).
 - **One authentication mode per server.** Choose a per-start token, Cloudflare Access or OpenID Connect (OIDC) when starting the server. The modes cannot be combined.
 
 ## Choose a client
@@ -119,7 +119,7 @@ For an Authentik example and Cloudflare Tunnel transport, see the [container dep
 
 ## Data and credential storage
 
-The server's kubeconfig-source settings and token-mode startup token live in its data directory. Saved workspaces, UI settings and Argo profile metadata use client `localStorage`; navigation uses the URL hash and `sessionStorage`. Durable per-user server workspaces and settings remain proposed. Live Argo connections belong to each session. Kubeconfig responses contain summaries, not raw kubeconfig contents. On Unix, new data directories use mode `0700` and the startup token uses `0600`.
+The server's kubeconfig-source settings and token-mode startup token live in its data directory. Saved workspaces, UI settings and Argo profile metadata use client `localStorage`; navigation uses the URL hash and `sessionStorage`. With per-user access, saved workspaces are stored in Kubernetes instead. Durable per-user settings remain proposed. Live Argo connections belong to each session. Kubeconfig responses contain summaries, not raw kubeconfig contents. On Unix, new data directories use mode `0700` and the startup token uses `0600`.
 
 When native credential storage is unavailable on a Unix host, `kubecove-server` uses an encrypted file store for remembered Argo CD credentials and short-lived operation review sessions. Remembering a credential remains opt-in. The store uses `credentials.enc` and `credentials.key` with private permissions in the `0700` data directory. Keep both files on the host and protect backups. The store stops other OS users from reading credentials. It does not protect against processes running as the same user, root, or a backup that holds both files. The desktop app does not use this fallback.
 

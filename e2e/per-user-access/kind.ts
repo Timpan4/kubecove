@@ -78,8 +78,8 @@ function kindConfig(issuer: string, ca: string): string {
 	});
 }
 
-async function until<Found>(what: string, find: () => Found | undefined | false | Promise<Found | undefined | false>, detail = () => ""): Promise<Found> {
-	const deadline = Date.now() + FRAME_MS;
+async function until<Found>(what: string, find: () => Found | undefined | false | Promise<Found | undefined | false>, detail = () => "", limit = FRAME_MS): Promise<Found> {
+	const deadline = Date.now() + limit;
 	while (Date.now() < deadline) {
 		const found = await find();
 		if (found) return found;
@@ -209,6 +209,7 @@ async function main() {
 		const viewer = await person(server, { sub: "viewer", groups: ["viewers"], audience });
 		assert.equal(developer.account.route, route);
 		assert.equal(viewer.account.route, route);
+		await developer.session.call("save_my_workspace", { update: { id: "w1", base: null, document: { id: "w1", name: "On call" } } });
 		const [terminal] = await Promise.all([useTerminal(developer), readLogs(developer), readLogs(viewer), useForward(developer), refusedTerminal(viewer), refusedForward(viewer)]);
 		const type = (path: string) => developer.session.raw("write_pod_exec_stdin", { sessionId: terminal, data: `touch ${path}\n` });
 		const typed = async (path: string) => (await inPod("ls", "/tmp")).includes(path.slice("/tmp/".length));
@@ -266,7 +267,12 @@ async function main() {
 		console.log(`Kubernetes ${version}`);
 
 		await install("impersonation: logs, terminals and forwards follow each person's RBAC, and blocking ends them", certificates, issuer, provider, [], (server) => checkPeople(server, "impersonation"));
+		const workspaces = () => kubectl(["-n", NAMESPACE, "get", "workspaces.kubecove.io", "-o", "name"]);
+		assert.notEqual((await workspaces()).trim(), "", "the developer saved a workspace");
 		await kubectl(["-n", NAMESPACE, "delete", "users.kubecove.io", "--all"]);
+		// The garbage collector looks for new resource types every 30 seconds.
+		await until("Kubernetes to delete the workspaces with their owner", async () => (await workspaces()).trim() === "", undefined, 120_000);
+		console.log("ok: deleting a user deletes their workspaces");
 		await install("forwarded tokens: the same, with Kubernetes naming the person", certificates, issuer, provider, ["kubernetesAccess.mode=forwardToken", "kubernetesAccess.audience=kubernetes"], (server) => checkPeople(server, "forwardedToken", "kubernetes"));
 		if (Bun.semver.order(version, "1.36.0") >= 0) {
 			await install("read-only: a cluster admin reads logs but opens no terminal or forward", certificates, issuer, provider, ["capabilities.readOnly=true"], async (server) => {

@@ -23,7 +23,7 @@ use axum::http::StatusCode;
 use claims::GroupsClaim;
 use kubecove_lib::{
     control::{
-        ControlClient, SelfCheck, SelfCheckError, UserRecord,
+        ControlClient, SelfCheck, SelfCheckError, UserRecord, WorkspaceSource,
         identity::{EffectiveIdentity, user_object_name},
     },
     models::{
@@ -41,6 +41,7 @@ const SELF_CHECK_INTERVAL: Duration = Duration::from_mins(10);
 /// Where `User` objects live and how this server uses them.
 pub struct Users {
     pub directory: UserDirectory,
+    pub workspaces: Arc<dyn WorkspaceSource>,
     pub context: String,
     pub namespace: String,
     pub auto_create: bool,

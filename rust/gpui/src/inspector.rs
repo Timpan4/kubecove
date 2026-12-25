@@ -1,5 +1,6 @@
 mod account_details;
 mod account_text;
+mod account_workspaces;
 mod actions;
 mod argo;
 mod clipped;
@@ -201,6 +202,7 @@ pub struct Inspector {
     overlay_motion: overlay_motion::OverlayMotion,
     foreground: foreground_bar::ForegroundBar,
     persisted: crate::preferences::Document,
+    account_workspaces: account_workspaces::AccountWorkspaces,
     persistence_error: Option<String>,
     workspace_name: SharedString,
     workspace_read: Option<workspace_reads::OverviewRead>,
@@ -352,6 +354,7 @@ impl Inspector {
             foreground: Default::default(),
             backend,
             persisted: Default::default(),
+            account_workspaces: Default::default(),
             persistence_error: None,
             workspace_name: "KubeCove".into(),
             workspace_read: None,

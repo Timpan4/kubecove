@@ -4532,6 +4532,7 @@ dependencies = [
  "tokio-util",
  "tree-sitter",
  "tree-sitter-yaml",
+ "uuid",
  "vt100",
  "yaml_serde",
 ]

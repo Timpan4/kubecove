@@ -10,7 +10,7 @@ There are no nodes or controllers, so the test does not run containers, terminal
 
 ## Kind variant
 
-`kind.ts` installs the chart with a real server image in a throwaway Kind cluster. Different people then open logs, terminals and port forwards on both per-user routes and, from Kubernetes 1.36, under the read-only cap. It also checks that blocking a person ends their session and terminal input. It is not part of CI.
+`kind.ts` installs the chart with a real server image in a throwaway Kind cluster. Different people then open logs, terminals and port forwards on both per-user routes and, from Kubernetes 1.36, under the read-only cap. It also checks that blocking a person ends their session and terminal input, and that deleting a `User` deletes that person's saved workspaces. It is not part of CI.
 
 1. Build the image: `docker build --target slim -t kubecove:access .`
 2. Pick a node image from `images` in [`lifecycle.ts`](../lifecycle.ts).

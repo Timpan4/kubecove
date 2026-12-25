@@ -8,6 +8,7 @@
 	import { messageFromError } from "@/lib/error-redaction";
 	import { signOutDesktopRemoteEverywhere } from "@/lib/remote-runtime";
 	import TimestampText from "@/components/TimestampText.svelte";
+	import { saveAccountWorkspacesBeforeLeaving } from "@/features/workspaces/accountWorkspaces";
 	import { AccountRead } from "./account.svelte";
 	import ConfirmDialog from "./ConfirmDialog.svelte";
 	import GroupProblems from "./GroupProblems.svelte";
@@ -25,6 +26,7 @@
 		pending = true;
 		signOutError = null;
 		try {
+			await saveAccountWorkspacesBeforeLeaving();
 			if (USE_BROWSER_DEV_MOCKS) await signOutDesktopRemoteEverywhere();
 			else await signOutBrowserEverywhere();
 			confirming = false;

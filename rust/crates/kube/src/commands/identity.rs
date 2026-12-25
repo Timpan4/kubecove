@@ -39,9 +39,17 @@ pub fn is_kubecove_name(value: &str) -> bool {
 /// The `metadata.name` of the `User` for one sign-in: 128 bits of SHA-256 over the
 /// length-prefixed issuer and subject. `GitOps` users compute the same name.
 pub fn user_object_name(issuer: &str, subject: &str) -> String {
-    let digest = digest(b"", &[issuer, subject]);
+    object_name("u-", &digest(b"", &[issuer, subject]))
+}
+
+/// The only `metadata.name` a `Workspace` of `user` with this ID may have.
+pub fn workspace_object_name(user: &str, id: &str) -> String {
+    object_name("w-", &digest(b"workspace", &[user, id]))
+}
+
+fn object_name(prefix: &str, digest: &[u8; 32]) -> String {
     let mut name = String::with_capacity(34);
-    name.push_str("u-");
+    name.push_str(prefix);
     for byte in &digest[..16] {
         use fmt::Write as _;
         let _ = write!(name, "{byte:02x}");

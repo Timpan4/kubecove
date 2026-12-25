@@ -348,7 +348,7 @@
 		<YamlDraftNotice />
 		{#if $selectedWorkspaceNotice}
 			<Alert class="shrink-0 rounded-none border-x-0 border-t-0">
-				<AlertTitle>Workspace changed in another tab</AlertTitle>
+				<AlertTitle>Workspace changed elsewhere</AlertTitle>
 				<AlertDescription>{$selectedWorkspaceNotice}</AlertDescription>
 			</Alert>
 		{/if}

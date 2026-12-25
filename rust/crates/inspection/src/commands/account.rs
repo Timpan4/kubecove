@@ -27,6 +27,7 @@ use kubecove_kube::commands::{
     kubecove_users::{USERS_GROUP, USERS_PLURAL, UserRecord, new_user_object, users_api},
     read_only_cap,
 };
+use kubecove_kube::control::WorkspaceSource;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -58,6 +59,15 @@ pub struct WaitingSignIn {
 pub trait AccountProvider: Send + Sync {
     fn facts(&self) -> BoxFuture<'_, AccountFacts>;
     fn waiting(&self) -> Vec<WaitingSignIn>;
+    /// The signed-in person's `User` and where their workspaces are kept. `None` when no
+    /// person is identified, and an error when their access cannot be confirmed now.
+    fn workspaces(&self) -> Result<Option<WorkspaceOwner>, AppError>;
+}
+
+/// Read from the verified session, never from a client's arguments.
+pub struct WorkspaceOwner {
+    pub user: UserRecord,
+    pub source: Arc<dyn WorkspaceSource>,
 }
 
 /// One session's account. The desktop's own kubeconfig session keeps the default.
@@ -71,6 +81,12 @@ impl AccountStore {
         Self {
             provider: Some(provider),
         }
+    }
+
+    pub(super) fn workspaces(&self) -> Result<Option<WorkspaceOwner>, AppError> {
+        self.provider
+            .as_ref()
+            .map_or(Ok(None), |provider| provider.workspaces())
     }
 
     async fn facts(&self) -> AccountFacts {

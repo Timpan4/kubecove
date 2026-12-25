@@ -2,7 +2,7 @@
 //! exports the web's `tauri-dev-mocks` responses, so the GPUI client sees the same data the
 //! Svelte client does in the visual comparison and the parity scenarios.
 
-mod account;
+pub mod account;
 mod argo;
 mod argo_recovery;
 mod context_topology;
@@ -284,13 +284,13 @@ impl Backend for Fixture {
         self.argo.preview(request)
     }
     fn load_preferences(&self) -> Result<kubecove_gpui::preferences::Document, AppError> {
-        self.preferences.load()
+        self.preference_store().load()
     }
     fn save_preferences(
         &self,
         document: kubecove_gpui::preferences::Document,
     ) -> Result<kubecove_gpui::preferences::Document, AppError> {
-        self.preferences.save(document)
+        self.preference_store().save(document)
     }
     fn connect_argo(
         &self,
