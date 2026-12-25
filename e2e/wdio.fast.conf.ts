@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { browser } from "@wdio/globals";
 import type { Capabilities, Options } from "@wdio/types";
@@ -17,7 +18,8 @@ export const config: E2eConfig = {
 	runner: "local",
 	logLevel: "warn",
 	specs: ["./specs/fast/**/*.e2e.ts"],
-	maxInstances: 1,
+	// Each spec file gets its own Chrome and profile, and the browser mocks hold no state on the server.
+	maxInstances: Math.min(4, availableParallelism()),
 	framework: "mocha",
 	reporters: [["spec", artifacts ? { outputDir: artifacts } : {}]],
 	mochaOpts: { ui: "bdd", timeout: 30_000 },
