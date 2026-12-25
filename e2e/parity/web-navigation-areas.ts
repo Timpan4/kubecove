@@ -7,17 +7,29 @@ import { sidebarRow } from "./web-sidebar-live";
 const ROWS = {
 	Fleet: ["Fleet"],
 	Manifests: ["Manifests"],
+	Definitions: ["GitOps", "Definitions"],
+	Administration: ["GitOps", "Administration"],
 } satisfies Record<Area, string[]>;
 const PALETTE = {
 	Fleet: "Fleet",
 	Manifests: "Manifests",
+	Definitions: "GitOps › Definitions",
+	Administration: "GitOps › Administration",
 } satisfies Record<Area, string>;
 
 const heading = (page: Page, area: Area) => page.getByRole("heading", { level: 2, name: area, exact: true });
 
+/** A page opened from elsewhere leaves its branch folded and marks the branch instead. */
+async function unfold(page: Page, area: Area) {
+	if (ROWS[area].length === 1) return;
+	const branch = sidebarRow(page, ROWS[area].slice(0, 1));
+	if (await branch.getAttribute("aria-expanded") === "false") await branch.getByRole("button").click();
+}
+
 export const navigationAreasActions = {
 	async openArea(page, { area }) {
 		const row = sidebarRow(page, ROWS[area]);
+		await unfold(page, area);
 		await row.click();
 	},
 	async openAreaFromPalette(page, { area }) {
@@ -29,7 +41,14 @@ export const navigationAreasActions = {
 	},
 	async expectArea(page, { area }) {
 		await heading(page, area).waitFor();
+		await unfold(page, area);
 		await sidebarRow(page, ROWS[area]).and(page.locator('[aria-selected="true"]')).waitFor();
+	},
+	async backToGitOps(page, step) {
+		await page.getByRole("button", { name: /^(Back to GitOps|GitOps in .+)$/ }).press("Enter");
+		await page.getByRole("heading", { level: 2, name: "GitOps", exact: true }).waitFor();
+		const opener = step.opener === "row" ? sidebarRow(page, ["GitOps", step.page]) : page.getByRole("button", { name: step.page, exact: true });
+		await opener.and(page.locator(":focus")).waitFor();
 	},
 	async expectDetailArea(page, { section }) {
 		const region = page.getByRole("tabpanel").getByRole("region", { name: section, exact: true });

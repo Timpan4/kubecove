@@ -179,6 +179,30 @@ impl PlansFixture {
         answer(Ok(preview))
     }
 
+    /// `registerPlanPreviewMock` of the web mock: a review of another command, which `start_plan`
+    /// confirms in the configured state.
+    pub fn register(&self, mut preview: PlanPreview, frames: Vec<PlanRun>) -> PlanPreview {
+        let mut script = self.script.lock().unwrap();
+        script.pending = None;
+        if preview.review_id.is_some() {
+            let review_id = script.next_review();
+            preview.review_id = Some(review_id.clone());
+            let start_error = self
+                .cases
+                .iter()
+                .filter(|case| case.state == script.state)
+                .find_map(|case| case.start_error.clone());
+            script.pending = Some(Pending {
+                review_id,
+                start_error,
+                frames,
+                stop_frames: Vec::new(),
+                allow_frames: Vec::new(),
+            });
+        }
+        preview
+    }
+
     pub fn start(&self, confirmation: &PlanConfirmation) -> Read<PlanRun> {
         answer(self.started(confirmation))
     }
@@ -253,13 +277,20 @@ macro_rules! fixture {
             &self,
             confirmation: kubecove_lib::models::PlanConfirmation,
         ) -> Read<kubecove_lib::models::PlanRun> {
-            self.areas.plans.start(&confirmation)
+            // A definition review is one that the definitions fixture gave out.
+            match self.areas.gitops_definitions.start(&confirmation.review_id) {
+                Some(run) => Box::pin(async move { run }),
+                None => self.areas.plans.start(&confirmation),
+            }
         }
         fn plan_run(
             &self,
             request: kubecove_lib::models::PlanRunRequest,
         ) -> Read<kubecove_lib::models::PlanRun> {
-            self.areas.plans.run(&request.run_id)
+            match self.areas.gitops_definitions.run() {
+                Some(run) if run.run_id == request.run_id => Box::pin(async move { Ok(run) }),
+                _ => self.areas.plans.run(&request.run_id),
+            }
         }
         fn plan_runs(&self) -> Read<Vec<kubecove_lib::models::PlanRun>> {
             self.areas.plans.runs()

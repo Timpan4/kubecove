@@ -39,8 +39,12 @@ mod foreground_bar;
 mod forward_tab;
 mod friendly_error;
 mod gateway;
+#[path = "gitops_admin.rs"]
+mod gitops_admin;
 mod gitops_card;
 mod gitops_controllers;
+#[path = "gitops_definitions.rs"]
+mod gitops_definitions;
 mod gitops_deliveries;
 mod gitops_nav;
 mod gitops_page;
@@ -276,6 +280,8 @@ pub struct Inspector {
     helm_page: helm_page::HelmPage,
     fleet: fleet::Fleet,
     manifest_projects: manifest_projects::ManifestProjects,
+    gitops_definitions: gitops_definitions::GitopsDefinitions,
+    gitops_admin: gitops_admin::GitopsAdmin,
     access_explanation: access_explanation::AccessExplanation,
     cluster: cluster::ClusterState,
     incidents: incidents::IncidentsState,
@@ -418,7 +424,7 @@ impl Inspector {
             metrics: Default::default(),
             usage: Default::default(),
             gitops: Default::default(),
-            gitops_page: gitops_page::GitOpsPage::new(),
+            gitops_page: gitops_page::GitOpsPage::new(cx.focus_handle().tab_stop(true)),
             argo: argo::ArgoState::new(window, cx),
             recovery: Default::default(),
             flux: Default::default(),
@@ -427,6 +433,8 @@ impl Inspector {
             helm_page: helm_page::HelmPage::new(window, cx),
             fleet: fleet::Fleet::new(window, cx),
             manifest_projects: manifest_projects::ManifestProjects::new(window, cx),
+            gitops_definitions: gitops_definitions::GitopsDefinitions::new(window, cx),
+            gitops_admin: gitops_admin::GitopsAdmin::new(window, cx),
             access_explanation: Default::default(),
             cluster: Default::default(),
             incidents: incidents::IncidentsState::new(),

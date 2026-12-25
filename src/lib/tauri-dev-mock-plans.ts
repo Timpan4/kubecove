@@ -208,6 +208,12 @@ export function planPreviewMock({ clusterContext, intent, onFailure = "stop" }: 
 	return preview;
 }
 
+/** A preview of another command becomes the one pending review, as the shared Rust store keeps it. */
+export function registerPlanPreviewMock(preview: PlanPreview): PlanPreview {
+	pending = preview.reviewId ? preview : null;
+	return preview;
+}
+
 const firstState = (review: PlanItem["review"]): PlanItemOutcomeState => (review === "ready" ? "pending" : review === "unchanged" ? "unchanged" : "excluded");
 
 function frame(run: PlanRun, changes: ReadonlyMap<string, Partial<PlanItemOutcome>>, runState: PlanRunState = "running"): PlanRun {
@@ -258,6 +264,9 @@ function runFrames(preview: PlanPreview, mode: PlanMockState, runId: string): Pl
 }
 
 const allowedFrames = (preview: PlanPreview, held: PlanRun) => advance(held, preview.onFailure, () => null).slice(1);
+
+/** What a started review answers, for a fixture whose preview comes from another command. */
+export const planRunFramesMock = (preview: PlanPreview): PlanRun[] => runFrames(preview, "ready", "mock-plan-run");
 
 /** The object in flight ends first, then nothing else starts. */
 function stopFrames(run: PlanRun): PlanRun[] {

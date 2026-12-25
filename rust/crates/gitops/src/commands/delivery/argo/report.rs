@@ -595,7 +595,7 @@ fn omitted(key: &str, value: &Value) -> bool {
 }
 
 /// Whether two values are the same after Argo CD wrote them back, without the fields it omits.
-fn same_as_written(left: &Value, right: &Value) -> bool {
+pub(in crate::commands) fn same_as_written(left: &Value, right: &Value) -> bool {
     // The usual case, and much cheaper to see.
     left == right || same_without_omitted(left, right)
 }
@@ -635,7 +635,7 @@ fn same_without_omitted(left: &Value, right: &Value) -> bool {
 }
 
 /// The controller owner reference to an `ApplicationSet`, with its position.
-pub(in crate::commands::delivery) fn application_set_owner(
+pub(in crate::commands) fn application_set_owner(
     metadata: &ObjectMeta,
 ) -> Option<(usize, &OwnerReference)> {
     metadata

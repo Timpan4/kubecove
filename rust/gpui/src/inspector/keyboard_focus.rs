@@ -59,6 +59,7 @@ impl Inspector {
         {
             self.outside_focus = Some(focused);
         }
+        self.track_gitops_opener();
     }
 
     /// The focused control left the window: its surface closed, or its own
@@ -71,11 +72,12 @@ impl Inspector {
         } else if let Some(plan) = self.plan_focus(cx) {
             plan
         } else {
-            self.outside_focus
-                .as_ref()
-                .filter(|focus| focus.is_rendered(window))
-                .unwrap_or(&self.focus)
-                .clone()
+            let returned = self.gitops_page.return_focus.take();
+            [returned, self.outside_focus.clone()]
+                .into_iter()
+                .flatten()
+                .find(|focus| focus.is_rendered(window))
+                .unwrap_or_else(|| self.focus.clone())
         };
         target.focus(window, cx);
     }

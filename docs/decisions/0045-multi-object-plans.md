@@ -39,8 +39,9 @@ Reviews follow [ADR 0037](0037-session-revocation-and-action-authorization.md): 
 | Create | Create as field manager `kubecove`. It fails when the object exists |
 | Apply | Server-side apply as `kubecove` with the reviewed UID and resourceVersion. A conflict with another manager blocks the item and names that manager. It never creates an object. See [Field managers](#field-managers) |
 | Edit, restart, pause, resume, cordon | Merge patch with the reviewed UID and resourceVersion |
-| Delete | Delete with the reviewed UID and resourceVersion as preconditions |
+| Delete | Delete with the reviewed UID and resourceVersion as preconditions. For a Secret see [Secrets](#secrets) |
 | Evict | Eviction with the reviewed UID as precondition |
+| Sealed Secret write | Create or merge patch of one Secret, only for GitOps administration (ADR 0054). See [Secrets](#secrets) |
 
 ### Manifests
 
@@ -80,7 +81,17 @@ One action of ADR 0024 runs on the selected objects: replicas, restart, pause, r
 
 ### Secrets
 
-A Plan never creates, changes or deletes a Secret. The YAML of other objects is redacted like in the resource views.
+Manifests, bulk actions and drains never change or delete a Secret. The YAML of other objects is redacted like in the resource views.
+
+GitOps administration can create or patch a Secret that holds a credential for a tool, such as an Argo CD repository. The user selects the Secret that already holds the credential, and never sends the value to KubeCove. This sealed write has its own rules:
+
+- The review checks everything except the credential in a server dry run. It shows no YAML and says that Secret values are not shown.
+- The credential is read inside the confirmed write, after every other check. When its source is not the reviewed one, nothing is written.
+- The credential can only add keys. It cannot replace a reviewed field.
+- No Secret value is kept in the review, its digest, an outcome, a log or an error. An error shows only the status and a known Kubernetes reason, because the message of an admission webhook can repeat the request.
+- The live write asks Kubernetes to answer with metadata only.
+
+GitOps administration can also delete a Secret, to remove a repository or destination from Argo CD. This is allowed only when the live Secret has the label `argocd.argoproj.io/secret-type` with the value `repository`, `repo-creds` or `cluster`. Right before the write, Rust reads the metadata again and requires the same UID, resourceVersion and label value. The delete sends the UID and resourceVersion as preconditions. It shows no YAML, and its answers and errors follow the rules above. Every other deletion of a Secret is refused.
 
 ### Run
 
@@ -90,8 +101,9 @@ A Plan never creates, changes or deletes a Secret. The YAML of other objects is 
 2. reads the object and compares UID and resourceVersion
 3. repeats the dry run and compares the result
 4. repeats the permission check
-5. checks that the session has not ended
-6. sends one write
+5. reads the credential, for a sealed Secret write
+6. checks that the session has not ended
+7. sends one write
 
 Any difference means that nothing is written for that item. The five-minute limit covers the start. Items that run later rely on the checks above.
 
@@ -121,6 +133,7 @@ When the session ends, nothing more is sent. The run and its results are gone wi
 - With a forwarded OIDC token, a token refresh changes the connection fingerprint. A long run then stops at the next item, and a wait for an evicted Pod can end as unconfirmed. With impersonation ([ADR 0056](0056-kubernetes-native-users-and-access.md)) the fingerprint holds the person instead of the token, so a refresh does not stop the run.
 - Every item is written as the signed-in person. A deployment's read-only cap denies the item in the review with its own reason. When the person is blocked or signs out everywhere, their run ends and nothing more is written.
 - An admission webhook that adds a random value fails the comparison, so its item is not sent.
+- The review of a sealed write cannot find a problem that depends on the credential. A Secret type that requires the credential's key fails its dry run, so such a type cannot be used.
 - After a restart of the backend there is no record of a run. A new review shows the current state.
 - MCP stays read-only and gets none of these commands.
 
@@ -132,4 +145,5 @@ When the session ends, nothing more is sent. The run and its results are gone wi
 - An eviction is repeated after it was accepted, or reaches a new Pod with the same name.
 - A closed session sends another item.
 - An apply takes a field from another manager, or a created object cannot be changed again.
+- A Secret without the Argo CD label is deleted.
 - A Secret or a redacted value reaches a client, a log or an error, or a refused object is reported as changed.

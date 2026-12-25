@@ -129,6 +129,8 @@ export const SECTIONS = {
       "Flux Image Repositories",
       "Flux Image Policies",
       "Flux Image Update Automations",
+      "Definitions",
+      "Administration",
     ] as const,
   },
   /** Helm: read-only release inventory from Helm v3 storage objects. */

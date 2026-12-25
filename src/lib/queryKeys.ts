@@ -81,6 +81,10 @@ const F = {
 	fluxResources: finite("flux-resources"),
 	fluxResourceDetails: finite("flux-resource-details"),
 	gitOpsControllers: finite("gitops-controllers"),
+	gitOpsSharedFailures: finite("gitops-shared-failures"),
+	gitOpsArgoAdmin: finite("gitops-argo-admin"),
+	gitOpsFluxAdmin: finite("gitops-flux-admin"),
+	gitOpsCredentialSecrets: finite("gitops-credential-secrets"),
 	fluxAutomation: finite("flux-automation"),
 	fluxOperationState: finite("flux-operation-state"),
 	debugContainerState: finite("debug-container-state"),
@@ -328,6 +332,15 @@ export const queryKeys = {
 	fluxDetect: contextRead(F.fluxDetect),
 	gitOpsControllers: (context: string, namespaces: string[], source?: string) =>
 		scoped(F.gitOpsControllers, source, context, sortedNamespaces(namespaces)),
+	gitOpsSharedFailures: (context: string, namespaces: string[], source?: string) =>
+		scoped(F.gitOpsSharedFailures, source, context, sortedNamespaces(namespaces)),
+	gitOpsArgoAdmin: (context: string, namespaces: string[], source?: string) =>
+		scoped(F.gitOpsArgoAdmin, source, context, sortedNamespaces(namespaces)),
+	gitOpsFluxAdmin: (context: string, namespaces: string[], source?: string) =>
+		scoped(F.gitOpsFluxAdmin, source, context, sortedNamespaces(namespaces)),
+	/** The Secret names that a credential form offers. Never holds a value. */
+	gitOpsCredentialSecrets: (context: string, namespace: string, source?: string) =>
+		scoped(F.gitOpsCredentialSecrets, source, context, namespace),
 	fluxResources: (context: string, kind: FluxResourceKind, source?: string) =>
 		scoped(F.fluxResources, source, context, kind.apiVersion, kind.plural, kind.kind),
 	fluxResourceDetails: (

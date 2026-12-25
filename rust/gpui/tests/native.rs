@@ -151,6 +151,8 @@ struct Controlled {
     debug_containers: areas::debug_containers::DebugControls,
     plans: areas::plans::PlanControls,
     external_metrics: areas::external_metrics::ExternalMetricsControls,
+    gitops_admin: areas::gitops_admin::AdminControls,
+    gitops_definitions: areas::gitops_definitions::DefinitionControls,
     fleet: areas::fleet::FleetControls,
     manifest_projects: areas::manifest_projects::ManifestControls,
     workspace: workspaces::WorkspaceControls,
@@ -177,6 +179,8 @@ impl Backend for Controlled {
     areas::debug_containers::controlled!();
     areas::plans::controlled!();
     areas::external_metrics::controlled!();
+    areas::gitops_admin::controlled!();
+    areas::gitops_definitions::controlled!();
     areas::fleet::controlled!();
     areas::manifest_projects::controlled!();
     fn updates_enabled(&self) -> bool {
@@ -364,7 +368,9 @@ impl Backend for Controlled {
             .or_else(|| self.flux_operations.rows(&scope.context))
             .or_else(|| self.container_files.rows(&scope.context))
             .or_else(|| self.plans.rows(&scope.context))
-            .or_else(|| self.manifest_projects.rows(&scope.context));
+            .or_else(|| self.gitops_admin.rows(&scope.context))
+            .or_else(|| self.manifest_projects.rows(&scope.context))
+            .or_else(|| self.gitops_definitions.rows(&scope.context));
         let versions = self.live.list_versions.clone();
         let returned = self.live.returned_lists.clone();
         Box::pin(async move {

@@ -3,12 +3,12 @@ mod appprojects;
 mod appsets;
 mod certificate_pin;
 mod comparison;
-mod connected;
+pub(super) mod connected;
 mod credential_store;
 mod operations;
-mod scope;
+pub(super) mod scope;
 mod session;
-mod transport;
+pub(super) mod transport;
 mod tunnel;
 
 #[cfg(feature = "bench-support")]

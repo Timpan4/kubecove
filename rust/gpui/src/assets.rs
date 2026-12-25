@@ -51,6 +51,7 @@ const ICONS: &[(&str, &[u8])] = embedded![
     "eye",
     "file-code-corner",
     "file-cog",
+    "file-pen-line",
     "folder",
     "folder-cog",
     "folder-open",

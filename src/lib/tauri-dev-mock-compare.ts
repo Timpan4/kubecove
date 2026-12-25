@@ -1,3 +1,4 @@
+import { withDefinitionIdentity } from "./tauri-dev-mock-gitops-definitions";
 import { comparisonReplaced } from "./tauri-dev-mock-shell";
 import type { MockArgs } from "./tauri-dev-mock-contract";
 import { now } from "./tauri-dev-mock-data";
@@ -10,7 +11,7 @@ export function withMockIdentity(row: ResourceSummary): ResourceSummary {
 		 (row.kind === "Pod" && row.name === "payments-api-7d9c9b7f8d-k2r9p"))) {
 		return { ...row, uid: "mock-uid-1" };
 	}
-	return row;
+	return withDefinitionIdentity(row);
 }
 
 export function mockCompareSide(args: MockArgs, rows: ResourceSummary[]) {

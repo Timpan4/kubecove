@@ -19,7 +19,7 @@ import { captureProcessOutput, cleanEnvironment, type InterruptSignal, processOu
 import { assertOwned, assertOwnedOnDisk, assertOwnedPathOnDisk, expectedCluster, type Ownership, ownershipFromDisk, type Provider } from "./harness/ownership";
 import { chartPins, fixturePaths, gitDaemonPins, validateImmutablePins } from "./harness/platform";
 import { installProviders, providerAssets } from "./harness/provider-lab";
-import { requestedFixtures } from "./harness/provider-options";
+import { needsRecoveryLab, requestedFixtures } from "./harness/provider-options";
 import { recoveryLab, recoveryLabAssets } from "./harness/recovery-lab";
 import { obscuraArchives, obscuraRelease, toolPins } from "./harness/tool-pins";
 
@@ -42,9 +42,10 @@ const profiling = action === "desktop-profile";
 const memoryFixture = option("--memory-fixture");
 if (memoryFixture && (!profiling || (memoryFixture !== "normal" && memoryFixture !== "large"))) throw new Error("--memory-fixture requires desktop-profile and normal or large");
 const keep = args.includes("--keep");
-const withRecoveryLab = args.includes("--recovery-lab");
-if (withRecoveryLab && action !== "run") throw new Error("--recovery-lab requires the real suite");
+const recoverySpecs = args.includes("--recovery-lab");
+if (recoverySpecs && action !== "run") throw new Error("--recovery-lab requires the real suite");
 const fixtures = args.includes("--fixtures") ? requestedFixtures(option("--fixtures"), action) : [];
+const withRecoveryLab = recoverySpecs || needsRecoveryLab(fixtures);
 const nodesLab = labProfile(process.env.KUBECOVE_E2E_LAB, action, withRecoveryLab || fixtures.length > 0) === "nodes";
 const requestedRunId = option("--run-id") ?? process.env.E2E_RUN_ID;
 const generatedRunId = `${Date.now()}-${process.pid}-${randomUUID().slice(0, 8)}`;
@@ -510,7 +511,7 @@ async function real() {
 		const record = lab.value;
 		const env = {
 			KUBECOVE_E2E_CLUSTER: record.cluster, KUBECOVE_E2E_KUBECTL: (await tools()).kubectl,
-			KUBECOVE_E2E_RECOVERY_LAB: withRecoveryLab ? "1" : undefined, KUBECOVE_E2E_LAB: nodesLab ? "nodes" : undefined, KUBECOVE_E2E_FIXTURES: fixtures.join(",") || undefined,
+			KUBECOVE_E2E_RECOVERY_LAB: recoverySpecs ? "1" : undefined, KUBECOVE_E2E_LAB: nodesLab ? "nodes" : undefined, KUBECOVE_E2E_FIXTURES: fixtures.join(",") || undefined,
 		};
 		await runServerWdio(build.value, record.dataDir, record.kubeconfig, env, artifacts, cancellation.signal, runWdio);
 	} finally {

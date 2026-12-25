@@ -20,11 +20,13 @@ describe("path state sanitization", () => {
 		for (const [viewMode, node] of [
 			["fleet", { type: "section", section: "fleet" }],
 			["manifests", { type: "section", section: "manifests" }],
+			["argo", { type: "kind", section: "argo", group: "gitops:definitions", kind: "Definitions" }],
 		] as const) {
 			const snapshot = { ...defaultPathStateSnapshot(), workspace: { ...defaultWorkspaceSnapshot("ops"), viewMode, selectedNode: node } };
 			expect(parsePathStateHash(pathForPathState(snapshot))?.workspace?.viewMode).toBe(viewMode);
 			const restored = decodePathStateSnapshot(encodePathStateSnapshot(snapshot))?.workspace;
 			expect(restored?.viewMode).toBe(viewMode);
+			expect(restored?.selectedNode?.kind).toBe("kind" in node ? node.kind : undefined);
 		}
 	});
 

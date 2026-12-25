@@ -504,6 +504,7 @@ export const deliveryObjects: ResourceSummary[] = [
 	gitOpsObject(ARGO_API, "Application", "applications", "argocd", "shop", "OutOfSync"),
 	gitOpsObject(ARGO_API, "AppProject", "appprojects", "argocd", "default", "Active", "mock-uid-project-default"),
 	gitOpsObject(ARGO_API, "ApplicationSet", "applicationsets", "argocd", "tenants", "Ready", "mock-uid-tenants"),
+	gitOpsObject(ARGO_API, "ApplicationSet", "applicationsets", "argocd", "tenant-previews", "Ready", "mock-uid-tenant-previews"),
 	gitOpsObject(KUSTOMIZE_API, "Kustomization", "kustomizations", "flux-system", "infrastructure", "False", "mock-uid-infrastructure"),
 	gitOpsObject(KUSTOMIZE_API, "Kustomization", "kustomizations", "flux-system", "operations", "True"),
 	gitOpsObject(SOURCE_API, "GitRepository", "gitrepositories", "flux-system", "platform", "True"),

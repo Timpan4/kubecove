@@ -327,6 +327,7 @@ pub(super) fn details_tab(
                     row.child(button)
                 }),
         )
+        .children(super::gitops_definitions::edit_button(detail, cx))
         .children(super::compare::panel(detail, timezone, cx))
         .children(inspector.manifest_owner_section(detail, cx))
         .children(sections)

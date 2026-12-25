@@ -112,7 +112,7 @@
       "steps": [
         {
           "action": "expectOverviewHealth",
-          "total": 56
+          "total": 57
         },
         {
           "action": "openLauncher"
@@ -134,7 +134,7 @@
         },
         {
           "action": "expectOverviewHealth",
-          "total": 113
+          "total": 115
         },
         {
           "action": "openLauncher"
@@ -157,7 +157,7 @@
         { "action": "openPage", "page": "Workspace Overview" },
         {
           "action": "expectOverviewHealth",
-          "total": 56
+          "total": 57
         }
       ]
     },
@@ -174,7 +174,7 @@
         { "action": "chooseClusterContext", "context": "admin@solid-k8s" },
         { "action": "expectOpenWorkspace", "name": "Parity mock workspace", "context": "admin@solid-k8s" },
         { "action": "openPage", "page": "Workspace Overview" },
-        { "action": "expectOverviewHealth", "total": 57 },
+        { "action": "expectOverviewHealth", "total": 58 },
         { "action": "openLauncher" },
         {
           "action": "expectSavedWorkspace",
@@ -204,13 +204,13 @@
       "id": "workspaces.group-compare-after-single-overview",
       "title": "Opening a cluster group Compare shortcut after a single-context Overview loads multi-context rows without crashing",
       "steps": [
-        { "action": "expectOverviewHealth", "total": 56 },
+        { "action": "expectOverviewHealth", "total": 57 },
         { "action": "openLauncher" },
         { "action": "editSavedWorkspace", "name": "Parity mock workspace" },
         { "action": "toggleWorkspaceContext", "context": "admin@solid-k8s" },
         { "action": "saveWorkspace" },
         { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
-        { "action": "expectOverviewHealth", "total": 113 },
+        { "action": "expectOverviewHealth", "total": 115 },
         { "action": "overviewShortcut", "label": "Compare" },
         { "action": "search", "value": "payments-api" },
         { "action": "expectRowContexts", "kind": "Deployment", "name": "payments-api", "namespace": "payments", "contexts": ["mock-dev", "admin@solid-k8s"] }
@@ -358,7 +358,7 @@
         },
         {
           "action": "expectOverviewHealth",
-          "total": 56
+          "total": 57
         },
         {
           "action": "expectWorkspaceReadWarning",
