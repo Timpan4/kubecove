@@ -561,6 +561,11 @@ impl Inspector {
         if !self.can_leave(cx) {
             return;
         }
+        self.drop_detail(cx);
+    }
+
+    /// Closes the detail without asking about its draft or sessions.
+    fn drop_detail(&mut self, cx: &mut Context<Self>) {
         self.keep_argo_submission();
         self.keep_action_execution();
         self.detail = Detail::Closed;

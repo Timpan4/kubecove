@@ -66,7 +66,7 @@ pub(super) fn identity_facts(
                 .min_w_0()
                 .child(
                     labeled(label_id, label, ui::muted(ui::sm(label)))
-                        .w(px(96.))
+                        .w(px(102.))
                         .flex_none(),
                 )
                 .child(

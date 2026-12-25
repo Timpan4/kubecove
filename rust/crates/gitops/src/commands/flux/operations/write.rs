@@ -1,9 +1,7 @@
 //! The one write of a confirmed operation. An answer that got lost is reported, never retried.
-use crate::models::{AppError, AppErrorKind, FluxSubmission, RequestRefused, is_auth_error};
+use crate::models::{AppError, AppErrorKind, FluxSubmission, is_auth_error, never_sent};
 use kube::api::{Api, DynamicObject, Patch, PatchParams};
 use serde_json::Value;
-use std::error::Error;
-use std::io::ErrorKind;
 
 pub(super) async fn dry_run(
     api: &Api<DynamicObject>,
@@ -56,27 +54,6 @@ fn not_stored(error: &kube::Error) -> bool {
     match error {
         kube::Error::Api(status) => (400..500).contains(&status.code) && status.code != 408,
         kube::Error::BuildRequest(_) | kube::Error::HttpError(_) => true,
-        _ => is_auth_error(error) || refused(error),
+        _ => is_auth_error(error) || never_sent(error),
     }
-}
-
-/// The connection was not made, or `KubeCove` refused the request itself because the session's
-/// identity ended or its token is gone. No request left this process.
-fn refused(error: &(dyn Error + 'static)) -> bool {
-    let mut current = Some(error);
-    while let Some(source) = current {
-        if source.is::<RequestRefused>() {
-            return true;
-        }
-        if let Some(io) = source.downcast_ref::<std::io::Error>()
-            && matches!(
-                io.kind(),
-                ErrorKind::ConnectionRefused | ErrorKind::PermissionDenied
-            )
-        {
-            return true;
-        }
-        current = source.source();
-    }
-    false
 }

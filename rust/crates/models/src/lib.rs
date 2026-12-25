@@ -79,7 +79,9 @@ pub use diagnostics::{
 };
 pub use discovery::DiscoveredResourceKind;
 pub use error::{AppError, AppErrorKind};
-pub use error::{RequestRefused, WorkspaceRequestCancelled, is_auth_error, kube_error_kind};
+pub use error::{
+    RequestRefused, WorkspaceRequestCancelled, is_auth_error, kube_error_kind, never_sent,
+};
 pub use events::{ResourceEventSummary, WorkspaceEvent, WorkspaceEvents};
 pub use flux::{
     FluxDetectionSummary, FluxInventoryResource, FluxResourceDetails, FluxResourceKind,

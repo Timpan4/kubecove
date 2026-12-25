@@ -322,6 +322,8 @@ pub(super) async fn start_new_session(
         .read()
         .await
         .as_ref()
+        // The selection and its connection change in two steps.
+        .filter(|connection| connection.summary.server_url == server_url)
         .map(|connection| connection.credentials.bearer_token.clone());
     let bearer = held.or_else(|| {
         (selected.auth_mode == RemoteAuthMode::Oidc)

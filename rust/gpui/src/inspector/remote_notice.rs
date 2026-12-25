@@ -128,9 +128,22 @@ impl Inspector {
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Ok(remote) = result {
                     let had_session = this.remote_has_session();
+                    let server = |remote: &Option<RemoteConnectionSummary>| {
+                        remote.as_ref().map(|remote| remote.server_url.clone())
+                    };
+                    let previous = server(&this.settings.integrations.remote);
+                    let switched = previous != server(&remote);
                     this.settings.integrations.remote = remote;
-                    if this.remote_has_session() != had_session {
+                    // Why "Sign out everywhere" failed stays on screen when it ended the session.
+                    let sign_out_error = this.settings.account.sign_out_error.take();
+                    if switched {
+                        this.runtime_changed(window, cx);
+                    } else if this.remote_has_session() != had_session {
                         this.reset_account(window, cx);
+                    }
+                    if !switched && sign_out_error.is_some() {
+                        this.settings.account.confirming_sign_out = true;
+                        this.settings.account.sign_out_error = sign_out_error;
                     }
                 }
                 cx.notify();
@@ -276,7 +289,12 @@ impl Inspector {
         self.start_remote_call(task, cx);
     }
 
-    fn remote_call_failed(&mut self, message: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn remote_call_failed(
+        &mut self,
+        message: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.settings.integrations.remote_error = Some(message);
         self.refresh_remote_status(window, cx);
     }

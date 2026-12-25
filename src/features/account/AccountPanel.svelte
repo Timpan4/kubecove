@@ -113,6 +113,9 @@
 	review={confirming ? SIGN_OUT_EVERYWHERE : null}
 	{pending}
 	error={signOutError}
-	onCancel={() => (confirming = false)}
+	onCancel={() => {
+		confirming = false;
+		signOutError = null;
+	}}
 	onConfirm={() => void signOutEverywhere()}
 />

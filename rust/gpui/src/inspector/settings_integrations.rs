@@ -132,7 +132,8 @@ impl Inspector {
                         this.settings.integrations.remote = Some(summary);
                         this.runtime_changed(window, cx);
                     }
-                    Err(error) => this.settings.integrations.remote_error = Some(error.message),
+                    // The host can select the server before opening its session fails.
+                    Err(error) => this.remote_call_failed(error.message, window, cx),
                 }
                 cx.notify();
             });
@@ -180,11 +181,23 @@ impl Inspector {
         self.context_task.take();
         self.observation.clear();
         self.map.read.cancel();
+        self.map.forget_topology();
         self.request = std::rc::Rc::new(());
-        self.close_detail(cx);
+        // A draft that was started while the browser sign-in ran belongs to the previous person.
+        self.drop_detail(cx);
         self.observed.forget();
         self.clear_dock();
         self.forget_gitops();
+        self.forget_helm();
+        self.incidents = super::incidents::IncidentsState::new();
+        self.cluster = Default::default();
+        let revision = self.metrics.revision;
+        self.metrics = Default::default();
+        // The table reads its metrics again only for a new revision.
+        self.metrics.revision = revision + 1;
+        self.namespace_list = Default::default();
+        self.workspace_read = None;
+        self.restore_inventory = None;
         for page in [Page::GitOps, Page::Helm, Page::Rbac, Page::Incidents] {
             self.invalidate_page_read(page);
         }

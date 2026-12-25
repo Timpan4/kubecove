@@ -49,6 +49,10 @@ impl RemoteControls {
         let summary = self.summary().unwrap();
         Box::pin(async move { Ok(summary) })
     }
+    pub(super) fn sign_in(&self) -> Read<Option<RemoteConnectionSummary>> {
+        *self.state.lock().unwrap() = Some(RemoteSessionState::Connected);
+        self.status()
+    }
     pub(super) fn changes(&self) -> watch::Receiver<u64> {
         self.changes.subscribe()
     }
@@ -67,6 +71,9 @@ macro_rules! controlled {
         fn remote_sign_out(&self) -> Read<kubecove_gpui::backend::RemoteConnectionSummary> {
             self.remote.sign_out()
         }
+        fn remote_sign_in(&self) -> Read<Option<kubecove_gpui::backend::RemoteConnectionSummary>> {
+            self.remote.sign_in()
+        }
         fn remote_session_changes(&self) -> tokio::sync::watch::Receiver<u64> {
             self.remote.changes()
         }
@@ -74,12 +81,16 @@ macro_rules! controlled {
 }
 pub(super) use controlled;
 
-fn detail_is_open(cx: &mut TestAppContext, handle: AnyWindowHandle) -> bool {
-    let mut open = false;
+fn shows(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str) -> bool {
+    let mut shown = false;
     step(cx, handle, |window, _| {
-        open = window.try_find("close-detail").is_some();
+        shown = window.try_find(id).is_some();
     });
-    open
+    shown
+}
+
+fn detail_is_open(cx: &mut TestAppContext, handle: AnyWindowHandle) -> bool {
+    shows(cx, handle, "close-detail")
 }
 
 fn sign_out_after(cx: &mut TestAppContext, ended: RemoteSessionState) {
@@ -115,4 +126,55 @@ fn signing_out_after_an_access_change_closes_the_details(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn signing_out_after_a_refusal_closes_the_details(cx: &mut TestAppContext) {
     sign_out_after(cx, RemoteSessionState::AccessRefused);
+}
+
+/// The next person reads nothing on this page, so anything it shows is the previous person's.
+fn next_person_sees_nothing(cx: &mut TestAppContext, page: &'static str, item: &'static str) {
+    let backend = Arc::new(Controlled::default());
+    *backend.remote.state.lock().unwrap() = Some(RemoteSessionState::Connected);
+    *backend.pages.releases.lock().unwrap() = vec![
+        serde_json::from_value(json!({
+            "cluster": "mock-dev", "name": "ledger", "namespace": "payments", "age": "1d",
+            "storageKind": "Secret", "storageName": "sh.helm.release.v1.ledger.v1",
+        }))
+        .unwrap(),
+    ];
+    let handle = open(cx, backend.clone());
+    for id in ["open-settings", "settings-back", page] {
+        step(cx, handle, |window, cx| window.click(id, cx));
+    }
+    assert!(shows(cx, handle, item), "{page} shows {item} first");
+
+    backend.pages.fail.store(true, Ordering::SeqCst);
+    backend.views.nodes_denied.store(true, Ordering::SeqCst);
+    backend.remote.signal(RemoteSessionState::SignInExpired);
+    cx.run_until_parked();
+    step(cx, handle, |window, cx| {
+        window.click("remote-content-notice-button:Sign in", cx)
+    });
+    assert!(!shows(cx, handle, "remote-content-notice-message"));
+    assert!(!shows(cx, handle, item), "{page} kept {item}");
+}
+
+#[gpui_kit::test]
+fn the_next_person_does_not_see_earlier_cluster_rows(cx: &mut TestAppContext) {
+    next_person_sees_nothing(
+        cx,
+        "nav:Cluster Overview",
+        "resource:Node::dev-control-plane:mock-dev",
+    );
+}
+
+#[gpui_kit::test]
+fn the_next_person_does_not_see_earlier_helm_releases(cx: &mut TestAppContext) {
+    next_person_sees_nothing(cx, "nav:Helm", "helm-release:payments:ledger");
+}
+
+#[gpui_kit::test]
+fn the_next_person_does_not_see_earlier_incidents(cx: &mut TestAppContext) {
+    next_person_sees_nothing(
+        cx,
+        "nav:Incidents",
+        "incident:mock-dev::Deployment:payments:payments-api",
+    );
 }

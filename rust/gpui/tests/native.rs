@@ -710,11 +710,12 @@ impl Backend for Controlled {
     }
 
     fn helm_releases(&self, _: String) -> Read<HelmReleaseList> {
+        let releases = self.pages.releases.lock().unwrap().clone();
         self.pages.read(
             "Helm",
             Box::pin(async {
                 Ok(HelmReleaseList {
-                    releases: vec![],
+                    releases,
                     warnings: vec![],
                 })
             }),
