@@ -2,6 +2,7 @@
 //! not show, and one workspace's port forwards reach another.
 
 use super::*;
+use kubecove_lib::control::merge;
 
 const SOURCE: &str = "remote";
 const NOW: &str = "2026-12-25T09:00:00.000Z";
@@ -64,32 +65,59 @@ fn a_change_sends_everything_else_as_it_was() {
     let (mut document, link) = opened(&stored);
     document.workspaces[0].name = "Renamed".into();
     document.move_forward_presets(1, "Payments", "Renamed");
-    let update = link.change(&document, 1, SOURCE, NOW).unwrap();
-    let base = update.base.unwrap();
+    let update = link.change(&document, 1, SOURCE, NOW).unwrap().update;
     assert_eq!(update.document["name"], "Renamed");
     assert_eq!(update.document["updatedAt"], NOW);
-    for field in [
-        "scope",
-        "portForwards",
-        "rbacReviews",
-        "entryPoints",
-        "namedViews",
-    ] {
-        assert_eq!(update.document[field], base[field], "{field}");
+    let fields = update.document.as_object().unwrap().keys();
+    assert_eq!(fields.collect::<Vec<_>>(), ["id", "name", "updatedAt"]);
+    let merged = merge(update.base.as_ref(), &update.document, &stored).unwrap();
+    let mut expected = stored;
+    expected["name"] = json!("Renamed");
+    expected["updatedAt"] = json!(NOW);
+    assert_eq!(merged, expected);
+}
+
+/// Failure mode: the desktop shows a field in another form than the one stored, and the server
+/// takes the difference for another device's change.
+#[test]
+fn a_field_that_is_stored_in_another_form_can_be_changed() {
+    let mut stored = stored();
+    let fields = stored.as_object_mut().unwrap();
+    // The web saves neither until it needs it.
+    fields.remove("namedViews");
+    fields.remove("entryPoints");
+    // The desktop does not show a label like this one.
+    let mut hidden = forward("vault", 8200);
+    hidden["label"] = json!("token: abc");
+    stored["portForwards"] = json!([forward("api", 8080), hidden]);
+    let (mut document, link) = opened(&stored);
+    assert!(link.change(&document, 1, SOURCE, NOW).is_none());
+
+    let view = json!({ "id": "v1", "name": "Mine" });
+    document.named_views.insert(1, vec![view.clone()]);
+    for forwards in document.saved_forward_presets.values_mut() {
+        assert_eq!(forwards.len(), 1);
+        forwards[0].label = "Renamed".into();
     }
-    // The server keeps the fields that a client leaves out.
-    assert!(update.document.get("createdAt").is_none());
-    assert!(update.document.get("fromTheFuture").is_none());
-    for field in ["scope", "portForwards"] {
-        assert_eq!(update.document[field], stored[field], "{field}");
-    }
+    let update = link.change(&document, 1, SOURCE, NOW).unwrap().update;
+    let merged = merge(update.base.as_ref(), &update.document, &stored).expect("no conflict");
+    assert_eq!(merged["namedViews"], json!([view]));
+    let forwards = merged["portForwards"].as_array().unwrap();
+    assert_eq!(forwards.len(), 2);
+    assert_eq!(forwards[0]["label"], "Renamed");
+    assert_eq!(forwards[1]["label"], "token: abc");
 }
 
 #[test]
 fn changing_the_scope_keeps_its_hidden_parts() {
     let (mut document, link) = opened(&stored());
     document.workspaces[0].namespaces = vec!["orders".into()];
-    let scope = link.change(&document, 1, SOURCE, NOW).unwrap().document["scope"].clone();
+    let scope = link
+        .change(&document, 1, SOURCE, NOW)
+        .unwrap()
+        .update
+        .document["scope"]
+        .clone();
     assert_eq!(scope["namespaces"], json!(["orders"]));
     assert_eq!(scope["argoAppFilter"], "shop");
     assert_eq!(scope["layout"], "split");
@@ -97,7 +125,12 @@ fn changing_the_scope_keeps_its_hidden_parts() {
     assert_eq!(scope["kinds"][1]["shortNames"], json!(["cert"]));
 
     document.workspaces[0].group.clear();
-    let scope = link.change(&document, 1, SOURCE, NOW).unwrap().document["scope"].clone();
+    let scope = link
+        .change(&document, 1, SOURCE, NOW)
+        .unwrap()
+        .update
+        .document["scope"]
+        .clone();
     assert!(scope.get("clusterGroup").is_none());
 }
 
@@ -105,13 +138,14 @@ fn changing_the_scope_keeps_its_hidden_parts() {
 fn a_new_workspace_can_be_opened_by_the_web() {
     let (document, _) = opened(&stored());
     let mut link = Link::new("two".into(), NOW.into());
-    let update = link.change(&document, 1, SOURCE, NOW).unwrap();
+    let sent = link.change(&document, 1, SOURCE, NOW).unwrap();
+    let update = sent.update.clone();
     assert!(update.base.is_none());
     assert_eq!(update.document["id"], "two");
     assert_eq!(update.document["createdAt"], NOW);
     assert!(parse_web_workspace(&update.document).is_some());
 
-    assert!(link.still_shows(&update, &document, 1, SOURCE));
+    assert!(link.still_shows(&sent, &document, 1, SOURCE));
     link.settle(update.document.clone(), &document, 1, SOURCE);
     assert!(link.change(&document, 1, SOURCE, NOW).is_none());
 }
@@ -126,7 +160,7 @@ fn a_change_during_a_save_starts_from_what_was_sent() {
     link.sent(&first);
     let second = link.change(&document, 1, SOURCE, NOW).unwrap();
     assert_eq!(
-        second.base.unwrap()["scope"]["namespaces"],
+        second.update.base.unwrap()["scope"]["namespaces"],
         json!(["orders"])
     );
 }

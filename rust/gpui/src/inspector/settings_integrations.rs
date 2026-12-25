@@ -179,6 +179,8 @@ impl Inspector {
     pub(super) fn runtime_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.feedback = Default::default();
         self.forget_account_workspaces();
+        // What each workspace had open is kept by an ID that another person's workspace reuses.
+        self.navigation = Default::default();
         // The open workspace survives a runtime change, as the web's selected workspace does.
         let active = self.launcher.active;
         let in_settings = self.page == Page::Settings && !self.launcher.open;

@@ -19,6 +19,11 @@ macro_rules! defaults {
         ) -> $crate::backend::Read<kubecove_lib::models::KubecoveUser> {
             $crate::backend::settings_integrations::unavailable("Account unavailable")
         }
+        /// Drops the workspaces that a remote host's preferences hold in memory. Never touches
+        /// this computer's own.
+        fn forget_remote_workspaces(&self) -> Result<(), kubecove_lib::models::AppError> {
+            Ok(())
+        }
         fn my_workspaces(&self) -> $crate::backend::Read<kubecove_lib::models::MyWorkspaces> {
             $crate::backend::settings_integrations::unavailable("Account unavailable")
         }
@@ -113,6 +118,9 @@ macro_rules! remote {
             } else {
                 self.local.update_kubecove_user(update)
             }
+        }
+        fn forget_remote_workspaces(&self) -> Result<(), kubecove_lib::models::AppError> {
+            self.preferences.forget_workspaces()
         }
         // Workspaces are kept per person on a server, so these never use the local backend.
         fn my_workspaces(&self) -> $crate::backend::Read<kubecove_lib::models::MyWorkspaces> {

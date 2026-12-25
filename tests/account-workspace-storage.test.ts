@@ -3,8 +3,9 @@ import { AccountWorkspaceStorage } from "../src/features/workspaces/accountWorks
 import { readPersistedWorkspaces, serializePersistedWorkspaces } from "../src/features/workspaces/workspaceStore";
 import type { MyWorkspace, MyWorkspaceSaved, MyWorkspaceUpdate } from "../src/lib/my-workspace-types";
 import type { TauriClient } from "../src/lib/tauri";
+import { entryPointFromNamespace } from "../src/lib/workspace-entry-points";
 import type { JsonObject } from "../src/lib/types";
-import { createWorkspaceRecord, type SavedWorkspace } from "../src/lib/workspace-model";
+import { createWorkspaceRecord, type SavedWorkspace, type WorkspaceRbacReview } from "../src/lib/workspace-model";
 
 function record(name: string): SavedWorkspace {
 	return createWorkspaceRecord({ name, clusterContext: "kind-dev", namespaces: ["default"] }, "2026-06-16T12:00:00.000Z");
@@ -45,8 +46,9 @@ function server(...workspaces: SavedWorkspace[]) {
 		if (!args.update) throw new Error(`unexpected ${command}`);
 		updates.push(args.update);
 		if (state.answer) return state.answer(args.update);
-		stored.set(args.update.id, args.update.document);
-		return { outcome: "saved", document: args.update.document };
+		const document = { ...stored.get(args.update.id), ...args.update.document };
+		stored.set(args.update.id, document);
+		return { outcome: "saved", document };
 	}
 	const client: TauriClient = {
 		// SAFETY: only the three workspace wrappers call this client, and `respond` answers with their types.
@@ -79,7 +81,8 @@ describe("workspaces kept on the server", () => {
 		tab.set({ ...first, name: "Renamed" }, second);
 		await tab.storage.flush();
 		expect(updates).toHaveLength(1);
-		expect(updates[0]?.base).toEqual(json(first));
+		expect(Object.keys(updates[0]?.base ?? {}).sort()).toEqual(["id", "name", "updatedAt"]);
+		expect(updates[0]?.base?.name).toBe("First");
 		expect(updates[0]?.document.name).toBe("Renamed");
 		await tab.storage.flush();
 		expect(updates).toHaveLength(1);
@@ -91,7 +94,7 @@ describe("workspaces kept on the server", () => {
 		const { client, state } = server(workspace);
 		const tab = open(client);
 		await tab.storage.refresh();
-		state.answer = async ({ document }) => ({ outcome: "saved", document: { ...document, scope: json({ ...workspace, scope: { ...workspace.scope, namespaces: ["other"] } }).scope } });
+		state.answer = async ({ document }) => ({ outcome: "saved", document: { ...json(workspace), ...document, scope: json({ ...workspace, scope: { ...workspace.scope, namespaces: ["other"] } }).scope } });
 		tab.set({ ...workspace, name: "Renamed" });
 		const before = tab.seen.changed;
 		await tab.storage.flush();
@@ -108,7 +111,7 @@ describe("workspaces kept on the server", () => {
 		state.answer = async ({ document }) => {
 			state.answer = null;
 			tab.set({ ...workspace, name: "Third" });
-			return { outcome: "saved", document };
+			return { outcome: "saved", document: { ...json(workspace), ...document } };
 		};
 		tab.set({ ...workspace, name: "Second" });
 		await tab.storage.flush();
@@ -159,6 +162,46 @@ describe("workspaces kept on the server", () => {
 		await tab.storage.flush();
 		expect(tab.shown()[0]?.name).toBe("Theirs");
 		expect(tab.seen.lost).toHaveLength(1);
+		tab.storage.close();
+	});
+
+	test("a workspace deleted during a conflicting save stays deleted", async () => {
+		const workspace = record("First");
+		const { client, state, stored } = server(workspace);
+		const tab = open(client);
+		await tab.storage.refresh();
+		state.answer = async () => {
+			tab.set();
+			return { outcome: "conflict", document: { ...json(workspace), name: "Theirs" } };
+		};
+		tab.set({ ...workspace, name: "Mine" });
+		await tab.storage.flush();
+		expect(tab.shown()).toEqual([]);
+		await tab.storage.flush();
+		expect(stored.size).toBe(0);
+		tab.storage.close();
+	});
+
+	test("a change starts from the stored value where this version reads it in another form", async () => {
+		const workspace = record("First");
+		const { client, stored, updates } = server(workspace);
+		// An older client saved no reviews, and a newer one added a list of entry points.
+		const document: JsonObject = { ...json(workspace), entryPoints: { pinned: [], recent: [], later: [1] }, extra: true };
+		delete document.rbacReviews;
+		stored.set(workspace.id, document);
+		const tab = open(client);
+		await tab.storage.refresh();
+		const [shown] = tab.shown();
+		if (!shown) throw new Error("the workspace is readable");
+		const review: WorkspaceRbacReview = { clusterContext: "kind-dev", objectKey: "role", evidenceFingerprint: "rbac-v1-a", disposition: "expected", note: "Known", reviewedAt: "2026-06-16T12:00:00.000Z" };
+		tab.set({ ...shown, rbacReviews: [review], entryPoints: { pinned: [], recent: [entryPointFromNamespace("kind-dev", "default")] } });
+		await tab.storage.flush();
+		const update = updates[0];
+		expect(update?.document.rbacReviews).toHaveLength(1);
+		expect(update?.base).not.toHaveProperty("rbacReviews");
+		expect(update?.document).not.toHaveProperty("extra");
+		expect(update?.base?.entryPoints).toEqual({ pinned: [], recent: [], later: [1] });
+		expect(update?.document.entryPoints).toMatchObject({ later: [1] });
 		tab.storage.close();
 	});
 

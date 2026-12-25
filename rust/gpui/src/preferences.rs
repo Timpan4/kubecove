@@ -252,6 +252,14 @@ pub struct Document {
     pub tauri_migration_notice: Option<String>,
 }
 impl Document {
+    pub fn forget_workspaces(&mut self) {
+        self.workspaces.clear();
+        self.workspace_documents.clear();
+        self.workspace_entry_points.clear();
+        self.named_views.clear();
+        self.saved_forward_presets.clear();
+    }
+
     /// Keeps a workspace's port forwards when it is renamed, because they are filed under its
     /// name. Another workspace that still has the old name keeps them too.
     pub fn move_forward_presets(&mut self, id: u64, from: &str, to: &str) {

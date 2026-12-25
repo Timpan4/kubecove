@@ -143,6 +143,46 @@ async fn server(name: &'static str) -> (String, tokio::task::JoinHandle<()>, Req
     (url, task, requests)
 }
 
+/// Failure mode: after a disconnect the selected store is this computer's own. Clearing the
+/// remote host's workspaces there wipes the file when both have been saved equally often.
+#[test]
+fn forgetting_remote_workspaces_keeps_this_computers_own() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let backend = DesktopBackend::new(NativeBackend::new().unwrap());
+    runtime.block_on(async {
+        let (url, task, _) = server("first-controlled-host").await;
+        let save = |name: &str| {
+            let mut document = backend.load_preferences().unwrap();
+            document.workspaces = vec![kubecove_gpui::workspaces::SavedWorkspace {
+                id: 1,
+                name: name.into(),
+                context: "kind-dev".into(),
+                group: Vec::new(),
+                group_name: None,
+                namespaces: Vec::new(),
+                kinds: Vec::new(),
+                updated: 1,
+                reviews: Vec::new(),
+            }];
+            backend.save_preferences(document).unwrap().revision
+        };
+        let local = save("Mine");
+        backend
+            .connect_remote(url, "controlled-test-credential".into())
+            .await
+            .unwrap();
+        assert_eq!(save("On the server"), local);
+        backend.forget_remote_workspaces().unwrap();
+        assert!(backend.load_preferences().unwrap().workspaces.is_empty());
+        backend.disconnect_remote().await.unwrap();
+        backend.forget_remote_workspaces().unwrap();
+        let kept = backend.load_preferences().unwrap().workspaces;
+        assert_eq!(kept[0].name, "Mine");
+        task.abort();
+        let _ = task.await;
+    });
+}
+
 #[test]
 fn switching_remote_endpoints_routes_reads_and_disconnect_clears_selection() {
     let runtime = tokio::runtime::Runtime::new().unwrap();

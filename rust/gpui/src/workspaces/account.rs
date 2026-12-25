@@ -7,6 +7,7 @@ use crate::preferences::{Document, SavedForward, parse_web_workspace};
 use crate::rbac::review::Disposition;
 use kubecove_lib::models::MyWorkspaceUpdate;
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 
 /// `Inspector::preset_key`.
 fn preset_key(source: &str, context: &str, name: &str) -> String {
@@ -89,6 +90,15 @@ pub struct Link {
     base: Option<Value>,
     /// The creation time of a workspace that started here.
     created: String,
+    /// Stored list items that this desktop refuses to show. A change to their list keeps them.
+    hidden: BTreeMap<&'static str, Vec<Value>>,
+}
+
+/// A change on its way to the server, and all that the desktop showed when it left.
+#[derive(Clone, Debug)]
+pub struct Sent {
+    pub update: MyWorkspaceUpdate,
+    shown: Value,
 }
 
 impl Link {
@@ -98,22 +108,43 @@ impl Link {
             stored: Value::Null,
             base: None,
             created,
+            hidden: BTreeMap::new(),
         }
     }
 
     /// Takes `stored` as the state both sides share, after [`adopt`] applied it.
     pub fn settle(&mut self, stored: Value, document: &Document, id: u64, source: &str) {
         self.stored = stored;
+        self.hidden.clear();
+        let shown = self.project(document, id, source).unwrap_or_default();
+        for (field, identity) in [
+            ("portForwards", &["id"][..]),
+            ("rbacReviews", &["clusterContext", "objectKey"][..]),
+        ] {
+            let items = |value: &Value| value[field].as_array().cloned().unwrap_or_default();
+            let known = items(&shown);
+            let hidden = items(&self.stored)
+                .into_iter()
+                .filter(|item| {
+                    !known
+                        .iter()
+                        .any(|known| identity.iter().all(|key| known.get(key) == item.get(key)))
+                })
+                .collect();
+            self.hidden.insert(field, hidden);
+        }
         self.base = self.project(document, id, source);
     }
 
     /// The server has `sent`, but the desktop has moved on. The next change starts from there.
-    pub fn sent(&mut self, sent: &MyWorkspaceUpdate) {
-        let mut base = sent.document.clone();
-        if let Some(base) = base.as_object_mut() {
-            base.remove("updatedAt");
+    pub fn sent(&mut self, sent: &Sent) {
+        if self.stored.is_null() {
+            self.stored = json!({});
         }
-        self.base = Some(base);
+        for (field, value) in sent.update.document.as_object().into_iter().flatten() {
+            self.stored[field] = value.clone();
+        }
+        self.base = Some(sent.shown.clone());
     }
 
     /// Computes the shared state again after the desktop's shared port forwards changed.
@@ -132,46 +163,77 @@ impl Link {
     }
 
     /// Whether another client's scope was merged into the change that was sent.
-    pub fn sends_other_scope(&self, sent: &MyWorkspaceUpdate, stored: &Value) -> bool {
-        sent.document.get("scope") != stored.get("scope")
+    pub fn sends_other_scope(&self, sent: &Sent, stored: &Value) -> bool {
+        let scope = |value: &Value| value.get("scope").cloned();
+        scope(&sent.update.document).or_else(|| scope(&self.stored)) != scope(stored)
     }
 
     pub fn is_stored(&self) -> bool {
         self.base.is_some()
     }
 
-    /// Whether the desktop shows exactly what `sent` carried.
-    pub fn still_shows(
-        &self,
-        sent: &MyWorkspaceUpdate,
-        document: &Document,
-        id: u64,
-        source: &str,
-    ) -> bool {
-        self.project(document, id, source).is_some_and(|mut now| {
-            now["updatedAt"] = sent.document["updatedAt"].clone();
-            now == sent.document
-        })
+    /// Whether the desktop shows exactly what it showed when `sent` left.
+    pub fn still_shows(&self, sent: &Sent, document: &Document, id: u64, source: &str) -> bool {
+        self.project(document, id, source).as_ref() == Some(&sent.shown)
     }
 
     /// The unsaved change, or `None` when the server has what the desktop shows.
-    pub fn change(
-        &self,
-        document: &Document,
-        id: u64,
-        source: &str,
-        now: &str,
-    ) -> Option<MyWorkspaceUpdate> {
-        let mut mine = self.project(document, id, source)?;
-        if self.base.as_ref() == Some(&mine) {
+    ///
+    /// It carries only the changed fields, and starts from their stored values. The desktop
+    /// shows some of them in another form, which the server would take for another change.
+    pub fn change(&self, document: &Document, id: u64, source: &str, now: &str) -> Option<Sent> {
+        let shown = self.project(document, id, source)?;
+        let Some(base) = &self.base else {
+            let mut document = shown.clone();
+            document["updatedAt"] = json!(now);
+            let update = MyWorkspaceUpdate {
+                id: self.account_id.clone(),
+                base: None,
+                document,
+            };
+            return Some(Sent { update, shown });
+        };
+        let changed = shown
+            .as_object()?
+            .iter()
+            .filter(|(field, value)| base.get(field) != Some(value))
+            .collect::<Vec<_>>();
+        if changed.is_empty() {
             return None;
         }
-        mine["updatedAt"] = json!(now);
-        Some(MyWorkspaceUpdate {
+        let mut from = Map::new();
+        for field in ["id", "name", "updatedAt"] {
+            if let Some(value) = self.stored.get(field) {
+                from.insert(field.into(), value.clone());
+            }
+        }
+        let mut mine = from.clone();
+        for (field, value) in changed {
+            let mut value = value.clone();
+            if let Some(stored) = self.stored.get(field) {
+                from.insert(field.clone(), stored.clone());
+                // The server merges the pinned and recent items one by one.
+                if let ("entryPoints", Some(stored), Some(shown)) =
+                    (field.as_str(), stored.as_object(), value.as_object())
+                {
+                    let mut entries = stored.clone();
+                    for (list, items) in shown {
+                        if base["entryPoints"].get(list) != Some(items) {
+                            entries.insert(list.clone(), items.clone());
+                        }
+                    }
+                    value = Value::Object(entries);
+                }
+            }
+            mine.insert(field.clone(), value);
+        }
+        mine.insert("updatedAt".into(), json!(now));
+        let update = MyWorkspaceUpdate {
             id: self.account_id.clone(),
-            base: self.base.clone(),
-            document: mine,
-        })
+            base: Some(Value::Object(from)),
+            document: Value::Object(mine),
+        };
+        Some(Sent { update, shown })
     }
 
     /// What the desktop shows, as the web client writes it.
@@ -207,6 +269,11 @@ impl Link {
             "entryPoints": without_nulls(json!(entries)),
             "namedViews": document.named_views.get(&id).cloned().unwrap_or_default(),
         });
+        for (field, hidden) in &self.hidden {
+            if let Some(items) = record[*field].as_array_mut() {
+                items.extend(hidden.iter().cloned());
+            }
+        }
         if self.stored.is_null() {
             record["createdAt"] = json!(self.created);
         }

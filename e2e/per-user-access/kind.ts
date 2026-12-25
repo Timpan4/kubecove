@@ -78,8 +78,8 @@ function kindConfig(issuer: string, ca: string): string {
 	});
 }
 
-async function until<Found>(what: string, find: () => Found | undefined | false | Promise<Found | undefined | false>, detail = () => ""): Promise<Found> {
-	const deadline = Date.now() + FRAME_MS;
+async function until<Found>(what: string, find: () => Found | undefined | false | Promise<Found | undefined | false>, detail = () => "", limit = FRAME_MS): Promise<Found> {
+	const deadline = Date.now() + limit;
 	while (Date.now() < deadline) {
 		const found = await find();
 		if (found) return found;
@@ -270,7 +270,8 @@ async function main() {
 		const workspaces = () => kubectl(["-n", NAMESPACE, "get", "workspaces.kubecove.io", "-o", "name"]);
 		assert.notEqual((await workspaces()).trim(), "", "the developer saved a workspace");
 		await kubectl(["-n", NAMESPACE, "delete", "users.kubecove.io", "--all"]);
-		await until("Kubernetes to delete the workspaces with their owner", async () => (await workspaces()).trim() === "");
+		// The garbage collector looks for new resource types every 30 seconds.
+		await until("Kubernetes to delete the workspaces with their owner", async () => (await workspaces()).trim() === "", undefined, 120_000);
 		console.log("ok: deleting a user deletes their workspaces");
 		await install("forwarded tokens: the same, with Kubernetes naming the person", certificates, issuer, provider, ["kubernetesAccess.mode=forwardToken", "kubernetesAccess.audience=kubernetes"], (server) => checkPeople(server, "forwardedToken", "kubernetes"));
 		if (Bun.semver.order(version, "1.36.0") >= 0) {

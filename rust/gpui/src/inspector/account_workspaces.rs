@@ -9,9 +9,9 @@ use crate::backend::{Backend, Read};
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
-use crate::workspaces::account::{self, Link};
+use crate::workspaces::account::{self, Link, Sent};
 use gpui_kit::{Context, Div, Window, div, prelude::*, px};
-use kubecove_lib::models::{MyWorkspaceSaved, MyWorkspaceUpdate, MyWorkspaces};
+use kubecove_lib::models::{MyWorkspaceSaved, MyWorkspaces};
 use std::{
     collections::{BTreeMap, BTreeSet},
     time::Duration,
@@ -44,6 +44,8 @@ pub(super) struct AccountWorkspaces {
     unsaved: Option<String>,
     load: Option<InFlight>,
     save: Option<InFlight>,
+    /// The change that the server has not answered yet.
+    sending: Option<(u64, Sent)>,
     /// Workspaces that already failed in this round of saves.
     failed: BTreeSet<String>,
     /// Counts finished saves, so a list that was read before one is not applied after it.
@@ -61,7 +63,7 @@ fn now() -> String {
 }
 
 enum Change {
-    Save(u64, MyWorkspaceUpdate),
+    Save(u64, Box<Sent>),
     Delete(String),
 }
 
@@ -78,14 +80,9 @@ impl Inspector {
         if !account.on {
             return;
         }
-        // The next load reads this store again.
-        let mut document = self.persisted.clone();
-        document.workspaces.clear();
-        document.workspace_documents.clear();
-        document.workspace_entry_points.clear();
-        document.named_views.clear();
-        document.saved_forward_presets.clear();
-        if let Err(error) = self.backend.save_preferences(document) {
+        // The next load reads this store again. After a disconnect the selected store is this
+        // computer's own, so the backend must name the one to clear.
+        if let Err(error) = self.backend.forget_remote_workspaces() {
             self.persistence_error = Some(error.message);
         }
     }
@@ -340,7 +337,7 @@ impl Inspector {
                 return None;
             }
             link.change(&self.persisted, *id, &account.source, &time)
-                .map(|update| Change::Save(*id, update))
+                .map(|update| Change::Save(*id, Box::new(update)))
         })
     }
 
@@ -378,6 +375,12 @@ impl Inspector {
     }
 
     fn save_next_account_change(&mut self, cx: &mut Context<Self>) {
+        self.account_workspaces.sending = None;
+        // The next session may be another person's.
+        if !self.remote_has_session() {
+            self.account_workspaces.save = None;
+            return;
+        }
         let Some(change) = self.next_account_change() else {
             self.account_workspaces.save = None;
             if self.account_workspaces.failed.is_empty() {
@@ -405,14 +408,15 @@ impl Inspector {
                     });
                 })
             }
-            Change::Save(id, update) => {
-                let read = self.backend.save_my_workspace(update.clone());
+            Change::Save(id, sent) => {
+                self.account_workspaces.sending = Some((id, (*sent).clone()));
+                let read = self.backend.save_my_workspace(sent.update.clone());
                 cx.spawn(async move |this, cx| {
                     let result = read.await;
                     let _ = this.update(cx, |this, cx| {
                         match result {
-                            Ok(saved) => this.account_saved(id, &update, saved, cx),
-                            Err(error) => this.account_save_failed(update.id, error.message),
+                            Ok(saved) => this.account_saved(id, &sent, saved, cx),
+                            Err(error) => this.account_save_failed(sent.update.id, error.message),
                         }
                         this.account_workspaces.saves += 1;
                         this.save_next_account_change(cx);
@@ -434,9 +438,16 @@ impl Inspector {
         if account.on && self.remote_has_session() {
             let time = now();
             changes.extend(account.deleted.iter().cloned().map(Change::Delete));
+            // A save without an answer goes again, so the change after it starts from there.
+            let sending = account.sending.as_ref();
+            changes.extend(sending.map(|(id, sent)| Change::Save(*id, Box::new(sent.clone()))));
             changes.extend(account.links.iter().filter_map(|(id, link)| {
+                let mut link = link.clone();
+                if let Some((_, sent)) = sending.filter(|(sending, _)| sending == id) {
+                    link.sent(sent);
+                }
                 link.change(&self.persisted, *id, &account.source, &time)
-                    .map(|update| Change::Save(*id, update))
+                    .map(|sent| Change::Save(*id, Box::new(sent)))
             }));
         }
         if changes.is_empty() {
@@ -450,8 +461,8 @@ impl Inspector {
                     // The session is ending, so there is nowhere to report a failure or retry.
                     let _ = match change {
                         Change::Delete(id) => backend.delete_my_workspace(id).await,
-                        Change::Save(_, update) => {
-                            backend.save_my_workspace(update).await.map(|_| ())
+                        Change::Save(_, sent) => {
+                            backend.save_my_workspace(sent.update).await.map(|_| ())
                         }
                     };
                 }
@@ -472,7 +483,7 @@ impl Inspector {
     fn account_saved(
         &mut self,
         id: u64,
-        update: &MyWorkspaceUpdate,
+        sent: &Sent,
         saved: MyWorkspaceSaved,
         cx: &mut Context<Self>,
     ) {
@@ -489,21 +500,21 @@ impl Inspector {
             .map_or(id, |saved| saved.updated);
         match saved {
             MyWorkspaceSaved::Saved { document: stored } => {
-                let moves = link.sends_other_scope(update, &stored);
-                if !link.still_shows(update, &document, id, &source)
+                let moves = link.sends_other_scope(sent, &stored);
+                if !link.still_shows(sent, &document, id, &source)
                     || (moves && self.launcher.active == Some(id))
                     || !account::adopt(&mut document, id, order, &stored, &source)
                 {
-                    link.sent(update);
+                    link.sent(sent);
                     return;
                 }
                 link.settle(stored, &document, id, &source);
-                if link.still_shows(update, &document, id, &source) {
+                if link.still_shows(sent, &document, id, &source) {
                     return;
                 }
             }
             MyWorkspaceSaved::Conflict { document: stored } => {
-                let name = update.document["name"].as_str().unwrap_or_default();
+                let name = sent.update.document["name"].as_str().unwrap_or_default();
                 self.notice = Some(format!(
                     "Your last change to {name} was not saved, because the same part was changed in another tab or on another device. This is the version from there."
                 ));

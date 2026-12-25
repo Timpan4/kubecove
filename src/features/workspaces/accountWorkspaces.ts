@@ -3,6 +3,7 @@ import { messageFromError } from "@/lib/error-redaction";
 import { reportStorageSaveError } from "@/lib/storage-save-error";
 import { createTauriClient, deleteMyWorkspace, listMyWorkspaces, saveMyWorkspace, type TauriClient } from "@/lib/tauri";
 import { isRecord } from "@/lib/type-guards";
+import type { MyWorkspaceUpdate } from "@/lib/my-workspace-types";
 import type { JsonObject, JsonValue } from "@/lib/types";
 import type { SavedWorkspace } from "@/lib/workspace-model";
 import {
@@ -42,10 +43,46 @@ function readable(document: JsonObject): JsonObject | null {
 }
 
 interface Kept {
-	/** The document this tab's changes started from. Null while the server does not have it. */
+	/** What the server has, as it sent it. Null while the server does not have the workspace. */
+	stored: JsonObject | null;
+	/** The readable form of `stored`, which this tab's changes started from. */
 	base: JsonObject | null;
 	/** What this tab shows. Null after a deletion that the server has not confirmed. */
 	mine: JsonObject | null;
+}
+
+/**
+ * Only the fields that changed, starting from their stored values. This client reads some of them in
+ * another form, which the server would take for another device's change.
+ */
+function changeOf(id: string, { stored, base }: Kept, mine: JsonObject): MyWorkspaceUpdate {
+	if (!stored || !base) return { id, base: null, document: mine };
+	const from: JsonObject = {};
+	for (const key of ["id", "name", "updatedAt"]) {
+		if (stored[key] !== undefined) from[key] = stored[key];
+	}
+	const document = { ...from };
+	for (const key of Object.keys({ ...base, ...mine })) {
+		if (sameValue(base[key], mine[key])) continue;
+		const [was, now, shown] = [stored[key], mine[key], base[key]];
+		if (was !== undefined) from[key] = was;
+		if (now === undefined) delete document[key];
+		else if (key === "entryPoints" && isRecord(was) && isRecord(now)) {
+			// The server merges the pinned and recent items one by one.
+			const changed = Object.entries(now).filter(([list, items]) => !isRecord(shown) || !sameValue(shown[list], items));
+			document[key] = { ...was, ...Object.fromEntries(changed) };
+		} else document[key] = now;
+	}
+	return { id, base: from, document };
+}
+
+/** What the server has after it saved `update`, unless other devices changed other fields. */
+function afterUpdate(stored: JsonObject | null, { base, document }: MyWorkspaceUpdate): JsonObject {
+	const next = { ...stored, ...document };
+	for (const key of Object.keys(base ?? {})) {
+		if (document[key] === undefined) delete next[key];
+	}
+	return next;
 }
 
 interface AccountStorageEvents {
@@ -84,10 +121,11 @@ export class AccountWorkspaceStorage implements StorageLike {
 		const workspaces = readPersistedWorkspaces({ getItem: () => value, setItem: () => undefined });
 		const next = new Map<string, Kept>();
 		for (const workspace of workspaces) {
-			next.set(workspace.id, { base: this.#kept.get(workspace.id)?.base ?? null, mine: asDocument(workspace) });
+			const kept = this.#kept.get(workspace.id);
+			next.set(workspace.id, { stored: kept?.stored ?? null, base: kept?.base ?? null, mine: asDocument(workspace) });
 		}
-		for (const [id, { base }] of this.#kept) {
-			if (base && !next.has(id)) next.set(id, { base, mine: null });
+		for (const [id, { stored, base }] of this.#kept) {
+			if (base && !next.has(id)) next.set(id, { stored, base, mine: null });
 		}
 		this.#kept = next;
 		this.#schedule(this.delays.save);
@@ -100,13 +138,13 @@ export class AccountWorkspaceStorage implements StorageLike {
 			if (this.#closed || !available) return available;
 			const stored = new Map(workspaces.flatMap(({ id, document }) => {
 				const base = readable(document);
-				return base ? [[id, base] as const] : [];
+				return base ? [[id, { document, base }] as const] : [];
 			}));
 			let changed = false;
-			for (const [id, base] of stored) {
+			for (const [id, { document, base }] of stored) {
 				const kept = this.#kept.get(id);
-				if (kept && (!this.#isSaved(kept) || sameValue(kept.base, base))) continue;
-				this.#kept.set(id, { base, mine: base });
+				if (kept && (!this.#isSaved(kept) || sameValue(kept.stored ?? undefined, document))) continue;
+				this.#kept.set(id, { stored: document, base, mine: base });
 				changed = true;
 			}
 			for (const [id, kept] of this.#kept) {
@@ -168,16 +206,18 @@ export class AccountWorkspaceStorage implements StorageLike {
 	}
 
 	/** True when this tab must show something else than before. */
-	async #saveOne(id: string, { base, mine }: Kept): Promise<boolean> {
+	async #saveOne(id: string, kept: Kept): Promise<boolean> {
+		const { mine } = kept;
 		if (!mine) {
 			await deleteMyWorkspace(this.client, id);
 			// The person may have imported the workspace again meanwhile.
 			const now = this.#kept.get(id);
-			if (now?.mine) this.#kept.set(id, { base: null, mine: now.mine });
+			if (now?.mine) this.#kept.set(id, { stored: null, base: null, mine: now.mine });
 			else this.#kept.delete(id);
 			return false;
 		}
-		const result = await saveMyWorkspace(this.client, { id, base, document: mine });
+		const update = changeOf(id, kept, mine);
+		const result = await saveMyWorkspace(this.client, update);
 		if (this.#closed) return false;
 		const now = this.#kept.get(id);
 		if (result.outcome === "deleted") {
@@ -185,13 +225,19 @@ export class AccountWorkspaceStorage implements StorageLike {
 			return true;
 		}
 		const stored = readable(result.document);
-		if (result.outcome === "saved" && !sameValue(now?.mine ?? null, mine)) {
-			// A newer change or a deletion waits. It started from `mine`, so the server merges it from there.
-			this.#kept.set(id, { base: mine, mine: now?.mine ?? null });
+		if (!sameValue(now?.mine ?? null, mine)) {
+			// A newer change or a deletion waits. After a save it starts from `mine`. After a conflict it
+			// still starts where it did, so the server answers it too.
+			const saved = result.outcome === "saved";
+			this.#kept.set(id, {
+				stored: saved ? afterUpdate(kept.stored, update) : kept.stored ?? result.document,
+				base: saved ? mine : kept.base ?? result.document,
+				mine: now?.mine ?? null,
+			});
 			this.#schedule(this.delays.save);
 			return false;
 		}
-		if (stored) this.#kept.set(id, { base: stored, mine: stored });
+		if (stored) this.#kept.set(id, { stored: result.document, base: stored, mine: stored });
 		else this.#kept.delete(id);
 		if (result.outcome === "conflict") {
 			this.events.lost(`Your last change to ${String(mine.name)} was not saved, because the same part was changed in another tab or on another device. This is the version from there.`);

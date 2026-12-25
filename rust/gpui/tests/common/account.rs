@@ -50,7 +50,7 @@ pub(super) struct AccountMocks {
     current: Mutex<Option<Script>>,
     workspaces: WorkspaceServer,
     /// A remote host keeps its own preferences in memory, apart from this computer's.
-    remote_preferences: kubecove_gpui::preferences::Store,
+    pub(super) remote_preferences: kubecove_gpui::preferences::Store,
 }
 
 /// What a server keeps for the signed-in person. `None` where it keeps nothing.
@@ -69,28 +69,30 @@ impl WorkspaceServer {
             workspaces: kept.unwrap_or_default(),
         }
     }
-    /// Keeps the fields a client did not send. Conflicts are the server's, and have unit
-    /// tests there.
+    /// Merges as the server does.
     pub fn save(&self, update: MyWorkspaceUpdate) -> MyWorkspaceSaved {
         let mut guard = self.0.lock().unwrap();
         let kept = guard.get_or_insert_default();
-        let position = kept.iter().position(|workspace| workspace.id == update.id);
-        if position.is_none() && update.base.is_some() {
-            return MyWorkspaceSaved::Deleted;
-        }
-        let mut document =
-            position.map_or_else(|| serde_json::json!({}), |at| kept[at].document.clone());
-        for (field, value) in update.document.as_object().unwrap() {
-            document[field] = value.clone();
-        }
-        let stored = MyWorkspace {
-            id: update.id,
-            document: document.clone(),
+        let Some(stored) = kept.iter_mut().find(|workspace| workspace.id == update.id) else {
+            if update.base.is_some() {
+                return MyWorkspaceSaved::Deleted;
+            }
+            kept.push(MyWorkspace {
+                id: update.id,
+                document: update.document.clone(),
+            });
+            return MyWorkspaceSaved::Saved {
+                document: update.document,
+            };
         };
-        match position {
-            Some(at) => kept[at] = stored,
-            None => kept.push(stored),
-        }
+        let merged =
+            kubecove_lib::control::merge(update.base.as_ref(), &update.document, &stored.document);
+        let Some(document) = merged else {
+            return MyWorkspaceSaved::Conflict {
+                document: stored.document.clone(),
+            };
+        };
+        stored.document.clone_from(&document);
         MyWorkspaceSaved::Saved { document }
     }
     pub fn delete(&self, id: &str) {
@@ -246,6 +248,9 @@ macro_rules! controlled {
             update: kubecove_lib::models::KubecoveUserUpdate,
         ) -> Read<kubecove_lib::models::KubecoveUser> {
             self.update_kubecove_user_read(update)
+        }
+        fn forget_remote_workspaces(&self) -> Result<(), kubecove_lib::models::AppError> {
+            self.account.remote_preferences.forget_workspaces()
         }
         fn my_workspaces(&self) -> Read<kubecove_lib::models::MyWorkspaces> {
             self.my_workspaces_read()

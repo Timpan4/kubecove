@@ -118,6 +118,11 @@ macro_rules! controlled {
         fn remote_session_changes(&self) -> tokio::sync::watch::Receiver<u64> {
             self.remote.changes()
         }
+        // One document stands for this computer and the remote host, so it plays the host's.
+        fn forget_remote_workspaces(&self) -> Result<(), AppError> {
+            self.argo.document.lock().unwrap().forget_workspaces();
+            Ok(())
+        }
         fn my_workspaces(&self) -> Read<kubecove_lib::models::MyWorkspaces> {
             self.remote
                 .workspace_answer(|| self.remote.workspaces().list())
@@ -322,6 +327,14 @@ fn listed(cx: &mut TestAppContext, handle: AnyWindowHandle, name: &str) -> bool 
     found
 }
 
+fn open_listed(cx: &mut TestAppContext, handle: AnyWindowHandle, name: &str) {
+    step(cx, handle, |window, cx| {
+        let open = window.find_by_label(&format!("Open {name}"));
+        let id = open.path().last().expect("the button has an ID").clone();
+        window.click(id, cx);
+    });
+}
+
 fn settle(cx: &mut TestAppContext, handle: AnyWindowHandle) {
     cx.executor()
         .advance_clock(std::time::Duration::from_secs(1));
@@ -373,11 +386,7 @@ fn a_persons_workspaces_never_reach_the_next_person(cx: &mut TestAppContext) {
     rename_first(cx, handle, "Anna on call", "Anna secret");
     settle(cx, handle);
     assert!(shows(cx, handle, "settings-button:Save again"));
-    step(cx, handle, |window, cx| {
-        let open = window.find_by_label("Open Anna secret");
-        let id = open.path().last().expect("the button has an ID").clone();
-        window.click(id, cx);
-    });
+    open_listed(cx, handle, "Anna secret");
     backend.remote.signal(RemoteSessionState::SignInExpired);
     cx.run_until_parked();
     backend
@@ -454,4 +463,38 @@ fn signing_out_saves_a_change_that_still_waits(cx: &mut TestAppContext) {
     }
     cx.run_until_parked();
     assert_eq!(backend.remote.kept(), ["Anna renamed"]);
+}
+
+/// Failure mode: workspaces are numbered from one again for the next person, who then gets the
+/// page and filters that the previous person had open.
+#[gpui_kit::test]
+fn the_next_person_does_not_get_earlier_pages(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend.remote.keep("Anna on call");
+    let handle = signed_in(cx, &backend);
+    // Anna's workspace follows the local one, so numbers repeat from the second person on.
+    for (person, next) in [
+        ("Anna on call", "Bea at work"),
+        ("Bea at work", "Cleo at home"),
+    ] {
+        open_listed(cx, handle, person);
+        assert!(shows(cx, handle, "overview-description:Resource Health"));
+        for id in [
+            "nav:Port Forwards",
+            "header-workspaces",
+            "launcher-settings",
+        ] {
+            step(cx, handle, |window, cx| window.click(id, cx));
+        }
+        backend.remote.signal(RemoteSessionState::SignInExpired);
+        cx.run_until_parked();
+        backend.remote.keep(next);
+        for id in ["settings-section:Remote server", "settings-button:Sign in"] {
+            step(cx, handle, |window, cx| window.click(id, cx));
+        }
+        settle(cx, handle);
+        step(cx, handle, |window, cx| window.click("settings-back", cx));
+    }
+    open_listed(cx, handle, "Cleo at home");
+    assert!(shows(cx, handle, "overview-description:Resource Health"));
 }
