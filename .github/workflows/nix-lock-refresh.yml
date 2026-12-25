@@ -55,7 +55,7 @@ jobs:
         run: nix run --inputs-from . bun2nix -- -o bun.nix
 
       - name: Build the frontend and the desktop app
-        run: nix build .#frontend .#kubecove --print-build-logs
+        run: nix build .#frontend .#kubecove-check --print-build-logs
 
       # The main ruleset requires signed commits, and the action signs only
       # with bot tokens, so this uses the default token.

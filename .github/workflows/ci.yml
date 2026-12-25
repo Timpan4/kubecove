@@ -563,7 +563,7 @@ jobs:
           fi
 
       - name: Build the frontend, desktop app, and server dependencies
-        run: nix build .#frontend .#kubecove .#kubecove-server.cargoDeps --print-build-logs
+        run: nix build .#frontend .#kubecove-check .#kubecove-server.cargoDeps --print-build-logs
 
   check:
     name: Typecheck and test

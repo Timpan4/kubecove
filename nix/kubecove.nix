@@ -10,6 +10,8 @@
   vulkan-loader,
   wayland,
   kubeconform,
+  # Skips link-time optimization, for CI runs that only need to know that the package builds.
+  checkOnly ? false,
 }:
 
 rustPlatform.buildRustPackage (finalAttrs: {
@@ -30,6 +32,13 @@ rustPlatform.buildRustPackage (finalAttrs: {
   cargoLock.lockFile = ../rust/gpui/Cargo.lock;
   cargoBuildFlags = [ "--bin" "kubecove-gpui" ];
   doCheck = false;
+
+  # Fat LTO in one codegen unit (rust/gpui/Cargo.toml) took 12.5 of the build's 19 minutes on
+  # a GitHub runner.
+  env = lib.optionalAttrs checkOnly {
+    CARGO_PROFILE_RELEASE_LTO = "off";
+    CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
+  };
 
   nativeBuildInputs = [ makeBinaryWrapper pkg-config ];
   buildInputs = [ fontconfig libxcb libxkbcommon ];
