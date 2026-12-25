@@ -31,7 +31,7 @@ Browser tabs share saved workspaces and settings, and each tab follows what anot
 
 For example, an operations workspace can use primary context `prod-eu`, group `prod-us`, and namespaces `payments` and `platform`. Resources then lists the matching objects from both `prod-eu` and `prod-us` in one table, each row marked with its context. Resource health and comparisons use the saved multi-context scope.
 
-To compare one workload across contexts, open it, select **Compare resources** and pick the other copy. Above the YAML diff, KubeCove shows the images each side runs, its delivery state, what holds it and its applied and available revisions. It calls a side behind only when both follow the same source and the other side has applied a revision this side has available but not applied.
+To compare one workload across contexts, open it, select **Compare resources** and pick the other copy. Above the YAML diff, KubeCove shows the images each side runs, its delivery state, what holds it and its applied and available revisions. It calls a side behind only when both follow the same source and the other side has applied a revision this side has available but not applied. An Argo CD side that found nothing to sync at that revision is not behind.
 
 ## Import and export
 

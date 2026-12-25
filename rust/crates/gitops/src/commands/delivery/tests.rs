@@ -280,6 +280,43 @@ async fn healthy_pods_never_make_a_held_change_delivered() {
 }
 
 #[tokio::test]
+async fn a_later_commit_that_changes_nothing_is_not_shown_as_waiting() {
+    let mut trace = trace_pod(cluster(), None).await;
+    trace.controllers = vec![DeliveryController {
+        provider: DeliveryProvider::Argo,
+        ..controller(DeliveryState::Delivered, A, B)
+    }];
+    verdict::conclude(&mut trace);
+    assert_eq!(trace.state, DeliveryState::Delivered);
+    assert_eq!(
+        trace.summary,
+        "Deployment api runs shop/api:a. Kustomization apps last applied main@sha1:aaaaaaa. It found nothing to sync at main@sha1:bbbbbbb."
+    );
+}
+
+#[tokio::test]
+async fn a_revision_of_an_earlier_source_is_named_as_such() {
+    let mut trace = trace_pod(cluster(), None).await;
+    let mut read = controller(DeliveryState::Delivered, "1.0.0", "1.0.0");
+    read.provider = DeliveryProvider::Argo;
+    // Only the available revision is of a source in the spec.
+    read.revisions[1].source_index = Some(0);
+    trace.controllers = vec![read];
+    let mut summary = |applied: &str, available: &str| {
+        trace.controllers[0].revisions[0].value = applied.into();
+        trace.controllers[0].revisions[1].value = available.into();
+        verdict::conclude(&mut trace);
+        trace.summary.clone()
+    };
+    assert!(summary("1.0.0", "1.0.0").ends_with(
+        "last applied 1.0.0 from an earlier source. It found nothing to sync at 1.0.0."
+    ));
+    assert!(summary(A, A).ends_with(
+        "last applied main@sha1:aaaaaaa from an earlier source. It found nothing to sync at main@sha1:aaaaaaa."
+    ));
+}
+
+#[tokio::test]
 async fn an_applied_change_that_cannot_pull_its_image_is_a_failed_rollout() {
     let mut cluster = cluster();
     let deployment = cluster.get_mut(DEPLOYMENT).expect("deployment");
