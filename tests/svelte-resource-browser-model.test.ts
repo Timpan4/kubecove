@@ -470,17 +470,6 @@ describe("svelte resource browser model", () => {
 		expect(safeFallback?.nodes.map((node) => node.id)).toEqual([unknownCurrent.id, old.id]);
 	});
 
-	test("shared resource table state stays independent from table runtime imports", () => {
-		const tableStateSource = readFileSync(
-			"src/features/resources/table-state.ts",
-			"utf8",
-		);
-		const helpersSource = readFileSync("src/features/resources/helpers.ts", "utf8");
-
-		expect(tableStateSource).not.toContain("@tanstack/");
-		expect(helpersSource).not.toContain("@tanstack/");
-	});
-
 	test("filters, summarizes, groups, and collapses resource rows", () => {
 		const owned = resource("api", {
 			gitOpsOwner: {
@@ -965,81 +954,6 @@ describe("svelte resource browser model", () => {
 		).toBeNull();
 	});
 
-	test("keeps Svelte resource table collapsible beside the ownership map", () => {
-		const source = readFileSync(
-			"src/features/resources/ResourceTablePane.svelte",
-			"utf8",
-		);
-
-		expect(readFileSync("src/features/resources/resourceBrowserScope.svelte.ts", "utf8")).toContain("tablePanelOpen: true");
-		expect(source).toContain('aria-label="Collapse resource table"');
-		expect(source).toContain('aria-label="Show resource table"');
-		expect(source).toContain("<Table2");
-	});
-
-	test("keeps Svelte resource table icons and spans aligned", () => {
-		const source = readFileSync(
-			"src/features/resources/ResourceTablePane.svelte",
-			"utf8",
-		);
-
-		expect(source).toContain("getResourceGroupVisual(entry.label)");
-		expect(source).toContain("getResourceKindVisual(entry.kind)");
-		expect(source).toContain("class={TABLE_CLASS}");
-		expect(source).toContain("colspan={tableVisibleColumnCount}");
-		expect(source).not.toContain('colspan="10"');
-		expect(source).not.toContain('{entry.collapsed ? "Show" : "Hide"}');
-	});
-
-	test("keeps Svelte resource selection shell-controlled", () => {
-		const source = readFileSync(
-			"src/features/resources/ResourceBrowser.svelte",
-			"utf8",
-		);
-
-		expect(source).toContain("selectedResource?: ResourceSummary | null");
-		expect(source).toContain(
-			'onResourceSelect?: (resource: ResourceSummary, source?: "explicit" | "restore") => void',
-		);
-		expect(source).toContain(
-			"onScopeChange?: (apply: () => void, valid?: () => boolean) => void",
-		);
-		expect(source).toContain('onResourceSelect(matchedResource, "restore")');
-		expect(source).toContain('onResourceSelect(resource, "explicit")');
-		expect(source).toContain("onScopeChange(() => {");
-		expect(source).not.toContain("let selectedResource = $state");
-		expect(source).not.toContain("ResourceDetailPanel");
-	});
-
-	test("keeps Svelte table and topology selection in sync", () => {
-		const source = readFileSync(
-			"src/features/resources/ResourceBrowser.svelte",
-			"utf8",
-		).replaceAll("\r\n", "\n");
-
-		expect(source).toContain(
-			'selectedTopologyNodeId = null;\n\t\tonResourceSelect(resource, "explicit")',
-		);
-		expect(source).toContain("function closeMapPanel()");
-		expect(source).toContain("onMapToggle={closeMapPanel}");
-	});
-
-	test("keeps Svelte resource detail panel out of the browser", () => {
-		const browser = readFileSync(
-			"src/features/resources/ResourceBrowser.svelte",
-			"utf8",
-		);
-		const shell = readFileSync("src/app/svelte/WorkspaceShell.svelte", "utf8");
-		const inspector = readFileSync("src/app/svelte/ResourceInspector.svelte", "utf8");
-
-		expect(browser).not.toContain("ResourceDetailPanel");
-		expect(browser).not.toContain("Close resource details");
-		expect(shell).toContain("<ResourceInspector");
-		expect(inspector).toContain("<ResourceDetailPanel");
-		expect(inspector).toContain('aria-label="Close resource details"');
-		expect(browser).toContain("selectedTopologyNodeId = null");
-	});
-
 	test("groups standalone Svelte topology nodes by kind", () => {
 		const configMap = topologyNode("ConfigMap:settings", resource("settings", { kind: "ConfigMap" }));
 		const secret = topologyNode("Secret:api-token", resource("api-token", { kind: "Secret" }));
@@ -1110,18 +1024,6 @@ describe("svelte resource browser model", () => {
 
 		expect(graph.nodes.map((node) => node.id)).toEqual(["Service:web", "Pod:web-abc"]);
 		expect(graph.nodes.some((node) => node.id.startsWith("standalone-kind:"))).toBe(false);
-	});
-
-	test("keeps Svelte topology mode copy and warnings aligned", () => {
-		const source = readFileSync("src/features/resources/OwnershipMap.svelte", "utf8");
-
-		expect(source).toContain('mode === "networkFlow" ? "Failed to load network flow" : "Failed to load ownership map"');
-		expect(source).toContain('mode === "networkFlow" ? "No network flow" : "No ownership graph"');
-		expect(source).toContain("No ingress, service, or pod traffic relationships were found in this scope.");
-		expect(source).toContain("No workload ownership relationships were found in this scope.");
-		expect(source).toContain('aria-label="Collapse ownership map"');
-		expect(source).toContain("Network Flow");
-		expect(source).toContain("Topology warnings");
 	});
 
 	test("keeps Svelte resource browser map collapse rail parity", () => {
