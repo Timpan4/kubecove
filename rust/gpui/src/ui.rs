@@ -258,6 +258,20 @@ pub fn truncated_outline_badge(content: impl Into<SharedString>, max_width: Pixe
         )
 }
 
+/// `Badge variant="secondary" class="max-w-full truncate font-mono"`.
+pub fn truncated_mono_badge(content: impl Into<SharedString>) -> Div {
+    badge_frame(gpui_kit::transparent_black(), Tokens::secondary())
+        .max_w_full()
+        .min_w_0()
+        .justify_start()
+        .child(
+            badge_text(content, Tokens::foreground())
+                .font_family(crate::theme::MONO)
+                .min_w_0()
+                .truncate(),
+        )
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
     Neutral,

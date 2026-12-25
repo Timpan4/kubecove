@@ -267,3 +267,27 @@ async fn sign_out_everywhere_keeps_the_sign_in_until_the_server_confirms() {
     // Nothing is left to ask the server with.
     assert!(session::sign_out_everywhere(&harness.store).await.is_err());
 }
+
+/// Failure mode: the server ended everything but its answer got lost, and each retry asks with
+/// the same dead sign-in.
+#[tokio::test]
+async fn sign_out_everywhere_drops_a_sign_in_the_server_no_longer_accepts() {
+    let harness = harness(Browser::Complete).await;
+    harness.signed_in().await;
+    harness
+        .server
+        .state
+        .valid
+        .lock()
+        .unwrap()
+        .remove(CREDENTIAL);
+    let error = session::sign_out_everywhere(&harness.store)
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("already ended"), "{}", error.message);
+    assert!(harness.stored().is_none());
+    assert_eq!(
+        harness.state().await,
+        Some(RemoteSessionState::SignInExpired)
+    );
+}

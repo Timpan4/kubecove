@@ -17,7 +17,8 @@ const IGNORED = {
 
 export const USER_STATES = { waiting: "Waiting", active: "Active", blocked: "Blocked" } satisfies Record<KubecoveUserState, string>;
 
-export const GROUPS_OVERAGE = "Your identity provider left out your groups because you have too many.";
+export const GROUPS_OVERAGE = "Your identity provider left out your groups because you have too many. Roles bound to those groups may not apply.";
+export const GROUPS_HINT = "One group per line, such as kubecove:viewers.";
 export const NO_VISIBLE_ACCESS_TITLE = "No visible access";
 export const NO_VISIBLE_ACCESS =
 	"You are signed in, but Kubernetes shows nothing you can read. Ask an admin to bind a role to your username or one of your groups. This check cannot see access limited to other namespaces.";
@@ -55,7 +56,7 @@ export function readOnlyText(cap: ReadOnlyCap): string {
 		cap.userManagement && "managing users",
 		cap.writeNamespaces.length > 0 && `changes in ${cap.writeNamespaces.join(", ")}`,
 	].filter((item) => item !== false);
-	return `This KubeCove deployment is read-only, whatever your Kubernetes RBAC allows.${allowed.length > 0 ? ` It also allows ${allowed.join(", ")}.` : ""}`;
+	return `This KubeCove deployment is read-only, whatever your Kubernetes RBAC allows.${allowed.length > 0 ? ` Exceptions: ${allowed.join(", ")}.` : ""}`;
 }
 
 export interface ChangeReview {
@@ -77,7 +78,9 @@ export function reviewChange(user: KubecoveUser, kind: KubecoveUserChange["kind"
 		case "setGroups":
 			return {
 				title: `Edit groups for ${name}`,
-				message: "Kubernetes gives them every role bound to these groups. Their open sessions end so the change applies at once.",
+				message: user.isSelf
+					? "Kubernetes gives you every role bound to these groups. Your open sessions end, including this one, so the change applies at once."
+					: "Kubernetes gives them every role bound to these groups. Their open sessions end so the change applies at once.",
 				confirm: "Save groups",
 			};
 		case "block":
@@ -89,6 +92,7 @@ export function reviewChange(user: KubecoveUser, kind: KubecoveUserChange["kind"
 		case "unblock":
 			return { title: `Unblock ${name}?`, message: "They can open a session again with their current access.", confirm: "Unblock user" };
 		case "signOutEverywhere":
+			if (user.isSelf) return SIGN_OUT_EVERYWHERE;
 			return {
 				title: `Sign ${name} out everywhere?`,
 				message: "Every sign-in they made before now ends. They can sign in again.",

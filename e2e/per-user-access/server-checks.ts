@@ -2,15 +2,14 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import WebSocket from "ws";
 import type { JsonObject } from "../../src/lib/types";
-import type { AccessRefusal, KubecoveUser, KubecoveUsers, KubecoveUserUpdate, MyAccount } from "../../src/lib/account-types";
+import type { KubecoveUser, KubecoveUsers, KubecoveUserUpdate, MyAccount } from "../../src/lib/account-types";
 import { ADMIN_TOKEN, type ApiServer, type Certificates, freePort } from "./api-server";
 import { chartValues, renderChart, serverArguments } from "./chart";
+import type { FluxOperationState } from "../../src/lib/flux-operations-types";
+import { closesSoon, refusal, serverClient } from "./client";
 import { namespaceManifest } from "./cluster-checks";
 import type { Person, startProvider } from "./provider";
-
-type RequestBody = JsonObject | { update: KubecoveUserUpdate };
 
 interface Context {
 	api: ApiServer;
@@ -22,8 +21,6 @@ interface Context {
 
 const CONTEXT = "in-cluster";
 const DEADLINE_MS = 20_000;
-/** Far below the five-minute reconnect grace, and above one missed watch event. */
-const REVOCATION_MS = 5_000;
 /** The built-in view role stays empty here: its rules are filled in by the controller manager. */
 const GRANTS = `---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -46,10 +43,6 @@ metadata: { name: test-oidc-admins }
 roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin }
 subjects: [{ kind: Group, apiGroup: rbac.authorization.k8s.io, name: "test-admins" }]
 `;
-
-function cookies(response: Response): string {
-	return response.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).filter((cookie) => cookie.indexOf("=") < cookie.length - 1).join("; ");
-}
 
 async function launch(context: Context, namespace: string, replaceArgs: (args: string[]) => string[], values: string[]) {
 	const { api, certificates, directory, provider } = context;
@@ -74,84 +67,22 @@ async function launch(context: Context, namespace: string, replaceArgs: (args: s
 	});
 	const stderr = new Response(child.stderr).text();
 	const tls = { ca: await Bun.file(certificates.ca).text() };
-	const request = (path: string, init: RequestInit = {}) => {
-		const headers = new Headers(init.headers);
-		headers.set("Origin", origin);
-		return fetch(new URL(path, origin), { ...init, headers, redirect: "manual", tls });
-	};
-	const post = (path: string, body: RequestBody, headers: Record<string, string>) => request(path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+	const client = serverClient(origin, provider, tls);
 
 	const until = Date.now() + DEADLINE_MS;
 	while (child.exitCode === null && Date.now() < until) {
-		if (await request("/api/v1/auth").then((response) => response.ok, () => false)) break;
+		if (await client.answers()) break;
 		await Bun.sleep(100);
 	}
 	return {
 		child, stderr,
-		/** Runs the provider's sign-in and returns the browser's cookies. */
-		async signIn(person: Person): Promise<string> {
-			const begin = await post("/api/v1/oidc/login", {}, {});
-			assert.equal(begin.status, 200, `sign-in starts: ${await begin.clone().text()}`);
-			const { authorizationUrl }: { authorizationUrl: string } = await begin.json();
-			const granted = await fetch(provider.authorizeAs(authorizationUrl, person), { redirect: "manual", tls });
-			const callback = await request(granted.headers.get("location") ?? "", { headers: { Cookie: cookies(begin) } });
-			const cookie = cookies(callback);
-			assert.ok(cookie, `sign-in finishes for ${person.sub}: ${callback.status}`);
-			return cookie;
-		},
-		openSession: (cookie: string, headers: Record<string, string> = {}) => post("/api/v1/session", {}, { Cookie: cookie, ...headers }),
-		async open(cookie: string) {
-			const response = await post("/api/v1/session", {}, { Cookie: cookie });
-			assert.equal(response.status, 200, `a session opens: ${await response.clone().text()}`);
-			const { resumeToken }: { resumeToken: string } = await response.json();
-			const raw = (command: string, args: RequestBody, headers: Record<string, string> = {}) => post(`/api/v1/invoke/${command}`, args, { Cookie: cookie, "X-Kubecove-Session": resumeToken, ...headers });
-			return {
-				resumeToken, raw,
-				async call<Result>(command: string, args: RequestBody = {}): Promise<Result> {
-					const result = await raw(command, args);
-					assert.equal(result.status, 200, `${command}: ${await result.clone().text()}`);
-					return result.json();
-				},
-				/** Resolves with the frames received when the server closes the socket. */
-				async watchClose(): Promise<{ closed: Promise<string[]> }> {
-					const url = new URL("/api/v1/channels", origin);
-					url.protocol = "wss:";
-					url.searchParams.set("resumeToken", resumeToken);
-					const socket = new WebSocket(url, { headers: { Cookie: cookie, Origin: origin }, ca: tls.ca });
-					const frames: string[] = [];
-					socket.on("message", (data) => frames.push(String(data)));
-					const closed = new Promise<string[]>((done) => socket.once("close", () => done(frames)));
-					await new Promise<void>((opened, failed) => {
-						socket.once("open", () => opened());
-						socket.once("error", failed);
-					});
-					return { closed };
-				},
-			};
-		},
-		post,
+		...client,
 		async stop(): Promise<string> {
 			child.kill();
 			await child.exited;
 			return stderr;
 		},
 	};
-}
-
-type Server = Awaited<ReturnType<typeof launch>>;
-
-async function refusal(server: Server, cookie: string): Promise<AccessRefusal> {
-	const response = await server.openSession(cookie);
-	assert.equal(response.status, 403, `access is refused: ${await response.clone().text()}`);
-	const { access }: { access: AccessRefusal } = await response.json();
-	return access;
-}
-
-async function closesSoon(closed: Promise<string[]>, why: string): Promise<string[]> {
-	const started = Date.now();
-	const frames = await Promise.race([closed, Bun.sleep(REVOCATION_MS).then(() => null)]);
-	assert.ok(frames, `${why}: the session stayed open for ${Date.now() - started} ms`);
-	return frames;
 }
 
 async function checkImpersonation(context: Context): Promise<string> {
@@ -205,7 +136,7 @@ async function checkImpersonation(context: Context): Promise<string> {
 
 		const granted = await change(target(nobody.user.userName), { kind: "setGroups", groups: ["kubecove:viewers"] });
 		assert.equal(granted.status, 200, await granted.clone().text());
-		const { closed } = await session.watchClose();
+		const { closed } = await session.connect();
 		const blocked = await change(annaUser, { kind: "block" });
 		assert.equal(blocked.status, 200, await blocked.clone().text());
 		const frames = await closesSoon(closed, "blocking");
@@ -214,14 +145,14 @@ async function checkImpersonation(context: Context): Promise<string> {
 		assert.equal((await refusal(server, annaCookie)).reason, "blocked");
 
 		// Deleting the object ends the session. The next sign-in starts clean.
-		const boSocket = await bo.watchClose();
+		const boSocket = await bo.connect();
 		await api.request(ADMIN_TOKEN, "DELETE", `${users}/${boAccount.user?.userName}`);
 		await closesSoon(boSocket.closed, "deleting the user");
 
 		// signInsNotBefore revokes the sign-in itself, so the old cookie opens nothing.
 		const camCookie = await server.signIn({ sub: "cam", groups: ["developers"] });
 		const cam = await server.open(camCookie);
-		const camSocket = await cam.watchClose();
+		const camSocket = await cam.connect();
 		const camName = (await cam.call<MyAccount>("get_my_account")).user?.userName;
 		await Bun.sleep(1_100);
 		const cut: JsonObject = { spec: { signInsNotBefore: new Date().toISOString().replace(/\.\d+Z$/, "Z") } };
@@ -233,7 +164,7 @@ async function checkImpersonation(context: Context): Promise<string> {
 		const dee: Person = { sub: "dee", groups: ["developers"] };
 		const [laptop, phone] = [await server.signIn(dee), await server.signIn(dee)];
 		const phoneSession = await server.open(phone);
-		const phoneSocket = await phoneSession.watchClose();
+		const phoneSocket = await phoneSession.connect();
 		assert.equal((await server.post("/api/v1/oidc/logout-everywhere", {}, { Cookie: laptop })).status, 200);
 		await closesSoon(phoneSocket.closed, "sign out everywhere");
 		assert.equal((await server.openSession(phone)).status, 401);
@@ -266,6 +197,38 @@ async function checkOnboardingAndGroups(context: Context): Promise<string> {
 	}
 }
 
+const FLUX_GROUP = "kustomize.toolkit.fluxcd.io";
+
+/** Creates a Flux Kustomization and returns its UID. No controller runs, so nothing acts on it. */
+async function createKustomization(api: ApiServer, namespace: string): Promise<string> {
+	await api.apply(`---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: { name: kustomizations.${FLUX_GROUP} }
+spec:
+  group: ${FLUX_GROUP}
+  names: { kind: Kustomization, listKind: KustomizationList, plural: kustomizations, singular: kustomization }
+  scope: Namespaced
+  versions: [{ name: v1, served: true, storage: true, schema: { openAPIV3Schema: { type: object, x-kubernetes-preserve-unknown-fields: true } } }]
+`);
+	const path = `/apis/${FLUX_GROUP}/v1`;
+	const body = { apiVersion: `${FLUX_GROUP}/v1`, kind: "Kustomization", metadata: { name: "apps" }, spec: {} };
+	const deadline = Date.now() + DEADLINE_MS;
+	for (;;) {
+		const listed = await api.request(ADMIN_TOKEN, "GET", path);
+		if (listed.status === 200) {
+			const created = await api.request(ADMIN_TOKEN, "POST", `${path}/namespaces/${namespace}/kustomizations`, body);
+			if (created.status === 201) {
+				const uid = /"uid":\s*"([^"]+)"/.exec(created.message)?.[1];
+				assert.ok(uid, "the Kustomization has a UID");
+				return uid;
+			}
+		}
+		assert.ok(Date.now() < deadline, "the Kustomization API is served");
+		await Bun.sleep(200);
+	}
+}
+
 async function checkReadOnlyServer(context: Context): Promise<string[]> {
 	if (Bun.semver.order(context.api.version, "1.36.0") < 0) return [];
 	const server = await launch(context, "srv-ro", (args) => args, ["capabilities.readOnly=true"]);
@@ -276,6 +239,15 @@ async function checkReadOnlyServer(context: Context): Promise<string[]> {
 		const users = await admin.call<KubecoveUsers>("list_kubecove_users");
 		assert.equal(users.canUpdate, false);
 		assert.match(users.readOnlyReason ?? "", /read-only mode/);
+		// The admin's own RBAC allows the patch, so only the cap can refuse it.
+		const uid = await createKustomization(context.api, "srv-ro");
+		const target = { clusterContext: CONTEXT, apiVersion: `${FLUX_GROUP}/v1`, kind: "Kustomization", namespace: "srv-ro", name: "apps", uid };
+		const flux = await admin.call<FluxOperationState>("get_flux_operation_state", { request: { target } });
+		assert.ok(flux.operations.length > 0, "the Kustomization has operations");
+		for (const operation of flux.operations) {
+			assert.equal(operation.available, false);
+			assert.match(operation.permission.reason, /read-only mode/);
+		}
 	} finally {
 		await server.stop();
 	}
@@ -328,7 +300,7 @@ async function checkForwardedTokens(context: Context): Promise<string> {
 		assert.equal(account.route, "forwardedToken");
 		assert.equal(account.kubernetesUsername, "oidc:personal");
 		await session.call("list_namespaces", { clusterContext: CONTEXT });
-		const { closed } = await session.watchClose();
+		const { closed } = await session.connect();
 		const blocked = await context.api.request(ADMIN_TOKEN, "PATCH", `/apis/kubecove.io/v1alpha1/namespaces/${namespace}/users/${account.user?.userName}`, { spec: { blocked: true } });
 		assert.equal(blocked.status, 200, blocked.message);
 		await closesSoon(closed, "blocking on the forwarded route");

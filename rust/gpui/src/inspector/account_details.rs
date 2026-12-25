@@ -39,7 +39,7 @@ pub(super) fn labeled(id: String, text: &str, element: Div) -> Observed {
         .aria_label(text.to_owned())
 }
 
-/// `User name`, `Issuer` and `Subject`: the facts an admin needs to create the user.
+/// `KubeCove user`, `Issuer` and `Subject`: the facts an admin needs to create the user.
 pub(super) fn identity_facts(
     details: &mut Details,
     user_name: &str,
@@ -47,7 +47,7 @@ pub(super) fn identity_facts(
     subject: &str,
 ) -> Div {
     let rows = [
-        ("User name", user_name),
+        ("KubeCove user", user_name),
         ("Issuer", issuer),
         ("Subject", subject),
     ];
@@ -66,7 +66,7 @@ pub(super) fn identity_facts(
                 .min_w_0()
                 .child(
                     labeled(label_id, label, ui::muted(ui::sm(label)))
-                        .w(px(72.))
+                        .w(px(96.))
                         .flex_none(),
                 )
                 .child(
@@ -83,31 +83,33 @@ pub(super) fn identity_facts(
         }))
 }
 
-/// The user's ignored groups and the overage note, or nothing when there are none.
-pub(super) fn ignored_groups(details: &mut Details, user: &SignedInUser) -> Option<Div> {
-    if !user.groups_overage && user.ignored_groups.is_empty() {
-        return None;
-    }
-    let heading_id = details.id();
-    let mut block = div().flex().flex_col().gap(px(4.)).min_w_0().child(labeled(
-        heading_id,
-        "Ignored groups",
-        ui::medium(ui::sm("Ignored groups")),
-    ));
+/// The groups the provider left out and the groups KubeCove ignored, or nothing.
+pub(super) fn ignored_groups(details: &mut Details, user: &SignedInUser) -> Vec<Div> {
+    let mut block = |heading: &'static str, lines: Vec<String>| {
+        let heading_id = details.id();
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .min_w_0()
+            .child(labeled(heading_id, heading, ui::medium(ui::sm(heading))))
+            .children(
+                lines
+                    .into_iter()
+                    .map(|line| labeled(details.id(), &line, ui::muted(ui::sm(line.clone()))))
+                    .collect::<Vec<_>>(),
+            )
+    };
+    let mut blocks = Vec::new();
     if user.groups_overage {
-        let id = details.id();
-        block = block.child(labeled(
-            id,
-            GROUPS_OVERAGE,
-            ui::muted(ui::sm(GROUPS_OVERAGE)),
-        ));
+        blocks.push(block("Missing groups", vec![GROUPS_OVERAGE.to_owned()]));
     }
-    for group in &user.ignored_groups {
-        let text = ignored_group_text(&group.name, group.reason);
-        let id = details.id();
-        block = block.child(labeled(id, &text, ui::muted(ui::sm(text.clone()))));
+    if !user.ignored_groups.is_empty() {
+        let lines = user.ignored_groups.iter();
+        let lines = lines.map(|group| ignored_group_text(&group.name, group.reason));
+        blocks.push(block("Ignored groups", lines.collect()));
     }
-    Some(block)
+    blocks
 }
 
 /// What a person sends an admin: the next steps, the identity and the ignored groups.
@@ -126,7 +128,7 @@ pub(super) fn refusal_details(prefix: &str, refusal: &AccessRefusal) -> Div {
                 .child(labeled(id, step, ui::sm(step.clone())).flex_1().min_w_0()),
         );
     }
-    let mut body = div()
+    div()
         .flex()
         .flex_col()
         .gap(px(12.))
@@ -137,9 +139,6 @@ pub(super) fn refusal_details(prefix: &str, refusal: &AccessRefusal) -> Div {
             &refusal.user.user_name,
             &refusal.user.issuer,
             &refusal.user.subject,
-        ));
-    if let Some(groups) = ignored_groups(&mut details, &refusal.user) {
-        body = body.child(groups);
-    }
-    body
+        ))
+        .children(ignored_groups(&mut details, &refusal.user))
 }

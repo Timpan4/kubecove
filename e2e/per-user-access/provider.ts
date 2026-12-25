@@ -13,8 +13,8 @@ export interface Person {
 
 const encode = (value: JsonObject) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
-export function startProvider(port: number, certificates: Certificates, clientId: string) {
-	const issuer = `https://localhost:${port}/`;
+export function startProvider(port: number, certificates: Certificates, clientId: string, address = { host: "localhost", listen: "127.0.0.1" }) {
+	const issuer = `https://${address.host}:${port}/`;
 	const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 	const jwk = publicKey.export({ format: "jwk" });
 	const codes = new Map<string, { person: Person; nonce: string }>();
@@ -33,7 +33,7 @@ export function startProvider(port: number, certificates: Certificates, clientId
 	}
 
 	const server = Bun.serve({
-		hostname: "127.0.0.1",
+		hostname: address.listen,
 		port,
 		tls: { cert: Bun.file(certificates.cert), key: Bun.file(certificates.key) },
 		async fetch(request) {

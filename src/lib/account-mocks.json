@@ -3,7 +3,7 @@
     "reason": "userNotCreated",
     "title": "Waiting for access",
     "message": "Your KubeCove user hasn't been created yet. Ask an admin to create your user.",
-    "nextSteps": ["Send your admin the user name, issuer and subject below."],
+    "nextSteps": ["Send your admin the KubeCove user, issuer and subject below."],
     "user": {
       "issuer": "https://id.example.com/",
       "subject": "6f1c0b7e",
@@ -47,6 +47,15 @@
         ]
       },
       "users": null
+    },
+    "usersUnavailable": {
+      "account": {
+        "route": "impersonation",
+        "user": { "issuer": "https://id.example.com/", "subject": "admin-1", "displayName": "Alex Admin", "userName": "u-00000000000000000000000000000001", "usersNamespace": "kubecove", "groupsClaim": "groups", "ignoredGroups": [], "groupsOverage": false },
+        "kubernetesUsername": "alex", "kubernetesGroups": ["platform-admins"], "hasVisibleAccess": true, "readOnlyCap": null, "sessions": []
+      },
+      "users": null,
+      "usersError": "Kubernetes did not answer in time."
     },
     "admin": {
       "account": {

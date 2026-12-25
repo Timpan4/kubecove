@@ -96,6 +96,8 @@ Manage users with `kubectl`, GitOps, or Settings → Account → Users. The page
 | End every sign-in made so far | Set `signInsNotBefore` to the current time. A future time also refuses new sign-ins until then. |
 | Remove a person | Block them. Deleting the object ends their sessions, but with `autoCreateUsers: true` they get a new one at the next sign-in. |
 
+Ending a terminal cuts its input and output. Kubernetes has no way to stop a process started through one, so a command the person already started may keep running in the container. Restart the Pod to be sure.
+
 Anyone can end their own sessions on all devices with **Sign out everywhere**. It needs no Kubernetes permission.
 
 ### Write access to users is privileged

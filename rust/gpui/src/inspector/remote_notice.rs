@@ -121,7 +121,7 @@ impl Inspector {
         self.settings.integrations.session_watch = Some(task);
     }
 
-    fn refresh_remote_status(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn refresh_remote_status(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let read = self.backend.remote_status();
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = read.await;
@@ -254,8 +254,7 @@ impl Inspector {
         self.run_remote_change(read, window, cx);
     }
 
-    /// Runs a call that returns the new summary, and resets the runtime when the
-    /// session opens or closes.
+    /// Runs a call that returns the new summary, and resets the runtime once it answers.
     fn run_remote_change(
         &mut self,
         read: crate::backend::Read<RemoteConnectionSummary>,
@@ -288,19 +287,10 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let was_live = self
-            .settings
-            .integrations
-            .remote
-            .as_ref()
-            .is_some_and(is_live);
-        let live = summary.as_ref().is_some_and(is_live);
         self.settings.integrations.remote = summary;
-        if live || was_live {
-            self.runtime_changed(window, cx);
-        } else {
-            self.reset_account(window, cx);
-        }
+        // Always, also when no session was live before. A session the server ended first leaves
+        // the previous person's open details, logs and rows behind.
+        self.runtime_changed(window, cx);
     }
 
     /// Whether the selected remote's session is open, also while its socket reconnects.

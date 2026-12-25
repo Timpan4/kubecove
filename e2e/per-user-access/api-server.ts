@@ -28,13 +28,13 @@ export interface Certificates {
 	key: string;
 }
 
-/** A throwaway authority and one certificate for 127.0.0.1 and localhost. */
-export async function createCertificates(directory: string): Promise<Certificates> {
+/** A throwaway authority and one certificate for localhost, 127.0.0.1 and `addresses`. */
+export async function createCertificates(directory: string, addresses: string[] = []): Promise<Certificates> {
 	const file = (name: string) => join(directory, name);
 	await run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=per-user-access-test-ca",
 		"-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign", "-keyout", file("ca.key"), "-out", file("ca.crt")]);
 	await run(["openssl", "req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=localhost", "-keyout", file("tls.key"), "-out", file("tls.csr")]);
-	await writeFile(file("tls.ext"), "subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n");
+	await writeFile(file("tls.ext"), `subjectAltName=${["DNS:localhost", "IP:127.0.0.1", ...addresses.map((address) => `IP:${address}`)].join()}\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n`);
 	await run(["openssl", "x509", "-req", "-days", "2", "-in", file("tls.csr"), "-CA", file("ca.crt"), "-CAkey", file("ca.key"), "-CAcreateserial", "-extfile", file("tls.ext"), "-out", file("tls.crt")]);
 	return { ca: file("ca.crt"), cert: file("tls.crt"), key: file("tls.key") };
 }

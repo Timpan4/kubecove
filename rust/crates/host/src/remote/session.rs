@@ -9,6 +9,7 @@ use super::models::{RemoteAuthMode, RemoteConnectionSummary, RemoteSessionState}
 use super::sign_in::{self, NOT_COMPLETED, SignInFailure};
 use super::store::{PendingSignIn, RemoteConnectionStore, Selection, next_generation};
 use kubecove_models::{AppError, AppErrorKind};
+use reqwest::StatusCode;
 use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
 
@@ -379,13 +380,38 @@ pub(super) async fn sign_out(
     selected_summary(store).await
 }
 
+/// Drops a sign-in the server no longer accepts, unless a newer selection replaced it.
+async fn end_refused_sign_in(
+    store: &RemoteConnectionStore,
+    server_url: &str,
+    generation: u64,
+    bearer: &str,
+) {
+    let mut current = store.current.write().await;
+    if !store.update_generation(generation, |selected| {
+        selected.state = RemoteSessionState::SignInExpired;
+    }) {
+        return;
+    }
+    store.sign_ins.forget_refused(server_url, bearer);
+    let previous = current.take();
+    drop(current);
+    if let Some(previous) = previous {
+        previous.close().await;
+    }
+}
+
 /// Ends every sign-in of this person at the server, then this app's own. Unlike `sign_out`,
 /// it asks the server first and reports a failure: the other devices are the point, and this
 /// app needs its sign-in to try again.
 pub(super) async fn sign_out_everywhere(
     store: &RemoteConnectionStore,
 ) -> Result<RemoteConnectionSummary, AppError> {
-    let server_url = oidc_selection(store)?.server_url;
+    let Selection {
+        server_url,
+        generation,
+        ..
+    } = oidc_selection(store)?;
     let held = store
         .current
         .read()
@@ -402,17 +428,30 @@ pub(super) async fn sign_out_everywhere(
         .post(api_url(&server_url, "oidc/logout-everywhere")?)
         .bearer_auth(&bearer)
         .send();
-    let answer = async { response_value(request.await.map_err(network_error)?).await };
-    tokio::time::timeout(kubecove_kube::REQUEST_READ_TIMEOUT, answer)
+    let mut ended = false;
+    let answer = async {
+        let response = request.await.map_err(network_error)?;
+        ended = response.status() == StatusCode::UNAUTHORIZED;
+        response_value(response).await
+    };
+    let answer = tokio::time::timeout(kubecove_kube::REQUEST_READ_TIMEOUT, answer)
         .await
-        .unwrap_or_else(|_| Err(session_error("the server did not answer")))
-        .map_err(|error| {
-            let error = redact(error, &[&bearer]);
-            let message = format!(
-                "Your other devices may still be signed in: {}. Try again.",
-                error.message.trim_end_matches('.')
-            );
-            AppError::new(message, error.kind)
-        })?;
+        .unwrap_or_else(|_| Err(session_error("the server did not answer")));
+    if ended {
+        // An earlier attempt whose answer got lost may have ended everything, but an expired
+        // sign-in answers the same. Trying again with this one cannot tell.
+        end_refused_sign_in(store, &server_url, generation, &bearer).await;
+        return Err(session_error(
+            "This sign-in has already ended. Your other devices may still be signed in. To be sure, sign in and sign out everywhere again.",
+        ));
+    }
+    answer.map_err(|error| {
+        let error = redact(error, &[&bearer]);
+        let message = format!(
+            "Your other devices may still be signed in: {}. Try again.",
+            error.message.trim_end_matches('.')
+        );
+        AppError::new(message, error.kind)
+    })?;
     sign_out(store).await
 }

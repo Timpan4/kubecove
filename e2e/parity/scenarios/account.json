@@ -102,7 +102,7 @@
         },
         {
           "action": "expectSettingsText",
-          "value": "This KubeCove deployment is read-only, whatever your Kubernetes RBAC allows. It also allows terminals and port forwards, changes in dev."
+          "value": "This KubeCove deployment is read-only, whatever your Kubernetes RBAC allows. Exceptions: terminals and port forwards, changes in dev."
         },
         {
           "action": "expectSettingsText",
@@ -167,6 +167,10 @@
           "value": "Connected to http://127.0.0.1:43117."
         },
         {
+          "action": "expectNoSettingsText",
+          "value": "No visible access"
+        },
+        {
           "action": "closeSettings"
         },
         {
@@ -200,7 +204,11 @@
         },
         {
           "action": "expectSettingsText",
-          "value": "Your identity provider left out your groups because you have too many."
+          "value": "Missing groups"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Your identity provider left out your groups because you have too many. Roles bound to those groups may not apply."
         },
         {
           "action": "expectSettingsText",
@@ -262,7 +270,7 @@
         },
         {
           "action": "expectNoSettingsText",
-          "value": "One group per line."
+          "value": "One group per line"
         },
         {
           "action": "expectSettingsText",
@@ -331,6 +339,79 @@
         {
           "action": "expectNoSettingsText",
           "value": "Sign Cam Holt out everywhere?"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Edit groups for Alex Admin"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Kubernetes gives you every role bound to these groups. Your open sessions end, including this one, so the change applies at once."
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Cancel"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Kubernetes gives you every role bound to these groups. Your open sessions end, including this one, so the change applies at once."
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Sign out Alex Admin everywhere"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "This ends all your KubeCove sessions on this server, including this one. You then sign in again."
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Cancel"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Sign out everywhere?"
+        }
+      ]
+    },
+    {
+      "id": "settings-users.retry",
+      "title": "A users list that could not be read says why and can be read again",
+      "steps": [
+        {
+          "action": "configureAccountMock",
+          "script": "usersUnavailable"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Account"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Kubernetes did not answer in time."
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Refresh users"
+        },
+        {
+          "action": "configureAccountMock",
+          "script": "admin"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Try again"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Kubernetes did not answer in time."
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "User objects in namespace kubecove. Changes use your own Kubernetes permissions."
         }
       ]
     },
@@ -477,7 +558,7 @@
         },
         {
           "action": "expectRemoteNotice",
-          "value": "Send your admin the user name, issuer and subject below."
+          "value": "Send your admin the KubeCove user, issuer and subject below."
         },
         {
           "action": "expectRemoteNotice",

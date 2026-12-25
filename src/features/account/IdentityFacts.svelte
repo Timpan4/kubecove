@@ -1,7 +1,7 @@
 <script lang="ts">
 	let { user }: { user: { userName: string; issuer: string; subject: string } } = $props();
 	const facts = $derived([
-		["User name", user.userName],
+		["KubeCove user", user.userName],
 		["Issuer", user.issuer],
 		["Subject", user.subject],
 	]);

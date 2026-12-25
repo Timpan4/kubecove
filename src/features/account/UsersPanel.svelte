@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { Badge, Button, Label, Textarea } from "@/components/ui/svelte";
-	import { groupsProblem, NAME_MISMATCH, NOT_SIGNED_IN_YET, parseGroups, personLabel, reviewChange, USER_STATES, USERS_FORBIDDEN } from "@/lib/account-text";
+	import { GROUPS_HINT, groupsProblem, NAME_MISMATCH, NOT_SIGNED_IN_YET, parseGroups, personLabel, reviewChange, USER_STATES, USERS_FORBIDDEN } from "@/lib/account-text";
 	import type { KubecoveUser, KubecoveUserChange, KubecoveUsers } from "@/lib/account-types";
 	import { messageFromError } from "@/lib/error-redaction";
 	import { appErrorKind } from "@/lib/friendly-errors";
@@ -77,7 +77,14 @@
 		{/if}
 	</div>
 	{#if error}
-		<p class="text-sm text-muted-foreground">{error}</p>
+		{#if error === USERS_FORBIDDEN}
+			<p class="text-sm text-muted-foreground">{error}</p>
+		{:else}
+			<div class="flex flex-col items-start gap-3">
+				<p role="alert" class="text-sm text-destructive">{error}</p>
+				<Button type="button" size="sm" variant="outline" disabled={loading} onclick={() => void load()}>Try again</Button>
+			</div>
+		{/if}
 	{:else if !list}
 		<p class="text-sm text-muted-foreground">Loading users…</p>
 	{:else}
@@ -114,7 +121,7 @@
 							{#if user.blocked}
 								<Button type="button" size="sm" variant="outline" aria-label={`Unblock ${label}`} onclick={() => review(user, "unblock")}>Unblock</Button>
 							{:else if !user.isSelf}
-								<Button type="button" size="sm" variant="outline" aria-label={`Block ${label}`} onclick={() => review(user, "block")}>Block</Button>
+								<Button type="button" size="sm" variant="outline" class="text-destructive" aria-label={`Block ${label}`} onclick={() => review(user, "block")}>Block</Button>
 							{/if}
 							<Button type="button" size="sm" variant="outline" aria-label={`Sign out ${label} everywhere`} onclick={() => review(user, "signOutEverywhere")}>Sign out everywhere</Button>
 						{/if}
@@ -135,12 +142,12 @@
 	onConfirm={() => void confirm()}
 >
 	{#if editing && list}
-		<p class="break-all text-xs text-muted-foreground">User {editing.user.name} in namespace {list.namespace}</p>
+		<p class="break-words text-xs text-muted-foreground">User {editing.user.name} in namespace {list.namespace}</p>
 		{#if editing.kind === "setGroups"}
 			<div class="flex flex-col gap-2">
 				<Label for="kubecove-groups">KubeCove groups</Label>
 				<Textarea id="kubecove-groups" rows={3} class="font-mono text-xs" spellcheck={false} disabled={pending} bind:value={groupsText} />
-				<p class="text-xs text-muted-foreground">One group per line. Names start with kubecove:.</p>
+				<p class="text-xs text-muted-foreground">{GROUPS_HINT}</p>
 				{#if problem}<p role="alert" class="text-xs text-destructive">{problem}</p>{/if}
 			</div>
 		{/if}

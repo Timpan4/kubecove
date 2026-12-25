@@ -65,6 +65,8 @@ mod preferences_migration;
 mod presentation;
 #[path = "native/read_retry.rs"]
 mod read_retry;
+#[path = "native/remote_account.rs"]
+mod remote_account;
 #[path = "native/remote_connections.rs"]
 mod remote_connections;
 #[path = "native/scope_load.rs"]
@@ -143,6 +145,7 @@ struct Controlled {
     views: named_views::ViewControls,
     namespaces: namespace_reads::NamespaceControls,
     kubeconfig: source_refresh::KubeconfigControls,
+    remote: remote_account::RemoteControls,
 }
 
 const YAML: &str = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: payments-api\n  namespace: payments\n";
@@ -156,6 +159,7 @@ impl Backend for Controlled {
         session_controls::signed_in_account()
     }
     flux_operations::controlled!();
+    remote_account::controlled!();
     fn updates_enabled(&self) -> bool {
         self.shell.unpublished_release.load(Ordering::SeqCst)
     }

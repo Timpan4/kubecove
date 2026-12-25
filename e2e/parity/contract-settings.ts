@@ -55,7 +55,7 @@ export const settingsSteps = {
 	expectMaskedToken: noPayload,
 	reopenStoredSettings: noPayload,
 	/** Sets who is signed in (ADR 0056). Both clients read `src/lib/account-mocks.json`. */
-	configureAccountMock: (item) => ({ script: oneOf(["local", "shared", "member", "admin"], item.script, "an account script") }),
+	configureAccountMock: (item) => ({ script: oneOf(["local", "shared", "member", "usersUnavailable", "admin"], item.script, "an account script") }),
 	configureSettingsMock: (item) => ({ script: oneOf(["oidc-server", "oidc-browser-waits", "oidc-sign-in-fails", "oidc-memory-only", "oidc-store-keeps-sign-in", "access-server", "choose-kubeconfig", "choose-workspace", "choose-unavailable-workspace", "choose-application-workspace", "choose-foreign-kind-workspace", "choose-compare-workspace", "choose-last-export", "cancel-dialog", "no-update", "invalid-signature", "update-available", "update-installs", "update-download-waits"], item.script, "a settings script") }),
 	openSettings: noPayload,
 	closeSettings: noPayload,

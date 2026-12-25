@@ -9,6 +9,7 @@ use kube::{
     api::{Api, PostParams},
     core::DynamicObject,
 };
+use kubecove_kube::commands::{CapAction, cap_refusal};
 use serde_json::Value;
 
 /// Kubernetes-transport fallback only supports a subset of the connected
@@ -126,6 +127,16 @@ pub(super) async fn fallback_allowed(
     client: &Client,
     request: &ArgoOperationRequest,
 ) -> Result<(), AppError> {
+    // The deployment's cap refuses what the user's own RBAC may allow (ADR 0056).
+    if let Some(refusal) = cap_refusal(&CapAction {
+        verb: "patch",
+        group: "argoproj.io",
+        resource: "applications",
+        subresource: None,
+        namespace: request.application.namespace.as_deref(),
+    }) {
+        return Err(AppError::new(refusal, AppErrorKind::Forbidden));
+    }
     let review = SelfSubjectAccessReview {
         metadata: ObjectMeta::default(),
         spec: SelfSubjectAccessReviewSpec {

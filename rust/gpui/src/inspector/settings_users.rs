@@ -24,8 +24,30 @@ pub(super) struct UserReview {
     /// The version the admin reviewed. Empty only when creating.
     pub(super) resource_version: Option<String>,
     pub(super) kind: ChangeKind,
+    /// The change ends the admin's own session.
+    pub(super) is_self: bool,
     pub(super) issuer: String,
     pub(super) subject: String,
+}
+
+/// `label value` on one line, with the value in monospace.
+fn mono_fact(id: String, label: &'static str, value: &str) -> super::settings_page::Observed {
+    labeled(
+        id,
+        &format!("{label} {value}"),
+        div()
+            .flex()
+            .items_start()
+            .gap(px(4.))
+            .min_w_0()
+            .child(ui::xs(label).flex_none())
+            .child(
+                ui::xs(value.to_owned())
+                    .font_family(crate::theme::MONO)
+                    .flex_1()
+                    .min_w_0(),
+            ),
+    )
 }
 
 impl Inspector {
@@ -83,6 +105,7 @@ impl Inspector {
             namespace,
             resource_version: user.resource_version,
             kind,
+            is_self: user.is_self,
             issuer: user.issuer,
             subject: user.subject,
         });
@@ -164,7 +187,7 @@ impl Inspector {
                     ))
                     .when(refresh, |header| {
                         header.child(
-                            button(Variant::Outline, 28., state.users_loading)
+                            button(Variant::Outline, 24., state.users_loading)
                                 .id("settings-button:Refresh users")
                                 .test_support()
                                 .aria_label("Refresh users")
@@ -178,11 +201,31 @@ impl Inspector {
                     }),
             );
         if let Some(error) = &state.users_error {
-            return panel.child(labeled(
-                "users-error".into(),
-                error,
-                ui::muted(ui::sm(error.clone())),
-            ));
+            let forbidden = error == USERS_FORBIDDEN;
+            let text = ui::sm(error.clone());
+            let text = if forbidden {
+                ui::muted(text)
+            } else {
+                text.text_color(Tokens::destructive())
+            };
+            return panel
+                .child(labeled("users-error".into(), error, text))
+                .when(!forbidden, |panel| {
+                    panel.child(
+                        div().flex().child(
+                            button(Variant::Outline, 24., state.users_loading)
+                                .id("settings-button:Try again")
+                                .test_support()
+                                .aria_label("Try again")
+                                .child(ui::xs("Try again"))
+                                .when(!state.users_loading, |button| {
+                                    button.on_click(cx.listener(|this, _, window, cx| {
+                                        this.read_users(window, cx)
+                                    }))
+                                }),
+                        ),
+                    )
+                });
         }
         let Some(users) = state.users.as_ref() else {
             return panel.child(labeled(
@@ -286,19 +329,17 @@ impl Inspector {
                 ui::muted(ui::xs(subject.clone())),
             ));
             if let Some(name) = &user.kubernetes_username {
-                let text = format!("Kubernetes username: {name}");
-                card = card.child(labeled(
+                card = card.child(mono_fact(
                     format!("user-{index}-username"),
-                    &text,
-                    ui::xs(text.clone()),
+                    "Kubernetes username:",
+                    name,
                 ));
             }
             if !user.groups.is_empty() {
-                let text = format!("Groups: {}", user.groups.join(", "));
-                card = card.child(labeled(
+                card = card.child(mono_fact(
                     format!("user-{index}-groups"),
-                    &text,
-                    ui::xs(text.clone()),
+                    "Groups:",
+                    &user.groups.join(", "),
                 ));
             }
             if !user.name_matches {
@@ -365,11 +406,13 @@ impl Inspector {
                 } else {
                     Variant::Outline
                 };
-                button(variant, 28., pending)
+                button(variant, 24., pending)
                     .id(format!("settings-button:{aria}"))
                     .test_support()
                     .aria_label(aria)
-                    .child(ui::xs(visible))
+                    .child(ui::xs(visible).when(kind == ChangeKind::Block, |text| {
+                        text.text_color(Tokens::destructive())
+                    }))
                     .when(!pending, |button| {
                         button.on_click(cx.listener(move |this, _, window, cx| {
                             this.review_user(target.clone(), namespace.clone(), kind, window, cx)

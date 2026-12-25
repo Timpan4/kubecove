@@ -25,6 +25,8 @@ struct Mocks {
 pub(super) struct Script {
     account: MyAccount,
     users: Option<KubecoveUsers>,
+    /// Fails the users read until another script is served.
+    users_error: Option<String>,
 }
 
 fn mocks() -> Mocks {
@@ -82,7 +84,11 @@ impl Fixture {
 
     /// The Users list. A script without one is a person who may not list users.
     pub(super) fn kubecove_users_read(&self) -> Read<KubecoveUsers> {
-        match self.current().users {
+        let current = self.current();
+        if let Some(message) = current.users_error {
+            return ready(Err(AppError::new(message, AppErrorKind::Network)));
+        }
+        match current.users {
             Some(users) => ready(Ok(users)),
             None => ready(Err(AppError::new(
                 "users.kubecove.io is forbidden",

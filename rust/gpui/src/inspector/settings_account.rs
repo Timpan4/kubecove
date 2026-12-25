@@ -8,6 +8,7 @@ use super::account_text::{
     account_title, groups_problem, parse_groups, read_only_text, route_text,
 };
 use super::controls::{Variant, button};
+use super::overlay_motion::Tooltip;
 use super::remote_notice;
 use super::request::InFlight;
 use super::settings_page::Observed;
@@ -232,6 +233,8 @@ impl Inspector {
                     Err(error) => {
                         this.settings.account.confirming_sign_out = true;
                         this.settings.account.sign_out_error = Some(error.message);
+                        // The server may have refused because this sign-in already ended.
+                        this.refresh_remote_status(window, cx);
                     }
                 }
                 cx.notify();
@@ -276,7 +279,7 @@ impl Inspector {
                     ui::sm(error.clone()).text_color(Tokens::destructive()),
                 ))
                 .child(
-                    button(Variant::Outline, 28., false)
+                    button(Variant::Outline, 24., false)
                         .id("settings-button:Try again")
                         .test_support()
                         .aria_label("Try again")
@@ -294,7 +297,7 @@ impl Inspector {
         let title = account_title(account);
         let description = route_text(account.route);
         let control = account.user.as_ref().map(|_| {
-            button(Variant::Outline, 32., false)
+            button(Variant::Outline, 24., false)
                 .id("settings-button:Sign out everywhere")
                 .test_support()
                 .aria_label("Sign out everywhere")
@@ -419,7 +422,7 @@ impl Inspector {
             review.kind,
             ChangeKind::Block | ChangeKind::SignOutEverywhere
         );
-        let dialog = super::account_text::review_change(&review.label, review.kind);
+        let dialog = super::account_text::review_change(&review.label, review.kind, review.is_self);
         let scope = format!("User {} in namespace {}", review.name, review.namespace);
         let body = div()
             .flex()
@@ -504,7 +507,7 @@ impl Inspector {
                     )),
             )
             .child(
-                button(Variant::Outline, 28., false)
+                button(Variant::Outline, 24., false)
                     .id("settings-button:Dismiss")
                     .test_support()
                     .aria_label("Dismiss")
@@ -731,13 +734,13 @@ fn kubernetes_access(account: &MyAccount, details: &mut Details) -> Div {
                 .gap(px(4.))
                 .min_w_0()
                 .children(names.map(|(index, group)| {
+                    let tooltip = group.clone();
                     labeled(
                         format!("account-group-{index}"),
                         group,
-                        ui::status_badge(ui::Tone::Neutral, group.clone())
-                            .font_family(MONO)
-                            .max_w_full(),
+                        ui::truncated_mono_badge(group.clone()),
                     )
+                    .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
                 })),
         )
     };
@@ -754,6 +757,6 @@ fn kubernetes_access(account: &MyAccount, details: &mut Details) -> Div {
         .gap(px(12.))
         .child(username)
         .child(groups)
-        .children(user.and_then(|user| ignored_groups(details, user)))
+        .children(user.map_or_else(Vec::new, |user| ignored_groups(details, user)))
         .children(limits)
 }

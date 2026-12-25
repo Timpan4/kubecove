@@ -5,11 +5,13 @@
 	import { desktopRemoteConnection } from "@/lib/remote-runtime";
 	import { AccountRead } from "./account.svelte";
 
+	/** Settings shows its own copy on the Account page. */
+	let { hidden }: { hidden: boolean } = $props();
 	const read = new AccountRead();
 	let dismissed = $state(false);
 	// The browser always has a server session. The desktop has one while its remote is connected.
 	const signedIn = $derived(!USE_BROWSER_DEV_MOCKS || $desktopRemoteConnection?.connected === true);
-	const shown = $derived(signedIn && !dismissed && read.account?.hasVisibleAccess === false);
+	const shown = $derived(signedIn && !hidden && !dismissed && read.account?.hasVisibleAccess === false);
 
 	$effect(() => {
 		if (!signedIn) return;

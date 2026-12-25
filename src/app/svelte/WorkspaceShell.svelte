@@ -393,7 +393,7 @@
 					{/if}
 				{/snippet}
 			<ScrollArea class="h-full">
-				<NoVisibleAccessNotice />
+				<NoVisibleAccessNotice hidden={viewMode === "settings"} />
 				{#if browserMockSurfaces && remoteNoticeShown}
 					<DeferredSurface load={browserMockSurfaces.remoteNotice} label="remote workspace notice">
 						{#snippet children(RemoteWorkspaceNotice)}

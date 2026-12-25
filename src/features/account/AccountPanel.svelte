@@ -2,7 +2,7 @@
 	import { onMount } from "svelte";
 	import { Badge, Button, FieldGroup } from "@/components/ui/svelte";
 	import SettingsRow from "@/app/svelte/SettingsRow.svelte";
-	import { accountTitle, GROUPS_OVERAGE, ignoredGroupText, NO_VISIBLE_ACCESS, NO_VISIBLE_ACCESS_TITLE, readOnlyText, routeText, SIGN_OUT_EVERYWHERE } from "@/lib/account-text";
+	import { accountTitle, NO_VISIBLE_ACCESS, NO_VISIBLE_ACCESS_TITLE, readOnlyText, routeText, SIGN_OUT_EVERYWHERE } from "@/lib/account-text";
 	import { signOutBrowserEverywhere } from "@/lib/browser-runtime";
 	import { USE_BROWSER_DEV_MOCKS } from "@/lib/build-env";
 	import { messageFromError } from "@/lib/error-redaction";
@@ -10,6 +10,7 @@
 	import TimestampText from "@/components/TimestampText.svelte";
 	import { AccountRead } from "./account.svelte";
 	import ConfirmDialog from "./ConfirmDialog.svelte";
+	import GroupProblems from "./GroupProblems.svelte";
 	import IdentityFacts from "./IdentityFacts.svelte";
 	import UsersPanel from "./UsersPanel.svelte";
 
@@ -75,15 +76,7 @@
 						{/each}
 					</div>
 				</div>
-				{#if account.user && (account.user.groupsOverage || account.user.ignoredGroups.length > 0)}
-					<div class="flex flex-col gap-1">
-						<h3 class="font-medium">Ignored groups</h3>
-						{#if account.user.groupsOverage}<p class="text-muted-foreground">{GROUPS_OVERAGE}</p>{/if}
-						{#each account.user.ignoredGroups as group, index (index)}
-							<p class="break-words text-muted-foreground">{ignoredGroupText(group)}</p>
-						{/each}
-					</div>
-				{/if}
+				{#if account.user}<GroupProblems user={account.user} />{/if}
 				{#if account.readOnlyCap}
 					<div class="flex flex-col gap-1">
 						<h3 class="font-medium">Deployment limits</h3>

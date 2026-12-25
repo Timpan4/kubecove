@@ -1,5 +1,5 @@
 //! The one write of a confirmed operation. An answer that got lost is reported, never retried.
-use crate::models::{AppError, AppErrorKind, FluxSubmission, is_auth_error};
+use crate::models::{AppError, AppErrorKind, FluxSubmission, RequestRefused, is_auth_error};
 use kube::api::{Api, DynamicObject, Patch, PatchParams};
 use serde_json::Value;
 use std::error::Error;
@@ -60,12 +60,19 @@ fn not_stored(error: &kube::Error) -> bool {
     }
 }
 
-/// The connection was not made, so no request left this machine.
+/// The connection was not made, or `KubeCove` refused the request itself because the session's
+/// identity ended or its token is gone. No request left this process.
 fn refused(error: &(dyn Error + 'static)) -> bool {
     let mut current = Some(error);
     while let Some(source) = current {
+        if source.is::<RequestRefused>() {
+            return true;
+        }
         if let Some(io) = source.downcast_ref::<std::io::Error>()
-            && io.kind() == ErrorKind::ConnectionRefused
+            && matches!(
+                io.kind(),
+                ErrorKind::ConnectionRefused | ErrorKind::PermissionDenied
+            )
         {
             return true;
         }

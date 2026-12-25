@@ -4,8 +4,7 @@ use kubecove_lib::models::{
     AccessRoute, IgnoredGroupReason, KubecoveUserState, MyAccount, ReadOnlyCap,
 };
 
-pub(super) const GROUPS_OVERAGE: &str =
-    "Your identity provider left out your groups because you have too many.";
+pub(super) const GROUPS_OVERAGE: &str = "Your identity provider left out your groups because you have too many. Roles bound to those groups may not apply.";
 pub(super) const NO_VISIBLE_ACCESS_TITLE: &str = "No visible access";
 pub(super) const NO_VISIBLE_ACCESS: &str = "You are signed in, but Kubernetes shows nothing you can read. Ask an admin to bind a role to your username or one of your groups. This check cannot see access limited to other namespaces.";
 pub(super) const USERS_FORBIDDEN: &str = "Your Kubernetes RBAC does not allow you to list users.kubecove.io, so you cannot manage users here.";
@@ -16,7 +15,7 @@ pub(super) const NO_USER_OBJECT_YET: &str = "No user object yet";
 pub(super) const SIGN_OUT_EVERYWHERE_TITLE: &str = "Sign out everywhere?";
 pub(super) const SIGN_OUT_EVERYWHERE_MESSAGE: &str = "This ends all your KubeCove sessions on this server, including this one. You then sign in again.";
 pub(super) const SIGN_OUT_EVERYWHERE_CONFIRM: &str = "Sign out of all sessions";
-pub(super) const GROUPS_HINT: &str = "One group per line. Names start with kubecove:.";
+pub(super) const GROUPS_HINT: &str = "One group per line, such as kubecove:viewers.";
 
 /// The route's sentence under My Account's title.
 pub(super) fn route_text(route: AccessRoute) -> &'static str {
@@ -91,7 +90,7 @@ pub(super) fn read_only_text(cap: &ReadOnlyCap) -> String {
     let mut text =
         "This KubeCove deployment is read-only, whatever your Kubernetes RBAC allows.".to_owned();
     if !allowed.is_empty() {
-        text.push_str(&format!(" It also allows {}.", allowed.join(", ")));
+        text.push_str(&format!(" Exceptions: {}.", allowed.join(", ")));
     }
     text
 }
@@ -113,9 +112,20 @@ pub(super) struct ChangeReview {
     pub(super) confirm: &'static str,
 }
 
-/// `reviewChange`: the dialog's title, message and confirm label for `label`.
-pub(super) fn review_change(label: &str, kind: ChangeKind) -> ChangeReview {
+/// `reviewChange`: the dialog's title, message and confirm label for `label`. `is_self` is
+/// whether the change ends the admin's own session.
+pub(super) fn review_change(label: &str, kind: ChangeKind, is_self: bool) -> ChangeReview {
     match kind {
+        ChangeKind::SetGroups if is_self => ChangeReview {
+            title: format!("Edit groups for {label}"),
+            message: "Kubernetes gives you every role bound to these groups. Your open sessions end, including this one, so the change applies at once.",
+            confirm: "Save groups",
+        },
+        ChangeKind::SignOutEverywhere if is_self => ChangeReview {
+            title: SIGN_OUT_EVERYWHERE_TITLE.to_owned(),
+            message: SIGN_OUT_EVERYWHERE_MESSAGE,
+            confirm: SIGN_OUT_EVERYWHERE_CONFIRM,
+        },
         ChangeKind::Create => ChangeReview {
             title: format!("Create a user for {label}?"),
             message: "They can open a session once their own groups, or groups you assign, give them access.",

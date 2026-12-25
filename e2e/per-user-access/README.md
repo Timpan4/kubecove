@@ -6,4 +6,14 @@ Runs the [Helm chart](../../deploy/helm/kubecove) and `kubecove-server` against 
 2. Build the server: `cargo build --manifest-path rust/server/Cargo.toml --locked --no-default-features`.
 3. Run `KUBECOVE_ENVTEST_DIR=/path/to/envtest bun run e2e:per-user-access`. Add `--versions=1.37.0` to pick versions, or set `KUBECOVE_SERVER_BINARY` to test another build. `helm` and `openssl` must be on `PATH`.
 
-There are no nodes or controllers, so the test does not run containers, terminals or port forwards. It checks that Kubernetes authorizes or refuses those requests. Aggregated roles such as `view` are empty.
+There are no nodes or controllers, so the test does not run containers, terminals or port forwards. It checks that Kubernetes authorizes or refuses those requests. Aggregated roles such as `view` are empty. The Kind variant covers both.
+
+## Kind variant
+
+`kind.ts` installs the chart with a real server image in a throwaway Kind cluster. Different people then open logs, terminals and port forwards on both per-user routes and, from Kubernetes 1.36, under the read-only cap. It also checks that blocking a person ends their session and terminal input. It is not part of CI.
+
+1. Build the image: `docker build --target slim -t kubecove:access .`
+2. Pick a node image from `images` in [`lifecycle.ts`](../lifecycle.ts).
+3. Run `KUBECOVE_SERVER_IMAGE=kubecove:access KUBECOVE_KIND_NODE_IMAGE=<node image> bun run e2e:per-user-access:kind`. `kind`, `kubectl`, `helm` and `openssl` must be on `PATH`. Set `KUBECOVE_KIND_BINARY` for another `kind`.
+
+For rootful Podman, set `KIND_EXPERIMENTAL_PROVIDER=podman`. The test's sign-in provider listens on the `kind` network's gateway. If a firewall blocks containers from reaching the host, set `KUBECOVE_KIND_PROVIDER_PORT` and allow that port from the `kind` subnet.

@@ -2,10 +2,12 @@
 import mocks from "./account-mocks.json";
 import type { AccessRefusal, KubecoveUser, KubecoveUsers, KubecoveUserUpdate, MyAccount } from "./account-types";
 
-export type AccountMockScript = "local" | "shared" | "member" | "admin";
+export type AccountMockScript = "local" | "shared" | "member" | "usersUnavailable" | "admin";
 interface AccountMock {
 	account: MyAccount;
 	users: KubecoveUsers | null;
+	/** Fails the users read until another script is served. */
+	usersError?: string;
 }
 
 // SAFETY: the JSON import widens literal unions. The desktop fixture parses the same file into the Rust models.
@@ -24,6 +26,7 @@ export function myAccountMock(): MyAccount {
 }
 
 export function listUsersMock(): KubecoveUsers {
+	if (current.usersError) throw new Error(current.usersError);
 	if (!current.users) throw Object.assign(new Error("users.kubecove.io is forbidden"), { kind: "forbidden" });
 	return structuredClone(current.users);
 }

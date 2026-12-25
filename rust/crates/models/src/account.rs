@@ -97,7 +97,7 @@ impl AccessRefusal {
                     "Your KubeCove user hasn't been created yet. Ask an admin to create your user.",
                 ),
                 vec![own(
-                    "Send your admin the user name, issuer and subject below.",
+                    "Send your admin the KubeCove user, issuer and subject below.",
                 )],
             ),
             AccessRefusalReason::Blocked => (
