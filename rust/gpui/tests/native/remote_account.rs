@@ -19,6 +19,10 @@ pub(super) struct RemoteControls {
     /// What the server keeps for whoever is signed in.
     workspaces: WorkspaceServer,
     refuse_workspaces: AtomicBool,
+    /// Saves, but the answer never arrives as one.
+    lose_answers: AtomicBool,
+    /// Requests wait without reaching the server.
+    stall_workspaces: AtomicBool,
 }
 
 impl Default for RemoteControls {
@@ -29,6 +33,8 @@ impl Default for RemoteControls {
             moved: AtomicBool::default(),
             workspaces: Default::default(),
             refuse_workspaces: AtomicBool::default(),
+            lose_answers: AtomicBool::default(),
+            stall_workspaces: AtomicBool::default(),
         }
     }
 }
@@ -70,6 +76,13 @@ impl RemoteControls {
         self.changes.subscribe()
     }
     pub(super) fn workspace_answer<T: Send + 'static>(&self, value: impl FnOnce() -> T) -> Read<T> {
+        if self.stall_workspaces.load(Ordering::SeqCst) {
+            return Box::pin(std::future::pending());
+        }
+        if self.lose_answers.load(Ordering::SeqCst) {
+            value();
+            return Box::pin(async { Err(AppError::new("no answer", AppErrorKind::Network)) });
+        }
         let answer = if self.refuse_workspaces.load(Ordering::SeqCst) {
             Err(AppError::new("the server is away", AppErrorKind::Network))
         } else {
@@ -327,12 +340,16 @@ fn listed(cx: &mut TestAppContext, handle: AnyWindowHandle, name: &str) -> bool 
     found
 }
 
-fn open_listed(cx: &mut TestAppContext, handle: AnyWindowHandle, name: &str) {
+fn click_label(cx: &mut TestAppContext, handle: AnyWindowHandle, label: &str) {
     step(cx, handle, |window, cx| {
-        let open = window.find_by_label(&format!("Open {name}"));
-        let id = open.path().last().expect("the button has an ID").clone();
+        let button = window.find_by_label(label);
+        let id = button.path().last().expect("the button has an ID").clone();
         window.click(id, cx);
     });
+}
+
+fn open_listed(cx: &mut TestAppContext, handle: AnyWindowHandle, name: &str) {
+    click_label(cx, handle, &format!("Open {name}"));
 }
 
 fn settle(cx: &mut TestAppContext, handle: AnyWindowHandle) {
@@ -353,12 +370,18 @@ fn signed_in(cx: &mut TestAppContext, backend: &Arc<Controlled>) -> AnyWindowHan
     handle
 }
 
-fn rename_first(cx: &mut TestAppContext, handle: AnyWindowHandle, from: &str, to: &str) {
+fn create(cx: &mut TestAppContext, handle: AnyWindowHandle, name: &str) {
     step(cx, handle, |window, cx| {
-        let edit = window.find_by_label(&format!("Edit {from}"));
-        let id = edit.path().last().expect("the button has an ID").clone();
-        window.click(id, cx);
+        window.click("workspace-name", cx);
+        window.input(name, cx);
     });
+    step(cx, handle, |window, cx| {
+        window.click("workspace-create", cx)
+    });
+}
+
+fn rename_first(cx: &mut TestAppContext, handle: AnyWindowHandle, from: &str, to: &str) {
+    click_label(cx, handle, &format!("Edit {from}"));
     step(cx, handle, |window, cx| {
         window.click("workspace-name", cx);
         window.press("secondary-a", cx);
@@ -463,6 +486,85 @@ fn signing_out_saves_a_change_that_still_waits(cx: &mut TestAppContext) {
     }
     cx.run_until_parked();
     assert_eq!(backend.remote.kept(), ["Anna renamed"]);
+}
+
+/// Failure mode: workspaces made after a failed read stay in memory for the next person.
+#[gpui_kit::test]
+fn a_failed_read_leaves_nothing_for_the_next_person(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend
+        .remote
+        .refuse_workspaces
+        .store(true, Ordering::SeqCst);
+    let handle = signed_in(cx, &backend);
+    step(cx, handle, |window, cx| {
+        window.click("header-workspaces", cx)
+    });
+    create(cx, handle, "Anna secret");
+    backend.remote.signal(RemoteSessionState::SignInExpired);
+    cx.run_until_parked();
+    step(cx, handle, |window, cx| {
+        window.click("remote-content-notice-button:Sign in", cx)
+    });
+    settle(cx, handle);
+    assert!(shows(cx, handle, "settings-button:Load again"));
+    assert!(!listed(cx, handle, "Anna secret"));
+}
+
+/// Failure mode: a creation without an answer is sent again after the deletion that followed it.
+#[gpui_kit::test]
+fn signing_out_does_not_bring_back_a_deleted_workspace(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend.remote.keep("Anna on call");
+    let handle = signed_in(cx, &backend);
+    backend
+        .remote
+        .stall_workspaces
+        .store(true, Ordering::SeqCst);
+    create(cx, handle, "Mistake");
+    settle(cx, handle);
+    step(cx, handle, |window, cx| {
+        window.click("header-workspaces", cx)
+    });
+    click_label(cx, handle, "Delete Mistake");
+    step(cx, handle, |window, cx| {
+        window.click("workspace-delete-confirm", cx)
+    });
+    settle(cx, handle);
+    assert!(!listed(cx, handle, "Mistake"));
+    backend
+        .remote
+        .stall_workspaces
+        .store(false, Ordering::SeqCst);
+    for id in [
+        "launcher-settings",
+        "settings-section:Remote server",
+        "settings-button:Sign out",
+    ] {
+        step(cx, handle, |window, cx| window.click(id, cx));
+    }
+    cx.run_until_parked();
+    assert_eq!(backend.remote.kept(), ["Anna on call"]);
+}
+
+/// Failure mode: a saved change whose answer was lost looks like another device's change.
+#[gpui_kit::test]
+fn a_change_saved_without_an_answer_does_not_conflict_with_the_next(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend.remote.keep("Anna on call");
+    let handle = signed_in(cx, &backend);
+    backend.remote.lose_answers.store(true, Ordering::SeqCst);
+    rename_first(cx, handle, "Anna on call", "Second");
+    settle(cx, handle);
+    assert_eq!(backend.remote.kept(), ["Second"]);
+    backend.remote.lose_answers.store(false, Ordering::SeqCst);
+    rename_first(cx, handle, "Second", "Third");
+    step(cx, handle, |window, cx| {
+        window.click("settings-button:Save again", cx)
+    });
+    settle(cx, handle);
+    assert_eq!(backend.remote.kept(), ["Third"]);
+    assert!(listed(cx, handle, "Third"));
 }
 
 /// Failure mode: workspaces are numbered from one again for the next person, who then gets the

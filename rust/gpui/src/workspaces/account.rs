@@ -92,6 +92,8 @@ pub struct Link {
     created: String,
     /// Stored list items that this desktop refuses to show. A change to their list keeps them.
     hidden: BTreeMap<&'static str, Vec<Value>>,
+    /// A change whose answer was lost. The server may have it, so it goes again before others.
+    pub unanswered: Option<Sent>,
 }
 
 /// A change on its way to the server, and all that the desktop showed when it left.
@@ -109,6 +111,7 @@ impl Link {
             base: None,
             created,
             hidden: BTreeMap::new(),
+            unanswered: None,
         }
     }
 
@@ -150,6 +153,24 @@ impl Link {
     /// Computes the shared state again after the desktop's shared port forwards changed.
     pub fn rebase(&mut self, document: &Document, id: u64, source: &str) {
         self.base = self.project(document, id, source);
+    }
+
+    /// The changes the server does not have, in order, when `sending` is already on its way.
+    pub fn unsaved(
+        &self,
+        sending: Option<&Sent>,
+        document: &Document,
+        id: u64,
+        source: &str,
+        now: &str,
+    ) -> Vec<Sent> {
+        let mut link = self.clone();
+        let again = link.unanswered.take().filter(|_| sending.is_none());
+        if let Some(sent) = sending.or(again.as_ref()) {
+            link.sent(sent);
+        }
+        let next = link.change(document, id, source, now);
+        again.into_iter().chain(next).collect()
     }
 
     /// Whether this is the stored document the desktop already shows.

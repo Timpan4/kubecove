@@ -239,6 +239,79 @@ describe("workspaces kept on the server", () => {
 		tab.storage.close();
 	});
 
+	test("a change saved without an answer is not mistaken for another device's", async () => {
+		const workspace = record("First");
+		const { client, state, updates } = server(workspace);
+		const tab = open(client);
+		await tab.storage.refresh();
+		for (const kept of [workspace, record("New")]) {
+			updates.length = 0;
+			state.answer = async () => { throw { kind: "network", message: "the answer was lost" }; };
+			tab.set({ ...kept, name: "Second" });
+			await tab.storage.flush();
+			state.answer = null;
+			tab.set({ ...kept, name: "Third" });
+			await tab.storage.flush();
+			await tab.storage.flush();
+			expect(updates.map(({ document }) => document.name)).toEqual(["Second", "Second", "Third"]);
+			expect(updates[1]).toEqual(updates[0]);
+			expect(updates[2]?.base?.name).toBe("Second");
+		}
+		tab.storage.close();
+	});
+
+	test("a refused change does not hold back the one that corrects it", async () => {
+		const workspace = record("First");
+		const { client, state, stored } = server(workspace);
+		const tab = open(client);
+		await tab.storage.refresh();
+		state.answer = async () => { throw { kind: "validation", message: "too large" }; };
+		tab.set({ ...workspace, name: "Too large" });
+		await tab.storage.flush();
+		state.answer = null;
+		tab.set({ ...workspace, name: "Small" });
+		await tab.storage.flush();
+		expect(stored.get(workspace.id)?.name).toBe("Small");
+		tab.storage.close();
+	});
+
+	test("a workspace deleted after its creation had no answer is deleted on the server", async () => {
+		const workspace = record("First");
+		const { client, state, stored } = server();
+		const tab = open(client);
+		await tab.storage.refresh();
+		state.answer = async ({ id, document }) => {
+			stored.set(id, document);
+			throw { kind: "network", message: "the answer was lost" };
+		};
+		tab.set(workspace);
+		await tab.storage.flush();
+		tab.set();
+		await tab.storage.flush();
+		expect(stored.size).toBe(0);
+		tab.storage.close();
+	});
+
+	test("an edit during a conflicting creation does not replace the other device's version", async () => {
+		const workspace = record("First");
+		const { client, state, updates } = server();
+		const tab = open(client);
+		await tab.storage.refresh();
+		state.answer = async () => {
+			tab.set({ ...workspace, name: "Newer" });
+			return { outcome: "conflict", document: { ...json(workspace), name: "Theirs" } };
+		};
+		tab.set(workspace);
+		await tab.storage.flush();
+		expect(tab.shown()[0]?.name).toBe("Newer");
+		state.answer = async () => ({ outcome: "conflict", document: { ...json(workspace), name: "Theirs" } });
+		await tab.storage.flush();
+		expect(updates[1]?.base).toBeNull();
+		expect(tab.shown()[0]?.name).toBe("Theirs");
+		expect(tab.seen.lost).toHaveLength(1);
+		tab.storage.close();
+	});
+
 	test("a document this version cannot read is hidden, never deleted", async () => {
 		const workspace = record("First");
 		const { client, calls, stored } = server(workspace);

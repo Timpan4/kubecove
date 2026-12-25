@@ -1,7 +1,7 @@
 import { get, writable } from "svelte/store";
 import { messageFromError } from "@/lib/error-redaction";
 import { reportStorageSaveError } from "@/lib/storage-save-error";
-import { createTauriClient, deleteMyWorkspace, listMyWorkspaces, saveMyWorkspace, type TauriClient } from "@/lib/tauri";
+import { createTauriClient, deleteMyWorkspace, isAppError, listMyWorkspaces, saveMyWorkspace, type TauriClient } from "@/lib/tauri";
 import { isRecord } from "@/lib/type-guards";
 import type { MyWorkspaceUpdate } from "@/lib/my-workspace-types";
 import type { JsonObject, JsonValue } from "@/lib/types";
@@ -49,6 +49,13 @@ interface Kept {
 	base: JsonObject | null;
 	/** What this tab shows. Null after a deletion that the server has not confirmed. */
 	mine: JsonObject | null;
+	/** A change whose answer was lost. The server may have it, so it goes again before a newer one. */
+	unanswered?: Unanswered;
+}
+
+interface Unanswered {
+	update: MyWorkspaceUpdate;
+	mine: JsonObject;
 }
 
 /**
@@ -122,10 +129,10 @@ export class AccountWorkspaceStorage implements StorageLike {
 		const next = new Map<string, Kept>();
 		for (const workspace of workspaces) {
 			const kept = this.#kept.get(workspace.id);
-			next.set(workspace.id, { stored: kept?.stored ?? null, base: kept?.base ?? null, mine: asDocument(workspace) });
+			next.set(workspace.id, { stored: null, base: null, ...kept, mine: asDocument(workspace) });
 		}
-		for (const [id, { stored, base }] of this.#kept) {
-			if (base && !next.has(id)) next.set(id, { stored, base, mine: null });
+		for (const [id, kept] of this.#kept) {
+			if ((kept.base || kept.unanswered) && !next.has(id)) next.set(id, { ...kept, mine: null });
 		}
 		this.#kept = next;
 		this.#schedule(this.delays.save);
@@ -170,8 +177,8 @@ export class AccountWorkspaceStorage implements StorageLike {
 		clearTimeout(this.#timer);
 	}
 
-	#isSaved({ base, mine }: Kept): boolean {
-		return base !== null && mine !== null && sameValue(base, mine);
+	#isSaved({ base, mine, unanswered }: Kept): boolean {
+		return !unanswered && base !== null && mine !== null && sameValue(base, mine);
 	}
 
 	#schedule(delay: number): void {
@@ -207,8 +214,7 @@ export class AccountWorkspaceStorage implements StorageLike {
 
 	/** True when this tab must show something else than before. */
 	async #saveOne(id: string, kept: Kept): Promise<boolean> {
-		const { mine } = kept;
-		if (!mine) {
+		if (!kept.mine) {
 			await deleteMyWorkspace(this.client, id);
 			// The person may have imported the workspace again meanwhile.
 			const now = this.#kept.get(id);
@@ -216,8 +222,15 @@ export class AccountWorkspaceStorage implements StorageLike {
 			else this.#kept.delete(id);
 			return false;
 		}
-		const update = changeOf(id, kept, mine);
-		const result = await saveMyWorkspace(this.client, update);
+		const sent = kept.unanswered ?? { update: changeOf(id, kept, kept.mine), mine: kept.mine };
+		const { update, mine } = sent;
+		const result = await saveMyWorkspace(this.client, update).catch((error) => {
+			const now = this.#kept.get(id) ?? { ...kept, mine: null };
+			// A refused change was not saved. Any other failure may hide that it was.
+			if (isAppError(error) && error.kind === "validation") delete now.unanswered;
+			else this.#kept.set(id, { ...now, unanswered: sent });
+			throw error;
+		});
 		if (this.#closed) return false;
 		const now = this.#kept.get(id);
 		if (result.outcome === "deleted") {
@@ -228,12 +241,11 @@ export class AccountWorkspaceStorage implements StorageLike {
 		if (!sameValue(now?.mine ?? null, mine)) {
 			// A newer change or a deletion waits. After a save it starts from `mine`. After a conflict it
 			// still starts where it did, so the server answers it too.
-			const saved = result.outcome === "saved";
-			this.#kept.set(id, {
-				stored: saved ? afterUpdate(kept.stored, update) : kept.stored ?? result.document,
-				base: saved ? mine : kept.base ?? result.document,
-				mine: now?.mine ?? null,
-			});
+			const newer = now?.mine ?? null;
+			if (result.outcome === "saved") this.#kept.set(id, { stored: afterUpdate(kept.stored, update), base: mine, mine: newer });
+			else if (newer) this.#kept.set(id, { stored: kept.stored, base: kept.base, mine: newer });
+			// A deletion needs to know only that the server has the workspace.
+			else this.#kept.set(id, { stored: result.document, base: result.document, mine: null });
 			this.#schedule(this.delays.save);
 			return false;
 		}
@@ -310,7 +322,8 @@ export async function saveAccountWorkspacesNow(): Promise<void> {
 export async function saveAccountWorkspacesBeforeLeaving(): Promise<void> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, LEAVE_LIMIT_MS); });
-	await Promise.race([saveAccountWorkspacesNow(), limit]);
+	// A second round sends what was changed after a save that had no answer yet.
+	await Promise.race([saveAccountWorkspacesNow().then(saveAccountWorkspacesNow), limit]);
 	clearTimeout(timer);
 }
 

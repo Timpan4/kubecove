@@ -11,7 +11,7 @@ use crate::theme::Tokens;
 use crate::ui;
 use crate::workspaces::account::{self, Link, Sent};
 use gpui_kit::{Context, Div, Window, div, prelude::*, px};
-use kubecove_lib::models::{MyWorkspaceSaved, MyWorkspaces};
+use kubecove_lib::models::{AppErrorKind, MyWorkspaceSaved, MyWorkspaces};
 use std::{
     collections::{BTreeMap, BTreeSet},
     time::Duration,
@@ -76,8 +76,11 @@ impl Inspector {
             .launcher
             .active
             .and_then(|id| account.links.get(&id))
-            .map(|link| link.account_id.clone());
-        if !account.on {
+            .map(|link| link.account_id.clone())
+            // A second reset finds no links, and must not lose the open workspace.
+            .or(account.reopen);
+        // After a failed read, workspaces that the person made are in the same store.
+        if !account.on && account.load_error.is_none() {
             return;
         }
         // The next load reads this store again. After a disconnect the selected store is this
@@ -158,7 +161,10 @@ impl Inspector {
             .links
             .iter()
             .filter(|(id, link)| {
-                link.is_stored() && link.change(&document, **id, &source, &time).is_none()
+                link.is_stored()
+                    && link
+                        .unsaved(None, &document, **id, &source, &time)
+                        .is_empty()
             })
             .map(|(id, _)| *id)
             .collect::<BTreeSet<_>>();
@@ -336,8 +342,10 @@ impl Inspector {
             if account.failed.contains(&link.account_id) {
                 return None;
             }
-            link.change(&self.persisted, *id, &account.source, &time)
-                .map(|update| Change::Save(*id, Box::new(update)))
+            link.unsaved(None, &self.persisted, *id, &account.source, &time)
+                .into_iter()
+                .next()
+                .map(|sent| Change::Save(*id, Box::new(sent)))
         })
     }
 
@@ -416,7 +424,14 @@ impl Inspector {
                     let _ = this.update(cx, |this, cx| {
                         match result {
                             Ok(saved) => this.account_saved(id, &sent, saved, cx),
-                            Err(error) => this.account_save_failed(sent.update.id, error.message),
+                            Err(error) => {
+                                // A refused change was not saved. Any other failure may hide that it was.
+                                if let Some(link) = this.account_workspaces.links.get_mut(&id) {
+                                    link.unanswered = (error.kind != AppErrorKind::Validation)
+                                        .then(|| (*sent).clone());
+                                }
+                                this.account_save_failed(sent.update.id, error.message);
+                            }
                         }
                         this.account_workspaces.saves += 1;
                         this.save_next_account_change(cx);
@@ -437,17 +452,22 @@ impl Inspector {
         let mut changes = Vec::new();
         if account.on && self.remote_has_session() {
             let time = now();
-            changes.extend(account.deleted.iter().cloned().map(Change::Delete));
-            // A save without an answer goes again, so the change after it starts from there.
+            // A save without an answer goes again and first. The changes after it start from there,
+            // and a workspace that was deleted meanwhile must not be created after its deletion.
             let sending = account.sending.as_ref();
             changes.extend(sending.map(|(id, sent)| Change::Save(*id, Box::new(sent.clone()))));
-            changes.extend(account.links.iter().filter_map(|(id, link)| {
-                let mut link = link.clone();
-                if let Some((_, sent)) = sending.filter(|(sending, _)| sending == id) {
-                    link.sent(sent);
-                }
-                link.change(&self.persisted, *id, &account.source, &time)
-                    .map(|sent| Change::Save(*id, Box::new(sent)))
+            changes.extend(account.deleted.iter().cloned().map(Change::Delete));
+            changes.extend(account.links.iter().flat_map(|(id, link)| {
+                let sending = sending.filter(|(sending, _)| sending == id);
+                link.unsaved(
+                    sending.map(|(_, sent)| sent),
+                    &self.persisted,
+                    *id,
+                    &account.source,
+                    &time,
+                )
+                .into_iter()
+                .map(|sent| Change::Save(*id, Box::new(sent)))
             }));
         }
         if changes.is_empty() {
@@ -493,6 +513,7 @@ impl Inspector {
             // Deleted here while it was being saved. The deletion follows.
             return;
         };
+        link.unanswered = None;
         let order = document
             .workspaces
             .iter()
