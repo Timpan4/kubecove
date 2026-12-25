@@ -136,7 +136,7 @@ assert user_name("https://id.example.com/", "6f1c0b7e") == "u-6dad79fe775e363fde
 
 With `impersonation`, one KubeCove server can serve other clusters too. People choose them where they choose a cluster today, and each cluster's own RoleBindings decide what they can do there. KubeCove must reach the other cluster's API server.
 
-1. In the other cluster, install only the account that KubeCove needs. Set the [`impersonation` and `capabilities`](#limit-who-kubecove-can-act-as) options as for the KubeCove server. The account must accept every user and group that the server allows, and `readOnly` if the server uses it. Otherwise the cluster is not available.
+1. In the other cluster, install only the account that KubeCove needs. Set the [`impersonation` and `capabilities`](#limit-who-kubecove-can-act-as) options as for the KubeCove server. The account must accept every user and group that the server allows, and `readOnly` if the server uses it. If a group or `readOnly` is missing, the cluster is not available. If only a username is missing, that person gets `403` there.
 
    ```sh
    helm install kubecove deploy/helm/kubecove --namespace kubecove --create-namespace --set remoteCluster=true

@@ -238,7 +238,7 @@ pub async fn connect_argo_server(
         .as_deref()
         .and_then(registered_cluster_id);
     let stored = if remember_credential {
-        load_credential(&credential_store, &profile)?
+        load_credential(&credential_store, &profile, registration.as_deref())?
     } else {
         None
     };
@@ -381,6 +381,7 @@ pub async fn connect_argo_server(
             &token,
             generation.clone(),
             certificate_sha256,
+            registration,
         )?;
     } else if !remember_credential {
         // A stale remembered credential must not revive on a later reconnect.

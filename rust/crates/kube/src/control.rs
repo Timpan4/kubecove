@@ -474,7 +474,7 @@ impl ControlClient {
             Ok(review) => review,
             Err(error) if error.kind == AppErrorKind::Forbidden && check.registered => {
                 return Err(SelfCheckError::Violation(
-                    "its credential may not impersonate every user and group that this KubeCove server allows. Use the same impersonation and capabilities options for the account in that cluster.".into(),
+                    "its credential may not impersonate every group that this KubeCove server allows. Use the same impersonation and capabilities options for the account in that cluster.".into(),
                 ));
             }
             Err(error) if error.kind == AppErrorKind::Forbidden => {

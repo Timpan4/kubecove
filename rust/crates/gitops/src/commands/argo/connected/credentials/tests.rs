@@ -47,12 +47,6 @@ fn service_tunnel_credentials_are_scoped_to_kubeconfig_source() {
     second.kubeconfig_source_key = Some("kubeconfigSource=other".into());
 
     assert_ne!(credential_key(&first), credential_key(&second));
-    // A replaced registration keeps its name, and must not get the token of the one before.
-    assert_ne!(
-        credential_key_in(&first, Some("a")),
-        credential_key_in(&first, Some("b"))
-    );
-    assert_eq!(credential_key_in(&first, None), credential_key(&first));
 }
 
 #[test]
@@ -67,14 +61,15 @@ fn persisted_credential_generation_survives_restart_and_rotates_on_change() {
         "token-a",
         first.clone(),
         Some(pin.clone()),
+        None,
     )
     .unwrap();
-    let restarted = load_credential(&store, &profile).unwrap().unwrap();
+    let restarted = load_credential(&store, &profile, None).unwrap().unwrap();
     assert_eq!(restarted.token, "token-a");
     assert_eq!(restarted.generation, first);
     assert_eq!(restarted.certificate_sha256, Some(pin));
     let rotated = Uuid::new_v4().to_string();
-    save_credential(&store, &profile, "token-b", rotated.clone(), None).unwrap();
+    save_credential(&store, &profile, "token-b", rotated.clone(), None, None).unwrap();
     assert_ne!(rotated, restarted.generation);
 }
 
@@ -88,7 +83,7 @@ fn legacy_raw_token_is_migrated() {
         .unwrap()
         .insert(credential_key(&profile), "legacy-token".into());
 
-    let migrated = load_credential(&store, &profile).unwrap().unwrap();
+    let migrated = load_credential(&store, &profile, None).unwrap().unwrap();
 
     assert_eq!(migrated.token, "legacy-token");
     let stored = store.0.lock().unwrap()[&credential_key(&profile)].clone();
@@ -106,6 +101,7 @@ fn generation_policy_is_ephemeral_for_submitted_or_tls_credentials() {
         token: "token".into(),
         generation: "saved-generation".into(),
         certificate_sha256: None,
+        registration: None,
     };
     assert_eq!(
         connection_generation(Some(&stored), false, true, false, None),
@@ -131,10 +127,29 @@ fn serialized_credential_contains_no_tls_material() {
         token: "token".into(),
         generation: "generation".into(),
         certificate_sha256: None,
+        registration: None,
     })
     .unwrap();
     assert_eq!(
         value,
         serde_json::json!({"token": "token", "generation": "generation"})
     );
+}
+
+#[test]
+fn a_replaced_registration_does_not_get_the_token_and_forgetting_still_removes_it() {
+    let store = MemoryCredentialStore::default();
+    let profile = profile();
+    let first = Some("first".to_owned());
+    save_credential(&store, &profile, "token", "1".into(), None, first).unwrap();
+    let loads = |registration| {
+        load_credential(&store, &profile, registration)
+            .unwrap()
+            .is_some()
+    };
+    assert!(loads(Some("first")));
+    assert!(!loads(Some("second")) && !loads(None));
+
+    delete_credential(&store, &profile).unwrap();
+    assert!(!loads(Some("first")));
 }

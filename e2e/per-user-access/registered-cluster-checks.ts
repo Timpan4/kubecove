@@ -126,7 +126,7 @@ export async function checkRegisteredClusters(context: Context): Promise<string>
 			for (const [name, reason] of [
 				["leaky", /can list pods/],
 				["rejected", /does not accept the credential/],
-				["narrow", /may not impersonate every user and group/],
+				["narrow", /may not impersonate every group/],
 				["absent", /cannot read its credentials Secret absent/],
 				["unlisted", /cannot read its credentials Secret unlisted/],
 				["untrusted", /certificate does not match/],
