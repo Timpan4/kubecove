@@ -1,5 +1,5 @@
 //! Failure modes covered: a revision credited to a source that did not produce it, and a source
-//! that Argo CD never compared shown as delivered.
+//! that Argo CD never compared, or a failed sync before an unrelated commit, shown as delivered.
 use super::*;
 
 #[test]
@@ -125,4 +125,61 @@ fn a_replaced_source_is_delivered_only_when_argo_cd_compared_the_new_one() {
     app["status"]["sync"]["comparedTo"] = compared;
     app["status"]["sync"]["comparedTo"]["source"]["repoURL"] = json!("https://git.example/old.git");
     assert_eq!(assembled(&app, &json!([])).state, DeliveryState::Unverified);
+}
+
+#[test]
+fn a_failed_sync_is_not_hidden_by_a_later_commit_that_changes_nothing() {
+    // `bbb` applied its objects and a hook failed, so Argo CD wrote no history for it.
+    let read = |phase: &str, compared: &str| {
+        let app = shop(&json!({ "status": {
+            "sync": { "status": "Synced", "revision": compared },
+            "operationState": { "phase": phase, "syncResult": { "revision": "bbb" } },
+        } }));
+        assembled(&app, &json!([]))
+    };
+    assert_eq!(read("Failed", "bbb").state, DeliveryState::Failed);
+    for phase in ["Failed", "Error"] {
+        let later = read(phase, "ccc");
+        assert_eq!(later.state, DeliveryState::Unverified, "{phase}");
+        assert!(
+            later.gaps[0]
+                .message
+                .contains("last sync, of another one, failed")
+        );
+    }
+    assert_eq!(read("Succeeded", "ccc").state, DeliveryState::Delivered);
+    // The completed sync of `aaa` is what Argo CD compares again.
+    assert_eq!(read("Failed", "aaa").state, DeliveryState::Delivered);
+
+    let mut app = compared(&json!({ "status": { "operationState": { "phase": "Failed" } } }));
+    for report in ["/status/history/1", "/status/operationState/syncResult"] {
+        app.pointer_mut(report).expect("report")["source"] =
+            json!({ "repoURL": "https://git.example/old.git", "path": "prod" });
+    }
+    assert_eq!(assembled(&app, &json!([])).state, DeliveryState::Unverified);
+}
+
+#[test]
+fn a_changed_number_of_sources_is_delivered_once_argo_cd_compared_them() {
+    let one = json!({ "repoURL": "https://git.example/a.git", "path": "." });
+    let two = json!([one, { "repoURL": "https://git.example/b.git", "path": "." }]);
+    let grown = shop(&json!({
+        "spec": { "source": null, "sources": two },
+        "status": {
+            "sync": { "status": "Synced", "revision": null, "revisions": ["abc", "def"],
+                      "comparedTo": { "sources": two } },
+            "history": [{ "id": 3, "revision": "aaa", "source": one }],
+        },
+    }));
+    let mut shrunk = shop(&json!({
+        "spec": { "source": one },
+        "status": {
+            "sync": { "status": "Synced", "revision": "abc" },
+            "history": [{ "id": 3, "revisions": ["abc", "def"], "sources": two }],
+        },
+    }));
+    shrunk["status"]["sync"]["comparedTo"] = json!({ "source": shrunk["spec"]["source"] });
+    for app in [grown, shrunk] {
+        assert_eq!(assembled(&app, &json!([])).state, DeliveryState::Delivered);
+    }
 }

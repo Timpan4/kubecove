@@ -76,6 +76,27 @@
       ]
     },
     {
+      "id": "delivery-compare.in-sync-after-source-change",
+      "title": "An Application in sync with a replaced source is delivered, and its older revision is not compared",
+      "steps": [
+        {"action": "openLauncher"},
+        {"action": "editSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "toggleWorkspaceContext", "context": "admin@solid-k8s"},
+        {"action": "saveWorkspace"},
+        {"action": "openSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "openResources"},
+        {"action": "search", "value": "grafana"},
+        {"action": "openResource", "kind": "Deployment", "namespace": "monitoring", "name": "grafana", "context": "mock-dev"},
+        {"action": "expectDetailContext", "context": "mock-dev"},
+        {"action": "expectDelivery", "state": "Delivered", "summary": "Deployment grafana runs example/grafana:12.1.0. Application observability last applied 6f2d1c8 from an earlier source. It found nothing to sync at 82ca371."},
+        {"action": "openComparison"},
+        {"action": "chooseComparison", "context": "admin@solid-k8s", "namespace": "monitoring", "name": "grafana"},
+        {"action": "runComparison"},
+        {"action": "expectDeliveryComparison", "headline": "Neither side can be called behind.", "lines": ["The applied revision of mock-dev may be from an earlier source.", "Both follow https://git.example.test/platform/observability.git at main."]},
+        {"action": "expectDeliverySide", "side": "This copy", "context": "mock-dev", "texts": ["Applied: 6f2d1c8a", "Available: 82ca371d"], "state": "Delivered"}
+      ]
+    },
+    {
       "id": "delivery-compare.unrelated-sources",
       "title": "Unread Pods leave the images unverified, and two repositories are never ordered",
       "steps": [

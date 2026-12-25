@@ -1,5 +1,6 @@
 //! Combines controller reports with live observations. A healthy Pod never raises the state: only
-//! a controller that reports the available revision applied can make a delivery `Delivered`.
+//! a controller that reports the available revision applied, or nothing to sync at it, can make a
+//! delivery `Delivered`.
 use super::evidence;
 use super::live::{failing_container, is_workload};
 use crate::models::{
@@ -254,13 +255,22 @@ fn delivery(controller: &DeliveryController, state: DeliveryState) -> String {
             .revisions
             .iter()
             .find(|revision| revision.role == role)
-            .map(|revision| revision.value.as_str())
     };
     let applied = revision(DeliveryRevisionRole::Applied);
-    let available =
-        revision(DeliveryRevisionRole::Available).filter(|available| Some(*available) != applied);
+    let available = revision(DeliveryRevisionRole::Available);
+    // Argo CD's revisions have an index only when they are of the sources in the spec.
+    let earlier_source = controller.provider == DeliveryProvider::Argo
+        && applied.is_some_and(|applied| applied.source_index.is_none())
+        && available.is_some_and(|available| available.source_index.is_some());
+    let applied = applied.map(|revision| revision.value.as_str());
+    let available = available
+        .map(|revision| revision.value.as_str())
+        .filter(|available| earlier_source || Some(*available) != applied);
     let (applied, available) = short_revisions(applied, available);
     let mut text = match &applied {
+        Some(applied) if earlier_source => {
+            format!("{name} last applied {applied} from an earlier source.")
+        }
         Some(applied) => format!("{name} last applied {applied}."),
         None => format!("{name} reports no applied revision."),
     };
@@ -293,6 +303,9 @@ fn short_revisions(
             available.map(|revision| short_revision(revision, digits)),
         )
     };
+    if applied == available {
+        return short(7);
+    }
     (7..40)
         .map(short)
         .find(|(applied, available)| applied != available)

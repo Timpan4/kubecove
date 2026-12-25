@@ -183,16 +183,24 @@ fn undelivered(report: &Report<'_>, windows_known: bool) -> Option<String> {
     let slots = report.slots(DeliveryRevisionRole::Applied);
     let none = slots.is_empty();
     let applied = report.of_every_source(slots);
+    let other_sources = report.other_sources(DeliveryRevisionRole::Applied);
     if none {
         Some("Argo CD reports no completed sync in its history.".into())
     } else if available.is_none() {
         Some("Argo CD does not report which revision it compared for every source.".into())
-    } else if applied.is_none() {
-        Some("Argo CD does not report which revision it last synced for every source.".into())
-    } else if report.other_sources(DeliveryRevisionRole::Applied)
-        && !report.names_compared_sources()
-    {
+    } else if other_sources && !report.names_compared_sources() {
         Some("Argo CD found nothing to sync, but its last completed sync was from other sources than the spec names now, and it does not report which ones it compared.".into())
+    } else if !other_sources && applied.is_none() {
+        Some("Argo CD does not report which revision it last synced for every source.".into())
+    } else if (other_sources || available != applied)
+        && matches!(
+            report.text("/status/operationState/phase"),
+            Some("Failed" | "Error")
+        )
+    {
+        // Synced does not cover hooks, and Argo CD does not run a failed one again for a later
+        // commit that changes nothing.
+        Some("Argo CD found nothing to sync at the available revision, but its last sync, of another one, failed. What that sync left undone, such as a hook, is unknown.".into())
     } else {
         // The applied revision can be an earlier one, or of an earlier source: Argo CD starts no
         // sync, and adds no history, for a change that leaves the Application's objects as they
