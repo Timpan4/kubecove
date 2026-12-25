@@ -364,3 +364,79 @@ fn supports_uncompressed_legacy_helm_release() {
     let decoded = decode_helm_release(encoded.as_bytes()).expect("legacy release");
     assert_eq!(decoded.name.as_deref(), Some("legacy"));
 }
+
+/// Someone who may not list Secrets across the cluster waits for one list per namespace.
+/// Failure modes: the namespaces are read one after another, or reading them together changes
+/// the order of the releases or of the namespaces a warning names.
+#[tokio::test(start_paused = true)]
+async fn a_namespace_fallback_reads_several_namespaces_at_a_time() {
+    const ROUND_TRIP: std::time::Duration = std::time::Duration::from_millis(25);
+    const NAMESPACES: usize = 40;
+    let route = |path: &str| {
+        if path == "/api/v1/namespaces" {
+            let names = (0..NAMESPACES).map(
+                |index| serde_json::json!({ "metadata": { "name": format!("team-{index:02}") } }),
+            );
+            return list(names.collect());
+        }
+        match path.strip_prefix("/api/v1/namespaces/team-") {
+            Some(rest) if rest.ends_with("/secrets") && !rest.starts_with("07") => {
+                let name = format!("web-{}", &rest[..2]);
+                let release = format!(
+                    r#"{{"name":"{name}","namespace":"team-{}","version":1}}"#,
+                    &rest[..2]
+                );
+                list(serde_json::json!([{
+                    "metadata": {
+                        "name": format!("sh.helm.release.v1.{name}.v1"),
+                        "namespace": format!("team-{}", &rest[..2]),
+                        "labels": { "owner": "helm", "name": name, "status": "deployed", "version": "1" }
+                    },
+                    "data": { "release": STANDARD.encode(STANDARD.encode(release)) }
+                }]))
+            }
+            Some(rest) if rest.ends_with("/configmaps") => list(serde_json::json!([])),
+            _ => forbidden("resources"),
+        }
+    };
+    let (service, mut handle) = tower_test::mock::pair::<
+        http::Request<kube::client::Body>,
+        http::Response<kube::client::Body>,
+    >();
+    let server = tokio::spawn(async move {
+        while let Some((request, send)) = handle.next_request().await {
+            let (status, body) = route(request.uri().path());
+            tokio::spawn(async move {
+                tokio::time::sleep(ROUND_TRIP).await;
+                send.send_response(
+                    http::Response::builder()
+                        .status(status)
+                        .body(kube::client::Body::from(serde_json::to_vec(&body).unwrap()))
+                        .unwrap(),
+                );
+            });
+        }
+    });
+    let started = tokio::time::Instant::now();
+    let listed = FixedClusterAccess::new(Client::new(service, "default"))
+        .scope()
+        .run(list_helm_releases("kind-dev".into(), None))
+        .await
+        .expect("namespace releases");
+    let elapsed = started.elapsed();
+    server.abort();
+
+    println!("{NAMESPACES} namespaces at {ROUND_TRIP:?} per request: {elapsed:?}");
+    let names: Vec<_> = listed
+        .releases
+        .iter()
+        .map(|row| row.name.as_str())
+        .collect();
+    assert_eq!(names.len(), NAMESPACES - 1);
+    assert!(names.is_sorted(), "{names:?}");
+    assert_eq!(
+        listed.warnings,
+        ["Helm Secret storage unavailable in namespaces: team-07."]
+    );
+    assert!(elapsed <= ROUND_TRIP * 7, "{elapsed:?}");
+}
