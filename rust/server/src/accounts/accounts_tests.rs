@@ -76,7 +76,7 @@ async fn harness_with(route: Route, auto_create: bool, policy: ImpersonationPoli
         }),
     );
     let following = Arc::clone(&accounts);
-    tokio::spawn(async move { following.run(None).await });
+    tokio::spawn(async move { following.run(None, None).await });
     let state = Arc::new(AppState {
         token: "must-not-authenticate".into(),
         policy: NetworkPolicy {

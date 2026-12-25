@@ -26,7 +26,7 @@ async function runVersion(root: string, version: string): Promise<string[]> {
 			...await checkDefaultProfile(api),
 			...await checkAllowlistProfile(api),
 			...await checkReadOnlyProfile(api),
-			...await checkServer({ api, provider, certificates, directory, audience: API_AUDIENCE }),
+			...await checkServer({ api, provider, certificates, directory, assets: join(root, version), audience: API_AUDIENCE }),
 		];
 	} finally {
 		for (const stop of stops.reverse()) await stop();

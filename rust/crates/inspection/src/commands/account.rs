@@ -22,8 +22,9 @@ use kube::{
     api::{Api, DynamicObject, ListParams, Patch, PatchParams, PostParams},
 };
 use kubecove_kube::commands::{
-    CapAction, SessionScope, cap_refusal,
+    CapAction, cap_refusal,
     identity::{is_kubecove_name, is_transmissible_name, user_object_name},
+    impersonated_identity,
     kubecove_users::{USERS_GROUP, USERS_PLURAL, UserRecord, new_user_object, users_api},
     read_only_cap,
 };
@@ -160,8 +161,7 @@ async fn describe_kubernetes_identity(
     };
     let client = access.read_client(&context).await?;
     if summary.route == AccessRoute::Impersonation {
-        if let Some(identity) = SessionScope::current().and_then(|scope| scope.effective_identity())
-        {
+        if let Some(identity) = impersonated_identity(&context)? {
             summary.kubernetes_username = Some(identity.username().to_owned());
             summary.kubernetes_groups = identity.groups().to_vec();
         }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { run } from "../e2e/per-user-access/api-server";
 import { CHART, chartValues, renderChart, serverArguments } from "../e2e/per-user-access/chart";
 
 const ISSUER = "https://id.example.com/";
@@ -53,6 +54,26 @@ describe.skipIf(!Bun.which("helm") && !process.env.CI)("KubeCove Helm chart", ()
 		expect(manifests).not.toContain("CustomResourceDefinition");
 	});
 
+	test("reads only the listed credential Secrets, and no clusters without one", async () => {
+		const without = await render();
+		expect(serverArguments(without)).not.toContain("--registered-clusters");
+		expect(without).not.toContain("resources: [secrets]");
+		const manifests = await render(["registeredClusters.credentialSecrets={prod,staging}"]);
+		expect(serverArguments(manifests)).toContain("--registered-clusters");
+		expect(manifests).toContain("resources: [secrets]\n    resourceNames:\n      - prod\n      - staging\n    verbs: [get]");
+	});
+
+	test("a remote cluster gets the same capped account and nothing else", async () => {
+		const kinds = (manifests: string) => [...manifests.matchAll(/^kind: (\w+)$/gm)].map(([, kind]) => kind).sort();
+		const install = async (...values: string[]) => run(["helm", "template", "kubecove", CHART, "--namespace", "kubecove", "--kube-version", "1.36.0", ...["remoteCluster=true", ...values].flatMap((value) => ["--set", value])]);
+		expect(kinds(await install())).toEqual(["ClusterRole", "ClusterRoleBinding", "Secret", "ServiceAccount"]);
+		const rules = (manifests: string) => /kind: ClusterRole\n[\s\S]*?rules:([\s\S]*?)\n---/.exec(manifests)?.[1];
+		const capped = ["capabilities.readOnly=true", "impersonation.allowedGroups={dev}"];
+		expect(rules(await install(...capped))).toBe(rules(await render(capped)));
+		await expect(install("registeredClusters.credentialSecrets={prod}")).rejects.toThrow(/no effect with remoteCluster/);
+		await expect(install("kubernetesAccess.mode=shared")).rejects.toThrow(/requires kubernetesAccess.mode=impersonation/);
+	});
+
 	const forward = ["kubernetesAccess.mode=forwardToken", "kubernetesAccess.audience=kubernetes"];
 	const refused: Array<[string, string[], RegExp]> = [
 		["read-only with forwarded tokens", [...forward, "capabilities.readOnly=true"], /capabilities.readOnly has no effect/],
@@ -70,6 +91,10 @@ describe.skipIf(!Bun.which("helm") && !process.env.CI)("KubeCove Helm chart", ()
 		["a system default group", ["users.defaultGroup=system:masters"], /cannot be a system: group/],
 		["a default group outside the allowlist", ["users.defaultGroup=a", "impersonation.allowedGroups={b}"], /must also be in/],
 		["a reserved prefix", ["oidc.groupsPrefix=kubecove:"], /groupsPrefix cannot start/],
+		["registered clusters with forwarded tokens", [...forward, "registeredClusters.credentialSecrets={prod}"], /credentialSecrets has no effect/],
+		["a wildcard credential Secret", ["registeredClusters.credentialSecrets={*}"], /exact Secret names/],
+		["an empty credential Secret", ["registeredClusters.credentialSecrets[0]="], /exact Secret names/],
+		["its own TLS Secret as a credential", ["registeredClusters.credentialSecrets={tls}"], /own TLS or OIDC Secret/],
 		["plain HTTP", ["publicOrigin=http://localhost"], /https:\/\//],
 	];
 	for (const [name, values, reason] of refused) {

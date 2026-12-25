@@ -201,6 +201,7 @@ async fn violation(control: ControlClient, read_only: Option<ReadOnlyCap>) -> St
     let check = SelfCheck {
         allowed_groups: None,
         read_only,
+        registered: false,
     };
     match control.self_check(&check).await {
         Err(SelfCheckError::Violation(message)) => message,

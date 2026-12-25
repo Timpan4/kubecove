@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted 2026-12-24. Approved by the product owner after architectural review; build steps 1 to 5 are implemented. The [per-user access test](../../e2e/per-user-access/README.md) covers them against real API servers from Kubernetes 1.34 to 1.37. Step 6 is not started. Terminals, log streams and port forwards were not tested on a cluster with nodes.
+Accepted 2026-12-24. Approved by the product owner after architectural review; build steps 1 to 5 and the first part of step 6, registered clusters, are implemented. The [per-user access test](../../e2e/per-user-access/README.md) covers them against real API servers from Kubernetes 1.34 to 1.37. Agent mode is not started. Terminals, log streams and port forwards were not tested on a cluster with nodes.
 
 An implementation detail the design did not foresee: Kubernetes charges 350,000 units of CEL cost for each authorizer check and allows 1,000,000 per rule. The escalation policy therefore splits its group checks over eight rules, and the `User` schema allows at most 16 groups.
 
@@ -183,6 +183,8 @@ In per-user impersonation mode, KubeCove detects cluster capabilities and verifi
 | Provider returns `system:masters`, `" system:masters"`, or `kubecove:*` | Leading/trailing whitespace and control characters are rejected; `system:*` is hard-blocked in Rust (and `system:masters` is rejected by Kubernetes on 1.36+ constrained impersonation); `kubecove:*` is stripped before prefixing and blocked on final prefixed names. |
 | User is blocked or removed from a group | Active sessions, watches, logs, exec terminals, port-forwards, and pending reviews terminate immediately (skipping reconnect grace). |
 | Non-admin with `User` write access tries to escalate | `ValidatingAdmissionPolicy` requires the editor to hold `impersonate` on every username/group written to `User.spec`. |
+| A `Cluster` points at a hostile server to collect a credential or ID tokens | Editors must be able to read the named Secret already. KubeCove never sends ID tokens to a registered cluster. |
+| A hub admin assigns groups to gain access in another cluster | Assigned names count there only if its registration sets `useAssignedIdentity`. |
 | KubeCove pod tries to grant itself access in `User` CRDs | KubeCove's own SA has no `update`/`patch` on `User.spec` and is restricted by the auto-create allowlist `ValidatingAdmissionPolicy`. **Qualification:** in default broad impersonation, a compromised pod token can impersonate a cluster admin to edit `User.spec` directly. |
 
 ### Honest pod-compromise tradeoff
@@ -194,7 +196,7 @@ If an attacker compromises the KubeCove server pod and steals its ServiceAccount
 | Direct OIDC ID token forwarding | KubeCove's SA can access only `users.kubecove.io` and `workspaces.kubecove.io` in its own namespace (zero workload access). However, stolen in-memory ID and refresh tokens remain usable for the **provider's** refresh lifetime (not KubeCove's 12-hour session cap; `offline_access` can make this much longer). |
 | Default broad impersonation (K8s <= 1.35 or 1.36+ uncapped) | Effectively `cluster-admin`: plain `impersonate *` reaches `system:masters` directly on <= 1.35, and uncapped constrained impersonation on 1.36+ still reaches privileged `system:*` users (such as controllers) and custom admin groups (such as `kubeadm:cluster-admins`). |
 | Hardened Helm (`allowedGroups` + `readOnly: true` on 1.36+ constrained) | Only the listed groups/users, strictly capped to read-only (and no Secrets, exec, or proxies) by Kubernetes itself. |
-| Multi-cluster hub (`ops`) with remote impersonation credentials | Every remote cluster whose impersonation credential is stored in `ops` shares the hub's compromise blast radius (mitigated by direct OIDC forwarding, hardened caps, or future outbound Agent mode). |
+| Multi-cluster hub (`ops`) with remote impersonation credentials | Every remote cluster whose impersonation credential is stored in `ops` shares the hub's compromise blast radius. The attacker can use each credential for whatever its account may impersonate there. Hardened caps in the remote cluster limit that. Future outbound Agent mode avoids stored credentials. |
 | Shared account | Whatever the shared ServiceAccount can do. |
 
 In both per-user modes the attacker can also read, change and delete everyone's saved workspaces. They hold names of clusters, namespaces and resources, port-forward targets and RBAC review notes, never resource contents or credentials.
@@ -226,17 +228,27 @@ Helm documentation must state these tradeoffs plainly so operators choose betwee
 
 Server-side personal kubeconfig uploads are removed from scope. The native GPUI desktop client continues to support local kubeconfigs directly, and remote desktop clients connect over KubeCove's server transport.
 
-Multi-cluster deployments (for example, KubeCove running in an `ops` cluster managing `primary` and `fallback` clusters) are designed in two layers behind one `Cluster` transport abstraction. Multi-cluster implementation is gated on finalizing its dedicated schema/security contract before Build Step 6, under these baseline trust rules:
+Multi-cluster deployments (for example, KubeCove running in an `ops` cluster managing `primary` and `fallback` clusters) come in two layers behind one `Cluster` transport abstraction:
 
-1. **Direct `Cluster` registration in the hub (`ops`) cluster (first):** Operators register remote clusters as `Cluster` resources in `ops` (Argo CD model), with the access route (direct OIDC token vs. impersonation) chosen per cluster.
-   - `Cluster` write access is privileged (a malicious `Cluster` URL could otherwise capture forwarded user ID tokens and replay them against another cluster sharing the same audience). Direct OIDC multi-cluster requires per-cluster OIDC audiences or an explicitly documented shared trust domain.
-   - Remote credentials use named Secret access or mounted Secret files (never wildcard Secret read permissions on KubeCove's SA).
-   - Remote cluster definitions unconditionally refuse kubeconfig exec plugins, legacy auth providers, arbitrary host file paths, and insecure TLS.
-   - Per-cluster identity mapping (whether `User.spec.kubernetesUsername`/`groups` apply cluster-wide or per cluster) will be settled in the Build Step 6 gate.
-   - Zero agent pods to deploy or maintain when `ops` has network reachability to remote API servers.
+1. **Direct `Cluster` registration in the hub (`ops`) cluster (implemented):** Operators register remote clusters as `Cluster` resources in `ops` (Argo CD model), as described under [Registered clusters](#registered-clusters). No agent runs in the remote cluster, so `ops` must reach its API server.
 2. **Optional in-cluster Agent mode (next):** A lightweight KubeCove agent deployed inside remote clusters (`primary`, `fallback`) that connects outbound to `ops` and executes under the exact same per-user identity and RBAC contract. This solves two distinct needs:
    - **Network reachability:** Remote clusters behind NAT or firewalls without exposing their Kubernetes API servers to `ops` or storing remote impersonation credentials in `ops`.
    - **Transport optimization:** Running the agent right beside each cluster's Kubernetes API lets it watch, filter, strip heavy metadata (such as `managedFields`), and stream compact deltas over one fast WebSocket/transport to both the browser UI and remote GPUI desktop clients, instead of sending raw Kubernetes payloads over WAN or mobile links.
+
+## Registered clusters
+
+This is the security contract for direct registration, decided 2026-12-25. It applies to the impersonation route.
+
+- **Impersonation only:** KubeCove signs in to a registered cluster with one credential of its own and impersonates the person. It never sends a person's ID token to a registered URL, where whoever runs that server could replay it. Token forwarding to registered clusters would need its own decision on audiences.
+- **Identity:** The username and groups from the sign-in provider count in every registered cluster. What KubeCove assigns (`User.spec.kubernetesUsername`, `User.spec.groups` and `users.defaultGroup`) counts only where the registration sets `useAssignedIdentity: true`. By default, whoever may edit users in the hub therefore gives nobody access elsewhere. A person who has only assigned access gets a refusal that names the reason. The groups prefix, allowlist, reserved names, audit subject and read-only cap apply everywhere.
+- **What a registration can express:** An `https://` URL without credentials, query or fragment, the certificate authority, an optional TLS server name and the name of one Secret. The authority is required, and KubeCove trusts no other for that cluster. There is no field for exec plugins, legacy auth providers, file paths, proxies, insecure TLS or impersonation. The server refuses a registration with unknown fields. From the Secret it reads only `token`, or `tls.crt` and `tls.key`.
+- **Secret access:** The chart grants KubeCove's own account `get` on the Secrets in `registeredClusters.credentialSecrets` by name, never `list` or a wildcard. No command reaches the credential, and errors and logs never contain it. A problem with a registered cluster never quotes what its server answered. This is a new exception to the internal control client's scope: it also lists `clusters.kubecove.io` and reads these Secrets.
+- **Writing registrations is privileged:** A `Cluster` decides where a credential goes. A `ValidatingAdmissionPolicy` requires the editor to hold `get` on the named Secret, so a registration cannot reveal a credential to someone who could not read it anyway.
+- **Checks before use:** A registered credential must pass the self-check that the server's own account passes: no access to workloads, working impersonation of every allowed group and, with `capabilities.readOnly`, the cap enforced by that cluster. The check repeats every ten minutes and before a replaced credential is used. A failure makes only that cluster unavailable. While an API server does not answer, the last result for the same credential stands.
+- **Withdrawal:** KubeCove reads the registrations every 30 seconds. Checks of clusters that do not answer can delay the next read to about 80 seconds, with up to 64 registered clusters. When a registration is changed, deleted or fails its check, clients for it stop at once and the sessions that used it end, so open streams end too. Other sessions stay open. Renewing a credential ends nothing. To stop new requests without that delay, delete the ServiceAccount or its token in the remote cluster. The next check then ends open streams, unless the registration is deleted first.
+- **Names:** The `Cluster` name is the context name in both clients. A registration cannot take the name of the hub's own context. A cluster registered later under the same name inherits no session, review or remembered Argo CD token.
+
+`remoteCluster: true` makes the chart install only the impersonating account, with the same RBAC profiles, in the cluster to register.
 
 ## Saved workspaces
 
@@ -258,7 +270,8 @@ Before marking implementation complete, run automated boundary and adversarial t
 4. **Creation, escalation, and onboarding modes:** `autoCreateUsers: true` creates an empty `User` CRD guarded by the allowlist `ValidatingAdmissionPolicy`; human `User` edits fail the escalation `ValidatingAdmissionPolicy` when the editor lacks `impersonate` on target values; `autoCreateUsers: false` creates nothing and renders the admin-onboarding screen; zero-group users fail closed with the helper screen unless `users.defaultGroup` is explicitly set.
 5. **Immediate revocation:** Setting `blocked: true`, deleting a `User` CRD, advancing `signInsNotBefore` (rejecting old cookies from opening new sessions), clicking "Sign out everywhere", or removing an OIDC group closes active watches, logs, exec terminals, port-forwards, and pending reviews immediately (skipping the 5-minute grace window) and clears stale UI rows.
 6. **Helm hardening profiles:** `capabilities.readOnly: true` on Kubernetes 1.36+ rejects mutations, WebSocket `pods/exec` by a `cluster-admin`, `*/proxy`, and Secrets (verifying legacy `impersonate` is denied); `impersonation.allowedGroups` filters unlisted groups cleanly and restricts usernames too; invalid Route 1 + `readOnly`/`defaultGroup`/allowlist combinations fail at startup.
-7. **Regressions:** Direct OIDC token forwarding (including personal bindings without OIDC groups and ADR 0024 review invalidation on refresh), shared-account mode, and startup-token mode continue to pass unchanged.
+7. **Cluster registration:** With two API servers, a person reaches the second one as themselves. Assigned groups count there only after its registration asks for them. An over-privileged, missing, unlisted or untrusted credential is refused. Changing or deleting a registration ends the sessions that used it and no others.
+8. **Regressions:** Direct OIDC token forwarding (including personal bindings without OIDC groups and ADR 0024 review invalidation on refresh), shared-account mode, and startup-token mode continue to pass unchanged.
 
 ## Build order
 
@@ -267,7 +280,7 @@ Before marking implementation complete, run automated boundary and adversarial t
 3. Impersonation route (default broad `kubectl`-matching mode, internal control client separation, kubeconfig hardening, startup self-checks, and adversarial Kind lab tests across 1.34 through 1.37+).
 4. New KubeCove Helm chart and operator docs (`capabilities.readOnly: true` with explicit 1.36+ constrained impersonation rules, optional `capabilities.userManagement`, optional `impersonation.allowedGroups`/`allowedUsers`, `users.defaultGroup`, and migration from `deploy/kubernetes/kubecove.yaml`).
 5. Durable per-user `Workspace` CRDs owned by `User`, as described under [Saved workspaces](#saved-workspaces).
-6. Multi-cluster security gate and direct `Cluster` registration in the hub cluster, followed by optional in-cluster Agent mode and delta-compressed transport for web and remote GPUI desktop clients.
+6. Multi-cluster security gate and direct `Cluster` registration in the hub cluster, as described under [Registered clusters](#registered-clusters), followed by optional in-cluster Agent mode and delta-compressed transport for web and remote GPUI desktop clients.
 
 ## Sources
 

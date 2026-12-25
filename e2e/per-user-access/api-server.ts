@@ -62,7 +62,7 @@ export interface ApiServer {
 	stop(): Promise<void>;
 }
 
-export async function startApiServer(assets: string, directory: string, certificates: Certificates, oidc: { issuer: string; audience: string }): Promise<ApiServer> {
+export async function startApiServer(assets: string, directory: string, certificates: Certificates, oidc: { issuer: string; audience: string; ca?: string }): Promise<ApiServer> {
 	const [port, etcdPort, peerPort] = [freePort(), freePort(), freePort()];
 	const ca = await Bun.file(certificates.ca).text();
 	await mkdir(directory, { recursive: true });
@@ -77,7 +77,7 @@ export async function startApiServer(assets: string, directory: string, certific
 		`--tls-cert-file=${certificates.cert}`, `--tls-private-key-file=${certificates.key}`, `--cert-dir=${join(directory, "certs")}`,
 		"--service-cluster-ip-range=10.0.0.0/24", "--authorization-mode=RBAC", `--token-auth-file=${join(directory, "tokens.csv")}`,
 		"--service-account-issuer=https://kubernetes.default.svc", `--service-account-key-file=${join(directory, "sa.key")}`, `--service-account-signing-key-file=${join(directory, "sa.key")}`,
-		"--disable-admission-plugins=ServiceAccount", `--oidc-issuer-url=${oidc.issuer}`, `--oidc-client-id=${oidc.audience}`, `--oidc-ca-file=${certificates.ca}`,
+		"--disable-admission-plugins=ServiceAccount", `--oidc-issuer-url=${oidc.issuer}`, `--oidc-client-id=${oidc.audience}`, `--oidc-ca-file=${oidc.ca ?? certificates.ca}`,
 		"--oidc-username-claim=sub", "--oidc-username-prefix=oidc:", "--oidc-groups-claim=groups", "--oidc-groups-prefix=oidc:",
 	], { stdout: "ignore", stderr: log });
 	const url = `https://127.0.0.1:${port}`;

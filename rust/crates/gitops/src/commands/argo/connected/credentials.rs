@@ -1,9 +1,20 @@
 use super::super::credential_store::{ARGO_CREDENTIAL_SERVICE, active_store};
 use crate::models::AppErrorKind;
 use crate::models::{AppError, ArgoConnectionProfile, ArgoServerEndpoint};
+use kubecove_kube::commands::registered_cluster_id;
 use uuid::Uuid;
 
 fn credential_key(profile: &ArgoConnectionProfile) -> String {
+    let registration = profile
+        .cluster_context
+        .as_deref()
+        .and_then(registered_cluster_id);
+    credential_key_in(profile, registration.as_deref())
+}
+
+/// `registration` names one version of a registered cluster (ADR 0056). A cluster registered
+/// later under the same name must not receive a token that was saved for the earlier one.
+fn credential_key_in(profile: &ArgoConnectionProfile, registration: Option<&str>) -> String {
     let scope = format!(
         "{}:{}",
         profile.cluster_context.clone().unwrap_or_default(),
@@ -22,7 +33,7 @@ fn credential_key(profile: &ArgoConnectionProfile) -> String {
             root_path,
             tls_server_name,
         } => format!(
-            "{}:serviceTunnel:{}:{}:{}:{}:{}:{}:{}:{}",
+            "{}:serviceTunnel:{}:{}:{}:{}:{}:{}:{}:{}{}",
             profile.id,
             namespace,
             service_name,
@@ -32,6 +43,7 @@ fn credential_key(profile: &ArgoConnectionProfile) -> String {
             tls_server_name.as_deref().unwrap_or_default(),
             scope,
             profile.kubeconfig_source_key.as_deref().unwrap_or_default(),
+            registration.map_or_else(String::new, |id| format!(":registered:{id}")),
         ),
     }
 }

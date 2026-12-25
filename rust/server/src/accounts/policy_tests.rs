@@ -28,8 +28,9 @@ fn user(username: Option<&str>, groups: &[&str]) -> UserRecord {
 fn groups_of(policy: &ImpersonationPolicy, claims: &UserClaims, user: &UserRecord) -> Vec<String> {
     policy
         .evaluate("s", claims, user)
-        .identity
+        .identities
         .unwrap()
+        .home()
         .groups()
         .to_vec()
 }
@@ -62,7 +63,7 @@ fn reserved_and_altered_groups_never_reach_kubernetes() {
         &user(None, &[]),
     );
     assert_eq!(
-        evaluation.identity.unwrap().groups(),
+        evaluation.identities.unwrap().home().groups(),
         ["System:masters", "dev"]
     );
     let reasons = evaluation
@@ -99,7 +100,7 @@ fn a_prefix_applies_before_the_reserved_name_check() {
     };
     let evaluation = split.evaluate("s", &claims(&["tem:masters"], None), &user(None, &[]));
     assert_eq!(
-        evaluation.identity.unwrap_err(),
+        evaluation.identities.unwrap_err(),
         AccessRefusalReason::NoAccess
     );
 }
@@ -113,7 +114,8 @@ fn usernames_come_from_the_user_then_the_claim_and_never_fall_back() {
     let username = |claimed: Option<&str>, assigned: Option<&str>| {
         policy
             .evaluate("s", &claims(&["dev"], claimed), &user(assigned, &[]))
-            .identity
+            .identities
+            .map(|identities| Arc::clone(identities.home()))
             .map(|identity| identity.username().to_owned())
     };
     assert_eq!(username(Some("claim"), Some("anna")).unwrap(), "anna");
@@ -137,7 +139,7 @@ fn usernames_come_from_the_user_then_the_claim_and_never_fall_back() {
     let evaluation =
         ImpersonationPolicy::default().evaluate("s\n", &claims(&["dev"], None), &user(None, &[]));
     assert_eq!(
-        evaluation.identity.unwrap_err(),
+        evaluation.identities.unwrap_err(),
         AccessRefusalReason::InvalidIdentity,
         "the audit subject must arrive intact"
     );
@@ -150,14 +152,16 @@ fn nobody_gets_access_without_a_name_a_group_or_an_explicit_default() {
     assert_eq!(
         closed
             .evaluate("s", &nothing, &user(None, &[]))
-            .identity
+            .identities
+            .map(|identities| Arc::clone(identities.home()))
             .unwrap_err(),
         AccessRefusalReason::NoAccess
     );
     assert!(
         closed
             .evaluate("s", &nothing, &user(Some("anna"), &[]))
-            .identity
+            .identities
+            .map(|identities| Arc::clone(identities.home()))
             .is_ok()
     );
     let open = ImpersonationPolicy {
@@ -184,7 +188,7 @@ fn an_allowlist_restricts_groups_and_usernames() {
         &claims(&["dev", "admins"], None),
         &user(None, &["kubecove:editors"]),
     );
-    assert_eq!(evaluation.identity.unwrap().groups(), ["dev"]);
+    assert_eq!(evaluation.identities.unwrap().home().groups(), ["dev"]);
     assert_eq!(
         evaluation
             .ignored_groups
@@ -198,7 +202,44 @@ fn an_allowlist_restricts_groups_and_usernames() {
     );
     let evaluation = policy.evaluate("s", &claims(&["dev"], None), &user(Some("anna"), &[]));
     assert_eq!(
-        evaluation.identity.unwrap_err(),
+        evaluation.identities.unwrap_err(),
         AccessRefusalReason::UsernameNotAllowed
     );
+}
+
+/// Failure mode: an admin of `KubeCove` hands out access in a cluster that only trusts the
+/// sign-in provider.
+#[test]
+fn registered_clusters_see_only_what_the_provider_said_unless_they_ask() {
+    let policy = ImpersonationPolicy {
+        groups_prefix: "oidc:".into(),
+        default_group: Some("everyone".into()),
+        ..ImpersonationPolicy::default()
+    };
+    let remote = |claims: &UserClaims, user: &UserRecord| {
+        policy.evaluate("s", claims, user).identities.unwrap()
+    };
+    let assigned = user(Some("anna"), &["kubecove:admins"]);
+    let both = remote(&claims(&["dev"], None), &assigned);
+    let provider = both.remote(false).unwrap();
+    assert_eq!(provider.username(), PLACEHOLDER_USERNAME);
+    assert_eq!(provider.groups(), ["oidc:dev"]);
+    assert_eq!(provider.subject(), "s");
+    let full = both.remote(true).unwrap();
+    assert_eq!(full.username(), "anna");
+    assert_eq!(full.groups(), ["everyone", "kubecove:admins", "oidc:dev"]);
+
+    let nothing_from_the_provider = remote(&claims(&[], None), &assigned);
+    assert!(nothing_from_the_provider.remote(false).is_none());
+
+    let claimed = ImpersonationPolicy {
+        username_claim: true,
+        ..policy
+    };
+    let both = claimed
+        .evaluate("s", &claims(&[], Some("bea")), &assigned)
+        .identities
+        .unwrap();
+    assert_eq!(both.home().username(), "anna");
+    assert_eq!(both.remote(false).unwrap().username(), "bea");
 }

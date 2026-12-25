@@ -21,6 +21,7 @@ pub mod live_store;
 mod parallel_list;
 pub mod printer_columns;
 mod printer_path;
+pub(crate) mod remote_clusters;
 mod review_store;
 mod shared_list;
 
@@ -40,13 +41,14 @@ pub use diagnostics::{
 };
 pub use finite_read::FiniteRead;
 pub use helpers::credential_mode::{enable_forwarded_bearer, enable_impersonation};
-pub use helpers::session_scope::SessionScope;
+pub use helpers::{impersonation::impersonated_identity, session_scope::SessionScope};
 pub use kubeconfig::{
     DEFAULT_KUBECONFIG_ENV_VAR, add_kubeconfig_paths, get_kubeconfig_sources,
     init_kubeconfig_settings_path, remove_kubeconfig_path, reorder_kubeconfig_paths,
     set_kubeconfig_env_var, set_show_kubeconfig_source_labels,
 };
 pub use live_store::{ClusterLiveStore, WatchOrigin};
+pub use remote_clusters::registered_cluster_id;
 pub use review_store::{ReviewStore, ReviewedOperation};
 pub use shared_list::ListClient;
 

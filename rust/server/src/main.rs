@@ -1,4 +1,4 @@
-use kubecove_lib::control::ControlClient;
+use kubecove_lib::control::{ClusterRegistrar, ControlClient};
 use kubecove_server::{
     AppState,
     accounts::{Accounts, PeriodicCheck, UserDirectory, Users, UsersConfig},
@@ -244,11 +244,15 @@ async fn connect_accounts(
         auto_create: config.auto_create,
         impersonation: config.impersonation,
     };
+    let registrar = check
+        .as_ref()
+        .filter(|_| config.registered_clusters)
+        .map(|check| ClusterRegistrar::new(&client, check.clone()));
     let accounts = Accounts::new(oidc, sessions, Some(users));
     let following = Arc::clone(&accounts);
     let task = tokio::spawn(async move {
         let check = check.map(|check| PeriodicCheck { client, check });
-        following.run(check).await;
+        following.run(check, registrar).await;
     });
     tokio::spawn(async move {
         // Without this task nothing revokes access, so its failure must stop the server.

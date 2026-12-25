@@ -5,6 +5,14 @@
 {{- if not (has $mode (list "impersonation" "forwardToken" "shared")) }}
 {{- fail "kubernetesAccess.mode must be impersonation, forwardToken or shared" }}
 {{- end }}
+{{- if $v.remoteCluster }}
+{{- if ne $mode "impersonation" }}
+{{- fail "remoteCluster installs the account that a KubeCove server impersonates people with, so it requires kubernetesAccess.mode=impersonation" }}
+{{- end }}
+{{- if $v.registeredClusters.credentialSecrets }}
+{{- fail "registeredClusters.credentialSecrets has no effect with remoteCluster. Set it where the KubeCove server runs." }}
+{{- end }}
+{{- else }}
 {{- if not (or $v.image.tag $v.image.digest) }}
 {{- fail "set image.tag or image.digest to a KubeCove release after 0.18.1, which has per-user access" }}
 {{- end }}
@@ -23,6 +31,7 @@
 {{- if and (eq $mode "forwardToken") (not $v.kubernetesAccess.audience) }}
 {{- fail "kubernetesAccess.mode=forwardToken requires kubernetesAccess.audience, the OIDC client ID that the API server accepts" }}
 {{- end }}
+{{- end }}
 {{- if ne $mode "impersonation" }}
 {{- $ignored := dict
   "oidc.groupsPrefix" $v.oidc.groupsPrefix
@@ -30,6 +39,7 @@
   "users.defaultGroup" $v.users.defaultGroup
   "impersonation.allowedGroups" $v.impersonation.allowedGroups
   "impersonation.allowedUsers" $v.impersonation.allowedUsers
+  "registeredClusters.credentialSecrets" $v.registeredClusters.credentialSecrets
   "capabilities.readOnly" $cap.readOnly }}
 {{- range $name, $value := $ignored }}
 {{- if $value }}{{ fail (printf "%s has no effect with kubernetesAccess.mode=%s. Remove it or use impersonation." $name $mode) }}{{ end }}
@@ -60,6 +70,14 @@
 {{- end }}
 {{- if eq . $.Release.Namespace }}
 {{- fail "capabilities.writes.namespaces cannot include KubeCove's own namespace, where a change could take over its ServiceAccount" }}
+{{- end }}
+{{- end }}
+{{- range $v.registeredClusters.credentialSecrets }}
+{{- if or (not (kindIs "string" .)) (not (regexMatch "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" (toString .))) }}
+{{- fail "registeredClusters.credentialSecrets must list exact Secret names" }}
+{{- end }}
+{{- if has . (list $v.tls.secretName $v.oidc.clientSecret.name) }}
+{{- fail "registeredClusters.credentialSecrets cannot include KubeCove's own TLS or OIDC Secret" }}
 {{- end }}
 {{- end }}
 {{- /* An empty resourceNames entry or list matches every name in RBAC. */}}

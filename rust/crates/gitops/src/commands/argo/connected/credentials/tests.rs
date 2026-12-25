@@ -47,6 +47,12 @@ fn service_tunnel_credentials_are_scoped_to_kubeconfig_source() {
     second.kubeconfig_source_key = Some("kubeconfigSource=other".into());
 
     assert_ne!(credential_key(&first), credential_key(&second));
+    // A replaced registration keeps its name, and must not get the token of the one before.
+    assert_ne!(
+        credential_key_in(&first, Some("a")),
+        credential_key_in(&first, Some("b"))
+    );
+    assert_eq!(credential_key_in(&first, None), credential_key(&first));
 }
 
 #[test]

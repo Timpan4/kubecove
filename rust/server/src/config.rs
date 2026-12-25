@@ -135,6 +135,7 @@ impl Config {
                 }
                 "--kubernetes-impersonation" => per_user.impersonation = true,
                 "--read-only" => per_user.read_only = true,
+                "--registered-clusters" => per_user.registered_clusters = true,
                 "--max-group-staleness" => {
                     per_user.max_staleness = Some(duration(&text(value(&mut args, flag)?)?, flag)?);
                 }

@@ -66,7 +66,7 @@ pub(crate) fn apply_credential_mode_for(
         CredentialMode::Impersonation => {
             if impersonation_context().is_some_and(|home| home != cluster_context) {
                 return Err(AppError::new(
-                    "this KubeCove server gives per-user access to one cluster only",
+                    "this cluster is not registered with this KubeCove server",
                     AppErrorKind::Forbidden,
                 ));
             }

@@ -51,6 +51,7 @@ pub(crate) struct LoadedKubeconfig {
 
 /// The files and user entry behind a context's config, for naming a failed
 /// sign-in (ADR 0038).
+#[derive(Default)]
 pub(crate) struct KubeconfigOrigin {
     pub(crate) files: Vec<PathBuf>,
     pub(crate) user: Option<String>,
