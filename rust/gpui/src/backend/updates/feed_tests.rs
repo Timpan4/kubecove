@@ -29,7 +29,13 @@ async fn check(
         )
         .unwrap();
     });
-    let result = check_feed(&client().unwrap(), &endpoint, "linux-x86_64", &current).await;
+    let result = check_feed(
+        &client(STALL_TIMEOUT).unwrap(),
+        &endpoint,
+        "linux-x86_64",
+        &current,
+    )
+    .await;
     drop(TcpStream::connect(address));
     server.join().unwrap();
     result

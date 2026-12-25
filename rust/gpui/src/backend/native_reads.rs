@@ -645,7 +645,7 @@ impl Backend for NativeBackend {
         self.read(async move {
             let public_key = updates::Feed::release()?.public_key;
             let target = updates::InstallTarget::current()?;
-            updates::install(update, public_key, target, progress).await
+            updates::install(update, public_key, target, progress, updates::STALL_TIMEOUT).await
         })
     }
     fn relaunch(&self, relaunch: &Relaunch) -> Result<(), AppError> {

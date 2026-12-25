@@ -12,7 +12,7 @@
 //! announced length, even when the bytes that arrived are the signed build; a refused, failed or
 //! cut-short download that leaves its staged file behind, for any install target; a server that
 //! sends part of the build and then stalls, which must end the install instead of waiting
-//! forever. That test waits the full `STALL_TIMEOUT`.
+//! forever.
 //!
 //! Install: a payload of the wrong kind for the platform; a missing install path; a failure
 //! that leaves the installed version changed or leaves work files behind; an archive without
@@ -106,10 +106,21 @@ fn respond(status: &'static str, body: &'static [u8], length: usize, stall: bool
     url
 }
 
+/// How long the stall test's server may stay silent, in place of the app's `STALL_TIMEOUT`.
+const TEST_STALL: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// Runs the whole install against `url`, with the test key, into `target`.
 fn install_from(
     url: String,
     target: InstallTarget,
+) -> (Result<Relaunch, AppError>, DownloadProgress) {
+    install_with(url, target, updates::STALL_TIMEOUT)
+}
+
+fn install_with(
+    url: String,
+    target: InstallTarget,
+    stall_timeout: std::time::Duration,
 ) -> (Result<Relaunch, AppError>, DownloadProgress) {
     // reqwest is built without a TLS provider; `main` installs this one in the app.
     kubecove_lib::install_tls_provider();
@@ -123,17 +134,17 @@ fn install_from(
         },
     };
     // An outer deadline, so a lost stall timeout fails the stall test instead of hanging it.
-    // The owner chose twice the stall timeout (#718).
+    // The owner chose twice the app's stall timeout (#718).
     let result = tokio::runtime::Runtime::new()
         .unwrap()
         .block_on(async {
             tokio::time::timeout(
                 2 * updates::STALL_TIMEOUT,
-                updates::install(update, PUBLIC_KEY.into(), target, sender),
+                updates::install(update, PUBLIC_KEY.into(), target, sender, stall_timeout),
             )
             .await
         })
-        .expect("the install outlived twice the stall timeout");
+        .expect("the install outlived twice the app's stall timeout");
     let progress = *receiver.borrow();
     (result, progress)
 }
@@ -384,12 +395,14 @@ fn a_download_that_stalls_fails_after_the_stall_timeout_and_changes_nothing() {
     let appimage = installed_appimage(&directory);
     let sent = PAYLOAD.len() / 2;
     let started = std::time::Instant::now();
-    let (result, progress) = install_from(
+    let (result, progress) = install_with(
         serve_then_stall(&PAYLOAD[..sent], PAYLOAD.len()),
         InstallTarget::AppImage(appimage.clone()),
+        TEST_STALL,
     );
     assert!(result.is_err(), "a stalled download installed");
-    assert!(started.elapsed() >= updates::STALL_TIMEOUT);
+    // The wait passed on ended it, not the outer deadline or a failed request.
+    assert!((TEST_STALL..updates::STALL_TIMEOUT).contains(&started.elapsed()));
     // The first bytes arrived, so the request itself did not fail.
     assert_eq!(progress.downloaded, sent as u64);
     assert_eq!(

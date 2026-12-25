@@ -126,17 +126,17 @@ pub fn platform() -> String {
 /// sets one.
 pub const STALL_TIMEOUT: Duration = Duration::from_secs(30);
 
-fn client() -> reqwest::Result<reqwest::Client> {
+fn client(stall_timeout: Duration) -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
-        .connect_timeout(STALL_TIMEOUT)
-        .read_timeout(STALL_TIMEOUT)
+        .connect_timeout(stall_timeout)
+        .read_timeout(stall_timeout)
         .build()
 }
 
 pub(super) async fn check() -> Result<UpdateStatus, AppError> {
     let failed = || AppError::new("Could not check for updates", AppErrorKind::Network);
     let endpoint = Feed::release()?.endpoint;
-    let client = client().map_err(|_| failed())?;
+    let client = client(STALL_TIMEOUT).map_err(|_| failed())?;
     let current = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("valid package version");
     check_feed(&client, &endpoint, &platform(), &current).await
 }
@@ -325,11 +325,13 @@ impl Signed {
 /// Downloads the update's build, verifies it and installs it. The download goes chunk by chunk
 /// to a staged file and the signature check, so memory use does not grow with its size. The
 /// staged file is put in place only after the signature checks out, and removed otherwise.
+/// The app passes `STALL_TIMEOUT`; tests pass a shorter wait.
 pub async fn install(
     update: AvailableUpdate,
     public_key: String,
     target: InstallTarget,
     progress: watch::Sender<DownloadProgress>,
+    stall_timeout: Duration,
 ) -> Result<Relaunch, AppError> {
     let version = semver::Version::parse(&update.version).map_err(|_| invalid_signature())?;
     consolidated_version(&version)?;
@@ -339,7 +341,7 @@ pub async fn install(
     let version = update.version;
     // Writing and hashing the build block, so they run off the async workers.
     let writer = tokio::task::spawn_blocking(move || receive(&target, &signed, &version, chunks));
-    let downloaded = download(&update.artifact.url, &progress, &sender).await;
+    let downloaded = download(&update.artifact.url, &progress, &sender, stall_timeout).await;
     // A download that stopped before `End` leaves the writer waiting until the sender is gone.
     drop(sender);
     let installed = writer
@@ -396,8 +398,9 @@ async fn download(
     url: &str,
     progress: &watch::Sender<DownloadProgress>,
     writer: &mpsc::Sender<Piece>,
+    stall_timeout: Duration,
 ) -> Result<(), AppError> {
-    let mut response = client()
+    let mut response = client(stall_timeout)
         .map_err(|_| download_failed())?
         .get(url)
         .header(reqwest::header::ACCEPT, "application/octet-stream")
