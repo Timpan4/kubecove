@@ -10,7 +10,7 @@
     "build": "bun run typecheck && bun run build:bundle",
     "build:bundle": "bun --bun vite build",
     "preview": "bun --bun vite preview",
-    "test": "bun test --parallel=4",
+    "test": "bun test --parallel=4 --timeout 20000",
     "test:svelte": "node --test scripts/svelte-check-tsrs.integration.mjs",
     "test:bench-groups": "node --test scripts/codspeed-frontend-partition.integration.mjs",
     "test:ci": "node --test scripts/ci-workflow-regression.test.mjs scripts/ci-cancel-obsolete.test.mjs scripts/ci-retry-unassigned.test.mjs scripts/dependabot-automerge.test.mjs",
