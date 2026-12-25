@@ -338,9 +338,11 @@ impl Inspector {
                 }
             }),
         ];
-        window.on_window_should_close(cx, move |_, cx| {
+        window.on_window_should_close(cx, move |window, cx| {
             owner
-                .update(cx, |this, cx| this.can_leave(cx))
+                .update(cx, |this, cx| {
+                    this.can_leave(cx) && this.can_close_after_account_saves(window, cx)
+                })
                 .unwrap_or(true)
         });
         let focus = cx.focus_handle();
