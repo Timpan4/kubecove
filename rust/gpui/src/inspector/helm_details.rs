@@ -81,6 +81,7 @@ impl Inspector {
     }
 
     pub(super) fn refresh_helm_details(&mut self, cx: &mut Context<Self>) {
+        self.sync_helm_release(cx);
         let page = &mut self.helm_page;
         let Some(release) = page
             .selected
@@ -150,6 +151,7 @@ impl Inspector {
     /// The details card renders as a list item after the frame, so the page
     /// observes its loading phases during render.
     pub(super) fn observe_helm_details_loading(&self) {
+        self.observe_helm_operations_loading();
         let details = &self.helm_page.details;
         if self.helm_page.selected.is_none() {
             details.reveal.set([None; 2]);
@@ -273,7 +275,12 @@ impl Inspector {
                 .border_color(Tokens::border())
                 .bg(Tokens::card())
                 .child(header)
-                .child(div().px(px(12.)).child(content)),
+                .child(div().px(px(12.)).child(content))
+                .child(
+                    div()
+                        .px(px(12.))
+                        .child(self.helm_release_operations(release, cx)),
+                ),
         )
     }
 

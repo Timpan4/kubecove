@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { ExternalLink, Package, Search, X } from "lucide-svelte";
+	import type { Snippet } from "svelte";
+	import { ExternalLink, Package, Plus, Search, X } from "lucide-svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
 	import TimestampText from "@/components/TimestampText.svelte";
 	import {
@@ -58,7 +59,7 @@
 		error: unknown;
 	};
 
-	let { context = null, list, details, reconciliation, actions }: {
+	let { context = null, list, details, reconciliation, actions, onInstallChart, releaseOperations }: {
 		/** The context the releases come from, named when the workspace has several. */
 		context?: string | null;
 		list: {
@@ -84,6 +85,9 @@
 			openResources: (namespace?: string | string[], initialSearch?: string) => void;
 			statusVariant: (status: string | undefined) => "destructive" | "outline";
 		};
+		onInstallChart: () => void;
+		/** The reviewed operations of the open release. */
+		releaseOperations: Snippet<[HelmReleaseSummary]>;
 	} = $props();
 	const helmQuery = $derived(list.query);
 	const groupedHelmReleases = $derived(list.groups);
@@ -140,6 +144,9 @@
 		{#if context}
 			<Badge variant="outline" class="max-w-40 shrink-0 truncate" title={context}><span class="sr-only">{"Context: "}</span>{context}</Badge>
 		{/if}
+		<Button type="button" variant="outline" size="sm" class="ml-auto" onclick={onInstallChart}>
+			<Plus data-icon="inline-start" />Install chart
+		</Button>
 	{/snippet}
 	<div class="@container flex flex-col gap-4">
 		<section
@@ -465,7 +472,8 @@
 					</div>
 				{/if}
 			</CardHeader>
-			<CardContent>
+			<CardContent class="flex flex-col gap-4">
+				{@render releaseOperations(selectedHelmRelease)}
 				{#if detailsLoading.active}
 					{#if detailsLoading.shown}
 						<p class="inline-flex items-center gap-2 text-sm text-muted-foreground">

@@ -508,6 +508,7 @@ impl Inspector {
         if let Some(dialog) = self.fleet_dialog(cx) {
             overlays.push(dialog);
         }
+        overlays.extend(self.helm_dialog(window, cx));
         if let Some(shown) = self
             .overlay_motion
             .sample(Overlay::Palette, self.palette.open)

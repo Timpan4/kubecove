@@ -466,6 +466,7 @@ impl Inspector {
             Destination::PortForwards => self.open_page(Page::PortForwards, cx),
             Destination::GitOps(focus) => self.open_gitops(focus, cx),
             Destination::Helm => self.open_helm(cx),
+            Destination::HelmInstall => self.open_helm_install(cx),
             Destination::Fleet => self.open_page(Page::Fleet, cx),
             Destination::Manifests => self.open_page(Page::Manifests, cx),
             Destination::Rbac(view) => self.open_rbac(view, window, cx),

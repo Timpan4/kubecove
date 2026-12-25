@@ -33,7 +33,7 @@ const icons = new Map<string, typeof Box>([
 	["StorageClass", HardDrive], ["Storage", HardDrive], ["PersistentVolume", Database],
 	["PersistentVolumeClaim", Database], ["Secret", LockKeyhole], ["Config", FileCog],
 	["ConfigMap", FileCog], ["GitOps", GitBranch], ["Incidents", Activity], ["RBAC", Shield],
-	["Helm", Package], ["Releases", Package], ["Fleet", Server], ["Manifests", FolderOpen],
+	["Helm", Package], ["Releases", Package], ["Install chart", Package], ["Fleet", Server], ["Manifests", FolderOpen],
 	["Definitions", FilePenLine], ["Administration", Wrench],
 ]);
 

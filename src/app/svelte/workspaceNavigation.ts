@@ -3,6 +3,7 @@ import {
 	FLUX_FAMILIES,
 	FLUX_PROVIDER_GROUP_ID,
 } from "@/features/gitops/gitops-nav";
+import { INSTALL_CHART_LABEL } from "@/features/helm/helm-nav";
 import type { KindPickerSelection } from "@/features/resources/resourceBrowserModel";
 import type { ArgoApplicationSummary } from "@/lib/gitops-types";
 import { kindLabel } from "@/lib/kind-identity";
@@ -129,7 +130,7 @@ function workspaceTitle(
 	if (state.viewMode === "settings") return "Settings";
 	if (state.viewMode === "fleet") return "Fleet";
 	if (state.viewMode === "manifests") return "Manifests";
-	if (state.viewMode === "helm") return "Helm Releases";
+	if (state.viewMode === "helm") return state.selectedNode?.kind === INSTALL_CHART_LABEL ? INSTALL_CHART_LABEL : "Helm Releases";
 	if (state.viewMode === "incidents") return "Incident Cockpit";
 	if (state.viewMode === "portForwards") return "Port Forwards";
 	if (state.viewMode === "rbac") {

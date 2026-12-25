@@ -32,6 +32,8 @@ The desktop `commands/` module composes domain APIs and coordinates workspace ca
 
 `rust/gpui/` is the opt-in native client's separate Cargo workspace. It owns GPUI Kit presentation and its host runtime, and calls shared Rust commands with Tauri features disabled. Shared frontend acceptance scenarios live in `e2e/parity/`. See [ADR 0029](../decisions/0029-gpui-native-client-and-feature-parity.md).
 
+`tools/helm-engine/` is the Go program that renders Helm charts for the Rust backend. It is a sidecar without cluster access, see [ADR 0050](../decisions/0050-helm-release-management.md).
+
 `deploy/` contains operator-applied deployment examples for the headless server. The root `Dockerfile` builds its container image; these files are not app runtime installation paths.
 
 `.oss-scanner/` contains the offline security-audit build environment, threat model, and maintainer enrollment instructions for Anthropic OSS Scanner.

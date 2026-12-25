@@ -1,3 +1,4 @@
+import { INSTALL_CHART_LABEL } from "@/features/helm/helm-nav";
 import { buildResourceSearchIndex, type ResourceSearchEntry } from "@/features/resources";
 import { gitOpsSelectionResource } from "@/lib/gitops-resource";
 import { type KindFetchKey, kindFetchKeys, kindKey, uniqueKinds } from "@/lib/kind-identity";
@@ -103,6 +104,7 @@ export function buildNavigationEntries(gitOpsVisible: boolean, inSettings = fals
 		for (const child of SECTIONS[section].children) {
 			entries.push(kindEntry(section, child));
 		}
+		if (section === "helm") entries.push(kindEntry(section, INSTALL_CHART_LABEL));
 	}
 	entries.push({
 		id: "action:settings",

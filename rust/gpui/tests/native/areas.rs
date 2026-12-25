@@ -13,6 +13,8 @@ pub(super) mod fleet;
 pub(super) mod gitops_admin;
 #[path = "gitops_definitions.rs"]
 pub(super) mod gitops_definitions;
+#[path = "helm_operations.rs"]
+pub(super) mod helm_operations;
 #[path = "manifest_projects.rs"]
 pub(super) mod manifest_projects;
 #[path = "navigation_areas.rs"]

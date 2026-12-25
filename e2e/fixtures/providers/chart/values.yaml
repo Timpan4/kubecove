@@ -1,0 +1,5 @@
+marker: default
+replicas: 1
+password: chart-default-password
+# `fail` lets the pre-upgrade hook exit with an error.
+check: pass

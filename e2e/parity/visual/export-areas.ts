@@ -5,6 +5,7 @@ import { exportExternalMetrics } from "./export-external-metrics";
 import { exportFleet } from "./export-fleet";
 import { exportGitopsAdmin } from "./export-gitops-admin";
 import { exportGitopsDefinitions } from "./export-gitops-definitions";
+import { exportHelmOperations } from "./export-helm-operations";
 import { exportManifestProjects } from "./export-manifest-projects";
 import { exportPlans } from "./export-plans";
 import { exportResourceProfiles } from "./export-resource-profiles";
@@ -19,6 +20,7 @@ export function exportAreas(clusterContext: string) {
 		fleet: exportFleet(clusterContext),
 		gitopsAdmin: exportGitopsAdmin(clusterContext),
 		gitopsDefinitions: exportGitopsDefinitions(clusterContext),
+		helmOperations: exportHelmOperations(clusterContext),
 		manifestProjects: exportManifestProjects(clusterContext),
 		plans: exportPlans(clusterContext),
 		resourceProfiles: exportResourceProfiles(clusterContext),

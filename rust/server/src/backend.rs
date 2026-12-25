@@ -2,9 +2,10 @@ use kubecove_lib::{
     commands::{
         AccountStore, AppUsageMonitor, ArgoConnectionStore, BackendCancellationRegistry,
         ClusterLiveStore, ContainerTransferRegistry, ContainerTransferReviewStore,
-        DebugContainerReviewStore, ExternalProviderStore, FluxOperationReviewStore,
-        PlanReviewStore, PlanRunRegistry, PodExecRegistry, PortForwardRegistry,
-        ResourceActionReviewStore, SessionScope, StreamRegistry, cancel_workspace_requests,
+        DebugContainerReviewStore, ExternalProviderStore, FluxOperationReviewStore, HelmChartStore,
+        HelmOperationReviewStore, HelmRunRegistry, PlanReviewStore, PlanRunRegistry,
+        PodExecRegistry, PortForwardRegistry, ResourceActionReviewStore, SessionScope,
+        StreamRegistry, cancel_workspace_requests,
     },
     models::AppError,
     runtime::State,
@@ -28,6 +29,9 @@ pub struct BackendState {
     pub external_providers: ExternalProviderStore,
     pub container_transfer_reviews: ContainerTransferReviewStore,
     pub container_transfers: ContainerTransferRegistry,
+    pub helm_operation_reviews: HelmOperationReviewStore,
+    pub helm_runs: HelmRunRegistry,
+    pub helm_charts: HelmChartStore,
     pub scope: Arc<SessionScope>,
 }
 
@@ -59,6 +63,9 @@ impl BackendState {
             external_providers: ExternalProviderStore::default(),
             container_transfer_reviews: ContainerTransferReviewStore::default(),
             container_transfers: ContainerTransferRegistry::default(),
+            helm_operation_reviews: HelmOperationReviewStore::default(),
+            helm_runs: HelmRunRegistry::default(),
+            helm_charts: HelmChartStore::default(),
             scope,
         }
     }
@@ -116,4 +123,7 @@ managed_state! {
     external_providers: ExternalProviderStore,
     container_transfer_reviews: ContainerTransferReviewStore,
     container_transfers: ContainerTransferRegistry,
+    helm_operation_reviews: HelmOperationReviewStore,
+    helm_runs: HelmRunRegistry,
+    helm_charts: HelmChartStore,
 }

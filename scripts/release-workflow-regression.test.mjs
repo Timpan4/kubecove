@@ -477,7 +477,7 @@ test("GPUI bundles build on all three platforms and only the signing job holds t
 
 test("GPUI packages check out and bundle kubeconform for each installer target", () => {
   const manifest = readFileSync(new URL("../rust/gpui/Cargo.toml", import.meta.url), "utf8");
-  assert.match(manifest, /\[package\.metadata\.packager\][^[]*externalBinaries = \["\.\.\/bin\/kubeconform"\]/);
+  assert.match(manifest, /\[package\.metadata\.packager\][^[]*externalBinaries = \["\.\.\/bin\/kubeconform", "\.\.\/bin\/helm-engine"\]/);
   const bundle = job("bundle", gpuiRelease);
   const sidecar = step(bundle, "Verify the target kubeconform sidecar");
   const packaging = step(bundle, "Bundle GPUI client");
@@ -485,11 +485,18 @@ test("GPUI packages check out and bundle kubeconform for each installer target",
   assert.equal(sidecar.env.BUNDLE_TARGET, packaging.env.BUNDLE_TARGET);
   assert.match(sidecar.run, /sidecar="rust\/bin\/kubeconform-\$BUNDLE_TARGET"/);
   assert.match(sidecar.run, /"\$sidecar" -v/);
+  const engineDigests = readFileSync(new URL("../rust/bin/helm-engine.sha256", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   for (const { "bundle-target": target } of bundle.strategy.matrix.include) {
     const ending = target.includes("windows") ? ".exe" : "";
     const file = new URL(`../rust/bin/kubeconform-${target}${ending}`, import.meta.url);
     assert.ok(statSync(file).size > 0, target);
+    assert.match(engineDigests, new RegExp(`^[a-f0-9]{64}  helm-engine-${target}${ending.replace(".", "\\.")}$`, "m"));
   }
+  const engine = step(bundle, "Build the Helm engine sidecar");
+  assert.equal(engine.run, 'node scripts/helm-engine.mjs "$BUNDLE_TARGET"');
+  assert.ok(bundle.steps.indexOf(engine) < bundle.steps.indexOf(packaging));
+  assert.match(packaging.run, /squashfs-root\/usr\/bin\/helm-engine version/);
+  assert.match(packaging.run, /Contents\/MacOS\/helm-engine" version/);
   const build = step(bundle, "Build GPUI client");
   assert.match(build.env.CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS, /\+crt-static/);
   const windowsExe = step(bundle, "Check the Windows build needs no console or Visual C++ runtime");

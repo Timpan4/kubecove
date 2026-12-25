@@ -21,6 +21,7 @@ describe("path state sanitization", () => {
 			["fleet", { type: "section", section: "fleet" }],
 			["manifests", { type: "section", section: "manifests" }],
 			["argo", { type: "kind", section: "argo", group: "gitops:definitions", kind: "Definitions" }],
+			["helm", { type: "kind", section: "helm", kind: "Install chart" }],
 		] as const) {
 			const snapshot = { ...defaultPathStateSnapshot(), workspace: { ...defaultWorkspaceSnapshot("ops"), viewMode, selectedNode: node } };
 			expect(parsePathStateHash(pathForPathState(snapshot))?.workspace?.viewMode).toBe(viewMode);

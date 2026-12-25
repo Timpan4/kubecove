@@ -7,9 +7,9 @@ use kubecove_lib::commands;
 use kubecove_lib::commands::{
     AccountStore, AppUsageMonitor, ArgoConnectionStore, BackendCancellationRegistry,
     ClusterLiveStore, ContainerTransferRegistry, ContainerTransferReviewStore,
-    DebugContainerReviewStore, ExternalProviderStore, FluxOperationReviewStore, PlanReviewStore,
-    PlanRunRegistry, PodExecRegistry, PortForwardRegistry, ResourceActionReviewStore,
-    StreamRegistry,
+    DebugContainerReviewStore, ExternalProviderStore, FluxOperationReviewStore, HelmChartStore,
+    HelmOperationReviewStore, HelmRunRegistry, PlanReviewStore, PlanRunRegistry, PodExecRegistry,
+    PortForwardRegistry, ResourceActionReviewStore, StreamRegistry,
 };
 use kubecove_lib::models::{
     AccessExplanationRequest, AggregatedLogStreamRequest, AppError, AppErrorKind,
@@ -22,7 +22,10 @@ use kubecove_lib::models::{
     DiscoveredResourceKind, ExternalProviderListRequest, ExternalProviderRequest,
     ExternalProviderSaveRequest, FluxAdminExportRequest, FluxAutomationTarget,
     FluxOperationConfirmation, FluxOperationRequest, FluxOperationStateRequest, FluxResourceKind,
-    GitOpsAdminRequest, KubecoveUserUpdate, LiveSessionCleanupRequest, LogSourceSelection,
+    GitOpsAdminRequest, HelmChartFetchRequest, HelmChartFile, HelmChartSearchRequest,
+    HelmChartSourceApproval, HelmChartSourceRequest, HelmChartVersionsRequest,
+    HelmOperationConfirmation, HelmOperationRequest, HelmOperationRunRequest,
+    HelmOperationStateRequest, KubecoveUserUpdate, LiveSessionCleanupRequest, LogSourceSelection,
     ManifestCompareRequest, ManifestLiveComparisonRequest, ManifestOwnerRequest,
     ManifestProjectRequest, MetricHistoryRequest, MyWorkspaceUpdate, PlanConfirmation, PlanRequest,
     PlanRunRequest, PodExecSessionRequest, PodExecTerminalSize, PodLogStreamRequest,

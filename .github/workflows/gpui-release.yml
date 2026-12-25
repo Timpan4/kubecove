@@ -147,6 +147,12 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then strip "$sidecar"; fi
           "$sidecar" -v
 
+      # The runner's Go fetches the toolchain that go.mod pins, checked against the Go checksum database.
+      - name: Build the Helm engine sidecar
+        env:
+          BUNDLE_TARGET: ${{ matrix.bundle-target }}
+        run: node scripts/helm-engine.mjs "$BUNDLE_TARGET"
+
       # cargo-packager 0.11.8 downloads AppRun with mode 0764. Its copy into the
       # AppDir becomes 0744 under umask 022, so only the build user can run it.
       - name: Prepare executable AppImage launcher
@@ -192,6 +198,7 @@ jobs:
             appimage)
               image="kubecove-gpui_${version}_x86_64.AppImage"
               (cd "$out" && "./$image" --appimage-extract usr/bin/kubeconform && squashfs-root/usr/bin/kubeconform -v)
+              (cd "$out" && "./$image" --appimage-extract usr/bin/helm-engine && squashfs-root/usr/bin/helm-engine version)
               cp "$out/$image" "gpui-updater/${prefix}_${version}_x86_64.AppImage"
               ;;
             nsis)
@@ -202,6 +209,7 @@ jobs:
             # cargo-packager names the DMG after the product; rename it to match the other GPUI assets.
             app,dmg)
               "$out/$product.app/Contents/MacOS/kubeconform" -v
+              "$out/$product.app/Contents/MacOS/helm-engine" version
               tar -czf "gpui-updater/${prefix}_${version}_aarch64.app.tar.gz" -C "$out" "$product.app"
               cp "$out/${product}_${version}_aarch64.dmg" "gpui-updater/${prefix}_${version}_aarch64.dmg"
               ;;
@@ -241,6 +249,8 @@ jobs:
           }
           & $sidecar -v
           if ($LASTEXITCODE -ne 0) { throw "Installed kubeconform exited with code $LASTEXITCODE" }
+          & (Join-Path $installDir "helm-engine.exe") version
+          if ($LASTEXITCODE -ne 0) { throw "Installed helm-engine exited with code $LASTEXITCODE" }
 
       - name: Upload unsigned GPUI bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

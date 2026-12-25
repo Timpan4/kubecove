@@ -18,7 +18,7 @@ import { gitRepositoryUrl, platformApplicationNames, tenantApplicationNames } fr
 import { captureProcessOutput, cleanEnvironment, type InterruptSignal, processOutput, rejectFailedPhases, trackChild } from "./harness/lifecycle-processes";
 import { assertOwned, assertOwnedOnDisk, assertOwnedPathOnDisk, expectedCluster, type Ownership, ownershipFromDisk, type Provider } from "./harness/ownership";
 import { chartPins, fixturePaths, gitDaemonPins, validateImmutablePins } from "./harness/platform";
-import { installProviders, providerAssets } from "./harness/provider-lab";
+import { buildHelmEngine, installProviders, providerAssets } from "./harness/provider-lab";
 import { needsRecoveryLab, requestedFixtures } from "./harness/provider-options";
 import { recoveryLab, recoveryLabAssets } from "./harness/recovery-lab";
 import { obscuraArchives, obscuraRelease, toolPins } from "./harness/tool-pins";
@@ -504,13 +504,13 @@ async function real() {
 	if (keep && process.env.CI) throw new Error("--keep is forbidden in CI");
 	const artifacts = join(root, "e2e", "artifacts", runId);
 	// Both branches must finish before WDIO starts or teardown can touch the lab.
-	const [lab, build] = await Promise.allSettled([create("run"), browserBuild.build(artifacts, profiling)]);
+	const [lab, build] = await Promise.allSettled([create("run"), buildHelmEngine(fixtures, execute).then(() => browserBuild.build(artifacts, profiling))]);
 	try {
 		rejectFailedPhases([lab, build], ["Kind lab", "Application build"]);
 		if (lab.status !== "fulfilled" || build.status !== "fulfilled") throw new Error("Real E2E prerequisites did not finish");
 		const record = lab.value;
 		const env = {
-			KUBECOVE_E2E_CLUSTER: record.cluster, KUBECOVE_E2E_KUBECTL: (await tools()).kubectl,
+			KUBECOVE_E2E_CLUSTER: record.cluster, KUBECOVE_E2E_KUBECTL: (await tools()).kubectl, KUBECOVE_E2E_HELM: (await tools()).helm,
 			KUBECOVE_E2E_RECOVERY_LAB: recoverySpecs ? "1" : undefined, KUBECOVE_E2E_LAB: nodesLab ? "nodes" : undefined, KUBECOVE_E2E_FIXTURES: fixtures.join(",") || undefined,
 		};
 		await runServerWdio(build.value, record.dataDir, record.kubeconfig, env, artifacts, cancellation.signal, runWdio);

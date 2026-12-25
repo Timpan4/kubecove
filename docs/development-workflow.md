@@ -87,6 +87,45 @@ Development builds keep line tables for `kubecove-gpui` and `kubecove`, so their
 cargo run --locked --manifest-path rust/gpui/Cargo.toml --config 'profile.dev.debug="full"' --config 'profile.dev.package.kubecove.debug="full"' --config 'profile.dev.package.kubecove-live.debug="full"'
 ```
 
+## Helm engine
+
+Helm installs, upgrades and rollbacks need the `helm-engine` sidecar. Everything else works without it. With Go installed, build it for this machine:
+
+```sh
+node scripts/helm-engine.mjs
+```
+
+Debug builds find it in `rust/bin/`. For a local release build, set `KUBECOVE_HELM_ENGINE` to its path. `cargo test -- --ignored the_bundled_engine` checks the Rust side against the built sidecar.
+
+### Update the Helm engine
+
+Do this after any change in `tools/helm-engine/`, including a new Helm version or Go toolchain. A digest covers the whole binary, so a comment-only change can alter it too.
+
+1. For new modules, run this in `tools/helm-engine/`. Take the `k8s.io` versions that the Helm release itself requires. For a new toolchain, change the `toolchain` line of `go.mod` and the `golang` image and digest in the `Dockerfile` together.
+
+   ```sh
+   go get helm.sh/helm/v4@<version> k8s.io/client-go@<version> k8s.io/apimachinery@<version>
+   go mod tidy
+   go vet ./...
+   go test ./...
+   ```
+
+2. From the repository root, rewrite `rust/bin/helm-engine.sha256` and `tools/helm-engine/LICENSES.txt`:
+
+   ```sh
+   node scripts/helm-engine.mjs --update
+   ```
+
+3. If `go.sum` changed, set `vendorHash` in `nix/helm-engine.nix` to `lib.fakeHash` and run the build. It fails and prints the new hash after `got:`. Put that hash in the file and run the build again:
+
+   ```sh
+   nix-build -A helm-engine --no-out-link
+   ```
+
+4. For a new Helm version, render a few public charts with the official `helm template` of that version and with the helper, and compare the objects. Only random values may differ. Update the version in [ADR 0050](decisions/0050-helm-release-management.md).
+
+The script ignores local Go settings, and Go downloads the pinned toolchain if another one is installed. CI runs the tests and `node scripts/helm-engine.mjs --check` when these files change. It does not build Nix on pull requests, so step 3 is verified only after the merge unless you run it.
+
 ## Headless Server Development
 
 The server is a separate Rust binary under `rust/server` and uses the shared backend. Build the browser runtime before compiling the server so the binary embeds the generated `dist/` assets:
@@ -192,10 +231,11 @@ bun run e2e:nodes --spec node-drain
 ```
 
 The script sets `KUBECOVE_E2E_LAB=nodes`, which gives the runner one control plane and two workers with Cilium and nothing else. It accepts the options of `e2e:real`, except `--recovery-lab`. Ownership, diagnostics, `--keep` and cleanup are the same. The drain specs read the API server's eviction count, so do not drain or evict in a kept cluster while they run. CI does not run this lab.
-Specs that need a metrics, cost or multi-tenant source each have a fixture that is off by default:
+Specs that need a metrics, cost, chart or multi-tenant source each have a fixture that is off by default:
 
 ```sh
 bun run e2e:real -- --fixtures metrics,cost
+bun run e2e:real -- --fixtures helm --spec helm-release
 ```
 
 | Fixture | Adds to the cluster | Memory request / limit | Specs |
@@ -203,9 +243,10 @@ bun run e2e:real -- --fixtures metrics,cost
 | `metrics` | Prometheus with recorded samples, the fixture server | 112 / 448 MiB | `metric-history` |
 | `cost` | The fixture server with recorded OpenCost answers | 48 / 192 MiB | `workload-cost` |
 | `cost-live` | OpenCost from its pinned chart and a Prometheus that scrapes the lab | 151 / 896 MiB | `workload-cost` |
+| `helm` | The fixture server as chart repository for Flux and Argo CD, the recovery lab | 48 / 192 MiB and Flux | `helm-release` |
 | `gitops` | The recovery lab | Flux only | `gitops-definitions`, `gitops-admin` |
 
-`metrics` and `cost` share one fixture server. The recorded data has a known gap, a second cluster and a missing price, so a spec can tell missing data from zero. A fixture runs only its own specs. Add `--recovery-lab` to run the recovery specs too.
+`metrics`, `cost` and `helm` share one fixture server. The recorded data has a known gap, a second cluster and a missing price, so a spec can tell missing data from zero. For `helm`, the runner also builds the [Helm engine](#helm-engine), which needs Go. A KubeCove server refuses chart sources on loopback, so the spec picks chart files instead. The Rust tests in `rust/crates/gitops/src/commands/helm/charts/tests/` cover downloads. A fixture runs only its own specs. Add `--recovery-lab` to run the recovery specs too.
 
 The generated E2E kubeconfig contains only dedicated contexts. Startup rejects non-absolute paths, unexpected contexts, non-loopback API servers, cluster mismatches, persisted sources, and fallback to the user default kubeconfig. Artifacts never include raw kubeconfig, tokens, keys, or certificate data.
 
@@ -368,6 +409,8 @@ workspace with the same settings share one task, so they share one setup and
 one cache:
 
 - `docs`: documentation and whitespace checks;
+- `helm-engine`: Go vet, tests, digests and licenses of `tools/helm-engine/`, only for
+  changes to it, its build script or its digests;
 - `frontend-e2e`: `e2e:fast`, separate from the frontend checks and compiler
   integration tests in the `Frontend checks` job;
 - `rust`: desktop Rust tests, Clippy and dependency audits;

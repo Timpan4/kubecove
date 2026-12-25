@@ -54,6 +54,8 @@ mod gitops_tooltip;
 mod header;
 mod helm_card;
 mod helm_details;
+#[path = "helm_operations.rs"]
+mod helm_operations;
 mod helm_page;
 mod incident_guide;
 mod incident_queue;
@@ -279,6 +281,7 @@ pub struct Inspector {
     /// Resource action executions still in flight when their detail closed.
     running_actions: Vec<actions::RunningAction>,
     helm_page: helm_page::HelmPage,
+    helm_operations: helm_operations::HelmOperations,
     fleet: fleet::Fleet,
     manifest_projects: manifest_projects::ManifestProjects,
     gitops_definitions: gitops_definitions::GitopsDefinitions,
@@ -441,6 +444,7 @@ impl Inspector {
             debug: Default::default(),
             running_actions: Vec::new(),
             helm_page: helm_page::HelmPage::new(window, cx),
+            helm_operations: helm_operations::HelmOperations::new(window, cx),
             fleet: fleet::Fleet::new(window, cx),
             manifest_projects: manifest_projects::ManifestProjects::new(window, cx),
             gitops_definitions: gitops_definitions::GitopsDefinitions::new(window, cx),
@@ -522,8 +526,11 @@ impl Inspector {
     ) {
         let page = match &destination {
             PageDestination::Page(page) if *page == self.page => {
-                if *page == Page::Helm && self.helm_page.set_target(None) {
-                    self.load_helm(cx);
+                if *page == Page::Helm {
+                    self.close_helm_install(cx);
+                    if self.helm_page.set_target(None) {
+                        self.load_helm(cx);
+                    }
                 }
                 return;
             }
@@ -546,6 +553,7 @@ impl Inspector {
         }
         self.session_cleanup.notice = None;
         if page == Page::Helm && reset_helm_target {
+            self.close_helm_install(cx);
             self.helm_page.set_target(destination.helm_target());
         }
         if matches!(page, Page::Resources | Page::ClusterOverview) {

@@ -25,6 +25,7 @@ use std::{collections::BTreeMap, io::Read};
 
 #[path = "storage_list.rs"]
 mod list_projection;
+use list_projection::ReleaseSummary;
 #[cfg(feature = "bench-support")]
 pub use list_projection::benchmark_storage_records;
 pub use list_projection::{helm_release_from, helm_releases_from, list_helm_releases};
@@ -73,6 +74,18 @@ struct ReleaseFields<'a> {
     version: Option<i32>,
     info: Option<&'a DecodedHelmInfo>,
     chart: Option<&'a DecodedHelmChart>,
+}
+
+impl<'a> From<&'a DecodedHelmRelease> for ReleaseFields<'a> {
+    fn from(release: &'a DecodedHelmRelease) -> Self {
+        Self {
+            name: release.name.as_deref(),
+            namespace: release.namespace.as_deref(),
+            version: release.version,
+            info: release.info.as_ref(),
+            chart: release.chart.as_ref(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -250,7 +263,13 @@ fn selected_release_record(
     metadata: &ObjectMeta,
     release_data: Option<&[u8]>,
 ) -> Result<HelmStorageRecord, AppError> {
-    let decoded = release_data.map(decode_helm_release).transpose();
+    let decoded = release_data
+        .map(|data| {
+            let release = decode_helm_release(data)?;
+            check_metadata(metadata, &ReleaseFields::from(&release))?;
+            Ok::<_, AppError>(release)
+        })
+        .transpose();
     let (decoded, decode_error) = match decoded {
         Ok(decoded) => (decoded, None),
         Err(error) => (None, Some(error)),
@@ -264,13 +283,7 @@ fn selected_release_record(
             .and_then(|release| release.manifest.as_deref()),
     );
     let manifest_summary = manifest_summary_from_resources(&manifest_resources);
-    let fields = decoded.as_ref().map(|value| ReleaseFields {
-        name: value.name.as_deref(),
-        namespace: value.namespace.as_deref(),
-        version: value.version,
-        info: value.info.as_ref(),
-        chart: value.chart.as_ref(),
-    });
+    let fields = decoded.as_ref().map(ReleaseFields::from);
     let summary = release_summary(cluster_context, storage_kind, metadata, fields)?;
     Ok(HelmStorageRecord {
         decode_error,
@@ -310,8 +323,7 @@ fn release_summary(
         .map(str::to_owned)
         .or_else(|| label_value(labels, "name"))
         .unwrap_or_else(|| release_name_from_storage_name(storage_name));
-    let revision =
-        version.or_else(|| label_value(labels, "version").and_then(|value| value.parse().ok()));
+    let revision = version.or_else(|| storage_revision(metadata));
     let status = info
         .and_then(|info| info.status.clone())
         .or_else(|| label_value(labels, "status"));
@@ -379,6 +391,74 @@ pub fn benchmark_storage_record_projection(
     ))
 }
 
+/// The whole release for an operation, under the same rules as the release list and details.
+pub(super) fn read_release(
+    metadata: &ObjectMeta,
+    data: &[u8],
+) -> Result<serde_json::Value, AppError> {
+    let release: serde_json::Value = decode_release(data)?;
+    if !release.is_object() {
+        return Err(AppError::new(
+            "Helm release is not a JSON object",
+            AppErrorKind::Serialization,
+        ));
+    }
+    let shape = ReleaseSummary::deserialize(&release).map_err(invalid_release)?;
+    check_metadata(metadata, &ReleaseFields::from(&shape))?;
+    Ok(release)
+}
+
+/// The revision that the storage object names, for a release that does not say it.
+pub(super) fn storage_revision(metadata: &ObjectMeta) -> Option<i32> {
+    label_value(metadata.labels.as_ref(), "version")
+        .and_then(|version| version.parse().ok())
+        .or_else(|| storage_name_parts(metadata)?.1.parse().ok())
+}
+
+/// The release name and the revision in the name that Helm gives a storage object.
+fn storage_name_parts(metadata: &ObjectMeta) -> Option<(&str, &str)> {
+    metadata
+        .name
+        .as_deref()?
+        .strip_prefix("sh.helm.release.v1.")?
+        .rsplit_once(".v")
+}
+
+/// A record that was copied or edited can hold another release than its storage object names. An
+/// operation on it could then change the wrong one, so no reader accepts it.
+fn check_metadata(metadata: &ObjectMeta, release: &ReleaseFields<'_>) -> Result<(), AppError> {
+    let label = |key: &str| metadata.labels.as_ref()?.get(key).map(String::as_str);
+    let named = storage_name_parts(metadata);
+    let differs = |body: Option<&str>, stored: [Option<&str>; 2]| {
+        body.is_some_and(|body| stored.into_iter().flatten().any(|stored| stored != body))
+    };
+    let version = release.version.map(|version| version.to_string());
+    let field = if differs(release.name, [label("name"), named.map(|named| named.0)]) {
+        "name"
+    } else if differs(release.namespace, [metadata.namespace.as_deref(), None]) {
+        "namespace"
+    } else if differs(
+        version.as_deref(),
+        [label("version"), named.map(|named| named.1)],
+    ) {
+        "revision"
+    } else {
+        return Ok(());
+    };
+    Err(AppError::new(
+        format!("Helm release has another {field} than its storage object"),
+        AppErrorKind::InvalidResource,
+    ))
+}
+
+fn invalid_release(error: serde_json::Error) -> AppError {
+    AppError::new(
+        "Helm release contains invalid JSON",
+        AppErrorKind::Serialization,
+    )
+    .with_source(error)
+}
+
 fn decode_helm_release(data: &[u8]) -> Result<DecodedHelmRelease, AppError> {
     decode_release(data)
 }
@@ -429,13 +509,7 @@ fn decode_release<T: serde::de::DeserializeOwned>(data: &[u8]) -> Result<T, AppE
         // Helm also accepts its older, uncompressed JSON storage format.
         decoded
     };
-    serde_json::from_slice(&json).map_err(|error| {
-        AppError::new(
-            "Helm release contains invalid JSON",
-            AppErrorKind::Serialization,
-        )
-        .with_source(error)
-    })
+    serde_json::from_slice(&json).map_err(invalid_release)
 }
 
 fn safe_release_metadata(release: &DecodedHelmRelease) -> Option<serde_json::Value> {

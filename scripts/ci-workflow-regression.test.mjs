@@ -10,7 +10,7 @@ import { cacheName, supersededCaches } from "./ci-prune-rust-caches.mjs";
 const workflow = readFileSync(process.env.CI_WORKFLOW_PATH ?? new URL("../.github/workflows/ci.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const base = "a".repeat(40);
 const head = "b".repeat(40);
-const domains = ["docs", "frontend", "nix", "rust"];
+const domains = ["docs", "engine", "frontend", "nix", "rust"];
 const flags = (...selected) => Object.fromEntries(domains.map((key) => [key, String(selected.includes(key))]));
 const all = flags(...domains);
 
@@ -223,6 +223,13 @@ for (const [path, selected] of [
   ["scripts/ci-mbx-cargo.mjs", domains],
   ["scripts/ci-rust-cache-key.mjs", domains],
   ["scripts/check-rust-format.mjs", domains],
+  ["tools/helm-engine/render.go", ["engine"]],
+  ["tools/helm-engine/LICENSES.txt", ["engine"]],
+  ["tools/helm-engine/go.sum", ["engine", "nix"]],
+  ["scripts/helm-engine.mjs", ["engine", "frontend"]],
+  ["rust/bin/helm-engine.sha256", ["engine"]],
+  ["rust/bin/kubeconform-x86_64-unknown-linux-gnu", ["rust"]],
+  ["nix/helm-engine.nix", ["nix"]],
   ["bun.lock", ["frontend", "nix"]],
   ["rust/src/lib.rs", ["rust"]],
   ["rust/crates/models/src/lib.rs", ["rust"]],
@@ -323,13 +330,14 @@ test("fast-forward pushes use before and after SHAs", async () => {
 // takes a runner slot from the other workflows under GitHub's limit of 20 concurrent jobs.
 const tasksByScope = {
   docs: ["docs"],
+  engine: ["helm-engine"],
   frontend: ["frontend-e2e", "gpui-test", "server"],
   rust: ["rust", "gpui-clippy", "gpui-test", "server"],
   nix: [],
 };
 test("change detection selects every required task without duplicate jobs", async () => {
-  for (const selected of [[], ["docs"], ["frontend"], ["rust"], ["nix"], domains]) {
-    const paths = selected.map((scope) => ({ docs: "README.md", frontend: "src/App.svelte", rust: "rust/src/lib.rs", nix: "flake.nix" })[scope]);
+  for (const selected of [[], ["docs"], ["engine"], ["frontend"], ["rust"], ["nix"], domains]) {
+    const paths = selected.map((scope) => ({ docs: "README.md", engine: "tools/helm-engine/main.go", frontend: "src/App.svelte", rust: "rust/src/lib.rs", nix: "flake.nix" })[scope]);
     const { matrix } = await detect(paths);
     assert.deepEqual(matrix.include.map(({ task }) => task).sort(), [...new Set(selected.flatMap((scope) => tasksByScope[scope]))].sort());
     for (const task of matrix.include) {
@@ -356,6 +364,16 @@ function step(name, jobName = "checks") {
   const end = source.indexOf("\n      - name: ", start + 1);
   return source.slice(start, end < 0 ? undefined : end);
 }
+// Failure modes: the task is selected but no step runs for it, so it passes without a check;
+// or CI builds with other flags than the script that release builds use.
+test("the Helm engine task tests the helper and checks every digest", () => {
+  assert.match(job("checks"), /if: \$\{\{ [^\n]*needs\.changes\.outputs\.engine == 'true'/);
+  const tests = step("Test Helm engine");
+  assert.match(tests, /go vet \.\/\.\.\.\n +go test \.\/\.\.\./);
+  const digests = step("Check Helm engine digests and licenses");
+  assert.match(digests, /run: node scripts\/helm-engine\.mjs --check$/m);
+  for (const text of [tests, digests]) assert.match(text, /if: \$\{\{ matrix\.task == 'helm-engine' \}\}/);
+});
 // Recognize only the condition forms these steps support. New syntax needs an
 // explicit truth table here rather than execution as JavaScript.
 function rustCondition(expression, task, skip, event = "push", successful = true) {
@@ -420,7 +438,7 @@ test("Rust pass reuse skips expensive steps but always runs advisory audits and 
     }
   }
   // Tasks without a Rust workspace never decide, and their shared setup must still run.
-  const shared = { docs: ["Setup Bun"], "frontend-e2e": ["Setup Bun", "Install frontend dependencies"] };
+  const shared = { docs: ["Setup Bun"], "helm-engine": ["Test Helm engine", "Check Helm engine digests and licenses"], "frontend-e2e": ["Setup Bun", "Install frontend dependencies"] };
   for (const task of matrix.include.filter(({ workspace }) => !workspace)) {
     assert.ok(shared[task.task], task.task);
     for (const name of shared[task.task]) assert.equal(condition(name, task, undefined), true, `${task.task}: ${name}`);
@@ -847,13 +865,13 @@ test("stable required check rejects any failed, cancelled, skipped or unknown ma
   for (const name of ["CHANGES_RESULT", "FRONTEND_RESULT", "CHECKS_RESULT", "NIX_RESULT"]) {
     for (const result of ["failure", "cancelled", "skipped", ""]) assert.notEqual(gate({ [name]: result }), 0);
   }
-  for (const name of ["DOCS_REQUIRED", "FRONTEND_REQUIRED", "RUST_REQUIRED", "NIX_REQUIRED"]) {
+  for (const name of ["DOCS_REQUIRED", "ENGINE_REQUIRED", "FRONTEND_REQUIRED", "RUST_REQUIRED", "NIX_REQUIRED"]) {
     assert.notEqual(gate({ [name]: "" }), 0);
   }
-  const skipped = { DOCS_REQUIRED: "false", FRONTEND_REQUIRED: "false", RUST_REQUIRED: "false", NIX_REQUIRED: "false", CHECKS_RESULT: "skipped", FRONTEND_RESULT: "skipped", NIX_RESULT: "skipped" };
+  const skipped = { DOCS_REQUIRED: "false", ENGINE_REQUIRED: "false", FRONTEND_REQUIRED: "false", RUST_REQUIRED: "false", NIX_REQUIRED: "false", CHECKS_RESULT: "skipped", FRONTEND_RESULT: "skipped", NIX_RESULT: "skipped" };
   assert.equal(gate(skipped), 0);
   assert.notEqual(gate({ ...skipped, CHECKS_RESULT: "success" }), 0);
-  for (const name of ["DOCS_REQUIRED", "FRONTEND_REQUIRED", "RUST_REQUIRED"]) {
+  for (const name of ["DOCS_REQUIRED", "ENGINE_REQUIRED", "FRONTEND_REQUIRED", "RUST_REQUIRED"]) {
     assert.equal(gate({ ...skipped, [name]: "true", CHECKS_RESULT: "success", FRONTEND_RESULT: name === "FRONTEND_REQUIRED" ? "success" : "skipped" }), 0);
     assert.notEqual(gate({ ...skipped, [name]: "true" }), 0);
   }

@@ -8,6 +8,7 @@ macro_rules! defaults {
         $crate::backend::fleet::defaults!();
         $crate::backend::gitops_admin::defaults!();
         $crate::backend::gitops_definitions::defaults!();
+        $crate::backend::helm_operations::defaults!();
         $crate::backend::manifest_projects::defaults!();
         $crate::backend::plans::defaults!();
         $crate::backend::resource_profiles::defaults!();
@@ -22,6 +23,7 @@ macro_rules! native {
         $crate::backend::fleet::native!();
         $crate::backend::gitops_admin::native!();
         $crate::backend::gitops_definitions::native!();
+        $crate::backend::helm_operations::native!();
         $crate::backend::manifest_projects::native!();
         $crate::backend::plans::native!();
         $crate::backend::resource_profiles::native!();
@@ -37,6 +39,7 @@ macro_rules! remote {
         $crate::backend::fleet::remote!();
         $crate::backend::gitops_admin::remote!();
         $crate::backend::gitops_definitions::remote!();
+        $crate::backend::helm_operations::remote!();
         $crate::backend::manifest_projects::remote!();
         $crate::backend::plans::remote!();
         $crate::backend::resource_profiles::remote!();

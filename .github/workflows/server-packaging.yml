@@ -17,6 +17,8 @@ on:
       - deploy/**
       - scripts/container-smoke.sh
       - scripts/package-server.sh
+      - scripts/helm-engine.mjs
+      - tools/helm-engine/**
       - rust/server/**
       - rust/bin/**
       - rust/build.rs
@@ -88,6 +90,12 @@ jobs:
         run: bun --bun vite build
         env:
           KUBECOVE_PUBLIC_RUNTIME: web
+
+      # The runner's Go fetches the toolchain that go.mod pins, checked against the Go checksum database.
+      - name: Build the Helm engine sidecar
+        env:
+          TARGET: ${{ matrix.target }}
+        run: node scripts/helm-engine.mjs "$TARGET"
 
       - name: Build and package both native variants
         shell: bash

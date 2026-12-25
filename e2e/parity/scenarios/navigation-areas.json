@@ -13,7 +13,9 @@
         { "action": "openArea", "area": "Definitions" },
         { "action": "expectArea", "area": "Definitions" },
         { "action": "openArea", "area": "Administration" },
-        { "action": "expectArea", "area": "Administration" }
+        { "action": "expectArea", "area": "Administration" },
+        { "action": "openArea", "area": "Install chart" },
+        { "action": "expectArea", "area": "Install chart" }
       ]
     },
     {
@@ -27,7 +29,9 @@
         { "action": "openAreaFromPalette", "area": "Definitions" },
         { "action": "expectArea", "area": "Definitions" },
         { "action": "openAreaFromPalette", "area": "Administration" },
-        { "action": "expectArea", "area": "Administration" }
+        { "action": "expectArea", "area": "Administration" },
+        { "action": "openAreaFromPalette", "area": "Install chart" },
+        { "action": "expectArea", "area": "Install chart" }
       ]
     },
     {
@@ -77,6 +81,15 @@
         { "action": "expectDetailArea", "section": "Capacity" },
         { "action": "expectDetailArea", "section": "Metric history" },
         { "action": "expectDetailArea", "section": "Workload cost" }
+      ]
+    },
+    {
+      "id": "navigation-areas.helm-release",
+      "title": "An open Helm release has a place for its operations",
+      "steps": [
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmRelease", "name": "metrics-gateway", "namespace": "platform" },
+        { "action": "expectHelmReleaseOperations" }
       ]
     },
     {

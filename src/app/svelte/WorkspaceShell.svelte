@@ -501,6 +501,7 @@
 						onRbacVerifierReturn={controller.rbacVerifierReturnNavigation ? returnFromRbacVerifier : undefined}
 						rbacVerifierReturnLabel={controller.rbacVerifierReturnLabel}
 						onCloseSettings={closeSettings}
+						onOpenHelmRelease={openHelmReleaseFromResource}
 					/>
 				{:else}
 					<section class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:p-6">

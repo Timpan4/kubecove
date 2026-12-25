@@ -3,14 +3,18 @@ use super::*;
 
 const SIDEBAR: &str = "sidebar-tree";
 
-/// The sidebar row that stands for an area.
+/// The sidebar row that stands for an area. Installing a chart has none of its own.
 fn row(area: &str) -> String {
-    format!("nav:{area}")
+    match area {
+        "Install chart" => "nav:Helm".into(),
+        area => format!("nav:{area}"),
+    }
 }
 
 fn palette_label(area: &str) -> String {
     match area {
         "Definitions" | "Administration" => format!("GitOps › {area}"),
+        "Install chart" => format!("Helm › {area}"),
         area => area.into(),
     }
 }
@@ -45,6 +49,10 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             unfold(window, area, cx);
             reveal(window, SIDEBAR, &row(area), cx);
             window.click(row(area), cx);
+            if area == "Install chart" {
+                resource_table::tab_to(window, "helm-install-chart", cx);
+                window.press("enter", cx);
+            }
         }
         // `finish` presses Enter once the results match the query.
         "openAreaFromPalette" => {
@@ -72,6 +80,15 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             window.press("enter", cx);
         }
         "expectDetailArea" => expect_section(window, "detail-body", string(step, "section"), cx),
+        "expectHelmReleaseOperations" => {
+            assert!(seek(
+                window,
+                cx,
+                "helm-list",
+                "area-section:Release operations"
+            ));
+            expect_section(window, "helm-list", "Release operations", cx);
+        }
         "openAccessExplanation" => {
             resource_table::tab_to(window, "detail-error:explain", cx);
             window.press("enter", cx);

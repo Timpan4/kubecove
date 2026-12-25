@@ -55,6 +55,48 @@ fn list_record_matches_full_decode_including_decoded_label_precedence_and_failur
 }
 
 #[test]
+fn every_reader_refuses_a_release_that_contradicts_its_storage_object() {
+    let same = serde_json::json!({ "name": "web", "namespace": "apps", "version": 2 });
+    for (field, value) in [
+        ("name", serde_json::json!("web")),
+        ("name", serde_json::json!("api")),
+        ("namespace", serde_json::json!("elsewhere")),
+        ("version", serde_json::json!(3)),
+        ("version", serde_json::json!("2")),
+    ] {
+        let mut release = same.clone();
+        release[field] = value;
+        let readable = release == same;
+        let data = STANDARD.encode(serde_json::to_vec(&release).unwrap());
+        let configmap = ConfigMap {
+            metadata: ObjectMeta {
+                name: Some("sh.helm.release.v1.web.v2".into()),
+                namespace: Some("apps".into()),
+                labels: Some(BTreeMap::from([("owner".into(), "helm".into())])),
+                ..ObjectMeta::default()
+            },
+            data: Some(BTreeMap::from([("release".into(), data.clone())])),
+            ..ConfigMap::default()
+        };
+        let record = configmap_record("context", &configmap).unwrap();
+        assert_eq!(record.decode_error.is_none(), readable, "{release}");
+        let operation = read_release(&configmap.metadata, data.as_bytes());
+        assert_eq!(operation.is_ok(), readable, "{release}");
+        let listed = configmap_list_summary("context", &configmap).unwrap();
+        for summary in [&record.summary, &listed] {
+            assert_eq!(
+                (
+                    summary.name.as_str(),
+                    summary.namespace.as_str(),
+                    summary.revision
+                ),
+                ("web", "apps", Some(2))
+            );
+        }
+    }
+}
+
+#[test]
 fn missing_helm_owner_label_rejects_storage() {
     let labels = BTreeMap::from([("app".to_string(), "not-helm".to_string())]);
 

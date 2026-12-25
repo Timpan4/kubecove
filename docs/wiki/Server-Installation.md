@@ -17,8 +17,8 @@ Each method comes in two variants with the same server options and authenticatio
 
 | Variant | Archive suffix | Image tag | Contents |
 | --- | --- | --- | --- |
-| Full | none | `ghcr.io/timpan4/kubecove:<version>` | Server, browser app and kubeconform |
-| Slim | `-slim` | `ghcr.io/timpan4/kubecove:<version>-slim` | Server API and kubeconform, no browser app |
+| Full | none | `ghcr.io/timpan4/kubecove:<version>` | Server, browser app, kubeconform and the Helm engine |
+| Slim | `-slim` | `ghcr.io/timpan4/kubecove:<version>-slim` | Server API, kubeconform and the Helm engine, no browser app |
 
 Choose full for browser use, including Cloudflare Access and OIDC. Choose slim when only the [desktop remote client](https://github.com/Timpan4/kubecove/wiki/Remote-Server#connect-from-the-desktop-app) connects. Slim serves no login page.
 
@@ -32,6 +32,7 @@ Each archive contains:
 
 - `kubecove-server`, the server executable;
 - `kubeconform-<target>`, the YAML validation sidecar, which must stay in the same directory;
+- `helm-engine-<target>`, which renders Helm charts and must stay there too. Without it, KubeCove can only uninstall Helm releases;
 - `LICENSE`;
 - `kubecove.service`, the systemd unit (Linux archives only).
 
@@ -114,11 +115,11 @@ tar -xzf kubecove-server_<version>_<target>.tar.gz
 
 Startup prints a login URL containing a fresh token. Treat it as a password. The token is also stored in `server-token` in the data directory; run `./kubecove-server --help` for `--data-dir` and the other options.
 
-To upgrade, stop the server, replace both executables with the new release, and start it again.
+To upgrade, stop the server, replace all three executables with the new release, and start it again.
 
 ## Container images
 
-Images are built for `linux/amd64` and `linux/arm64` on a [distroless](https://github.com/GoogleContainerTools/distroless) base. They contain the server, glibc, CA certificates and kubeconform, and run as UID and GID `65534`. They have no shell or package manager, so `docker exec ... sh` does not work. The image's default command adds `--quiet`, so container logs never contain a login URL.
+Images are built for `linux/amd64` and `linux/arm64` on a [distroless](https://github.com/GoogleContainerTools/distroless) base. They contain the server, glibc, CA certificates, kubeconform and the Helm engine, and run as UID and GID `65534`. They have no shell or package manager, so `docker exec ... sh` does not work. The image's default command adds `--quiet`, so container logs never contain a login URL.
 
 Images do not include cloud CLIs or other exec credential plugins. A kubeconfig that runs `aws`, `gke-gcloud-auth-plugin`, `kubelogin` or similar fails inside the container. Use a native install for those kubeconfigs, or a kubeconfig with a token or client certificate.
 

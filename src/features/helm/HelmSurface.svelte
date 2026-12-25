@@ -1,5 +1,10 @@
+<script module lang="ts">
+	const loadReleaseActions = () => import("@/features/helm-operations/HelmReleaseActions.svelte");
+</script>
+
 <script lang="ts">
 	import { createQuery } from "@tanstack/svelte-query";
+	import DeferredSurface from "@/components/DeferredSurface.svelte";
 	import { queryKeys } from "@/lib/queryKeys";
 	import {
 		createTauriClient,
@@ -17,6 +22,7 @@
 	import type { PathStateTargetRef } from "@/lib/path-state";
 	import { type SavedWorkspace, workspaceScopeContexts } from "@/lib/workspace-model";
 	import {
+		findHelmReleaseTarget,
 		helmReconciliationStatusTone,
 		helmReleaseKey,
 		helmStatusTone,
@@ -28,6 +34,7 @@
 		resolveHelmNamespace,
 		resolveTargetHelmRelease,
 		selectedHelmReleaseExists,
+		selectedHelmReleasePath,
 	} from "./surfaceState";
 
 	let {
@@ -39,6 +46,7 @@
 		helmSearch = $bindable(""),
 		selectedHelmRelease = $bindable(null),
 		onTargetHelmReleaseResolved = () => {},
+		onInstallChart,
 		onOpenResources,
 	}: {
 		workspace: SavedWorkspace;
@@ -49,6 +57,7 @@
 		helmSearch?: string;
 		selectedHelmRelease?: HelmReleaseSummary | null;
 		onTargetHelmReleaseResolved?: () => void;
+		onInstallChart: () => void;
 		onOpenResources: (namespace?: string | string[], initialSearch?: string) => void;
 	} = $props();
 
@@ -138,10 +147,18 @@
 			onTargetHelmReleaseResolved();
 			return;
 		}
-		if (!selectedHelmReleaseExists(helmReleases, selectedHelmRelease)) {
-			selectedHelmRelease = null;
+		if (helmReleases && !selectedHelmReleaseExists(helmReleases, selectedHelmRelease)) {
+			// Every revision has its own storage object, so an upgraded release is found by its name.
+			selectedHelmRelease = findHelmReleaseTarget(helmReleases, selectedHelmReleasePath(selectedHelmRelease));
 		}
 	});
+
+	function readReleaseAgain() {
+		void helmQuery.refetch();
+		if (!selectedHelmRelease) return;
+		void helmDetailsQuery.refetch();
+		void helmReconciliationQuery.refetch();
+	}
 
 	function selectHelmNamespace(namespace: string | null) {
 		helmNamespace = namespace;
@@ -170,7 +187,20 @@
 	}
 </script>
 
+{#snippet releaseOperations(release: HelmReleaseSummary)}
+	{#key `${selectedHelmReleaseKey}:${kubeconfigSourceKey ?? ""}`}
+		<DeferredSurface load={loadReleaseActions} label="release operations">
+			{#snippet children(HelmReleaseActions)}
+				<HelmReleaseActions {client} context={release.cluster} kubeconfigEnvVar={kubeconfigSourceKey} {release} ready={sourceReady}
+					onReleaseChange={readReleaseAgain} />
+			{/snippet}
+		</DeferredSurface>
+	{/key}
+{/snippet}
+
 <HelmView
+	{onInstallChart}
+	{releaseOperations}
 	context={workspaceContexts.length > 1 ? context : null}
 	list={{
 		query: helmQuery,

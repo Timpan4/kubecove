@@ -67,6 +67,7 @@ impl Feedback {
 
 struct Origin {
     page: Page,
+    helm_install: bool,
     scope: super::read_scope::ChosenScope,
     workspace: Option<u64>,
     resource: Option<ResourceSummary>,
@@ -478,6 +479,7 @@ impl Inspector {
     ) {
         let origin = Origin {
             page: self.page,
+            helm_install: self.helm_operations.installing(),
             scope: self.scope.clone(),
             workspace: self.launcher.active,
             resource: self.detail.resource().cloned(),
@@ -527,6 +529,7 @@ impl Inspector {
                         cx.notify();
                         return;
                     }
+                    this.helm_operations.restore(origin.helm_install);
                     this.load_scope(false, window, cx);
                     if let Some(resource) = origin.resource {
                         this.open_resource_on(resource, origin.tab, window, cx);
