@@ -80,6 +80,17 @@ impl Store {
         *self.memory.lock().map_err(|_| invalid())? = Document::default();
         Ok(())
     }
+    /// Drops the workspaces of a store in memory and keeps its settings.
+    pub fn forget_workspaces(&self) -> Result<(), AppError> {
+        if self.directory.is_some() {
+            return Err(invalid());
+        }
+        self.memory
+            .lock()
+            .map_err(|_| invalid())?
+            .forget_workspaces();
+        Ok(())
+    }
     pub fn load(&self) -> Result<Document, AppError> {
         let Some(directory) = &self.directory else {
             return Ok(self.memory.lock().map_err(|_| invalid())?.clone());

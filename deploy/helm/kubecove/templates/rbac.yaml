@@ -1,0 +1,251 @@
+{{- $v := .Values }}
+{{- $name := include "kubecove.name" . }}
+{{- $clusterName := include "kubecove.clusterName" . }}
+{{- $labels := include "kubecove.labels" . }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+automountServiceAccountToken: false
+{{- if not (include "kubecove.perUser" .) }}
+---
+# Everyone who can sign in shares these permissions.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $clusterName }}-shared
+  labels: {{- $labels | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ required "kubernetesAccess.sharedClusterRole is required" $v.kubernetesAccess.sharedClusterRole }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- else }}
+{{- if include "kubecove.keepsUsers" . }}
+---
+# KubeCove's own account reads users and stamps their status. It never holds update or patch
+# on users, and no permission on workloads. It keeps everyone's saved workspaces.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-users
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [kubecove.io]
+    resources: [users]
+    verbs: [get, list, watch{{ if $v.autoCreateUsers }}, create{{ end }}]
+  - apiGroups: [kubecove.io]
+    resources: [users/status]
+    verbs: [patch]
+  - apiGroups: [kubecove.io]
+    resources: [workspaces]
+    verbs: [get, list, create, update, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-users
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}-users
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- if $v.remoteCluster }}
+---
+# The credential for the KubeCove server that this cluster is registered with. Kubernetes fills
+# in the token. Delete this Secret to end that server's access.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}-token
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+  annotations:
+    kubernetes.io/service-account.name: {{ $name }}
+type: kubernetes.io/service-account-token
+{{- else if $v.registeredClusters.credentialSecrets }}
+---
+# Registered clusters, and only the Secrets that hold their credentials.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-clusters
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [kubecove.io]
+    resources: [clusters]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: {{- toYaml $v.registeredClusters.credentialSecrets | nindent 6 }}
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-clusters
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}-clusters
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- if eq $v.kubernetesAccess.mode "impersonation" }}
+{{- $constrained := $v.capabilities.readOnly }}
+{{- $identityGroup := ternary "authentication.k8s.io" "" $constrained }}
+{{- $verb := ternary "impersonate:user-info" "impersonate" $constrained }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $clusterName }}-impersonator
+  labels: {{- $labels | nindent 4 }}
+rules:
+{{- if include "kubecove.allowlisted" . }}
+  - apiGroups: [{{ $identityGroup | quote }}]
+    resources: [users]
+    verbs: [{{ $verb | quote }}]
+    resourceNames: {{- include "kubecove.allowedUsers" . | nindent 6 }}
+  {{- /* No rule at all without listed groups: an empty resourceNames would allow every group. */}}
+  {{- with $v.impersonation.allowedGroups }}
+  - apiGroups: [{{ $identityGroup | quote }}]
+    resources: [groups]
+    verbs: [{{ $verb | quote }}]
+    resourceNames: {{- toYaml . | nindent 6 }}
+  {{- end }}
+{{- else }}
+  - apiGroups: [{{ $identityGroup | quote }}]
+    resources: [users, groups]
+    verbs: [{{ $verb | quote }}]
+{{- end }}
+  # The audit subject. A resourceNames entry of "*" would be a literal name here.
+  - apiGroups: [authentication.k8s.io]
+    resources: [userextras/kubecove.io/subject]
+    verbs: [{{ $verb | quote }}]
+{{- if $constrained }}
+  - apiGroups: [""]
+    resources: {{- include "kubecove.coreReadResources" . | nindent 6 }}
+    {{- if $v.capabilities.secrets }}
+      - secrets
+    {{- end }}
+    verbs: &read ["impersonate-on:user-info:get", "impersonate-on:user-info:list", "impersonate-on:user-info:watch"]
+  - apiGroups: {{- include "kubecove.apiGroups" . | nindent 6 }}
+    resources: ["*"]
+    verbs: *read
+  - apiGroups: [kubecove.io]
+    resources: [users]
+    verbs: *read
+  - nonResourceURLs: [/api, /api/*, /apis, /apis/*, /openapi, /openapi/*, /version]
+    verbs: ["impersonate-on:user-info:get"]
+  - apiGroups: [authorization.k8s.io]
+    resources: [selfsubjectaccessreviews, selfsubjectrulesreviews, subjectaccessreviews]
+    verbs: ["impersonate-on:user-info:create"]
+  - apiGroups: [authentication.k8s.io]
+    resources: [selfsubjectreviews]
+    verbs: ["impersonate-on:user-info:create"]
+  {{- if $v.capabilities.exec }}
+  # Terminals and port forwards open with get over WebSocket and create over SPDY.
+  - apiGroups: [""]
+    resources: [pods/exec, pods/attach, pods/portforward]
+    verbs: ["impersonate-on:user-info:get", "impersonate-on:user-info:create"]
+  {{- end }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $clusterName }}-impersonator
+  labels: {{- $labels | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $clusterName }}-impersonator
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- if $constrained }}
+{{- $writes := list "impersonate-on:user-info:create" "impersonate-on:user-info:update" "impersonate-on:user-info:patch" "impersonate-on:user-info:delete" "impersonate-on:user-info:deletecollection" }}
+{{- range $namespace := uniq $v.capabilities.writes.namespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $clusterName }}-writes
+  namespace: {{ $namespace }}
+  labels: {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: {{- include "kubecove.coreWriteResources" $ | nindent 6 }}
+    {{- if $v.capabilities.secrets }}
+      - secrets
+    {{- end }}
+    verbs: &write {{- toYaml $writes | nindent 6 }}
+  - apiGroups: {{- include "kubecove.apiGroups" $ | nindent 6 }}
+    resources: ["*"]
+    verbs: *write
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $clusterName }}-writes
+  namespace: {{ $namespace }}
+  labels: {{- $labels | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $clusterName }}-writes
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- if and $v.capabilities.userManagement (not $v.remoteCluster) }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-user-management
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [kubecove.io]
+    resources: [users]
+    verbs: ["impersonate-on:user-info:create", "impersonate-on:user-info:patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-user-management
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}-user-management
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -1,11 +1,15 @@
 //! OIDC sign-in, session restart and sign-out for the selected server
 //! (ADR 0031). Token-mode connects stay in `remote_connect`.
-use super::client::{self, RemoteConnection};
-use super::http::{http_client, install_tls_provider, normalize_server_url, validation_error};
+use super::client::{self, ConnectFailure, RemoteConnection};
+use super::http::{
+    api_url, http_client, install_tls_provider, network_error, normalize_server_url, redact,
+    response_value, session_error, validation_error,
+};
 use super::models::{RemoteAuthMode, RemoteConnectionSummary, RemoteSessionState};
 use super::sign_in::{self, NOT_COMPLETED, SignInFailure};
 use super::store::{PendingSignIn, RemoteConnectionStore, Selection, next_generation};
 use kubecove_models::{AppError, AppErrorKind};
+use reqwest::StatusCode;
 use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
 
@@ -115,6 +119,29 @@ async fn open_session(
             }
             if auth_mode == RemoteAuthMode::Oidc {
                 store.sign_ins.forget_refused(server_url, bearer);
+            }
+            let previous = current.take();
+            drop(current);
+            if let Some(previous) = previous {
+                previous.close().await;
+            }
+            Ok(())
+        }
+        // The sign-in stays held: access may be granted while the notice is open (ADR 0056).
+        Err(ConnectFailure {
+            error:
+                AppError {
+                    access: Some(refusal),
+                    ..
+                },
+            ..
+        }) => {
+            let mut current = store.current.write().await;
+            if !store.update_generation(generation, |selected| {
+                selected.state = RemoteSessionState::AccessRefused;
+                selected.refusal = Some(*refusal);
+            }) {
+                return Ok(());
             }
             let previous = current.take();
             drop(current);
@@ -285,18 +312,24 @@ pub(super) fn sign_in_link(store: &RemoteConnectionStore) -> Option<String> {
         .map(|pending| pending.link.clone())
 }
 
+/// The bearer of the open connection to `server_url`. The selection and its connection change in
+/// two steps, so a connection to another server can still be open: its bearer never goes to this one.
+async fn held_bearer(store: &RemoteConnectionStore, server_url: &str) -> Option<String> {
+    store
+        .current
+        .read()
+        .await
+        .as_ref()
+        .filter(|connection| connection.summary.server_url == server_url)
+        .map(|connection| connection.credentials.bearer_token.clone())
+}
+
 pub(super) async fn start_new_session(
     store: &RemoteConnectionStore,
 ) -> Result<RemoteConnectionSummary, AppError> {
     let selected = store.selection().ok_or_else(not_selected)?;
     let server_url = selected.server_url;
-    let held = store
-        .current
-        .read()
-        .await
-        .as_ref()
-        .map(|connection| connection.credentials.bearer_token.clone());
-    let bearer = held.or_else(|| {
+    let bearer = held_bearer(store, &server_url).await.or_else(|| {
         (selected.auth_mode == RemoteAuthMode::Oidc)
             .then(|| store.sign_ins.get(&server_url))
             .flatten()
@@ -351,4 +384,75 @@ pub(super) async fn sign_out(
         (None, None) => {}
     }
     selected_summary(store).await
+}
+
+/// Drops a sign-in the server no longer accepts, unless a newer selection replaced it.
+async fn end_refused_sign_in(
+    store: &RemoteConnectionStore,
+    server_url: &str,
+    generation: u64,
+    bearer: &str,
+) {
+    let mut current = store.current.write().await;
+    if !store.update_generation(generation, |selected| {
+        selected.state = RemoteSessionState::SignInExpired;
+    }) {
+        return;
+    }
+    store.sign_ins.forget_refused(server_url, bearer);
+    let previous = current.take();
+    drop(current);
+    if let Some(previous) = previous {
+        previous.close().await;
+    }
+}
+
+/// Ends every sign-in of this person at the server, then this app's own. Unlike `sign_out`,
+/// it asks the server first and reports a failure: the other devices are the point, and this
+/// app needs its sign-in to try again.
+pub(super) async fn sign_out_everywhere(
+    store: &RemoteConnectionStore,
+) -> Result<RemoteConnectionSummary, AppError> {
+    let Selection {
+        server_url,
+        generation,
+        ..
+    } = oidc_selection(store)?;
+    let bearer = held_bearer(store, &server_url)
+        .await
+        .or_else(|| store.sign_ins.get(&server_url))
+        .ok_or_else(|| {
+            session_error("Sign in again first. Only a signed-in app can end your other sign-ins.")
+        })?;
+    install_tls_provider();
+    let request = http_client()?
+        .post(api_url(&server_url, "oidc/logout-everywhere")?)
+        .bearer_auth(&bearer)
+        .send();
+    let mut ended = false;
+    let answer = async {
+        let response = request.await.map_err(network_error)?;
+        ended = response.status() == StatusCode::UNAUTHORIZED;
+        response_value(response).await
+    };
+    let answer = tokio::time::timeout(kubecove_kube::REQUEST_READ_TIMEOUT, answer)
+        .await
+        .unwrap_or_else(|_| Err(session_error("the server did not answer")));
+    if ended {
+        // An earlier attempt whose answer got lost may have ended everything, but an expired
+        // sign-in answers the same. Trying again with this one cannot tell.
+        end_refused_sign_in(store, &server_url, generation, &bearer).await;
+        return Err(session_error(
+            "This sign-in has already ended. Your other devices may still be signed in. To be sure, sign in and sign out everywhere again.",
+        ));
+    }
+    answer.map_err(|error| {
+        let error = redact(error, &[&bearer]);
+        let message = format!(
+            "Your other devices may still be signed in: {}. Try again.",
+            error.message.trim_end_matches('.')
+        );
+        AppError::new(message, error.kind)
+    })?;
+    sign_out(store).await
 }

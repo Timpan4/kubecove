@@ -12,7 +12,7 @@ pub(super) struct ViewControls {
     pub kinds: Mutex<Vec<DiscoveredResourceKind>>,
     /// Holds the next discovery of kinds.
     held: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
-    nodes_denied: AtomicBool,
+    pub nodes_denied: AtomicBool,
     /// The context and kind of each list of one kind.
     pub kind_reads: Mutex<Vec<(String, String)>>,
 }

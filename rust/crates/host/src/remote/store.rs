@@ -5,6 +5,7 @@ use super::client::RemoteConnection;
 use super::models::{RemoteAuthMode, RemoteConnectionSummary, RemoteSessionState};
 use super::sign_in::{BrowserLauncher, SystemBrowser};
 use kubecove_gitops::commands::argo::{KeyringStore, SecureStore};
+use kubecove_models::AccessRefusal;
 use std::{
     collections::{HashMap, HashSet},
     sync::{
@@ -121,11 +122,17 @@ impl RemoteConnectionStore {
                     || summary.session_state == RemoteSessionState::Reconnecting;
                 summary
             }
-            (None, Some(selected)) => RemoteConnectionSummary::selected(
-                selected.server_url.clone(),
-                selected.auth_mode,
-                selected.state,
-            ),
+            (None, Some(selected)) => RemoteConnectionSummary {
+                access_refusal: selected
+                    .refusal
+                    .clone()
+                    .filter(|_| selected.state == RemoteSessionState::AccessRefused),
+                ..RemoteConnectionSummary::selected(
+                    selected.server_url.clone(),
+                    selected.auth_mode,
+                    selected.state,
+                )
+            },
             (None, None) => return None,
         };
         let mut summary = summary;
@@ -150,6 +157,8 @@ pub(super) struct Selection {
     pub auth_mode: RemoteAuthMode,
     /// The state while no connection is open.
     pub state: RemoteSessionState,
+    /// Set with `RemoteSessionState::AccessRefused`.
+    pub refusal: Option<AccessRefusal>,
     pub pending: Option<Arc<PendingSignIn>>,
     /// See [`next_generation`].
     pub generation: u64,
@@ -165,6 +174,7 @@ impl Selection {
             server_url,
             auth_mode,
             state,
+            refusal: None,
             pending: None,
             generation: next_generation(),
         }

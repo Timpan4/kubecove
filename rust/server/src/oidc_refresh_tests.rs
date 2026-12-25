@@ -86,3 +86,18 @@ async fn stalled_renewal_does_not_block_other_sign_ins_or_later_ticks() {
         "a pending renewal blocked subsequent ticks"
     );
 }
+
+#[test]
+fn kubernetes_access_never_outlives_the_cap() {
+    use super::super::sign_in_expiry;
+    let (now, cap) = (
+        1_000,
+        1_000 + super::super::FORWARDING_SESSION_CAP.as_secs(),
+    );
+    let week = now + 7 * 24 * 3600;
+    assert_eq!(sign_in_expiry(now + 60, Some(true), now), cap);
+    assert_eq!(sign_in_expiry(week, Some(false), now), cap);
+    assert_eq!(sign_in_expiry(now + 60, Some(false), now), now + 60);
+    // The shared account's sessions follow the ID token, as before.
+    assert_eq!(sign_in_expiry(week, None, now), week);
+}

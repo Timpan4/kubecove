@@ -1,0 +1,110 @@
+# See docs/kubernetes-users.md for the identity model and what each option protects against.
+
+image:
+  repository: ghcr.io/timpan4/kubecove
+  # Required. A release after 0.18.1, or an image you built. Prefer a digest with `image.digest`.
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+# The exact HTTPS origin users open, such as https://kubecove.example.com.
+# Not used with kubernetesAccess.mode=shared and no TLS, which is reached by port-forward.
+publicOrigin: ""
+
+tls:
+  # A kubernetes.io/tls Secret in the release namespace. KubeCove terminates TLS itself, so a
+  # proxy in front must re-encrypt and keep the Host header.
+  secretName: ""
+
+service:
+  type: ClusterIP
+  port: 443
+
+persistence:
+  # Use an existing PersistentVolumeClaim instead of creating one.
+  existingClaim: ""
+  storageClass: ""
+  size: 1Gi
+
+oidc:
+  # Must equal `issuer` in the provider's discovery document, including any trailing slash.
+  issuer: ""
+  clientId: ""
+  # A Secret in the release namespace. Leave the name empty for a public client.
+  clientSecret:
+    name: ""
+    key: client-secret
+  loginTimeout: 5m
+  # Extra scopes, such as "profile groups offline_access". KubeCove always requests openid.
+  scopes: ""
+  groupsClaim: groups
+  # Added to every OIDC group before Kubernetes sees it, such as "oidc:".
+  # Impersonation only. Cannot start with system: or kubecove:.
+  groupsPrefix: ""
+  # WARNING: whoever controls this claim chooses the Kubernetes username. Use only a unique,
+  # immutable claim that your provider's admins control. Never use preferred_username, email,
+  # name or anything users can edit. Impersonation only.
+  usernameClaim: ""
+
+kubernetesAccess:
+  # impersonation: KubeCove calls Kubernetes as each signed-in user. Works on any cluster.
+  # forwardToken:  Kubernetes checks each user's own ID token. The API server must trust oidc.issuer.
+  # shared:        everyone who signs in uses KubeCove's own Kubernetes account.
+  mode: impersonation
+  # forwardToken only: the OIDC client ID that the API server accepts.
+  audience: ""
+  # shared only: the ClusterRole everyone gets.
+  sharedClusterRole: view
+
+# Create a User object at a person's first sign-in. When false, an admin creates each user first.
+autoCreateUsers: true
+
+users:
+  # A Kubernetes group for everyone who can sign in. Impersonation only. Set it only when your
+  # identity provider already limits who can open KubeCove.
+  defaultGroup: ""
+  # With impersonation, access ends when the provider has not confirmed a user's groups for this
+  # long. In both modes it also ends when KubeCove cannot read User objects for this long.
+  maxGroupStaleness: 15m
+
+impersonation:
+  # Setting either list restricts KubeCove to these groups and usernames, in Kubernetes RBAC and
+  # in KubeCove. kubecove:user, the placeholder for people without a username, is always allowed.
+  allowedGroups: []
+  allowedUsers: []
+
+capabilities:
+  # Cap every user to reads, enforced by Kubernetes itself. Needs constrained impersonation:
+  # Kubernetes 1.36 or later with the ConstrainedImpersonation feature gate on. On older clusters,
+  # set impersonation.allowedGroups to groups that only have read access instead.
+  readOnly: false
+  # The options below are exceptions to readOnly.
+  # Helm keeps releases in Secrets, so Helm views stay empty without this.
+  secrets: false
+  exec: false
+  writes:
+    namespaces: []
+  # Let the Users page change User objects in the release namespace.
+  userManagement: false
+  # API groups of other custom resources to show, such as example.com.
+  extraReadApiGroups: []
+
+registeredClusters:
+  # Secrets in the release namespace with credentials for other clusters. Naming one lets KubeCove
+  # read it and serve the clusters.kubecove.io objects that use it. Impersonation only.
+  # Whoever takes over the KubeCove pod can use every credential listed here.
+  credentialSecrets: []
+
+# Install only the account that a KubeCove server elsewhere needs to serve this cluster, and no
+# server. The impersonation and capabilities options above limit that account.
+remoteCluster: false
+
+metrics:
+  # Unauthenticated Prometheus metrics on port 9090. Restrict access with a NetworkPolicy.
+  enabled: false
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -26,10 +26,15 @@ Event names (log `event` field, metric name stem):
 | `metrics_listener_failed` | warn | error_kind | none |
 | `session_opened` | info | session_id, auth_mode, subject | `kubecove_server_sessions_opened_total{auth_mode}` |
 | `session_resumed` | info | session_id, auth_mode, subject | `kubecove_server_sessions_resumed_total{auth_mode}` |
-| `session_closed` | info | session_id, reason (client, logout, shutdown, activation_failed) | `kubecove_server_sessions_closed_total{reason}` |
+| `session_closed` | info | session_id, reason (client, logout, shutdown, activation_failed, access_changed) | `kubecove_server_sessions_closed_total{reason}` |
 | `session_expired` | info | session_id, grace_seconds | `kubecove_server_sessions_expired_total` |
 | `session_cleanup_failed` | warn | session_id, error_kind | `kubecove_server_session_cleanup_failures_total{error_kind}` |
 | `sign_in` | info / warn | auth_mode, outcome, reason, subject on success | `kubecove_server_sign_ins_total{auth_mode,outcome,reason}` |
+| `access_refused` | warn, error for identity_conflict | reason (user_not_created, blocked, no_access, identity_conflict, invalid_identity, username_not_allowed, directory_unavailable, groups_stale), user (the hashed `User` name) | none |
+| `sign_in_revoked` | info | user | none |
+| `user_directory_failed` | warn | error_kind | none |
+| `user_status_failed` | warn | error_kind | none |
+| `self_check_failed` | error | message (names permissions of the server's own account) | none |
 | `authentication_refused` | info | auth_mode, reason (missing, invalid, unavailable) | `kubecove_server_authentication_refused_total{auth_mode,reason}` |
 | `request_refused` | warn | reason (host, origin, mcp_token), method; host and origin at debug | `kubecove_server_requests_refused_total{reason}` |
 | `oidc_refresh` | debug / warn | outcome (renewed, refused, unusable, failed) | `kubecove_server_oidc_refreshes_total{outcome}` |

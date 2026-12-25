@@ -25,6 +25,7 @@ pub mod desktop_release;
 #[cfg(feature = "mcp-host")]
 pub mod mcp;
 pub use kubecove_gitops::install_tls_provider;
+pub use kubecove_kube::control;
 #[cfg(feature = "pinned-kubeconfig")]
 pub use kubecove_kube::e2e;
 pub use kubecove_kube::runtime;

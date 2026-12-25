@@ -1,3 +1,6 @@
+mod account_details;
+mod account_text;
+mod account_workspaces;
 mod actions;
 mod argo;
 mod clipped;
@@ -105,11 +108,13 @@ mod scope_arrivals;
 mod secret_data;
 mod session_actions;
 mod session_cleanup;
+mod settings_account;
 mod settings_integrations;
 mod settings_kubeconfig;
 mod settings_mcp;
 mod settings_page;
 mod settings_sections;
+mod settings_users;
 mod shell;
 mod sidebar;
 mod sidebar_cache;
@@ -197,6 +202,7 @@ pub struct Inspector {
     overlay_motion: overlay_motion::OverlayMotion,
     foreground: foreground_bar::ForegroundBar,
     persisted: crate::preferences::Document,
+    account_workspaces: account_workspaces::AccountWorkspaces,
     persistence_error: Option<String>,
     workspace_name: SharedString,
     workspace_read: Option<workspace_reads::OverviewRead>,
@@ -348,6 +354,7 @@ impl Inspector {
             foreground: Default::default(),
             backend,
             persisted: Default::default(),
+            account_workspaces: Default::default(),
             persistence_error: None,
             workspace_name: "KubeCove".into(),
             workspace_read: None,
@@ -557,6 +564,11 @@ impl Inspector {
         if !self.can_leave(cx) {
             return;
         }
+        self.drop_detail(cx);
+    }
+
+    /// Closes the detail without asking about its draft or sessions.
+    fn drop_detail(&mut self, cx: &mut Context<Self>) {
         self.keep_argo_submission();
         self.keep_action_execution();
         self.detail = Detail::Closed;

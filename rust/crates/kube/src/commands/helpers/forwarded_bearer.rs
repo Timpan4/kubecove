@@ -1,4 +1,7 @@
-use super::session_scope::SessionScope;
+use super::{
+    credential_mode::{CredentialMode, credential_mode},
+    session_scope::SessionScope,
+};
 use crate::commands::cluster_access::forwarded_bearer_token_digest;
 use crate::models::{AppError, AppErrorKind};
 use http::{HeaderValue, header::AUTHORIZATION};
@@ -7,10 +10,7 @@ use std::{
     future::Future,
     io,
     pin::Pin,
-    sync::{
-        Arc, RwLock,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, RwLock},
 };
 use tower::{BoxError, Layer, Service};
 
@@ -19,18 +19,6 @@ use tower::{BoxError, Layer, Service};
 // Each session scope owns a slot holding its user's bearer token, and every
 // client built in that scope reads the slot per request: a refreshed token
 // applies to cached clients and watch reconnects without rebuilding them.
-static ENABLED: AtomicBool = AtomicBool::new(false);
-
-/// Turns forwarding on for the rest of the process. Kubeconfig credentials
-/// are then never sent, and a client can only be built inside a session
-/// scope.
-pub fn enable_forwarded_bearer() {
-    ENABLED.store(true, Ordering::SeqCst);
-}
-
-pub(crate) fn forwarded_bearer_enabled() -> bool {
-    ENABLED.load(Ordering::SeqCst)
-}
 
 /// Retries inside kube-client would bypass the session check on the next attempt.
 pub(crate) fn configure_forwarding(config: &mut kube::Config) {
@@ -93,7 +81,7 @@ impl BearerSlot {
 /// The layer for a client built now: the current scope's slot when
 /// forwarding, and a pass-through otherwise.
 pub(crate) fn forwarded_bearer_layer() -> Result<ForwardedBearerLayer, AppError> {
-    layer_for(forwarded_bearer_enabled())
+    layer_for(credential_mode() == CredentialMode::ForwardedBearer)
 }
 
 fn layer_for(enabled: bool) -> Result<ForwardedBearerLayer, AppError> {
@@ -314,7 +302,7 @@ mod tests {
         assert!(!config.default_retry);
     }
 
-    // Not through ENABLED: it is process-wide and never turns off, and the
+    // Not through the credential mode: it is process-wide and never turns off, and the
     // other tests in this process build clients outside any scope.
     #[tokio::test]
     async fn each_scope_sends_its_own_token_and_no_scope_builds_nothing() {

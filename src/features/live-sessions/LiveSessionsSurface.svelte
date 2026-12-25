@@ -198,7 +198,7 @@
 				workspaceStore.updateSavedPortForward(workspace.id, form.id, parsed);
 				const stored = requireSavedWorkspaceContext(get(workspaceStore.workspaces), workspace.id, parsed.clusterContext);
 				if (!stored.portForwards.some(({ id }) => id === form.id)) {
-					throw new WorkspaceChangedError("Not saved. Another tab deleted this forward. Add it as a new forward to keep it.");
+					throw new WorkspaceChangedError("Not saved. Another tab or device deleted this forward. Add it as a new forward to keep it.");
 				}
 				savedPortForwardActionMessage = "Saved forward updated.";
 			} else {

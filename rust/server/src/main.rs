@@ -1,10 +1,13 @@
+use kubecove_lib::control::{ClusterRegistrar, ControlClient};
 use kubecove_server::{
     AppState,
-    config::{Config, HELP},
+    accounts::{Accounts, PeriodicCheck, UserDirectory, Users, UsersConfig},
+    config::{Config, help},
     files::write_startup_token,
     mcp::McpServer,
     metrics,
     observe::{self, AuthMode},
+    oidc::Oidc,
     router,
     security::{NetworkPolicy, random_token},
     sessions::Sessions,
@@ -44,7 +47,7 @@ fn start() -> io::Result<()> {
 async fn run() -> io::Result<()> {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
     if args.iter().any(|arg| arg == "--help") {
-        println!("{HELP}");
+        println!("{}", help());
         return Ok(());
     }
     let mut config = Config::parse(args).map_err(io::Error::other)?;
@@ -56,7 +59,7 @@ async fn run() -> io::Result<()> {
     .map_err(io::Error::other)?;
     let oidc = match config.oidc.take() {
         Some(oidc) => Some(Arc::new(
-            kubecove_server::oidc::Oidc::discover(
+            Oidc::discover(
                 oidc,
                 config
                     .public_origin
@@ -68,8 +71,10 @@ async fn run() -> io::Result<()> {
         )),
         None => None,
     };
-    if let Some(oidc) = oidc.as_ref().filter(|oidc| oidc.forwards_credentials()) {
-        kubecove_lib::commands::enable_forwarded_bearer();
+    if let Some(oidc) = oidc.as_ref().filter(|oidc| oidc.renews_tokens()) {
+        if oidc.forwards_credentials() {
+            kubecove_lib::commands::enable_forwarded_bearer();
+        }
         let oidc = Arc::clone(oidc);
         tokio::spawn(async move { oidc.refresh_forever().await });
     }
@@ -100,6 +105,12 @@ async fn run() -> io::Result<()> {
             .kind;
     kubecove_server::security::install_tls_provider();
     let sessions = Arc::new(Sessions::new(config.grace, auth_mode));
+    let accounts = match &oidc {
+        Some(oidc) => Some(
+            connect_accounts(Arc::clone(oidc), Arc::clone(&sessions), config.users.take()).await?,
+        ),
+        None => None,
+    };
     let mcp_shutdown = CancellationToken::new();
     if let Some(address) = config.metrics_listen {
         let listener = tokio::net::TcpListener::bind(address).await?;
@@ -135,6 +146,7 @@ async fn run() -> io::Result<()> {
                 credential_store,
                 access,
                 oidc,
+                accounts,
                 mcp,
             });
             observe::server_started(auth_mode, "unix");
@@ -166,6 +178,7 @@ async fn run() -> io::Result<()> {
             credential_store,
             access,
             oidc,
+            accounts,
             mcp,
         });
         if let (Some(cert), Some(key)) = (&config.tls_cert, &config.tls_key) {
@@ -193,6 +206,61 @@ async fn run() -> io::Result<()> {
         sessions.shutdown().await;
     }
     Ok(())
+}
+
+/// Verifies the server's own Kubernetes account and starts following its users. A server that
+/// cannot prove its account is safe does not start.
+async fn connect_accounts(
+    oidc: Arc<Oidc>,
+    sessions: Arc<Sessions>,
+    config: Option<UsersConfig>,
+) -> io::Result<Arc<Accounts>> {
+    let Some(config) = config else {
+        return Ok(Accounts::new(oidc, sessions, None));
+    };
+    // The control client must be built from the server's own credentials, before the process
+    // starts to require a signed-in session for every client.
+    let client = Arc::new(
+        ControlClient::connect(config.namespace.clone(), config.context.as_deref())
+            .await
+            .map_err(io::Error::other)?,
+    );
+    let check = config.self_check();
+    if let Some(check) = &check {
+        client
+            .self_check(check)
+            .await
+            .map_err(|error| io::Error::other(error.to_string()))?;
+        kubecove_lib::commands::enable_impersonation(client.context().to_owned());
+        if let Some(cap) = &check.read_only {
+            kubecove_lib::commands::set_read_only_cap(cap.clone());
+        }
+    }
+    let users = Users {
+        directory: UserDirectory::new(Arc::clone(&client) as _, config.max_staleness),
+        workspaces: Arc::new(client.workspaces()),
+        context: client.context().to_owned(),
+        namespace: config.namespace,
+        auto_create: config.auto_create,
+        impersonation: config.impersonation,
+    };
+    let registrar = check
+        .as_ref()
+        .filter(|_| config.registered_clusters)
+        .map(|check| ClusterRegistrar::new(&client, check.clone()));
+    let accounts = Accounts::new(oidc, sessions, Some(users));
+    let following = Arc::clone(&accounts);
+    let task = tokio::spawn(async move {
+        let check = check.map(|check| PeriodicCheck { client, check });
+        following.run(check, registrar).await;
+    });
+    tokio::spawn(async move {
+        // Without this task nothing revokes access, so its failure must stop the server.
+        let _ = task.await;
+        observe::server_failed(&io::Error::other("the user access monitor stopped"));
+        std::process::exit(1);
+    });
+    Ok(accounts)
 }
 
 /// Builds `/mcp` when `--mcp` is set and prints where agents connect. The token stays in

@@ -15,6 +15,10 @@ pub enum RemoteNoticeAction {
     /// Cancels the browser sign-in and keeps the server selected.
     CancelSignIn,
     StartNewSession,
+    /// Opens a session again after access was refused.
+    TryAgain,
+    /// Ends this app's sign-in and keeps the server selected.
+    SignOut,
     /// Cancels opening the session by returning to the local backend.
     CancelConnecting,
     Disconnect,
@@ -27,6 +31,8 @@ impl RemoteNoticeAction {
             Self::CopySignInLink => "Copy sign-in link",
             Self::CancelSignIn | Self::CancelConnecting => "Cancel",
             Self::StartNewSession => "Start a new session",
+            Self::TryAgain => "Try again",
+            Self::SignOut => "Sign out",
             Self::Disconnect => "Disconnect",
         }
     }
@@ -51,7 +57,8 @@ impl RemoteConnectionSummary {
     /// The notice for this state, or `None` while the session is connected.
     pub fn notice(&self) -> Option<RemoteNotice> {
         use RemoteNoticeAction::{
-            CancelConnecting, CancelSignIn, CopySignInLink, Disconnect, SignIn, StartNewSession,
+            CancelConnecting, CancelSignIn, CopySignInLink, Disconnect, SignIn, SignOut,
+            StartNewSession, TryAgain,
         };
         let notice = |title, message, actions| {
             Some(RemoteNotice {
@@ -86,6 +93,17 @@ impl RemoteConnectionSummary {
                 Some("Session ended"),
                 "This app's server session closed or expired. Start a new session to continue. Other sessions on the server are not affected.",
                 &[StartNewSession, Disconnect],
+            ),
+            RemoteSessionState::AccessChanged => notice(
+                Some("Your access changed"),
+                "Your groups or permissions on this server changed, so the session ended. Start a new session to continue with your current access.",
+                &[StartNewSession, SignOut, Disconnect],
+            ),
+            // The refusal itself names the reason and the next step.
+            RemoteSessionState::AccessRefused => notice(
+                Some("No access"),
+                "This server gives your sign-in no cluster access.",
+                &[TryAgain, SignOut, Disconnect],
             ),
             // A token server that refuses its token, or whose grace window
             // elapsed, takes the token again in Settings.

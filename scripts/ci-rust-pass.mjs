@@ -6,11 +6,11 @@ const taskSteps = {
   rust: ["test-rust", "lint-rust"],
   "gpui-clippy": ["setup-gpui-native", "setup-gpui-profile", "lint-gpui"],
   "gpui-test": ["setup-gpui-native", "setup-gpui-profile", "export-gpui-fixture", "test-gpui"],
-  server: ["dependency-tree", "api-only", "browser-build", "test-server", "lint-server", "build-server", "server-command-contract", "http-lifecycle", "headless-report"],
+  server: ["dependency-tree", "api-only", "browser-build", "test-server", "lint-server", "build-server", "server-command-contract", "http-lifecycle", "per-user-access", "headless-report"],
 };
 // GitHub omits a skipped `background: true` step from the steps context, so a
 // reused pass sees no entry for these. A run that executes them still records an outcome.
-const backgroundSteps = new Set(["server-command-contract", "http-lifecycle"]);
+const backgroundSteps = new Set(["server-command-contract", "http-lifecycle", "per-user-access"]);
 const auditSteps = ["audit-coverage", "install-audit", "audit-desktop", "audit-gpui", "audit-server"];
 const path = ".ci-rust-pass/record.json";
 const { PASS_TASK: task, PASS_KEY: key, PASS_EVENT: event, PASS_CACHE_MATCH: matched } = process.env;

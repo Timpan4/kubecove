@@ -246,6 +246,11 @@ impl Inspector {
             .name
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.load_launcher_contexts(false, window, cx);
+        self.drop_orphaned_workspace(cx);
+        // Another device may have saved workspaces since the last read.
+        if self.account_workspaces.is_on() {
+            self.load_account_workspaces(window, cx);
+        }
     }
 
     /// Loads the launcher's contexts. `force` is Retry, which refetches the source and contexts.
@@ -463,6 +468,9 @@ impl Inspector {
         if let Some(dialog) = self.exec_leave_dialog(cx) {
             overlays.push(dialog);
         }
+        if let Some(dialog) = self.account_dialog(cx) {
+            overlays.push(dialog);
+        }
         if self.launcher.open {
             for id in self
                 .launcher
@@ -635,6 +643,10 @@ impl Inspector {
                                     })),
                             ),
                     ),
+            )
+            .children(
+                self.account_workspaces_notice(cx)
+                    .map(|notice| notice.mb(px(8.))),
             )
             .child(self.workspace_transfer_panel(cx))
             .child(

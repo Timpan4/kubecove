@@ -5,6 +5,7 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
     General,
+    Account,
     Appearance,
     Sessions,
     Yaml,
@@ -18,8 +19,9 @@ pub enum Category {
 
 impl Category {
     /// Desktop categories in the web's order, with their lucide icon.
-    pub const ALL: [(Self, &'static str, &'static str); 10] = [
+    pub const ALL: [(Self, &'static str, &'static str); 11] = [
         (Self::General, "General", "sliders-horizontal"),
+        (Self::Account, "Account", "circle-user"),
         (Self::Appearance, "Appearance", "palette"),
         (Self::Sessions, "Live sessions", "cable"),
         (Self::Yaml, "YAML", "file-code-corner"),
@@ -162,6 +164,14 @@ pub const ROWS: &[Row] = &[
         "Show Custom Resources",
         "Loads Custom Resources after native Kubernetes resources are visible.",
         Switch(true),
+        None,
+    ),
+    // The web's ACCOUNT_ROW. The category shows the account panel itself.
+    row(
+        C::Account,
+        "Account",
+        "Who is signed in, their Kubernetes username and groups, active sessions, and KubeCove users.",
+        Section,
         None,
     ),
     row(

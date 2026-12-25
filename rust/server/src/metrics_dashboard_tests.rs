@@ -204,6 +204,7 @@ async fn scrape_with_every_family() -> String {
         CloseReason::Logout,
         CloseReason::Shutdown,
         CloseReason::ActivationFailed,
+        CloseReason::AccessChanged,
     ] {
         observe::session_closed(session, reason);
     }

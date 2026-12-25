@@ -8,6 +8,7 @@ pub(super) struct PageControls {
     pub gate: Mutex<Option<(String, tokio::sync::oneshot::Receiver<()>)>>,
     pub fail: AtomicBool,
     pub reads: AtomicUsize,
+    pub releases: Mutex<Vec<HelmReleaseSummary>>,
     /// Incidents besides the usual two.
     pub incidents: AtomicUsize,
 }

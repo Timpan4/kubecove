@@ -295,6 +295,11 @@ impl Inspector {
             )
             .expect("shortcut identities serialize");
         }
+        if previous.name != workspace.name {
+            self.persisted
+                .move_forward_presets(id, &previous.name, &workspace.name);
+        }
+        let state = &mut self.launcher;
         if let Some(saved) = state.saved.iter_mut().find(|saved| saved.id == id) {
             *saved = workspace;
         }

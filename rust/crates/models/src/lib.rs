@@ -1,3 +1,4 @@
+mod account;
 mod argo;
 mod cancellation;
 mod cluster;
@@ -21,6 +22,7 @@ mod helm;
 mod incidents;
 mod mcp;
 mod metrics;
+mod my_workspaces;
 mod namespace;
 mod operations;
 mod printer_columns;
@@ -41,6 +43,11 @@ mod tunnel;
 mod usage;
 mod workload_diagnosis;
 
+pub use account::{
+    AccessRefusal, AccessRefusalReason, AccessRoute, AccountSession, IgnoredGroup,
+    IgnoredGroupReason, KubecoveUser, KubecoveUserChange, KubecoveUserState, KubecoveUserUpdate,
+    KubecoveUsers, MyAccount, ReadOnlyCap, SignedInUser,
+};
 pub use argo::normalize_service_tunnel_endpoint;
 pub use argo::{
     ArgoActiveOperation, ArgoAppProjectDetails, ArgoAppProjectSummary, ArgoApplicationDetails,
@@ -73,7 +80,9 @@ pub use diagnostics::{
 };
 pub use discovery::DiscoveredResourceKind;
 pub use error::{AppError, AppErrorKind};
-pub use error::{WorkspaceRequestCancelled, is_auth_error, kube_error_kind};
+pub use error::{
+    RequestRefused, WorkspaceRequestCancelled, is_auth_error, kube_error_kind, never_sent,
+};
 pub use events::{ResourceEventSummary, WorkspaceEvent, WorkspaceEvents};
 pub use flux::{
     FluxDetectionSummary, FluxInventoryResource, FluxResourceDetails, FluxResourceKind,
@@ -121,6 +130,10 @@ pub use mcp::McpStatus;
 pub use metrics::{
     ResourceMetricSummary, ResourceMetricsAvailability, ResourceMetricsAvailabilityStatus,
     ResourceMetricsSummary,
+};
+pub use my_workspaces::{
+    MAX_WORKSPACE_BYTES, MAX_WORKSPACES_PER_USER, MyWorkspace, MyWorkspaceSaved, MyWorkspaceUpdate,
+    MyWorkspaces,
 };
 pub use namespace::NamespaceSummary;
 pub use operations::{ClusterOperationResult, ClusterOperationTarget};

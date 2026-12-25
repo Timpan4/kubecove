@@ -47,6 +47,7 @@
 		type SavedWorkspace,
 	} from "@/lib/workspace-model";
 	import { createTauriClient, listKubeContexts, listNamespaces } from "@/lib/tauri";
+	import AccountWorkspacesNotice from "./AccountWorkspacesNotice.svelte";
 	import WorkspaceFileTransfer from "./WorkspaceFileTransfer.svelte";
 	import { queryKeys } from "@/lib/queryKeys";
 	import { kubeconfigSourcesQueryOptions } from "@/lib/kubeconfig-sources-query";
@@ -109,7 +110,7 @@
 	$effect(() => {
 		if (!editingId || editingWorkspace) return;
 		editingId = null;
-		copyToast.set("Another tab deleted the workspace you were editing. Saving the form creates a new one.");
+		copyToast.set("Another tab or device deleted the workspace you were editing. Saving the form creates a new one.");
 	});
 	const effectiveContext = $derived(pickEffectiveContext(selectedContext, contexts));
 	const selectedClusterContexts = $derived(
@@ -314,6 +315,7 @@
 		<WorkspaceFileTransfer {client} {sortedWorkspaces}>
 			{#snippet children(exportWorkspaces)}
 			<div class="grid gap-2">
+				<AccountWorkspacesNotice />
 				{#if contextsLoading.shown}
 					<Card size="sm">
 						<CardContent class="text-xs text-muted-foreground">

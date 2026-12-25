@@ -160,7 +160,15 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             window.find("rbac-verdict").label(),
             Some(string(step, "outcome"))
         ),
-        "openSettings" => window.click("open-settings", cx),
+        "openSettings" => {
+            let launcher = window.try_find("launcher-settings").is_some();
+            let id = if launcher {
+                "launcher-settings"
+            } else {
+                "open-settings"
+            };
+            window.click(id, cx);
+        }
         "closeSettings" => locate::click_in(window, "page", "settings-back".into(), cx),
         "showSettingsSection" => locate::click_in(
             window,

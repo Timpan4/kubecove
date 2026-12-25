@@ -1,0 +1,98 @@
+{{- if include "kubecove.keepsUsers" . }}
+# A template and not a crds/ file, so `helm upgrade` also upgrades the schema.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: users.kubecove.io
+  labels: {{- include "kubecove.labels" . | nindent 4 }}
+  annotations:
+    # Uninstalling the chart must not delete every user and their blocks.
+    helm.sh/resource-policy: keep
+spec:
+  group: kubecove.io
+  scope: Namespaced
+  names:
+    kind: User
+    listKind: UserList
+    plural: users
+    singular: user
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - { name: Display name, type: string, jsonPath: .status.displayName }
+        - { name: Subject, type: string, jsonPath: .spec.subject }
+        - { name: Blocked, type: boolean, jsonPath: .spec.blocked }
+        - { name: Last sign-in, type: date, jsonPath: .status.lastSignInTime }
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            metadata:
+              type: object
+              properties:
+                name:
+                  type: string
+                  pattern: "^u-[0-9a-f]{32}$"
+            spec:
+              description: Managed by administrators. Write access to users is a privileged permission.
+              type: object
+              required: [issuer, subject]
+              properties:
+                issuer:
+                  description: The OIDC issuer, exactly as in the ID token.
+                  type: string
+                  minLength: 1
+                  maxLength: 2048
+                  x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: issuer cannot change
+                subject:
+                  description: The OIDC subject, exactly as in the ID token.
+                  type: string
+                  minLength: 1
+                  maxLength: 1024
+                  x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: subject cannot change
+                kubernetesUsername:
+                  description: The Kubernetes username to impersonate, to reuse personal RoleBindings. Impersonation only.
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+                  pattern: "^[!-~]([ -~]*[!-~])?$"
+                  x-kubernetes-validations:
+                    - rule: "!self.lowerAscii().startsWith('system:') && !self.lowerAscii().startsWith('kubecove:')"
+                      message: "kubernetesUsername cannot start with system: or kubecove:"
+                groups:
+                  description: Extra Kubernetes groups, managed by KubeCove administrators. Impersonation only.
+                  type: array
+                  # The escalation policy checks two groups in each of eight rules.
+                  maxItems: 16
+                  x-kubernetes-list-type: set
+                  items:
+                    type: string
+                    maxLength: 256
+                    pattern: "^kubecove:[!-~]([ -~]*[!-~])?$"
+                blocked:
+                  # No default: Kubernetes would add it before the auto-create policy runs.
+                  description: Ends the user's sessions and refuses new ones. Keep the object; deleting it lifts the block.
+                  type: boolean
+                signInsNotBefore:
+                  description: Revokes every sign-in made before this time.
+                  type: string
+                  format: date-time
+            status:
+              description: Display metadata written by the server. It grants nothing.
+              type: object
+              properties:
+                displayName:
+                  type: string
+                lastSignInTime:
+                  type: string
+                  format: date-time
+{{- end }}

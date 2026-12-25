@@ -223,13 +223,16 @@ async fn route(
                     .to_string(),
             )
         }
-        ("POST", "/api/v1/oidc/logout") => {
+        ("POST", path @ ("/api/v1/oidc/logout" | "/api/v1/oidc/logout-everywhere")) => {
             if state.stall_logouts.load(Ordering::Acquire) {
                 state.logout_requested.notify_one();
                 std::future::pending::<()>().await;
             }
             if state.refuse_logouts.load(Ordering::Acquire) {
                 return refusal(503, "logout is unavailable", "network");
+            }
+            if path.ends_with("everywhere") && !signed_in {
+                return refusal(401, "OIDC sign-in is required or has expired", "forbidden");
             }
             if let Some(bearer) = bearer {
                 state.valid.lock().unwrap().remove(&bearer);

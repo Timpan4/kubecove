@@ -2,6 +2,7 @@
 //! exports the web's `tauri-dev-mocks` responses, so the GPUI client sees the same data the
 //! Svelte client does in the visual comparison and the parity scenarios.
 
+pub mod account;
 mod argo;
 mod argo_recovery;
 mod context_topology;
@@ -86,6 +87,8 @@ pub struct Fixture {
     settings_file: std::path::PathBuf,
     #[serde(skip)]
     settings: settings_integrations::SettingsIntegrations,
+    #[serde(skip)]
+    account: account::AccountMocks,
     #[serde(rename = "sessionControls", default)]
     session_controls: session_controls::SessionControls,
     kinds: Vec<kubecove_lib::models::DiscoveredResourceKind>,
@@ -281,13 +284,13 @@ impl Backend for Fixture {
         self.argo.preview(request)
     }
     fn load_preferences(&self) -> Result<kubecove_gpui::preferences::Document, AppError> {
-        self.preferences.load()
+        self.preference_store().load()
     }
     fn save_preferences(
         &self,
         document: kubecove_gpui::preferences::Document,
     ) -> Result<kubecove_gpui::preferences::Document, AppError> {
-        self.preferences.save(document)
+        self.preference_store().save(document)
     }
     fn connect_argo(
         &self,
@@ -406,6 +409,10 @@ impl Backend for Fixture {
     fn remote_sign_out(&self) -> Read<kubecove_gpui::backend::RemoteConnectionSummary> {
         self.remote_sign_out_read()
     }
+    fn remote_sign_out_everywhere(&self) -> Read<kubecove_gpui::backend::RemoteConnectionSummary> {
+        self.remote_sign_out_read()
+    }
+    account::controlled!();
     fn remote_session_changes(&self) -> tokio::sync::watch::Receiver<u64> {
         self.settings.session_changes.subscribe()
     }

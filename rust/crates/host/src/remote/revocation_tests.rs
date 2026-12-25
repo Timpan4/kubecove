@@ -230,3 +230,91 @@ async fn a_sign_in_dropped_during_the_code_exchange_revokes_its_credential() {
     assert!(harness.stored().is_none());
     assert_ne!(harness.state().await, Some(RemoteSessionState::Connected));
 }
+
+#[tokio::test]
+async fn sign_out_everywhere_keeps_the_sign_in_until_the_server_confirms() {
+    let harness = harness(Browser::Complete).await;
+    harness.signed_in().await;
+    let refuse = &harness.server.state.refuse_logouts;
+    refuse.store(true, Ordering::Release);
+    let error = session::sign_out_everywhere(&harness.store)
+        .await
+        .unwrap_err();
+    assert!(
+        error
+            .message
+            .starts_with("Your other devices may still be signed in"),
+        "{}",
+        error.message
+    );
+    assert!(harness.stored().is_some());
+    assert_eq!(harness.state().await, Some(RemoteSessionState::Connected));
+
+    refuse.store(false, Ordering::Release);
+    let summary = session::sign_out_everywhere(&harness.store).await.unwrap();
+    assert_eq!(summary.session_state, RemoteSessionState::SignInRequired);
+    assert!(harness.stored().is_none());
+    assert!(
+        harness
+            .server
+            .state
+            .logouts
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|credential| credential == CREDENTIAL)
+    );
+    // Nothing is left to ask the server with.
+    assert!(session::sign_out_everywhere(&harness.store).await.is_err());
+}
+
+/// Failure mode: the server ended everything but its answer got lost, and each retry asks with
+/// the same dead sign-in.
+#[tokio::test]
+async fn sign_out_everywhere_drops_a_sign_in_the_server_no_longer_accepts() {
+    let harness = harness(Browser::Complete).await;
+    harness.signed_in().await;
+    harness
+        .server
+        .state
+        .valid
+        .lock()
+        .unwrap()
+        .remove(CREDENTIAL);
+    let error = session::sign_out_everywhere(&harness.store)
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("already ended"), "{}", error.message);
+    assert!(harness.stored().is_none());
+    assert_eq!(
+        harness.state().await,
+        Some(RemoteSessionState::SignInExpired)
+    );
+}
+
+/// Failure mode: the selection already names another server while the earlier connection is open.
+#[tokio::test]
+async fn sign_out_everywhere_never_sends_a_sign_in_to_another_server() {
+    let harness = harness(Browser::Complete).await;
+    harness.signed_in().await;
+    let other = FakeServer::oidc().await;
+    harness
+        .store
+        .selection
+        .lock()
+        .unwrap()
+        .replace(super::store::Selection::new(
+            other.url.clone(),
+            RemoteAuthMode::Oidc,
+            RemoteSessionState::SignInRequired,
+        ));
+    let error = session::sign_out_everywhere(&harness.store)
+        .await
+        .unwrap_err();
+    assert!(
+        error.message.starts_with("Sign in again first"),
+        "{}",
+        error.message
+    );
+    assert!(harness.stored().is_some());
+}

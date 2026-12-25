@@ -31,7 +31,7 @@ mod visual {
         AnyWindowHandle, AppContext, Bounds, HeadlessAppContext, InputEvent, ScrollDelta,
         ScrollEvent, WindowBounds, WindowOptions, point, px, size,
     };
-    use kubecove_gpui::{Inspector, assets::AppAssets};
+    use kubecove_gpui::{Inspector, assets::AppAssets, backend::Backend as _};
     use std::{
         path::{Path, PathBuf},
         sync::Arc,
@@ -175,6 +175,13 @@ mod visual {
                 *backend.shell_read_phase.lock().unwrap() = "contexts-failed".into();
             }
             // The startup check opens the offer automatically. Clicking the trigger would close it.
+            if matches!(view.as_str(), "settings-account" | "settings-users") {
+                backend.configure_account(if view == "settings-users" {
+                    "admin"
+                } else {
+                    "member"
+                });
+            }
             if view == "settings-updates.header-popover" {
                 backend.settings_script("update-available");
             }
@@ -269,7 +276,9 @@ mod visual {
                         });
                     }
                 }
-                "settings-agents"
+                "settings-account"
+                | "settings-users"
+                | "settings-agents"
                 | "settings-appearance"
                 | "settings-sessions"
                 | "settings-yaml"
@@ -282,6 +291,7 @@ mod visual {
                         window.click("open-settings", cx)
                     });
                     let category = match view.as_str() {
+                        "settings-account" | "settings-users" => "Account",
                         "settings-agents" => "AI agents",
                         "settings-appearance" => "Appearance",
                         "settings-sessions" => "Live sessions",
@@ -592,6 +602,14 @@ mod visual {
                 }),
                 "rbac" => act(&mut cx, handle, |window, cx| window.click("nav:RBAC", cx)),
                 "workspaces" => open_launcher(&mut cx, handle),
+                "account-workspaces" => {
+                    backend.configure_account("keepsWorkspaces");
+                    drop(backend.connect_remote("http://127.0.0.1:43117".into(), "token".into()));
+                    // Settings reads which server is selected.
+                    for id in ["open-settings", "settings-back"] {
+                        act(&mut cx, handle, |window, cx| window.click(id, cx));
+                    }
+                }
                 "launcher-errors" => {
                     open_launcher(&mut cx, handle);
                     // The context read fails after its retries, which the parity runner

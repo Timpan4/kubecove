@@ -32,7 +32,7 @@ const TOLERANCE: f32 = 1e-4;
 pub(super) struct RowControls(Mutex<Option<Rows>>);
 
 #[derive(Clone, Copy)]
-enum Rows {
+pub(super) enum Rows {
     /// A Deployment and its ReplicaSet.
     Before,
     /// The Deployment is degraded and a Pod exists. The ReplicaSet is as before.
@@ -40,7 +40,7 @@ enum Rows {
 }
 
 impl RowControls {
-    fn show(&self, rows: Rows) {
+    pub(super) fn show(&self, rows: Rows) {
         *self.0.lock().unwrap() = Some(rows);
     }
 

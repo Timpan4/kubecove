@@ -5,6 +5,7 @@
 //! The Backend seam persists local saved records under ADR 0030.
 
 use crate::model::WORKSPACE_KINDS;
+pub mod account;
 pub mod entries;
 pub mod named_views;
 pub mod overview;
