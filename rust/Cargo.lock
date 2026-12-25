@@ -1736,7 +1736,7 @@ dependencies = [
 
 [[package]]
 name = "kubecove"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "base64 0.23.1",
  "chrono",

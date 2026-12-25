@@ -3,6 +3,30 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.18.2 - 2026-12-25
+### Added
+
+- Reconcile, suspend and resume Flux objects after a review, and follow the result to the workload (#1018).
+- Recover a blocked Argo CD delivery with one reviewed action, and see whether the workload really came back (#1015).
+- Follow a failing request from its path to the Pods, recent changes and logs that explain it (#1014).
+
+### Improved
+
+- Record parity coverage without an instrumented GPUI build (#1021).
+- Link local GPUI builds with line-table debug info (#1022).
+
+### Fixed
+
+- Keep workspaces, pins and settings intact when the web client is open in several tabs (#1016).
+- Reach buttons, tabs and menus in the desktop app with Tab, and press them with Enter or Space (#1012).
+- Correct rollout, Helm and Flux status, and read only the selected namespaces on desktop (#1011).
+
+### Maintenance
+
+- Skip Parity, CodSpeed and E2E on main pushes that cannot affect them (#1020).
+- Satisfy the lints of Rust 1.101 (#1017).
+- 2 dependency updates (#1024, #1026).
+
 ## 0.18.1 - 2026-12-24
 ### Added
 
