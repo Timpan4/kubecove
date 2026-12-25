@@ -1,5 +1,6 @@
-import { readinessTimeoutMs, startIdentity, stopGroup, waitFor } from "../../.agents/skills/verify-kubecove/scripts/processes";
+import { startIdentity, stopGroup, waitFor } from "../../.agents/skills/verify-kubecove/scripts/processes";
 import { signalOwnedProcess } from "./desktop-profile";
+import { stopTimeoutMs } from "./timeouts";
 
 export type InterruptSignal = "SIGINT" | "SIGTERM";
 
@@ -50,12 +51,12 @@ export function trackChild<Result>(child: Bun.Subprocess, complete: (signal: Abo
 		stop(signal: InterruptSignal) {
 			stopping ??= (async () => {
 				try {
-					if (process.platform === "win32") await signalOwnedProcess(child, signal, readinessTimeoutMs);
+					if (process.platform === "win32") await signalOwnedProcess(child, signal, stopTimeoutMs);
 					else if (!await stopGroup(child.pid, identity) && !await stopGroup(child.pid, identity, "SIGKILL")) {
 						throw new Error(`E2E process group ${child.pid} did not stop`);
 					}
 					// A process outside the group can hold an inherited pipe open after the group exits.
-					await waitFor(`E2E process ${child.pid} to exit and close its output`, () => completion.then(() => true, () => true));
+					await waitFor(`E2E process ${child.pid} to exit and close its output`, () => completion.then(() => true, () => true), stopTimeoutMs);
 				} finally {
 					output.abort(new Error(`Stopped waiting for E2E process ${child.pid}`));
 					child.unref();
