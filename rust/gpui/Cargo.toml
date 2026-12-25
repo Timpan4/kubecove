@@ -52,7 +52,7 @@ e2e = [
 ]
 
 [dependencies]
-gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "assets", "tree-sitter-yaml", "x11"] }
+gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "assets", "tree-sitter-yaml", "x11"] }
 kubecove = { path = "..", default-features = false, features = ["mcp-host", "credential-plugin-path", "desktop-release"] }
 kubecove-host = { path = "../crates/host", features = ["remote-client"] }
 rfd = "=0.18.0"
@@ -66,7 +66,7 @@ plist = "1.10"
 minisign-verify = "=0.3.2"
 tar = { version = "=0.4.47", default-features = false }
 flate2 = "=1.1.11"
-tokio = { version = "=1.54.2", features = ["rt-multi-thread", "sync", "time"] }
+tokio = { version = "=1.55.0", features = ["rt-multi-thread", "sync", "time"] }
 # Shares one in-flight resource scope read between the Overview and the browser.
 futures-util = "=0.3.34"
 similar = "=3.3.0"
@@ -104,7 +104,7 @@ tokio-util = { version = "=0.7.20", optional = true }
 
 [dev-dependencies]
 tokio-tungstenite = "=0.30.0"
-gpui-kit = { version = "=1.0.0", default-features = false, features = ["test-support"] }
+gpui-kit = { version = "=1.1.0", default-features = false, features = ["test-support"] }
 # Enable the locked engine's public headless benchmark platform and frame profiler.
 gpui-frame-engine = { package = "gpui", version = "=0.3.0", default-features = false, features = ["bench-support"] }
 futures = { version = "=0.3.34", default-features = false, features = ["std"] }
