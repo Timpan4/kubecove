@@ -151,7 +151,7 @@
         { "action": "expectNoSettingsText", "value": "/fixtures/mock-added.kubeconfig" },
         { "action": "closeSettings" },
         { "action": "openLauncher" },
-        { "action": "expectContextUnavailable", "name": "Added source" }
+        { "action": "expectContextUnavailable", "name": "Added source", "visible": true }
       ]
     },
     {
