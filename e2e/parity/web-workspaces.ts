@@ -40,7 +40,10 @@ export const workspaceActions = {
 		await page.getByRole("alert").filter({ hasText: step.context }).filter({ hasText: "Context unavailable" }).waitFor();
 	},
 	async expectContextUnavailable(page, step) {
-		await page.getByRole("group", { name: `${step.name} actions`, exact: true }).locator('xpath=ancestor::*[@data-slot="card"]').getByText("Context unavailable", { exact: true }).waitFor();
+		await page.getByRole("group", { name: `${step.name} actions`, exact: true }).locator('xpath=ancestor::*[@data-slot="card"]').getByText("Context unavailable", { exact: true }).waitFor({ state: step.visible ? "visible" : "hidden" });
+	},
+	async expectScopeChoiceUnavailable(page, step) {
+		await page.getByRole("checkbox", { name: step.name, exact: true, description: "Unavailable" }).waitFor();
 	},
 	async editSavedWorkspace(page, step) {
 		await page.getByRole("button", { name: `Edit ${step.name}`, exact: true }).click();

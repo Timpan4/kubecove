@@ -21,13 +21,23 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 .description(),
             Some(string(step, "summary"))
         ),
-        "expectContextUnavailable" => assert!(
+        "expectContextUnavailable" => assert_eq!(
             window
                 .within("launcher")
                 .try_find_by_label(&format!("{} Context unavailable", string(step, "name")))
                 .is_some(),
-            "{} has no Context unavailable badge",
+            step["visible"]
+                .as_bool()
+                .expect("contract validates visible"),
+            "{} Context unavailable badge",
             string(step, "name")
+        ),
+        "expectScopeChoiceUnavailable" => assert_eq!(
+            window
+                .within("launcher")
+                .find_by_label(string(step, "name"))
+                .description(),
+            Some("Unavailable")
         ),
         "openSavedWorkspace" => {
             let label = format!("Open {}", string(step, "name"));

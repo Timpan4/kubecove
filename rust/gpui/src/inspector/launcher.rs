@@ -200,6 +200,7 @@ fn context_unavailable(name: &str) -> crate::targets::ObservedElement<Stateful<D
         .id(SharedString::from(format!("workspace-unavailable:{name}")))
         .test_support()
         .aria_label(format!("{name} Context unavailable"))
+        .self_start()
         .flex()
         .items_center()
         .h(px(20.))

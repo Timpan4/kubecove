@@ -131,14 +131,12 @@
 		contexts.length === 0
 			? []
 			: missingScopeNames(
-					editingWorkspace?.scope.clusterGroup?.members ?? [],
+					(editingWorkspace?.scope.clusterGroup?.members ?? []).filter(
+						(context) => context !== editingWorkspace?.scope.clusterContext,
+					),
 					selectedGroupContexts,
 					contexts,
-				).filter(
-					(context) =>
-						context !== effectiveContext &&
-						context !== editingWorkspace?.scope.clusterContext,
-				),
+				).filter((context) => context !== effectiveContext),
 	);
 	const missingNamespaces = $derived(
 		namespacesQuery.isSuccess
@@ -296,14 +294,19 @@
 		orientation="horizontal"
 		class="h-7 items-center gap-2 rounded-sm px-2 text-xs hover:bg-muted"
 	>
-		<Checkbox id={checkboxId} {checked} onCheckedChange={toggle} />
+		<Checkbox
+			id={checkboxId}
+			{checked}
+			aria-describedby={`${checkboxId}-unavailable`}
+			onCheckedChange={toggle}
+		/>
 		<FieldLabel
 			for={checkboxId}
 			class="min-w-0 flex-1 cursor-pointer truncate font-normal"
 		>
 			{name}
 		</FieldLabel>
-		<span class="shrink-0 text-amber-300">Unavailable</span>
+		<span id={`${checkboxId}-unavailable`} class="shrink-0 text-amber-300">Unavailable</span>
 	</Field>
 {/snippet}
 <section class="flex min-h-full flex-col justify-center p-4 md:p-6">
@@ -498,6 +501,14 @@
 								</FieldLegend>
 								<ScrollArea class="h-32 rounded-md border bg-background/40">
 									<div class="p-1">
+										{#each missingGroupContexts as context, index (context)}
+											{@render missingRow(
+												`workspace-missing-context-${index}`,
+												context,
+												selectedGroupContexts.includes(context),
+												() => toggleGroupContext(context),
+											)}
+										{/each}
 										{#each contexts as context (context.name)}
 											{@const checkboxId = elementId(
 												"workspace-context",
@@ -523,14 +534,6 @@
 													{context.name}
 												</FieldLabel>
 											</Field>
-										{/each}
-										{#each missingGroupContexts as context (context)}
-											{@render missingRow(
-												elementId("workspace-context", context),
-												context,
-												selectedGroupContexts.includes(context),
-												() => toggleGroupContext(context),
-											)}
 										{/each}
 									</div>
 								</ScrollArea>
@@ -576,6 +579,14 @@
 										</div>
 									{/if}
 									{#if !namespacesError}
+										{#each missingNamespaces as namespace, index (namespace)}
+											{@render missingRow(
+												`workspace-missing-namespace-${index}`,
+												namespace,
+												selectedNamespaces.includes(namespace),
+												() => toggleNamespace(namespace),
+											)}
+										{/each}
 										{#each namespaces as namespace (namespace.name)}
 											{@const checkboxId = elementId(
 												"workspace-namespace",
@@ -597,14 +608,6 @@
 													{namespace.name}
 												</FieldLabel>
 											</Field>
-										{/each}
-										{#each missingNamespaces as namespace (namespace)}
-											{@render missingRow(
-												elementId("workspace-namespace", namespace),
-												namespace,
-												selectedNamespaces.includes(namespace),
-												() => toggleNamespace(namespace),
-											)}
 										{/each}
 									{/if}
 								</div>

@@ -104,7 +104,7 @@
         { "action": "clickSettingsButton", "label": "Apply import" },
         { "action": "configureShellRead", "phase": "primary-context-missing" },
         { "action": "openLauncher" },
-        { "action": "expectContextUnavailable", "name": "Unavailable scope" },
+        { "action": "expectContextUnavailable", "name": "Unavailable scope", "visible": true },
         { "action": "configureShellRead", "phase": "ready" }
       ]
     },
@@ -116,15 +116,19 @@
         { "action": "openLauncher" },
         { "action": "clickSettingsButton", "label": "Import" },
         { "action": "clickSettingsButton", "label": "Apply import" },
-        { "action": "expectContextUnavailable", "name": "Unavailable scope" },
+        { "action": "expectContextUnavailable", "name": "Unavailable scope", "visible": true },
         { "action": "editSavedWorkspace", "name": "Unavailable scope" },
+        { "action": "expectScopeChoiceUnavailable", "name": "missing-context" },
+        { "action": "expectScopeChoiceUnavailable", "name": "missing-space" },
         { "action": "toggleWorkspaceContext", "context": "missing-context" },
         { "action": "toggleWorkspaceNamespace", "namespace": "missing-space" },
         { "action": "saveWorkspace" },
         { "action": "expectSavedWorkspace", "name": "Unavailable scope", "summary": "mock-dev / All namespaces / Pod" },
+        { "action": "expectContextUnavailable", "name": "Unavailable scope", "visible": false },
         { "action": "openSavedWorkspace", "name": "Unavailable scope" },
-        { "action": "openPage", "page": "Workspace Overview" },
-        { "action": "expectNoPageText", "text": "Unavailable saved scope" }
+        { "action": "restartClient" },
+        { "action": "openLauncher" },
+        { "action": "expectSavedWorkspace", "name": "Unavailable scope", "summary": "mock-dev / All namespaces / Pod" }
       ]
     },
     {

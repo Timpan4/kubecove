@@ -38,14 +38,15 @@ impl LauncherState {
         if self.context_choices.is_empty() {
             return vec![];
         }
-        let edited = self.edited();
-        let saved = edited.map_or(&[][..], |saved| saved.group.as_slice());
-        let mut missing = workspaces::missing_names(saved.iter().chain(&self.group), |name| {
-            self.has_context(name)
+        let saved = self.edited().into_iter().flat_map(|saved| {
+            saved
+                .group
+                .iter()
+                .filter(move |name| **name != saved.context)
         });
-        missing.retain(|name| {
-            *name != self.effective() && edited.is_none_or(|saved| saved.context != *name)
-        });
+        let mut missing =
+            workspaces::missing_names(saved.chain(&self.group), |name| self.has_context(name));
+        missing.retain(|name| *name != self.effective());
         missing
     }
 
@@ -73,10 +74,19 @@ impl Inspector {
         let missing_group = state.missing_group();
         let show_group = state.context_choices.len() > 1 || !missing_group.is_empty();
         let blocked = workspaces::availability(&effective, missing, state.discovery_status()).err();
-        let contexts = state
-            .context_choices
-            .iter()
-            .map(|(name, _)| {
+        let contexts = missing_group
+            .into_iter()
+            .map(|name| {
+                let checked = state.group.iter().any(|member| member == name);
+                let name = name.to_owned();
+                missing_row(format!("workspace-group:{name}"), &name, checked).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        toggle(&mut this.launcher.group, &name);
+                        cx.notify();
+                    }),
+                )
+            })
+            .chain(state.context_choices.iter().map(|(name, _)| {
                 let primary = *name == effective;
                 let checked = primary || state.group.contains(name);
                 let name = name.clone();
@@ -92,22 +102,22 @@ impl Inspector {
                         cx.notify();
                     }))
                 })
-            })
-            .chain(missing_group.into_iter().map(|name| {
-                let checked = state.group.iter().any(|member| member == name);
-                let name = name.to_owned();
-                missing_row(format!("workspace-group:{name}"), &name, checked).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        toggle(&mut this.launcher.group, &name);
-                        cx.notify();
-                    }),
-                )
             }))
             .collect::<Vec<_>>();
         let namespaces: Vec<_> = state
-            .discovered()
-            .iter()
+            .missing_namespaces()
+            .into_iter()
             .map(|name| {
+                let checked = state.namespaces.iter().any(|chosen| chosen == name);
+                let name = name.to_owned();
+                missing_row(format!("workspace-namespace:{name}"), &name, checked).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        toggle(&mut this.launcher.namespaces, &name);
+                        cx.notify();
+                    }),
+                )
+            })
+            .chain(state.discovered().iter().map(|name| {
                 let checked = state.namespaces.contains(name);
                 let name = name.clone();
                 check_row(
@@ -120,16 +130,6 @@ impl Inspector {
                     toggle(&mut this.launcher.namespaces, &name);
                     cx.notify();
                 }))
-            })
-            .chain(state.missing_namespaces().into_iter().map(|name| {
-                let checked = state.namespaces.iter().any(|chosen| chosen == name);
-                let name = name.to_owned();
-                missing_row(format!("workspace-namespace:{name}"), &name, checked).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        toggle(&mut this.launcher.namespaces, &name);
-                        cx.notify();
-                    }),
-                )
             }))
             .collect();
         let namespace_notice = self.namespace_notice(cx);
