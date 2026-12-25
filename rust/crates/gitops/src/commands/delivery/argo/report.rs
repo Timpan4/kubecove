@@ -403,6 +403,15 @@ impl<'a> Report<'a> {
             .collect()
     }
 
+    /// Whether `status.sync` says which sources Argo CD compared.
+    pub(super) fn names_compared_sources(&self) -> bool {
+        at(self.data(), "/status/sync/comparedTo").is_some_and(|compared| {
+            Source::all(compared)
+                .iter()
+                .any(|source| !source.repo().is_empty())
+        })
+    }
+
     /// The spec changed after the comparison that `status.sync` and `status.resources` report, by
     /// the same fields that make Argo CD compare again. Argo CD writes the spec it compared to
     /// `comparedTo`: every source with its rendering options, the destination and the ignored
