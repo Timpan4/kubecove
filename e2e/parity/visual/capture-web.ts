@@ -22,7 +22,7 @@ async function show(page: Page, view: View) {
             await action(page, { action: "openLauncher" });
             await action(page, { action: "editSavedWorkspace", name: "Parity mock workspace" });
             return;
-        case "workspaces-account":
+        case "account-workspaces":
             await action(page, { action: "configureAccountMock", script: "keepsWorkspaces" });
             await action(page, { action: "configureSettingsMock", script: "oidc-server" });
             await action(page, { action: "openLauncher" });
