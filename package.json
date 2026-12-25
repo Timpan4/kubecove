@@ -1,7 +1,7 @@
 {
   "name": "kubecove",
   "private": true,
-  "version": "0.18.1",
+  "version": "0.18.2",
   "packageManager": "bun@1.4.4",
   "license": "AGPL-3.0-or-later",
   "type": "module",
@@ -71,7 +71,7 @@
     "diff": "9.0.0",
     "tailwind-merge": "3.7.3",
     "yaml": "2.9.1",
-    "zustand": "5.1.0"
+    "zustand": "5.1.1"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
