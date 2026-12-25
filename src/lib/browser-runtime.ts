@@ -64,6 +64,8 @@ type SocketLink =
 	| { kind: "down"; downSince: number }
 	| { kind: "retry"; timer: ReturnType<typeof setTimeout>; downSince: number };
 let link: SocketLink = { kind: "none" };
+const RECONNECT_INTERVAL_MS = 1_000;
+let connectStartedAt = 0;
 const channelIdSeed = new Uint32Array(1);
 globalThis.crypto.getRandomValues(channelIdSeed);
 let nextChannelId = channelIdSeed[0] * 2 ** 20;
@@ -406,6 +408,7 @@ function connectSocket(): void {
 	if (sessionSnapshot.status !== "ready" || !resumeToken) return;
 	const downSince = link.kind === "none" ? null : link.downSince;
 	if (link.kind === "retry") clearTimeout(link.timer);
+	connectStartedAt = Date.now();
 	const next = new WebSocket(socketUrl());
 	const current: Extract<SocketLink, { kind: "socket" }> = { kind: "socket", socket: next, downSince };
 	link = current;
@@ -512,12 +515,14 @@ function scheduleReconnect(): void {
 				: "The server session expired. Reconnect with the server token." });
 		return;
 	}
+	// A connection that worked is resumed at once. Failing ones start at most once per interval.
+	const waitMs = Math.max(0, RECONNECT_INTERVAL_MS - (Date.now() - connectStartedAt));
 	link = {
 		kind: "retry",
 		timer: setTimeout(() => {
 			link = { kind: "down", downSince };
 			connectSocket();
-		}, Math.min(1_000, graceMs - elapsedMs)),
+		}, Math.min(waitMs, graceMs - elapsedMs)),
 		downSince,
 	};
 }
