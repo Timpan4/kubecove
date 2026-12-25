@@ -259,17 +259,19 @@ fn delivery(controller: &DeliveryController, state: DeliveryState) -> String {
     let applied = revision(DeliveryRevisionRole::Applied);
     let available = revision(DeliveryRevisionRole::Available);
     // Argo CD's revisions have an index only when they are of the sources in the spec.
-    let earlier_source = controller.provider == DeliveryProvider::Argo
+    // One without an index can still be of a source that did not change: the history can name no
+    // sources, and another source can be the one that was added, removed or respelled.
+    let unplaced = controller.provider == DeliveryProvider::Argo
         && applied.is_some_and(|applied| applied.source_index.is_none())
         && available.is_some_and(|available| available.source_index.is_some());
     let applied = applied.map(|revision| revision.value.as_str());
     let available = available
         .map(|revision| revision.value.as_str())
-        .filter(|available| earlier_source || Some(*available) != applied);
+        .filter(|available| unplaced || Some(*available) != applied);
     let (applied, available) = short_revisions(applied, available);
     let mut text = match &applied {
-        Some(applied) if earlier_source => {
-            format!("{name} last applied {applied} from an earlier source.")
+        Some(applied) if unplaced => {
+            format!("{name} last applied {applied}, which may be from an earlier source.")
         }
         Some(applied) => format!("{name} last applied {applied}."),
         None => format!("{name} reports no applied revision."),
