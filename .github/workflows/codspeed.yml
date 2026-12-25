@@ -20,6 +20,7 @@ on:
       - "rust/server/**"
       - .github/workflows/ci-cancel-obsolete.yml
       - .github/workflows/ci-pr-closed.yml
+      - .github/workflows/ci-retry-unassigned.yml
       - .github/workflows/ci.yml
       - .github/workflows/dependabot-automerge.yml
       - .github/workflows/e2e.yml

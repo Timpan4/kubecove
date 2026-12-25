@@ -1,0 +1,32 @@
+name: Retry unassigned E2E job
+
+on:
+  workflow_run:
+    workflows: [E2E]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    if: ${{ github.event.workflow_run.event == 'schedule' && github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      # This privileged job never checks out a pull request or downloads its artifacts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: scripts/ci-retry-unassigned.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url');
+            const { join } = require('node:path');
+            const { retryUnassignedJob } = await import(pathToFileURL(join(process.env.GITHUB_WORKSPACE, 'scripts/ci-retry-unassigned.mjs')).href);
+            await retryUnassignedJob({ github, context, core });
