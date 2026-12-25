@@ -13,7 +13,10 @@ mod plugin_path;
 
 use super::{
     ClusterLiveStore,
-    helpers::{client_cache::CachedClient, session_scope::SessionScope},
+    helpers::{
+        client_cache::CachedClient, credential_mode::impersonation_context,
+        session_scope::SessionScope,
+    },
     kubeconfig::{
         KubeconfigSource, cluster_contexts_from_kubeconfig, is_source_key, normalize_env_var,
     },
@@ -135,7 +138,20 @@ impl ClusterAccess {
     pub fn contexts(&self) -> Result<Vec<ClusterContext>, AppError> {
         match &self.source {
             Source::Kubeconfig(source) => {
-                Ok(cluster_contexts_from_kubeconfig(&source.read_kubeconfig()?))
+                let mut contexts = cluster_contexts_from_kubeconfig(&source.read_kubeconfig()?);
+                // Startup checked the server's privileges on this cluster. Registered ones have
+                // their own credential and check.
+                if let Some(home) = impersonation_context() {
+                    contexts.retain(|context| context.name == home);
+                    let registered = super::remote_clusters::names();
+                    contexts.extend(registered.into_iter().filter(|name| name != home).map(
+                        |name| ClusterContext {
+                            name,
+                            is_current: false,
+                        },
+                    ));
+                }
+                Ok(contexts)
             }
             #[cfg(feature = "test-support")]
             Source::Fixed(_) => Ok(Vec::new()),
@@ -262,13 +278,13 @@ impl ClusterAccess {
             }
             #[cfg(feature = "test-support")]
             Source::Fixed(fixed) => {
-                let forwarded = super::helpers::forwarded_bearer::forwarded_bearer_enabled();
+                let mode = super::helpers::credential_mode::credential_mode();
                 let scope = SessionScope::current();
                 let fingerprint = fingerprint::fixed_connection_fingerprint(
                     &self.source_key,
                     cluster_context,
                     &fixed.connection_tag(),
-                    forwarded,
+                    mode,
                     scope.as_deref(),
                 )?;
                 if let Some(expected) = expected

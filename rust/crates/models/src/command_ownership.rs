@@ -36,6 +36,8 @@ pub enum CredentialReach {
     SecureStore,
     /// Uses a connection that an earlier command authenticated.
     OpenConnection,
+    /// The server's own Kubernetes account, only for objects of the session's verified user.
+    ServerAccount,
     /// The local desktop user's own server sign-in or MCP token. Never on a server.
     DesktopSecret,
 }
@@ -131,6 +133,21 @@ pub const COMMAND_OWNERSHIP: &[CommandGroup] = &[
             "list_incident_cockpit",
             "list_rbac_inspection",
             "review_rbac_access",
+            "get_my_account",
+            "list_kubecove_users",
+            "update_kubecove_user",
+        ],
+    },
+    // Saved workspaces belong to the person and outlive every session (ADR 0056).
+    CommandGroup {
+        owner: User,
+        credentials: CredentialReach::ServerAccount,
+        undeclared_state: &[],
+        wrong_scope_crosses_users: true,
+        commands: &[
+            "list_my_workspaces",
+            "save_my_workspace",
+            "delete_my_workspace",
         ],
     },
     // Live work that starts with the session's cluster credentials.
@@ -296,6 +313,7 @@ pub const COMMAND_OWNERSHIP: &[CommandGroup] = &[
             "remote_sign_in",
             "remote_start_new_session",
             "remote_sign_out",
+            "remote_sign_out_everywhere",
         ],
     },
     CommandGroup {
@@ -375,6 +393,7 @@ mod tests {
         "ResourceActionReviewStore",
         "FluxOperationReviewStore",
         "ArgoConnectionStore",
+        "AccountStore",
         "Channel",
     ];
     /// Host state that holds no user's data, or that no server has.

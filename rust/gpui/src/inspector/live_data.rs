@@ -274,10 +274,10 @@ impl Inspector {
             || self.live.custom_watch_ids.contains(id)
     }
 
-    /// Custom kinds present in the selected namespace, or cluster-wide with no
-    /// namespace, as the web's `listPresentCustomResourceKinds` returns them,
-    /// for each of `contexts`, once each by API identity.
-    pub(super) fn discover_kinds(&mut self, contexts: Vec<String>, cx: &mut Context<Self>) {
+    /// Drops the discovered custom kinds and the reads that would bring them back.
+    pub(super) fn forget_kinds(&mut self) {
+        self.live.catalog_task = None;
+        self.live.discovery = None;
         self.live.set_kinds(Vec::new());
         for kind in self.live.catalog.drain(..) {
             let key = super::kind_selection::identity(&kind);
@@ -289,6 +289,13 @@ impl Inspector {
         self.live.primary_catalog_len = 0;
         self.row_index.invalidate_filters();
         self.live.discovery_warnings.clear();
+    }
+
+    /// Custom kinds present in the selected namespace, or cluster-wide with no
+    /// namespace, as the web's `listPresentCustomResourceKinds` returns them,
+    /// for each of `contexts`, once each by API identity.
+    pub(super) fn discover_kinds(&mut self, contexts: Vec<String>, cx: &mut Context<Self>) {
+        self.forget_kinds();
         let namespaces = self.observation.read_namespaces().to_vec();
         let backend = self.backend.clone();
         let timings = self.timings.clone();

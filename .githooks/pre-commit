@@ -36,9 +36,13 @@ if [ -n "$staged_files" ]; then
       e2e/lifecycle.ts)
         scan_content=$(printf '%s\n' "$scan_content" | grep -Ev '^[[:space:]]*(return \{ apiVersion: config\.apiVersion|const bytes = .*record\.kubeconfig|await writeFile\(join\(artifacts, "kubeconfig-summary\.json"|async function desktopSmoke\(\))' || true)
         ;;
-      deploy/kubernetes/kubecove.yaml)
-        # The example references projected credentials by path, never embeds them.
+      deploy/kubernetes/kubecove.yaml|deploy/helm/kubecove/templates/server.yaml)
+        # The manifests reference projected credentials by path, never embed them.
         scan_content=$(printf '%s\n' "$scan_content" | grep -Ev '^    (clusters:|contexts:|users:|current-context: in-cluster)$' || true)
+        ;;
+      deploy/helm/kubecove/values.yaml)
+        # The chart's `users` settings, not a kubeconfig section.
+        scan_content=$(printf '%s\n' "$scan_content" | grep -Ev '^users:$' || true)
         ;;
       e2e/headless-smoke.ts|e2e/specs/desktop/remote.e2e.ts|.agents/skills/verify-kubecove/scripts/kubecove-verify-server.ts)
         # Local echo fixtures have no credential fields; keep scanning their values.

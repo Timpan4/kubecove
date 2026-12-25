@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { saveAccountWorkspacesBeforeLeaving } from "@/features/workspaces/accountWorkspaces";
 	import { onMount } from "svelte";
 	import { Button, Input, Label } from "@/components/ui/svelte";
 	import RemoteSessionNotice from "@/features/remote-connection/RemoteSessionNotice.svelte";
@@ -60,12 +61,12 @@
 
 	// An empty token selects the server by its sign-in mode (ADR 0031).
 	const connect = () => changeServer(() => connectDesktopRemote(serverUrl, token));
-	const disconnect = () => changeServer(disconnectDesktopRemote);
-	const signOut = () => changeServer(signOutDesktopRemote);
+	const disconnect = () => changeServer(() => saveAccountWorkspacesBeforeLeaving().then(disconnectDesktopRemote));
+	const signOut = () => changeServer(() => saveAccountWorkspacesBeforeLeaving().then(signOutDesktopRemote));
 </script>
 
 {#if $desktopRemoteConnection}
-	<div class="mb-3 flex flex-col gap-3 text-sm">
+	<div class="mb-3 flex max-w-xl flex-col gap-3 text-sm">
 		{#if live}
 			<p>Connected to <span class="font-medium">{$desktopRemoteConnection.serverUrl}</span>.</p>
 			<p class="text-muted-foreground">Kubernetes requests and port forwards run through this server. Forwarded ports listen only on 127.0.0.1 on this laptop.</p>

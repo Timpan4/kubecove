@@ -1,6 +1,7 @@
 //! Session notices for a selected remote that is not connected, and their
 //! actions (ADR 0031). Settings > Remote and the workspace content area show
 //! the same notice.
+use super::account_details::refusal_details;
 use super::{
     Inspector, Page,
     controls::{Variant, button},
@@ -9,9 +10,37 @@ use crate::targets::TestSupportExt;
 use crate::{backend::RemoteConnectionSummary, theme::Tokens, ui};
 use gpui_kit::{ClipboardItem, Context, Div, SharedString, Window, div, prelude::*, px};
 use kubecove_host::remote::{
-    RemoteAuthMode, RemoteNotice, RemoteNoticeAction, RemoteSessionState, SIGN_IN_MEMORY_ONLY,
+    RemoteAuthMode, RemoteNoticeAction, RemoteSessionState, SIGN_IN_MEMORY_ONLY,
     SIGN_IN_NOT_DELETED,
 };
+
+/// The text of a notice. A refused sign-in shows its refusal's own title and message.
+pub(super) struct NoticeText {
+    pub(super) title: Option<String>,
+    pub(super) message: String,
+    pub(super) actions: &'static [RemoteNoticeAction],
+}
+
+/// The notice for the remote's state, or `None` while its session is connected.
+pub(super) fn notice_text(remote: &RemoteConnectionSummary) -> Option<NoticeText> {
+    let notice = remote.notice()?;
+    let refusal = remote
+        .access_refusal
+        .as_ref()
+        .filter(|_| remote.session_state == RemoteSessionState::AccessRefused);
+    Some(match refusal {
+        Some(refusal) => NoticeText {
+            title: Some(refusal.title.clone()),
+            message: refusal.message.clone(),
+            actions: notice.actions,
+        },
+        None => NoticeText {
+            title: notice.title.map(str::to_owned),
+            message: notice.message.to_owned(),
+            actions: notice.actions,
+        },
+    })
+}
 
 /// Notes on how this computer keeps the sign-in, shown under a remote's
 /// status or notice.
@@ -92,18 +121,53 @@ impl Inspector {
         self.settings.integrations.session_watch = Some(task);
     }
 
-    fn refresh_remote_status(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn refresh_remote_status(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let read = self.backend.remote_status();
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = read.await;
-            let _ = this.update(cx, |this, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 if let Ok(remote) = result {
-                    this.settings.integrations.remote = remote;
+                    this.apply_remote_status(remote, window, cx);
                 }
                 cx.notify();
             });
         });
         self.settings.integrations.status_read = Some(task.into());
+    }
+
+    /// Shows a status that was read. Another server than the shown one resets the runtime.
+    pub(super) fn apply_remote_status(
+        &mut self,
+        remote: Option<RemoteConnectionSummary>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let had_session = self.remote_has_session();
+        let server = |remote: &Option<RemoteConnectionSummary>| {
+            remote.as_ref().map(|remote| remote.server_url.clone())
+        };
+        let state = &mut self.settings.integrations;
+        let known = std::mem::replace(&mut state.remote_known, true);
+        let switched = known && server(&state.remote) != server(&remote);
+        state.remote = remote;
+        // Why "Sign out everywhere" failed stays on screen when it ended the session.
+        let sign_out_error = self.settings.account.sign_out_error.take();
+        // A new session may be another person's, so nothing of the previous account may stay.
+        let reopened = !had_session
+            && self.remote_has_session()
+            && self.account_workspaces.may_hold_personal();
+        if switched || reopened {
+            self.runtime_changed(window, cx);
+        } else if self.remote_has_session() != had_session {
+            if known {
+                self.reset_account(window, cx);
+            }
+            self.load_account_workspaces(window, cx);
+        }
+        if !switched && sign_out_error.is_some() {
+            self.settings.account.confirming_sign_out = true;
+            self.settings.account.sign_out_error = sign_out_error;
+        }
     }
 
     pub(super) fn remote_notice_action(
@@ -135,7 +199,7 @@ impl Inspector {
                 })
                 .detach();
             }
-            RemoteNoticeAction::StartNewSession => {
+            RemoteNoticeAction::StartNewSession | RemoteNoticeAction::TryAgain => {
                 if self.settings.integrations.remote_call.is_some() || !self.can_leave(cx) {
                     return;
                 }
@@ -148,6 +212,7 @@ impl Inspector {
                 let read = self.backend.remote_start_new_session();
                 self.run_remote_change(read, window, cx);
             }
+            RemoteNoticeAction::SignOut => self.sign_out_settings_remote(window, cx),
             RemoteNoticeAction::CancelConnecting => {
                 if !self.can_leave(cx) {
                     return;
@@ -216,12 +281,11 @@ impl Inspector {
         if self.settings.integrations.remote_call.is_some() || !self.can_leave(cx) {
             return;
         }
-        let read = self.backend.remote_sign_out();
+        let read = self.after_account_saves(|backend| backend.remote_sign_out(), cx);
         self.run_remote_change(read, window, cx);
     }
 
-    /// Runs a call that returns the new summary, and resets the runtime when the
-    /// session opens or closes.
+    /// Runs a call that returns the new summary, and resets the runtime once it answers.
     fn run_remote_change(
         &mut self,
         read: crate::backend::Read<RemoteConnectionSummary>,
@@ -243,28 +307,37 @@ impl Inspector {
         self.start_remote_call(task, cx);
     }
 
-    fn remote_call_failed(&mut self, message: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn remote_call_failed(
+        &mut self,
+        message: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.settings.integrations.remote_error = Some(message);
         self.refresh_remote_status(window, cx);
     }
 
-    fn apply_remote_summary(
+    pub(super) fn apply_remote_summary(
         &mut self,
         summary: Option<RemoteConnectionSummary>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let was_live = self
-            .settings
+        self.settings.integrations.remote = summary;
+        // Always, also when no session was live before. A session the server ended first leaves
+        // the previous person's open details, logs and rows behind.
+        self.runtime_changed(window, cx);
+    }
+
+    /// Whether the selected remote's session is open, also while its socket reconnects.
+    pub(super) fn remote_has_session(&self) -> bool {
+        self.settings
             .integrations
             .remote
             .as_ref()
-            .is_some_and(is_live);
-        let live = summary.as_ref().is_some_and(is_live);
-        self.settings.integrations.remote = summary;
-        if live || was_live {
-            self.runtime_changed(window, cx);
-        }
+            .is_some_and(|remote| {
+                is_live(remote) || remote.session_state == RemoteSessionState::Reconnecting
+            })
     }
 
     /// The notice in place of cluster views while the selected remote is not
@@ -277,7 +350,7 @@ impl Inspector {
             return None;
         }
         let remote = self.settings.integrations.remote.as_ref()?;
-        let notice = remote.notice()?;
+        let notice = notice_text(remote)?;
         Some(
             div()
                 .flex()
@@ -303,7 +376,7 @@ impl Inspector {
 
     pub(super) fn remote_notice(
         &self,
-        notice: &RemoteNotice,
+        notice: &NoticeText,
         remote: &RemoteConnectionSummary,
         place: NoticePlace,
         cx: &mut Context<Self>,
@@ -311,20 +384,28 @@ impl Inspector {
         let (prefix, buttons) = (place.text(), place.button());
         let busy = self.settings.integrations.remote_call.is_some();
         let mut body = div().flex().flex_col().gap(px(8.));
-        if let Some(title) = notice.title {
+        if let Some(title) = &notice.title {
             body = body.child(
-                ui::medium(ui::sm(title))
+                ui::medium(ui::sm(title.clone()))
                     .id(SharedString::from(format!("{prefix}-title")))
                     .test_support()
-                    .aria_label(title),
+                    .aria_label(title.clone()),
             );
         }
         body = body.child(
-            ui::sm(notice.message)
+            ui::sm(notice.message.clone())
                 .id(SharedString::from(format!("{prefix}-message")))
                 .test_support()
-                .aria_label(notice.message),
+                .aria_label(notice.message.clone()),
         );
+        // What to send an admin when access was refused (ADR 0056).
+        if let Some(refusal) = remote
+            .access_refusal
+            .as_ref()
+            .filter(|_| remote.session_state == RemoteSessionState::AccessRefused)
+        {
+            body = body.child(refusal_details(prefix, refusal));
+        }
         body = body.children(sign_in_notes(remote, prefix));
         let mut actions = div().flex().flex_wrap().gap(px(8.));
         for (index, action) in notice.actions.iter().copied().enumerate() {

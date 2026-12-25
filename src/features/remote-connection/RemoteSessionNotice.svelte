@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AccessRefusalDetails from "@/features/account/AccessRefusalDetails.svelte";
 	import { copyText } from "@/components/copy-text";
 	import { copyToast } from "@/components/CopyToast.svelte";
 	import { Button } from "@/components/ui/svelte";
@@ -6,9 +7,11 @@
 	import { type RemoteNotice, type RemoteNoticeAction, REMOTE_NOTICE_LABELS } from "@/lib/remote-notice";
 	import {
 		cancelDesktopRemoteSignIn,
+		desktopRemoteConnection,
 		desktopRemoteSignInLink,
 		disconnectDesktopRemote,
 		signInDesktopRemote,
+		signOutDesktopRemote,
 		startNewDesktopRemoteSession,
 	} from "@/lib/remote-runtime";
 
@@ -33,7 +36,8 @@
 		try {
 			if (action === "signIn") await signInDesktopRemote();
 			else if (action === "cancelSignIn") await cancelDesktopRemoteSignIn();
-			else if (action === "startNewSession") await startNewDesktopRemoteSession();
+			else if (action === "startNewSession" || action === "tryAgain") await startNewDesktopRemoteSession();
+			else if (action === "signOut") await signOutDesktopRemote();
 			else await disconnectDesktopRemote();
 		} catch (reason) {
 			onError(messageFromError(reason));
@@ -46,6 +50,7 @@
 <div class="flex flex-col gap-2 text-sm">
 	{#if notice.title}<p class="font-medium">{notice.title}</p>{/if}
 	<p>{notice.message}</p>
+	{#if $desktopRemoteConnection?.accessRefusal}<AccessRefusalDetails refusal={$desktopRemoteConnection.accessRefusal} />{/if}
 	{#each notes as note (note)}<p class="text-xs text-muted-foreground">{note}</p>{/each}
 	<div class="flex flex-wrap gap-2">
 		{#each notice.actions as action, index (action)}

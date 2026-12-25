@@ -6,6 +6,7 @@ use k8s_openapi::api::authorization::v1::{
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use kube::Client;
 use kube::api::{Api, ApiResource, PostParams};
+use kubecove_kube::commands::{CapAction, cap_refusal};
 
 pub(super) async fn permission(
     client: &Client,
@@ -13,6 +14,20 @@ pub(super) async fn permission(
     target: &FluxOperationTarget,
 ) -> FluxOperationPermission {
     let required_permission = format!("patch {}.{}", resource.plural, resource.group);
+    // The deployment's cap refuses what the user's own RBAC may allow (ADR 0056).
+    if let Some(reason) = cap_refusal(&CapAction {
+        verb: "patch",
+        group: &resource.group,
+        resource: &resource.plural,
+        subresource: None,
+        namespace: Some(&target.namespace),
+    }) {
+        return FluxOperationPermission {
+            allowed: false,
+            reason,
+            required_permission,
+        };
+    }
     // The answer can carry detail from an authorizer, so only the outcome is shown.
     let (allowed, reason) = match review(client, resource, target).await {
         Some(true) => (true, "Allowed".to_string()),

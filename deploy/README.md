@@ -35,7 +35,9 @@ The default command and the Kubernetes example pass `--quiet`, so startup prints
 
 ## Choose Kubernetes permissions
 
-The server acts in the cluster with one identity: the kubeconfig credentials you mount. Every user who can sign in to KubeCove shares that identity, whichever authentication mode you choose. OIDC and Cloudflare Access decide who may sign in. They do not pass user identities to Kubernetes RBAC.
+To give each person their own Kubernetes permissions, use the [Helm chart](helm/kubecove) and [Per-user Kubernetes access](../docs/kubernetes-users.md). That guide also covers moving from the example below, which uses one shared account.
+
+In the example, the server acts in the cluster with one identity: the kubeconfig credentials you mount. Every user who can sign in to KubeCove shares that identity, whichever authentication mode you choose. In this shared mode, OIDC and Cloudflare Access decide who may sign in. They do not pass user identities to Kubernetes RBAC.
 
 The example binds a dedicated ServiceAccount to the built-in `view` ClusterRole across namespaces. `view` excludes Secrets, Pod exec, port forwarding and resource changes, so some panels show permission errors. KubeCove reports those resource types as unavailable and keeps showing the readable ones.
 

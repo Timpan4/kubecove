@@ -175,6 +175,11 @@ impl MapState {
             .resize_with(next.topology.nodes.len(), || None);
     }
 
+    /// Drops the graph of an earlier person or server.
+    pub(in crate::inspector) fn forget_topology(&mut self) {
+        self.clear_topology(TopologyLoad::Loading);
+    }
+
     /// Replaces the graph with `load`, which is not `Ready`, and returns the
     /// graph to `retire`.
     pub(super) fn clear_topology(&mut self, load: TopologyLoad) -> Option<Graph> {

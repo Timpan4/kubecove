@@ -122,9 +122,12 @@ async fn run(
     };
     if moved {
         // A stalled peer must not prevent revocation. Send the notice when the sink is ready.
-        let _ = outgoing
-            .send(Message::Text("{\"type\":\"session_moved\"}".into()))
-            .now_or_never();
+        let notice = if owner.access_changed() {
+            r#"{"type":"access_changed"}"#
+        } else {
+            r#"{"type":"session_moved"}"#
+        };
+        let _ = outgoing.send(Message::Text(notice.into())).now_or_never();
     }
     let _ = outgoing.close().now_or_never();
     {

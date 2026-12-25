@@ -31,6 +31,7 @@ use crate::models::{
     ArgoConnectionProfile, ArgoConnectionStatus, ArgoServerCapability, ArgoServerEndpoint,
     ArgoTunnelTargetPreview,
 };
+use kubecove_kube::commands::registered_cluster_id;
 use serde_json::{Value, json};
 use std::{
     net::{Ipv4Addr, SocketAddr, SocketAddrV4},
@@ -176,6 +177,25 @@ fn request_error(error: reqwest::Error, pin: Option<&(String, PresentedCertifica
     safe_http_error(error)
 }
 
+/// A registered cluster can be replaced while a connection starts. Its token must neither go
+/// to the new cluster nor be remembered for it.
+fn require_registration(
+    profile: &ArgoConnectionProfile,
+    registration: Option<&str>,
+) -> Result<(), AppError> {
+    let now = profile
+        .cluster_context
+        .as_deref()
+        .and_then(registered_cluster_id);
+    if now.as_deref() == registration {
+        return Ok(());
+    }
+    Err(AppError::new(
+        "the registration of this cluster changed while connecting; try again",
+        AppErrorKind::ArgoConnection,
+    ))
+}
+
 pub async fn connect_argo_server(
     id: String,
     server_url: String,
@@ -213,8 +233,12 @@ pub async fn connect_argo_server(
     let password = password.filter(|value| !value.is_empty());
     let submitted_credentials =
         submitted_token.is_some() || username.is_some() || password.is_some();
+    let registration = profile
+        .cluster_context
+        .as_deref()
+        .and_then(registered_cluster_id);
     let stored = if remember_credential {
-        load_credential(&credential_store, &profile)?
+        load_credential(&credential_store, &profile, registration.as_deref())?
     } else {
         None
     };
@@ -255,6 +279,7 @@ pub async fn connect_argo_server(
                 *service_port,
             )
             .await?;
+            require_registration(&profile, registration.as_deref())?;
             // A remembered credential was saved after a full confirmation of this Service.
             let service_level_allowed = !submitted_credentials && stored.is_some();
             let confirmed = verify_confirmed_target(
@@ -349,12 +374,14 @@ pub async fn connect_argo_server(
         custom_ca_pem.as_deref(),
     );
     if remember_credential && (submitted_credentials || stored.is_none() || pin_changed) {
+        require_registration(&profile, registration.as_deref())?;
         save_credential(
             &credential_store,
             &profile,
             &token,
             generation.clone(),
             certificate_sha256,
+            registration,
         )?;
     } else if !remember_credential {
         // A stale remembered credential must not revive on a later reconnect.

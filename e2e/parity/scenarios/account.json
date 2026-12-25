@@ -1,0 +1,792 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "settings-account.local-and-shared",
+      "title": "Account names the local kubeconfig, and a shared server account says everyone uses it",
+      "steps": [
+        {
+          "action": "configureAccountMock",
+          "script": "local"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Account"
+        },
+        {
+          "action": "expectSettingsHeading",
+          "heading": "Account"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "This computer"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "KubeCove uses this computer's kubeconfig. Nobody is signed in."
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Sign out everywhere"
+        },
+        {
+          "action": "closeSettings"
+        },
+        {
+          "action": "configureAccountMock",
+          "script": "shared"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Account"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Shared Kubernetes account"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Everyone who can open this server uses the same Kubernetes account."
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "system:serviceaccount:kubecove:kubecove"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Refresh users"
+        }
+      ]
+    },
+    {
+      "id": "settings-account.member",
+      "title": "A member sees their Kubernetes identity, ignored groups, deployment limits and sessions, and cannot manage users",
+      "steps": [
+        {
+          "action": "configureAccountMock",
+          "script": "member"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Account"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Anna Berg"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "The server acts as you. Your Kubernetes RBAC decides what you can do."
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "kubecove:user"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "developers"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "system:masters: names that start with system: or kubecove: are reserved"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "This KubeCove deployment is read-only, whatever your Kubernetes RBAC allows. Exceptions: terminals and port forwards, changes in dev."
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "u-6dad79fe775e363fde77c741e01a6e4f"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "This session"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Another session"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "No visible access"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Your Kubernetes RBAC does not allow you to list users.kubecove.io, so you cannot manage users here."
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Refresh users"
+        }
+      ]
+    },
+    {
+      "id": "settings-account.no-visible-access-notice",
+      "title": "A signed-in person with nothing to read gets a workspace notice they can dismiss",
+      "steps": [
+        {
+          "action": "configureAccountMock",
+          "script": "member"
+        },
+        {
+          "action": "configureSettingsMock",
+          "script": "oidc-server"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Remote server"
+        },
+        {
+          "action": "fillSettingsField",
+          "field": "Server URL",
+          "value": "http://127.0.0.1:43117"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Connect"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Sign in"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Connected to http://127.0.0.1:43117."
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "No visible access"
+        },
+        {
+          "action": "closeSettings"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "No visible access"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Dismiss"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "No visible access"
+        }
+      ]
+    },
+    {
+      "id": "settings-users.manage",
+      "title": "An admin creates, groups, blocks, unblocks and signs out users after confirming each change",
+      "steps": [
+        {
+          "action": "configureAccountMock",
+          "script": "admin"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Account"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Missing groups"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Your identity provider left out your groups because you have too many. Roles bound to those groups may not apply."
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "User objects in namespace kubecove. Changes use your own Kubernetes permissions."
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "No user object yet"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Create user Anna Berg"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Create a user for Anna Berg?"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "User u-6dad79fe775e363fde77c741e01a6e4f in namespace kubecove"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Create user"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Create a user for Anna Berg?"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "No user object yet"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Edit groups for Anna Berg"
+        },
+        {
+          "action": "fillSettingsField",
+          "field": "KubeCove groups",
+          "value": "platform-admins"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "\"platform-admins\" is not a KubeCove group. Names start with kubecove: and use printable ASCII."
+        },
+        {
+          "action": "fillSettingsField",
+          "field": "KubeCove groups",
+          "value": "kubecove:team-a"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "is not a KubeCove group"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Save groups"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "One group per line"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Groups: kubecove:team-a"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Block Bo Lind"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Block Bo Lind?"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Cancel"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Block Bo Lind?"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Block Bo Lind"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Block user"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Block Bo Lind?"
+        },
+        {
+          "action": "expectAccessibleName",
+          "name": "Unblock Bo Lind"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Unblock Cam Holt"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "They can open a session again with their current access."
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Unblock user"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Unblock Cam Holt?"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Sign out Cam Holt everywhere"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Every sign-in they made before now ends. They can sign in again."
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Sign out user"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Sign Cam Holt out everywhere?"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Edit groups for Alex Admin"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Kubernetes gives you every role bound to these groups. Your open sessions end, including this one, so the change applies at once."
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Cancel"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Kubernetes gives you every role bound to these groups. Your open sessions end, including this one, so the change applies at once."
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Sign out Alex Admin everywhere"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "This ends all your KubeCove sessions on this server, including this one. You then sign in again."
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Cancel"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Sign out everywhere?"
+        }
+      ]
+    },
+    {
+      "id": "settings-users.retry",
+      "title": "A users list that could not be read says why and can be read again",
+      "steps": [
+        {
+          "action": "configureAccountMock",
+          "script": "usersUnavailable"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Account"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Kubernetes did not answer in time."
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Refresh users"
+        },
+        {
+          "action": "configureAccountMock",
+          "script": "admin"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Try again"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Kubernetes did not answer in time."
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "User objects in namespace kubecove. Changes use your own Kubernetes permissions."
+        }
+      ]
+    },
+    {
+      "id": "settings-account.sign-out-everywhere",
+      "title": "Sign out everywhere asks first, then returns the selected server to its sign-in",
+      "steps": [
+        {
+          "action": "configureAccountMock",
+          "script": "admin"
+        },
+        {
+          "action": "configureSettingsMock",
+          "script": "oidc-server"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Remote server"
+        },
+        {
+          "action": "fillSettingsField",
+          "field": "Server URL",
+          "value": "http://127.0.0.1:43117"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Connect"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Sign in"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Connected to http://127.0.0.1:43117."
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Account"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Sign out everywhere"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Sign out everywhere?"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Cancel"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Sign out everywhere?"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Sign out everywhere"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Sign out of all sessions"
+        },
+        {
+          "action": "expectNoSettingsText",
+          "value": "Sign out everywhere?"
+        },
+        {
+          "action": "closeSettings"
+        },
+        {
+          "action": "expectRemoteNotice",
+          "value": "Sign in to KubeCove"
+        }
+      ]
+    },
+    {
+      "id": "settings-account.access-refused-and-changed",
+      "title": "A refused sign-in says what to send an admin, and changed access offers a new session",
+      "steps": [
+        {
+          "action": "configureSettingsMock",
+          "script": "oidc-server"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Remote server"
+        },
+        {
+          "action": "fillSettingsField",
+          "field": "Server URL",
+          "value": "http://127.0.0.1:43117"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Connect"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Sign in"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Connected to http://127.0.0.1:43117."
+        },
+        {
+          "action": "closeSettings"
+        },
+        {
+          "action": "expectNoRemoteNotice"
+        },
+        {
+          "action": "remoteSessionSignal",
+          "state": "accessRefused"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Remote server"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Waiting for access"
+        },
+        {
+          "action": "closeSettings"
+        },
+        {
+          "action": "expectRemoteNotice",
+          "value": "Waiting for access"
+        },
+        {
+          "action": "expectRemoteNotice",
+          "value": "Your KubeCove user hasn't been created yet. Ask an admin to create your user."
+        },
+        {
+          "action": "expectRemoteNotice",
+          "value": "Send your admin the KubeCove user, issuer and subject below."
+        },
+        {
+          "action": "expectRemoteNotice",
+          "value": "u-6dad79fe775e363fde77c741e01a6e4f"
+        },
+        {
+          "action": "expectRemoteNotice",
+          "value": "https://id.example.com/"
+        },
+        {
+          "action": "expectRemoteNotice",
+          "value": "6f1c0b7e"
+        },
+        {
+          "action": "clickRemoteNoticeButton",
+          "label": "Try again"
+        },
+        {
+          "action": "expectNoRemoteNotice"
+        },
+        {
+          "action": "remoteSessionSignal",
+          "state": "accessChanged"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Remote server"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Your access changed"
+        },
+        {
+          "action": "closeSettings"
+        },
+        {
+          "action": "expectRemoteNotice",
+          "value": "Your access changed"
+        },
+        {
+          "action": "clickRemoteNoticeButton",
+          "label": "Start a new session"
+        },
+        {
+          "action": "expectNoRemoteNotice"
+        },
+        {
+          "action": "remoteSessionSignal",
+          "state": "accessRefused"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Remote server"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Waiting for access"
+        },
+        {
+          "action": "closeSettings"
+        },
+        {
+          "action": "clickRemoteNoticeButton",
+          "label": "Sign out"
+        },
+        {
+          "action": "expectRemoteNotice",
+          "value": "Sign in to KubeCove"
+        }
+      ]
+    },
+    {
+      "id": "account-workspaces.follow-the-person",
+      "title": "A signed-in person's workspaces come from the server, a rename and a new workspace are still there after reconnecting, and this computer's own workspaces stay apart",
+      "steps": [
+        {
+          "action": "configureAccountMock",
+          "script": "keepsWorkspaces"
+        },
+        {
+          "action": "configureSettingsMock",
+          "script": "oidc-server"
+        },
+        {
+          "action": "openLauncher"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Remote server"
+        },
+        {
+          "action": "fillSettingsField",
+          "field": "Server URL",
+          "value": "http://127.0.0.1:43117"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Connect"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Sign in"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Connected to http://127.0.0.1:43117."
+        },
+        {
+          "action": "closeSettings"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Workspaces are saved to your account on this server."
+        },
+        {
+          "action": "expectSavedWorkspace",
+          "name": "Payments on call",
+          "summary": "mock-dev / payments / Pod, Deployment"
+        },
+        {
+          "action": "expectNoSavedWorkspace",
+          "name": "Parity mock workspace"
+        },
+        {
+          "action": "editSavedWorkspace",
+          "name": "Payments on call"
+        },
+        {
+          "action": "nameWorkspace",
+          "value": "Payments duty"
+        },
+        {
+          "action": "saveWorkspace"
+        },
+        {
+          "action": "nameWorkspace",
+          "value": "Made on this device"
+        },
+        {
+          "action": "createWorkspace"
+        },
+        {
+          "action": "expectOpenWorkspace",
+          "name": "Made on this device",
+          "context": "mock-dev"
+        },
+        {
+          "action": "openLauncher"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Remote server"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Disconnect"
+        },
+        {
+          "action": "expectRuntimeEndpoint",
+          "value": "local"
+        },
+        {
+          "action": "closeSettings"
+        },
+        {
+          "action": "expectSavedWorkspace",
+          "name": "Parity mock workspace",
+          "summary": "mock-dev / All namespaces / Pod, Deployment +7"
+        },
+        {
+          "action": "expectNoSavedWorkspace",
+          "name": "Payments duty"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Remote server"
+        },
+        {
+          "action": "fillSettingsField",
+          "field": "Server URL",
+          "value": "http://127.0.0.1:43117"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Connect"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Connected to http://127.0.0.1:43117."
+        },
+        {
+          "action": "closeSettings"
+        },
+        {
+          "action": "expectSavedWorkspace",
+          "name": "Payments duty",
+          "summary": "mock-dev / payments / Pod, Deployment"
+        },
+        {
+          "action": "expectSavedWorkspace",
+          "name": "Made on this device",
+          "summary": "mock-dev / All namespaces / Pod, Deployment +7"
+        },
+        {
+          "action": "deleteSavedWorkspace",
+          "name": "Payments duty",
+          "confirm": true
+        },
+        {
+          "action": "expectNoSavedWorkspace",
+          "name": "Payments duty"
+        }
+      ]
+    }
+  ]
+}

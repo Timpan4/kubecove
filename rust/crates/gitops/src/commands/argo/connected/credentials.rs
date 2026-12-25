@@ -42,6 +42,10 @@ pub(super) struct StoredCredential {
     /// Tunnel HTTPS certificate confirmed with this credential; reconnects accept only it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) certificate_sha256: Option<String>,
+    /// The version of the registered cluster (ADR 0056) it was saved for. One registered
+    /// later under the same name must not receive this token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    registration: Option<String>,
 }
 
 impl std::fmt::Debug for StoredCredential {
@@ -51,6 +55,7 @@ impl std::fmt::Debug for StoredCredential {
             .field("token", &"[REDACTED]")
             .field("generation", &self.generation)
             .field("certificate_sha256", &self.certificate_sha256)
+            .field("registration", &self.registration)
             .finish()
     }
 }
@@ -86,6 +91,7 @@ fn credential_error(error: keyring::Error) -> AppError {
 pub(super) fn load_credential(
     store: &dyn CredentialStore,
     profile: &ArgoConnectionProfile,
+    registration: Option<&str>,
 ) -> Result<Option<StoredCredential>, AppError> {
     let value = store.read(&credential_key(profile))?;
     let Some(value) = value else { return Ok(None) };
@@ -96,6 +102,7 @@ pub(super) fn load_credential(
                 token: value,
                 generation: Uuid::new_v4().to_string(),
                 certificate_sha256: None,
+                registration: None,
             };
             save_credential(
                 store,
@@ -103,12 +110,14 @@ pub(super) fn load_credential(
                 &record.token,
                 record.generation.clone(),
                 None,
+                None,
             )?;
             record
         }
         Err(_) => return Ok(None),
     };
-    Ok((!record.token.is_empty()).then_some(record))
+    let usable = !record.token.is_empty() && record.registration.as_deref() == registration;
+    Ok(usable.then_some(record))
 }
 
 pub(super) fn save_credential(
@@ -117,11 +126,13 @@ pub(super) fn save_credential(
     token: &str,
     generation: String,
     certificate_sha256: Option<String>,
+    registration: Option<String>,
 ) -> Result<(), AppError> {
     let value = serde_json::to_string(&StoredCredential {
         token: token.into(),
         generation,
         certificate_sha256,
+        registration,
     })
     .map_err(|error| {
         AppError::new(

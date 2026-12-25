@@ -145,7 +145,7 @@ test("Rust pass records require exact inputs, runner identity and a pull request
     // GitHub leaves skipped background steps out of the steps context entirely.
     const server = { PASS_TASK: "server", PASS_KEY: key.replace("gpui-test", "server") };
     const serverIds = ["setup-mbx", "activate-cargo", "dependency-tree", "api-only", "browser-build", "test-server", "lint-server", "build-server", "headless-report"];
-    const background = ["server-command-contract", "http-lifecycle"];
+    const background = ["server-command-contract", "http-lifecycle", "per-user-access"];
     const base = Object.fromEntries(["setup-rust", "rust-cache", "rust-pass", "pass-cache", "decide-pass"].map((id) => [id, { outcome: "success", conclusion: "success" }]));
     const ran = { ...base, "decide-pass": { ...base["decide-pass"], outputs: { skip: "false" } }, ...Object.fromEntries([...serverIds, ...background].map((id) => [id, { outcome: "success", conclusion: "success" }])) };
     const serverKey = cache(server).key;
@@ -240,6 +240,7 @@ for (const [path, selected] of [
   ["tests/fixtures/CopyableTextHost.svelte", ["frontend"]],
   ["tests/fixtures/kubernetes/pod-running.json", ["frontend", "rust"]],
   ["src/lib/tauri-dev-mock-overview.json", ["frontend", "rust"]],
+  ["src/lib/account-mocks.json", ["frontend", "rust"]],
   ["rust/Cargo.lock", ["nix", "rust"]],
   ["tools/new-cli/Cargo.lock", ["nix", "rust"]],
   ["Cargo.toml", ["nix", "rust"]],
@@ -562,7 +563,7 @@ test("compiler bundles keep the original inputs while pass keys use the full aud
   const { matrix } = await detect([".github/workflows/ci.yml"]);
   const notes = "':(exclude,glob)rust/**/*.md'";
   const desktop = `rust :!rust/gpui :!rust/server ${notes}`;
-  const gpui = `rust :!rust/server ${notes} src/lib/*-workspace.json src/lib/tauri-dev-mock-overview.json .github/actions/setup-linux-native-deps .github/actions/setup-gpui-ci-profile`;
+  const gpui = `rust :!rust/server ${notes} src/lib/*-workspace.json src/lib/tauri-dev-mock-overview.json src/lib/account-mocks.json .github/actions/setup-linux-native-deps .github/actions/setup-gpui-ci-profile`;
   const server = `rust :!rust/gpui ${notes}`;
   assert.deepEqual(Object.fromEntries(matrix.include.filter(({ workspace }) => workspace).map(({ task, inputs }) => [task, inputs])), {
     rust: desktop, "gpui-clippy": gpui, "gpui-test": gpui, server,

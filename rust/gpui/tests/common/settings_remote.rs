@@ -18,6 +18,7 @@ fn summary(server_url: String, auth_mode: RemoteAuthMode) -> RemoteConnectionSum
         session_state: RemoteSessionState::Connected,
         sign_in_memory_only: false,
         sign_in_not_deleted: false,
+        access_refusal: None,
     }
 }
 
@@ -41,6 +42,9 @@ impl Fixture {
         };
         selected.session_state = state;
         selected.connected = state == RemoteSessionState::Reconnecting;
+        // The refusal names the reason and the next step, as the host sends it (ADR 0056).
+        selected.access_refusal =
+            (state == RemoteSessionState::AccessRefused).then(super::account::refusal);
         if state == RemoteSessionState::SignInExpired {
             self.settings
                 .sign_ins
@@ -197,6 +201,7 @@ impl Fixture {
                 .unwrap()
                 .contains(&selected.server_url);
         selected.connected = held;
+        selected.access_refusal = None;
         selected.session_state = if held {
             RemoteSessionState::Connected
         } else {
@@ -220,6 +225,7 @@ impl Fixture {
             .unwrap()
             .remove(&selected.server_url);
         selected.connected = false;
+        selected.access_refusal = None;
         selected.session_state = RemoteSessionState::SignInRequired;
         selected.sign_in_memory_only = false;
         // The credential store refuses to delete the sign-in.

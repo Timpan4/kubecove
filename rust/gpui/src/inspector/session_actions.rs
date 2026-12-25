@@ -41,6 +41,7 @@ impl Inspector {
             return;
         }
         self.sessions.action = SessionAction::Running;
+        let epoch = self.sessions.epoch;
         let context = self.scope.context.clone();
         // Closing or switching the workspace keeps `scope.context`, so the
         // workspace that started the forward must still be the open one.
@@ -69,6 +70,9 @@ impl Inspector {
                 }
             }
             let _ = this.update_in(cx, |this, window, cx| {
+                if this.sessions.epoch != epoch {
+                    return;
+                }
                 if clear_local
                     && let Ok(results) = &result
                     && let Some(session) = results.iter().find_map(|r| r.as_ref().ok())
@@ -114,9 +118,13 @@ impl Inspector {
             return;
         }
         self.sessions.action = SessionAction::Running;
+        let epoch = self.sessions.epoch;
         cx.spawn(async move |this, cx| {
             let result = read.await;
             let _ = this.update(cx, |this, cx| {
+                if this.sessions.epoch != epoch {
+                    return;
+                }
                 this.sessions.action =
                     SessionAction::finished(result.err().map(|e| e.message).into_iter().collect());
                 this.load_sessions(cx);

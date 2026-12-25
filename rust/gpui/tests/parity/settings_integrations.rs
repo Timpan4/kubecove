@@ -1,7 +1,7 @@
 //! User actions for the settings host adapters. No dialog or external server opens.
 use super::{locate, replace_text, string};
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
-use gpui_kit::{App, Window};
+use gpui_kit::{App, ScrollDelta, Window, point, px};
 use serde_json::Value;
 
 pub fn act(window: &mut Window, cx: &mut App, step: &Value) -> bool {
@@ -9,15 +9,17 @@ pub fn act(window: &mut Window, cx: &mut App, step: &Value) -> bool {
         "fillSettingsField" => replace_text(
             window,
             cx,
-            if string(step, "field") == "Server URL" {
-                "remote-server-url"
-            } else {
-                "remote-server-token"
+            match string(step, "field") {
+                "Server URL" => "remote-server-url",
+                "KubeCove groups" => "kubecove-groups",
+                _ => "remote-server-token",
             },
             string(step, "value"),
         ),
         "clickSettingsButton" => {
-            window.click(format!("settings-button:{}", string(step, "label")), cx)
+            let id = format!("settings-button:{}", string(step, "label"));
+            reveal_in_page(window, cx, &id);
+            window.click(id, cx)
         }
         "expectSettingsText" => {
             assert!(
@@ -140,23 +142,14 @@ pub fn act(window: &mut Window, cx: &mut App, step: &Value) -> bool {
             }));
         }
         "configureSettingsMock"
+        | "configureAccountMock"
         | "expectRuntimeEndpoint"
         | "expectWorkspaceExport"
         | "expectExportedShortcut"
         | "dropRemoteConnection"
         | "remoteSessionSignal" => {}
         "expectRemoteNotice" => {
-            let texts: Vec<String> = [
-                "remote-content-notice-title",
-                "remote-content-notice-message",
-            ]
-            .into_iter()
-            .filter_map(|id| {
-                window
-                    .try_find(id)
-                    .and_then(|element| element.label().map(str::to_owned))
-            })
-            .collect();
+            let texts = remote_notice_texts(window);
             assert!(
                 texts
                     .iter()
@@ -178,4 +171,50 @@ pub fn act(window: &mut Window, cx: &mut App, step: &Value) -> bool {
         _ => return false,
     }
     true
+}
+
+/// The labels of the notice shown in the workspace and in Settings: its title, its message
+/// and the detail lines of a refused sign-in (`{place}-detail-{n}`, numbered from zero).
+fn remote_notice_texts(window: &mut Window) -> Vec<String> {
+    let mut texts = Vec::new();
+    for place in ["remote-content-notice", "settings-notice"] {
+        for id in [format!("{place}-title"), format!("{place}-message")] {
+            texts.extend(
+                window
+                    .try_find(id)
+                    .and_then(|element| element.label().map(str::to_owned)),
+            );
+        }
+        for index in 0.. {
+            let Some(element) = window.try_find(format!("{place}-detail-{index}")) else {
+                break;
+            };
+            texts.extend(element.label().map(str::to_owned));
+        }
+    }
+    texts
+}
+
+/// A web click scrolls its target into view first. Scrolls the settings page until the
+/// button's centre is in the page, so a long Users list is reachable without a scroll step.
+fn reveal_in_page(window: &mut Window, cx: &mut App, id: &str) {
+    for _ in 0..8 {
+        window.render_frame(cx);
+        let Some(target) = window
+            .try_find(id.to_owned())
+            .map(|element| element.bounds())
+        else {
+            return;
+        };
+        let page = window.find("page").bounds();
+        let offset = target.center().y - page.center().y;
+        if f32::from(offset).abs() < 4. {
+            return;
+        }
+        window.scroll(
+            "page",
+            ScrollDelta::Pixels(point(px(0.), px(-f32::from(offset)))),
+            cx,
+        );
+    }
 }

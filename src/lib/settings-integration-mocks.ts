@@ -6,6 +6,7 @@ import compareWorkspace from "./overview-compare-workspace.json";
 import foreignKindWorkspace from "./overview-foreign-kind-workspace.json";
 import unavailableWorkspace from "./overview-unavailable-workspace.json";
 import { setAppUpdatesEnabledForTests } from "./release-channel";
+import { accessRefusalMock } from "./tauri-dev-mock-account";
 import type { RemoteAuthMode, RemoteConnectionSummary, RemoteSessionState } from "./remote-runtime";
 import workspace from "./settings-integration-workspace.json";
 
@@ -82,7 +83,7 @@ export function workspaceExportMock(): string { return exportedWorkspace; }
 export function selectedDialogPath(): string | null { return dialogPath; }
 export function remoteMockStatus(): RemoteConnectionSummary | null { return selected; }
 function liveSummary(serverUrl: string, authMode: RemoteAuthMode): RemoteConnectionSummary {
-	return { serverUrl, serverVersion: "0.13.0", sessionGraceSeconds: 300, connected: true, credentialStore: "encryptedFile", authMode, sessionState: "connected", signInMemoryOnly: false, signInNotDeleted: false };
+	return { serverUrl, serverVersion: "0.13.0", sessionGraceSeconds: 300, connected: true, credentialStore: "encryptedFile", authMode, sessionState: "connected", signInMemoryOnly: false, signInNotDeleted: false, accessRefusal: null };
 }
 /** An empty token selects the server by the sign-in mode the configured script gives it (ADR 0031). */
 export function connectRemoteMock(serverUrl: string, token = ""): RemoteConnectionSummary {
@@ -120,7 +121,7 @@ export function signInLinkRemoteMock(): string | null {
 export function startNewSessionRemoteMock(): RemoteConnectionSummary {
 	if (!selected) throw new Error("Select a remote KubeCove server first.");
 	const held = selected.authMode === "token" || signIns.has(selected.serverUrl);
-	selected = { ...selected, connected: held, sessionState: held ? "connected" : "signInExpired" };
+	selected = { ...selected, connected: held, sessionState: held ? "connected" : "signInExpired", accessRefusal: null };
 	return selected;
 }
 export function signOutRemoteMock(): RemoteConnectionSummary {
@@ -128,14 +129,18 @@ export function signOutRemoteMock(): RemoteConnectionSummary {
 	signIns.delete(selected.serverUrl);
 	// The credential store refuses to delete the sign-in.
 	const signInNotDeleted = remoteScript === "oidc-store-keeps-sign-in";
-	selected = { ...selected, connected: false, sessionState: "signInRequired", signInMemoryOnly: false, signInNotDeleted };
+	selected = { ...selected, connected: false, sessionState: "signInRequired", signInMemoryOnly: false, signInNotDeleted, accessRefusal: null };
 	return selected;
+}
+/** Ends every sign-in this person has on the server, this app's included. */
+export function signOutEverywhereRemoteMock(): RemoteConnectionSummary {
+	return signOutRemoteMock();
 }
 /** The state a server signal leaves the selected remote in. Commands fail unless it is still reconnecting. */
 export function remoteSignalMock(sessionState: RemoteSessionState): void {
 	if (!selected) return;
 	if (sessionState === "signInExpired") signIns.delete(selected.serverUrl);
-	selected = { ...selected, connected: sessionState === "reconnecting", sessionState };
+	selected = { ...selected, connected: sessionState === "reconnecting", sessionState, accessRefusal: sessionState === "accessRefused" ? accessRefusalMock : null };
 }
 /** The selected server stops answering: it stays selected, its commands fail as disconnected, and the grace window has elapsed. */
 export function dropRemoteConnectionMock(): void {

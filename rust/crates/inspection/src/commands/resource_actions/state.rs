@@ -8,6 +8,7 @@ use k8s_openapi::api::authorization::v1::{
 };
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use kube::api::{Api, DynamicObject, ListParams, PostParams};
+use kubecove_kube::commands::{CapAction, cap_refusal};
 use serde_json::Value;
 
 pub(super) fn permission_from_review(
@@ -23,6 +24,9 @@ pub(super) fn permission_from_review(
         reason: match (allowed, error) {
             (Some(true), _) => "Allowed by Kubernetes authorization review".into(),
             (Some(false), _) => "Kubernetes denied this permission".into(),
+            (_, Some(error)) if error.starts_with("Disabled by this KubeCove deployment") => {
+                error.to_owned()
+            }
             (_, Some(error)) => format!("Permission check failed: {error}"),
             _ => "Permission check returned no decision".into(),
         },
@@ -37,6 +41,16 @@ pub(super) async fn access_review(
     resource: &str,
 ) -> Result<bool, AppError> {
     let kind = kind_api_resource(&target.kind)?;
+    // The deployment's cap refuses what the user's own RBAC may allow (ADR 0056).
+    if let Some(refusal) = cap_refusal(&CapAction {
+        verb,
+        group: &kind.group,
+        resource,
+        subresource: None,
+        namespace: target.namespace.as_deref(),
+    }) {
+        return Err(AppError::new(refusal, AppErrorKind::Forbidden));
+    }
     let api = Api::<SelfSubjectAccessReview>::all(client);
     let review = SelfSubjectAccessReview {
         metadata: ObjectMeta::default(),

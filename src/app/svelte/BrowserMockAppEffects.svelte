@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { useQueryClient } from "@tanstack/svelte-query";
 	import { onMount } from "svelte";
+	import { startAccountWorkspaces, stopAccountWorkspaces } from "@/features/workspaces/accountWorkspaces";
+	import { isRemoteLive } from "@/lib/remote-notice";
 	import { desktopRemoteConnection } from "@/lib/remote-runtime";
 	import { isAppUpdatesEnabled } from "@/lib/release-channel";
 	import { scheduleAutomaticUpdateCheck } from "./appUpdateStore";
@@ -12,6 +14,13 @@
 	onMount(() => {
 		if (!isAppUpdatesEnabled()) return;
 		return scheduleAutomaticUpdateCheck();
+	});
+
+	const remoteLive = $derived($desktopRemoteConnection !== null && isRemoteLive($desktopRemoteConnection));
+	$effect(() => {
+		if (!remoteLive) return;
+		void startAccountWorkspaces();
+		return stopAccountWorkspaces;
 	});
 
 	$effect(() => {

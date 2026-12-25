@@ -6,6 +6,8 @@
 
 mod workspaces;
 
+pub(crate) use workspaces::ParsedWorkspace;
+
 use super::{
     ArgoProfile, ConnectionPreference, DeliveryMode, DiffStyle, Document, Endpoint, KindLanes,
     LogLayout, Preferences, TimestampTimezone, YamlFormat, YamlShape,
@@ -113,6 +115,11 @@ pub(super) fn merge_bytes(
     }
 
     Ok(report)
+}
+
+/// Reads one workspace that a web client saved. `None` when this version cannot open it.
+pub(crate) fn parse_web_workspace(value: &Value) -> Option<ParsedWorkspace> {
+    workspaces::parse_workspace(value, &mut 0)
 }
 
 fn entry_state(entry: &Value) -> Option<&serde_json::Map<String, Value>> {

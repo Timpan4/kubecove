@@ -4,7 +4,7 @@
 
 import type { RemoteConnectionSummary } from "./remote-runtime";
 
-export type RemoteNoticeAction = "signIn" | "copySignInLink" | "cancelSignIn" | "startNewSession" | "cancelConnecting" | "disconnect";
+export type RemoteNoticeAction = "signIn" | "copySignInLink" | "cancelSignIn" | "startNewSession" | "tryAgain" | "signOut" | "cancelConnecting" | "disconnect";
 
 export interface RemoteNotice {
 	title: string | null;
@@ -17,6 +17,8 @@ export const REMOTE_NOTICE_LABELS = {
 	copySignInLink: "Copy sign-in link",
 	cancelSignIn: "Cancel",
 	startNewSession: "Start a new session",
+	tryAgain: "Try again",
+	signOut: "Sign out",
 	cancelConnecting: "Cancel",
 	disconnect: "Disconnect",
 } satisfies Record<RemoteNoticeAction, string>;
@@ -54,6 +56,19 @@ export function remoteNotice(summary: RemoteConnectionSummary): RemoteNotice | n
 				title: "Session ended",
 				message: "This app's server session closed or expired. Start a new session to continue. Other sessions on the server are not affected.",
 				actions: ["startNewSession", "disconnect"],
+			};
+		case "accessChanged":
+			return {
+				title: "Your access changed",
+				message: "Your groups or permissions on this server changed, so the session ended. Start a new session to continue with your current access.",
+				actions: ["startNewSession", "signOut", "disconnect"],
+			};
+		// The refusal itself names the reason and the next step.
+		case "accessRefused":
+			return {
+				title: summary.accessRefusal?.title ?? "No access",
+				message: summary.accessRefusal?.message ?? "This server gives your sign-in no cluster access.",
+				actions: ["tryAgain", "signOut", "disconnect"],
 			};
 		// A token server that refuses its token, or whose grace window elapsed, takes the token again in Settings.
 		case "signInExpired":

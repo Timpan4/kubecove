@@ -1,3 +1,5 @@
+# Everyone who signs in shares this ServiceAccount. For per-user permissions, use
+# deploy/helm/kubecove, and delete the ClusterRoleBinding below first.
 apiVersion: v1
 kind: Namespace
 metadata:

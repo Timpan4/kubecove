@@ -427,6 +427,7 @@ pub(super) async fn connect(
         session_state: RemoteSessionState::Connected,
         sign_in_memory_only: false,
         sign_in_not_deleted: false,
+        access_refusal: None,
     };
     let socket = connect_websocket(&credentials)
         .await
@@ -669,8 +670,14 @@ fn handle_text(connection: &RemoteConnection, text: &str) -> bool {
         .get("type")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    if kind == "session_moved" {
-        connection.end(RemoteSessionState::SessionEnded);
+    let ended = match kind {
+        "session_moved" => Some(RemoteSessionState::SessionEnded),
+        "access_changed" => Some(RemoteSessionState::AccessChanged),
+        "signed_out" => Some(RemoteSessionState::SignInExpired),
+        _ => None,
+    };
+    if let Some(state) = ended {
+        connection.end(state);
         return true;
     }
     if (kind == "tunnel_closed" || kind == "tunnel_error")

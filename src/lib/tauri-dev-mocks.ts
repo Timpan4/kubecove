@@ -1,6 +1,7 @@
 import type { StreamChannel } from "./stream-channel";
 import { stringify } from "yaml";
-import { cancelSignInRemoteMock, connectRemoteMock, disconnectRemoteMock, remoteMockStatus, saveWorkspaceMock, selectedDialogPath, selectedWorkspaceFile, signInLinkRemoteMock, signInRemoteMock, signOutRemoteMock, startNewSessionRemoteMock } from "./settings-integration-mocks";
+import { cancelSignInRemoteMock, connectRemoteMock, disconnectRemoteMock, remoteMockStatus, saveWorkspaceMock, selectedDialogPath, selectedWorkspaceFile, signInLinkRemoteMock, signInRemoteMock, signOutEverywhereRemoteMock, signOutRemoteMock, startNewSessionRemoteMock } from "./settings-integration-mocks";
+import { accountMockHandlers } from "./tauri-dev-mock-account";
 import { argoApplicationSummary, argoApplicationYaml, argoMockHandlers, customResourceKinds, inventoryApplication, presentCustomResourceKinds } from "./tauri-dev-mock-argo";
 import { argoRecoveryApplicationYaml, argoRecoveryHandlers } from "./tauri-dev-mock-argo-recovery";
 import { budgetDocument } from "./tauri-dev-mock-budgets";
@@ -160,6 +161,8 @@ const handlers = {
 	remote_sign_in_link: signInLinkRemoteMock,
 	remote_start_new_session: startNewSessionRemoteMock,
 	remote_sign_out: signOutRemoteMock,
+	remote_sign_out_everywhere: signOutEverywhereRemoteMock,
+	...accountMockHandlers,
 	remote_connection_status: remoteMockStatus,
 	remote_invoke: (args): MockResult | Promise<MockResult> => {
 		if (!remoteMockStatus()?.connected) throw new Error("Selected remote server is disconnected");

@@ -17,6 +17,9 @@ pub(super) struct Integrations {
     url: Entity<InputState>,
     token: Entity<InputState>,
     pub(super) remote: Option<RemoteConnectionSummary>,
+    /// `remote` is known, because its status was read or a change to it started. Before that,
+    /// a server is no reason to drop what the client read from it.
+    pub(super) remote_known: bool,
     pub(super) remote_error: Option<String>,
     /// The one remote change in flight: Connect, Disconnect, Sign out or Start a new
     /// session. The remote controls are disabled while it runs.
@@ -53,6 +56,7 @@ impl Integrations {
             url,
             token,
             remote: None,
+            remote_known: false,
             remote_error: None,
             remote_call: None,
             sign_in: None,
@@ -82,7 +86,7 @@ impl Inspector {
                                     input.set_value(remote.server_url.clone(), window, cx)
                                 });
                             }
-                            this.settings.integrations.remote = remote;
+                            this.apply_remote_status(remote, window, cx);
                         }
                         Err(error) => this.settings.integrations.remote_error = Some(error.message),
                     }
@@ -98,6 +102,7 @@ impl Inspector {
         let state = &mut self.settings.integrations;
         state.remote_call = Some(task.into());
         state.status_read = None;
+        state.remote_known = true;
         state.remote_error = None;
         cx.notify();
     }
@@ -110,17 +115,18 @@ impl Inspector {
         if self.settings.integrations.remote_call.is_some() || !self.can_leave(cx) {
             return;
         }
-        let state = &mut self.settings.integrations;
+        let state = &self.settings.integrations;
         let url = state.url.read(cx).value().to_string();
         let token = state.token.read(cx).value().to_string();
         // An empty token selects the server by its sign-in mode (ADR 0031).
         if url.trim().is_empty() {
             return;
         }
-        let read = self.backend.connect_remote(url, token);
+        let read = self.after_account_saves(move |backend| backend.connect_remote(url, token), cx);
         let read = self.timings.measure("connect_remote", read);
         // Clear the credential immediately, including failed attempts.
-        state
+        self.settings
+            .integrations
             .token
             .update(cx, |input, cx| input.set_value("", window, cx));
         let task = cx.spawn_in(window, async move |this, cx| {
@@ -132,7 +138,8 @@ impl Inspector {
                         this.settings.integrations.remote = Some(summary);
                         this.runtime_changed(window, cx);
                     }
-                    Err(error) => this.settings.integrations.remote_error = Some(error.message),
+                    // The host can select the server before opening its session fails.
+                    Err(error) => this.remote_call_failed(error.message, window, cx),
                 }
                 cx.notify();
             });
@@ -151,7 +158,7 @@ impl Inspector {
         if self.settings.integrations.remote_call.is_some() || !self.can_leave(cx) {
             return;
         }
-        let read = self.backend.disconnect_remote();
+        let read = self.after_account_saves(|backend| backend.disconnect_remote(), cx);
         let read = self.timings.measure("disconnect_remote", read);
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = read.await;
@@ -171,20 +178,46 @@ impl Inspector {
     }
     pub(super) fn runtime_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.feedback = Default::default();
+        self.forget_account_workspaces();
+        // What each workspace had open is kept by an ID that another person's workspace reuses.
+        self.navigation = Default::default();
         // The open workspace survives a runtime change, as the web's selected workspace does.
         let active = self.launcher.active;
+        let in_settings = self.page == Page::Settings && !self.launcher.open;
         self.launcher = super::launcher::LauncherState::new(window, cx);
         self.rbac = super::rbac::RbacState::new(window, cx);
         self.load_preferences(cx);
         self.relink_active_workspace(active);
+        // A person who connects from Settings still has to sign in there. Back shows the
+        // launcher when their workspace is not on the new server.
+        if in_settings {
+            self.launcher.open = false;
+        }
         self.context_task.take();
         self.observation.clear();
         self.map.read.cancel();
+        self.map.forget_topology();
         self.request = std::rc::Rc::new(());
-        self.close_detail(cx);
+        // A draft that was started while the browser sign-in ran belongs to the previous person.
+        self.drop_detail(cx);
         self.observed.forget();
         self.clear_dock();
         self.forget_gitops();
+        self.forget_helm();
+        self.incidents = super::incidents::IncidentsState::new();
+        self.cluster = Default::default();
+        let revision = self.metrics.revision;
+        self.metrics = Default::default();
+        // The table reads its metrics again only for a new revision.
+        self.metrics.revision = revision + 1;
+        self.namespace_list = Default::default();
+        self.workspace_read = None;
+        self.restore_inventory = None;
+        self.sessions.forget();
+        self.restore_prompt = Default::default();
+        self.session_cleanup = Default::default();
+        self.forget_kinds();
+        self.sidebar_tree.discovery = Default::default();
         for page in [Page::GitOps, Page::Helm, Page::Rbac, Page::Incidents] {
             self.invalidate_page_read(page);
         }
@@ -194,11 +227,15 @@ impl Inspector {
         self.namespaces.clear();
         self.warnings.clear();
         self.scope = Default::default();
+        // The Overview keeps its own copy of the rows.
+        self.update_saved_overview();
         self.settings.sources = None;
         self.settings.integrations.scope_reread = true;
+        self.reset_account(window, cx);
         let sources = self.kubeconfig_sources_read(cx);
         self.run_kubeconfig(sources, window, cx);
         self.load_contexts(window, cx);
+        self.load_account_workspaces(window, cx);
     }
     /// Reads the scope again when a page showing its rows opens after a runtime change.
     pub(super) fn sync_scope_reread(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -243,7 +280,7 @@ impl Inspector {
                         remote.server_version, remote.session_grace_seconds
                     ))).id("remote-server-session").test_support().aria_label(format!("Server {}. Session grace: {} seconds.", remote.server_version, remote.session_grace_seconds)));
             }
-            if let Some(notice) = remote.notice() {
+            if let Some(notice) = remote_notice::notice_text(remote) {
                 body = body.child(self.remote_notice(
                     &notice,
                     remote,

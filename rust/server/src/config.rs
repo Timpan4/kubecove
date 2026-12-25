@@ -1,10 +1,14 @@
 use crate::{
-    access::CloudflareAccess, observe::LogFormat, oidc::OidcConfig, security::NetworkPolicy,
+    access::CloudflareAccess,
+    accounts::{PerUserOptions, UsersConfig},
+    observe::LogFormat,
+    oidc::OidcConfig,
+    security::NetworkPolicy,
 };
 use axum::http::Uri;
 use std::{ffi::OsString, net::SocketAddr, path::PathBuf, time::Duration};
 
-pub const HELP: &str = "kubecove-server [OPTIONS]\n\
+const BASE_HELP: &str = "kubecove-server [OPTIONS]\n\
   --listen <IP:PORT>       Loopback by default; port 0 chooses a free port\n\
   --socket <PATH>          Unix socket instead of TCP\n\
   --data-dir <PATH>        Settings, startup token, and credentials directory\n\
@@ -27,6 +31,16 @@ pub const HELP: &str = "kubecove-server [OPTIONS]\n\
   --quiet                Suppress the startup login URL in service logs\n\
   --help                 Show this help";
 
+pub fn help() -> String {
+    // The per-user switches follow the other OIDC ones.
+    let marker = "  --log-format";
+    BASE_HELP.replacen(
+        marker,
+        &format!("{}{marker}", crate::accounts::OPTIONS_HELP),
+        1,
+    )
+}
+
 #[expect(
     clippy::struct_excessive_bools,
     reason = "each bool is an independent command-line switch"
@@ -47,6 +61,8 @@ pub struct Config {
     pub mcp: bool,
     pub access: Option<CloudflareAccess>,
     pub oidc: Option<OidcConfig>,
+    /// Set when the server keeps `users.kubecove.io` objects (ADR 0056).
+    pub users: Option<UsersConfig>,
 }
 
 impl Config {
@@ -68,6 +84,7 @@ impl Config {
             mcp: false,
             access: None,
             oidc: None,
+            users: None,
         };
         let mut access_team = None;
         let mut access_aud = None;
@@ -76,6 +93,7 @@ impl Config {
         let mut oidc_secret = None;
         let mut oidc_timeout = None;
         let mut oidc_forward = None;
+        let mut per_user = PerUserOptions::default();
         let mut args = args.into_iter();
         while let Some(flag) = args.next() {
             let flag = flag.to_str().ok_or("option names must be UTF-8")?;
@@ -114,6 +132,15 @@ impl Config {
                 }
                 "--oidc-login-timeout" => {
                     oidc_timeout = Some(duration(&text(value(&mut args, flag)?)?, flag)?);
+                }
+                "--kubernetes-impersonation" => per_user.impersonation = true,
+                "--read-only" => per_user.read_only = true,
+                "--registered-clusters" => per_user.registered_clusters = true,
+                "--max-group-staleness" => {
+                    per_user.max_staleness = Some(duration(&text(value(&mut args, flag)?)?, flag)?);
+                }
+                flag if PerUserOptions::VALUE_FLAGS.contains(&flag) => {
+                    per_user.set(flag, text(value(&mut args, flag)?)?)?;
                 }
                 "--session-grace" => {
                     config.grace = duration(&text(value(&mut args, flag)?)?, flag)?;
@@ -164,6 +191,7 @@ impl Config {
                     .with_forwarded_credentials(audience)?,
             );
         }
+        (config.oidc, config.users) = per_user.apply(config.oidc.take(), config.mcp)?;
         if config.data_dir.as_os_str().is_empty() {
             config.data_dir = default_data_dir()?;
         }

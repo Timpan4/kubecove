@@ -1,4 +1,5 @@
 pub mod access;
+pub mod accounts;
 pub mod backend;
 pub mod channels;
 pub mod config;
@@ -50,6 +51,8 @@ pub struct AppState {
     pub credential_store: String,
     pub access: Option<Arc<CloudflareAccess>>,
     pub oidc: Option<Arc<oidc::Oidc>>,
+    /// Who the signed-in people are and what they may open (ADR 0056). Set with `oidc`.
+    pub accounts: Option<Arc<accounts::Accounts>>,
     /// Set by `--mcp` (ADR 0028).
     pub mcp: Option<mcp::McpServer>,
 }
@@ -102,6 +105,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/oidc/native/start", get(oidc_native_start))
         .route("/api/v1/oidc/native/token", post(oidc_native_token))
         .route("/api/v1/oidc/logout", post(oidc_logout))
+        .route(
+            "/api/v1/oidc/logout-everywhere",
+            post(oidc_logout_everywhere),
+        )
         .route("/api/v1/session", post(login))
         .route("/api/v1/session/close", post(close_session))
         .route("/api/v1/invoke/{command}", post(invoke))
@@ -374,9 +381,28 @@ async fn oidc_logout(
             .await
             .is_ok()
         {
-            state.sessions.close(resume, CloseReason::Logout).await?;
+            // The sign-in is already revoked, and its session may have ended with it.
+            let _ = state.sessions.close(resume, CloseReason::Logout).await;
         }
     }
+    signed_out(oidc)
+}
+
+/// Ends every sign-in and session of the caller, from the caller's own sign-in alone. It
+/// needs no session, so it also works from the screens that refuse one.
+async fn oidc_logout_everywhere(
+    State(state): State<Arc<AppState>>,
+    Extension(identity): Extension<AccessIdentity>,
+) -> Result<Response, ApiError> {
+    let oidc = configured_oidc(&state)?;
+    match &state.accounts {
+        Some(accounts) => accounts.sign_out_everywhere(&identity.subject).await,
+        None => oidc.revoke_subject(&identity.subject),
+    }
+    signed_out(oidc)
+}
+
+fn signed_out(oidc: &oidc::Oidc) -> Result<Response, ApiError> {
     let mut response = Json(true).into_response();
     for cookie in oidc.clear_cookies()? {
         response.headers_mut().append(header::SET_COOKIE, cookie);
@@ -414,6 +440,19 @@ async fn login(
             AppErrorKind::Forbidden,
         ));
     }
+    // Decided before a session exists, so a refused person never holds one.
+    let access = match (&state.oidc, &credential) {
+        (Some(oidc), Some(Extension(credential))) => {
+            if oidc.renews_tokens() && state.accounts.as_ref().is_some_and(|a| a.has_users()) {
+                oidc.ensure_fresh(&credential.0).await?;
+            }
+            match &state.accounts {
+                Some(accounts) => accounts.authorize(credential).await?,
+                None => None,
+            }
+        }
+        _ => None,
+    };
     let session = state
         .sessions
         .authenticate_as(
@@ -427,7 +466,7 @@ async fn login(
     // Cleared when this session ends for any reason. A resumed session is
     // bound again; its sign-in may be a newer one from the same subject.
     if let (Some(oidc), Some(Extension(credential))) = (&state.oidc, credential)
-        && oidc.forwards_credentials()
+        && oidc.renews_tokens()
     {
         let opened = login.resume_token.is_none();
         let owner = state.sessions.owner(&session.resume_token).await?;
@@ -441,12 +480,35 @@ async fn login(
                     AppErrorKind::Session,
                 ));
             }
+            // A resumed session keeps the identity its caches and streams belong to.
+            if let Some(identity) = access
+                && !owner.backend.scope.activate_identity(identity)
+            {
+                return Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    "your access changed; open a new session",
+                    AppErrorKind::Session,
+                ));
+            }
             oidc.bind(
                 &credential,
                 &owner.resume_token,
                 Arc::clone(&owner.backend.scope),
                 &owner.ended,
-            )
+            )?;
+            // Access may have changed between the decision and the binding, when no
+            // revocation could find this session yet.
+            if let Some(accounts) = &state.accounts {
+                accounts.reconcile().await;
+                if owner.ended.is_cancelled() {
+                    return Err(ApiError::new(
+                        StatusCode::CONFLICT,
+                        "your access changed; open a new session",
+                        AppErrorKind::Session,
+                    ));
+                }
+            }
+            Ok(())
         }
         .await;
         if let Err(error) = activation {
@@ -456,6 +518,7 @@ async fn login(
                     .sessions
                     .close(&owner.resume_token, CloseReason::ActivationFailed)
                     .await;
+                oidc.release_owner(&owner.resume_token);
             }
             return Err(error);
         }

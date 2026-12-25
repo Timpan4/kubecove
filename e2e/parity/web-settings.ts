@@ -43,6 +43,9 @@ export const settingsActions = {
 			} finally { await rm(directory, { recursive: true }); }
 		}
 	},
+	async configureAccountMock(page, step) {
+		await page.evaluate(`import('/src/lib/tauri-dev-mock-account.ts').then(m => m.configureAccountMock(${JSON.stringify(step.script)}))`);
+	},
 	async configureSettingsMock(page, step) {
 		await page.evaluate(`import('/src/lib/settings-integration-mocks.ts').then(m => m.configureSettingsMock(${JSON.stringify(step.script)}))`);
 	},

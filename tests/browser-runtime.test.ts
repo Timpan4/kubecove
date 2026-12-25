@@ -3,10 +3,12 @@ import {
 	createBrowserTauriClient,
 	getBrowserSessionState,
 	initializeBrowserSession,
+	signOutBrowserEverywhere,
 	signOutBrowserSession,
 	startBrowserOidcSignIn,
 	takeOverBrowserSession,
 } from "../src/lib/browser-runtime";
+import type { JsonObject } from "../src/lib/types";
 import { clearDiagnostics, getDiagnosticsSnapshot, setDiagnosticsEnabled } from "../src/lib/diagnostics";
 
 const originalFetch = globalThis.fetch;
@@ -52,7 +54,7 @@ beforeEach(() => {
 	Object.defineProperty(globalThis, "WebSocket", { configurable: true, value: TestWebSocket });
 });
 
-type TestResponseBody = Record<string, string | boolean | number>;
+type TestResponseBody = JsonObject;
 type FetchHandler = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>;
 
 function setFetch(handler: FetchHandler): void {
@@ -177,5 +179,55 @@ describe("browser OIDC session lifecycle", () => {
 		await takeOverBrowserSession();
 		expect(getBrowserSessionState()).toMatchObject({ status: "login", authenticationMode: "oidc" });
 		expect(storage.has("kubecove-browser-resume")).toBe(false);
+	});
+
+	test("shows why access is refused, reopens after a change and signs out everywhere", async () => {
+		TestWebSocket.instances = [];
+		storage.clear();
+		const paths: string[] = [];
+		let refused = true;
+		setFetch(async (input: RequestInfo | URL) => {
+			const path = new URL(String(input)).pathname;
+			paths.push(path);
+			if (path === "/api/v1/auth") return jsonResponse({ mode: "oidc", authenticated: true });
+			if (path === "/api/v1/session" && refused) {
+				return jsonResponse({
+					error: "Blocked",
+					access: {
+						reason: "blocked", title: "Blocked", message: "An admin blocked you.", nextSteps: [],
+						user: { issuer: "https://id.example.com/", subject: "6f1c0b7e", userName: "u-6dad79fe775e363fde77c741e01a6e4f", groupsClaim: "groups", ignoredGroups: [], groupsOverage: false },
+					},
+				}, 403);
+			}
+			if (path === "/api/v1/session") return jsonResponse({ resumeToken: "resume", serverVersion: "test", credentialStore: "memory", sessionGraceSeconds: 30 });
+			if (path === "/api/v1/invoke/list_namespaces") return jsonResponse({ kind: "session", message: "session closed or expired" }, 409);
+			return jsonResponse({});
+		});
+
+		await takeOverBrowserSession();
+		expect(getBrowserSessionState()).toMatchObject({ status: "refused", accessRefusal: { reason: "blocked" } });
+		expect(TestWebSocket.instances).toHaveLength(0);
+
+		refused = false;
+		await takeOverBrowserSession();
+		expect(getBrowserSessionState()).toMatchObject({ status: "ready", accessRefusal: null });
+
+		refused = true;
+		TestWebSocket.instances.at(-1)?.onmessage?.({ data: JSON.stringify({ type: "access_changed" }) });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(getBrowserSessionState()).toMatchObject({ status: "refused", accessRefusal: { reason: "blocked" } });
+		expect(storage.has("kubecove-browser-resume")).toBe(false);
+
+		// A client that slept through the message learns it from its next command.
+		refused = false;
+		await takeOverBrowserSession();
+		refused = true;
+		await expect(createBrowserTauriClient().invoke("list_namespaces")).rejects.toThrow();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(getBrowserSessionState()).toMatchObject({ status: "refused", accessRefusal: { reason: "blocked" } });
+
+		await signOutBrowserEverywhere();
+		expect(paths.at(-1)).toBe("/api/v1/oidc/logout-everywhere");
+		expect(getBrowserSessionState()).toMatchObject({ status: "login", accessRefusal: null });
 	});
 });

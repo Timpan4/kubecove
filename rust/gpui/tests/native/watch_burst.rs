@@ -3,7 +3,7 @@
 //! release-build rate. `KUBECOVE_WATCH_BURST_CONTEXTS` (default 1) copies the
 //! workload into that many workspace contexts (`frames/fixture.rs`).
 #[path = "../common/mod.rs"]
-mod common;
+pub(super) mod common;
 // The frames harness uses the rest of its fixture builder.
 #[allow(dead_code)]
 #[path = "../frames/fixture.rs"]
