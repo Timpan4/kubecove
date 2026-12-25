@@ -1,0 +1,27 @@
+bases:
+  - ../base
+namePrefix: old-
+patchesStrategicMerge:
+  - merge.yaml
+  - |-
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: web
+    spec:
+      type: ClusterIP
+patchesJson6902:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: web
+    path: ops.json
+  - target:
+      version: v1
+      kind: Service
+      name: web
+    patch: |-
+      - op: add
+        path: /spec/clusterIP
+        value: None

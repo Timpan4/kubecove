@@ -1,0 +1,311 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "manifest-projects.open-and-render",
+      "title": "A folder renders offline, one entry at a time, and custom resources can be viewed but not applied",
+      "steps": [
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "expectManifestObjects", "objects": ["Deployment payments/payments-api", "Service payments/payments-api", "Secret payments/payments-token"] },
+        { "action": "openManifestOrigin", "path": "base/service.yaml", "line": 1 },
+        { "action": "expectManifestSource", "path": "base/service.yaml", "line": 1 },
+        { "action": "selectManifestEntry", "path": "" },
+        { "action": "expectManifestObjects", "objects": ["Application argocd/checkout", "HelmRelease flux-system/checkout"] },
+        { "action": "selectManifestEntry", "path": "charts/checkout" },
+        { "action": "expectManifestObjects", "objects": [] },
+        { "action": "expectManifestDiagnostic", "code": "helmNotRendered", "path": "charts/checkout/Chart.yaml", "line": 1 },
+        { "action": "expectManifestPlan", "enabled": false, "reason": "A chart is installed from Helm, not from here." },
+        { "action": "selectManifestEntry", "path": "overlays/production" },
+        { "action": "expectManifestObjects", "objects": ["Deployment payments/payments-api", "Service payments/payments-api", "Secret payments/payments-token"] },
+        { "action": "expectManifestPlan", "enabled": true },
+        { "action": "reviewManifestPlan" },
+        { "action": "expectManifestPlanReview" },
+        { "action": "expectPlanObjects", "objects": ["Create Deployment payments/payments-api: Ready", "Create Service payments/payments-api: Ready", "Apply Secret payments/payments-token: Left alone"] },
+        { "action": "closePlan" },
+        { "action": "selectManifestEntry", "path": "" },
+        { "action": "expectManifestObjects", "objects": ["Application argocd/checkout", "HelmRelease flux-system/checkout"] },
+        { "action": "reviewManifestPlan" },
+        { "action": "expectPlanReview", "title": "Review manifests", "context": "mock-dev", "summary": "2 blocked", "blocked": "No object is ready, so there is nothing to start." },
+        { "action": "expectPlanObjects", "objects": ["Apply Application argocd/checkout: Blocked", "Apply HelmRelease flux-system/checkout: Blocked"] },
+        { "action": "expectPlanNotes", "object": "Apply HelmRelease flux-system/checkout", "notes": ["A Plan does not create or change HelmRelease objects.", "From apps/checkout-release.yaml, line 1"] }
+      ]
+    },
+    {
+      "id": "manifest-projects.problems-block-plan",
+      "title": "Problems lead to their file and line, and no Plan starts from an incomplete preview",
+      "steps": [
+        { "action": "configureManifestProjects", "state": "problems" },
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "expectManifestDiagnostic", "code": "yamlError", "path": "base/service.yaml", "line": 8 },
+        { "action": "expectManifestDiagnostic", "code": "remoteBaseRefused", "path": "overlays/production/kustomization.yaml", "line": 5 },
+        { "action": "expectManifestDiagnostic", "code": "duplicateIdentity", "path": "overlays/production/extra.yaml", "line": 1 },
+        { "action": "openManifestOrigin", "path": "overlays/production/kustomization.yaml", "line": 4 },
+        { "action": "expectManifestSource", "path": "overlays/production/kustomization.yaml", "line": 4 },
+        { "action": "openManifestOrigin", "path": "base/service.yaml", "line": 8 },
+        { "action": "expectManifestSource", "path": "base/service.yaml", "line": 8 },
+        { "action": "expectManifestPlan", "enabled": false, "reason": "Fix the errors before you review a plan." }
+      ]
+    },
+    {
+      "id": "manifest-projects.schemas-unavailable",
+      "title": "A schema check that could not run never reads as valid",
+      "steps": [
+        { "action": "configureManifestProjects", "state": "schemas-unavailable" },
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "expectManifestSchemas", "text": "Schemas are not checked." },
+        { "action": "checkManifestSchemas" },
+        { "action": "expectManifestSchemas", "text": "Schemas not checked. The schema checker is not part of this installation." },
+        { "action": "configureManifestProjects", "state": "base" },
+        { "action": "checkManifestSchemas" },
+        { "action": "expectManifestSchemas", "text": "Schemas checked in part. 1 object has no known schema." },
+        { "action": "expectManifestDiagnostic", "code": "schemaViolation", "path": "base/deployment.yaml", "line": 6 },
+        { "action": "expectManifestPlan", "enabled": false, "reason": "Fix the errors before you review a plan." }
+      ]
+    },
+    {
+      "id": "manifest-projects.overlay-comparison",
+      "title": "Two overlays are compared by object and field",
+      "steps": [
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "selectManifestEntry", "path": "overlays/staging" },
+        { "action": "expectManifestObjects", "objects": ["Deployment payments/payments-api", "Service payments/payments-api", "Secret payments/payments-token"] },
+        { "action": "compareManifestEntry", "path": "overlays/production" },
+        { "action": "expectManifestComparison", "rows": ["changed: Deployment payments/payments-api", "not compared: Secret payments/payments-token"] },
+        { "action": "selectManifestEntry", "path": "base" },
+        { "action": "expectManifestObjects", "objects": ["Deployment payments-api", "Service payments-api"] },
+        { "action": "compareManifestEntry", "path": "overlays/production" },
+        { "action": "expectManifestComparison", "rows": ["changed: Deployment payments/payments-api", "changed: Service payments/payments-api", "added: Secret payments/payments-token"] }
+      ]
+    },
+    {
+      "id": "manifest-projects.values-comparison-hides-secrets",
+      "title": "Values files are compared without showing a secret value",
+      "steps": [
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "selectManifestEntry", "path": "charts/checkout" },
+        { "action": "expectManifestObjects", "objects": [] },
+        { "action": "compareManifestEntry", "path": "charts/checkout/values-shared.yaml" },
+        { "action": "expectManifestComparison", "rows": ["database.password: Changed, value hidden", "image.tag: \"1.8.4\" → \"1.9.0\"", "replicaCount: 1 → 3"] }
+      ]
+    },
+    {
+      "id": "manifest-projects.shared-values-consumers",
+      "title": "A shared values file names every release that reads it",
+      "steps": [
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "expectManifestReaders", "path": "charts/checkout/values-shared.yaml", "readers": ["Application argocd/checkout", "HelmRelease flux-system/checkout"] },
+        { "action": "expectManifestReaders", "path": "base/deployment.yaml", "readers": ["production", "staging"] }
+      ]
+    },
+    {
+      "id": "manifest-projects.cluster-comparison",
+      "title": "Local output, admission and the live object are three separate answers",
+      "steps": [
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "compareManifestWithCluster", "kind": "Deployment", "name": "payments-api" },
+        { "action": "expectManifestPart", "part": "Local", "state": "available" },
+        { "action": "expectManifestPart", "part": "Admission", "state": "available" },
+        { "action": "expectManifestPart", "part": "Live", "state": "available" },
+        { "action": "expectManifestVerdict", "text": "2 fields differ." },
+        { "action": "compareManifestWithCluster", "kind": "Service", "name": "payments-api" },
+        { "action": "expectManifestVerdict", "text": "The three versions have the same fields." },
+        { "action": "compareManifestWithCluster", "kind": "Secret", "name": "payments-token" },
+        { "action": "expectManifestPart", "part": "Live", "state": "withheld", "reason": "KubeCove does not compare Secret values." },
+        { "action": "expectManifestVerdict", "text": "Not every version is available, so this does not show that they match." }
+      ]
+    },
+    {
+      "id": "manifest-projects.admission-refused",
+      "title": "A refusal or a missing permission keeps the live object visible",
+      "steps": [
+        { "action": "configureManifestProjects", "state": "admission-refused" },
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "compareManifestWithCluster", "kind": "Deployment", "name": "payments-api" },
+        { "action": "expectManifestPart", "part": "Admission", "state": "refused", "reason": "Admission webhook policy.example.com denied the request: an owner label is required." },
+        { "action": "expectManifestPart", "part": "Live", "state": "available" },
+        { "action": "configureManifestProjects", "state": "admission-denied" },
+        { "action": "compareManifestWithCluster", "kind": "Deployment", "name": "payments-api" },
+        { "action": "expectManifestPart", "part": "Admission", "state": "denied", "reason": "Kubernetes denied patch deployments.apps in payments." },
+        { "action": "configureManifestProjects", "state": "live-missing" },
+        { "action": "compareManifestWithCluster", "kind": "Deployment", "name": "payments-api" },
+        { "action": "expectManifestPart", "part": "Live", "state": "notFound", "reason": "This object does not exist in the cluster." },
+        { "action": "expectManifestPart", "part": "Admission", "state": "available" }
+      ]
+    },
+    {
+      "id": "manifest-projects.cluster-unavailable-is-not-equal",
+      "title": "Without the cluster the comparison says that it does not know",
+      "steps": [
+        { "action": "configureManifestProjects", "state": "cluster-unavailable" },
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "expectManifestObjects", "objects": ["Deployment payments/payments-api", "Service payments/payments-api", "Secret payments/payments-token"] },
+        { "action": "compareManifestWithCluster", "kind": "Service", "name": "payments-api" },
+        { "action": "expectManifestPart", "part": "Local", "state": "available" },
+        { "action": "expectManifestPart", "part": "Admission", "state": "unavailable", "reason": "The cluster did not answer, so admission was not checked." },
+        { "action": "expectManifestPart", "part": "Live", "state": "unavailable", "reason": "The cluster did not answer, so the live object is unknown." },
+        { "action": "expectManifestVerdict", "text": "Not every version is available, so this does not show that they match." }
+      ]
+    },
+    {
+      "id": "manifest-projects.owner-each-source",
+      "title": "A live object names the source that owns it",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "configureManifestProjects", "state": "owner-standalone" },
+        { "action": "openManifestOwner" },
+        { "action": "expectManifestOwner", "decision": "decided", "count": 1 },
+        { "action": "expectManifestCandidate", "name": "Manifest base/deployment.yaml" },
+        { "action": "closeManifestOwner" },
+        { "action": "configureManifestProjects", "state": "owner-helm" },
+        { "action": "openManifestOwner" },
+        { "action": "expectManifestOwner", "decision": "decided", "count": 1 },
+        { "action": "expectManifestCandidate", "name": "Helm release payments/checkout" },
+        { "action": "closeManifestOwner" },
+        { "action": "configureManifestProjects", "state": "owner-kustomize" },
+        { "action": "openManifestOwner" },
+        { "action": "expectManifestOwner", "decision": "decided", "count": 1 },
+        { "action": "expectManifestCandidate", "name": "Overlay overlays/production" },
+        { "action": "closeManifestOwner" },
+        { "action": "configureManifestProjects", "state": "owner-argo" },
+        { "action": "openManifestOwner" },
+        { "action": "expectManifestOwner", "decision": "decided", "count": 1 },
+        { "action": "expectManifestCandidate", "name": "Argo CD Application checkout" },
+        { "action": "closeManifestOwner" },
+        { "action": "configureManifestProjects", "state": "owner-flux" },
+        { "action": "openManifestOwner" },
+        { "action": "expectManifestOwner", "decision": "decided", "count": 1 },
+        { "action": "expectManifestCandidate", "name": "Flux HelmRelease checkout" },
+        { "action": "closeManifestOwner" },
+        { "action": "configureManifestProjects", "state": "owner-unknown" },
+        { "action": "openManifestOwner" },
+        { "action": "expectManifestOwner", "decision": "unknown", "count": 0 },
+        { "action": "expectManifestRoute", "route": "Edit local draft", "enabled": false, "reason": "The open project does not hold this source." },
+        { "action": "expectManifestRoute", "route": "Open source", "enabled": false, "reason": "No controller claims this object." }
+      ]
+    },
+    {
+      "id": "manifest-projects.owner-ambiguous-keeps-draft",
+      "title": "Competing sources are all shown, none is chosen and the draft stays",
+      "steps": [
+        { "action": "configureManifestProjects", "state": "owner-ambiguous" },
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "editManifestSource", "path": "overlays/production/replicas.yaml", "text": "replicas: 5" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "openManifestOwner" },
+        { "action": "expectManifestOwner", "decision": "ambiguous", "count": 2 },
+        { "action": "expectManifestCandidate", "name": "Argo CD Application checkout" },
+        { "action": "expectManifestCandidate", "name": "Flux HelmRelease checkout" },
+        { "action": "expectManifestRoute", "route": "Open source", "enabled": false, "reason": "Several sources claim this object." },
+        { "action": "expectManifestRoute", "route": "Change live object", "enabled": true, "reason": "Application checkout can overwrite a direct change." },
+        { "action": "openManifestRoute", "route": "Edit local draft" },
+        { "action": "expectManifestDraft", "path": "overlays/production/replicas.yaml", "text": "replicas: 5" }
+      ]
+    },
+    {
+      "id": "manifest-projects.routes-lead-to-the-source",
+      "title": "The routes open the draft at its line, the controller and the reviewed editor",
+      "steps": [
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "openManifestOwner" },
+        { "action": "expectManifestOwner", "decision": "decided", "count": 1 },
+        { "action": "openManifestRoute", "route": "Edit local draft" },
+        { "action": "expectManifestSource", "path": "overlays/production/replicas.yaml", "line": 6 },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "openManifestOwner" },
+        { "action": "openManifestRoute", "route": "Change live object" },
+        { "action": "expectDetailTab", "tab": "YAML" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "configureManifestProjects", "state": "owner-flux" },
+        { "action": "openManifestOwner" },
+        { "action": "openManifestRoute", "route": "Open source" },
+        { "action": "expectDetail", "kind": "HelmRelease", "name": "checkout", "namespace": "flux-system" }
+      ]
+    },
+    {
+      "id": "manifest-projects.draft-stays-open",
+      "title": "An edit must be previewed before anything uses it, and closing asks first",
+      "steps": [
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "editManifestSource", "path": "overlays/production/replicas.yaml", "text": "replicas: 5" },
+        { "action": "expectManifestPlan", "enabled": false, "reason": "Preview the draft first." },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "expectManifestDraft", "path": "overlays/production/replicas.yaml", "text": "replicas: 5" },
+        { "action": "previewManifestDraft" },
+        { "action": "expectManifestPlan", "enabled": true },
+        { "action": "expectManifestDraft", "path": "overlays/production/replicas.yaml", "text": "replicas: 5" },
+        { "action": "closeManifestProject", "discard": true }
+      ]
+    },
+    {
+      "id": "manifest-projects.source-hides-secret-values",
+      "title": "Likely secret values in local files stay hidden until the user asks for them",
+      "steps": [
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "openManifestFile", "path": "overlays/production/token.yaml" },
+        { "action": "expectManifestText", "path": "overlays/production/token.yaml", "text": "(hidden)", "editable": false, "without": "mock-only" },
+        { "action": "showManifestValues" },
+        { "action": "expectManifestText", "path": "overlays/production/token.yaml", "text": "token: mock-only", "editable": true },
+        { "action": "openManifestFile", "path": "charts/checkout/values.yaml" },
+        { "action": "expectManifestText", "path": "charts/checkout/values.yaml", "text": "replicaCount: 1", "editable": false, "without": "mock-only" },
+        { "action": "expectManifestText", "path": "charts/checkout/values.yaml", "text": "password: (hidden)", "editable": false, "without": "mock-only" },
+        { "action": "openManifestFile", "path": "overlays/production/token.yaml" },
+        { "action": "expectManifestText", "path": "overlays/production/token.yaml", "text": "(hidden)", "editable": false, "without": "mock-only" },
+        { "action": "openManifestFile", "path": "base/service.yaml" },
+        { "action": "expectManifestText", "path": "base/service.yaml", "text": "kind: Service", "editable": true }
+      ]
+    },
+    {
+      "id": "manifest-projects.changed-files-are-previewed",
+      "title": "Files that changed on disk are named and previewed before a review",
+      "steps": [
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "reloadManifestFiles" },
+        { "action": "expectManifestFilesNotice", "state": "unchanged" },
+        { "action": "changeManifestFile", "path": "overlays/production/replicas.yaml", "text": "replicas: 7" },
+        { "action": "reloadManifestFiles" },
+        { "action": "expectManifestFilesNotice", "state": "changed", "path": "overlays/production/replicas.yaml" },
+        { "action": "expectNoManifestPlanReview" },
+        { "action": "openManifestFile", "path": "overlays/production/replicas.yaml" },
+        { "action": "expectManifestText", "path": "overlays/production/replicas.yaml", "text": "replicas: 7", "editable": true },
+        { "action": "expectManifestPlan", "enabled": true },
+        { "action": "reviewManifestPlan" },
+        { "action": "expectManifestPlanReview" }
+      ]
+    },
+    {
+      "id": "manifest-projects.unreadable-files-open-no-plan",
+      "title": "A file that cannot be read again opens no review",
+      "steps": [
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "openManifestProject" },
+        { "action": "loseManifestFile", "path": "base/service.yaml" },
+        { "action": "expectManifestPlan", "enabled": true },
+        { "action": "reviewManifestPlan" },
+        { "action": "expectManifestFilesNotice", "state": "failed", "path": "base/service.yaml" },
+        { "action": "expectNoManifestPlanReview" },
+        { "action": "expectManifestObjects", "objects": ["Deployment payments/payments-api", "Service payments/payments-api", "Secret payments/payments-token"] }
+      ]
+    }
+  ]
+}

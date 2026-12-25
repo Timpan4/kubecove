@@ -8,10 +8,12 @@ pub mod events;
 mod external_metrics;
 mod fleet;
 pub mod incidents;
+pub mod manifest_projects;
 pub mod metrics;
 mod my_workspaces;
 pub mod namespaces;
 mod operations;
+mod plan_targets;
 pub mod profiles;
 mod quantity;
 pub mod rbac;
@@ -50,9 +52,14 @@ pub use external_metrics::{
 };
 pub use fleet::{get_fleet_api_compatibility, get_fleet_context};
 pub use incidents::{incident_cockpit_from, list_incident_cockpit};
+pub use manifest_projects::{
+    compare_manifest_entries, compare_manifest_with_live, inspect_manifest_project,
+    read_manifest_project, resolve_manifest_owner,
+};
 pub use metrics::{list_resource_metrics, resource_metrics_from};
 pub use my_workspaces::{delete_my_workspace, list_my_workspaces, save_my_workspace};
 pub use namespaces::{list_namespaces, namespaces_summary_from};
+pub use plan_targets::preview_plan;
 pub use profiles::{get_resource_profile, list_resource_profiles, preview_resource_profile};
 pub use rbac::{list_rbac_inspection, rbac_inspection_from};
 pub use rbac_review::{review_rbac_access, review_rbac_access_from};

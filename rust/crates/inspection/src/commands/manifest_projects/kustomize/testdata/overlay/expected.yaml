@@ -1,0 +1,283 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  annotations:
+    team: checkout
+  labels:
+    app: shop
+    env: production
+    extra: field
+    release: stable
+    zone: north
+  name: shop
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  annotations:
+    team: checkout
+  labels:
+    app: shop
+    env: production
+    extra: field
+    release: stable
+    zone: north
+  name: base-runner-prod
+  namespace: shop
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  annotations:
+    team: checkout
+  labels:
+    app: shop
+    env: production
+    extra: field
+    release: stable
+    zone: north
+  name: base-reader-prod
+  namespace: shop
+rules:
+- apiGroups:
+  - ""
+  resourceNames:
+  - base-settings-prod
+  resources:
+  - configmaps
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    team: checkout
+  labels:
+    app: shop
+    env: production
+    extra: field
+    release: stable
+    zone: north
+  name: base-reader-prod
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  annotations:
+    team: checkout
+  labels:
+    app: shop
+    env: production
+    extra: field
+    release: stable
+    zone: north
+  name: base-reader-prod
+  namespace: shop
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: base-reader-prod
+subjects:
+- kind: ServiceAccount
+  name: base-runner-prod
+  namespace: shop
+- kind: ServiceAccount
+  name: default
+  namespace: shop
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  annotations:
+    team: checkout
+  labels:
+    app: shop
+    env: production
+    extra: field
+    release: stable
+    zone: north
+  name: base-reader-prod
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: base-reader-prod
+subjects:
+- kind: ServiceAccount
+  name: base-runner-prod
+  namespace: shop
+---
+apiVersion: v1
+data:
+  mode: base
+kind: ConfigMap
+metadata:
+  annotations:
+    team: checkout
+  labels:
+    app: shop
+    env: production
+    extra: field
+    release: stable
+    zone: north
+  name: base-settings-prod
+  namespace: shop
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  annotations:
+    team: checkout
+  labels:
+    app: shop
+    env: production
+    extra: field
+    release: stable
+    zone: north
+  name: base-credentials-prod
+  namespace: shop
+stringData:
+  token: example
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    team: checkout
+  labels:
+    app: shop
+    env: production
+    extra: field
+    release: stable
+    zone: north
+  name: base-web-prod
+  namespace: shop
+spec:
+  custom:
+    labels:
+      extra: field
+  ports:
+  - port: 80
+  selector:
+    app: shop
+    tier: front
+    zone: north
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    team: checkout
+  labels:
+    app: shop
+    env: production
+    extra: field
+    release: stable
+    zone: north
+  name: base-web-prod
+  namespace: shop
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: shop
+      tier: front
+      zone: north
+  template:
+    metadata:
+      annotations:
+        team: checkout
+      labels:
+        app: shop
+        release: stable
+        tier: front
+        zone: north
+    spec:
+      containers:
+      - env:
+        - name: TOKEN
+          valueFrom:
+            secretKeyRef:
+              key: token
+              name: base-credentials-prod
+        envFrom:
+        - configMapRef:
+            name: base-settings-prod
+        image: nginx:1.27
+        name: web
+      initContainers:
+      - image: mirror.example.com/init@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        name: init
+      serviceAccountName: base-runner-prod
+      volumes:
+      - configMap:
+          defaultMode: 420
+          name: base-settings-prod
+        name: settings
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  annotations:
+    team: checkout
+  labels:
+    app: shop
+    env: production
+    extra: field
+    release: stable
+    zone: north
+  name: base-web-prod
+  namespace: shop
+spec:
+  maxReplicas: 3
+  minReplicas: 1
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: base-web-prod
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    team: checkout
+  labels:
+    app: shop
+    env: production
+    extra: field
+    release: stable
+    zone: north
+  name: base-web-prod
+  namespace: shop
+spec:
+  rules:
+  - http:
+      paths:
+      - backend:
+          service:
+            name: base-web-prod
+            port:
+              number: 80
+        path: /
+        pathType: Prefix
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  annotations:
+    team: checkout
+  labels:
+    app: shop
+    env: production
+    extra: field
+    release: stable
+    zone: north
+  name: base-web-prod
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels:
+      app: shop
+      tier: front
+      zone: north

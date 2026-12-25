@@ -6,6 +6,8 @@ macro_rules! defaults {
         $crate::backend::debug_containers::defaults!();
         $crate::backend::external_metrics::defaults!();
         $crate::backend::fleet::defaults!();
+        $crate::backend::manifest_projects::defaults!();
+        $crate::backend::plans::defaults!();
         $crate::backend::resource_profiles::defaults!();
     };
 }
@@ -16,6 +18,8 @@ macro_rules! native {
         $crate::backend::debug_containers::native!();
         $crate::backend::external_metrics::native!();
         $crate::backend::fleet::native!();
+        $crate::backend::manifest_projects::native!();
+        $crate::backend::plans::native!();
         $crate::backend::resource_profiles::native!();
     };
 }
@@ -27,6 +31,8 @@ macro_rules! remote {
         $crate::backend::debug_containers::remote!();
         $crate::backend::external_metrics::remote!();
         $crate::backend::fleet::remote!();
+        $crate::backend::manifest_projects::remote!();
+        $crate::backend::plans::remote!();
         $crate::backend::resource_profiles::remote!();
     };
 }

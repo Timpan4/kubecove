@@ -1,9 +1,9 @@
 import { fixturePaths } from "./platform";
 
-/** Workers that hold only what a spec creates. */
+/** One worker to drain and one that can take its Pods. */
 export const nodesWorkers = 2;
 
-export const nodesSpecs = ["debug-container", "container-files"].map((name) => `./specs/real/${name}.e2e.ts`);
+export const nodesSpecs = ["plan-manifests", "plan-bulk", "node-drain", "debug-container", "container-files"].map((name) => `./specs/real/${name}.e2e.ts`);
 
 /** Reads `KUBECOVE_E2E_LAB`. Teardown reads the ownership record instead, so it works with any value. */
 export function labProfile(value: string | undefined, action: string, recovery: boolean): "platform" | "nodes" {
@@ -17,7 +17,7 @@ const controlPlaneOnly = JSON.stringify({ spec: { template: { spec: { nodeSelect
 
 /**
  * A cluster with real scheduling choices and nothing else: no Argo CD, Helm releases, metrics or storage.
- * CoreDNS, the Cilium operator and Kind's volume provisioner stay on the control plane, so a worker holds only the Pods of the spec.
+ * CoreDNS, the Cilium operator and Kind's volume provisioner stay on the control plane, so a drain moves only the Pods of the spec.
  */
 export async function applyNodesLab(kubectl: (args: string[]) => Promise<{ stdout: string }>, applyCilium: (values: string) => Promise<void>) {
 	await applyCilium(fixturePaths.ciliumNodesValues);

@@ -1835,6 +1835,7 @@ dependencies = [
  "kubecove-models",
  "proptest",
  "rayon",
+ "regex",
  "reqwest",
  "rustls",
  "serde",

@@ -254,6 +254,14 @@ pub(super) fn run_scenario(
         }
         flux_operations::prepare(&backend, step);
         areas::prepare(&backend, step);
+        if !scenario_clock && areas::follows_run(step) {
+            // A Plan run has at most ten frames, and the client reads one a second.
+            for _ in 0..10 {
+                cx.background_executor
+                    .advance_clock(std::time::Duration::from_millis(1000));
+                cx.run_until_parked();
+            }
+        }
         if step["action"] == "ageArgoProfileId" {
             argo::age_profile_id(&backend, string(step, "url"));
         }

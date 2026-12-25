@@ -135,6 +135,7 @@ pub(super) struct ResourceDetail {
     pub(super) workload_cost: Option<super::workload_cost::WorkloadCost>,
     pub(super) debug_containers: Option<super::debug_containers::DebugContainers>,
     pub(super) container_files: Option<super::container_files::ContainerFiles>,
+    pub(super) manifest_owner: Option<super::manifest_owner::ManifestOwner>,
     pub(super) flux_operations: Option<super::flux_operations::FluxOperations>,
     pub data: ResourceDetailsFull,
     /// Whether the rollout diagnosis saw a change that neither `data` nor a running read may have.
@@ -245,6 +246,7 @@ impl ResourceDetail {
             workload_cost: None,
             debug_containers: None,
             container_files: None,
+            manifest_owner: None,
             flux_operations: None,
             metadata: Default::default(),
             lenses: Vec::new(),

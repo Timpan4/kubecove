@@ -1,0 +1,159 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  annotations:
+    note: shared
+  labels:
+    generated: "true"
+  name: over-empty-6ct58987ht
+---
+apiVersion: v1
+data:
+  A: "1"
+  B: two words
+  C: '"kept quotes"'
+  EMPTY: ""
+kind: ConfigMap
+metadata:
+  annotations:
+    note: shared
+  labels:
+    generated: "true"
+  name: over-env-fh56g6dtmc
+---
+apiVersion: v1
+data:
+  app.properties: |
+    color=blue
+    size=3
+  renamed.txt: |
+    This text is long enough for kustomize to break its base64 form into several lines of seventy characters each.
+kind: ConfigMap
+metadata:
+  annotations:
+    note: shared
+  labels:
+    generated: "true"
+  name: over-files-8fkkf5ktdd
+---
+apiVersion: v1
+data:
+  added: overlay
+  changed: overlay
+  kept: base
+kind: ConfigMap
+metadata:
+  annotations:
+    note: shared
+  labels:
+    generated: "true"
+  name: over-merged-984k45kg7d
+---
+apiVersion: v1
+data:
+  k: v
+immutable: true
+kind: ConfigMap
+metadata:
+  annotations:
+    note: shared
+  labels:
+    generated: "true"
+    own: label
+  name: over-plain-name
+---
+apiVersion: v1
+data:
+  a: double
+  b: single
+  c: x=y
+  d: <&>
+kind: ConfigMap
+metadata:
+  annotations:
+    note: shared
+  labels:
+    generated: "true"
+  name: over-quoted-cgtb9c2hb5
+---
+apiVersion: v1
+data:
+  new: overlay
+kind: ConfigMap
+metadata:
+  annotations:
+    note: shared
+  labels:
+    generated: "true"
+  name: over-replaced-h6hfc627gt
+---
+apiVersion: v1
+data: {}
+kind: Secret
+metadata:
+  annotations:
+    note: shared
+  labels:
+    generated: "true"
+  name: over-hollow-46f8b28mk5
+type: Opaque
+---
+apiVersion: v1
+data:
+  note.txt: |
+    VGhpcyB0ZXh0IGlzIGxvbmcgZW5vdWdoIGZvciBrdXN0b21pemUgdG8gYnJlYWsgaXRzIG
+    Jhc2U2NCBmb3JtIGludG8gc2V2ZXJhbCBsaW5lcyBvZiBzZXZlbnR5IGNoYXJhY3RlcnMg
+    ZWFjaC4K
+kind: Secret
+metadata:
+  annotations:
+    note: shared
+  labels:
+    generated: "true"
+  name: over-long-cdt49gm868
+type: Opaque
+---
+apiVersion: v1
+data:
+  extra: ZXhhbXBsZQ==
+  user: ZXhhbXBsZQ==
+kind: Secret
+metadata:
+  annotations:
+    note: shared
+  labels:
+    generated: "true"
+  name: over-typed-86m4796972
+type: example.com/custom
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: over-reader
+spec:
+  containers:
+  - env:
+    - name: A
+      valueFrom:
+        configMapKeyRef:
+          key: A
+          name: over-env-fh56g6dtmc
+    envFrom:
+    - configMapRef:
+        name: over-merged-984k45kg7d
+    - configMapRef:
+        name: over-replaced-h6hfc627gt
+    - configMapRef:
+        name: unknown
+    - secretRef:
+        name: over-typed-86m4796972
+    image: busybox
+    name: main
+  volumes:
+  - name: all
+    projected:
+      sources:
+      - configMap:
+          name: over-files-8fkkf5ktdd
+      - secret:
+          name: over-long-cdt49gm868

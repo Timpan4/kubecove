@@ -79,18 +79,33 @@ describe("browser mock inspection", () => {
 		}, nameButton);
 		expect(suffixLayout).toEqual({ truncated: true, suffix: "-k2r9p", fits: true });
 
+		let selectCells = 0;
 		for (let index = 0; index < cellCount; index++) {
 			const cell = await $(rowSelector).$(`td:nth-child(${index + 1})`);
 			// Scroll the nested viewports directly and keep the cell below sticky headers.
 			await browser.execute((element: HTMLElement) => element.scrollIntoView({ block: "end", inline: "center" }), cell);
 			const { height } = await cell.getSize();
 			await cell.click({ y: 4 - Math.floor(height / 2) });
+			// A click beside the checkbox must not open the row.
+			if ((await cell.getAttribute("data-row-select")) !== null) {
+				await expect($(rowSelector)).not.toHaveAttribute("data-resource-selected", "true");
+				await expect($(closeSelector)).not.toExist();
+				selectCells++;
+				continue;
+			}
 			await expect($(closeSelector)).toBeDisplayed();
 			await expect($(rowSelector)).toHaveAttribute("data-resource-selected", "true");
 			await $(closeSelector).click();
 		}
+		expect(selectCells).toBe(1);
 
 		const row = await $(rowSelector);
+		const checkbox = row.$(`button[aria-label="Select Pod ${name}"]`);
+		await checkbox.click();
+		await expect(checkbox).toHaveAttribute("aria-checked", "true");
+		await expect($(closeSelector)).not.toExist();
+		await checkbox.click();
+		await expect(checkbox).toHaveAttribute("aria-checked", "false");
 		await row.$(`button[aria-label="Copy resource name: ${name}"]`).click();
 		await expect($(closeSelector)).not.toExist();
 		await $('button[aria-label="Dismiss copy notification"]').click();

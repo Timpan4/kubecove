@@ -1,0 +1,98 @@
+apiVersion: v1
+data:
+  service: new-web
+kind: ConfigMap
+metadata:
+  labels:
+    zone: north
+  name: new-copy
+---
+apiVersion: v1
+data:
+  compact.json: '{"html":"\u003ca\u003e","server":{"label":"8443","port":8443}}'
+  pretty.json: |-
+    {
+      "a": {},
+      "list": [
+        1,
+        8443,
+        3
+      ]
+    }
+kind: ConfigMap
+metadata:
+  name: new-json
+---
+apiVersion: v1
+data:
+  HOST: shop.example.com
+  IMAGE: nginx:1.27
+  PORT: "8443"
+kind: ConfigMap
+metadata:
+  name: new-source
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: new-rejected
+spec:
+  ports:
+  - name: http
+    port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: new-web
+spec:
+  ports:
+  - name: "8443"
+    port: 8443
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: new-web
+spec:
+  template:
+    spec:
+      containers:
+      - env:
+        - name: HOST
+          value: shop.example.com
+        image: web:1.27
+        name: web
+        workingDir: shop.example.com
+      - image: other:1
+        name: other
+        workingDir: shop.example.com
+      nodeSelector:
+        zone: north
+---
+apiVersion: example.com/v1
+kind: Widget
+metadata:
+  name: new-created
+spec:
+  fresh: 8080
+  list:
+  - key: x
+    value: 8080
+  prefixed: shop.example.com/a/b
+  suffixed: a/b/shop.example.com
+  text: "8080"
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    example.com/escaped: shop.example.com
+    example.com/host: shop.example.com
+  name: new-web
+spec:
+  rules:
+  - host: shop.example.com
+  tls:
+  - hosts:
+    - shop.example.com

@@ -67,6 +67,13 @@ const WORKSPACE: &[Node] = &[
 ];
 /// The Cluster section after its GitOps and Helm nodes, which `gitops_nav` draws.
 const CLUSTER: &[Node] = &[
+    node(
+        "Manifests",
+        "folder-open",
+        Tokens::config,
+        false,
+        Page::Manifests,
+    ),
     node("RBAC", "shield", Tokens::secret, true, Page::Rbac),
     node(
         "Cluster Overview",

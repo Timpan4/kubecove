@@ -1,0 +1,320 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "plans.bulk-restart",
+      "title": "Picked Deployments are reviewed as one Plan, restarted one by one and reported per object",
+      "steps": [
+        { "action": "configurePlans", "state": "ready" },
+        { "action": "openPage", "page": "Workloads" },
+        { "action": "search", "value": "apps/v1" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "cert-manager", "namespace": "cert-manager" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "coredns", "namespace": "kube-system" },
+        { "action": "expectRowSelection", "text": "2 selected" },
+        { "action": "expectBulkActions", "labels": ["Restart", "Pause rollout", "Resume rollout", "Delete"] },
+        { "action": "reviewBulkAction", "label": "Restart" },
+        { "action": "expectPlanReview", "title": "Review bulk restart", "context": "mock-dev", "summary": "2 ready", "confirm": "Restart 2 objects" },
+        { "action": "expectPlanObjects", "objects": ["Restart Deployment cert-manager/cert-manager: Ready", "Restart Deployment kube-system/coredns: Ready"] },
+        { "action": "expectPlanDiff", "object": "Restart Deployment kube-system/coredns", "lines": ["+ template:", "+ metadata:", "+ annotations:", "+ kubectl.kubernetes.io/restartedAt: 2026-06-29T10:00:00Z"] },
+        { "action": "expectPlanStarts", "count": 0 },
+        { "action": "confirmPlan", "label": "Restart 2 objects" },
+        { "action": "expectPlanRun", "title": "Bulk restart result", "state": "Completed", "summary": "2 applied" },
+        { "action": "expectPlanResults", "objects": ["Restart Deployment cert-manager/cert-manager: Applied", "Restart Deployment kube-system/coredns: Applied"] },
+        { "action": "expectPlanAdvice", "text": "Applied means that Kubernetes accepted the change. It does not show that a workload is healthy." },
+        { "action": "expectPlanStarts", "count": 1 },
+        { "action": "closePlan" },
+        { "action": "expectRowSelection", "text": "" },
+        { "action": "expectPlanNotice", "name": "Bulk restart", "state": "Completed" }
+      ]
+    },
+    {
+      "id": "plans.selection-range",
+      "title": "Shift, Space and the arrow keys pick a range, and a row without a UID stays out",
+      "steps": [
+        { "action": "configurePlans", "state": "ready" },
+        { "action": "openPage", "page": "Workloads" },
+        { "action": "search", "value": "apps/v1" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "expectRowNotSelectable", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "cert-manager", "namespace": "cert-manager", "key": "Space" },
+        { "action": "expectRowSelected", "kind": "Deployment", "name": "cert-manager", "namespace": "cert-manager", "selected": true },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "traefik", "namespace": "traefik", "range": true },
+        { "action": "expectRowSelection", "text": "4 selected" },
+        { "action": "expectRowSelected", "kind": "Deployment", "name": "coredns", "namespace": "kube-system", "selected": true },
+        { "action": "clearRowSelection" },
+        { "action": "expectRowSelection", "text": "" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "cert-manager", "namespace": "cert-manager", "key": "Space" },
+        { "action": "extendRowSelection", "key": "ArrowDown" },
+        { "action": "expectRowSelection", "text": "2 selected" },
+        { "action": "expectRowSelected", "kind": "Deployment", "name": "checkout-worker", "namespace": "payments", "selected": true }
+      ]
+    },
+    {
+      "id": "plans.selection-matching",
+      "title": "The header picks this page only, and more rows need the button that names their count",
+      "steps": [
+        { "action": "configurePlans", "state": "ready" },
+        { "action": "openResources" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "toggleShownRows" },
+        { "action": "expectRowSelection", "text": "5 selected" },
+        { "action": "selectMatchingRows", "count": 7 },
+        { "action": "expectRowSelection", "text": "7 selected, 2 not shown here" }
+      ]
+    },
+    {
+      "id": "plans.selection-scope",
+      "title": "A filter keeps the picked rows and says that they are hidden, and another scope clears them",
+      "steps": [
+        { "action": "configurePlans", "state": "ready" },
+        { "action": "openPage", "page": "Workloads" },
+        { "action": "search", "value": "apps/v1" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "cert-manager", "namespace": "cert-manager" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "coredns", "namespace": "kube-system" },
+        { "action": "search", "value": "coredns" },
+        { "action": "expectRowSelection", "text": "2 selected, 1 not shown here" },
+        { "action": "search", "value": "apps/v1" },
+        { "action": "expectRowSelection", "text": "2 selected" },
+        { "action": "openPage", "page": "Cluster Overview" },
+        { "action": "expectClusterResource", "kind": "Node", "name": "dev-control-plane" },
+        { "action": "expectRowSelection", "text": "" }
+      ]
+    },
+    {
+      "id": "plans.bulk-mixed",
+      "title": "A mixed selection offers only what every picked object has",
+      "steps": [
+        { "action": "configurePlans", "state": "ready" },
+        { "action": "openPage", "page": "Workloads" },
+        { "action": "search", "value": "apps/v1" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "search", "value": "checkout-worker" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "checkout-worker", "namespace": "payments" },
+        { "action": "toggleRowSelection", "kind": "Pod", "name": "checkout-worker-6bfbd7d5dd-9qj2f", "namespace": "payments" },
+        { "action": "expectBulkActions", "labels": ["Delete"] },
+        { "action": "reviewBulkAction", "label": "Delete" },
+        { "action": "expectPlanReview", "title": "Review bulk delete", "context": "mock-dev", "summary": "2 ready", "confirm": "Delete 2 objects" },
+        { "action": "expectPlanNotes", "object": "Delete Deployment payments/checkout-worker", "notes": ["Managed by Application argocd/shop. It can overwrite this change. Change its source to keep it."] },
+        { "action": "expectPlanNotes", "object": "Delete Pod payments/checkout-worker-6bfbd7d5dd-9qj2f", "notes": ["Owner: ReplicaSet payments/checkout-worker-6bfbd7d5dd"] },
+        { "action": "closePlan" },
+        { "action": "expectPlanStarts", "count": 0 },
+        { "action": "expectRowSelection", "text": "2 selected" },
+        { "action": "openPage", "page": "Cluster Overview" },
+        { "action": "toggleRowSelection", "kind": "Node", "name": "dev-control-plane", "namespace": "—" },
+        { "action": "expectBulkActions", "labels": [], "reason": "No bulk action works for every picked object." }
+      ]
+    },
+    {
+      "id": "plans.denied-object",
+      "title": "A denied object is named and left out, and the button counts only what is sent",
+      "steps": [
+        { "action": "configurePlans", "state": "denied-item" },
+        { "action": "openPage", "page": "Workloads" },
+        { "action": "search", "value": "apps/v1" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "cert-manager", "namespace": "cert-manager" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "coredns", "namespace": "kube-system" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "traefik", "namespace": "traefik" },
+        { "action": "reviewBulkAction", "label": "Restart" },
+        { "action": "expectPlanReview", "title": "Review bulk restart", "context": "mock-dev", "summary": "2 ready, 1 denied", "confirm": "Restart 2 objects" },
+        { "action": "expectPlanNotes", "object": "Restart Deployment kube-system/coredns", "notes": ["Kubernetes denied restart of Deployment kube-system/coredns."] },
+        { "action": "confirmPlan", "label": "Restart 2 objects" },
+        { "action": "expectPlanRun", "title": "Bulk restart result", "state": "Completed", "summary": "2 applied, 1 not sent" },
+        { "action": "expectPlanResults", "objects": ["Restart Deployment cert-manager/cert-manager: Applied", "Restart Deployment kube-system/coredns: Not sent", "Restart Deployment traefik/traefik: Applied"] }
+      ]
+    },
+    {
+      "id": "plans.blocked-review",
+      "title": "A Plan that could not be checked cannot start",
+      "steps": [
+        { "action": "configurePlans", "state": "blocked" },
+        { "action": "openPage", "page": "Workloads" },
+        { "action": "search", "value": "apps/v1" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "cert-manager", "namespace": "cert-manager" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "coredns", "namespace": "kube-system" },
+        { "action": "reviewBulkAction", "label": "Restart" },
+        { "action": "expectPlanReview", "title": "Review bulk restart", "context": "mock-dev", "summary": "2 not checked", "blocked": "No object is ready, so there is nothing to start." },
+        { "action": "expectPlanObjects", "objects": ["Restart Deployment cert-manager/cert-manager: Not checked", "Restart Deployment kube-system/coredns: Not checked"] },
+        { "action": "closePlan" },
+        { "action": "configurePlans", "state": "review-refused" },
+        { "action": "reviewBulkAction", "label": "Restart" },
+        { "action": "expectPlanError", "text": "Nothing was written. Kubernetes denied the permission check of this Plan." },
+        { "action": "closePlan" },
+        { "action": "expectPlanStarts", "count": 0 }
+      ]
+    },
+    {
+      "id": "plans.changed-after-review",
+      "title": "An object that changed after the review fails, and the policy decides about the rest",
+      "steps": [
+        { "action": "configurePlans", "state": "changed-after-review" },
+        { "action": "openPage", "page": "Workloads" },
+        { "action": "search", "value": "apps/v1" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "cert-manager", "namespace": "cert-manager" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "coredns", "namespace": "kube-system" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "traefik", "namespace": "traefik" },
+        { "action": "reviewBulkAction", "label": "Restart" },
+        { "action": "expectPlanFailurePolicy", "policy": "Stop" },
+        { "action": "confirmPlan", "label": "Restart 3 objects" },
+        { "action": "expectPlanRun", "title": "Bulk restart result", "state": "Partly applied", "summary": "1 applied, 1 failed, 1 not started" },
+        { "action": "expectPlanResults", "objects": ["Restart Deployment cert-manager/cert-manager: Applied", "Restart Deployment kube-system/coredns: Failed", "Restart Deployment traefik/traefik: Not started"] },
+        { "action": "expectPlanMessage", "object": "Restart Deployment kube-system/coredns", "text": "Deployment kube-system/coredns changed since the review. Nothing was written for it." },
+        { "action": "closePlan" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "cert-manager", "namespace": "cert-manager" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "coredns", "namespace": "kube-system" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "traefik", "namespace": "traefik" },
+        { "action": "reviewBulkAction", "label": "Restart" },
+        { "action": "setPlanFailurePolicy", "policy": "Continue" },
+        { "action": "expectPlanFailurePolicy", "policy": "Continue" },
+        { "action": "confirmPlan", "label": "Restart 3 objects" },
+        { "action": "expectPlanRun", "title": "Bulk restart result", "state": "Partly applied", "summary": "2 applied, 1 failed" },
+        { "action": "expectPlanStarts", "count": 2 }
+      ]
+    },
+    {
+      "id": "plans.unconfirmed",
+      "title": "A lost answer is unconfirmed, stops the rest and is never sent again",
+      "steps": [
+        { "action": "configurePlans", "state": "unconfirmed" },
+        { "action": "openPage", "page": "Workloads" },
+        { "action": "search", "value": "apps/v1" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "cert-manager", "namespace": "cert-manager" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "coredns", "namespace": "kube-system" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "traefik", "namespace": "traefik" },
+        { "action": "reviewBulkAction", "label": "Restart" },
+        { "action": "setPlanFailurePolicy", "policy": "Continue" },
+        { "action": "expectPlanFailurePolicy", "policy": "Continue" },
+        { "action": "confirmPlan", "label": "Restart 3 objects" },
+        { "action": "expectPlanRun", "title": "Bulk restart result", "state": "Some results are unconfirmed", "summary": "1 applied, 1 unconfirmed, 1 not started" },
+        { "action": "expectPlanMessage", "object": "Restart Deployment kube-system/coredns", "text": "The answer from Kubernetes was lost, so this change may or may not be stored." },
+        { "action": "expectPlanAdvice", "text": "An unconfirmed object may or may not have changed. KubeCove does not send it again. Check it before you start a new review." },
+        { "action": "expectPlanStarts", "count": 1 }
+      ]
+    },
+    {
+      "id": "plans.start-refused",
+      "title": "A refused start says so, and only a new review can follow",
+      "steps": [
+        { "action": "configurePlans", "state": "start-refused" },
+        { "action": "openPage", "page": "Workloads" },
+        { "action": "search", "value": "apps/v1" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "cert-manager", "namespace": "cert-manager" },
+        { "action": "reviewBulkAction", "label": "Restart" },
+        { "action": "confirmPlan", "label": "Restart 1 object" },
+        { "action": "expectPlanError", "text": "Nothing was started. The connection of this context changed since the review." },
+        { "action": "expectPlanStarts", "count": 0 }
+      ]
+    },
+    {
+      "id": "plans.lost-start-answer",
+      "title": "A start whose answer was lost is found in the runs of the session and not sent again",
+      "steps": [
+        { "action": "configurePlans", "state": "lost-start-answer" },
+        { "action": "openPage", "page": "Workloads" },
+        { "action": "search", "value": "apps/v1" },
+        { "action": "setResourceGrouping", "mode": "Flat" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "cert-manager", "namespace": "cert-manager" },
+        { "action": "toggleRowSelection", "kind": "Deployment", "name": "coredns", "namespace": "kube-system" },
+        { "action": "reviewBulkAction", "label": "Restart" },
+        { "action": "confirmPlan", "label": "Restart 2 objects" },
+        { "action": "expectPlanRun", "title": "Bulk restart result", "state": "Completed", "summary": "2 applied" },
+        { "action": "expectPlanStarts", "count": 1 }
+      ]
+    },
+    {
+      "id": "plans.drain-review",
+      "title": "A drain names each Pod, and local data blocks it until its loss is allowed",
+      "steps": [
+        { "action": "configurePlans", "state": "ready" },
+        { "action": "openPage", "page": "Cluster Overview" },
+        { "action": "openNode", "name": "dev-control-plane" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "setDrainSeconds", "label": "Wait per Pod in seconds", "value": "soon" },
+        { "action": "reviewNodeDrain" },
+        { "action": "expectDrainError", "text": "Wait per Pod must be a whole number of seconds from 1 to 3600." },
+        { "action": "setDrainSeconds", "label": "Wait per Pod in seconds", "value": "120" },
+        { "action": "reviewNodeDrain" },
+        { "action": "expectPlanReview", "title": "Review Node drain", "context": "mock-dev", "summary": "3 ready, 1 left alone, 1 blocked", "blocked": "Some objects cannot be changed, so nothing in this Plan can start." },
+        { "action": "expectPlanObjects", "objects": ["Cordon Node dev-control-plane: Ready", "Evict Pod payments/checkout-worker-6bfbd7d5dd-9qj2f: Ready", "Evict Pod payments/payments-api-7d9c9b7f8d-k2r9p: Ready", "Evict Pod monitoring/grafana-5d7864bb9c-4twqz: Blocked", "Evict Pod kube-system/kindnet-x7k2p: Left alone"] },
+        { "action": "expectPlanNotes", "object": "Evict Pod monitoring/grafana-5d7864bb9c-4twqz", "notes": ["This Pod has local data in emptyDir volume storage. Allow its loss to evict it.", "Owner: ReplicaSet monitoring/grafana-5d7864bb9c"] },
+        { "action": "closePlan" },
+        { "action": "setDrainOption", "label": "Evict Pods with emptyDir data", "checked": true },
+        { "action": "reviewNodeDrain" },
+        { "action": "expectPlanReview", "title": "Review Node drain", "context": "mock-dev", "summary": "4 ready, 1 left alone", "confirm": "Cordon Node and evict 3 Pods" },
+        { "action": "expectPlanDiff", "object": "Cordon Node dev-control-plane", "lines": ["- spec: {}", "+ spec:", "+ unschedulable: true"] },
+        { "action": "confirmPlan", "label": "Cordon Node and evict 3 Pods" },
+        { "action": "expectPlanRun", "title": "Node drain result", "state": "Completed", "summary": "4 applied, 1 not sent" },
+        { "action": "expectPlanStarts", "count": 1 }
+      ]
+    },
+    {
+      "id": "plans.drain-reconnect",
+      "title": "A drain that waits for a budget is found again after leaving the Node, and goes on without a second start",
+      "steps": [
+        { "action": "configurePlans", "state": "budget-refuses" },
+        { "action": "openPage", "page": "Cluster Overview" },
+        { "action": "openNode", "name": "dev-control-plane" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "setDrainOption", "label": "Evict Pods with emptyDir data", "checked": true },
+        { "action": "reviewNodeDrain" },
+        { "action": "confirmPlan", "label": "Cordon Node and evict 3 Pods" },
+        { "action": "expectPlanMessage", "object": "Evict Pod payments/payments-api-7d9c9b7f8d-k2r9p", "text": "PodDisruptionBudget payments/protect-api refused the eviction. KubeCove tries again until the wait per Pod ends." },
+        { "action": "expectPlanRun", "title": "Node drain progress", "state": "In progress", "summary": "2 applied, 1 not sent, 1 in progress, 1 waiting" },
+        { "action": "closePlan" },
+        { "action": "closeDetail" },
+        { "action": "expectDetailClosed" },
+        { "action": "openNode", "name": "dev-control-plane" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "expectPlanNotice", "name": "Node drain", "state": "In progress" },
+        { "action": "openPlanRun" },
+        { "action": "configurePlans", "state": "budget-allows" },
+        { "action": "expectPlanRun", "title": "Node drain result", "state": "Completed", "summary": "4 applied, 1 not sent" },
+        { "action": "expectPlanStarts", "count": 1 }
+      ]
+    },
+    {
+      "id": "plans.drain-stop",
+      "title": "Stopping a drain keeps what happened and starts nothing else",
+      "steps": [
+        { "action": "configurePlans", "state": "budget-refuses" },
+        { "action": "openPage", "page": "Cluster Overview" },
+        { "action": "openNode", "name": "dev-control-plane" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "setDrainOption", "label": "Evict Pods with emptyDir data", "checked": true },
+        { "action": "reviewNodeDrain" },
+        { "action": "confirmPlan", "label": "Cordon Node and evict 3 Pods" },
+        { "action": "expectPlanMessage", "object": "Evict Pod payments/payments-api-7d9c9b7f8d-k2r9p", "text": "PodDisruptionBudget payments/protect-api refused the eviction. KubeCove tries again until the wait per Pod ends." },
+        { "action": "expectPlanRun", "title": "Node drain progress", "state": "In progress", "summary": "2 applied, 1 not sent, 1 in progress, 1 waiting" },
+        { "action": "stopPlan" },
+        { "action": "expectPlanRun", "title": "Node drain result", "state": "Stopped before the end", "summary": "2 applied, 1 not sent, 1 failed, 1 not started" },
+        { "action": "expectPlanMessage", "object": "Evict Pod payments/payments-api-7d9c9b7f8d-k2r9p", "text": "The PodDisruptionBudget still refused the eviction. The Pod was not evicted." }
+      ]
+    },
+    {
+      "id": "plans.run-lost",
+      "title": "A run that the backend no longer has leaves its open objects unconfirmed",
+      "steps": [
+        { "action": "configurePlans", "state": "budget-refuses" },
+        { "action": "openPage", "page": "Cluster Overview" },
+        { "action": "openNode", "name": "dev-control-plane" },
+        { "action": "showTab", "tab": "Actions" },
+        { "action": "setDrainOption", "label": "Evict Pods with emptyDir data", "checked": true },
+        { "action": "reviewNodeDrain" },
+        { "action": "confirmPlan", "label": "Cordon Node and evict 3 Pods" },
+        { "action": "expectPlanMessage", "object": "Evict Pod payments/payments-api-7d9c9b7f8d-k2r9p", "text": "PodDisruptionBudget payments/protect-api refused the eviction. KubeCove tries again until the wait per Pod ends." },
+        { "action": "expectPlanRun", "title": "Node drain progress", "state": "In progress", "summary": "2 applied, 1 not sent, 1 in progress, 1 waiting" },
+        { "action": "configurePlans", "state": "runs-gone" },
+        { "action": "expectPlanRun", "title": "Node drain result", "state": "Result not known", "summary": "2 applied, 1 not sent, 2 unconfirmed" },
+        { "action": "expectPlanError", "text": "KubeCove no longer has this run, so the result of its open objects is not known. Check them before you start a new review." },
+        { "action": "expectPlanResults", "objects": ["Cordon Node dev-control-plane: Applied", "Evict Pod payments/checkout-worker-6bfbd7d5dd-9qj2f: Applied", "Evict Pod payments/payments-api-7d9c9b7f8d-k2r9p: Unconfirmed", "Evict Pod monitoring/grafana-5d7864bb9c-4twqz: Unconfirmed", "Evict Pod kube-system/kindnet-x7k2p: Not sent"] }
+      ]
+    }
+  ]
+}

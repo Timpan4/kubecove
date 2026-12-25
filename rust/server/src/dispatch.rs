@@ -7,8 +7,9 @@ use kubecove_lib::commands;
 use kubecove_lib::commands::{
     AccountStore, AppUsageMonitor, ArgoConnectionStore, BackendCancellationRegistry,
     ClusterLiveStore, ContainerTransferRegistry, ContainerTransferReviewStore,
-    DebugContainerReviewStore, ExternalProviderStore, FluxOperationReviewStore, PodExecRegistry,
-    PortForwardRegistry, ResourceActionReviewStore, StreamRegistry,
+    DebugContainerReviewStore, ExternalProviderStore, FluxOperationReviewStore, PlanReviewStore,
+    PlanRunRegistry, PodExecRegistry, PortForwardRegistry, ResourceActionReviewStore,
+    StreamRegistry,
 };
 use kubecove_lib::models::{
     AccessExplanationRequest, AggregatedLogStreamRequest, AppError, AppErrorKind,
@@ -20,9 +21,11 @@ use kubecove_lib::models::{
     DeliveryTraceTarget, DiscoveredResourceKind, ExternalProviderListRequest,
     ExternalProviderRequest, ExternalProviderSaveRequest, FluxAutomationTarget,
     FluxOperationConfirmation, FluxOperationRequest, FluxOperationStateRequest, FluxResourceKind,
-    KubecoveUserUpdate, LiveSessionCleanupRequest, LogSourceSelection, MetricHistoryRequest,
-    MyWorkspaceUpdate, PodExecSessionRequest, PodExecTerminalSize, PodLogStreamRequest,
-    PortForwardRequest, ProfileTarget, RbacAccessReviewRequest, RecoveryRequest, RecoveryTarget,
+    KubecoveUserUpdate, LiveSessionCleanupRequest, LogSourceSelection, ManifestCompareRequest,
+    ManifestLiveComparisonRequest, ManifestOwnerRequest, ManifestProjectRequest,
+    MetricHistoryRequest, MyWorkspaceUpdate, PlanConfirmation, PlanRequest, PlanRunRequest,
+    PodExecSessionRequest, PodExecTerminalSize, PodLogStreamRequest, PortForwardRequest,
+    ProfileTarget, RbacAccessReviewRequest, RecoveryRequest, RecoveryTarget,
     ResourceActionConfirmation, ResourceActionRequest, ResourceActionStateRequest,
     ResourceListRequest, ResourceWatchStart, SourceConsumersScope, SourceConsumersTarget,
     WatchResourceKey, YamlApplyRequest, YamlEncoding, YamlViewMode,

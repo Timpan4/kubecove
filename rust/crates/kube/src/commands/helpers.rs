@@ -1,6 +1,7 @@
 pub mod client_cache;
 pub(crate) mod client_cancellation;
 pub(crate) mod credential_mode;
+mod digest;
 pub mod forwarded_bearer;
 mod health;
 pub mod http_activity;
@@ -10,11 +11,14 @@ pub(crate) mod read_stall;
 mod serialization;
 pub mod session_scope;
 mod stateful_set;
-pub mod write_outcome;
 pub use stateful_set::StatefulSetTarget;
 mod time;
 mod validation;
+pub mod write_outcome;
+mod yaml_limit;
+pub use digest::sha256_hex;
 pub use validation::{validate_api_resource, validate_namespace, validate_path_segment};
+pub use yaml_limit::{YamlBudget, YamlReadError, check_yaml, parse_yaml};
 
 pub use health::{
     Readiness, SharedAssessments, assess_kubernetes_health, kubernetes_assessment,
