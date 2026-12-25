@@ -280,6 +280,21 @@ async fn healthy_pods_never_make_a_held_change_delivered() {
 }
 
 #[tokio::test]
+async fn a_later_commit_that_changes_nothing_is_not_shown_as_waiting() {
+    let mut trace = trace_pod(cluster(), None).await;
+    trace.controllers = vec![DeliveryController {
+        provider: DeliveryProvider::Argo,
+        ..controller(DeliveryState::Delivered, A, B)
+    }];
+    verdict::conclude(&mut trace);
+    assert_eq!(trace.state, DeliveryState::Delivered);
+    assert_eq!(
+        trace.summary,
+        "Deployment api runs shop/api:a. Kustomization apps last applied main@sha1:aaaaaaa. It found nothing to sync at main@sha1:bbbbbbb."
+    );
+}
+
+#[tokio::test]
 async fn an_applied_change_that_cannot_pull_its_image_is_a_failed_rollout() {
     let mut cluster = cluster();
     let deployment = cluster.get_mut(DEPLOYMENT).expect("deployment");

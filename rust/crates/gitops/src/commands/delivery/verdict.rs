@@ -5,7 +5,7 @@ use super::live::{failing_container, is_workload};
 use crate::models::{
     DeliveryBasis, DeliveryBlocker, DeliveryBlockerKind, DeliveryClaim, DeliveryClaimConfirmation,
     DeliveryController, DeliveryDestinationState, DeliveryIdentity, DeliveryObjectRef,
-    DeliveryRevisionRole, DeliveryRollout, DeliveryState, DeliveryTrace,
+    DeliveryProvider, DeliveryRevisionRole, DeliveryRollout, DeliveryState, DeliveryTrace,
 };
 use std::fmt::Write as _;
 
@@ -265,7 +265,14 @@ fn delivery(controller: &DeliveryController, state: DeliveryState) -> String {
         None => format!("{name} reports no applied revision."),
     };
     if let Some(available) = available {
-        let _ = write!(text, " {available} is available.");
+        // Argo CD does not sync a commit that changes nothing in the Application.
+        let _ = if controller.provider == DeliveryProvider::Argo
+            && controller.state == DeliveryState::Delivered
+        {
+            write!(text, " It found nothing to sync at {available}.")
+        } else {
+            write!(text, " {available} is available.")
+        };
     }
     if let Some(blocker) = controller.blockers.first() {
         let _ = write!(text, " {}.", blocker.message.trim_end_matches('.'));

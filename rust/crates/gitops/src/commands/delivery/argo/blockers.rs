@@ -191,9 +191,9 @@ fn undelivered(report: &Report<'_>, windows_known: bool) -> Option<String> {
         Some("Argo CD does not report which revision it last synced for every source.".into())
     } else if report.other_sources(DeliveryRevisionRole::Applied) {
         Some("Argo CD found nothing to sync, but its last completed sync was from other sources than the spec names now.".into())
-    } else if available != applied {
-        Some("Argo CD found nothing to sync at the available revision, but its last completed sync was of another one.".into())
     } else {
+        // The applied revision can be an earlier one: Argo CD starts no sync, and adds no history,
+        // for a commit that changes nothing in this Application. Synced covers the available one.
         None
     }
 }

@@ -4,7 +4,7 @@ use super::super::objects::object_label;
 use super::{Named, SideRead, Statement, is_identified, short_hashes};
 use kubecove_lib::models::{
     DeliveryClaimConfirmation, DeliveryController, DeliveryDestinationState, DeliveryIdentity,
-    DeliveryProvider, DeliveryRevision, DeliveryRevisionRole,
+    DeliveryProvider, DeliveryRevision, DeliveryRevisionRole, DeliveryState,
 };
 
 const NOT_BEHIND: &str = "Neither side can be called behind.";
@@ -378,8 +378,30 @@ fn order(
     if left_applied == right_applied {
         return statement(format!("Both last applied {}.", short(&left_applied)), None);
     }
-    let left_behind = available(left).as_ref() == Some(&right_applied);
-    let right_behind = available(right).as_ref() == Some(&left_applied);
+    // Argo CD does not sync a commit that changes nothing in the Application, so a delivered one
+    // can have an available revision that it never applied.
+    let waits = |controller: &DeliveryController| {
+        controller.provider != DeliveryProvider::Argo
+            || controller.state != DeliveryState::Delivered
+    };
+    let left_matches = available(left).as_ref() == Some(&right_applied);
+    let right_matches = available(right).as_ref() == Some(&left_applied);
+    let left_behind = left_matches && waits(left);
+    let right_behind = right_matches && waits(right);
+    if left_matches != right_matches && !left_behind && !right_behind {
+        let (settled, other, revision) = if left_matches {
+            (left_name, right_name, &right_applied)
+        } else {
+            (right_name, left_name, &left_applied)
+        };
+        return statement(
+            NOT_BEHIND.into(),
+            Some(format!(
+                "{other} applied {}. Argo CD found nothing to sync at it in {settled}.",
+                short(revision)
+            )),
+        );
+    }
     let (behind, ahead, revision) = match (left_behind, right_behind) {
         (true, false) => (left_name, right_name, right_applied),
         (false, true) => (right_name, left_name, left_applied),

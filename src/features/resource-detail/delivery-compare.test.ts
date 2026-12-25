@@ -114,6 +114,12 @@ describe("which side is behind", () => {
 		]);
 	});
 
+	test("a side in sync with the revision that the other applied is not behind", () => {
+		const { source } = payments((trace) => { trace.controllers[0].state = "delivered"; });
+		expect(source.headline).toBe("Neither side can be called behind.");
+		expect(source.lines[0]).toBe("admin@solid-k8s applied 9b7e4d2c. Argo CD found nothing to sync at it in mock-dev.");
+	});
+
 	test("Argo CD and Flux revisions of one repository are compared by commit", () => {
 		const { source, sides } = compare("operations", "operations");
 		expect(source.headline).toBe("admin@solid-k8s is behind mock-dev.");

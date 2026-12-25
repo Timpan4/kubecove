@@ -185,7 +185,7 @@ fn automated_sync_that_is_off_waits_for_a_person() {
 }
 
 #[test]
-fn delivered_needs_the_available_revision_applied_and_synced() {
+fn delivered_needs_a_completed_sync_and_the_available_revision_synced() {
     let synced = json!({ "status": { "sync": { "status": "Synced", "revision": "aaa" } } });
     let state = |patch: &Value| {
         let mut app = shop(&synced);
@@ -194,9 +194,10 @@ fn delivered_needs_the_available_revision_applied_and_synced() {
     };
     assert_eq!(state(&json!({})), DeliveryState::Delivered);
     for (patch, expected) in [
+        // A later commit that changes nothing here starts no sync, so the history stays at `aaa`.
         (
             json!({ "status": { "sync": { "revision": "bbb" } } }),
-            DeliveryState::Unverified,
+            DeliveryState::Delivered,
         ),
         (
             json!({ "status": { "sync": { "status": "Unknown" } } }),
@@ -643,7 +644,7 @@ async fn an_inventory_from_an_earlier_destination_confirms_nothing_here() {
 }
 
 #[test]
-fn revisions_are_compared_source_by_source() {
+fn delivered_needs_a_revision_for_every_source() {
     let state = |available: &Value, applied: &Value| {
         let app = shop(&json!({
             "spec": { "source": null, "sources": [
@@ -659,11 +660,13 @@ fn revisions_are_compared_source_by_source() {
     };
     let both = json!(["abc", "def"]);
     assert_eq!(state(&both, &both), DeliveryState::Delivered);
+    // Nothing to sync at a later commit of both sources.
+    let earlier = json!(["123", "456"]);
+    assert_eq!(state(&both, &earlier), DeliveryState::Delivered);
     for (available, applied) in [
         (json!(["abc", ""]), json!(["", "abc"])),
         (json!(["abc", ""]), json!(["abc", ""])),
         (json!(["abc"]), json!(["abc"])),
-        (json!(["abc", "def"]), json!(["def", "abc"])),
     ] {
         assert_eq!(
             state(&available, &applied),
