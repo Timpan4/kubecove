@@ -13,6 +13,8 @@ pub(super) struct RemoteControls {
     /// The session state of the selected server. `None` uses the local kubeconfig.
     state: Mutex<Option<RemoteSessionState>>,
     changes: watch::Sender<u64>,
+    /// The host selected another server without a change signal.
+    moved: AtomicBool,
 }
 
 impl Default for RemoteControls {
@@ -20,6 +22,7 @@ impl Default for RemoteControls {
         Self {
             state: Mutex::default(),
             changes: watch::channel(0).0,
+            moved: AtomicBool::default(),
         }
     }
 }
@@ -28,7 +31,11 @@ impl RemoteControls {
     fn summary(&self) -> Option<RemoteConnectionSummary> {
         let session_state = (*self.state.lock().unwrap())?;
         Some(RemoteConnectionSummary {
-            server_url: "https://kubecove.example.com".into(),
+            server_url: if self.moved.load(Ordering::SeqCst) {
+                "https://other.example.com".into()
+            } else {
+                "https://kubecove.example.com".into()
+            },
             server_version: "0.13.0".into(),
             session_grace_seconds: 300,
             connected: session_state == RemoteSessionState::Connected,
@@ -215,4 +222,45 @@ fn opening_settings_does_not_read_everything_again(cx: &mut TestAppContext) {
     let before = reads();
     step(cx, handle, |window, cx| window.click("open-settings", cx));
     assert_eq!(reads(), before);
+}
+
+/// Failure mode: a failed connect selected another server, and Settings shows it as if it always was.
+#[gpui_kit::test]
+fn settings_drops_the_rows_of_an_earlier_server(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    *backend.remote.state.lock().unwrap() = Some(RemoteSessionState::Connected);
+    let handle = open(cx, backend.clone());
+    for id in ["open-settings", "settings-back"] {
+        step(cx, handle, |window, cx| window.click(id, cx));
+    }
+    let reads = || backend.default_retry.calls.load(Ordering::SeqCst);
+    let before = reads();
+    backend.remote.moved.store(true, Ordering::SeqCst);
+    step(cx, handle, |window, cx| window.click("open-settings", cx));
+    assert!(reads() > before);
+}
+
+/// Failure mode: the previous person's start is refused after the next person signed in.
+#[gpui_kit::test]
+fn a_late_refusal_is_not_shown_to_the_next_person(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    *backend.remote.state.lock().unwrap() = Some(RemoteSessionState::Connected);
+    let (send, receive) = tokio::sync::oneshot::channel();
+    *backend.sessions.forward_pending.lock().unwrap() = Some(receive);
+    backend
+        .sessions
+        .forward_refused
+        .store(true, Ordering::SeqCst);
+    let handle = session_controls::start_forward(cx, backend.clone());
+    for id in ["open-settings", "settings-back", "nav:Port Forwards"] {
+        step(cx, handle, |window, cx| window.click(id, cx));
+    }
+    backend.remote.signal(RemoteSessionState::SignInExpired);
+    cx.run_until_parked();
+    step(cx, handle, |window, cx| {
+        window.click("remote-content-notice-button:Sign in", cx)
+    });
+    send.send(()).unwrap();
+    cx.run_until_parked();
+    assert!(!shows(cx, handle, "session-action-message"));
 }

@@ -204,7 +204,10 @@ impl Inspector {
         self.workspace_read = None;
         self.restore_inventory = None;
         self.sessions.forget();
+        self.restore_prompt = Default::default();
+        self.session_cleanup = Default::default();
         self.forget_kinds();
+        self.sidebar_tree.discovery = Default::default();
         for page in [Page::GitOps, Page::Helm, Page::Rbac, Page::Incidents] {
             self.invalidate_page_read(page);
         }

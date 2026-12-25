@@ -40,6 +40,8 @@ fn header_sessions_dismiss_without_stopping_sessions(cx: &mut TestAppContext) {
 #[derive(Default)]
 pub struct SessionControls {
     pub seed_forwards: bool,
+    /// A held start is refused once it is released.
+    pub forward_refused: AtomicBool,
     /// Kubernetes or the server refuses to list the sessions.
     pub list_denied: AtomicBool,
     pub enabled: AtomicBool,
@@ -67,14 +69,17 @@ impl SessionControls {
     }
     pub fn forward(&self, request: PortForwardRequest) -> Read<PortForwardSessionSummary> {
         let pending = self.forward_pending.lock().unwrap().take();
+        let mut refused = pending.is_none() || self.forward_refused.load(Ordering::SeqCst);
         Box::pin(async move {
-            let Some(pending) = pending else {
+            if let Some(pending) = pending {
+                refused |= pending.await.is_err();
+            }
+            if refused {
                 return Err(AppError::new(
                     "pods/portforward is forbidden",
                     AppErrorKind::Forbidden,
                 ));
-            };
-            let _ = pending.await;
+            }
             Ok(serde_json::from_value(serde_json::json!({
                 "id": "delayed-forward", "clusterContext": request.cluster_context,
                 "kubeconfigSourceKey": "kubeconfigSource=active", "namespace": request.namespace,
@@ -203,7 +208,10 @@ fn closing_a_starting_exec_cancels_it(cx: &mut TestAppContext) {
     .unwrap();
 }
 
-fn start_forward(cx: &mut TestAppContext, backend: Arc<Controlled>) -> gpui_kit::AnyWindowHandle {
+pub(super) fn start_forward(
+    cx: &mut TestAppContext,
+    backend: Arc<Controlled>,
+) -> gpui_kit::AnyWindowHandle {
     backend.sessions.enabled.store(true, Ordering::SeqCst);
     let handle = open(cx, backend);
     cx.update_window(handle, |_, w, cx| {

@@ -24,6 +24,8 @@ pub(super) struct SessionsState {
     pub(super) form: Option<super::saved_forward_form::PresetForm>,
     pub(super) load: Query<LiveSessions>,
     pub(super) action: SessionAction,
+    /// Counts changes of person or server. An action that started before one reports nothing.
+    pub(super) epoch: u64,
     /// Context changes trigger a fresh read. Navigation owns the reviewed stops.
     pub(super) scope_contexts: Option<Vec<String>>,
     /// `ActiveLiveSessionsButton`'s popover, open from the header count.
@@ -40,6 +42,7 @@ impl SessionsState {
         self.form = None;
         self.load = Query::default();
         self.action = SessionAction::Idle;
+        self.epoch += 1;
         self.scope_contexts = None;
         self.popover = false;
     }
@@ -55,6 +58,7 @@ impl SessionsState {
             form: None,
             load: Query::default(),
             action: SessionAction::Idle,
+            epoch: 0,
             scope_contexts: None,
             popover: false,
             source_cleanup: SourceCleanup::default(),

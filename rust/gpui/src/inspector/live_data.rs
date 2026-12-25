@@ -274,8 +274,10 @@ impl Inspector {
             || self.live.custom_watch_ids.contains(id)
     }
 
-    /// Drops the discovered custom kinds.
+    /// Drops the discovered custom kinds and the reads that would bring them back.
     pub(super) fn forget_kinds(&mut self) {
+        self.live.catalog_task = None;
+        self.live.discovery = None;
         self.live.set_kinds(Vec::new());
         for kind in self.live.catalog.drain(..) {
             let key = super::kind_selection::identity(&kind);
