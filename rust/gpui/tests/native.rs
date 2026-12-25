@@ -580,6 +580,9 @@ impl Backend for Controlled {
         )
     }
     fn live_sessions(&self, _mode: kubecove_gpui::backend::SessionRead) -> Read<LiveSessions> {
+        if let Some(denied) = self.sessions.denied() {
+            return denied;
+        }
         let session = |id: &str, context: &str, source: &str| {
             json!({
                 "id": id, "clusterContext": context, "kubeconfigSourceKey": source,

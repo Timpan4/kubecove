@@ -291,3 +291,30 @@ async fn sign_out_everywhere_drops_a_sign_in_the_server_no_longer_accepts() {
         Some(RemoteSessionState::SignInExpired)
     );
 }
+
+/// Failure mode: the selection already names another server while the earlier connection is open.
+#[tokio::test]
+async fn sign_out_everywhere_never_sends_a_sign_in_to_another_server() {
+    let harness = harness(Browser::Complete).await;
+    harness.signed_in().await;
+    let other = FakeServer::oidc().await;
+    harness
+        .store
+        .selection
+        .lock()
+        .unwrap()
+        .replace(super::store::Selection::new(
+            other.url.clone(),
+            RemoteAuthMode::Oidc,
+            RemoteSessionState::SignInRequired,
+        ));
+    let error = session::sign_out_everywhere(&harness.store)
+        .await
+        .unwrap_err();
+    assert!(
+        error.message.starts_with("Sign in again first"),
+        "{}",
+        error.message
+    );
+    assert!(harness.stored().is_some());
+}

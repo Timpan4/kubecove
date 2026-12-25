@@ -34,6 +34,16 @@ pub(super) struct SessionsState {
 }
 
 impl SessionsState {
+    /// Drops what an earlier person or server listed, also a read in flight. The poll keeps
+    /// running and reads the list again.
+    pub(super) fn forget(&mut self) {
+        self.form = None;
+        self.load = Query::default();
+        self.action = SessionAction::Idle;
+        self.scope_contexts = None;
+        self.popover = false;
+    }
+
     pub(super) fn forward_inventory(&self) -> Option<&LiveSessions> {
         self.load
             .data()

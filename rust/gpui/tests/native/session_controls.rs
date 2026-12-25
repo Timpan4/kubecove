@@ -40,6 +40,8 @@ fn header_sessions_dismiss_without_stopping_sessions(cx: &mut TestAppContext) {
 #[derive(Default)]
 pub struct SessionControls {
     pub seed_forwards: bool,
+    /// Kubernetes or the server refuses to list the sessions.
+    pub list_denied: AtomicBool,
     pub enabled: AtomicBool,
     pub transport: AtomicBool,
     pub pending: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
@@ -57,6 +59,12 @@ impl Controlled {
     }
 }
 impl SessionControls {
+    pub fn denied(&self) -> Option<Read<crate::LiveSessions>> {
+        self.list_denied.load(Ordering::SeqCst).then(|| {
+            let error = AppError::new("sessions are forbidden", AppErrorKind::Forbidden);
+            Box::pin(async move { Err(error) }) as Read<crate::LiveSessions>
+        })
+    }
     pub fn forward(&self, request: PortForwardRequest) -> Read<PortForwardSessionSummary> {
         let pending = self.forward_pending.lock().unwrap().take();
         Box::pin(async move {

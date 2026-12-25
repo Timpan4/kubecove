@@ -312,20 +312,24 @@ pub(super) fn sign_in_link(store: &RemoteConnectionStore) -> Option<String> {
         .map(|pending| pending.link.clone())
 }
 
+/// The bearer of the open connection to `server_url`. The selection and its connection change in
+/// two steps, so a connection to another server can still be open: its bearer never goes to this one.
+async fn held_bearer(store: &RemoteConnectionStore, server_url: &str) -> Option<String> {
+    store
+        .current
+        .read()
+        .await
+        .as_ref()
+        .filter(|connection| connection.summary.server_url == server_url)
+        .map(|connection| connection.credentials.bearer_token.clone())
+}
+
 pub(super) async fn start_new_session(
     store: &RemoteConnectionStore,
 ) -> Result<RemoteConnectionSummary, AppError> {
     let selected = store.selection().ok_or_else(not_selected)?;
     let server_url = selected.server_url;
-    let held = store
-        .current
-        .read()
-        .await
-        .as_ref()
-        // The selection and its connection change in two steps.
-        .filter(|connection| connection.summary.server_url == server_url)
-        .map(|connection| connection.credentials.bearer_token.clone());
-    let bearer = held.or_else(|| {
+    let bearer = held_bearer(store, &server_url).await.or_else(|| {
         (selected.auth_mode == RemoteAuthMode::Oidc)
             .then(|| store.sign_ins.get(&server_url))
             .flatten()
@@ -414,13 +418,8 @@ pub(super) async fn sign_out_everywhere(
         generation,
         ..
     } = oidc_selection(store)?;
-    let held = store
-        .current
-        .read()
+    let bearer = held_bearer(store, &server_url)
         .await
-        .as_ref()
-        .map(|connection| connection.credentials.bearer_token.clone());
-    let bearer = held
         .or_else(|| store.sign_ins.get(&server_url))
         .ok_or_else(|| {
             session_error("Sign in again first. Only a signed-in app can end your other sign-ins.")

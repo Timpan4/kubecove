@@ -127,29 +127,40 @@ impl Inspector {
             let result = read.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Ok(remote) = result {
-                    let had_session = this.remote_has_session();
-                    let server = |remote: &Option<RemoteConnectionSummary>| {
-                        remote.as_ref().map(|remote| remote.server_url.clone())
-                    };
-                    let previous = server(&this.settings.integrations.remote);
-                    let switched = previous != server(&remote);
-                    this.settings.integrations.remote = remote;
-                    // Why "Sign out everywhere" failed stays on screen when it ended the session.
-                    let sign_out_error = this.settings.account.sign_out_error.take();
-                    if switched {
-                        this.runtime_changed(window, cx);
-                    } else if this.remote_has_session() != had_session {
-                        this.reset_account(window, cx);
-                    }
-                    if !switched && sign_out_error.is_some() {
-                        this.settings.account.confirming_sign_out = true;
-                        this.settings.account.sign_out_error = sign_out_error;
-                    }
+                    this.apply_remote_status(remote, window, cx);
                 }
                 cx.notify();
             });
         });
         self.settings.integrations.status_read = Some(task.into());
+    }
+
+    /// Shows a status that was read. Another server than the shown one resets the runtime.
+    pub(super) fn apply_remote_status(
+        &mut self,
+        remote: Option<RemoteConnectionSummary>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let had_session = self.remote_has_session();
+        let server = |remote: &Option<RemoteConnectionSummary>| {
+            remote.as_ref().map(|remote| remote.server_url.clone())
+        };
+        let state = &mut self.settings.integrations;
+        let known = std::mem::replace(&mut state.remote_known, true);
+        let switched = known && server(&state.remote) != server(&remote);
+        state.remote = remote;
+        // Why "Sign out everywhere" failed stays on screen when it ended the session.
+        let sign_out_error = self.settings.account.sign_out_error.take();
+        if switched {
+            self.runtime_changed(window, cx);
+        } else if known && self.remote_has_session() != had_session {
+            self.reset_account(window, cx);
+        }
+        if !switched && sign_out_error.is_some() {
+            self.settings.account.confirming_sign_out = true;
+            self.settings.account.sign_out_error = sign_out_error;
+        }
     }
 
     pub(super) fn remote_notice_action(
