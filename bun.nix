@@ -2345,8 +2345,8 @@
     url = "https://registry.npmjs.org/zip-stream/-/zip-stream-7.0.5.tgz";
     hash = "sha512-dSvYKdvLsAHCDqPOhIwk/q5CvuWtTB3Dgpoe0uVEFjTzIOAmsQpprX25InCvrvJsirEbu1OHyy67n/kAj1Sw/w==";
   };
-  "zustand@5.1.0" = fetchurl {
-    url = "https://registry.npmjs.org/zustand/-/zustand-5.1.0.tgz";
-    hash = "sha512-ciJZlP48M1PTQbVQq81CGVFxHTLpZNrFjKqwjtCU34AWuXTZT/jrF3p9+fI84Cf1eSCMLapxqBy/SNTfwOBuqA==";
+  "zustand@5.1.1" = fetchurl {
+    url = "https://registry.npmjs.org/zustand/-/zustand-5.1.1.tgz";
+    hash = "sha512-gFaQOZA92bF7cdh3zdiL66Xu3tXPqiSTzCmQBUYqGwwOaEUX+khKyJfY4mSauIOuZ2fJ7f02roWTGBFwa5a0cg==";
   };
 }
