@@ -1,5 +1,6 @@
 //! `ExecSessionTerminal.svelte`: each terminal owns its stream, identity and task.
 use super::super::{Inspector, detail::Detail, request::InFlight};
+use super::attach::{ExecStart, missing_shell};
 use super::leave::LeaveDialog;
 use super::pod_state::{PodState, PodTarget, details_uid};
 use gpui_kit::{Context, FocusHandle, SharedString, Task, Window};
@@ -22,7 +23,10 @@ pub(super) struct ExecTab {
     /// The dock tab's own focus, apart from the terminal's.
     pub focus: FocusHandle,
     pub container: String,
+    /// Empty for a tab that joined a debug container's own shell.
     pub command: Vec<String>,
+    /// The container does not have the shell this tab asked for.
+    pub no_shell: bool,
     pub phase: ExecPhase,
     /// Starts the session, then reads its messages until the channel closes. Dropping it
     /// drops the stream, which ends the session. `None` before the start and after Stop.
@@ -69,7 +73,7 @@ impl From<&str> for ExecError {
 /// states as `sessionId` plus `PodExecSessionStatus | "stopped"`.
 pub(super) enum ExecPhase {
     /// Waiting for the first layout to size the terminal.
-    Pending(Box<PodExecSessionRequest>),
+    Pending(Box<ExecStart>),
     /// The start request runs; the backend has not named the session yet.
     Starting,
     Live(LiveExec),
@@ -254,7 +258,11 @@ impl ExecTab {
     pub(super) fn stopping(&mut self) -> Option<String> {
         let id = self.session_id()?.to_owned();
         self.phase = ExecPhase::Stopping(id.clone());
-        self.note("stopping session");
+        self.note(if self.attached() {
+            "detaching"
+        } else {
+            "stopping session"
+        });
         Some(id)
     }
     /// `stopBackendSession`'s result for the session `stopping` returned. Success also
@@ -266,7 +274,11 @@ impl ExecTab {
                 self.phase = ExecPhase::Ended(ExecEnd::Stopped);
                 self.stream = None;
                 self.error = None;
-                self.output("\x1b[2m[session stopped]\x1b[0m\r\n");
+                self.output(if self.attached() {
+                    "\x1b[2m[detached]\x1b[0m\r\n"
+                } else {
+                    "\x1b[2m[session stopped]\x1b[0m\r\n"
+                });
                 return true;
             }
             Ok(false) => "Stop failed; the session may still be running".into(),
@@ -350,16 +362,23 @@ impl ExecTab {
             PodExecSessionMessage::Started { summary, .. } => live.status = summary.status,
             PodExecSessionMessage::Status { status, .. } => live.status = status,
             PodExecSessionMessage::Error { message, .. } => {
+                self.no_shell = missing_shell(&self.command, &message);
                 self.ended(ExecEnd::Error, &message);
                 self.error = Some(message.into());
             }
-            PodExecSessionMessage::Exited { exit_code, .. } => self.ended(
-                ExecEnd::Exited,
-                &exit_code.map_or_else(
-                    || "exited".into(),
-                    |code| format!("exited with code {code}"),
-                ),
-            ),
+            PodExecSessionMessage::Exited {
+                exit_code, message, ..
+            } => {
+                self.no_shell =
+                    message.is_some_and(|message| missing_shell(&self.command, &message));
+                self.ended(
+                    ExecEnd::Exited,
+                    &exit_code.map_or_else(
+                        || "exited".into(),
+                        |code| format!("exited with code {code}"),
+                    ),
+                );
+            }
             PodExecSessionMessage::Stopped { .. } => {
                 self.ended(ExecEnd::Stopped, "session stopped")
             }
@@ -402,7 +421,19 @@ impl Inspector {
         let uid = details_uid(&detail.data)
             .map(str::to_owned)
             .or_else(|| detail.listed_uid.clone());
-        let tab = self.exec_tab_for(PodTarget { resource, uid }, container, command, window, cx);
+        self.open_exec_tab(PodTarget { resource, uid }, container, command, window, cx);
+    }
+
+    /// Starts a session in a new tab. An empty `command` joins the container's own shell.
+    pub(super) fn open_exec_tab(
+        &mut self,
+        pod: PodTarget,
+        container: String,
+        command: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let tab = self.exec_tab_for(pod, container, command, window, cx);
         self.exec.menu = false;
         self.exec.active = Some(tab.key);
         self.exec.tabs.push(tab);
@@ -463,25 +494,31 @@ impl Inspector {
                 &container
             }
         );
-        let request = PodExecSessionRequest {
-            cluster_context: resource.cluster.clone(),
-            kubeconfig_env_var: self.session_env_var(),
-            namespace: resource.namespace.clone().unwrap_or_default(),
-            pod_name: resource.name.clone(),
-            pod_uid: pod.uid.clone(),
-            container: (!container.is_empty()).then(|| container.clone()),
-            command: command.clone(),
-            stdin: true,
-            tty: true,
-            terminal_size: PodExecTerminalSize {
-                cols: COLS,
-                rows: ROWS,
-            },
-            confirmation: PodExecConfirmation {
-                acknowledged: true,
-                target,
-                command: crate::live_sessions::exec_command(&command),
-            },
+        let terminal_size = PodExecTerminalSize {
+            cols: COLS,
+            rows: ROWS,
+        };
+        let kubeconfig_env_var = self.session_env_var();
+        let start = if command.is_empty() {
+            ExecStart::attach(&pod, &container, terminal_size, kubeconfig_env_var)
+        } else {
+            ExecStart::Exec(PodExecSessionRequest {
+                cluster_context: resource.cluster.clone(),
+                kubeconfig_env_var,
+                namespace: resource.namespace.clone().unwrap_or_default(),
+                pod_name: resource.name.clone(),
+                pod_uid: pod.uid.clone(),
+                container: (!container.is_empty()).then(|| container.clone()),
+                command: command.clone(),
+                stdin: true,
+                tty: true,
+                terminal_size,
+                confirmation: PodExecConfirmation {
+                    acknowledged: true,
+                    target: target.clone(),
+                    command: crate::live_sessions::exec_command(&command),
+                },
+            })
         };
         let key = self.exec.next;
         // Fit before printing the start notice so a subsequent shrink cannot truncate it.
@@ -497,6 +534,7 @@ impl Inspector {
             focus: cx.focus_handle().tab_stop(true),
             container,
             command,
+            no_shell: false,
             phase: ExecPhase::Ended(ExecEnd::Stopped),
             stream: None,
             error: None,
@@ -512,12 +550,13 @@ impl Inspector {
             accessible: "".into(),
             cursor_visible: true,
         };
-        tab.output(&format!(
-            "\x1b[2mStarting {} on {}\x1b[0m\r\n\r\n",
-            tab.command.join(" "),
-            request.confirmation.target
-        ));
-        tab.phase = ExecPhase::Pending(Box::new(request));
+        let starting = if tab.attached() {
+            "Attaching to".to_owned()
+        } else {
+            format!("Starting {} on", tab.command.join(" "))
+        };
+        tab.output(&format!("\x1b[2m{starting} {target}\x1b[0m\r\n\r\n"));
+        tab.phase = ExecPhase::Pending(Box::new(start));
         tab
     }
 
@@ -566,11 +605,11 @@ impl Inspector {
             }
         };
         let (rows, cols) = tab.parser.screen().size();
-        request.terminal_size = PodExecTerminalSize {
+        request.resize(PodExecTerminalSize {
             cols: cols.get(),
             rows: rows.get(),
-        };
-        let read = self.backend.exec(*request);
+        });
+        let read = request.open(self.backend.as_ref());
         let stream = cx.spawn(async move |this, cx| match read.await {
             Ok(mut stream) => {
                 let id = stream.summary.id.clone();
@@ -616,6 +655,7 @@ impl Inspector {
                     if let Some(tab) = this.exec.tabs.iter_mut().find(|t| t.key == key) {
                         tab.stream_closed();
                     }
+                    this.attached_shell_ended(key, cx);
                     this.load_sessions(cx);
                     cx.notify();
                 });
@@ -625,8 +665,10 @@ impl Inspector {
                     if let Some(tab) = this.exec.tabs.iter_mut().find(|t| t.key == key) {
                         tab.stream = None;
                         tab.phase = ExecPhase::Ended(ExecEnd::Error);
+                        tab.no_shell = missing_shell(&tab.command, &error.message);
                         tab.error = Some(error.into());
                     }
+                    this.attached_shell_ended(key, cx);
                     cx.notify();
                 });
             }

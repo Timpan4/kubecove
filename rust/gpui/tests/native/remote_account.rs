@@ -203,6 +203,18 @@ fn signing_out_after_a_refusal_closes_the_details(cx: &mut TestAppContext) {
     sign_out_after(cx, RemoteSessionState::AccessRefused);
 }
 
+/// Settings finds a server with a session, which may be another person's.
+pub(super) fn another_person(cx: &mut TestAppContext, h: AnyWindowHandle, backend: &Controlled) {
+    let visit = |cx: &mut TestAppContext| {
+        for id in ["open-settings", "settings-back"] {
+            step(cx, h, |window, cx| window.click(id, cx));
+        }
+    };
+    visit(cx);
+    *backend.remote.state.lock().unwrap() = Some(RemoteSessionState::Connected);
+    visit(cx);
+}
+
 /// The next person reads nothing on this page, so anything it shows is the previous person's.
 fn next_person_sees_nothing(cx: &mut TestAppContext, page: &'static str, item: &str) {
     let backend = Arc::new(Controlled::with_forwards());

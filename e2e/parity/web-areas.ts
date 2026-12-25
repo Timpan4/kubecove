@@ -1,11 +1,15 @@
 import { mergeActionMaps } from "./action-maps";
 import { accessCapacityActions } from "./web-access-capacity";
+import { containerFilesActions } from "./web-container-files";
+import { debugContainersActions } from "./web-debug-containers";
 import { externalMetricsActions } from "./web-external-metrics";
 import { fleetActions } from "./web-fleet";
 import { navigationAreasActions } from "./web-navigation-areas";
 
 export const areaActions = mergeActionMaps(
 	accessCapacityActions,
+	containerFilesActions,
+	debugContainersActions,
 	externalMetricsActions,
 	fleetActions,
 	navigationAreasActions,

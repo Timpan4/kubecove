@@ -1,13 +1,13 @@
 import "./browser-token-bootstrap";
 import type { AccessRefusal } from "./account-types";
 import { BROWSER_SESSION_PATH, BROWSER_SESSION_STORAGE_KEY } from "./browser-session-contract";
+import { accessRefusalFrom, apiUrl, BrowserSessionHttpError, isJsonObject, isString, parseSessionErrorMessage } from "./browser-session-responses";
 import { isDiagnosticsEnabled } from "./diagnostics";
 import { markProfileIpc, markStartup } from "./startup-marks";
 import { writable } from "svelte/store";
-import { messageFromError } from "./error-redaction";
 import { createChannel, type StreamChannel } from "./stream-channel";
 import { traceInvoke, type TauriClient } from "./tauri-runtime";
-import type { JsonObject, JsonValue } from "./types";
+import type { JsonValue } from "./types";
 
 const CHANNEL_MARKER = "__KUBECOVE_CHANNEL__:";
 
@@ -97,41 +97,6 @@ function clearResumeToken(): void {
 	} catch {
 		// Storage can be disabled by browser policy.
 	}
-}
-
-function apiUrl(path: string): string {
-	return new URL(path, window.location.origin).toString();
-}
-
-function parseSessionErrorMessage(cause: unknown, fallback: string): string {
-	const message = messageFromError(cause);
-	return message && message !== "Unknown error" ? message : fallback;
-}
-
-class BrowserSessionHttpError extends Error {
-	constructor(message: string, readonly status: number) {
-		super(message);
-	}
-}
-
-function isJsonObject(value: JsonValue | undefined): value is JsonObject {
-	return value !== null && value !== undefined && Object(value) === value && !Array.isArray(value);
-}
-
-function isString<Value>(value: Value): value is Value & string {
-	// oxlint-disable-next-line anti-slop/no-runtime-typeof -- Validate server and WebSocket input without coercion.
-	return typeof value === "string";
-}
-
-/** The access refusal a session request returned, or null for any other error. */
-function accessRefusalFrom(result: JsonValue): AccessRefusal | null {
-	if (!isJsonObject(result) || !isJsonObject(result.access)) return null;
-	const { reason, title, message, nextSteps, user } = result.access;
-	if (!isString(reason) || !isString(title) || !isString(message) || !Array.isArray(nextSteps) || !isJsonObject(user)) return null;
-	if (!isString(user.userName) || !isString(user.issuer) || !isString(user.subject) || !Array.isArray(user.ignoredGroups)) return null;
-	const access: JsonValue = result.access;
-	// SAFETY: the fields the refusal screen reads were checked above. The server serializes `AccessRefusal`.
-	return access as JsonValue & AccessRefusal;
 }
 
 async function postSession(body: { token?: string; resumeToken?: string }): Promise<void> {
@@ -542,12 +507,39 @@ function createBrowserChannel<T>(onMessage: (message: T) => void): StreamChannel
 	return Object.assign(channel, { toJSON: () => `${CHANNEL_MARKER}${id}` });
 }
 
+/** The error of a refused request. An expired sign-in or an ended session also leaves the page. */
+function refusedRequest(response: Response, result: JsonValue, fallback: string): Error {
+	if (response.status === 401 && sessionSnapshot.authenticationMode === "oidc") returnToOidcSignIn();
+	// Terminals and port forwards use the same kind, so ask about this session.
+	if (response.status === 409 && sessionSnapshot.authenticationMode === "oidc") void reopenIfSessionEnded();
+	const error = new Error(parseSessionErrorMessage(result, fallback));
+	return isJsonObject(result) && isString(result.kind) ? Object.assign(error, { kind: result.kind }) : error;
+}
+
+async function streamBytes(path: string, { body, signal }: { body?: Blob; signal?: AbortSignal }): Promise<Response> {
+	if (sessionSnapshot.status !== "ready" || !resumeToken) {
+		throw new Error("Open a KubeCove server session before copying files.");
+	}
+	const response = await fetch(apiUrl(path), {
+		method: "POST",
+		credentials: "same-origin",
+		cache: "no-store",
+		headers: { "Content-Type": "application/octet-stream", "X-Kubecove-Session": resumeToken },
+		body,
+		signal,
+	});
+	if (response.ok) return response;
+	const result: JsonValue = await response.json().catch(() => null);
+	throw refusedRequest(response, result, `The copy failed (${response.status}).`);
+}
+
 let browserClient: TauriClient | null = null;
 
 export function createBrowserTauriClient(): TauriClient {
 	if (browserClient) return browserClient;
 	browserClient = {
 		createChannel: createBrowserChannel,
+		stream: streamBytes,
 		invoke: async <T, Args extends object = object>(
 			command: string,
 			args?: Args,
@@ -570,17 +562,7 @@ export function createBrowserTauriClient(): TauriClient {
 					body: JSON.stringify(args ?? {}),
 				});
 				const result: JsonValue = await response.json().catch(() => null);
-				if (!response.ok) {
-					if (response.status === 401 && sessionSnapshot.authenticationMode === "oidc") {
-						returnToOidcSignIn();
-					}
-					// Terminals and port forwards use the same kind, so ask about this session.
-					if (response.status === 409 && sessionSnapshot.authenticationMode === "oidc") void reopenIfSessionEnded();
-					const error = new Error(parseSessionErrorMessage(result, `Command ${command} failed (${response.status}).`));
-					// oxlint-disable-next-line anti-slop/no-runtime-typeof -- The optional HTTP error field is untrusted JSON.
-					if (isJsonObject(result) && typeof result.kind === "string") Object.assign(error, { kind: result.kind });
-					throw error;
-				}
+				if (!response.ok) throw refusedRequest(response, result, `Command ${command} failed (${response.status}).`);
 				succeeded = true;
 				if (measured && command === "get_kubeconfig_sources") markStartup("kubeconfig-ready");
 				// SAFETY: typed command wrappers select T from the matching Rust serde result contract.

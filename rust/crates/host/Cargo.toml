@@ -13,8 +13,10 @@ remote-client = [
     "dep:kubecove-gitops",
     "dep:axum",
     "dep:base64",
+    "dep:bytes",
     "dep:futures-util",
     "dep:getrandom",
+    "dep:http-body",
     "dep:open",
     "dep:reqwest",
     "dep:ring",
@@ -39,6 +41,8 @@ uuid = { workspace = true, optional = true }
 tokio-tungstenite = { workspace = true, optional = true }
 axum = { workspace = true, optional = true, features = ["query"] }
 base64 = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+http-body = { workspace = true, optional = true }
 getrandom = { workspace = true, optional = true }
 open = { workspace = true, optional = true }
 ring = { workspace = true, optional = true }

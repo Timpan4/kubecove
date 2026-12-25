@@ -184,6 +184,14 @@ bun run e2e:real -- --recovery-lab --spec recovery-argo
 
 `--recovery-lab` adds the pinned Flux source, kustomize and helm controllers, fetch-only HTTP access to the lab's Git server, and a second namespace for Argo CD Applications. Each spec commits to its own `lab-` branch and deletes only objects that carry the `kubecove.io/e2e-owner` label of its run. Specs for proposed operations skip when the server does not have them. CI does not run this lab.
 
+Debug containers and container file transfers need a lab with several Nodes:
+
+```sh
+bun run e2e:nodes
+bun run e2e:nodes --spec debug-container
+```
+
+The script sets `KUBECOVE_E2E_LAB=nodes`, which gives the runner one control plane and two workers with Cilium and nothing else. It accepts the options of `e2e:real`, except `--recovery-lab`. Ownership, diagnostics, `--keep` and cleanup are the same. CI does not run this lab.
 Specs that need a metrics or cost source each have a fixture that is off by default:
 
 ```sh

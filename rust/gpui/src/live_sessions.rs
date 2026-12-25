@@ -240,6 +240,15 @@ pub fn exec_status(status: PodExecSessionStatus) -> &'static str {
     }
 }
 
+/// What a listed session runs. An attached one joined a shell that already ran.
+pub fn exec_activity(session: &PodExecSessionSummary) -> String {
+    if session.attach {
+        "Attached".to_owned()
+    } else {
+        exec_command(&session.command)
+    }
+}
+
 /// `podExecCommandText`: the argv as JSON.
 pub fn exec_command(command: &[String]) -> String {
     serde_json::to_string(command).unwrap_or_default()

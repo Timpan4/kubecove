@@ -6,7 +6,9 @@ mod cluster;
 mod command_contract;
 #[cfg(test)]
 mod command_ownership;
+mod container_files;
 mod credential;
+mod debug_containers;
 mod delivery;
 mod delivery_list;
 mod diagnostics;
@@ -227,5 +229,7 @@ pub const OIDC_CALLBACK_PATH: &str = "/kubecove/callback";
 
 // Areas own their list of types.
 pub use access_capacity::*;
+pub use container_files::*;
+pub use debug_containers::*;
 pub use external_metrics::*;
 pub use fleet::*;

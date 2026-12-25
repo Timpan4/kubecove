@@ -1,4 +1,5 @@
 mod client;
+mod container_files;
 mod http;
 mod models;
 mod notice;
@@ -17,6 +18,7 @@ mod session_tests;
 #[cfg(test)]
 mod test_server;
 
+pub use container_files::{remote_download_container_file, remote_upload_container_file};
 pub use models::{RemoteAuthMode, RemoteConnectionSummary, RemoteSessionState};
 pub use notice::{RemoteNotice, RemoteNoticeAction, SIGN_IN_MEMORY_ONLY, SIGN_IN_NOT_DELETED};
 pub use session_signal::{signal_session_changed, subscribe_session_changes};

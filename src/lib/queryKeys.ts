@@ -83,6 +83,8 @@ const F = {
 	gitOpsControllers: finite("gitops-controllers"),
 	fluxAutomation: finite("flux-automation"),
 	fluxOperationState: finite("flux-operation-state"),
+	debugContainerState: finite("debug-container-state"),
+	debugContainerStatus: finite("debug-container-status"),
 	helmReleases: finite("helm-releases"),
 	helmReleaseDetails: finite("helm-release-details"),
 	helmReleaseReconciliation: finite("helm-release-reconciliation"),
@@ -353,6 +355,10 @@ export const queryKeys = {
 		resourceKey(F.fluxOperationState, resource, source),
 	fluxOperationState: (resource: ResourceSummary, source?: string, uid?: string) =>
 		resourceKey(F.fluxOperationState, resource, source, uid ?? ""),
+	debugContainerState: (pod: ResourceSummary, source?: string, uid?: string) =>
+		resourceKey(F.debugContainerState, pod, source, uid ?? ""),
+	debugContainerStatus: (pod: ResourceSummary, source: string | undefined, uid: string | undefined, containers: string[]) =>
+		resourceKey(F.debugContainerStatus, pod, source, uid ?? "", ...containers),
 	fluxAutomation: (context: string, target: FluxAutomationTarget, source?: string) =>
 		scoped(F.fluxAutomation, source, context, target.apiVersion, target.kind, target.namespace, target.name, target.uid ?? ""),
 	helmReleases: contextRead(F.helmReleases),

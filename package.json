@@ -46,6 +46,7 @@
     "e2e:per-user-access:kind": "bun e2e/per-user-access/kind.ts",
     "e2e:obscura": "bun scripts/obscura-smoke.ts",
     "e2e:real": "bun e2e/lifecycle.ts run",
+    "e2e:nodes": "KUBECOVE_E2E_LAB=nodes bun e2e/lifecycle.ts run",
     "e2e:cleanup": "bun e2e/lifecycle.ts cleanup",
     "e2e:desktop-smoke": "bun e2e/lifecycle.ts desktop-smoke",
     "dev:kind": "bun e2e/lifecycle.ts dev-up",

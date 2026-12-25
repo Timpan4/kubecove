@@ -77,6 +77,11 @@
 	const automationTarget = $derived(fluxAutomationTarget(detailResource, resource.uid ?? detailResource.uid ?? liveUid));
 	const diagnosed = $derived(diagnosisApplies(detailResource, details?.status, Boolean(details?.metadata?.deletionTimestamp)));
 
+	const hasEphemeralContainers = $derived.by(() => {
+		const statuses = details?.status?.ephemeralContainerStatuses;
+		return Array.isArray(statuses) && statuses.length > 0;
+	});
+
 	const read = cachedReads<SectionId>(cache, () => ({
 		...(storageApplies && { storage: queryKeys.storageDiagnosis(detailResource, kubeconfigSourceKey, uid, detailResource.status) }),
 		...(diagnosed && { diagnosis: queryKeys.workloadDiagnosis(detailResource, kubeconfigSourceKey, diagnosisUid) }),
@@ -177,6 +182,6 @@
 		</div>
 	{/each}
 	{#if details && sourceReady}
-		<AreaSections {client} {resource} {detailResource} {kubeconfigSourceKey} {replaced} {active} onOpenResource={onResourceInspect} />
+		<AreaSections {client} {resource} {detailResource} {kubeconfigSourceKey} {replaced} {hasEphemeralContainers} {active} onOpenResource={onResourceInspect} />
 	{/if}
 </div>

@@ -3,6 +3,7 @@ pub mod accounts;
 pub mod backend;
 pub mod channels;
 pub mod config;
+mod container_files;
 pub mod dispatch;
 pub mod files;
 pub mod mcp;
@@ -112,6 +113,14 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/session", post(login))
         .route("/api/v1/session/close", post(close_session))
         .route("/api/v1/invoke/{command}", post(invoke))
+        .route(
+            "/api/v1/container-files/{review_id}/download",
+            post(container_files::download),
+        )
+        .route(
+            "/api/v1/container-files/{review_id}/upload",
+            post(container_files::upload),
+        )
         .route("/api/v1/channels", get(websocket::upgrade))
         .route("/api/v1/channels/{id}/close", post(close_channel));
     let router = if state.mcp.is_some() {

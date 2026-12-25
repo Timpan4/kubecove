@@ -1,0 +1,318 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "debug-containers.read-on-demand",
+      "title": "Opening a Pod reads no debug state until the form opens",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "ready" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "expectDetailArea", "section": "Debug containers" },
+        { "action": "expectDebugReads", "count": 0 },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "expectDebugSetup", "enabled": true },
+        { "action": "expectDebugReads", "count": 1 }
+      ]
+    },
+    {
+      "id": "debug-containers.review-and-attach",
+      "title": "A reviewed debug container is added once and opens in the session dock",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "ready" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "expectDebugSetup", "enabled": true, "images": ["docker.io/library/busybox:1.38.0", "docker.io/library/alpine:3.25.1", "docker.io/nicolaka/netshoot:v0.17"], "image": "docker.io/library/busybox:1.38.0", "target": "app", "shell": "/bin/sh", "profile": "General" },
+        { "action": "reviewDebugContainer" },
+        { "action": "expectDebugReview", "title": "Review debug container for Pod payments/payments-api-7d9c9b7f8d-k2r9p", "context": "mock-dev", "effect": "Add the ephemeral container kubecove-debug-7f3a1 to Pod payments/payments-api-7d9c9b7f8d-k2r9p. It runs /bin/sh, shares the Pod's network and sees the processes of app.", "persistence": "This container stays in the Pod until the Pod is deleted. Kubernetes cannot remove or change it. Ending its shell stops it, and it never restarts." },
+        { "action": "expectDebugReviewSection", "section": "Container", "lines": ["Name: kubecove-debug-7f3a1", "Image: docker.io/library/busybox:1.38.0", "Command: /bin/sh", "Process namespace: app"] },
+        { "action": "expectDebugReviewSection", "section": "Security", "lines": ["Profile: General", "capabilities.add: SYS_PTRACE"] },
+        { "action": "expectDebugReviewSection", "section": "Before you confirm", "lines": ["The shell may read the environment and files of app through its processes, including mounted Secrets.", "ReplicaSet payments-api-7d9c9b7f8d controls this Pod. Its template does not change, and a replacement Pod has no debug container."] },
+        { "action": "expectDebugReviewSection", "section": "Permissions", "lines": ["patch pods/ephemeralcontainers: Allowed", "create pods/attach: Allowed", "get pods/attach: Allowed"] },
+        { "action": "expectDebugSubmissions", "count": 0 },
+        { "action": "submitDebugReview" },
+        { "action": "expectDebugSubmission", "title": "Debug container added", "message": "Kubernetes added the container to the Pod. This does not show that it started." },
+        { "action": "expectDebugContainer", "name": "kubecove-debug-7f3a1", "status": "Pending", "attach": false },
+        { "action": "expectDebugSubmissions", "count": 1 },
+        { "action": "configureDebugContainers", "state": "running" },
+        { "action": "checkDebugContainer" },
+        { "action": "expectDebugContainer", "name": "kubecove-debug-7f3a1", "status": "Running", "attach": true },
+        { "action": "attachDebugContainer", "name": "kubecove-debug-7f3a1" },
+        { "action": "expectExecState", "container": "kubecove-debug-7f3a1", "status": "running", "contains": "Attached to kubecove-debug-7f3a1" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · debug · kubecove-debug-7f3a1, running"] },
+        { "action": "execControl", "operation": "input", "data": "ps\r" },
+        { "action": "expectExecState", "container": "kubecove-debug-7f3a1", "status": "running", "contains": "ps" },
+        { "action": "expectDebugSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "debug-containers.restricted-custom-image",
+      "title": "A typed image with the restricted profile and no shared processes is reviewed as chosen",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "ready" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "setDebugOptions", "customImage": "registry.example.com/tools/debug", "target": "None", "shell": "/bin/bash", "profile": "Restricted" },
+        { "action": "reviewDebugContainer" },
+        { "action": "expectDebugReview", "title": "Review debug container for Pod payments/payments-api-7d9c9b7f8d-k2r9p", "context": "mock-dev", "effect": "Add the ephemeral container kubecove-debug-7f3a1 to Pod payments/payments-api-7d9c9b7f8d-k2r9p. It runs /bin/bash, shares the Pod's network and sees only its own processes.", "persistence": "This container stays in the Pod until the Pod is deleted. Kubernetes cannot remove or change it. Ending its shell stops it, and it never restarts." },
+        { "action": "expectDebugReviewSection", "section": "Container", "lines": ["Name: kubecove-debug-7f3a1", "Image: registry.example.com/tools/debug", "Command: /bin/bash", "Process namespace: Not shared"] },
+        { "action": "expectDebugReviewSection", "section": "Security", "lines": ["Profile: Restricted", "allowPrivilegeEscalation: false", "capabilities.drop: ALL", "runAsNonRoot: true", "runAsUser: 65532", "seccompProfile.type: RuntimeDefault"] },
+        { "action": "expectDebugReviewSection", "section": "Before you confirm", "lines": ["This image is not on KubeCove's list. Use one that you trust.", "This image has no fixed version, so a later pull can run other content.", "ReplicaSet payments-api-7d9c9b7f8d controls this Pod. Its template does not change, and a replacement Pod has no debug container."] },
+        { "action": "cancelDebugReview" },
+        { "action": "expectDebugSubmissions", "count": 0 }
+      ]
+    },
+    {
+      "id": "debug-containers.node-namespaces",
+      "title": "A Pod in its Node's namespaces is reviewed as access to the Node, also with a target container",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "host-namespaces" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "expectDebugSetup", "enabled": true, "target": "app", "targetHint": "This Pod uses the processes of its Node, so the shell sees every process on the Node." },
+        { "action": "reviewDebugContainer" },
+        { "action": "expectDebugReview", "title": "Review debug container for Pod payments/payments-api-7d9c9b7f8d-k2r9p", "context": "mock-dev", "effect": "Add the ephemeral container kubecove-debug-7f3a1 to Pod payments/payments-api-7d9c9b7f8d-k2r9p. It runs /bin/sh, uses the network of the Node and sees every process on the Node.", "persistence": "This container stays in the Pod until the Pod is deleted. Kubernetes cannot remove or change it. Ending its shell stops it, and it never restarts." },
+        { "action": "expectDebugReviewSection", "section": "Container", "lines": ["Name: kubecove-debug-7f3a1", "Image: docker.io/library/busybox:1.38.0", "Command: /bin/sh", "Process namespace: Node"] },
+        { "action": "expectDebugReviewSection", "section": "Before you confirm", "lines": ["This Pod sets hostPID, so the shell sees every process on the Node, also when a target container is chosen. With enough rights it can reach the Node's files and the Secrets of other Pods.", "This Pod sets hostNetwork, so the shell uses the Node's network. It can reach services that listen only on the Node itself.", "ReplicaSet payments-api-7d9c9b7f8d controls this Pod. Its template does not change, and a replacement Pod has no debug container."] },
+        { "action": "submitDebugReview" },
+        { "action": "expectDebugSubmission", "title": "Debug container added", "message": "Kubernetes added the container to the Pod. This does not show that it started." },
+        { "action": "expectDebugContainer", "name": "kubecove-debug-7f3a1", "status": "Pending", "attach": false, "facts": "docker.io/library/busybox:1.38.0 · sees every process on the Node" },
+        { "action": "expectDebugSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "debug-containers.node-namespaces-no-target",
+      "title": "Without a target container the review does not promise an isolated shell",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "host-namespaces" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "setDebugOptions", "target": "None" },
+        { "action": "expectDebugSetup", "enabled": true, "target": "None", "targetHint": "This Pod uses the processes of its Node, so the shell sees every process on the Node." },
+        { "action": "reviewDebugContainer" },
+        { "action": "expectDebugReview", "title": "Review debug container for Pod payments/payments-api-7d9c9b7f8d-k2r9p", "context": "mock-dev", "effect": "Add the ephemeral container kubecove-debug-7f3a1 to Pod payments/payments-api-7d9c9b7f8d-k2r9p. It runs /bin/sh, uses the network of the Node and sees every process on the Node.", "persistence": "This container stays in the Pod until the Pod is deleted. Kubernetes cannot remove or change it. Ending its shell stops it, and it never restarts." },
+        { "action": "expectDebugReviewSection", "section": "Container", "lines": ["Name: kubecove-debug-7f3a1", "Image: docker.io/library/busybox:1.38.0", "Command: /bin/sh", "Process namespace: Node"] },
+        { "action": "expectDebugReviewSection", "section": "Before you confirm", "lines": ["This Pod sets hostPID, so the shell sees every process on the Node, also when a target container is chosen. With enough rights it can reach the Node's files and the Secrets of other Pods.", "This Pod sets hostNetwork, so the shell uses the Node's network. It can reach services that listen only on the Node itself.", "ReplicaSet payments-api-7d9c9b7f8d controls this Pod. Its template does not change, and a replacement Pod has no debug container."] },
+        { "action": "cancelDebugReview" },
+        { "action": "expectDebugSubmissions", "count": 0 }
+      ]
+    },
+    {
+      "id": "debug-containers.permission-denied",
+      "title": "A denied permission is named and no review can start",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "denied" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "expectDebugSetup", "enabled": false, "reason": "Kubernetes denied patch pods/ephemeralcontainers." },
+        { "action": "expectDebugSubmissions", "count": 0 }
+      ]
+    },
+    {
+      "id": "debug-containers.mirror-pod",
+      "title": "A mirror Pod says why it cannot get a debug container",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "mirror" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "expectDebugSetup", "enabled": false, "reason": "Pod payments/payments-api-7d9c9b7f8d-k2r9p is a mirror Pod. The kubelet runs it from a file on its Node, so Kubernetes cannot add a container to it." },
+        { "action": "expectDebugSubmissions", "count": 0 }
+      ]
+    },
+    {
+      "id": "debug-containers.replaced-pod",
+      "title": "A Pod that took over the name is refused before a review",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "replaced" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "expectDebugError", "text": "The Pod was replaced. Open the new Pod to add a debug container." },
+        { "action": "expectDebugSubmissions", "count": 0 }
+      ]
+    },
+    {
+      "id": "debug-containers.admission-refused",
+      "title": "A refusal by admission is shown and nothing is added",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "admission-refused" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "reviewDebugContainer" },
+        { "action": "expectDebugError", "text": "Admission refused the debug container: pods \"payments-api-7d9c9b7f8d-k2r9p\" is forbidden: violates PodSecurity \"restricted:latest\": unrestricted capabilities (container \"kubecove-debug-7f3a1\" must set securityContext.capabilities.drop=[\"ALL\"])" },
+        { "action": "expectDebugSubmissions", "count": 0 }
+      ]
+    },
+    {
+      "id": "debug-containers.changed-after-review",
+      "title": "A Pod that changed after the review gets no debug container until a new review",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "ready" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "reviewDebugContainer" },
+        { "action": "expectDebugReview", "title": "Review debug container for Pod payments/payments-api-7d9c9b7f8d-k2r9p", "context": "mock-dev", "effect": "Add the ephemeral container kubecove-debug-7f3a1 to Pod payments/payments-api-7d9c9b7f8d-k2r9p. It runs /bin/sh, shares the Pod's network and sees the processes of app.", "persistence": "This container stays in the Pod until the Pod is deleted. Kubernetes cannot remove or change it. Ending its shell stops it, and it never restarts." },
+        { "action": "configureDebugContainers", "state": "changed-after-review" },
+        { "action": "submitDebugReview" },
+        { "action": "expectDebugError", "text": "Nothing was written. Pod payments/payments-api-7d9c9b7f8d-k2r9p changed since the review. Review the debug container again." },
+        { "action": "expectDebugSubmissions", "count": 0 },
+        { "action": "reviewDebugAgain" },
+        { "action": "expectDebugReview", "title": "Review debug container for Pod payments/payments-api-7d9c9b7f8d-k2r9p", "context": "mock-dev", "effect": "Add the ephemeral container kubecove-debug-b20c4 to Pod payments/payments-api-7d9c9b7f8d-k2r9p. It runs /bin/sh, shares the Pod's network and sees the processes of app.", "persistence": "This container stays in the Pod until the Pod is deleted. Kubernetes cannot remove or change it. Ending its shell stops it, and it never restarts." },
+        { "action": "submitDebugReview" },
+        { "action": "expectDebugSubmission", "title": "Debug container added", "message": "Kubernetes added the container to the Pod. This does not show that it started." },
+        { "action": "expectDebugSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "debug-containers.denied-after-review",
+      "title": "A permission lost after the review stops the write",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "ready" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "reviewDebugContainer" },
+        { "action": "expectDebugReview", "title": "Review debug container for Pod payments/payments-api-7d9c9b7f8d-k2r9p", "context": "mock-dev", "effect": "Add the ephemeral container kubecove-debug-7f3a1 to Pod payments/payments-api-7d9c9b7f8d-k2r9p. It runs /bin/sh, shares the Pod's network and sees the processes of app.", "persistence": "This container stays in the Pod until the Pod is deleted. Kubernetes cannot remove or change it. Ending its shell stops it, and it never restarts." },
+        { "action": "configureDebugContainers", "state": "denied-after-review" },
+        { "action": "submitDebugReview" },
+        { "action": "expectDebugError", "text": "Nothing was written. Kubernetes denied patch pods/ephemeralcontainers." },
+        { "action": "expectDebugSubmissions", "count": 0 }
+      ]
+    },
+    {
+      "id": "debug-containers.replaced-after-review",
+      "title": "A Pod replaced after the review gets no debug container",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "ready" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "reviewDebugContainer" },
+        { "action": "expectDebugReview", "title": "Review debug container for Pod payments/payments-api-7d9c9b7f8d-k2r9p", "context": "mock-dev", "effect": "Add the ephemeral container kubecove-debug-7f3a1 to Pod payments/payments-api-7d9c9b7f8d-k2r9p. It runs /bin/sh, shares the Pod's network and sees the processes of app.", "persistence": "This container stays in the Pod until the Pod is deleted. Kubernetes cannot remove or change it. Ending its shell stops it, and it never restarts." },
+        { "action": "configureDebugContainers", "state": "replaced-after-review" },
+        { "action": "submitDebugReview" },
+        { "action": "expectDebugError", "text": "Nothing was written. The Pod was replaced. Open the new Pod to add a debug container." },
+        { "action": "expectDebugSubmissions", "count": 0 }
+      ]
+    },
+    {
+      "id": "debug-containers.unconfirmed-stored",
+      "title": "A lost answer is never sent again, and a check finds the container",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "ready" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "reviewDebugContainer" },
+        { "action": "expectDebugReview", "title": "Review debug container for Pod payments/payments-api-7d9c9b7f8d-k2r9p", "context": "mock-dev", "effect": "Add the ephemeral container kubecove-debug-7f3a1 to Pod payments/payments-api-7d9c9b7f8d-k2r9p. It runs /bin/sh, shares the Pod's network and sees the processes of app.", "persistence": "This container stays in the Pod until the Pod is deleted. Kubernetes cannot remove or change it. Ending its shell stops it, and it never restarts." },
+        { "action": "configureDebugContainers", "state": "lost-answer-stored" },
+        { "action": "submitDebugReview" },
+        { "action": "expectDebugSubmission", "title": "Result unconfirmed", "message": "The answer from Kubernetes was lost, so the container may or may not be in the Pod. KubeCove does not send it again. Check the Pod before you start a new review." },
+        { "action": "checkDebugContainer" },
+        { "action": "expectDebugContainer", "name": "kubecove-debug-7f3a1", "status": "Pending", "attach": false },
+        { "action": "expectDebugSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "debug-containers.unconfirmed-missing",
+      "title": "A lost answer without a container in the Pod is not shown as success",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "ready" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "reviewDebugContainer" },
+        { "action": "expectDebugReview", "title": "Review debug container for Pod payments/payments-api-7d9c9b7f8d-k2r9p", "context": "mock-dev", "effect": "Add the ephemeral container kubecove-debug-7f3a1 to Pod payments/payments-api-7d9c9b7f8d-k2r9p. It runs /bin/sh, shares the Pod's network and sees the processes of app.", "persistence": "This container stays in the Pod until the Pod is deleted. Kubernetes cannot remove or change it. Ending its shell stops it, and it never restarts." },
+        { "action": "configureDebugContainers", "state": "lost-answer-missing" },
+        { "action": "submitDebugReview" },
+        { "action": "expectDebugSubmission", "title": "Result unconfirmed", "message": "The answer from Kubernetes was lost, so the container may or may not be in the Pod. KubeCove does not send it again. Check the Pod before you start a new review." },
+        { "action": "checkDebugContainer" },
+        { "action": "expectDebugContainerMissing", "name": "kubecove-debug-7f3a1", "text": "The Pod does not have kubecove-debug-7f3a1. A request that is still on its way can add it later." },
+        { "action": "expectDebugSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "debug-containers.image-pull-failing",
+      "title": "A failing image pull shows the kubelet's reason and offers no terminal",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "ready" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "reviewDebugContainer" },
+        { "action": "submitDebugReview" },
+        { "action": "expectDebugSubmission", "title": "Debug container added", "message": "Kubernetes added the container to the Pod. This does not show that it started." },
+        { "action": "configureDebugContainers", "state": "image-pull-failing" },
+        { "action": "checkDebugContainer" },
+        { "action": "expectDebugContainer", "name": "kubecove-debug-7f3a1", "status": "ImagePullBackOff", "attach": false, "message": "Back-off pulling image \"docker.io/library/busybox:1.38.0\"" },
+        { "action": "expectDebugSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "debug-containers.reattach",
+      "title": "A lost terminal can attach again to the shell that still runs",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "ready" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "reviewDebugContainer" },
+        { "action": "submitDebugReview" },
+        { "action": "expectDebugSubmission", "title": "Debug container added", "message": "Kubernetes added the container to the Pod. This does not show that it started." },
+        { "action": "configureDebugContainers", "state": "running" },
+        { "action": "checkDebugContainer" },
+        { "action": "expectDebugContainer", "name": "kubecove-debug-7f3a1", "status": "Running", "attach": true },
+        { "action": "attachDebugContainer", "name": "kubecove-debug-7f3a1" },
+        { "action": "expectExecState", "container": "kubecove-debug-7f3a1", "status": "running", "contains": "Attached to kubecove-debug-7f3a1" },
+        { "action": "replaySessions", "script": "exec-failed" },
+        { "action": "expectDock", "tabs": ["mock-dev / payments / payments-api-7d9c9b7f8d-k2r9p · debug · kubecove-debug-7f3a1, error"], "restart": true },
+        { "action": "coverageClick", "label": "Restart session" },
+        { "action": "expectExecState", "container": "kubecove-debug-7f3a1", "status": "running", "contains": "Attached to kubecove-debug-7f3a1" },
+        { "action": "expectDebugSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "debug-containers.exited",
+      "title": "An ended debug container stays listed and cannot be attached",
+      "steps": [
+        { "action": "configureDebugContainers", "state": "ready" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "showTab", "tab": "Exec" },
+        { "action": "openDebugContainer" },
+        { "action": "reviewDebugContainer" },
+        { "action": "submitDebugReview" },
+        { "action": "expectDebugSubmission", "title": "Debug container added", "message": "Kubernetes added the container to the Pod. This does not show that it started." },
+        { "action": "configureDebugContainers", "state": "exited" },
+        { "action": "checkDebugContainer" },
+        { "action": "expectDebugContainer", "name": "kubecove-debug-7f3a1", "status": "Exited with code 0", "attach": false },
+        { "action": "expectDebugSubmissions", "count": 1 }
+      ]
+    }
+  ]
+}

@@ -10,6 +10,7 @@ pub(crate) mod read_stall;
 mod serialization;
 pub mod session_scope;
 mod stateful_set;
+pub mod write_outcome;
 pub use stateful_set::StatefulSetTarget;
 mod time;
 mod validation;
