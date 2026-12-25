@@ -22,7 +22,7 @@ const SAVE_DELAY: Duration = Duration::from_millis(400);
 const RETRY_DELAY: Duration = Duration::from_secs(10);
 /// A server that does not answer must not hold up a disconnect.
 const LEAVE_LIMIT: Duration = Duration::from_secs(5);
-const DELETED: &str = "This workspace was deleted in another tab or on another device. You can finish here, but changes to the workspace are no longer saved.";
+const DELETED: &str = "This workspace was deleted in another tab or device. You can finish here, but changes are no longer saved.";
 const UNSAVED: &str = "Workspace changes are not saved to your account yet. KubeCove keeps trying.";
 
 #[derive(Default)]

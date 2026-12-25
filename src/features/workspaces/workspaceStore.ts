@@ -304,9 +304,9 @@ function withStoredSelection(state: WorkspaceState): WorkspaceState {
 function selectedWorkspaceNotice({ workspaces, selectedWorkspace: open }: WorkspaceState): string | null {
 	if (!open) return null;
 	const stored = workspaces.find((workspace) => workspace.id === open.id);
-	if (!stored) return "This workspace was deleted in another tab or on another device. You can finish here, but changes to the workspace are no longer saved.";
+	if (!stored) return "This workspace was deleted in another tab or device. You can finish here, but changes are no longer saved.";
 	if (sameScope(stored.scope, open.scope)) return null;
-	return "The scope of this workspace was changed in another tab or on another device. This tab keeps the scope it opened with until you reload the page.";
+	return "The scope of this workspace was changed in another tab or device. This tab keeps its scope until you reload the page.";
 }
 
 export function createWorkspaceStore(
