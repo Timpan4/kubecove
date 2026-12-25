@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
-import { readinessTimeoutMs } from "../../../../e2e/harness/timeouts";
+import { readinessTimeoutMs, stopTimeoutMs } from "../../../../e2e/harness/timeouts";
 
 export const root = resolve(import.meta.dir, "../../../..");
 export { readinessTimeoutMs };
@@ -101,7 +101,7 @@ export async function stopGroup(pid: number, startedAt: string | undefined, sign
 			process.kill(-pid, signal);
 		} catch {}
 	}
-	return waitFor(`process group ${pid} to exit`, async () => !groupAlive(pid)).then(
+	return waitFor(`process group ${pid} to exit`, async () => !groupAlive(pid), stopTimeoutMs).then(
 		() => true,
 		() => false,
 	);

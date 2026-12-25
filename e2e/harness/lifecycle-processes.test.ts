@@ -34,7 +34,7 @@ setInterval(() => {}, 1000);
 `, { mode: 0o755 });
 		const lifecycle = Bun.spawn([process.execPath, "--preload", preload, resolve(import.meta.dir, "../lifecycle.ts"), "desktop-smoke", "--run-id", "interrupt-test"], {
 			cwd: root,
-			env: { ...process.env, PATH: [root, process.env.PATH].join(delimiter), TEST_BUN: process.execPath, TEST_READY: ready },
+			env: { ...process.env, PATH: [root, process.env.PATH].join(delimiter), TEST_BUN: process.execPath, TEST_READY: ready, KUBECOVE_E2E_STOP_TIMEOUT_MS: "2000" },
 			stdout: "ignore",
 			stderr: "pipe",
 			timeout: 3 * readinessTimeoutMs,

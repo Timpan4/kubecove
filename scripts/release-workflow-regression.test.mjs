@@ -218,7 +218,7 @@ test("release frontend checks finish before compilation-heavy tests", () => {
   }
   const tested = frontend.steps.indexOf(step(frontend, "Test frontend"));
   assert.ok(tested > checked, "Svelte compilation tests need the runner after parallel checks finish");
-  assert.equal(frontend.steps[tested].run, "bun test");
+  assert.equal(frontend.steps[tested].run, "bun run test");
 });
 
 test("both container variants and architectures are verified before registry publication", () => {

@@ -8,10 +8,12 @@ Use Bun for frontend dependencies and scripts, at the version CI pins. Dependenc
 bun install
 bun run dev
 bun run typecheck
-bun test
+bun run test
 bun run docs:check
 bun run check
 ```
+
+`bun run test` runs every test file in four worker processes. Its per-test limit is 20 s instead of Bun's 5 s, because four workers on a CI runner roughly double the time of tests that start subprocesses. For one file or a filter, run `bun test <path>`.
 
 ## Git hooks
 

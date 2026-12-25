@@ -735,7 +735,8 @@ test("frontend CI and the local check use the same verification commands", () =>
   for (const check of ["docs:check", "lint", "lint:anti-slop", "typecheck", "typecheck:bench", "svelte:check", "test:release", "test:bench-groups"]) {
     assert.ok(tasks.includes(check), `The shared frontend check must run ${check}`);
   }
-  assert.deepEqual(compilation, ["bun test", "bun run test:svelte", "bun run build:bundle"]);
+  assert.deepEqual(compilation, ["bun run test", "bun run test:svelte", "bun run build:bundle"]);
+  assert.match(scripts.test, /^bun test --parallel=\d+ --timeout \d+$/, "The shared test command must run every test file");
 });
 test("native dependencies are installed only if GPUI cannot link or Playwright cannot launch Chromium", () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replaceAll("\r\n", "\n");

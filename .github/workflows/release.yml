@@ -152,7 +152,7 @@ jobs:
 
       # Svelte compilation tests need the runner after the parallel checks finish.
       - name: Test frontend
-        run: bun test
+        run: bun run test
 
   backend-rust:
     name: Backend Rust release checks
