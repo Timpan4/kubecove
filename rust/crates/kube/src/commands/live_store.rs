@@ -36,6 +36,10 @@ mod refresh;
 #[path = "live_store_diagnostics.rs"]
 mod cache_diagnostics;
 
+#[path = "live_store_map.rs"]
+mod map;
+use map::MapRows;
+
 #[path = "live_store_list.rs"]
 mod list;
 pub use list::{ListSnapshot, ListedResources};
@@ -51,6 +55,7 @@ pub struct ClusterLiveStore {
     present_custom_resource_kinds: Arc<SharedCache<Vec<DiscoveredResourceKind>>>,
     resources: Arc<SharedCache<ListSnapshot>>,
     topologies: Arc<SharedCache<ResourceTopology>>,
+    map_rows: Arc<SharedCache<MapRows>>,
     flux_ownership_indexes: Arc<SharedCache<FluxOwnershipIndex>>,
     printer_definitions: Arc<SharedCache<Option<Arc<PrinterDefinitions>>>>,
     list_reads: Arc<ListReads>,
@@ -67,6 +72,7 @@ impl Default for ClusterLiveStore {
             )),
             resources: Arc::new(SharedCache::new("resources")),
             topologies: Arc::new(SharedCache::new("topologies")),
+            map_rows: Arc::new(SharedCache::new("map_rows")),
             flux_ownership_indexes: Arc::new(SharedCache::new("flux_ownership_indexes")),
             printer_definitions: Arc::new(SharedCache::new("printer_definitions")),
             list_reads: Arc::default(),
@@ -87,6 +93,7 @@ impl ClusterLiveStore {
             + self.present_custom_resource_kinds.cancel_loading()
             + self.resources.cancel_loading()
             + self.topologies.cancel_loading()
+            + self.map_rows.cancel_loading()
             + self.flux_ownership_indexes.cancel_loading()
             + self.printer_definitions.cancel_loading()
     }
@@ -331,7 +338,7 @@ impl ClusterLiveStore {
             self.resources.mark_dirty(&exact_key);
             self.resources.mark_dirty(&all_key);
         }
-        self.mark_derived_dirty(source_key, cluster_context);
+        self.mark_derived_dirty(source_key, cluster_context, resource_kind);
     }
 
     /// Keeps later reads of the context from joining list downloads that started
@@ -340,15 +347,6 @@ impl ClusterLiveStore {
     fn detach_list_reads(&self, source_key: &str, cluster_context: &str) {
         let context = context_cache_key(source_key, cluster_context);
         self.list_reads.detach(&format!("{context}|"));
-    }
-
-    /// Marks the context's topologies and present custom kinds dirty.
-    fn mark_derived_dirty(&self, source_key: &str, cluster_context: &str) {
-        let prefix = format!("{source_key}|context={cluster_context}|");
-        self.topologies
-            .mark_dirty_where(|key| key.starts_with(&prefix));
-        self.present_custom_resource_kinds
-            .mark_dirty_where(|key| key.starts_with(&prefix));
     }
 }
 

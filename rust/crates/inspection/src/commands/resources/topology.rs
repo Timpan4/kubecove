@@ -1,11 +1,12 @@
 use super::{
     topology_collection::{collect_network_topology_inputs, collect_topology_inputs},
     topology_network::build_network_flow_topology,
+    topology_reader::MapReader,
     topology_rows::{TopologyLink, TopologyRows, sorted_edges},
 };
 use crate::commands::{
-    BackendCancellationRegistry, ClusterAccess, ClusterLiveStore, FiniteRead, ListClient,
-    diagnostic_field, discovery::crd_resource_kinds,
+    BackendCancellationRegistry, ClusterAccess, ClusterLiveStore, FiniteRead, diagnostic_field,
+    discovery::crd_resource_kinds,
 };
 use crate::models::AppErrorKind;
 use crate::models::{
@@ -418,9 +419,7 @@ pub async fn resource_topology_from(
                 None => crd_resource_kinds(client.client().clone()).await?,
             };
             ownership_from(
-                client,
-                &cluster_context,
-                &namespaces,
+                &MapReader::new(client, &cluster_context, &namespaces),
                 async { Ok(custom_resource_kinds) },
                 custom_resource_kinds_are_present,
             )
@@ -435,16 +434,12 @@ pub async fn resource_topology_from(
 }
 
 async fn ownership_from(
-    client: ListClient,
-    cluster_context: &str,
-    namespaces: &[String],
+    reader: &MapReader,
     custom_resource_kinds: impl Future<Output = Result<Vec<DiscoveredResourceKind>, AppError>>,
     custom_resource_kinds_are_present: bool,
 ) -> Result<ResourceTopology, AppError> {
     let collection = Box::pin(collect_topology_inputs(
-        client,
-        cluster_context,
-        namespaces,
+        reader,
         custom_resource_kinds,
         custom_resource_kinds_are_present,
     ))
@@ -500,6 +495,10 @@ pub async fn list_resource_topology(
                                     .await?,
                                 )),
                                 TopologyMode::Ownership => {
+                                    let source_key = access.source_key().to_string();
+                                    let reader =
+                                        MapReader::new(client, &cluster_context, &namespaces)
+                                            .sharing_rows(store.clone(), source_key);
                                     // Join the table's in-flight presence scan while native workloads load.
                                     let kinds = async {
                                         crate::commands::discovery::present_for_scope(
@@ -511,14 +510,7 @@ pub async fn list_resource_topology(
                                         .await
                                         .map(Arc::unwrap_or_clone)
                                     };
-                                    Box::pin(ownership_from(
-                                        client,
-                                        &cluster_context,
-                                        &namespaces,
-                                        kinds,
-                                        true,
-                                    ))
-                                    .await
+                                    Box::pin(ownership_from(&reader, kinds, true)).await
                                 }
                             }
                         },

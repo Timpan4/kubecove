@@ -2,9 +2,10 @@ use super::{
     api_resource_from_discovered,
     topology::TopologyInputResource,
     topology_collection::{
-        cluster_scoped_input_visible_in_scope, is_optional_topology_list_error, metadata_inputs,
-        push_topology_list_warning,
+        TopologyInputCollection, cluster_scoped_input_visible_in_scope,
+        is_optional_topology_list_error, metadata_inputs, push_topology_list_warning,
     },
+    topology_reader::MapReader,
 };
 use crate::commands::helpers::list_params;
 use crate::commands::{ListClient, MAX_LIST_CONCURRENCY};
@@ -19,7 +20,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 const MAX_DYNAMIC_TOPOLOGY_KIND_CONCURRENCY: usize = 48;
 const MAX_DYNAMIC_TOPOLOGY_LIST_CONCURRENCY: usize = 32;
-type DynamicListLimiter = Arc<Semaphore>;
+pub(super) type DynamicListLimiter = Arc<Semaphore>;
 
 fn is_optional_app_error(error: &AppError) -> bool {
     matches!(error.kind, AppErrorKind::Forbidden | AppErrorKind::NotFound)
@@ -103,7 +104,7 @@ pub fn dynamic_topology_input_at(
     }
 }
 
-async fn list_dynamic_topology_kind(
+pub(super) async fn list_dynamic_topology_kind(
     client: ListClient,
     cluster_context: &str,
     resource_kind: &DiscoveredResourceKind,
@@ -228,9 +229,7 @@ async fn dynamic_topology_kind_present(
 }
 
 pub(super) async fn list_dynamic_topology_inputs(
-    client: ListClient,
-    cluster_context: &str,
-    namespaces: &[String],
+    reader: &MapReader,
     warnings: &mut Vec<String>,
     kinds: Vec<DiscoveredResourceKind>,
     kinds_are_present: bool,
@@ -238,43 +237,35 @@ pub(super) async fn list_dynamic_topology_inputs(
     let limiter = Arc::new(Semaphore::new(MAX_DYNAMIC_TOPOLOGY_LIST_CONCURRENCY));
     let outcomes = stream::iter(kinds)
         .map(|resource_kind| {
-            let client = client.clone();
             let limiter = limiter.clone();
             async move {
                 let mut warnings = Vec::new();
                 if !kinds_are_present
                     && !dynamic_topology_kind_present(
-                        client.clone(),
+                        reader.client.clone(),
                         &resource_kind,
-                        namespaces,
+                        &reader.namespaces,
                         &mut warnings,
                         limiter.clone(),
                     )
                     .await?
                 {
-                    return Ok::<_, AppError>((Vec::new(), warnings));
+                    return Ok::<_, AppError>(Arc::new(TopologyInputCollection {
+                        resources: Vec::new(),
+                        warnings,
+                    }));
                 }
-                let rows = list_dynamic_topology_kind(
-                    client,
-                    cluster_context,
-                    &resource_kind,
-                    namespaces,
-                    &mut warnings,
-                    limiter,
-                )
-                .await?;
-                Ok::<_, AppError>((rows, warnings))
+                reader.custom_kind(resource_kind, limiter).await
             }
         })
         .buffer_unordered(MAX_DYNAMIC_TOPOLOGY_KIND_CONCURRENCY)
         .collect::<Vec<_>>()
         .await;
 
-    let mut inputs = Vec::new();
+    let mut collection = TopologyInputCollection::default();
     for outcome in outcomes {
-        let (rows, mut kind_warnings) = outcome?;
-        inputs.extend(rows);
-        warnings.append(&mut kind_warnings);
+        collection.append(outcome?);
     }
-    Ok(inputs)
+    warnings.append(&mut collection.warnings);
+    Ok(collection.resources)
 }
