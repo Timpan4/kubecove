@@ -9,6 +9,7 @@ use crate::models::{
     ResourceActionState, ResourceActionStateRequest,
 };
 use crate::runtime::State;
+use futures_util::future::join_all;
 use kube::api::{Api, ApiResource, DeleteParams, DynamicObject, Patch, PatchParams};
 use reviews::{ReviewedResourceAction, ensure_dry_run_matches_review, validate_review_guard};
 use serde_json::{Value, json};
@@ -35,24 +36,51 @@ pub async fn get_resource_action_state(
     ensure_action_resource_is_not_secret(&value)?;
     let (uid, resource_version) = resource_identity(&current)?;
 
-    let mut permissions = Vec::new();
-    for (action, verb, resource) in permissions_for_kind(&request.target.kind) {
-        let reviewed = access_review(client.clone(), &request.target, verb, resource).await;
-        permissions.push(match reviewed {
-            Ok(allowed) => permission_from_review(action, verb, resource, Some(allowed), None),
+    let is_deployment = request.target.kind == "Deployment";
+    let actions = permissions_for_kind(&request.target.kind);
+    // Most actions need the same permission, so each distinct one is reviewed once.
+    let mut wanted: Vec<_> = actions
+        .iter()
+        .map(|(_, verb, resource)| (*verb, *resource))
+        .collect();
+    if is_deployment {
+        wanted.push(("list", "replicasets"));
+    }
+    wanted.sort_unstable();
+    wanted.dedup();
+    let reviews: Vec<_> = wanted
+        .iter()
+        .map(|(verb, resource)| access_review(client.clone(), &request.target, verb, resource))
+        .collect();
+    let revisions = async {
+        if is_deployment {
+            Some(owned_revisions(client.clone(), &request.target, &uid).await)
+        } else {
+            None
+        }
+    };
+    let (reviews, revisions) = futures_util::join!(join_all(reviews), revisions);
+    let reviewed = |verb: &str, resource: &str| {
+        let index = wanted
+            .iter()
+            .position(|wanted| *wanted == (verb, resource))
+            .expect("every needed permission was reviewed");
+        &reviews[index]
+    };
+    let mut permissions: Vec<_> = actions
+        .into_iter()
+        .map(|(action, verb, resource)| match reviewed(verb, resource) {
+            Ok(allowed) => permission_from_review(action, verb, resource, Some(*allowed), None),
             Err(error) => {
                 permission_from_review(action, verb, resource, None, Some(&error.message))
             }
-        });
-    }
+        })
+        .collect();
 
-    let (revisions, revision_error) = if request.target.kind == "Deployment" {
-        match owned_revisions(client.clone(), &request.target, &uid).await {
-            Ok(revisions) => (revisions, None),
-            Err(error) => (Vec::new(), Some(error)),
-        }
-    } else {
-        (Vec::new(), None)
+    let (revisions, revision_error) = match revisions {
+        Some(Ok(revisions)) => (revisions, None),
+        Some(Err(error)) => (Vec::new(), Some(error)),
+        None => (Vec::new(), None),
     };
     if let Some(error) = revision_error {
         set_rollback_unavailable(
@@ -60,8 +88,8 @@ pub async fn get_resource_action_state(
             &format!("Revision lookup failed: {}", error.message),
         );
     }
-    if request.target.kind == "Deployment" {
-        match access_review(client, &request.target, "list", "replicasets").await {
+    if is_deployment {
+        match reviewed("list", "replicasets") {
             Ok(true) => set_rollback_permission_text(
                 &mut permissions,
                 "patch deployments and list replicasets",

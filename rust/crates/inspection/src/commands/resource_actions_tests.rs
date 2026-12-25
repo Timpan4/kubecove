@@ -601,3 +601,67 @@ use authorization_tests::allow_action;
 mod controller_tests;
 #[path = "resource_actions/review_binding_tests.rs"]
 mod review_binding_tests;
+
+/// Opening a Deployment's actions checks five actions that need the same permission.
+/// Failure modes: the same review is sent once per action, the reads wait for each other, or
+/// an answer lands on an action that needs another permission.
+#[tokio::test(start_paused = true)]
+async fn action_state_reviews_each_permission_once_and_reads_together() {
+    const ROUND_TRIP: Duration = Duration::from_millis(25);
+    let (cluster, mut handle) = mock_cluster();
+    let server = tokio::spawn(async move {
+        let mut reviewed = Vec::new();
+        while let Some((request, send)) = handle.next_request().await {
+            let path = request.uri().path().to_owned();
+            let body = request.into_body().collect_bytes().await.unwrap();
+            let answer = if path.ends_with("/selfsubjectaccessreviews") {
+                let review: Value = serde_json::from_slice(&body).unwrap();
+                let wanted = &review["spec"]["resourceAttributes"];
+                let verb = wanted["verb"].as_str().unwrap().to_owned();
+                reviewed.push(format!("{verb} {}", wanted["resource"].as_str().unwrap()));
+                json!({"apiVersion":"authorization.k8s.io/v1","kind":"SelfSubjectAccessReview","metadata":{},"spec":review["spec"],"status":{"allowed":verb != "delete"}})
+            } else if path.ends_with("/replicasets") {
+                json!({"apiVersion":"apps/v1","kind":"ReplicaSetList","metadata":{},"items":[revision_set("revision-uid", "11", "v1")]})
+            } else {
+                deployment()
+            };
+            tokio::spawn(async move {
+                tokio::time::sleep(ROUND_TRIP).await;
+                send.send_response(json_response(200, answer));
+            });
+        }
+        reviewed
+    });
+    let request = serde_json::from_value(json!({
+        "clusterContext": "kind-dev", "kind": "Deployment", "name": "api", "namespace": "default"
+    }))
+    .unwrap();
+    let started = tokio::time::Instant::now();
+    let state = cluster
+        .scope()
+        .run(get_resource_action_state(request))
+        .await
+        .expect("action state");
+    let elapsed = started.elapsed();
+    drop(cluster);
+    let mut reviewed = server.await.unwrap();
+    reviewed.sort();
+
+    println!("{} reviews, {elapsed:?}", reviewed.len());
+    let refused: Vec<_> = (state.permissions.iter())
+        .filter(|permission| !permission.allowed)
+        .map(|permission| permission.action)
+        .collect();
+    assert_eq!(refused, [ResourceActionKind::Delete]);
+    assert_eq!(state.permissions.len(), 6);
+    assert_eq!(state.revisions.len(), 1);
+    assert_eq!(
+        reviewed,
+        [
+            "delete deployments",
+            "list replicasets",
+            "patch deployments"
+        ]
+    );
+    assert!(elapsed <= ROUND_TRIP * 2, "{elapsed:?}");
+}
