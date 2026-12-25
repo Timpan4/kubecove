@@ -34,10 +34,17 @@ const LINT_DRAFTS = [
 export async function streamMessages(client: TauriClient, command: string, request: { batchLines: boolean; container?: string; previous?: boolean }): Promise<StreamMessage[]> {
 	const messages: StreamMessage[] = [];
 	if (!client.createChannel) throw new Error("The mock client has no stream channel");
-	const channel = client.createChannel<StreamMessage>((message) => messages.push(message));
+	let collected = false;
+	const channel = client.createChannel<StreamMessage>((message) => {
+		// Fails the export instead of writing a fixture that lacks the message.
+		if (collected) throw new Error(`${command} delivered a message after its stream was collected`);
+		messages.push(message);
+	});
 	await client.invoke(command, { request, channel });
-	// The mocks deliver each message on a 10 ms timer.
-	await new Promise((resolve) => setTimeout(resolve, 100));
+	// The mocks queue every message on a 10 ms timer before the command resolves, and timers
+	// with the same delay fire in order, so this one fires after the last message.
+	await new Promise((resolve) => setTimeout(resolve, 10));
+	collected = true;
 	return messages;
 }
 
