@@ -527,6 +527,20 @@ impl Inspector {
                     cx.stop_propagation();
                 }),
             )
+            // Browsers report a trackpad pinch as Ctrl with the wheel. GPUI sends its own event,
+            // whose delta is the relative change in scale.
+            .on_pinch(cx.listener(|this, event: &gpui_kit::PinchEvent, _, cx| {
+                let (origin_x, origin_y) = this.map.origin.get();
+                let anchor = (
+                    f32::from(event.position.x) - origin_x,
+                    f32::from(event.position.y) - origin_y,
+                );
+                // The start and end of a gesture can carry no change.
+                if event.delta != 0. {
+                    this.zoom_map_about(1. + event.delta, anchor, cx);
+                }
+                cx.stop_propagation();
+            }))
             .into_any_element()
     }
 

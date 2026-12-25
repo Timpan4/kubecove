@@ -1,5 +1,5 @@
 //! Pointer gestures on the ownership map: a drag that starts on a node pans
-//! without selecting it, and one wheel step zooms about the cursor. The
+//! without selecting it, and a wheel step or a pinch zooms about the cursor. The
 //! `map-viewport-*` checks follow the viewport while a selection moves it.
 //! Mirrors `e2e/parity/web-map-gestures.ts`.
 use super::*;
@@ -14,11 +14,14 @@ use std::cell::Cell;
 const LAYOUT_ROUNDING: f32 = 1.;
 /// One wheel notch of 100 px, which xyflow turns into a zoom step of `2 ** (100 * 0.002)`.
 const WHEEL_PIXELS: f32 = 100.;
+/// A pinch that spreads the fingers by 15%.
+const PINCH_DELTA: f32 = 0.15;
 
 /// The `coverageCheck` names that `check` handles.
 pub(super) const CHECKS: &[&str] = &[
     "map-drag-node",
     "map-wheel",
+    "map-pinch",
     "map-viewport-settled",
     "map-viewport-held",
     "map-viewport-moved",
@@ -33,6 +36,7 @@ pub(super) fn check(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, check
     match check {
         "map-drag-node" => drag_from_node(window, cx),
         "map-wheel" => wheel_at_node(window, cx),
+        "map-pinch" => pinch_at_node(window, cx),
         "map-viewport-settled" => {
             settle(window, cx);
             RECORDED.set(Some(viewport(window, cx)));
@@ -230,5 +234,35 @@ fn wheel_at_node(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
         (f32::from(moved.x) - f32::from(center.x)).abs() <= LAYOUT_ROUNDING
             && (f32::from(moved.y) - f32::from(center.y)).abs() <= LAYOUT_ROUNDING,
         "Wheel zoom was not anchored at the cursor"
+    );
+}
+
+fn pinch_at_node(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
+    reveal(window, "page", "map-viewport", cx);
+    let node = first_node(window);
+    let before = window.find(node.clone()).bounds();
+    let center = before.center();
+    window.pointer_move(center, None, cx);
+    window.dispatch_event(
+        gpui_kit::PinchEvent {
+            position: center,
+            delta: PINCH_DELTA,
+            ..Default::default()
+        }
+        .to_platform_input(),
+        cx,
+    );
+    window.render_frame(cx);
+    let after = window.find(node).bounds();
+    assert!(
+        (f32::from(after.size.width) - f32::from(before.size.width) * (1. + PINCH_DELTA)).abs()
+            <= LAYOUT_ROUNDING,
+        "Pinch did not scale the map by its delta"
+    );
+    let moved = after.center();
+    assert!(
+        (f32::from(moved.x) - f32::from(center.x)).abs() <= LAYOUT_ROUNDING
+            && (f32::from(moved.y) - f32::from(center.y)).abs() <= LAYOUT_ROUNDING,
+        "Pinch zoom was not anchored at the cursor"
     );
 }

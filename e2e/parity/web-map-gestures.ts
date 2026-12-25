@@ -16,6 +16,8 @@ declare global {
 }
 
 type Point = { x: number; y: number };
+/** Wheel delta for a pinch. xyflow multiplies it by 10 on macOS, so it stays small. */
+const PINCH_PIXELS = 10;
 /** xyflow's viewport transform as [x, y, zoom]. */
 type Transform = [number, number, number];
 
@@ -57,7 +59,7 @@ function transform(page: Page): Promise<Transform> {
 	});
 }
 
-/** Map pointer gestures: a drag that starts on a node, and a wheel that zooms about the cursor. */
+/** Map pointer gestures: a drag that starts on a node, and a wheel or pinch that zooms about the cursor. */
 export async function checkMapGesture(page: Page, check: string) {
 	await page.locator(".svelte-flow").scrollIntoViewIfNeeded();
 	await page.locator(node).first().waitFor();
@@ -66,6 +68,10 @@ export async function checkMapGesture(page: Page, check: string) {
 	const center = await centerOf(first);
 	if (check === "map-drag-node") {
 		await dragFromNode(page, center);
+		return;
+	}
+	if (check === "map-pinch") {
+		await pinchAtNode(page, center);
 		return;
 	}
 	await wheelAtNode(page, center);
@@ -139,5 +145,24 @@ async function wheelAtNode(page: Page, center: Point) {
 	const afterCenter = { x: after.x + after.width / 2, y: after.y + after.height / 2 };
 	if (Math.abs(afterCenter.x - center.x) > LAYOUT_ROUNDING_PX || Math.abs(afterCenter.y - center.y) > LAYOUT_ROUNDING_PX) {
 		throw new Error("Wheel zoom was not anchored at the cursor");
+	}
+}
+
+/** Chromium reports a trackpad pinch as a wheel event with ctrlKey set. */
+async function pinchAtNode(page: Page, center: Point) {
+	const before = await page.locator(node).first().boundingBox();
+	if (!before) throw new Error("Map node is missing");
+	await page.mouse.move(center.x, center.y);
+	await page.keyboard.down("Control");
+	await page.mouse.wheel(0, -PINCH_PIXELS);
+	await page.keyboard.up("Control");
+	await page.waitForFunction(
+		({ selector, previous }) =>
+			(document.querySelector(selector)?.getBoundingClientRect().width ?? 0) > previous,
+		{ selector: node, previous: before.width },
+	);
+	const after = await centerOf(page.locator(node).first());
+	if (Math.abs(after.x - center.x) > LAYOUT_ROUNDING_PX || Math.abs(after.y - center.y) > LAYOUT_ROUNDING_PX) {
+		throw new Error("Pinch zoom was not anchored at the cursor");
 	}
 }

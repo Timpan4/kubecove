@@ -368,6 +368,23 @@
 			]
 		},
 		{
+			"id": "coverage-map.pinch-zoom",
+			"title": "Pinching over a map node zooms about the cursor",
+			"steps": [
+				{
+					"action": "openResources"
+				},
+				{
+					"action": "selectNamespace",
+					"namespace": "payments"
+				},
+				{
+					"action": "coverageCheck",
+					"check": "map-pinch"
+				}
+			]
+		},
+		{
 			"id": "coverage-map.selection-pan",
 			"title": "Selecting a map node moves the viewport to the new fit over time instead of jumping",
 			"steps": [
