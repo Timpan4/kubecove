@@ -2,6 +2,7 @@ pub mod access;
 pub mod accounts;
 pub mod backend;
 pub mod channels;
+mod compression;
 pub mod config;
 pub mod dispatch;
 pub mod files;
@@ -590,7 +591,7 @@ async fn invoke(
         outcome,
         started.elapsed(),
     );
-    result.map(|body| ([(header::CONTENT_TYPE, "application/json")], body).into_response())
+    Ok(compression::json_response(&command, &headers, result?).await)
 }
 
 /// Completes when the caller's access expires or its authentication is revoked; never when

@@ -70,6 +70,9 @@ It sets `Vary: Accept-Encoding`. HTML, API responses, errors and other files ret
 `no-store`. The existing Host, Origin, authentication and CSP guards still wrap
 asset requests.
 
+Responses of `list_*` commands over 14,600 bytes are gzipped when the client accepts it.
+Commands that can return Secret values are never compressed.
+
 Each live channel queue retains at most 1,000 messages and one desktop WebSocket
 frame's payload capacity, the existing 2 MiB frame limit minus the channel JSON
 wrapper, including during disconnect grace. Oldest messages are evicted to fit both

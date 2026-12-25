@@ -13,7 +13,10 @@ use kubecove_models::{
     AppError, AppErrorKind, MAX_TUNNEL_PAYLOAD_BYTES, MAX_WEBSOCKET_MESSAGE_BYTES,
     decode_tunnel_frame, encode_tunnel_frame, is_tunnel_connection_id,
 };
-use reqwest::{Client as HttpClient, StatusCode, header::HeaderValue};
+use reqwest::{
+    Client as HttpClient, StatusCode,
+    header::{ACCEPT_ENCODING, HeaderValue},
+};
 use serde::Deserialize;
 use serde_json::{Value, json, value::RawValue};
 use std::{
@@ -92,6 +95,7 @@ impl RemoteConnection {
             .post(url)
             .bearer_auth(&self.credentials.bearer_token)
             .header("X-Kubecove-Session", &self.credentials.resume_token)
+            .header(ACCEPT_ENCODING, "gzip")
             .json(&args)
             .send()
             .await
