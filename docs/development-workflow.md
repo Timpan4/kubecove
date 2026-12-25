@@ -142,6 +142,12 @@ Run `node --test scripts/ci-cancel-obsolete.test.mjs` for the cancellation polic
 API lookup failures retain uncertain runs. The cleanup can also be dispatched
 manually from Actions to reconcile existing queued work.
 
+GitHub sometimes finds no hosted macOS runner for the nightly desktop smoke and fails the run.
+The `Retry unassigned E2E job` workflow reruns that job, for up to three attempts in total,
+unless another full E2E run of the same commit is active.
+It never reruns a job that started, so test failures stay red. Run
+`node --test scripts/ci-retry-unassigned.test.mjs` for the retry policy.
+
 Use fast E2E while changing frontend behavior:
 
 ```sh
