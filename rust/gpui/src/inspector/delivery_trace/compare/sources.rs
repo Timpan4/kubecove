@@ -386,25 +386,9 @@ fn order(
     };
     let left_matches = available(left).as_ref() == Some(&right_applied);
     let right_matches = available(right).as_ref() == Some(&left_applied);
-    let left_behind = left_matches && waits(left);
-    let right_behind = right_matches && waits(right);
-    if left_matches != right_matches && !left_behind && !right_behind {
-        let (settled, other, revision) = if left_matches {
-            (left_name, right_name, &right_applied)
-        } else {
-            (right_name, left_name, &left_applied)
-        };
-        return statement(
-            NOT_BEHIND.into(),
-            Some(format!(
-                "{other} applied {}. Argo CD found nothing to sync at it in {settled}.",
-                short(revision)
-            )),
-        );
-    }
-    let (behind, ahead, revision) = match (left_behind, right_behind) {
-        (true, false) => (left_name, right_name, right_applied),
-        (false, true) => (right_name, left_name, left_applied),
+    let (behind, ahead, revision, controller) = match (left_matches, right_matches) {
+        (true, false) => (left_name, right_name, right_applied, left),
+        (false, true) => (right_name, left_name, left_applied, right),
         _ => {
             return statement(
                 NOT_BEHIND.into(),
@@ -415,6 +399,15 @@ fn order(
             );
         }
     };
+    if !waits(controller) {
+        return statement(
+            NOT_BEHIND.into(),
+            Some(format!(
+                "{ahead} applied {}. Argo CD found nothing to sync at it in {behind}.",
+                short(&revision)
+            )),
+        );
+    }
     statement(
         format!("{behind} is behind {ahead}."),
         Some(format!(
