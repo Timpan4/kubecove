@@ -46,6 +46,7 @@ else
     kubecove = pkgs.callPackage ./nix/kubecove.nix {
       rustPlatform = pkgs.rustPackages_1_100.rustPlatform;
     };
+    kubecove-check = kubecove.override { checkOnly = true; };
     web-frontend = pkgs.callPackage ./nix/frontend.nix {
       inherit bun2nix;
       runtime = "web";
@@ -58,6 +59,7 @@ else
     inherit
       frontend
       kubecove
+      kubecove-check
       web-frontend
       kubecove-server
       ;
