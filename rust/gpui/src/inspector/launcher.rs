@@ -495,6 +495,12 @@ impl Inspector {
         if let Some(dialog) = self.named_views_dialog(cx) {
             overlays.push(dialog);
         }
+        if let Some(dialog) = self.external_providers_dialog(cx) {
+            overlays.push(dialog);
+        }
+        if let Some(dialog) = self.fleet_dialog(cx) {
+            overlays.push(dialog);
+        }
         if let Some(shown) = self
             .overlay_motion
             .sample(Overlay::Palette, self.palette.open)

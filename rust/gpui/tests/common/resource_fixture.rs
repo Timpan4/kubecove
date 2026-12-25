@@ -64,11 +64,17 @@ impl Fixture {
         // The Deployment list is refused, as `shellScopeRequests` refuses it in the browser mocks.
         let forbidden =
             |kind: &str| phase == "payments-deployments-forbidden" && kind == "Deployment";
+        let denied = topology_scale::denied_namespace(&phase, &scope.namespaces);
+        let scale = self.scale_graph();
+        let scale_rows = scale.iter().flat_map(|graph| &graph.nodes);
         // Cluster-scoped kinds come from `cluster_resources`, as in the native backend.
         // Each context has the exact rows exported by the browser mocks.
         let resources: Vec<_> = self
             .context_resources
             .iter()
+            // The scale phases replace every row of the fixture.
+            .filter(|_| scale.is_none())
+            .chain(scale_rows.map(|node| &node.summary))
             .chain(self.diagnosis_all_details().map(|detail| &detail.summary))
             .chain(self.declared_rows())
             .filter(|row| row.cluster == scope.context)
@@ -83,6 +89,7 @@ impl Fixture {
                 )
             })
             .filter(|row| !CLUSTER_KINDS.contains(&row.kind.as_str()) && !forbidden(&row.kind))
+            .filter(|row| !topology_scale::is_refused(denied, &row.kind, row.namespace.as_deref()))
             .filter(|row| {
                 scope.namespaces.is_empty()
                     || (row.namespace.as_ref()).is_some_and(|name| scope.namespaces.contains(name))
@@ -115,6 +122,10 @@ impl Fixture {
                     },
                 )
             })
+            .filter(|key| {
+                let kind = &key.resource_kind.kind;
+                !topology_scale::is_refused(denied, kind, key.namespace.as_deref())
+            })
             .collect();
         listed.extend(
             self.kinds
@@ -129,11 +140,16 @@ impl Fixture {
                 key,
             })
             .collect();
-        let warnings = if phase == "payments-deployments-forbidden" {
+        let failed = topology_scale::refused_lists(denied);
+        let mut warnings = if phase == "payments-deployments-forbidden" {
             vec!["Deployment: deployments.apps is forbidden".to_owned()]
         } else {
             vec![]
         };
+        warnings.extend(failed.iter().map(|list| {
+            let namespace = list.namespace.as_deref().unwrap_or_default();
+            format!("{} in {namespace}: the list is forbidden", list.kind)
+        }));
         let (resources, versions) = self.listed_snapshot(&resources, &scope.namespaces);
         let namespaces = self.namespaces.clone();
         let read = self.timing.read(
@@ -150,6 +166,7 @@ impl Fixture {
                 warnings,
                 versions,
                 listed,
+                failed,
             })
         })
     }
@@ -265,6 +282,7 @@ impl Fixture {
                 warnings: vec![],
                 versions,
                 listed: vec![],
+                failed: vec![],
             })
         })
     }
@@ -301,6 +319,7 @@ impl Fixture {
                 warnings: vec![],
                 versions,
                 listed,
+                failed: vec![],
             })
         })
     }

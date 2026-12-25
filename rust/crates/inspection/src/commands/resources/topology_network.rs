@@ -77,6 +77,7 @@ pub(crate) fn build_network_flow_topology(inputs: NetworkTopologyInputs) -> Reso
         nodes,
         edges,
         warnings,
+        workloads: Vec::new(),
     }
 }
 

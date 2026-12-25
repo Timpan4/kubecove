@@ -10,7 +10,7 @@ use crate::commands::{
 use crate::models::AppErrorKind;
 use crate::models::{
     AppError, DiscoveredResourceKind, OwnerReferenceSummary, ResourceSummary, ResourceTopology,
-    TopologyNode, TopologyRelation,
+    TopologyNode, TopologyRelation, topology_workloads,
 };
 use crate::runtime::State;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::{ObjectMeta, OwnerReference};
@@ -175,15 +175,51 @@ pub fn build_resource_topology(mut inputs: Vec<TopologyInputResource>) -> Resour
     add_statefulset_pvc_links(&rows, &owner_positions, &mut links);
     warnings.sort();
 
-    let edges = sorted_edges(links, |position| rows.id(position));
-
     let order = rows.display_order(0..rows.len());
+    let placed = PlacedLinks::new(&rows, &links, &order);
+    let edges = sorted_edges(links, |position| rows.id(position));
     let nodes = rows.into_nodes(&order);
+    let workloads = topology_workloads(
+        &nodes,
+        placed.owners.into_iter(),
+        placed.references.into_iter(),
+    );
 
     ResourceTopology {
         nodes,
         edges,
         warnings,
+        workloads,
+    }
+}
+
+/// Links and usage references as places in the display order, kept from before the rows
+/// move into nodes.
+struct PlacedLinks {
+    owners: Vec<(usize, usize)>,
+    references: Vec<(usize, usize)>,
+}
+
+impl PlacedLinks {
+    fn new(rows: &TopologyRows, links: &[TopologyLink], order: &[usize]) -> Self {
+        let mut places = vec![0; rows.len()];
+        for (place, &position) in order.iter().enumerate() {
+            places[position] = place;
+        }
+
+        let owners = links
+            .iter()
+            .map(|link| (places[link.source], places[link.target]))
+            .collect();
+        let mut references = Vec::new();
+        for (position, input) in rows.inputs().enumerate() {
+            references.extend(input.references.iter().filter_map(|reference| {
+                let target = rows.position(&reference.target)?;
+                Some((places[position], places[target]))
+            }));
+        }
+
+        Self { owners, references }
     }
 }
 

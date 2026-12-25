@@ -28,7 +28,7 @@ function cargoProfileDir(profile: string): string {
 }
 
 /** Runs a child in its own process group and stops the group when `signal` aborts. */
-async function spawnGroup(command: string[], env: Record<string, string | undefined>, signal: AbortSignal): Promise<Spawned> {
+export async function spawnGroup(command: string[], env: Record<string, string | undefined>, signal: AbortSignal): Promise<Spawned> {
 	// An abort listener added after the abort never fires, so an earlier abort stops here.
 	signal.throwIfAborted();
 	const niced = process.platform === "win32" ? command : ["nice", ...command];
@@ -44,7 +44,7 @@ async function spawnGroup(command: string[], env: Record<string, string | undefi
 }
 
 /** Builds the parity test binary once and returns its path from cargo's JSON messages. */
-async function buildParity(workspace: string, env: Record<string, string | undefined>, artifacts: string, signal: AbortSignal, expected?: ParityBuild): Promise<string> {
+export async function buildParity(workspace: string, env: Record<string, string | undefined>, artifacts: string, signal: AbortSignal, expected?: ParityBuild): Promise<string> {
 	console.log("Checking the GPUI parity executable with Cargo.");
 	const buildArgs: string[] = [];
 	const targetingHost = expected && expected.target === rustcHost(expected.rustcVersion);

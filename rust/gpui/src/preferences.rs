@@ -2,7 +2,7 @@
 mod store;
 mod tauri_migration;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 pub use store::Store;
 pub(crate) use tauri_migration::parse_web_workspace;
 
@@ -229,6 +229,15 @@ pub struct SavedForward {
     pub request: kubecove_lib::models::PortForwardRequest,
     pub label: String,
 }
+/// Groups and filters the Fleet page. It selects no target and authorizes nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct ContextLabels {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub environment: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub team: Option<String>,
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct Document {
@@ -244,6 +253,12 @@ pub struct Document {
     /// version survives a save. `workspaces::named_views` reads them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub named_views: BTreeMap<u64, Vec<serde_json::Value>>,
+    /// The environment and team the user assigned to a context, by context name (ADR 0055).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub context_labels: BTreeMap<String, ContextLabels>,
+    /// IDs of the bundled resource profiles that are off.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub disabled_profiles: BTreeSet<String>,
     /// `exportedAt` of the Tauri snapshot this document imported. Import runs once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tauri_migration_imported: Option<String>,
@@ -306,6 +321,8 @@ impl Default for Document {
             workspace_entry_points: BTreeMap::new(),
             saved_forward_presets: std::collections::HashMap::new(),
             named_views: BTreeMap::new(),
+            context_labels: BTreeMap::new(),
+            disabled_profiles: BTreeSet::new(),
             tauri_migration_imported: None,
             tauri_migration_notice: None,
         }

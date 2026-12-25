@@ -3,6 +3,7 @@
 //! Svelte client does in the visual comparison and the parity scenarios.
 
 pub mod account;
+mod areas;
 mod argo;
 mod argo_recovery;
 mod context_topology;
@@ -29,6 +30,7 @@ mod settings_remote;
 mod source_consumers;
 mod storage;
 mod timing;
+pub mod topology_scale;
 mod unexpected;
 
 pub(crate) use detail_tabs::DetailTabs;
@@ -71,6 +73,8 @@ pub struct Fixture {
     #[serde(skip)]
     page_read_phase: Mutex<String>,
     mcp: mcp::McpFixture,
+    #[serde(default)]
+    pub areas: areas::Areas,
     #[serde(rename = "fluxOperations", default)]
     pub flux_operations: flux_operations::FluxOperationsFixture,
     #[serde(rename = "argoConnected")]
@@ -238,6 +242,7 @@ impl Backend for Fixture {
     }
     mcp::fixture!();
     flux_operations::fixture!();
+    areas::fixture!();
     fn delivery_trace(
         &self,
         context: String,
@@ -245,14 +250,7 @@ impl Backend for Fixture {
     ) -> Read<kubecove_lib::models::DeliveryTrace> {
         self.delivery_trace_fixture(context, target)
     }
-    fn resource_profile(
-        &self,
-        context: String,
-        target: kubecove_lib::models::ProfileTarget,
-    ) -> Read<Option<kubecove_lib::models::ResourceProfile>> {
-        self.resource_profile_fixture(context, target)
-    }
-
+    resource_profile::fixture!();
     fn source_consumers(
         &self,
         context: String,

@@ -43,7 +43,7 @@ mod topology_references_tests;
 mod topology_rows;
 #[cfg(test)]
 mod topology_tests;
-mod workload_diagnosis;
+pub(crate) mod workload_diagnosis;
 mod yaml;
 
 pub use apply::linting::lint_kubernetes_yaml;

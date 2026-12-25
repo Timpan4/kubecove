@@ -121,11 +121,14 @@ pub const COMMAND_OWNERSHIP: &[CommandGroup] = &[
             "get_recovery_snapshot",
             "get_recovery_report",
             "get_gitops_controller_health",
+            "get_fleet_context",
+            "get_fleet_api_compatibility",
             "get_flux_automation_trace",
             "get_flux_operation_state",
             "preview_flux_operation",
             "execute_flux_operation",
             "get_resource_profile",
+            "preview_resource_profile",
             "get_source_consumers",
             "list_helm_releases",
             "get_helm_release_details",
@@ -136,6 +139,8 @@ pub const COMMAND_OWNERSHIP: &[CommandGroup] = &[
             "get_my_account",
             "list_kubecove_users",
             "update_kubecove_user",
+            "get_access_explanation",
+            "get_capacity_chain",
         ],
     },
     // Saved workspaces belong to the person and outlive every session (ADR 0056).
@@ -237,6 +242,22 @@ pub const COMMAND_OWNERSHIP: &[CommandGroup] = &[
             "run_argo_operation",
         ],
     },
+    // On a server, a user's providers are session state without a credential, and the operator's own
+    // are read-only. Only the desktop reaches the secure store here (ADR 0052).
+    CommandGroup {
+        owner: Session,
+        credentials: CredentialReach::ClusterAndSecureStore,
+        undeclared_state: &[SessionScope, KubeconfigSettings, SecureStore],
+        wrong_scope_crosses_users: true,
+        commands: &[
+            "list_external_providers",
+            "save_external_provider",
+            "remove_external_provider",
+            "check_external_provider",
+            "get_metric_history",
+            "get_cost_allocation",
+        ],
+    },
     CommandGroup {
         owner: User,
         credentials: CredentialReach::SecureStore,
@@ -266,6 +287,14 @@ pub const COMMAND_OWNERSHIP: &[CommandGroup] = &[
         undeclared_state: &[SchemaCache],
         wrong_scope_crosses_users: false,
         commands: &["lint_kubernetes_yaml"],
+    },
+    // Bundled data, the same for every user.
+    CommandGroup {
+        owner: Operator,
+        credentials: CredentialReach::None,
+        undeclared_state: &[],
+        wrong_scope_crosses_users: false,
+        commands: &["list_resource_profiles"],
     },
     // Process totals for the host, not per user.
     CommandGroup {
@@ -392,6 +421,7 @@ mod tests {
         "PodExecRegistry",
         "ResourceActionReviewStore",
         "FluxOperationReviewStore",
+        "ExternalProviderStore",
         "ArgoConnectionStore",
         "AccountStore",
         "Channel",

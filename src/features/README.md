@@ -7,6 +7,7 @@ Current areas:
 - `app-updates/`
 - `argo/`
 - `command-palette/`
+- `external-metrics/`
 - `gitops/`
 - `helm/`
 - `incidents/`

@@ -4,13 +4,13 @@
 //! `scheduling` reports the Pod and what the scheduler said, `requests` counts requests as the
 //! scheduler does, `capacity` compares them with node allocatable, `creation` explains refused
 //! Pods, and `jobs` covers batch. A denied or partial read becomes a gap, never an empty answer.
-mod autoscalers;
-mod capacity;
-mod creation;
+pub(crate) mod autoscalers;
+pub(crate) mod capacity;
+pub(crate) mod creation;
 mod jobs;
-mod requests;
+pub(crate) mod requests;
 mod scheduler_message;
-mod scheduling;
+pub(crate) mod scheduling;
 
 #[cfg(test)]
 mod tests;
@@ -177,21 +177,21 @@ async fn diagnose(
 }
 
 /// The scope of one diagnosis and the gaps its reads left.
-struct Reads {
-    client: Client,
-    cluster: String,
-    namespace: String,
-    gaps: Vec<DeliveryGap>,
+pub(crate) struct Reads {
+    pub(crate) client: Client,
+    pub(crate) cluster: String,
+    pub(crate) namespace: String,
+    pub(crate) gaps: Vec<DeliveryGap>,
 }
 
 /// Rows of a bounded list. `complete` is false when more exist than were read.
-struct Listed<T> {
-    items: Vec<T>,
-    complete: bool,
+pub(crate) struct Listed<T> {
+    pub(crate) items: Vec<T>,
+    pub(crate) complete: bool,
 }
 
 impl Reads {
-    fn reference(&self, kind: &str, name: &str, uid: Option<&str>) -> DeliveryObjectRef {
+    pub(crate) fn reference(&self, kind: &str, name: &str, uid: Option<&str>) -> DeliveryObjectRef {
         let builtin = builtin_kind(kind);
         DeliveryObjectRef {
             cluster: self.cluster.clone(),
@@ -205,7 +205,7 @@ impl Reads {
         }
     }
 
-    fn api<K>(&self) -> Api<K>
+    pub(crate) fn api<K>(&self) -> Api<K>
     where
         K: k8s_openapi::Resource<Scope = NamespaceResourceScope> + Metadata<Ty = ObjectMeta>,
         K: Clone + DeserializeOwned + std::fmt::Debug,
@@ -215,7 +215,12 @@ impl Reads {
 
     /// The diagnosed object. Its failure is the command's failure, and another UID under the
     /// same name is never diagnosed as if it were the object the user opened.
-    async fn target<K>(&self, kind: &str, name: &str, uid: Option<&str>) -> Result<K, AppError>
+    pub(crate) async fn target<K>(
+        &self,
+        kind: &str,
+        name: &str,
+        uid: Option<&str>,
+    ) -> Result<K, AppError>
     where
         K: k8s_openapi::Resource<Scope = NamespaceResourceScope> + Metadata<Ty = ObjectMeta>,
         K: Clone + DeserializeOwned + std::fmt::Debug,
@@ -232,7 +237,7 @@ impl Reads {
 
     /// Records why a supporting read failed. Cancellation and an expired sign-in are not gaps in
     /// the evidence, so they stay errors.
-    fn failed(
+    pub(crate) fn failed(
         &mut self,
         error: impl Into<AppError>,
         what: &str,
@@ -249,7 +254,7 @@ impl Reads {
         Ok(())
     }
 
-    fn gap(
+    pub(crate) fn gap(
         &mut self,
         reason: DeliveryGapReason,
         message: String,
@@ -263,7 +268,7 @@ impl Reads {
     }
 
     /// Up to `max` rows in pages. `None` after recording a gap that names `what`.
-    async fn list<K, P>(
+    pub(crate) async fn list<K, P>(
         &mut self,
         api: Api<K>,
         params: ListParams,
@@ -296,7 +301,7 @@ impl Reads {
     }
 
     /// Events with `reason` about exactly `object`, newest first.
-    async fn events(
+    pub(crate) async fn events(
         &mut self,
         object: &DeliveryObjectRef,
         reason: &str,
@@ -352,7 +357,7 @@ fn time(value: Option<&Time>) -> Option<String> {
         .map(|time| time.to_rfc3339())
 }
 
-fn condition(
+pub(crate) fn condition(
     condition_type: &str,
     status: &str,
     reason: Option<&String>,
@@ -376,7 +381,7 @@ fn controlled_by(metadata: &ObjectMeta, uid: &str) -> bool {
 
 /// Follows controller references by UID. An owner that cannot be read ends the chain with a gap,
 /// because the workload above it is then unknown.
-async fn owners(
+pub(crate) async fn owners(
     reads: &mut Reads,
     metadata: &ObjectMeta,
 ) -> Result<Vec<DeliveryObjectRef>, AppError> {

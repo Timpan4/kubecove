@@ -33,6 +33,7 @@ pub fn merge(results: ContextResults<ScopeResult>) -> Result<ScopeResult, AppErr
                 succeeded = true;
                 merged.resources.extend(result.resources);
                 merged.listed.extend(result.listed);
+                merged.failed.extend(result.failed);
                 for ns in result.namespaces {
                     if !merged.namespaces.iter().any(|other| other.name == ns.name) {
                         merged.namespaces.push(ns);

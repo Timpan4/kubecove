@@ -3,6 +3,7 @@ import type { Query, QueryClient } from "@tanstack/svelte-query";
 import { finiteReadMeta } from "./finite-read-lifecycle";
 import type { FluxAutomationTarget } from "./flux-automation-types";
 import { type KindFetchKey, kindKey } from "./kind-identity";
+import type { RbacAccessReviewTarget } from "./rbac-types";
 import { kubeconfigSourceKey } from "./settings";
 import type {
 	FluxResourceKind,
@@ -55,7 +56,17 @@ const F = {
 	sourceConsumers: finite("source-consumers"),
 	storageDiagnosis: finite("storage-diagnosis"),
 	workloadDiagnosis: finite("workload-diagnosis"),
+	capacityChain: finite("capacity-chain"),
+	accessExplanation: finite("access-explanation"),
+	fleetContext: finite("fleet-context"),
+	fleetApis: finite("fleet-apis"),
 	resourceProfile: finite("resource-profile"),
+	externalProviders: nonFinite("external-providers"),
+	externalProviderCheck: finite("external-provider-check"),
+	metricHistory: finite("metric-history"),
+	costAllocation: finite("cost-allocation"),
+	resourceProfiles: nonFinite("resource-profiles"),
+	resourceProfileCheck: finite("resource-profile-check"),
 	argoConnectionStatuses: nonFinite("argo-connection-status"),
 	argoServerDiscovery: finite("argo-server-discovery"),
 	argoDetect: finite("argo-detect"),
@@ -190,6 +201,13 @@ export const queryKeys = {
 	) => scoped(F.resourceTopology, source, context, sortedNamespaces(namespaces), mode, customResourceKinds),
 	resourceMetrics: (context: string, namespaces: string[], source?: string) =>
 		scoped(F.resourceMetrics, source, context, sortedNamespaces(namespaces)),
+	externalProviders: contextRead(F.externalProviders),
+	externalProviderCheck: (context: string, providerId: string, source?: string) =>
+		scoped(F.externalProviderCheck, source, context, providerId),
+	metricHistory: (resource: ResourceSummary, providerId: string, range: string, source?: string) =>
+		resourceKey(F.metricHistory, resource, source, resource.uid ?? "", providerId, range),
+	costAllocation: (context: string, namespaces: string[], providerId: string, grouping: string, range: string, source?: string, workload?: ResourceSummary) =>
+		scoped(F.costAllocation, source, context, sortedNamespaces(namespaces), providerId, grouping, range, workload?.kind ?? "", workload?.name ?? "", workload?.uid ?? ""),
 	resourceDetails: (resource: ResourceSummary, source?: string, view: ResourceReadView = {}) =>
 		resourceKey(F.resourceDetails, resource, source, ...viewParts(view)),
 	/** `refreshVersion` gives a watch-driven YAML refresh its own entry. */
@@ -212,11 +230,24 @@ export const queryKeys = {
 		resourceKey(F.storageDiagnosis, resource, source, uid ?? "", status ?? ""),
 	workloadDiagnosis: (resource: ResourceSummary, source?: string, uid?: string) =>
 		resourceKey(F.workloadDiagnosis, resource, source, uid ?? ""),
+	capacityChain: (resource: ResourceSummary, source?: string, uid?: string) =>
+		resourceKey(F.capacityChain, resource, source, uid ?? ""),
+	accessExplanation: (context: string, target: RbacAccessReviewTarget, source?: string) =>
+		scoped(F.accessExplanation, source, context, target),
+	/** `tlsSecrets` keeps the read that lists TLS Secrets apart from the one that does not. */
+	fleetContext: (context: string, namespaces: readonly string[], tlsSecrets: boolean, source?: string) =>
+		scoped(F.fleetContext, source, context, sortedNamespaces([...namespaces]), tlsSecrets),
+	fleetApis: (context: string, namespaces: readonly string[], targetVersion?: string, source?: string) =>
+		scoped(F.fleetApis, source, context, sortedNamespaces([...namespaces]), targetVersion ?? ""),
 	/** Prefix of every profile read for the resource, whichever UID it was read by. */
 	resourceProfileScope: (resource: ResourceSummary, source?: string) =>
 		resourceKey(F.resourceProfile, resource, source),
-	resourceProfile: (resource: ResourceSummary, source?: string, uid?: string) =>
-		resourceKey(F.resourceProfile, resource, source, uid ?? ""),
+	resourceProfile: (resource: ResourceSummary, source?: string, uid?: string, disabled: readonly string[] = []) =>
+		resourceKey(F.resourceProfile, resource, source, uid ?? "", disabled),
+	/** The bundled profiles, which no context changes. */
+	resourceProfiles: [F.resourceProfiles.root],
+	resourceProfileCheck: (context: string, id: string, namespaces: string[], source?: string) =>
+		scoped(F.resourceProfileCheck, source, context, id, sortedNamespaces(namespaces)),
 	argoConnectionStatuses: (
 		context: string,
 		workspaceId: string,

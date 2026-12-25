@@ -186,6 +186,8 @@ export interface ResourceTopology {
 	nodes: TopologyNode[];
 	edges: TopologyEdge[];
 	warnings: string[];
+	/** Per node, the position in `nodes` of the node that heads its workload, or -1. Only the ownership graph as read has it. */
+	workloads?: number[];
 }
 
 export interface ResourceEventSummary {

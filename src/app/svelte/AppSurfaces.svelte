@@ -1,6 +1,7 @@
 <script module lang="ts">
 	const loadGitOps = () => import("@/features/gitops/GitOpsSurface.svelte");
 	const loadDeliveries = () => import("@/features/gitops/DeliveryListSurface.svelte");
+	const loadFleet = () => import("@/features/fleet/FleetPage.svelte");
 	const loadHelm = () => import("@/features/helm/HelmSurface.svelte");
 	const loadRbac = () => import("@/features/rbac/RbacSurface.svelte");
 	const loadIncidents = () => import("@/features/incidents/IncidentSurface.svelte");
@@ -26,6 +27,8 @@
 	} from "@/lib/types";
 	import type { TreeNodeId } from "@/lib/tree-nav";
 	import type { LogTarget, PathStateDetailTab, PathStateSurfacesState, PathStateTargetRef } from "@/lib/path-state";
+	import type { AreaPageProps } from "@/lib/area-props";
+	import { createTauriClient } from "@/lib/tauri";
 	import type { SavedWorkspace } from "@/lib/workspace-model";
 	import type { WorkspaceReadContext } from "@/lib/workspaceReadContext";
 	import type { RbacVerifierHandoff } from "@/features/rbac";
@@ -86,6 +89,19 @@
 		onCloseSettings?: () => void;
 	} = $props();
 
+	const client = createTauriClient();
+	const pageProps = $derived<AreaPageProps>({
+		client,
+		context: workspaceReadContext.clusterContext,
+		contexts: workspaceReadContext.clusterContexts,
+		namespaces: workspaceReadContext.namespaceScope,
+		kubeconfigEnvVar: workspaceReadContext.kubeconfigSourceKey,
+		ready: workspaceReadContext.sourceReady,
+		onOpenResource: onResourceInspect,
+	});
+	// A page that holds a review or an unsaved choice starts over when the connection changes.
+	const connectionKey = $derived(JSON.stringify([workspace.id, workspaceReadContext.clusterContext, workspaceReadContext.kubeconfigSourceKey]));
+	const openOverview = () => onNodeSelect({ type: "section", section: "workspaceOverview" });
 	function initialIncidentFilterValue(): IncidentFilter {
 		return initialPathState?.incidentFilter ?? initialIncidentFilter;
 	}
@@ -142,7 +158,13 @@
 
 </script>
 
-{#if viewMode === "argo" && selectedNode?.type === "kind" && selectedNode.kind === DELIVERIES_LABEL}
+{#if viewMode === "fleet"}
+	{#key connectionKey}
+		<DeferredSurface load={loadFleet} label="fleet">
+			{#snippet children(FleetPage)}<FleetPage {...pageProps} onBack={openOverview} />{/snippet}
+		</DeferredSurface>
+	{/key}
+{:else if viewMode === "argo" && selectedNode?.type === "kind" && selectedNode.kind === DELIVERIES_LABEL}
 	{#key workspace.id}
 		<DeferredSurface load={loadDeliveries} label="deliveries">
 			{#snippet children(DeliveryListSurface)}
@@ -243,7 +265,7 @@
 {:else if viewMode === "settings"}
 	<DeferredSurface load={loadSettings} label="settings">
 		{#snippet children(SettingsSurface)}
-			<SettingsSurface onBack={onCloseSettings} />
+			<SettingsSurface onBack={onCloseSettings} readContext={workspaceReadContext} />
 		{/snippet}
 	</DeferredSurface>
 {/if}

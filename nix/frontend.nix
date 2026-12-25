@@ -26,6 +26,8 @@ bun2nix.mkDerivation {
       ../scripts/svelte-check.mjs
       ../src
       ../svelte.config.js
+      # The type check also covers tests that share these fixtures with Rust.
+      ../tests/fixtures/kubernetes/topology-groups-contract.json
       ../tsconfig.json
       ../vite.config.ts
     ];

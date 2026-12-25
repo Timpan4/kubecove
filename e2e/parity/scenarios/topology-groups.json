@@ -1,0 +1,61 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "topology-groups.expand-branch",
+      "title": "Grouping draws only the selected workload, and turning it off draws the whole map",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "expectTopologyGrouped", "grouped": false },
+        { "action": "setTopologyGrouped", "grouped": true },
+        { "action": "expectTopology", "nodes": 0, "edges": 0 },
+        { "action": "selectTopologyGroup", "namespace": "payments" },
+        { "action": "expectTopologyGroup", "namespace": "payments", "kind": "Deployment", "name": "payments-api", "objects": 6 },
+        { "action": "selectTopologyGroup", "namespace": "payments", "kind": "Deployment", "name": "payments-api" },
+        { "action": "expectTopology", "nodes": 8, "edges": 5 },
+        { "action": "setTopologyGrouped", "grouped": false },
+        { "action": "expectTopologyGrouped", "grouped": false }
+      ]
+    },
+    {
+      "id": "topology-groups.filters-carry",
+      "title": "A group opens in the table with the search kept, and its count equals the table",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "setTopologyGrouped", "grouped": true },
+        { "action": "search", "value": "kind=Pod" },
+        { "action": "expectTopologyGroup", "namespace": "payments", "objects": 3, "notes": "6 hidden" },
+        { "action": "openTopologyGroupInTable", "namespace": "payments" },
+        { "action": "expectTableGroup", "label": "payments" },
+        { "action": "expectSearch", "value": "kind=Pod" },
+        { "action": "expectResourceSummary", "text": "3 resources · page 1 of 1" },
+        { "action": "clearTableGroup" },
+        { "action": "expectTableGroup", "label": "" },
+        { "action": "expectSearch", "value": "kind=Pod" }
+      ]
+    },
+    {
+      "id": "topology-groups.denied-namespace",
+      "title": "A denied namespace stays in the groups with its denied kinds, and the rest still equals the table",
+      "steps": [
+        { "action": "configureShellRead", "phase": "payments-lists-forbidden" },
+        { "action": "openResources" },
+        { "action": "selectNamespace", "namespace": "monitoring" },
+        { "action": "openNamespacePicker" },
+        { "action": "toggleNamespace", "namespace": "payments", "checked": true },
+        { "action": "closeNamespacePicker" },
+        { "action": "setTopologyGrouped", "grouped": true },
+        { "action": "expectTopologyGroup", "namespace": "payments", "objects": 4, "notes": "9 kinds denied" },
+        { "action": "expectTopologyGroup", "namespace": "monitoring", "objects": 6 },
+        { "action": "expectTopologyGroupSummary", "text": "10 objects" },
+        { "action": "expectResourceSummary", "text": "10 resources · page 1 of 1" },
+        { "action": "selectTopologyGroup", "namespace": "payments" },
+        { "action": "expectNoTopologyGroup", "namespace": "payments", "kind": "Deployment", "name": "payments-api" },
+        { "action": "openTopologyGroupInTable", "namespace": "payments" },
+        { "action": "expectTableGroup", "label": "payments" },
+        { "action": "expectResourceSummary", "text": "4 resources · page 1 of 1" }
+      ]
+    }
+  ]
+}

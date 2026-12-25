@@ -33,6 +33,7 @@ impl Inspector {
             Page::GitOps => self.gitops_location().into(),
             Page::Helm => "Helm Releases".into(),
             Page::Namespaces => "Namespaces".into(),
+            Page::Fleet => "Fleet".into(),
         }
     }
 

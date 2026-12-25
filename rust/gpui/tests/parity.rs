@@ -4,6 +4,8 @@
 
 #[path = "parity/adapters.rs"]
 mod adapters;
+#[path = "parity/areas.rs"]
+mod areas;
 #[path = "parity/argo.rs"]
 mod argo;
 #[path = "parity/argo_fields.rs"]
@@ -95,6 +97,9 @@ mod resource_profile;
 mod resource_table;
 #[path = "parity/runner.rs"]
 mod runner;
+#[cfg(target_os = "linux")]
+#[path = "parity/scenes.rs"]
+mod scenes;
 #[path = "parity/scroll.rs"]
 mod scroll;
 #[path = "parity/selection.rs"]
@@ -298,6 +303,7 @@ fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
         || resource_profile::act(window, cx, step)
         || source_consumers::act(window, cx, step)
         || flux_operations::act(window, cx, step)
+        || areas::act(window, cx, step)
         || yaml_folds::act(window, cx, step)
         || yaml_diagnostics::act(window, cx, step))
     {
@@ -311,6 +317,7 @@ fn finish(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
     if step["action"] == "coverageSelect" {
         coverage::finish(window, cx, step);
     }
+    areas::finish(window, cx, step);
     keyboard_focus::finish(window, cx, step);
     terminal::finish(window, cx, step);
     workspace::finish_launcher(window, cx, step);
@@ -402,7 +409,14 @@ fn shared_inspection_scenarios(cx: &mut TestAppContext) {
         // As the web driver does, record a failing scenario and run the rest.
         let mut window = None;
         let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| {
-            run_scenario(cx, scenario, &artifacts, &fixture, &mut window)
+            run_scenario(
+                cx,
+                scenario,
+                &artifacts,
+                &fixture,
+                &mut window,
+                &mut |_, _, _| {},
+            )
         }));
         let duration = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         match outcome {

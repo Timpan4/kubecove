@@ -33,6 +33,24 @@ fn open_button(window: &gpui_kit::Window, object: &str) -> Option<String> {
         .map(|(id, _)| id)
 }
 
+/// Applies a step that changes the fixture's cluster, before the window acts.
+pub(super) fn prepare(backend: &Fixture, step: &Value) {
+    if step["action"] == "configureProfiles" {
+        *backend.areas.resource_profiles.removed_crd.lock().unwrap() =
+            step["removedCrd"].as_str().map(str::to_owned);
+    }
+}
+
+/// The id of the profile with this title in Settings.
+fn settings_id(window: &gpui_kit::Window, title: &str) -> String {
+    let entries = indexed(window, "settings-profile:");
+    let found = entries
+        .iter()
+        .find(|(_, entry)| entry.label() == Some(title));
+    let (id, _) = found.unwrap_or_else(|| panic!("Settings does not list {title}"));
+    id.trim_start_matches("settings-profile:").to_owned()
+}
+
 pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) -> bool {
     match string(step, "action") {
         "expectProfile" => {
@@ -66,6 +84,10 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 shown.contains(&expected),
                 "expected {expected:?} among {shown:?}"
             );
+        }
+        "expectNoProfileRow" => {
+            window.render_frame(cx);
+            assert!(rows(window, string(step, "label")).is_empty());
         }
         "expectProfileTime" => {
             let shown = rows(window, string(step, "label"));
@@ -110,6 +132,37 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                     "{id} at {bounds:?} leaves the detail body at {body:?}"
                 );
             }
+        }
+        "configureProfiles" => {}
+        "refreshProfile" => {
+            reveal(window, "detail-body", "profile-refresh", cx);
+            window.click("profile-refresh", cx);
+        }
+        "checkProfile" => {
+            let id = settings_id(window, string(step, "profile"));
+            let check = format!("settings-profile-check:{id}");
+            locate::click_in(window, "page", check.into(), cx);
+        }
+        "expectProfileSupport" => {
+            window.render_frame(cx);
+            let id = settings_id(window, string(step, "profile"));
+            let shown = window.find(format!("settings-profile-support:{id}"));
+            assert_eq!(shown.label(), Some(string(step, "support")));
+            assert_eq!(shown.description(), Some(string(step, "text")));
+        }
+        "expectProfileRead" => {
+            let id = settings_id(window, string(step, "profile"));
+            let reads = indexed(window, &format!("settings-profile-read:{id}:"));
+            let permission = string(step, "permission");
+            let (_, shown) = reads
+                .iter()
+                .find(|(_, read)| read.label() == Some(permission))
+                .unwrap_or_else(|| panic!("the check does not list {permission}"));
+            let expected: Vec<_> = ["state", "note"]
+                .into_iter()
+                .filter_map(|key| step[key].as_str())
+                .collect();
+            assert_eq!(shown.description(), Some(expected.join("\n").as_str()));
         }
         _ => return false,
     }

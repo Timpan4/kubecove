@@ -1,0 +1,200 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "fleet.compare-baseline",
+      "title": "Contexts are compared with the baseline the user chose, and an unread version is not equal",
+      "steps": [
+        {"action": "openLauncher"},
+        {"action": "editSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "toggleWorkspaceContext", "context": "admin@solid-k8s"},
+        {"action": "toggleWorkspaceContext", "context": "docker-desktop"},
+        {"action": "saveWorkspace"},
+        {"action": "openSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "openFleet"},
+        {"action": "expectFleetHeadline", "text": "Read 3 contexts."},
+        {"action": "expectFleetContext", "context": "admin@solid-k8s", "facts": ["Kubernetes: v1.33.6", "Workloads: 1 of 20 unavailable", "Nodes: 2 of 3 ready, 1 cordoned, 1 under pressure", "CPU requests: 21600m of 24 (90%)", "Memory requests: 60Gi of 96Gi (62%)"]},
+        {"action": "expectFleetContext", "context": "docker-desktop", "facts": ["Kubernetes: v1.31.4", "Workloads: 0 of 2 unavailable", "Nodes: 1 of 1 ready"]},
+        {"action": "chooseFleetBaseline", "context": "mock-dev"},
+        {"action": "expectFleetComparison", "context": "admin@solid-k8s", "lines": ["Kubernetes: v1.34.2 → v1.33.6. Different", "Kubelet: v1.34.2 → v1.32.9, v1.33.6. Different", "cert-manager: v1.18.2 → v1.16.1. Different", "Cilium: Not found → v1.18.3. Only here", "CoreDNS: v1.12.1 → v1.12.1. Same", "Traefik: v3.5.0 → Not found. Only in the baseline"]},
+        {"action": "expectFleetComparison", "context": "docker-desktop", "lines": ["Kubernetes: v1.34.2 → v1.31.4. Different", "Kubelet: v1.34.2 → v1.31.4. Different", "cert-manager: v1.18.2 → Not found. Only in the baseline", "CoreDNS: v1.12.1 → v1.11.3. Different", "ingress-nginx: Not found → Unknown version. Only here", "Traefik: v3.5.0 → Not found. Only in the baseline"]}
+      ]
+    },
+    {
+      "id": "fleet.same-namespace-finding",
+      "title": "The same workload in two contexts gives two findings, and each opens in its own context",
+      "steps": [
+        {"action": "openLauncher"},
+        {"action": "editSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "toggleWorkspaceContext", "context": "admin@solid-k8s"},
+        {"action": "saveWorkspace"},
+        {"action": "openSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "openFleet"},
+        {"action": "expectFleetFindingCount", "count": 6},
+        {"action": "expectFleetFinding", "context": "mock-dev", "kind": "Deployment", "namespace": "payments", "name": "checkout-worker", "facts": ["Warning", "1 of 2 replicas are available.", "Application shop"]},
+        {"action": "expectFleetFinding", "context": "admin@solid-k8s", "kind": "Deployment", "namespace": "payments", "name": "checkout-worker", "facts": ["Critical", "0 of 2 replicas are available.", "Application shop"]},
+        {"action": "expectFleetReadOnly"},
+        {"action": "openFleetFinding", "context": "admin@solid-k8s", "kind": "Deployment", "namespace": "payments", "name": "checkout-worker"},
+        {"action": "expectDetail", "kind": "Deployment", "namespace": "payments", "name": "checkout-worker"},
+        {"action": "expectDetailContext", "context": "admin@solid-k8s"}
+      ]
+    },
+    {
+      "id": "fleet.offline-context",
+      "title": "An offline context shows no counts, and the other contexts stay",
+      "steps": [
+        {"action": "configureFleet", "state": "offline"},
+        {"action": "openLauncher"},
+        {"action": "editSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "toggleWorkspaceContext", "context": "docker-desktop"},
+        {"action": "saveWorkspace"},
+        {"action": "openSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "openFleet"},
+        {"action": "expectFleetHeadline", "text": "Incomplete: 1 of 2 contexts could not be read completely."},
+        {"action": "expectFleetContext", "context": "mock-dev", "facts": ["Kubernetes: v1.34.2"]},
+        {"action": "expectFleetContextState", "context": "docker-desktop", "text": "The API server of docker-desktop did not answer."},
+        {"action": "setFleetLabels", "context": "docker-desktop", "environment": "Edge"},
+        {"action": "groupFleet", "by": "Environment"},
+        {"action": "filterFleet", "group": "Edge"},
+        {"action": "expectFleetFindingsIncomplete", "note": "Not read completely: docker-desktop."},
+        {"action": "filterFleet", "group": "All contexts"},
+        {"action": "configureFleet", "state": "base"},
+        {"action": "refreshFleet"},
+        {"action": "expectFleetHeadline", "text": "Read 2 contexts."},
+        {"action": "expectFleetContext", "context": "docker-desktop", "facts": ["Kubernetes: v1.31.4"]},
+        {"action": "leaveFleet"}
+      ]
+    },
+    {
+      "id": "fleet.slow-context",
+      "title": "A slow context does not hold the others",
+      "steps": [
+        {"action": "mockTiming", "control": {"operation": "hold", "command": "get_fleet_context", "context": "docker-desktop"}},
+        {"action": "openLauncher"},
+        {"action": "editSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "toggleWorkspaceContext", "context": "docker-desktop"},
+        {"action": "saveWorkspace"},
+        {"action": "openSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "openFleet"},
+        {"action": "expectFleetContext", "context": "mock-dev", "facts": ["Kubernetes: v1.34.2"]},
+        {"action": "expectFleetContextState", "context": "docker-desktop", "text": "Reading docker-desktop"},
+        {"action": "expectFleetHeadline", "text": "Read 1 of 2 contexts."},
+        {"action": "mockTiming", "control": {"operation": "release", "command": "get_fleet_context", "context": "docker-desktop"}},
+        {"action": "expectFleetHeadline", "text": "Read 2 contexts."}
+      ]
+    },
+    {
+      "id": "fleet.denied-namespace",
+      "title": "Known counts stay apart from what an unreadable namespace hides",
+      "steps": [
+        {"action": "configureFleet", "state": "denied-namespace"},
+        {"action": "openLauncher"},
+        {"action": "editSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "toggleWorkspaceContext", "context": "admin@solid-k8s"},
+        {"action": "saveWorkspace"},
+        {"action": "openSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "openFleet"},
+        {"action": "expectFleetHeadline", "text": "Incomplete: 1 of 2 contexts could not be read completely."},
+        {"action": "expectFleetContext", "context": "admin@solid-k8s", "facts": ["Workloads: 0 of 12 read unavailable", "Nodes: Not read", "CPU requests: Not read"]},
+        {"action": "expectFleetGaps", "context": "admin@solid-k8s", "gaps": ["Kubernetes denied list deployments.apps in all namespaces.", "Kubernetes denied list deployments.apps in payments.", "Kubernetes denied list nodes.", "Kubernetes denied list pods in all namespaces."]},
+        {"action": "expectFleetGaps", "context": "mock-dev", "gaps": []},
+        {"action": "chooseFleetBaseline", "context": "mock-dev"},
+        {"action": "expectFleetComparison", "context": "admin@solid-k8s", "lines": ["Kubernetes: v1.34.2 → v1.33.6. Different", "Kubelet: v1.34.2 → Not read. Unknown", "cert-manager: v1.18.2 → v1.16.1. Different", "CoreDNS: v1.12.1 → v1.12.1. Unknown", "ingress-nginx: v1.12.4, v1.13.0 → v1.13.0. Unknown", "Traefik: v3.5.0 → Not read. Unknown"]}
+      ]
+    },
+    {
+      "id": "fleet.group-and-filter",
+      "title": "Assigned labels group and filter contexts without selecting a target",
+      "steps": [
+        {"action": "openLauncher"},
+        {"action": "editSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "toggleWorkspaceContext", "context": "admin@solid-k8s"},
+        {"action": "toggleWorkspaceContext", "context": "docker-desktop"},
+        {"action": "saveWorkspace"},
+        {"action": "openSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "openFleet"},
+        {"action": "setFleetLabels", "context": "mock-dev", "environment": "Production", "team": "Platform"},
+        {"action": "setFleetLabels", "context": "admin@solid-k8s", "environment": "Staging", "team": "Platform"},
+        {"action": "groupFleet", "by": "Environment"},
+        {"action": "expectFleetGroup", "label": "Production", "contexts": ["mock-dev"]},
+        {"action": "expectFleetGroup", "label": "Staging", "contexts": ["admin@solid-k8s"]},
+        {"action": "expectFleetGroup", "label": "No environment", "contexts": ["docker-desktop"]},
+        {"action": "groupFleet", "by": "Team"},
+        {"action": "expectFleetGroup", "label": "Platform", "contexts": ["mock-dev", "admin@solid-k8s"]},
+        {"action": "filterFleet", "group": "Platform"},
+        {"action": "expectFleetContexts", "contexts": ["mock-dev", "admin@solid-k8s"]},
+        {"action": "expectFleetReadOnly"},
+        {"action": "filterFleet", "group": "All contexts"},
+        {"action": "expectFleetContexts", "contexts": ["mock-dev", "admin@solid-k8s", "docker-desktop"]},
+        {"action": "leaveFleet"},
+        {"action": "openFleet"},
+        {"action": "setFleetLabels", "context": "mock-dev", "team": ""},
+        {"action": "groupFleet", "by": "Team"},
+        {"action": "expectFleetGroup", "label": "No team", "contexts": ["mock-dev", "docker-desktop"]}
+      ]
+    },
+    {
+      "id": "fleet.certificates",
+      "title": "Certificates show end dates, and TLS Secrets are read only when asked for",
+      "steps": [
+        {"action": "openLauncher"},
+        {"action": "editSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "toggleWorkspaceContext", "context": "admin@solid-k8s"},
+        {"action": "saveWorkspace"},
+        {"action": "openSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "openFleet"},
+        {"action": "expectFleetCertificate", "context": "admin@solid-k8s", "kind": "Certificate", "namespace": "platform", "name": "edge-relay", "facts": ["Expired", "Ended 2 days ago", "cert-manager"]},
+        {"action": "expectFleetCertificate", "context": "mock-dev", "kind": "ValidatingWebhookConfiguration", "name": "cert-manager-webhook", "facts": ["Valid", "Ends in 328 days", "CA bundle"]},
+        {"action": "expectFleetContext", "context": "mock-dev", "facts": ["TLS Secrets: Not read. Ask for them under Certificates."]},
+        {"action": "readFleetTlsSecrets"},
+        {"action": "expectFleetCertificate", "context": "mock-dev", "kind": "Secret", "namespace": "todo", "name": "todo-web-tls", "facts": ["Valid", "Ends in 93 days", "TLS Secret"]},
+        {"action": "expectFleetContext", "context": "mock-dev", "facts": ["TLS Secrets: 1 read"]},
+        {"action": "configureFleet", "state": "denied-tls"},
+        {"action": "refreshFleet"},
+        {"action": "expectFleetContext", "context": "mock-dev", "facts": ["TLS Secrets: Not read"]},
+        {"action": "expectFleetGaps", "context": "mock-dev", "gaps": ["Kubernetes denied list secrets in all namespaces."]}
+      ]
+    },
+    {
+      "id": "fleet.tls-consent-ends",
+      "title": "The answer to Read TLS Secrets holds for refreshes and ends when the page closes",
+      "steps": [
+        {"action": "openLauncher"},
+        {"action": "openSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "openFleet"},
+        {"action": "readFleetTlsSecrets"},
+        {"action": "expectFleetContext", "context": "mock-dev", "facts": ["TLS Secrets: 1 read"]},
+        {"action": "refreshFleet"},
+        {"action": "expectFleetHeadline", "text": "Read 1 context."},
+        {"action": "expectFleetContext", "context": "mock-dev", "facts": ["TLS Secrets: 1 read"]},
+        {"action": "leaveFleet"},
+        {"action": "openFleet"},
+        {"action": "expectFleetContext", "context": "mock-dev", "facts": ["TLS Secrets: Not read. Ask for them under Certificates."]}
+      ]
+    },
+    {
+      "id": "fleet.api-compatibility",
+      "title": "A served API version, an installed kind, stored objects and evidence of use are separate facts",
+      "steps": [
+        {"action": "openLauncher"},
+        {"action": "editSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "toggleWorkspaceContext", "context": "docker-desktop"},
+        {"action": "saveWorkspace"},
+        {"action": "openSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "openFleet"},
+        {"action": "checkFleetApis"},
+        {"action": "expectFleetApiSummary", "context": "docker-desktop", "text": "Kubernetes 1.32 changes 2 API versions that this context serves or has evidence for."},
+        {"action": "expectFleetApi", "context": "docker-desktop", "api": "flowcontrol.apiserver.k8s.io/v1beta3 FlowSchema", "facts": ["In 1.32: Removed", "Move to: flowcontrol.apiserver.k8s.io/v1", "API version: Served", "Kind: Installed", "Stored objects: 13, through any version"], "evidence": ["FlowSchema traffic-operator: last written through this version by traffic-operator, 2026-03-02"]},
+        {"action": "expectFleetApi", "context": "docker-desktop", "api": "flowcontrol.apiserver.k8s.io/v1beta3 PriorityLevelConfiguration", "facts": ["API version: Served", "Stored objects: 8, through any version"], "evidence": []},
+        {"action": "expectFleetApi", "context": "mock-dev", "api": "policy/v1beta1 PodDisruptionBudget", "facts": ["In 1.35: Removed", "API version: Not served", "Kind: Installed", "Stored objects: 1, through any version"], "evidence": ["PodDisruptionBudget payments/protect-api: last applied from a manifest with this version"]},
+        {"action": "checkFleetApis", "version": "1.31"},
+        {"action": "expectFleetApi", "context": "docker-desktop", "api": "flowcontrol.apiserver.k8s.io/v1beta3 FlowSchema", "facts": ["In 1.31: Deprecated"], "evidence": ["FlowSchema traffic-operator: last written through this version by traffic-operator, 2026-03-02"]},
+        {"action": "checkFleetApis", "version": "1.35"},
+        {"action": "openFleetEvidence", "context": "mock-dev", "api": "policy/v1beta1 PodDisruptionBudget", "kind": "PodDisruptionBudget", "namespace": "payments", "name": "protect-api"},
+        {"action": "expectDetail", "kind": "PodDisruptionBudget", "namespace": "payments", "name": "protect-api"},
+        {"action": "expectDetailContext", "context": "mock-dev"}
+      ]
+    }
+  ]
+}

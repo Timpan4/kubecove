@@ -184,6 +184,20 @@ bun run e2e:real -- --recovery-lab --spec recovery-argo
 
 `--recovery-lab` adds the pinned Flux source, kustomize and helm controllers, fetch-only HTTP access to the lab's Git server, and a second namespace for Argo CD Applications. Each spec commits to its own `lab-` branch and deletes only objects that carry the `kubecove.io/e2e-owner` label of its run. Specs for proposed operations skip when the server does not have them. CI does not run this lab.
 
+Specs that need a metrics or cost source each have a fixture that is off by default:
+
+```sh
+bun run e2e:real -- --fixtures metrics,cost
+```
+
+| Fixture | Adds to the cluster | Memory request / limit | Specs |
+| --- | --- | --- | --- |
+| `metrics` | Prometheus with recorded samples, the fixture server | 112 / 448 MiB | `metric-history` |
+| `cost` | The fixture server with recorded OpenCost answers | 48 / 192 MiB | `workload-cost` |
+| `cost-live` | OpenCost from its pinned chart and a Prometheus that scrapes the lab | 151 / 896 MiB | `workload-cost` |
+
+`metrics` and `cost` share one fixture server. The recorded data has a known gap, a second cluster and a missing price, so a spec can tell missing data from zero. A fixture runs only its own specs. Add `--recovery-lab` to run the recovery specs too.
+
 The generated E2E kubeconfig contains only dedicated contexts. Startup rejects non-absolute paths, unexpected contexts, non-loopback API servers, cluster mismatches, persisted sources, and fallback to the user default kubeconfig. Artifacts never include raw kubeconfig, tokens, keys, or certificate data.
 
 For manual development against the same fixtures:

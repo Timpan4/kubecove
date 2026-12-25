@@ -33,7 +33,7 @@ const icons = new Map<string, typeof Box>([
 	["StorageClass", HardDrive], ["Storage", HardDrive], ["PersistentVolume", Database],
 	["PersistentVolumeClaim", Database], ["Secret", LockKeyhole], ["Config", FileCog],
 	["ConfigMap", FileCog], ["GitOps", GitBranch], ["Incidents", Activity], ["RBAC", Shield],
-	["Helm", Package], ["Releases", Package],
+	["Helm", Package], ["Releases", Package], ["Fleet", Server],
 ]);
 
 type ResourcePreviewFields = {

@@ -7,7 +7,9 @@ use crate::{
     collate::{Encoded, tie_chars},
     model::identity_hash,
 };
-use kubecove_lib::models::{ResourceSummary, ResourceTopology, TopologyEdge, TopologyNode};
+use kubecove_lib::models::{
+    ResourceSummary, ResourceTopology, TopologyEdge, TopologyNode, topology_workloads,
+};
 use std::{
     collections::HashMap,
     hash::{BuildHasherDefault, Hasher},
@@ -41,6 +43,9 @@ pub struct Index {
     identities: IdentityChains,
     /// Per node, its kind and API version as an index into `variant_nodes`.
     pub(super) variants: Vec<usize>,
+    /// Per node, the node that heads its workload, or `NO_WORKLOAD`. Computed here with the
+    /// backend's function, so a graph from an older server has groups too.
+    pub(super) workloads: Vec<i32>,
     /// One node of each distinct kind and API version.
     variant_nodes: Vec<usize>,
     pub(super) stable_layout: Option<StableLayout>,
@@ -89,6 +94,12 @@ impl Index {
             references,
         } = NodeTraits::collect(nodes, &index);
 
+        let workloads = topology_workloads(
+            nodes,
+            known_edges.iter().copied(),
+            references.iter().copied(),
+        );
+
         let mut built = Self {
             canonical: nodes.iter().map(|node| index[node.id.as_str()]).collect(),
             index: Arc::new(index),
@@ -107,6 +118,7 @@ impl Index {
             clusters,
             identities: IdentityChains::new(nodes),
             variants,
+            workloads,
             variant_nodes,
             stable_layout: None,
         };

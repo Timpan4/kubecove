@@ -4,6 +4,7 @@
 use super::super::Inspector;
 use super::super::detail::{Detail, ResourceDetail};
 use super::super::exec::details_uid;
+use super::super::resource_profile::needs_attention;
 use super::image_pull::{self, PullEvidence};
 use crate::incident::IncidentSignal;
 use crate::targets::TestSupportExt;
@@ -16,9 +17,8 @@ use gpui_kit::{
 use kubecove_lib::models::{
     DeliveryBlocker, DeliveryBlockerKind, DeliveryState, DeliveryTrace, FluxAutomationTrace,
     FluxImageStepState, FluxTraceObject, JobState, PathFinding, PathFindingSeverity,
-    ProfileCondition, ProfileLinkState, ProfileTone, RequestPath, ResourceProfile,
-    RolloutDiagnosis, RolloutFailure, RolloutState, StorageDiagnosis, StorageSeverity,
-    WorkloadDiagnosis,
+    ProfileLinkState, RequestPath, ResourceProfile, RolloutDiagnosis, RolloutFailure, RolloutState,
+    StorageDiagnosis, StorageSeverity, WorkloadDiagnosis,
 };
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
@@ -34,6 +34,9 @@ pub(in crate::inspector) enum SectionId {
     Delivery,
     Profile,
     Consumers,
+    Capacity,
+    MetricHistory,
+    WorkloadCost,
 }
 
 use SectionId::*;
@@ -41,7 +44,7 @@ use SectionId::*;
 /// Nearest the failing object first. Delivery comes after them: a hold explains a delay, not a
 /// broken Pod. What uses a source says nothing about the source itself, so that list never
 /// explains a problem.
-const SECTION_ORDER: [SectionId; 10] = [
+const SECTION_ORDER: [SectionId; 13] = [
     Storage,
     ImagePull,
     Diagnosis,
@@ -52,6 +55,9 @@ const SECTION_ORDER: [SectionId; 10] = [
     Automation,
     Delivery,
     Consumers,
+    Capacity,
+    MetricHistory,
+    WorkloadCost,
 ];
 
 impl SectionId {
@@ -67,6 +73,9 @@ impl SectionId {
             Delivery => "Delivery",
             Profile => "Profile",
             Consumers => "Used by",
+            Capacity => "Capacity",
+            MetricHistory => "Metric history",
+            WorkloadCost => "Workload cost",
         }
     }
 }
@@ -87,7 +96,7 @@ impl ControlFocus {
 
 /// Where each section was drawn, so that a link can scroll and move the focus to it.
 pub(in crate::inspector) struct SectionAnchors {
-    anchors: [(ScrollAnchor, FocusHandle); 10],
+    anchors: [(ScrollAnchor, FocusHandle); SECTION_ORDER.len()],
     pub(in crate::inspector) controls: ControlFocus,
 }
 
@@ -176,7 +185,7 @@ impl<'a> Evidence<'a> {
                 )
             }),
             Profile => self.profile.is_some_and(profile_fails),
-            Consumers => false,
+            Consumers | Capacity | MetricHistory | WorkloadCost => false,
         }
     }
 
@@ -389,11 +398,6 @@ fn path_fails(path: &RequestPath) -> bool {
             .any(fails)
 }
 
-/// The profile shows a value for an earlier generation as neutral, so it is no current problem.
-fn needs_attention(condition: &ProfileCondition) -> bool {
-    condition.tone == ProfileTone::Attention && !condition.stale
-}
-
 /// What a profile reads as wrong. A denied or unavailable read is a gap, which the section shows
 /// wherever it is.
 fn profile_fails(profile: &ResourceProfile) -> bool {
@@ -402,7 +406,7 @@ fn profile_fails(profile: &ResourceProfile) -> bool {
             matches!(
                 link.state,
                 ProfileLinkState::Missing | ProfileLinkState::Replaced | ProfileLinkState::Unowned
-            )
+            ) || link.condition.as_ref().is_some_and(needs_attention)
         })
 }
 
@@ -445,7 +449,7 @@ pub(super) fn anchored(detail: &ResourceDetail, section: SectionId, content: Any
 /// `SectionLink.svelte`: names the section that states the rest, and moves there.
 pub(in crate::inspector) fn section_link(
     id: String,
-    text: &'static str,
+    text: &str,
     section: SectionId,
     controls: &ControlFocus,
     cx: &mut Context<Inspector>,
@@ -457,7 +461,7 @@ pub(in crate::inspector) fn section_link(
         .flex()
         .flex_wrap()
         .gap_x(px(4.))
-        .child(ui::xs(text))
+        .child(ui::xs(text.to_owned()))
         .child(
             ui::medium(ui::xs(title))
                 .underline()

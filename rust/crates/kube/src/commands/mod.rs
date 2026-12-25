@@ -23,6 +23,7 @@ pub mod printer_columns;
 mod printer_path;
 pub(crate) mod remote_clusters;
 mod review_store;
+pub mod secure_store;
 mod shared_list;
 
 pub use api_discovery::{DiscoveredResources, discover_resources};
@@ -45,7 +46,7 @@ pub use helpers::{impersonation::impersonated_identity, session_scope::SessionSc
 pub use kubeconfig::{
     DEFAULT_KUBECONFIG_ENV_VAR, add_kubeconfig_paths, get_kubeconfig_sources,
     init_kubeconfig_settings_path, remove_kubeconfig_path, reorder_kubeconfig_paths,
-    set_kubeconfig_env_var, set_show_kubeconfig_source_labels,
+    set_kubeconfig_env_var, set_show_kubeconfig_source_labels, settings_directory,
 };
 pub use live_store::{ClusterLiveStore, WatchOrigin};
 pub use remote_clusters::registered_cluster_id;

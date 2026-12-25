@@ -29,7 +29,7 @@
 
 	const query = createQuery(() => ({
 		...finiteRead({
-			queryKey: queryKeys.resourceProfile(resource, kubeconfigSourceKey, target.uid),
+			queryKey: queryKeys.resourceProfile(resource, kubeconfigSourceKey, target.uid, target.disabled),
 			label: "detail.profile",
 			read: (cancellable) => getResourceProfile(client, resource.cluster, target, kubeconfigSourceKey, cancellable),
 		}),

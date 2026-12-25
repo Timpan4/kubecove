@@ -15,7 +15,7 @@ use gpui_kit::{
 };
 use std::time::Duration;
 
-const STALE_NOTICE_DELAY: Duration = Duration::from_millis(500);
+pub(super) const STALE_NOTICE_DELAY: Duration = Duration::from_millis(500);
 /// The notice for watches that open, recover or catch up.
 const STALE: &str =
     "Showing last observed state. Activity indicators are paused until live updates recover.";
@@ -44,7 +44,7 @@ pub(super) enum NoticeSurface {
     Map,
 }
 
-fn waiting_for_watch(status: Option<LiveStatus>) -> bool {
+pub(super) fn waiting_for_watch(status: Option<LiveStatus>) -> bool {
     matches!(
         status,
         Some(LiveStatus::Connecting | LiveStatus::Reconnecting | LiveStatus::CatchingUp)

@@ -1,36 +1,43 @@
-//! From a workload back to the profiled objects that name it, or that name a Secret it mounts.
+//! From a workload back to the profiled objects that name it, or that name a Secret it uses.
 
+use super::compatibility::Served;
 use super::definition::{KindRef, Link, Profile};
-use super::project::{MAX_ITEMS, Named, names};
+use super::project::{MAX_ITEMS, Named, headline, names};
 use super::resolve::{Gap, MAX_LISTED};
 use super::{Open, empty, ends_request};
 use crate::commands::helpers::list_params;
-use crate::models::{AppError, AppErrorKind, ProfileLink, ProfileLinkState, ResourceProfile};
+use crate::models::{
+    AppError, AppErrorKind, ProfileLink, ProfileLinkState, ProfileTarget, ResourceProfile,
+};
 use futures_util::future::try_join_all;
-use kube::api::{ApiResource, DynamicObject};
+use kube::api::{ApiResource, DynamicObject, ObjectList};
 use kubecove_kube::commands::builtin_kinds::{BuiltinKind, builtin_kind};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One kind of object that may lead to the open workload.
 pub(super) struct Backlink {
     profile: &'static Profile,
     link: &'static Link,
     label: &'static str,
-    /// The link names a Secret that the workload mounts, not the workload itself.
-    mounted: bool,
+    /// The link names a Secret that the workload uses, not the workload itself.
+    by_secret: bool,
     workload: ApiResource,
 }
 
-/// The backlinks worth reading for an open object of this kind.
+/// The backlinks worth reading for an open object, without those of profiles that are off.
 pub(super) fn candidates(
     profiles: &'static [Profile],
     group: &str,
     version: &str,
-    kind: &str,
+    target: &ProfileTarget,
 ) -> Vec<Backlink> {
+    let kind = target.kind.as_str();
+    let enabled = profiles
+        .iter()
+        .filter(|profile| !target.disabled.contains(&profile.id));
     let links = || {
-        profiles.iter().flat_map(|profile| {
+        enabled.clone().flat_map(|profile| {
             profile
                 .links
                 .iter()
@@ -54,12 +61,12 @@ pub(super) fn candidates(
     };
     links()
         .filter_map(|(profile, link, label)| {
-            let mounted = link.kinds.iter().any(is_secret);
-            (mounted || link.kinds.iter().any(|own| own.is(group, kind))).then(|| Backlink {
+            let by_secret = link.kinds.iter().any(is_secret);
+            (by_secret || link.kinds.iter().any(|own| own.is(group, kind))).then(|| Backlink {
                 profile,
                 link,
                 label,
-                mounted,
+                by_secret,
                 workload: workload.clone(),
             })
         })
@@ -69,7 +76,7 @@ pub(super) fn candidates(
 /// What an object that leads to the open workload names.
 enum Lead {
     Workload,
-    MountedSecret(String),
+    Secret(String, SecretUse),
 }
 
 impl Lead {
@@ -77,10 +84,23 @@ impl Lead {
     fn message(self) -> Option<String> {
         match self {
             Self::Workload => None,
-            Self::MountedSecret(name) => Some(format!("for Secret {name}, mounted here")),
+            Self::Secret(name, SecretUse::Mounted) => {
+                Some(format!("for Secret {name}, mounted here"))
+            }
+            Self::Secret(name, SecretUse::Environment) => {
+                Some(format!("for Secret {name}, in the environment here"))
+            }
         }
     }
 }
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SecretUse {
+    Mounted,
+    Environment,
+}
+
+type Secrets = BTreeMap<String, SecretUse>;
 
 fn is_secret(kind: &KindRef) -> bool {
     kind.is("", "Secret")
@@ -90,6 +110,8 @@ fn is_secret(kind: &KindRef) -> bool {
 struct Found {
     links: Vec<ProfileLink>,
     notes: Vec<String>,
+    /// The cluster serves no version that the profile covers.
+    unserved: Option<&'static Profile>,
 }
 
 impl Open<'_> {
@@ -115,51 +137,30 @@ impl Open<'_> {
             related.notes.push(note.into());
             return Ok(Some(related));
         }
-        let secrets = mounted_secrets(&workload.kind, &object.data);
+        let secrets = used_secrets(&workload.kind, &object.data);
         let found = try_join_all(
             candidates
                 .iter()
-                .filter(|own| !own.mounted || !secrets.is_empty())
+                .filter(|own| !own.by_secret || !secrets.is_empty())
                 .map(|own| self.find_backlinks(own, &secrets)),
         )
         .await?;
+        let unserved: Vec<_> = found.iter().filter_map(|found| found.unserved).collect();
         for found in found {
             related.links.extend(found.links);
             related.notes.extend(found.notes);
         }
+        related
+            .notes
+            .extend(self.changed_versions(&unserved).await?);
         Ok((!related.links.is_empty() || !related.notes.is_empty()).then_some(related))
     }
 
-    async fn find_backlinks(
-        &self,
-        own: &Backlink,
-        secrets: &BTreeSet<String>,
-    ) -> Result<Found, AppError> {
-        let resource = own.profile.resource(&own.profile.versions[0]);
+    async fn find_backlinks(&self, own: &Backlink, secrets: &Secrets) -> Result<Found, AppError> {
         let title = &own.profile.title;
-        let params = list_params().limit(MAX_LISTED);
-        let listed = match self.api(&resource, true).list(&params).await {
+        let (resource, listed) = match self.list_profiled(own.profile).await? {
             Ok(listed) => listed,
-            Err(error) => {
-                let note = match Gap::of(error, &resource, "")?.state {
-                    // The cluster does not have the kind, so nothing of it can lead here.
-                    ProfileLinkState::Missing => None,
-                    // A missing kind also answers "forbidden" to a user without rights to it.
-                    ProfileLinkState::Denied if self.is_unserved(&resource).await? => None,
-                    ProfileLinkState::Denied => Some(format!(
-                        "{title} not checked: you have no permission to list {}.",
-                        resource.plural
-                    )),
-                    _ => Some(format!(
-                        "{title} not checked: {} could not be listed.",
-                        resource.plural
-                    )),
-                };
-                return Ok(Found {
-                    links: Vec::new(),
-                    notes: note.into_iter().collect(),
-                });
-            }
+            Err(gap) => return Ok(gap),
         };
         let mut found = Found::default();
         if listed
@@ -192,6 +193,7 @@ impl Open<'_> {
                 object: Some(self.object(&kind, name, item.metadata.uid.clone())),
                 state: ProfileLinkState::Found,
                 message: lead.message(),
+                condition: headline(own.profile, item),
             });
         }
         if matches > MAX_ITEMS {
@@ -202,6 +204,72 @@ impl Open<'_> {
             ));
         }
         Ok(found)
+    }
+
+    /// The profiled objects here, at the first covered version that the cluster serves, or why
+    /// there are none.
+    async fn list_profiled(
+        &self,
+        profile: &'static Profile,
+    ) -> Result<Result<(ApiResource, ObjectList<DynamicObject>), Found>, AppError> {
+        let title = &profile.title;
+        let plural = &profile.plural;
+        let params = list_params().limit(MAX_LISTED);
+        for version in &profile.versions {
+            let resource = profile.resource(version);
+            let error = match self.api(&resource, true).list(&params).await {
+                Ok(listed) => return Ok(Ok((resource, listed))),
+                Err(error) => error,
+            };
+            let note = match Gap::of(error, &resource, "")?.state {
+                ProfileLinkState::Missing => continue,
+                // A missing kind also answers "forbidden" to a user without rights to it.
+                ProfileLinkState::Denied if self.is_unserved(&resource).await? => continue,
+                ProfileLinkState::Denied => {
+                    format!("{title} not checked: you have no permission to list {plural}.")
+                }
+                _ => format!("{title} not checked: {plural} could not be listed."),
+            };
+            return Ok(Err(Found {
+                notes: vec![note],
+                ..Found::default()
+            }));
+        }
+        Ok(Err(Found {
+            unserved: Some(profile),
+            ..Found::default()
+        }))
+    }
+
+    /// Says which of these profiles the cluster has only at a version they do not cover. A
+    /// cluster without the kind gets no note.
+    async fn changed_versions(&self, unserved: &[&Profile]) -> Result<Vec<String>, AppError> {
+        if unserved.is_empty() {
+            return Ok(Vec::new());
+        }
+        let groups = match self.client.list_api_groups().await {
+            Ok(groups) => groups.groups,
+            Err(error) => {
+                let error = AppError::from(error);
+                return if ends_request(&error) {
+                    Err(error)
+                } else {
+                    Ok(Vec::new())
+                };
+            }
+        };
+        let mut notes = Vec::new();
+        for profile in unserved {
+            let served = Served::of(self.client, &groups, profile).await?;
+            if !served.versions.is_empty() {
+                notes.push(format!(
+                    "{} not checked: {}.",
+                    profile.title,
+                    served.mismatch(profile)
+                ));
+            }
+        }
+        Ok(notes)
     }
 
     /// Whether discovery says that the cluster has no such kind. A failed discovery does not.
@@ -225,13 +293,8 @@ impl Open<'_> {
         }
     }
 
-    /// What `item` names: the open workload or a Secret it mounts.
-    fn leads_here(
-        &self,
-        own: &Backlink,
-        item: &DynamicObject,
-        secrets: &BTreeSet<String>,
-    ) -> Option<Lead> {
+    /// What `item` names: the open workload or a Secret it uses.
+    fn leads_here(&self, own: &Backlink, item: &DynamicObject, secrets: &Secrets) -> Option<Lead> {
         // An object whose fields are not as expected names nothing.
         let names = names(own.link, &item.data).ok()?;
         names.into_iter().flatten().find_map(|named| {
@@ -239,8 +302,9 @@ impl Open<'_> {
                 return None;
             };
             let resource = &own.link.kinds[kind].resource;
-            if own.mounted {
-                return secrets.contains(&name).then_some(Lead::MountedSecret(name));
+            if own.by_secret {
+                let used = *secrets.get(&name)?;
+                return Some(Lead::Secret(name, used));
             }
             let is_open = resource.group == own.workload.group
                 && resource.kind == own.workload.kind
@@ -250,24 +314,32 @@ impl Open<'_> {
     }
 }
 
-/// Names of the Secrets in the volumes that a container of a Pod, or of a workload's Pod
-/// template, mounts.
-fn mounted_secrets(kind: &str, data: &Value) -> BTreeSet<String> {
+/// The Secrets that a container of a Pod, or of a workload's Pod template, mounts or reads into
+/// its environment.
+fn used_secrets(kind: &str, data: &Value) -> Secrets {
     let pod = if kind == "Pod" {
         &data["spec"]
     } else {
         &data["spec"]["template"]["spec"]
     };
-    let mounted: BTreeSet<&str> = ["initContainers", "containers", "ephemeralContainers"]
+    let containers: Vec<&Value> = ["initContainers", "containers", "ephemeralContainers"]
         .into_iter()
         .filter_map(|field| pod[field].as_array())
         .flatten()
-        .filter_map(|container| container["volumeMounts"].as_array())
-        .flatten()
+        .collect();
+    let entries = |field: &'static str| {
+        containers
+            .iter()
+            .filter_map(move |container| container[field].as_array())
+            .flatten()
+    };
+    let mounted: BTreeSet<&str> = entries("volumeMounts")
         .filter_map(|mount| mount["name"].as_str())
         .collect();
-    let volumes = pod["volumes"].as_array().into_iter().flatten();
-    volumes
+    let mounts = pod["volumes"]
+        .as_array()
+        .into_iter()
+        .flatten()
         .filter(|volume| {
             volume["name"]
                 .as_str()
@@ -280,8 +352,14 @@ fn mounted_secrets(kind: &str, data: &Value) -> BTreeSet<String> {
                 .flatten()
                 .map(|source| &source["secret"]["name"]);
             std::iter::once(&volume["secret"]["secretName"]).chain(projected)
-        })
-        .filter_map(Value::as_str)
-        .map(str::to_string)
+        });
+    let environment = entries("env")
+        .map(|own| &own["valueFrom"]["secretKeyRef"]["name"])
+        .chain(entries("envFrom").map(|own| &own["secretRef"]["name"]));
+    // A mount is inserted last, so it wins for a Secret used both ways.
+    environment
+        .map(|name| (name, SecretUse::Environment))
+        .chain(mounts.map(|name| (name, SecretUse::Mounted)))
+        .filter_map(|(name, used)| Some((name.as_str()?.to_string(), used)))
         .collect()
 }

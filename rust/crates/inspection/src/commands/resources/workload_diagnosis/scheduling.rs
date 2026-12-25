@@ -60,7 +60,7 @@ pub(super) async fn read(reads: &mut Reads, pod: &Pod) -> Result<PodScheduling, 
     Ok(scheduling)
 }
 
-fn request_spec(spec: &PodSpec) -> Result<RequestSpec, AppError> {
+pub(crate) fn request_spec(spec: &PodSpec) -> Result<RequestSpec, AppError> {
     serde_json::to_value(spec)
         .and_then(RequestSpec::deserialize)
         .map_err(|error| {
@@ -68,7 +68,7 @@ fn request_spec(spec: &PodSpec) -> Result<RequestSpec, AppError> {
         })
 }
 
-fn scheduled_condition(pod: &Pod) -> Option<ReportedCondition> {
+pub(crate) fn scheduled_condition(pod: &Pod) -> Option<ReportedCondition> {
     let conditions = pod.status.as_ref()?.conditions.as_ref()?;
     let found = conditions
         .iter()
@@ -83,7 +83,7 @@ fn scheduled_condition(pod: &Pod) -> Option<ReportedCondition> {
 }
 
 /// Parses the condition, which is current, and an Event only when the condition says nothing.
-fn reasons(
+pub(crate) fn reasons(
     condition: Option<&ReportedCondition>,
     events: &[ReportedEvent],
 ) -> Option<SchedulerReasons> {
@@ -102,7 +102,7 @@ fn reasons(
     })
 }
 
-fn constraints(spec: &PodSpec) -> Vec<DeclaredConstraint> {
+pub(crate) fn constraints(spec: &PodSpec) -> Vec<DeclaredConstraint> {
     let mut found = Vec::new();
     let mut add = |label: &str, value: String, field: &str| {
         found.push(DeclaredConstraint {
@@ -183,7 +183,7 @@ fn affinities(affinity: &Affinity, add: &mut impl FnMut(&str, String, &str)) {
     }
 }
 
-fn node_term(term: &NodeSelectorTerm) -> String {
+pub(crate) fn node_term(term: &NodeSelectorTerm) -> String {
     let requirements = |list: &Option<Vec<NodeSelectorRequirement>>| {
         list.iter()
             .flatten()

@@ -130,6 +130,9 @@ pub(super) struct ResourceDetail {
     pub(super) delivery: Option<super::delivery_trace::Delivery>,
     pub(super) profile: Option<super::resource_profile::Profile>,
     pub(super) consumers: Option<super::source_consumers::Consumers>,
+    pub(super) capacity_chain: Option<super::capacity_chain::CapacityChain>,
+    pub(super) metric_history: Option<super::metric_history::MetricHistory>,
+    pub(super) workload_cost: Option<super::workload_cost::WorkloadCost>,
     pub(super) flux_operations: Option<super::flux_operations::FluxOperations>,
     pub data: ResourceDetailsFull,
     /// Whether the rollout diagnosis saw a change that neither `data` nor a running read may have.
@@ -235,6 +238,9 @@ impl ResourceDetail {
             delivery: None,
             profile: None,
             consumers: None,
+            capacity_chain: None,
+            metric_history: None,
+            workload_cost: None,
             flux_operations: None,
             metadata: Default::default(),
             lenses: Vec::new(),
@@ -324,6 +330,7 @@ impl Inspector {
                 self.load_delivery(cx);
                 self.load_consumers(cx);
                 self.load_profile(cx);
+                self.load_detail_areas(cx);
             }
             _ => {}
         }
@@ -480,8 +487,12 @@ impl Inspector {
                 let mut detail = ResourceDetail::new(data, window, cx);
                 detail.listed_uid = resource.uid.clone();
                 detail.delivery = super::delivery_trace::Delivery::new(&detail);
-                detail.profile = super::resource_profile::Profile::new(&detail);
+                detail.profile = super::resource_profile::Profile::new(
+                    &detail,
+                    &self.persisted.disabled_profiles,
+                );
                 detail.consumers = super::source_consumers::Consumers::new(&detail);
+                super::area::open_detail(&mut detail, window, cx);
                 detail.flux_operations = super::flux_operations::FluxOperations::new(&detail);
                 detail.opened_health = resource.health_assessment.clone();
                 detail.events.default_open = self.persisted.preferences.expand_timeline_by_default;
@@ -511,5 +522,6 @@ impl Inspector {
         self.load_consumers(cx);
         self.sync_detail_rollout(cx);
         self.load_profile(cx);
+        self.load_detail_areas(cx);
     }
 }

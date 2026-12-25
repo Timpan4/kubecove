@@ -439,6 +439,7 @@ impl Inspector {
         if let Some(state) = &mut self.gitops_page.workspace {
             state.clear_filter();
         }
+        self.map.groups.clear_table();
         self.table_page = 0;
         self.filter(cx);
         cx.notify();

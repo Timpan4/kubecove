@@ -47,6 +47,7 @@
 		onOpenLogs,
 		onOpenHelmRelease,
 		requiredPermission,
+		accessScope,
 		metadataLabelsExpanded = $bindable(false),
 		metadataAnnotationsExpanded = $bindable(false),
 		formatFullTimestamp,
@@ -162,6 +163,7 @@
 					fallbackTitle: "Failed to load details",
 					requiredPermission: requiredPermission ?? undefined,
 					permissionSourceLabel: "Resource details",
+					accessScope,
 				}}
 			/>
 		{:else}

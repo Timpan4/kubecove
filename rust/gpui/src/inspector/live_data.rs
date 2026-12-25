@@ -510,6 +510,7 @@ impl Inspector {
             return;
         }
         self.visible.release_source();
+        self.map.groups.release_source();
         let mut open_changed = false;
         for patch in pending {
             if patch.superseded(&self.observation) {

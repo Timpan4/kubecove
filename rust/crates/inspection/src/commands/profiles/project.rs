@@ -57,6 +57,18 @@ pub(super) fn project(
     })
 }
 
+/// The first condition with a wanted status, which says whether the object works.
+pub(super) fn headline(profile: &Profile, object: &DynamicObject) -> Option<ProfileCondition> {
+    let wanted = profile.conditions.iter().find(|own| own.good.is_some())?;
+    conditions(
+        std::slice::from_ref(wanted),
+        &object.data,
+        object.metadata.generation,
+    )
+    .ok()?
+    .pop()
+}
+
 fn conditions(
     wanted: &[Condition],
     data: &Value,

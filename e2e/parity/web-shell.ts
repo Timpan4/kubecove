@@ -89,7 +89,7 @@ export const shellActions = {
 		for (const label of step.labels) await page.locator("section > header").getByText(label, { exact: true }).waitFor();
 	},
 	async expectCompareTotal(page, step) {
-		const comparison = page.getByText(step.title, { exact: true }).locator("..");
+		const comparison = page.locator('[data-slot="card"]').getByText(step.title, { exact: true }).locator("..");
 		const side = comparison.getByText(step.side, { exact: true }).locator("..");
 		await side.getByText(new RegExp(`^${step.total} total /`)).waitFor();
 		if (step.beforeHealth !== undefined) {

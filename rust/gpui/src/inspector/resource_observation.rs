@@ -1,7 +1,7 @@
 //! Resource observation owns shown rows, list versions, staged watch changes,
 //! and the freshness of the evidence the resource browser displays.
 use super::{Load, custom_resources::CustomLoad, request::InFlight};
-use crate::backend::{ListVersions, Listed, ScopeResult, context_versions, watch_id};
+use crate::backend::{FailedList, ListVersions, Listed, ScopeResult, context_versions, watch_id};
 use crate::model::PreparedRows;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -79,6 +79,8 @@ struct ContextRows {
     warnings: Vec<String>,
     /// The namespaces of the context's rows, for the namespace picker.
     namespaces: Vec<NamespaceSummary>,
+    /// The lists its rows leave out, for the map's groups.
+    failed_lists: Vec<FailedList>,
 }
 
 impl ContextRows {
@@ -249,6 +251,7 @@ impl ResourceObservation {
                         .map(|warning| context_message(several, context, warning))
                         .collect(),
                     namespaces: result.namespaces,
+                    failed_lists: result.failed,
                     ..ContextRows::default()
                 };
                 self.status = Load::Ready;
@@ -342,6 +345,7 @@ impl ResourceObservation {
                 part.clear_listed_errors(&result.listed, scope_started);
                 part.versions
                     .extend(context_versions(context, result.versions));
+                part.failed_lists.extend(result.failed);
                 part.warnings.extend(
                     result
                         .warnings
@@ -400,6 +404,7 @@ impl ResourceObservation {
                             .map(|warning| context_message(several, &context, warning))
                             .collect(),
                         namespaces: result.namespaces.clone(),
+                        failed_lists: result.failed,
                         ..ContextRows::default()
                     };
                     applied.warnings.extend(part.warnings.iter().cloned());
@@ -582,6 +587,13 @@ impl ResourceObservation {
                 .iter()
                 .any(|node| crate::model::watch_lists(context, key, &node.summary))
         })
+    }
+
+    /// The lists that the rows of `context` leave out.
+    pub(super) fn failed_lists(&self, context: &str) -> &[FailedList] {
+        self.position(context)
+            .and_then(|index| self.parts.get(index))
+            .map_or(&[], |part| part.failed_lists.as_slice())
     }
 
     pub(super) fn context_scope_error(&self, context: &str) -> Option<&str> {

@@ -4,6 +4,7 @@ import {
 	credentialSummary,
 	credentialTitle,
 } from "./credential-failure";
+import type { AreaConnection } from "./area-props";
 import { messageFromError } from "./error-redaction";
 import type { RbacAccessReviewTarget } from "./rbac-types";
 import type { JsonObject } from "./types";
@@ -49,6 +50,8 @@ export interface FriendlyErrorContext {
 	partial?: boolean;
 	requiredPermission?: RbacAccessReviewTarget;
 	permissionSourceLabel?: string;
+	/** The connection that was denied. Without it the error offers no access explanation. */
+	accessScope?: AreaConnection;
 }
 
 export interface FriendlyErrorPresentation {

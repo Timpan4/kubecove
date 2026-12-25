@@ -132,7 +132,7 @@ impl Verifier {
         }
     }
 
-    fn target(&self, cx: &App) -> Option<RbacAccessReviewTarget> {
+    pub(super) fn target(&self, cx: &App) -> Option<RbacAccessReviewTarget> {
         let text = |input: &Entity<InputState>| input.read(cx).value().trim().to_owned();
         let optional = |input: &Entity<InputState>| Some(text(input)).filter(|v| !v.is_empty());
         let verb = text(&self.verb);

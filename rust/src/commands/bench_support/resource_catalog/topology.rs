@@ -1,5 +1,8 @@
 use super::{fixed_now, summaries};
-use crate::{commands::resources, models::ResourceTopology};
+use crate::{
+    commands::resources,
+    models::{self, ResourceTopology},
+};
 use k8s_openapi::api::{
     apps::v1::{Deployment, ReplicaSet, StatefulSet},
     batch::v1::{CronJob, Job},
@@ -9,6 +12,10 @@ use k8s_openapi::api::{
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+
+#[path = "../../../../test-fixtures/topology_scale.rs"]
+#[allow(dead_code, reason = "The GPUI fixture uses the rest")]
+mod scale;
 
 const CLUSTER: &str = "catalog-cluster";
 const TIME: &str = "2026-09-30T12:00:00Z";
@@ -301,6 +308,11 @@ pub fn topology_fixture() -> NetworkTopologyFixture {
         ingresses: vec![ingress],
         slices,
     }
+}
+
+/// 5,000 workloads with their `ReplicaSets`, Pods and `ConfigMaps` in 120 namespaces.
+pub fn topology_groups_fixture() -> ResourceTopology {
+    scale::scale_topology(CLUSTER, scale::WORKLOADS)
 }
 
 pub fn build_network_topology(fixture: NetworkTopologyFixture) -> ResourceTopology {

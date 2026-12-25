@@ -185,6 +185,7 @@ const GROUP_VISUALS = {
 	Notifications: resourceVisual(CircleAlert, "cluster"),
 	"Image Automation": resourceVisual(Workflow, "default"),
 	Helm: DEFAULT_VISUAL,
+	Fleet: resourceVisual(Server, "cluster"),
 	Incidents: resourceVisual(CircleAlert, "cluster"),
 	RBAC: resourceVisual(Shield, "secret"),
 	"Port Forwards": resourceVisual(Cable, "network"),

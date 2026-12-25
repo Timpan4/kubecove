@@ -30,6 +30,7 @@ pub(super) fn bundled() -> &'static [Profile] {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Document {
+    id: String,
     title: String,
     group: String,
     versions: Vec<String>,
@@ -96,11 +97,13 @@ struct KindDocument {
 
 /// A namespaced custom kind and what to show of it.
 pub(super) struct Profile {
+    /// What a saved off switch names, so it never changes.
+    pub(super) id: String,
     pub(super) title: String,
     pub(super) group: String,
     pub(super) versions: Vec<String>,
     pub(super) kind: String,
-    plural: String,
+    pub(super) plural: String,
     pub(super) conditions: Vec<Condition>,
     pub(super) fields: Vec<Field>,
     pub(super) links: Vec<Link>,
@@ -157,6 +160,14 @@ impl Profile {
         self.group == group && self.kind == kind
     }
 
+    /// Each version it covers, as `group/version`.
+    pub(super) fn api_versions(&self) -> Vec<String> {
+        self.versions
+            .iter()
+            .map(|version| format!("{}/{version}", self.group))
+            .collect()
+    }
+
     pub(super) fn resource(&self, version: &str) -> ApiResource {
         ApiResource {
             group: self.group.clone(),
@@ -171,6 +182,14 @@ impl Profile {
 impl Document {
     fn check(self) -> Result<Profile, String> {
         text(&self.title, "title")?;
+        if self.id.is_empty()
+            || !self
+                .id
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        {
+            return Err("id is not lowercase letters, digits and dashes".into());
+        }
         if self.versions.is_empty() || self.group.is_empty() {
             return Err("a profile needs a group and a version".into());
         }
@@ -214,6 +233,7 @@ impl Document {
                 .map(|(link, later)| link.check(later))
                 .collect::<Result<_, _>>()?,
             latest_owned: collect(self.latest_owned, |own| Ok((own.label, own.kind.check()?)))?,
+            id: self.id,
             title: self.title,
             group: self.group,
             versions: self.versions,

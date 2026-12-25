@@ -17,10 +17,11 @@ use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui;
 use blocks::{Block, Row, applies, blocks};
-use gpui_kit::{Context, Div, SharedString, Window, div, prelude::*, px};
+use gpui_kit::{AnyElement, Context, Div, Role, SharedString, Window, div, prelude::*, px};
 use kubecove_lib::commands::builtin_kinds::builtin_kind;
 use kubecove_lib::models::{
-    AppErrorKind, DeliveryObjectRef, LogTimeRange, WorkloadDiagnosis, redact_sensitive_detail,
+    AppErrorKind, CapacityChain, DeliveryObjectRef, LogTimeRange, WorkloadDiagnosis,
+    redact_sensitive_detail,
 };
 
 #[derive(Default)]
@@ -30,15 +31,26 @@ pub(in crate::inspector) struct DiagnosisState {
     target: Fetch<()>,
     /// The object that `target` reads.
     asked: Option<DeliveryObjectRef>,
+    /// The section with the button that asked, which reports a failure. Empty for a path link.
+    asked_in: &'static str,
 }
 
+/// The ID prefixes of the two sections that show these blocks.
+const DIAGNOSIS: &str = "diagnosis";
+const CAPACITY: &str = "capacity";
+
 impl DiagnosisState {
+    /// Why the object that a Capacity row names did not open.
+    pub(in crate::inspector) fn capacity_target_failure(&self) -> Option<&str> {
+        self.target.failure().filter(|_| self.asked_in == CAPACITY)
+    }
+
     /// The object that a path link names and that did not open, and why.
     pub(super) fn target_failure(&self) -> Option<(&DeliveryObjectRef, &str)> {
         self.asked.as_ref().zip(self.target.failure())
     }
 
-    pub(super) fn opening(&self) -> bool {
+    pub(in crate::inspector) fn opening(&self) -> bool {
         self.target.loading()
     }
 }
@@ -114,6 +126,7 @@ impl Inspector {
         );
         let read = self.timings.measure("get_resource_details", read);
         detail.diagnosis.asked = Some(target.clone());
+        detail.diagnosis.asked_in = "";
         detail.diagnosis.target = Fetch::start(cx.spawn_in(window, async move |this, cx| {
             let result = read.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -257,12 +270,13 @@ pub(super) fn section(
                 blocks
                     .into_iter()
                     .enumerate()
-                    .map(|(index, block)| card(index, block, opening, cx)),
+                    .map(|(index, block)| card(DIAGNOSIS, index, block, opening, cx)),
             )
             .children(
                 state
                     .target
                     .failure()
+                    .filter(|_| state.asked_in != CAPACITY)
                     .map(|text| problem("diagnosis-target-failure", text.to_owned())),
             ),
     )
@@ -282,7 +296,66 @@ fn problem(id: &str, text: String) -> impl IntoElement + use<> {
     label(id.to_owned(), &text, element)
 }
 
+/// The Capacity section below its status row.
+pub(in crate::inspector) struct CapacityCards {
+    /// The findings, the chain and what is not known.
+    pub lead: Vec<AnyElement>,
+    /// The start of the line that links to the Diagnosis section.
+    pub stated: Option<String>,
+    pub has_evidence: bool,
+    /// The other cards, once the user opens them.
+    pub evidence: Option<Div>,
+}
+
+pub(in crate::inspector) fn capacity_cards(
+    chain: &CapacityChain,
+    detail: &ResourceDetail,
+    timezone: TimestampTimezone,
+    evidence_open: bool,
+    cx: &mut Context<Inspector>,
+) -> CapacityCards {
+    let time = |value: &str| exact_timestamp(value, timezone).unwrap_or_else(|| value.to_owned());
+    let view = blocks::capacity::view(chain, data(detail), &time);
+    let opening = detail.diagnosis.opening();
+    let limited = !chain.findings.is_empty();
+    let mut card = |index: usize, block: Block| {
+        let title = block.title.clone();
+        let card = card(CAPACITY, index, block, opening, cx).when(index == 0 && limited, |card| {
+            card.border_color(Tokens::destructive().opacity(0.3))
+                .bg(Tokens::destructive().opacity(0.05))
+        });
+        div()
+            .id(SharedString::from(format!("{CAPACITY}-block:{index}")))
+            .test_support()
+            .role(Role::Group)
+            .aria_label(title)
+            .child(card)
+            .into_any_element()
+    };
+    let lead: Vec<_> = std::iter::once(view.findings)
+        .chain(view.lead)
+        .enumerate()
+        .map(|(index, block)| card(index, block))
+        .collect();
+    let has_evidence = !view.evidence.is_empty();
+    let evidence = (evidence_open && has_evidence).then(|| {
+        let blocks = view.evidence.into_iter().enumerate();
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .children(blocks.map(|(index, block)| card(lead.len() + index, block)))
+    });
+    CapacityCards {
+        lead,
+        stated: view.stated,
+        has_evidence,
+        evidence,
+    }
+}
+
 fn card(
+    section: &'static str,
     index: usize,
     Block { title, note, rows }: Block,
     opening: bool,
@@ -296,13 +369,13 @@ fn card(
         .border_color(Tokens::border())
         .bg(Tokens::background().opacity(0.7))
         .child(label(
-            format!("diagnosis-title:{index}"),
+            format!("{section}-title:{index}"),
             &title,
             ui::semibold(ui::xs(title.clone())),
         ))
         .children(note.map(|note| {
             label(
-                format!("diagnosis-note:{index}"),
+                format!("{section}-note:{index}"),
                 &note,
                 ui::muted(ui::xs(note.clone())).mt(px(4.)),
             )
@@ -312,14 +385,20 @@ fn card(
                 .mt(px(4.))
                 .children(rows.into_iter().enumerate().map(|(position, row)| {
                     let id = format!("{index}:{position}");
-                    row_line(&id, row, opening, cx).when(position < last, |line| {
+                    row_line(section, &id, row, opening, cx).when(position < last, |line| {
                         line.border_b_1().border_color(Tokens::border())
                     })
                 })),
         )
 }
 
-fn row_line(id: &str, row: Row, opening: bool, cx: &mut Context<Inspector>) -> Div {
+fn row_line(
+    section: &'static str,
+    id: &str,
+    row: Row,
+    opening: bool,
+    cx: &mut Context<Inspector>,
+) -> Div {
     let Row {
         label: name,
         value,
@@ -328,19 +407,19 @@ fn row_line(id: &str, row: Row, opening: bool, cx: &mut Context<Inspector>) -> D
     } = row;
     let control = open
         .filter(can_open)
-        .map(|target| open_button(id, target, logs, opening, cx));
+        .map(|target| open_button(section, id, target, logs, opening, cx));
     div()
         .flex()
         .items_start()
         .gap(px(8.))
         .py(px(6.))
         .child(label(
-            format!("diagnosis-label:{id}"),
+            format!("{section}-label:{id}"),
             &name,
             ui::muted(ui::xs(name.clone())).w(px(112.)).flex_none(),
         ))
         .child(label(
-            format!("diagnosis-value:{id}"),
+            format!("{section}-value:{id}"),
             &value,
             ui::semibold(ui::xs(value.clone())).flex_1().min_w_0(),
         ))
@@ -355,6 +434,7 @@ fn can_open(target: &DeliveryObjectRef) -> bool {
 }
 
 fn open_button(
+    section: &'static str,
     id: &str,
     target: DeliveryObjectRef,
     logs: Option<LogRun>,
@@ -376,14 +456,17 @@ fn open_button(
         None => ("Open", format!("Open {} {}", target.kind, target.name)),
     };
     button(Variant::Outline, 24., opening)
-        .id(SharedString::from(format!("diagnosis-open:{id}")))
+        .id(SharedString::from(format!("{section}-open:{id}")))
         .test_support()
         .aria_label(name)
         .child(ui::xs(text))
         .when(!opening, |control| {
             control.on_click(cx.listener(move |this, _, window, cx| {
                 let on = logs.clone().map_or(OpenOn::Details, OpenOn::Logs);
-                this.open_exact_target(target.clone(), on, window, cx)
+                this.open_exact_target(target.clone(), on, window, cx);
+                if let Detail::Ready(detail) = &mut this.detail {
+                    detail.diagnosis.asked_in = section;
+                }
             }))
         })
 }

@@ -47,6 +47,11 @@ export const GENERAL_ROWS = {
 		description:
 			"Loads Custom Resources after native Kubernetes resources are visible.",
 	},
+	resourceProfiles: {
+		title: "Resource profiles",
+		description:
+			"Adds conditions, fields and links for the custom kinds below. While one is off, KubeCove reads nothing for it and shows the generic view.",
+	},
 	redactSecrets: {
 		title: "Redact secrets",
 		description: "Keeps Secret values hidden by default. Connected Argo Secret values stay provider masked.",
@@ -122,6 +127,13 @@ export const KUBECONFIG_ROWS = {
 		title: "Added kubeconfig paths",
 		description:
 			"Extra kubeconfig files KubeCove reads alongside the environment variable.",
+	},
+} satisfies Record<string, SettingsRowMeta>;
+
+export const EXTERNAL_PROVIDER_ROWS = {
+	providers: {
+		title: "External providers",
+		description: "Prometheus and OpenCost connections for metric history and workload cost.",
 	},
 } satisfies Record<string, SettingsRowMeta>;
 

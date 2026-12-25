@@ -421,4 +421,8 @@ pub struct ResourceTopology {
     pub nodes: Vec<TopologyNode>,
     pub edges: Vec<TopologyEdge>,
     pub warnings: Vec<String>,
+    /// Per node, the position of the node that heads its workload, or -1. The ownership
+    /// graph fills it (`topology_workloads`), and network flow leaves it empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub workloads: Vec<i32>,
 }

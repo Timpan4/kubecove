@@ -255,6 +255,11 @@ impl Inspector {
         permission: Option<Permission>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let permission = permission.map(|permission| {
+            let explanation =
+                self.denied_access_explanation(id, &permission.cluster, &permission.target, cx);
+            (permission, explanation)
+        });
         Self::failure_panel(
             id,
             kind,
@@ -300,7 +305,8 @@ impl Inspector {
         kind: Option<AppErrorKind>,
         message: &str,
         context: ErrorContext<'_>,
-        permission: Option<Permission>,
+        // With its access explanation.
+        permission: Option<(Permission, AnyElement)>,
         disclosure: &Disclosure,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -308,7 +314,9 @@ impl Inspector {
         // `FriendlyError.svelte` compact mode hides the next step and the
         // "still works" note, but keeps the summary and technical detail.
         let compact = context.compact;
-        let permission = permission.filter(|_| presentation.bucket == Bucket::ForbiddenRbac);
+        let (permission, explanation) = permission
+            .filter(|_| presentation.bucket == Bucket::ForbiddenRbac)
+            .unzip();
         let expanded = disclosure.expanded.contains(id);
         let copied_for = |key: CopyKey| {
             disclosure
@@ -384,6 +392,7 @@ impl Inspector {
                     ),
                 )
             })
+            .children(explanation)
             .child(
                 div()
                     .id(SharedString::from(format!("{id}:detail")))

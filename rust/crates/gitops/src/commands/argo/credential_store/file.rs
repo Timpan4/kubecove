@@ -1,7 +1,7 @@
 #[cfg(all(unix, test))]
 use super::ARGO_CREDENTIAL_SERVICE;
 #[cfg(unix)]
-use super::{SESSION_SERVICE, SecureStore, credential_error, credential_io_error};
+use super::{SESSION_SERVICE, SecureStore};
 #[cfg(unix)]
 use crate::models::AppError;
 #[cfg(unix)]
@@ -9,6 +9,8 @@ use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, KeyInit},
 };
+#[cfg(unix)]
+use kubecove_kube::commands::secure_store::{credential_error, credential_io_error};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 #[cfg(unix)]

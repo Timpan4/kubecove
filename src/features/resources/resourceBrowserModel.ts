@@ -87,7 +87,7 @@ export function filterTopologyByKinds(
 	const nodes = topology.nodes.filter((node) => matches(node.summary));
 	const nodeIds = new Set(nodes.map((node) => node.id));
 	return {
-		...topology,
+		warnings: topology.warnings,
 		nodes,
 		edges: topology.edges.filter(
 			(edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target),
@@ -158,7 +158,7 @@ export function filterTopologyByTableRows(
 		}
 	}
 	return {
-		...topology,
+		warnings: topology.warnings,
 		nodes: topology.nodes.filter((node) => nodeIds.has(node.id)),
 		edges: topology.edges.filter((edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target)),
 	};
@@ -221,7 +221,7 @@ export function filterHistoricalReplicaSets(
 			.map((node) => node.id),
 	);
 	return {
-		...topology,
+		warnings: topology.warnings,
 		nodes: topology.nodes.filter((node) => !hidden.has(node.id)),
 		edges: topology.edges.filter((edge) => !hidden.has(edge.source) && !hidden.has(edge.target)),
 	};

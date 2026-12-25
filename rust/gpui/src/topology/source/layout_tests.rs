@@ -74,6 +74,7 @@ fn filtered_layout_matches_recomputation_for_every_subset() {
             edge("unknown", "absent", "pod-2"),
         ],
         warnings: vec![],
+        workloads: Vec::new(),
     };
     let mut duplicate = node("z-last", "Deployment");
     duplicate.id = "z-root".into();
@@ -129,6 +130,7 @@ fn a_long_owner_chain_lays_out() {
             .map(|i| edge(&i.to_string(), &name(i), &name(i + 1)))
             .collect(),
         warnings: vec![],
+        workloads: Vec::new(),
     };
     let rows: Visible = topology.nodes.iter().map(|n| n.summary.clone()).collect();
     let source = Source::new(&topology, &rows);
@@ -164,6 +166,7 @@ fn root_prefix_width_change_preserves_filtered_positions() {
             .collect(),
         edges: vec![],
         warnings: vec![],
+        workloads: Vec::new(),
     };
     let mut rows: Visible = topology.nodes.iter().map(|n| n.summary.clone()).collect();
     let source = Source::new(&topology, &rows);
@@ -221,6 +224,7 @@ fn full_map_keeps_the_selected_end_of_a_tall_graph_in_view() {
         nodes: vec![node("owner", "Deployment"), node("other", "Service")],
         edges: Vec::new(),
         warnings: vec![],
+        workloads: Vec::new(),
     };
     for index in 0..50 {
         let name = format!("pod-{index:02}");
@@ -263,6 +267,7 @@ fn selecting_inside_a_rootless_cycle_keeps_the_graph() {
             edge("self", "loop", "loop"),
         ],
         warnings: vec![],
+        workloads: Vec::new(),
     };
     let rows: Visible = topology.nodes.iter().map(|n| n.summary.clone()).collect();
     let source = Source::new(&topology, &rows);
@@ -311,6 +316,7 @@ fn only_layout_inputs_change_the_structure() {
         nodes: vec![node("owner", "ReplicaSet"), node("pod", "Pod")],
         edges: vec![edge("owns", "owner", "pod")],
         warnings: vec![],
+        workloads: Vec::new(),
     };
     topology.nodes[1].references.push(TopologyReference {
         target: "owner".into(),
@@ -366,6 +372,7 @@ fn shortcuts_apply_only_to_graphs_they_fit() {
         ],
         edges: vec![edge("ds", "deployment", "set"), edge("sp", "set", "pod")],
         warnings: vec![],
+        workloads: Vec::new(),
     };
     let mut rows: Visible = topology.nodes.iter().map(|n| n.summary.clone()).collect();
     let source = Source::new(&topology, &rows);

@@ -45,6 +45,7 @@ impl WorkspaceControls {
                 warnings: vec![],
                 versions: Default::default(),
                 listed: vec![],
+                failed: vec![],
             })
         }))
     }

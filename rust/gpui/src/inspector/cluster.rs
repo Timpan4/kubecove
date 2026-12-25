@@ -34,6 +34,9 @@ impl Inspector {
     fn show_cluster_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_detail(cx);
         self.leave_named_view(window, cx);
+        // A search for workloads would hide every cluster object. The web clears it too.
+        self.search
+            .update(cx, |input, cx| input.set_value("", window, cx));
         self.set_page(Page::ClusterOverview);
         self.table_page = 0;
         // The palette and section links arrive without `select_namespace`, so

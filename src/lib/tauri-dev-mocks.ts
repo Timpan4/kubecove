@@ -3,6 +3,7 @@ import { stringify } from "yaml";
 import { cancelSignInRemoteMock, connectRemoteMock, disconnectRemoteMock, remoteMockStatus, saveWorkspaceMock, selectedDialogPath, selectedWorkspaceFile, signInLinkRemoteMock, signInRemoteMock, signOutEverywhereRemoteMock, signOutRemoteMock, startNewSessionRemoteMock } from "./settings-integration-mocks";
 import { accountMockHandlers } from "./tauri-dev-mock-account";
 import { argoApplicationSummary, argoApplicationYaml, argoMockHandlers, customResourceKinds, inventoryApplication, presentCustomResourceKinds } from "./tauri-dev-mock-argo";
+import { areaHandlers } from "./tauri-dev-mock-areas";
 import { argoRecoveryApplicationYaml, argoRecoveryHandlers } from "./tauri-dev-mock-argo-recovery";
 import { budgetDocument } from "./tauri-dev-mock-budgets";
 import { type MockArgs, type MockHandler, type MockLogOptions, type MockResult, readMockArgs } from "./tauri-dev-mock-contract";
@@ -36,7 +37,7 @@ import { endpointSliceDocument, endpointSliceRow, requestPathMock } from "./taur
 import { rbacInspectionMock, rbacReviewMock } from "./tauri-dev-mock-rbac";
 import { cleanupMockSessions, listMockExecs, listMockForwards, mockExecInput, resizeMockExec, startMockExec, startMockForward, stopMockExec, stopMockForward } from "./tauri-dev-mock-session-controls";
 import { declaredColumnRows } from "./tauri-dev-mock-declared";
-import { shellKubeconfigSourcesRead, shellRead, shellScopeRequests, shellWithoutRemoved } from "./tauri-dev-mock-shell";
+import { forbiddenListMessage, shellKubeconfigSourcesRead, shellRead, shellScopeRequests, shellTopology, shellWithoutRemoved } from "./tauri-dev-mock-shell";
 import { deliveryObject, deliveryTraceMock } from "./tauri-dev-mock-delivery";
 import { kedaHpaDocument, profileObjects, resourceProfileMock } from "./tauri-dev-mock-profile";
 import { sourceConsumerObject, sourceConsumersMock } from "./tauri-dev-mock-source-consumers";
@@ -242,7 +243,7 @@ const handlers = {
                 completedRequests: completed,
                 // Read with the rows it describes, so a held read keeps its version.
                 resourceVersions: completed.map((request) => ({ request, resourceVersion: mockListVersion() })),
-                failures: forbidden.map((request) => ({ clusterContext: args?.clusterContext ?? "mock-dev", request, error: { kind: "forbidden", message: request.kind === "NetworkPolicy" ? "networkpolicies.networking.k8s.io is forbidden" : "deployments.apps is forbidden" } })),
+                failures: forbidden.map((request) => ({ clusterContext: args?.clusterContext ?? "mock-dev", request, error: { kind: "forbidden", message: forbiddenListMessage(request.kind) } })),
             };
         };
         return held ? held.then(read) : read();
@@ -265,7 +266,7 @@ const handlers = {
 	get_gateway_inspection: gatewayInspectionFor,
 	list_workspace_events: workspaceEventsFor,
 	list_resource_events: (args) => { const item = mockCase(args); return item ? item.events ?? [] : eventsFor(args); },
-	list_resource_topology: (args) => coverageTopology(topologyFor(args)),
+	list_resource_topology: (args) => coverageTopology(shellTopology(topologyFor(args))),
 	refresh_resource_cache: () => ({ clearedEntries: 1 }),
 	start_resource_watch: (args) => registerMockWatch({ channel: args.channel, context: args.clusterContext ?? "mock-dev", keys: args.keys, unavailable: failedWorkspaceContext !== undefined && (args.clusterContext ?? "mock-dev") === failedWorkspaceContext }),
 	start_resource_event_watch: (args) => registerMockWatch({ channel: args.channel, context: args.clusterContext ?? "mock-dev", kind: args.kind, name: args.name, namespace: args.namespace }),
@@ -290,6 +291,7 @@ const handlers = {
 	...deliveryListHandlers(argoHandlers),
 	...argoRecovery,
 	...fluxOperationHandlers,
+	...areaHandlers,
 	...fluxRecoveryHandlers(argoRecovery),
 	get_gitops_controller_health: (args) => gitOpsControllerHealthMock(args.clusterContext),
 	reveal_secret_data_value: () => "c2VjcmV0",

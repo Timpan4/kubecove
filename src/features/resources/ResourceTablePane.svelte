@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown, PanelRightClose, PanelRightOpen, Pin, Table2 } from "lucide-svelte";
+	import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown, PanelRightClose, PanelRightOpen, Pin, Table2, X } from "lucide-svelte";
 	import { Badge, Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/svelte";
 	import { getResourceGroupVisual, getResourceKindVisual } from "@/app/svelte/resourceVisuals";
 	import CopyableText from "@/components/CopyableText.svelte";
@@ -24,7 +24,7 @@
 		tableModel, setGrouping, revealSelectedPage, tablePanelOpen = $bindable(), tableHeadingElement = $bindable(),
 		pageIndex = $bindable(), sort, onSortChange,
 		collapsedGroups = $bindable(), selectedResource, metricsIndex, contexts, title,
-		pinnedResourceKeys, updatesCurrent, selectResource, onResourcePinToggle,
+		pinnedResourceKeys, updatesCurrent, selectResource, onResourcePinToggle, group = null, onGroupClear,
 	}: {
 		setGrouping: (grouping: ResourceGrouping) => void;
 		revealSelectedPage: () => void;
@@ -43,6 +43,9 @@
 		updatesCurrent: boolean;
 		selectResource: (resource: ResourceSummary) => void;
 		onResourcePinToggle: (resource: ResourceSummary) => void;
+		/** The map group the rows are limited to. */
+		group?: { label: string } | null;
+		onGroupClear?: () => void;
 	} = $props();
 
 	const groupings = [
@@ -246,6 +249,16 @@
 					{tableModel.totalRows} resources{multiContext ? ` · ${contexts.length} contexts` : ""} · page {tableModel.safePageIndex + 1} of {tableModel.pageCount}{declaredColumnsNote(declared)}
 				</p>
 			</div>
+			{#if group}
+				<Button
+					type="button" size="sm" variant="secondary" class="h-7 max-w-64 gap-1.5 px-2 text-xs"
+					aria-label={`Show all groups, not only ${group.label}`} title={`Only ${group.label}. Select to show all groups.`}
+					data-table-group={group.label} onclick={() => onGroupClear?.()}
+				>
+					<span class="truncate">{group.label}</span>
+					<X class="size-3.5" />
+				</Button>
+			{/if}
 			<div role="group" aria-label="Group resources" class="inline-flex items-center rounded-md border bg-background p-0.5">
 				{#each groupings as [mode, label] (mode)}
 					<Button

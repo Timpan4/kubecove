@@ -17,6 +17,7 @@ impl Inspector {
     pub(super) fn load_page(&mut self, cx: &mut Context<Self>) {
         self.sync_page_reads(cx);
         self.ensure_sessions(cx);
+        self.sync_cost_allocation(cx);
         match self.page {
             Page::GitOps => self.refresh_focused_page(cx),
             Page::Incidents => self.load_incidents(cx),
@@ -28,6 +29,7 @@ impl Inspector {
         if self.page == Page::Rbac {
             self.load_rbac(cx);
         }
+        self.sync_areas(cx);
     }
 }
 

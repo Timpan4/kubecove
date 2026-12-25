@@ -157,6 +157,17 @@ fn keda_cluster() -> Cluster {
     ])
 }
 
+fn target(api_version: &str, kind: &str, name: &str) -> ProfileTarget {
+    ProfileTarget {
+        api_version: api_version.into(),
+        kind: kind.into(),
+        namespace: Some("shop".into()),
+        name: name.into(),
+        uid: None,
+        disabled: Vec::new(),
+    }
+}
+
 async fn read(
     cluster: Cluster,
     api_version: &str,
@@ -165,12 +176,17 @@ async fn read(
     uid: Option<&str>,
 ) -> Option<ResourceProfile> {
     let target = ProfileTarget {
-        api_version: api_version.into(),
-        kind: kind.into(),
-        namespace: Some("shop".into()),
-        name: name.into(),
         uid: uid.map(str::to_string),
+        ..target(api_version, kind, name)
     };
+    read_target(cluster, bundled(), target).await
+}
+
+async fn read_target(
+    cluster: Cluster,
+    profiles: &'static [Profile],
+    target: ProfileTarget,
+) -> Option<ResourceProfile> {
     let client = client(cluster);
     let open = Open {
         client: &client,
@@ -178,7 +194,7 @@ async fn read(
         namespace: "shop",
         target: &target,
     };
-    open.read(Plan::of(bundled(), &target)?).await.unwrap()
+    open.read(Plan::of(profiles, &target)?).await.unwrap()
 }
 
 async fn read_scaled(cluster: Cluster) -> ResourceProfile {
@@ -197,6 +213,9 @@ fn link<'a>(profile: &'a ResourceProfile, label: &str) -> (ProfileLinkState, &'a
 fn every_bundled_profile_is_valid() {
     let titles: Vec<_> = bundled().iter().map(|own| own.title.as_str()).collect();
     assert_eq!(titles, ["KEDA ScaledObject", "cert-manager Certificate"]);
+    // A saved off switch names these, so a change here turns a profile back on.
+    let ids: Vec<_> = bundled().iter().map(|own| own.id.as_str()).collect();
+    assert_eq!(ids, ["keda-scaledobject", "cert-manager-certificate"]);
 }
 
 // Failure modes: a typo in a kind, path or link shows an empty or wrong section instead of the
@@ -243,6 +262,7 @@ fn a_profile_with_one_wrong_entry_is_rejected() {
     reject("/links/0/kind", Value::Null, "which kind it names");
     reject("/links/0/kinds", json!([]), "names 1 to");
     reject("/title", json!(" "), "title is empty");
+    reject("/id", json!("KEDA scaler"), "id is not");
     reject(
         "/links/1",
         json!({"label": "x", "command": "sh"}),
@@ -446,6 +466,24 @@ async fn a_certificate_links_its_secret_by_metadata_and_its_newest_own_request()
     );
 }
 
+// Failure mode: an expired sign-in reads as a fault of the one object, and nothing asks to sign in.
+#[tokio::test]
+async fn an_expired_token_fails_the_read_instead_of_showing_the_generic_view() {
+    let client = client(Cluster::from([(
+        format!("{SCALED}/web"),
+        status(401, "Unauthorized", ""),
+    )]));
+    let target = target("keda.sh/v1alpha1", "ScaledObject", "web");
+    let open = Open {
+        client: &client,
+        cluster: "prod",
+        namespace: "shop",
+        target: &target,
+    };
+    let plan = Plan::of(bundled(), &target).unwrap();
+    assert!(open.read(plan).await.is_err());
+}
+
 #[tokio::test]
 async fn an_object_the_profile_cannot_show_says_why_and_shows_nothing_else() {
     let scaled = format!("{SCALED}/web");
@@ -549,6 +587,21 @@ async fn a_workload_links_back_only_to_objects_that_name_it_or_a_secret_it_mount
         })
         .collect();
     assert_eq!(links, [("Scaled by", "web"), ("Certificate", "web-cert")]);
+    let conditions: Vec<_> = related
+        .links
+        .iter()
+        .map(|link| {
+            let ready = link.condition.as_ref().unwrap();
+            (ready.status.as_deref(), ready.tone, ready.stale)
+        })
+        .collect();
+    assert_eq!(
+        conditions,
+        [
+            (Some("True"), ProfileTone::Good, false),
+            (Some("False"), ProfileTone::Attention, true),
+        ]
+    );
     assert_eq!(related.notes, Vec::<String>::new());
 
     let denied = || Some(status(403, "Forbidden", ""));
@@ -581,4 +634,158 @@ async fn a_workload_links_back_only_to_objects_that_name_it_or_a_secret_it_mount
             .await
             .is_none()
     );
+}
+
+fn api_groups(served: &[(&str, &str)]) -> Value {
+    let groups: Vec<_> = served
+        .iter()
+        .map(|(group, version)| {
+            json!({"name": group, "versions": [
+                {"groupVersion": format!("{group}/{version}"), "version": version},
+            ]})
+        })
+        .collect();
+    json!({"kind": "APIGroupList", "apiVersion": "v1", "groups": groups})
+}
+
+fn api_resources(group_version: &str, kind: &str, plural: &str) -> Value {
+    json!({
+        "kind": "APIResourceList", "apiVersion": "v1", "groupVersion": group_version,
+        "resources": [{
+            "name": plural, "singularName": "", "namespaced": true, "kind": kind,
+            "verbs": ["get", "list"],
+        }],
+    })
+}
+
+// Failure mode: after an upgrade that drops the covered version, a workload looks as if nothing
+// scales it.
+#[tokio::test]
+async fn a_workload_says_that_the_cluster_serves_another_version_of_a_profiled_kind() {
+    let cluster = Cluster::from([
+        (DEPLOYMENT.into(), deployment("2026-01-01T00:00:00Z")),
+        ("/apis".into(), api_groups(&[("keda.sh", "v2")])),
+        (
+            "/apis/keda.sh/v2".into(),
+            api_resources("keda.sh/v2", "ScaledObject", "scaledobjects"),
+        ),
+    ]);
+    let related = read(cluster, "apps/v1", "Deployment", "web", None).await;
+    assert_eq!(
+        related.unwrap().notes,
+        [
+            "KEDA ScaledObject not checked: this profile covers keda.sh/v1alpha1, and the cluster serves keda.sh/v2."
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_certificate_is_linked_from_a_workload_that_reads_its_secret_into_the_environment() {
+    for container in [
+        json!({"envFrom": [{"secretRef": {"name": "web-tls"}}]}),
+        json!({"env": [{"name": "KEY", "valueFrom": {"secretKeyRef": {"name": "web-tls", "key": "tls.key"}}}]}),
+    ] {
+        let mut workload = deployment("2026-01-01T00:00:00Z");
+        workload["spec"]["template"]["spec"] = json!({"containers": [container]});
+        let cluster = Cluster::from([
+            (DEPLOYMENT.into(), workload),
+            (CERTS.into(), list(vec![certificate(json!({}))], "")),
+        ]);
+        let related = read(cluster, "apps/v1", "Deployment", "web", None).await;
+        assert_eq!(
+            link(&related.unwrap(), "Certificate"),
+            (
+                ProfileLinkState::Found,
+                "for Secret web-tls, in the environment here"
+            )
+        );
+    }
+}
+
+// Failure modes: a profile that is off still reads the cluster, which this empty one would report
+// as a missing object, or turning one off hides what the other finds.
+#[tokio::test]
+async fn a_profile_that_is_off_reads_nothing_and_leaves_the_others() {
+    let off = |ids: &[&str], target: ProfileTarget| ProfileTarget {
+        disabled: ids.iter().map(|id| (*id).to_string()).collect(),
+        ..target
+    };
+    let both = ["keda-scaledobject", "cert-manager-certificate"];
+    for (ids, target) in [
+        (
+            &both[..1],
+            target("keda.sh/v1alpha1", "ScaledObject", "web"),
+        ),
+        // Not even the note about the version.
+        (&both[..1], target("keda.sh/v2", "ScaledObject", "web")),
+        (&both[..], target("apps/v1", "Deployment", "web")),
+    ] {
+        assert!(Plan::of(bundled(), &off(ids, target)).is_none());
+    }
+
+    let cluster = Cluster::from([
+        (DEPLOYMENT.into(), deployment("2026-01-01T00:00:00Z")),
+        (SCALED.into(), list(vec![scaled_object()], "")),
+        (CERTS.into(), list(vec![certificate(json!({}))], "")),
+    ]);
+    let target = off(&both[..1], target("apps/v1", "Deployment", "web"));
+    let related = read_target(cluster, bundled(), target).await.unwrap();
+    let labels: Vec<_> = related.links.iter().map(|own| own.label.as_str()).collect();
+    assert_eq!(labels, ["Certificate"]);
+}
+
+// A third profile needs its file and nothing else: the same reader serves the object and the
+// links back from a workload. The clients render the result without knowing the kind, which
+// `resource-profiles.third-profile` shows in the shared scenarios.
+#[tokio::test]
+async fn a_third_profile_works_from_its_data_alone() {
+    let queue = Profile::from_json(
+        &json!({
+            "id": "example-queue",
+            "title": "Example Queue",
+            "group": "queues.example.test",
+            "versions": ["v1"],
+            "kind": "Queue",
+            "plural": "queues",
+            "conditions": [{"type": "Connected", "good": "True"}],
+            "fields": [{"label": "Depth", "path": ".status.depth", "type": "integer"}],
+            "links": [{
+                "label": "Consumer",
+                "name": ".spec.consumer",
+                "kinds": [{"apiVersion": "apps/v1", "kind": "Deployment", "plural": "deployments"}],
+                "backlink": "Consumes"
+            }]
+        })
+        .to_string(),
+    );
+    let profiles: &'static [Profile] = Vec::leak(vec![queue.unwrap()]);
+    let queues = "/apis/queues.example.test/v1/namespaces/shop/queues";
+    let jobs = object(
+        "jobs",
+        "2026-01-01T00:00:00Z",
+        None,
+        json!({
+            "spec": {"consumer": "web"},
+            "status": {"depth": 7, "conditions": [{"type": "Connected", "status": "False"}]}
+        }),
+    );
+    let cluster = || {
+        Cluster::from([
+            (format!("{queues}/jobs"), jobs.clone()),
+            (queues.to_string(), list(vec![jobs.clone()], "")),
+            (DEPLOYMENT.to_string(), deployment("2026-01-01T00:00:00Z")),
+        ])
+    };
+
+    let open = target("queues.example.test/v1", "Queue", "jobs");
+    let shown = read_target(cluster(), profiles, open).await.unwrap();
+    assert_eq!(shown.title, "Example Queue");
+    assert_eq!(shown.facts[0].values[0].text, "7");
+    assert_eq!(link(&shown, "Consumer").0, ProfileLinkState::Found);
+
+    let open = target("apps/v1", "Deployment", "web");
+    let related = read_target(cluster(), profiles, open).await.unwrap();
+    let ready = related.links[0].condition.as_ref().unwrap();
+    assert_eq!(related.links[0].label, "Consumes");
+    assert_eq!(ready.tone, ProfileTone::Attention);
 }

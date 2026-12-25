@@ -926,6 +926,26 @@ test("container and Nix build sources include every scripts module vite.config.t
     assert.match(nixFrontend, new RegExp(`^\\s+\\.\\./${escaped}\\r?$`, "m"), `nix/frontend.nix must include ${path}`);
   }
 });
+// Failure mode: both builds type check src/, and a test there imports a fixture that they leave out.
+test("container and Nix build sources include every file src/ imports from outside it", () => {
+  const root = new URL("../", import.meta.url);
+  const dockerIgnore = readFileSync(new URL(".dockerignore", root), "utf8").split(/\r?\n/);
+  const nixFrontend = readFileSync(new URL("nix/frontend.nix", root), "utf8").split(/\r?\n/).map((line) => line.trim());
+  const listed = spawnSync("git", ["ls-files", "-z", "--", "src/*.ts", "src/*.svelte"], { cwd: root, encoding: "utf8" });
+  assert.equal(listed.status, 0, listed.stderr);
+  const outside = new Set();
+  for (const file of listed.stdout.split("\0").filter(Boolean)) {
+    for (const [, target] of readFileSync(new URL(file, root), "utf8").matchAll(/(?:from|import\() ?"(\.\.\/[^"]+)"/g)) {
+      const resolved = join(dirname(file), target).replaceAll("\\", "/");
+      if (!resolved.startsWith("src/")) outside.add(resolved);
+    }
+  }
+  assert.ok(outside.size > 0, "the scan no longer finds the shared fixtures");
+  for (const path of outside) {
+    assert.ok(dockerIgnore.includes(`!${path}`), `.dockerignore must reopen ${path}`);
+    assert.ok(nixFrontend.includes(`../${path}`), `nix/frontend.nix must include ${path}`);
+  }
+});
 // Cargo 1.100 unit state sits inside build/, which the action's target scanner skips.
 // Objects transport must export each phase independently and allow same-repository PR warming.
 test("Mr Boxington uses isolated object bundles for all Rust workspaces", async () => {

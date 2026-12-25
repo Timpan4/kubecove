@@ -47,6 +47,7 @@ pub(super) fn run_scenario(
     artifacts: &OsString,
     fixture: &OsString,
     window: &mut Option<AnyWindowHandle>,
+    after_step: &mut dyn FnMut(&mut TestAppContext, AnyWindowHandle, usize),
 ) {
     let id = string(scenario, "id");
     // Scenarios share one app. `setReducedMotion` must not outlive its scenario,
@@ -252,6 +253,7 @@ pub(super) fn run_scenario(
             *backend.gitops_controller_mode.lock().unwrap() = string(step, "mode").into();
         }
         flux_operations::prepare(&backend, step);
+        areas::prepare(&backend, step);
         if step["action"] == "ageArgoProfileId" {
             argo::age_profile_id(&backend, string(step, "url"));
         }
@@ -566,6 +568,7 @@ pub(super) fn run_scenario(
                 cx.run_until_parked();
             }
         }
+        after_step(cx, handle, index);
     }
     let unexpected = backend.unexpected_requests();
     assert!(unexpected.is_empty(), "{}", unexpected.join("\n"));

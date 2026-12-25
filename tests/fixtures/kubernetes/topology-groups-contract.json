@@ -1,0 +1,58 @@
+{
+	"workloads": [
+		{
+			"name": "a chain belongs to its topmost owner",
+			"nodes": [["Deployment", "shop", "web"], ["ReplicaSet", "shop", "web-1"], ["Pod", "shop", "web-1-a"], ["Pod", "shop", "debug"]],
+			"owners": [["web", "web-1"], ["web-1", "web-1-a"]],
+			"references": [],
+			"expected": [0, 0, 0, 3]
+		},
+		{
+			"name": "an owner in another namespace or without one does not head a workload",
+			"nodes": [["Node", null, "worker-1"], ["Pod", "kube-system", "proxy-worker-1"], ["Deployment", "a", "tenant"], ["Pod", "b", "tenant-pod"]],
+			"owners": [["worker-1", "proxy-worker-1"], ["tenant", "tenant-pod"]],
+			"references": [],
+			"expected": [-1, 1, 2, 3]
+		},
+		{
+			"name": "a custom owner heads a workload only when it runs Pods",
+			"nodes": [["Rollout", "shop", "api"], ["ReplicaSet", "shop", "api-1"], ["Certificate", "shop", "cert"], ["Secret", "shop", "cert-tls"]],
+			"owners": [["api", "api-1"], ["cert", "cert-tls"]],
+			"references": [],
+			"expected": [0, 0, -1, -1]
+		},
+		{
+			"name": "support resources join the only workload that uses them",
+			"nodes": [["Deployment", "shop", "web"], ["ReplicaSet", "shop", "web-1"], ["Deployment", "shop", "worker"], ["ConfigMap", "shop", "web-config"], ["Secret", "shop", "shared"], ["Service", "shop", "unused"], ["PersistentVolume", null, "disk"]],
+			"owners": [["web", "web-1"]],
+			"references": [["web", "web-config"], ["web-1", "web-config"], ["web", "shared"], ["worker", "shared"], ["web", "disk"]],
+			"expected": [0, 0, 2, 0, -1, -1, -1]
+		},
+		{
+			"name": "the first of several owners wins and a cycle ends",
+			"nodes": [["Deployment", "shop", "first"], ["Deployment", "shop", "second"], ["Pod", "shop", "both"], ["Job", "shop", "loop-a"], ["Job", "shop", "loop-b"], ["Pod", "shop", "loop-pod"]],
+			"owners": [["second", "both"], ["first", "both"], ["loop-a", "loop-b"], ["loop-b", "loop-a"], ["loop-b", "loop-pod"], ["loop-pod", "loop-pod"]],
+			"references": [],
+			"expected": [0, 1, 0, 3, 3, 3]
+		}
+	],
+	"groups": {
+		"nodes": [["Deployment", "shop", "web"], ["ReplicaSet", "shop", "web-1"], ["Pod", "shop", "web-1-a"], ["Pod", "shop", "web-1-b"], ["Deployment", "shop", "api"], ["Service", "shop", "web"], ["Deployment", "ops", "agent"], ["Node", null, "worker-1"]],
+		"owners": [["Deployment/web", "ReplicaSet/web-1"], ["ReplicaSet/web-1", "Pod/web-1-a"], ["ReplicaSet/web-1", "Pod/web-1-b"]],
+		"rows": [["Deployment", "shop", "web"], ["Pod", "shop", "web-1-a"], ["Pod", "shop", "web-1-b"], ["Deployment", "shop", "api"], ["Service", "shop", "web"], ["Widget", "shop", "gear"], ["Deployment", "ops", "agent"], ["Node", null, "worker-1"]],
+		"filtered": [0, 1, 4, 5, 6],
+		"denied": [["Pod", "secure"], ["Deployment", "secure"], ["Pod", "ops"]],
+		"expected": {
+			"namespaces": [
+				{ "namespace": "ops", "objects": 1, "hidden": 0, "denied": 1 },
+				{ "namespace": "secure", "objects": 0, "hidden": 0, "denied": 2 },
+				{ "namespace": "shop", "objects": 4, "hidden": 2, "denied": 0 },
+				{ "namespace": null, "objects": 0, "hidden": 1, "denied": 0 }
+			],
+			"shop": [
+				{ "kind": "Deployment", "name": "web", "objects": 2, "hidden": 1 },
+				{ "kind": null, "name": "Other resources", "objects": 2, "hidden": 0 }
+			]
+		}
+	}
+}

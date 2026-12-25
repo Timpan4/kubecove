@@ -1,4 +1,5 @@
 {
+  "id": "keda-scaledobject",
   "title": "KEDA ScaledObject",
   "group": "keda.sh",
   "versions": ["v1alpha1"],

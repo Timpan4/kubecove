@@ -14,7 +14,7 @@ mod status;
 pub(super) use composition::{
     ControlFocus, Evidence, SectionAnchors, SectionId, evidence_disclosure, section_link,
 };
-pub(super) use diagnosis::DiagnosisState;
+pub(super) use diagnosis::{DiagnosisState, capacity_cards};
 pub(super) use metadata::MetadataDisclosure;
 pub(super) use request_path::can_follow;
 
@@ -224,6 +224,9 @@ fn section(
         SectionId::Delivery => inspector.delivery_section(detail, evidence, stacked, cx)?,
         SectionId::Profile => inspector.profile_section(detail, stacked, cx)?,
         SectionId::Consumers => inspector.consumers_section(detail, cx)?,
+        SectionId::Capacity => inspector.capacity_chain_section(detail, cx)?,
+        SectionId::MetricHistory => inspector.metric_history_section(detail, cx)?,
+        SectionId::WorkloadCost => inspector.workload_cost_section(detail, cx)?,
     };
     Some(composition::anchored(detail, id, content).into_any_element())
 }
