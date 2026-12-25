@@ -2,7 +2,7 @@
 
 With per-user access, each person who signs in to `kubecove-server` acts in Kubernetes as themselves. Your existing RoleBindings decide what they can see and change. KubeCove has no permission system of its own. [ADR 0056](decisions/0056-kubernetes-native-users-and-access.md) records the design.
 
-Use the [Helm chart](../deploy/helm/kubecove). It installs the server, its RBAC, the `users.kubecove.io` custom resource and the admission policies.
+Use the [Helm chart](../deploy/helm/kubecove). It installs the server, its RBAC, the `users.kubecove.io` and `workspaces.kubecove.io` custom resources and the admission policies.
 
 ## Choose a mode
 
@@ -94,7 +94,7 @@ Manage users with `kubectl`, GitOps, or Settings → Account → Users. The page
 | --- | --- |
 | Block a person | `blocked: true`. Their sessions, streams, terminals and port forwards end at once. |
 | End every sign-in made so far | Set `signInsNotBefore` to the current time. A future time also refuses new sign-ins until then. |
-| Remove a person | Block them. Deleting the object ends their sessions, but with `autoCreateUsers: true` they get a new one at the next sign-in. |
+| Remove a person | Block them. Deleting the object ends their sessions and deletes their saved workspaces, but with `autoCreateUsers: true` they get a new one at the next sign-in. |
 
 Ending a terminal cuts its input and output. Kubernetes has no way to stop a process started through one, so a command the person already started may keep running in the container. Restart the Pod to be sure.
 
@@ -132,6 +132,18 @@ def user_name(issuer, subject):
 assert user_name("https://id.example.com/", "6f1c0b7e") == "u-6dad79fe775e363fde77c741e01a6e4f"
 ```
 
+## Saved workspaces
+
+With either per-user mode, a person's saved workspaces follow them to every browser and desktop app that they sign in from. KubeCove stores each one as a `workspaces.kubecove.io` object in its own namespace, owned by the person's `User`. Back up both resources together. A restored `User` has another UID, so Kubernetes deletes its restored workspaces unless you update their owner references.
+
+- Two devices can change the same workspace. KubeCove merges changes to different parts. If both changed the same part, the first saved change stays and the other device shows a notice.
+- Workspaces hold names, port-forward targets and RBAC review notes. They hold no resource contents or credentials.
+- KubeCove's own account writes them, and people need no permission. Whoever can read `workspaces.kubecove.io` directly sees everyone's workspaces, so do not aggregate it into `view`, `edit` or `admin`.
+- A person can have 100 workspaces of at most 64 KiB each.
+- Settings stay in each browser or desktop app.
+
+Workspaces that were saved in a browser before stay there. The workspace page offers **Copy to my account**. In the desktop app, export them and import them after signing in.
+
 ## What a stolen KubeCove pod can do
 
 KubeCove's code never impersonates `system:` users or groups. Someone who takes over the pod or its token can skip that code. Kubernetes RBAC is then the only limit:
@@ -141,8 +153,10 @@ KubeCove's code never impersonates `system:` users or groups. Someone who takes 
 | `impersonation`, default | Effectively cluster-admin. The account may impersonate any user and group. |
 | `impersonation` with an allowlist | Whatever the listed groups and usernames can do |
 | `impersonation` with an allowlist and `readOnly` | Reads by the listed groups and usernames, without Secrets, exec or proxies |
-| `forwardToken` | The tokens held in memory, for as long as your provider renews them. The account itself reaches only `users.kubecove.io`. |
+| `forwardToken` | The tokens held in memory, for as long as your provider renews them. The account itself reaches only `users.kubecove.io` and `workspaces.kubecove.io`. |
 | `shared` | Whatever `sharedClusterRole` allows |
+
+In both per-user modes the attacker can also read and change everyone's saved workspaces.
 
 The default matches `kubectl` and needs no list to maintain. If the pod's exposure worries you, use `forwardToken` where the API server supports it, or the options below.
 
@@ -190,7 +204,7 @@ kubectl get rolebindings -A -o wide | grep kubecove/kubecove
 3. Install the chart.
 4. Bind your provider's groups to roles before people sign in. Someone who relied on the shared account has only their own permissions now.
 
-Saved workspaces are kept in each person's browser or desktop app and are not affected. Connected Argo CD sign-ins on the server are kept per person.
+Saved workspaces in each person's browser or desktop app are not affected. After signing in, people can [copy them to their account](#saved-workspaces). Connected Argo CD sign-ins on the server are kept per person.
 
 ## When access fails
 
@@ -203,4 +217,4 @@ Saved workspaces are kept in each person's browser or desktop app and are not af
 | `can list pods` at startup | The ServiceAccount still has a workload binding. Remove it. |
 | `--mcp cannot be combined with --kubernetes-impersonation` | MCP requests carry no person's identity, so the server refuses the combination. |
 
-Not available yet: workspaces stored per user on the server, and per-user access to several clusters. Users and permission checks use one kubeconfig context.
+Not available yet: per-user access to several clusters. Users and permission checks use one kubeconfig context.

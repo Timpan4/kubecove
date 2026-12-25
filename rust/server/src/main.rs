@@ -238,6 +238,7 @@ async fn connect_accounts(
     }
     let users = Users {
         directory: UserDirectory::new(Arc::clone(&client) as _, config.max_staleness),
+        workspaces: Arc::new(client.workspaces()),
         context: client.context().to_owned(),
         namespace: config.namespace,
         auto_create: config.auto_create,

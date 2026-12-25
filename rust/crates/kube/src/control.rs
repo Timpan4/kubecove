@@ -1,6 +1,9 @@
 //! The server's own Kubernetes client (ADR 0056). It signs in with `KubeCove`'s account and can
 //! only read, create and stamp `users.kubecove.io`, and check that account's privileges. No
 //! command reaches it: `ClusterAccess` never hands it out and it exposes no `kube::Client`.
+//! Commands reach only its [`WorkspaceClient`], for the caller's own saved workspaces.
+
+mod workspaces;
 
 use crate::commands::{
     helpers::impersonation::ImpersonationLayer,
@@ -28,6 +31,7 @@ use serde_json::json;
 use std::{sync::Arc, time::Duration};
 
 pub use crate::commands::{identity, kubecove_users::UserRecord};
+pub use workspaces::{WorkspaceClient, WorkspaceSource, check_update, merge};
 
 /// Unix seconds as Kubernetes writes times.
 pub fn rfc3339(unix: u64) -> String {
@@ -96,11 +100,17 @@ fn build(config: Config, impersonation: Option<&ImpersonationLayer>) -> Result<C
     })
 }
 
-async fn bounded<T>(request: impl Future<Output = Result<T, kube::Error>>) -> Result<T, AppError> {
+/// The answer to one request, whose error the caller still has to read.
+async fn answer<T>(
+    request: impl Future<Output = Result<T, kube::Error>>,
+) -> Result<Result<T, kube::Error>, AppError> {
     tokio::time::timeout(REQUEST_TIMEOUT, request)
         .await
-        .map_err(|_| AppError::new("the Kubernetes API did not answer", AppErrorKind::Network))?
-        .map_err(AppError::from)
+        .map_err(|_| AppError::new("the Kubernetes API did not answer", AppErrorKind::Network))
+}
+
+async fn bounded<T>(request: impl Future<Output = Result<T, kube::Error>>) -> Result<T, AppError> {
+    answer(request).await?.map_err(AppError::from)
 }
 
 impl ControlClient {
@@ -138,6 +148,11 @@ impl ControlClient {
 
     fn users(&self) -> Api<DynamicObject> {
         users_api(self.client.clone(), &self.namespace)
+    }
+
+    /// The saved workspaces next to the users.
+    pub fn workspaces(&self) -> WorkspaceClient {
+        WorkspaceClient::new(self.client.clone(), &self.namespace)
     }
 
     /// Every readable `User` and the version to watch from.
@@ -244,12 +259,7 @@ impl ControlClient {
                 })?;
         let users = self.users();
         let params = PostParams::default();
-        let created = tokio::time::timeout(REQUEST_TIMEOUT, users.create(&params, &object))
-            .await
-            .map_err(|_| {
-                AppError::new("the Kubernetes API did not answer", AppErrorKind::Network)
-            })?;
-        match created {
+        match answer(users.create(&params, &object)).await? {
             Ok(object) => UserRecord::from_object(&object),
             Err(kube::Error::Api(status)) if status.reason == "AlreadyExists" => {
                 self.get_user(&name).await?.ok_or_else(|| {

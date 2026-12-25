@@ -219,7 +219,7 @@ impl Inspector {
             return;
         }
         self.settings.account.confirming_sign_out = true;
-        let read = self.backend.remote_sign_out_everywhere();
+        let read = self.after_account_saves(|backend| backend.remote_sign_out_everywhere(), cx);
         self.settings.account.sign_out_error = None;
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = read.await;

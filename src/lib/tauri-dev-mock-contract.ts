@@ -36,7 +36,7 @@ export interface MockArgs {
 	target?: import("./delivery-types").DeliveryTraceTarget | import("./flux-automation-types").FluxAutomationTarget | import("./profile-types").ProfileTarget;
 	token?: string;
 	uid?: string;
-	update?: import("./account-types").KubecoveUserUpdate;
+	update?: import("./account-types").KubecoveUserUpdate | import("./my-workspace-types").MyWorkspaceUpdate;
 	show?: boolean;
 	scope?: import("./source-consumers-types").SourceConsumersScope;
 	storageName?: string;

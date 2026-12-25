@@ -1,0 +1,576 @@
+//! Keeps the signed-in person's workspaces on the selected server (ADR 0056), as
+//! `accountWorkspaces.ts` does for the web. The launcher and the remote host's in-memory
+//! preferences hold the copy that is shown. This desktop's own workspaces never take part.
+
+use super::Inspector;
+use super::controls::{Variant, button};
+use super::request::InFlight;
+use crate::backend::{Backend, Read};
+use crate::targets::TestSupportExt;
+use crate::theme::Tokens;
+use crate::ui;
+use crate::workspaces::account::{self, Link};
+use gpui_kit::{Context, Div, Window, div, prelude::*, px};
+use kubecove_lib::models::{MyWorkspaceSaved, MyWorkspaceUpdate, MyWorkspaces};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Duration,
+};
+
+/// Joins changes that follow each other, such as a pin and the visit it causes.
+const SAVE_DELAY: Duration = Duration::from_millis(400);
+const RETRY_DELAY: Duration = Duration::from_secs(10);
+/// A server that does not answer must not hold up a disconnect.
+const LEAVE_LIMIT: Duration = Duration::from_secs(5);
+const DELETED: &str = "This workspace was deleted in another tab or on another device. You can finish here, but changes to the workspace are no longer saved.";
+const UNSAVED: &str = "Workspace changes are not saved to your account yet. KubeCove keeps trying.";
+
+#[derive(Default)]
+pub(super) struct AccountWorkspaces {
+    /// Whether the server keeps this person's workspaces.
+    on: bool,
+    /// The server's kubeconfig source, under which port forwards are filed.
+    source: String,
+    links: BTreeMap<u64, Link>,
+    /// Deleted here, and not yet on the server.
+    deleted: BTreeSet<String>,
+    /// Workspaces in memory from before this session. They may be another person's.
+    before: Option<BTreeSet<u64>>,
+    /// The open workspace that was deleted elsewhere. It goes when it closes.
+    orphan: Option<u64>,
+    /// The account's workspace that was open when the runtime was reset.
+    reopen: Option<String>,
+    load_error: Option<String>,
+    unsaved: Option<String>,
+    load: Option<InFlight>,
+    save: Option<InFlight>,
+    /// Workspaces that already failed in this round of saves.
+    failed: BTreeSet<String>,
+    /// Counts finished saves, so a list that was read before one is not applied after it.
+    saves: u64,
+}
+
+impl AccountWorkspaces {
+    pub(super) fn is_on(&self) -> bool {
+        self.on
+    }
+}
+
+fn now() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+enum Change {
+    Save(u64, MyWorkspaceUpdate),
+    Delete(String),
+}
+
+impl Inspector {
+    /// Drops the person's workspaces before the runtime is reset. The next person on the same
+    /// server must neither see nor receive them.
+    pub(super) fn forget_account_workspaces(&mut self) {
+        let account = std::mem::take(&mut self.account_workspaces);
+        self.account_workspaces.reopen = self
+            .launcher
+            .active
+            .and_then(|id| account.links.get(&id))
+            .map(|link| link.account_id.clone());
+        if !account.on {
+            return;
+        }
+        // The next load reads this store again.
+        let mut document = self.persisted.clone();
+        document.workspaces.clear();
+        document.workspace_documents.clear();
+        document.workspace_entry_points.clear();
+        document.named_views.clear();
+        document.saved_forward_presets.clear();
+        if let Err(error) = self.backend.save_preferences(document) {
+            self.persistence_error = Some(error.message);
+        }
+    }
+
+    /// Reads the account's workspaces if a signed-in server is selected.
+    pub(super) fn load_account_workspaces(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.remote_has_session() || self.account_workspaces.load.is_some() {
+            return;
+        }
+        // A failed read is tried again. Workspaces made since then are this person's.
+        if !self.account_workspaces.on && self.account_workspaces.before.is_none() {
+            self.account_workspaces.before =
+                Some(self.launcher.saved.iter().map(|saved| saved.id).collect());
+        }
+        self.account_workspaces.load_error = None;
+        let saves = self.account_workspaces.saves;
+        let read = self.backend.my_workspaces();
+        // Port forwards are filed under the source, so it must be known first.
+        let source = self.backend.kubeconfig_sources();
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let result = read.await;
+            let source = source.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.account_workspaces.load = None;
+                match (result, source) {
+                    (
+                        Ok(MyWorkspaces {
+                            available: false, ..
+                        }),
+                        _,
+                    ) => {}
+                    (Ok(read), Ok(source)) => {
+                        this.account_workspaces.source = source.source_key;
+                        if saves == this.account_workspaces.saves
+                            && this.account_workspaces.save.is_none()
+                        {
+                            this.show_account_workspaces(read, window, cx);
+                        }
+                    }
+                    (Err(error), _) | (_, Err(error)) => {
+                        // An open account keeps what it shows.
+                        if !this.account_workspaces.on {
+                            this.account_workspaces.load_error = Some(error.message);
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        });
+        self.account_workspaces.load = Some(task.into());
+        cx.notify();
+    }
+
+    /// Shows what the server keeps. Unsaved changes here stay and are merged when they are saved.
+    fn show_account_workspaces(
+        &mut self,
+        read: MyWorkspaces,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut document = self.persisted.clone();
+        let source = self.account_workspaces.source.clone();
+        let first = !std::mem::replace(&mut self.account_workspaces.on, true);
+        if first {
+            for id in self.account_workspaces.before.take().unwrap_or_default() {
+                account::forget(&mut document, id, &source);
+            }
+        }
+        self.link_new_workspaces();
+        let time = now();
+        let account = &mut self.account_workspaces;
+        let clean = account
+            .links
+            .iter()
+            .filter(|(id, link)| {
+                link.is_stored() && link.change(&document, **id, &source, &time).is_none()
+            })
+            .map(|(id, _)| *id)
+            .collect::<BTreeSet<_>>();
+        let mut stored = read.workspaces;
+        // The launcher lists the latest edit first.
+        stored.sort_by(|left, right| {
+            left.document["updatedAt"]
+                .as_str()
+                .cmp(&right.document["updatedAt"].as_str())
+        });
+        let kept = stored
+            .iter()
+            .map(|workspace| workspace.id.clone())
+            .collect::<BTreeSet<_>>();
+        for workspace in stored {
+            if account.deleted.contains(&workspace.id) {
+                continue;
+            }
+            let known = account
+                .links
+                .iter()
+                .find(|(_, link)| link.account_id == workspace.id)
+                .map(|(id, _)| *id);
+            let id = known.unwrap_or(self.launcher.next);
+            if known.is_some()
+                && (!clean.contains(&id)
+                    || account.links[&id].holds(&workspace.document)
+                    // The page must not move to another cluster while someone works in it.
+                    || (self.launcher.active == Some(id)
+                        && account.links[&id].moves(&workspace.document)))
+            {
+                continue;
+            }
+            let order = self.launcher.next;
+            self.launcher.next = order.saturating_add(1);
+            if !account::adopt(&mut document, id, order, &workspace.document, &source) {
+                continue;
+            }
+            account
+                .links
+                .entry(id)
+                .or_insert_with(|| Link::new(workspace.id, time.clone()))
+                .settle(workspace.document, &document, id, &source);
+        }
+        let gone = clean
+            .iter()
+            .copied()
+            .filter(|id| !kept.contains(&account.links[id].account_id))
+            .collect::<Vec<_>>();
+        for id in gone {
+            self.account_workspace_deleted(&mut document, id);
+        }
+        // Workspaces with one name share their port forwards, so another one's may have changed.
+        for id in clean {
+            if let Some(link) = self.account_workspaces.links.get_mut(&id) {
+                link.rebase(&document, id, &source);
+            }
+        }
+        self.show_account_document(document, cx);
+        let reopen = self
+            .account_workspaces
+            .reopen
+            .take()
+            .and_then(|account_id| {
+                self.account_workspaces
+                    .links
+                    .iter()
+                    .find(|(_, link)| link.account_id == account_id)
+                    .map(|(id, _)| *id)
+            });
+        // The same person signed in again, and has not opened anything else.
+        if reopen.is_some() && !self.workspace_open() {
+            self.relink_active_workspace(reopen);
+            self.workspace_name = self.open_workspace_name();
+            self.load_contexts(window, cx);
+        }
+    }
+
+    fn open_workspace_name(&self) -> gpui_kit::SharedString {
+        self.launcher
+            .saved
+            .iter()
+            .find(|saved| Some(saved.id) == self.launcher.active)
+            .map_or_else(
+                || self.workspace_name.clone(),
+                |saved| saved.name.clone().into(),
+            )
+    }
+
+    /// Replaces the shown workspaces with `document`'s.
+    fn show_account_document(
+        &mut self,
+        document: crate::preferences::Document,
+        cx: &mut Context<Self>,
+    ) {
+        self.launcher.saved.clone_from(&document.workspaces);
+        self.launcher.transfer.documents =
+            document.workspace_documents.clone().into_iter().collect();
+        self.persisted = document;
+        match self
+            .launcher
+            .saved
+            .iter()
+            .find(|saved| Some(saved.id) == self.launcher.active)
+        {
+            Some(open) => self.rbac.reviews = open.reviews.clone(),
+            None if self.launcher.active.is_some() => {
+                self.launcher.active = None;
+                self.launcher.context_override = None;
+                self.launcher.open = self.page != super::Page::Settings;
+            }
+            None => {}
+        }
+        self.workspace_name = self.open_workspace_name();
+        if self
+            .launcher
+            .editing
+            .is_some_and(|id| !self.launcher.saved.iter().any(|saved| saved.id == id))
+        {
+            self.launcher.editing = None;
+        }
+        self.update_saved_overview();
+        self.save_preferences(cx);
+    }
+
+    /// Another client deleted a workspace. The open one stays until it closes.
+    fn account_workspace_deleted(&mut self, document: &mut crate::preferences::Document, id: u64) {
+        self.account_workspaces.links.remove(&id);
+        if self.launcher.active == Some(id) {
+            self.account_workspaces.orphan = Some(id);
+            self.notice = Some(DELETED.into());
+        } else {
+            account::forget(document, id, &self.account_workspaces.source);
+        }
+    }
+
+    /// Drops a workspace that was deleted elsewhere once it is no longer open.
+    pub(super) fn drop_orphaned_workspace(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.account_workspaces.orphan else {
+            return;
+        };
+        if self.launcher.active == Some(id) {
+            return;
+        }
+        self.account_workspaces.orphan = None;
+        let mut document = self.persisted.clone();
+        account::forget(&mut document, id, &self.account_workspaces.source);
+        self.show_account_document(document, cx);
+    }
+
+    /// Gives every workspace that started here an ID in the account.
+    fn link_new_workspaces(&mut self) {
+        let account = &mut self.account_workspaces;
+        for saved in &self.persisted.workspaces {
+            if account.orphan != Some(saved.id) {
+                account
+                    .links
+                    .entry(saved.id)
+                    .or_insert_with(|| Link::new(uuid::Uuid::new_v4().to_string(), now()));
+            }
+        }
+    }
+
+    fn next_account_change(&self) -> Option<Change> {
+        let account = &self.account_workspaces;
+        let time = now();
+        if let Some(id) = account
+            .deleted
+            .iter()
+            .find(|id| !account.failed.contains(*id))
+        {
+            return Some(Change::Delete(id.clone()));
+        }
+        account.links.iter().find_map(|(id, link)| {
+            if account.failed.contains(&link.account_id) {
+                return None;
+            }
+            link.change(&self.persisted, *id, &account.source, &time)
+                .map(|update| Change::Save(*id, update))
+        })
+    }
+
+    /// Runs after every change to the saved workspaces.
+    pub(super) fn queue_account_save(&mut self, cx: &mut Context<Self>) {
+        if !self.account_workspaces.on {
+            return;
+        }
+        self.link_new_workspaces();
+        let saved = &self.persisted.workspaces;
+        let account = &mut self.account_workspaces;
+        account.links.retain(|id, link| {
+            let kept = saved.iter().any(|saved| saved.id == *id);
+            if !kept {
+                account.deleted.insert(link.account_id.clone());
+            }
+            kept
+        });
+        if account.save.is_none() && self.next_account_change().is_some() {
+            self.save_account_after(SAVE_DELAY, cx);
+        }
+    }
+
+    fn save_account_after(&mut self, delay: Duration, cx: &mut Context<Self>) {
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(delay).await;
+            let _ = this.update(cx, |this, cx| this.save_account_now(cx));
+        });
+        self.account_workspaces.save = Some(task.into());
+    }
+
+    fn save_account_now(&mut self, cx: &mut Context<Self>) {
+        self.account_workspaces.failed.clear();
+        self.save_next_account_change(cx);
+    }
+
+    fn save_next_account_change(&mut self, cx: &mut Context<Self>) {
+        let Some(change) = self.next_account_change() else {
+            self.account_workspaces.save = None;
+            if self.account_workspaces.failed.is_empty() {
+                self.account_workspaces.unsaved = None;
+            } else {
+                self.save_account_after(RETRY_DELAY, cx);
+            }
+            cx.notify();
+            return;
+        };
+        let task = match change {
+            Change::Delete(id) => {
+                let read = self.backend.delete_my_workspace(id.clone());
+                cx.spawn(async move |this, cx| {
+                    let result = read.await;
+                    let _ = this.update(cx, |this, cx| {
+                        match result {
+                            Ok(()) => {
+                                this.account_workspaces.deleted.remove(&id);
+                            }
+                            Err(error) => this.account_save_failed(id, error.message),
+                        }
+                        this.account_workspaces.saves += 1;
+                        this.save_next_account_change(cx);
+                    });
+                })
+            }
+            Change::Save(id, update) => {
+                let read = self.backend.save_my_workspace(update.clone());
+                cx.spawn(async move |this, cx| {
+                    let result = read.await;
+                    let _ = this.update(cx, |this, cx| {
+                        match result {
+                            Ok(saved) => this.account_saved(id, &update, saved, cx),
+                            Err(error) => this.account_save_failed(update.id, error.message),
+                        }
+                        this.account_workspaces.saves += 1;
+                        this.save_next_account_change(cx);
+                    });
+                })
+            }
+        };
+        self.account_workspaces.save = Some(task.into());
+    }
+
+    /// Runs `call`, which ends this session, after the changes that still wait are saved.
+    pub(super) fn after_account_saves<T: Send + 'static>(
+        &self,
+        call: impl FnOnce(&dyn Backend) -> Read<T> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) -> Read<T> {
+        let account = &self.account_workspaces;
+        let mut changes = Vec::new();
+        if account.on && self.remote_has_session() {
+            let time = now();
+            changes.extend(account.deleted.iter().cloned().map(Change::Delete));
+            changes.extend(account.links.iter().filter_map(|(id, link)| {
+                link.change(&self.persisted, *id, &account.source, &time)
+                    .map(|update| Change::Save(*id, update))
+            }));
+        }
+        if changes.is_empty() {
+            return call(self.backend.as_ref());
+        }
+        let backend = self.backend.clone();
+        let limit = cx.background_executor().timer(LEAVE_LIMIT);
+        Box::pin(async move {
+            let saves = async {
+                for change in changes {
+                    // The session is ending, so there is nowhere to report a failure or retry.
+                    let _ = match change {
+                        Change::Delete(id) => backend.delete_my_workspace(id).await,
+                        Change::Save(_, update) => {
+                            backend.save_my_workspace(update).await.map(|_| ())
+                        }
+                    };
+                }
+            };
+            let _ = futures_util::future::select(Box::pin(saves), Box::pin(limit)).await;
+            call(backend.as_ref()).await
+        })
+    }
+
+    fn account_save_failed(&mut self, id: String, message: String) {
+        if self.account_workspaces.unsaved.is_none() {
+            self.notice = Some(UNSAVED.into());
+        }
+        self.account_workspaces.unsaved = Some(message);
+        self.account_workspaces.failed.insert(id);
+    }
+
+    fn account_saved(
+        &mut self,
+        id: u64,
+        update: &MyWorkspaceUpdate,
+        saved: MyWorkspaceSaved,
+        cx: &mut Context<Self>,
+    ) {
+        let source = self.account_workspaces.source.clone();
+        let mut document = self.persisted.clone();
+        let Some(link) = self.account_workspaces.links.get_mut(&id) else {
+            // Deleted here while it was being saved. The deletion follows.
+            return;
+        };
+        let order = document
+            .workspaces
+            .iter()
+            .find(|saved| saved.id == id)
+            .map_or(id, |saved| saved.updated);
+        match saved {
+            MyWorkspaceSaved::Saved { document: stored } => {
+                let moves = link.sends_other_scope(update, &stored);
+                if !link.still_shows(update, &document, id, &source)
+                    || (moves && self.launcher.active == Some(id))
+                    || !account::adopt(&mut document, id, order, &stored, &source)
+                {
+                    link.sent(update);
+                    return;
+                }
+                link.settle(stored, &document, id, &source);
+                if link.still_shows(update, &document, id, &source) {
+                    return;
+                }
+            }
+            MyWorkspaceSaved::Conflict { document: stored } => {
+                let name = update.document["name"].as_str().unwrap_or_default();
+                self.notice = Some(format!(
+                    "Your last change to {name} was not saved, because the same part was changed in another tab or on another device. This is the version from there."
+                ));
+                if account::adopt(&mut document, id, order, &stored, &source) {
+                    link.settle(stored, &document, id, &source);
+                } else {
+                    account::forget(&mut document, id, &source);
+                    self.account_workspaces.links.remove(&id);
+                }
+            }
+            MyWorkspaceSaved::Deleted => self.account_workspace_deleted(&mut document, id),
+        }
+        self.show_account_document(document, cx);
+    }
+
+    pub(super) fn account_workspaces_notice(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let account = &self.account_workspaces;
+        let panel = div().flex().flex_col().items_start().gap(px(8.));
+        let line = |text: String| {
+            ui::muted(ui::xs(text.clone()))
+                .id(gpui_kit::SharedString::from(format!(
+                    "account-workspaces:{text}"
+                )))
+                .test_support()
+                .aria_label(text)
+        };
+        let action = |label: &'static str| {
+            button(Variant::Outline, 28., false)
+                .id(gpui_kit::SharedString::from(format!(
+                    "settings-button:{label}"
+                )))
+                .test_support()
+                .aria_label(label)
+                .child(label)
+        };
+        if let Some(error) = &account.load_error {
+            return Some(
+                panel
+                    .child(ui::medium(ui::sm(
+                        "Your saved workspaces could not be loaded",
+                    )))
+                    .child(line(error.clone()))
+                    .child(line(
+                        "Until they load, new workspaces last until KubeCove closes.".into(),
+                    ))
+                    .child(action("Load again").on_click(
+                        cx.listener(|this, _, window, cx| this.load_account_workspaces(window, cx)),
+                    )),
+            );
+        }
+        if !account.on {
+            return None;
+        }
+        let mut panel = panel.child(line(
+            "Workspaces are saved to your account on this server.".into(),
+        ));
+        if let Some(reason) = &account.unsaved {
+            panel = panel
+                .child(
+                    ui::medium(ui::sm("Workspace changes are not saved yet"))
+                        .text_color(Tokens::destructive()),
+                )
+                .child(line(reason.clone()))
+                .child(action("Save again").on_click(cx.listener(|this, _, _, cx| {
+                    this.save_account_now(cx);
+                })));
+        }
+        Some(panel)
+    }
+}

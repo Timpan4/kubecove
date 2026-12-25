@@ -31,7 +31,7 @@ mod visual {
         AnyWindowHandle, AppContext, Bounds, HeadlessAppContext, InputEvent, ScrollDelta,
         ScrollEvent, WindowBounds, WindowOptions, point, px, size,
     };
-    use kubecove_gpui::{Inspector, assets::AppAssets};
+    use kubecove_gpui::{Inspector, assets::AppAssets, backend::Backend as _};
     use std::{
         path::{Path, PathBuf},
         sync::Arc,
@@ -602,6 +602,14 @@ mod visual {
                 }),
                 "rbac" => act(&mut cx, handle, |window, cx| window.click("nav:RBAC", cx)),
                 "workspaces" => open_launcher(&mut cx, handle),
+                "workspaces-account" => {
+                    backend.configure_account("keepsWorkspaces");
+                    drop(backend.connect_remote("http://127.0.0.1:43117".into(), "token".into()));
+                    // Settings reads which server is selected.
+                    for id in ["open-settings", "settings-back"] {
+                        act(&mut cx, handle, |window, cx| window.click(id, cx));
+                    }
+                }
                 "launcher-errors" => {
                     open_launcher(&mut cx, handle);
                     // The context read fails after its retries, which the parity runner

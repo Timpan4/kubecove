@@ -79,6 +79,7 @@ base64 = { version = "=0.23.1", default-features = false, features = ["std"] }
 # Both are already in the lockfile through the backend. `regex` ports the web
 # log-structure patterns; `serde` reads JSON log fields in document order.
 regex = "=1.13.2"
+uuid = { version = "=1.29.3", features = ["v4"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 # The backend's YAML crate, which the Argo CD tab uses to read the Application
 # spec and print comparison documents, as `yaml` does in the web.

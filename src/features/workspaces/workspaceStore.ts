@@ -38,7 +38,7 @@ import {
 
 const WORKSPACE_STORAGE_KEY = "kubecove-workspaces";
 
-interface StorageLike {
+export interface StorageLike {
 	getItem: (key: string) => string | null;
 	setItem: (key: string, value: string) => void;
 }
@@ -58,6 +58,8 @@ export interface WorkspaceStore {
 	selectedWorkspaceNotice: Readable<string | null>;
 	/** Reads what another tab saved. The open workspace stays open, in the scope it was opened with. */
 	refreshFromStorage: () => void;
+	/** Reads and saves somewhere else from now on, and closes the open workspace. */
+	useStorage: (next: StorageLike | null) => void;
 	createWorkspace: (input: CreateWorkspaceInput) => SavedWorkspace;
 	updateWorkspace: (id: string, input: CreateWorkspaceInput) => void;
 	/** Throws, and changes nothing, if the stored workspace cannot hold the forward. */
@@ -102,7 +104,7 @@ export interface WorkspaceStore {
 	clearSelectedWorkspace: () => void;
 }
 
-function browserStorage(): StorageLike | null {
+export function browserStorage(): StorageLike | null {
 	try {
 		return globalThis.localStorage ?? null;
 	} catch {
@@ -138,7 +140,7 @@ function parsePersistedWorkspaces(storage: StorageLike | null): SavedWorkspace[]
 
 /// localStorage content is untrusted input: drop entries whose required shape
 /// does not match instead of casting them into the store.
-function sanitizePersistedWorkspace(value: JsonValue): SavedWorkspace | null {
+export function sanitizePersistedWorkspace(value: JsonValue): SavedWorkspace | null {
 	if (!isRecord(value)) {
 		return null;
 	}
@@ -265,7 +267,7 @@ export class WorkspaceChangedError extends Error {}
 function requireSavedWorkspace(workspaces: SavedWorkspace[], id: string): SavedWorkspace {
 	const workspace = workspaces.find((item) => item.id === id);
 	if (!workspace) {
-		throw new WorkspaceChangedError("Not saved. Another tab deleted this workspace. Open or create another workspace to save it.");
+		throw new WorkspaceChangedError("Not saved. Another tab or device deleted this workspace. Open or create another workspace to save it.");
 	}
 	return workspace;
 }
@@ -274,7 +276,7 @@ function requireSavedWorkspace(workspaces: SavedWorkspace[], id: string): SavedW
 export function requireSavedWorkspaceContext(workspaces: SavedWorkspace[], id: string, clusterContext: string): SavedWorkspace {
 	const workspace = requireSavedWorkspace(workspaces, id);
 	if (!workspaceScopeContexts(workspace.scope).includes(clusterContext)) {
-		throw new WorkspaceChangedError(`Not saved. Another tab removed the context ${clusterContext} from this workspace. Add the context back, or save it in another workspace.`);
+		throw new WorkspaceChangedError(`Not saved. Another tab or device removed the context ${clusterContext} from this workspace. Add the context back, or save it in another workspace.`);
 	}
 	return workspace;
 }
@@ -302,14 +304,15 @@ function withStoredSelection(state: WorkspaceState): WorkspaceState {
 function selectedWorkspaceNotice({ workspaces, selectedWorkspace: open }: WorkspaceState): string | null {
 	if (!open) return null;
 	const stored = workspaces.find((workspace) => workspace.id === open.id);
-	if (!stored) return "This workspace was deleted in another tab. You can finish here, but changes to the workspace are no longer saved.";
+	if (!stored) return "This workspace was deleted in another tab or on another device. You can finish here, but changes to the workspace are no longer saved.";
 	if (sameScope(stored.scope, open.scope)) return null;
-	return "The scope of this workspace was changed in another tab. This tab keeps the scope it opened with until you reload the page.";
+	return "The scope of this workspace was changed in another tab or on another device. This tab keeps the scope it opened with until you reload the page.";
 }
 
 export function createWorkspaceStore(
-	storage: StorageLike | null = browserStorage(),
+	initialStorage: StorageLike | null = browserStorage(),
 ): WorkspaceStore {
+	let storage = initialStorage;
 	const state = writable<WorkspaceState>({
 		workspaces: readPersistedWorkspaces(storage),
 		selectedWorkspace: null,
@@ -391,6 +394,10 @@ export function createWorkspaceStore(
 		selectedWorkspace: derived(state, ($state) => $state.selectedWorkspace),
 		selectedWorkspaceNotice: derived(state, selectedWorkspaceNotice),
 		refreshFromStorage: () => state.set(withStoredSelection(readState())),
+		useStorage: (next) => {
+			storage = next;
+			state.set({ workspaces: readPersistedWorkspaces(next), selectedWorkspace: null });
+		},
 		createWorkspace: (input) => {
 			const workspace = createWorkspaceRecord(input);
 			updateAndPersist((current) => ({

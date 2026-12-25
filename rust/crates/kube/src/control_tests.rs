@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 type Answer = Arc<dyn Fn(&Method, &str, &Value) -> (u16, String) + Send + Sync>;
 
-fn client(
+pub(super) fn client(
     answer: impl Fn(&Method, &str, &Value) -> (u16, String) + Send + Sync + 'static,
 ) -> ControlClient {
     let answer: Answer = Arc::new(answer);
@@ -46,7 +46,7 @@ fn user(subject: &str, version: &str) -> Value {
     })
 }
 
-fn status(code: u16, reason: &str) -> (u16, String) {
+pub(super) fn status(code: u16, reason: &str) -> (u16, String) {
     (
         code,
         json!({

@@ -189,21 +189,22 @@ fn file_presets(
     merge_port_forwards(slot, forwards);
 }
 
-struct ParsedWorkspace {
-    source_id: Option<String>,
-    name: String,
-    context: String,
-    group: Vec<String>,
-    group_name: Option<String>,
-    namespaces: Vec<String>,
-    kinds: Vec<SavedKind>,
-    reviews: Vec<ReviewRecord>,
-    entries: Entries,
-    port_forwards: Vec<SavedForward>,
-    retained_document: Option<Value>,
+/// A web client's `SavedWorkspace` as this client shows it.
+pub(crate) struct ParsedWorkspace {
+    pub(crate) source_id: Option<String>,
+    pub(crate) name: String,
+    pub(crate) context: String,
+    pub(crate) group: Vec<String>,
+    pub(crate) group_name: Option<String>,
+    pub(crate) namespaces: Vec<String>,
+    pub(crate) kinds: Vec<SavedKind>,
+    pub(crate) reviews: Vec<ReviewRecord>,
+    pub(crate) entries: Entries,
+    pub(crate) port_forwards: Vec<SavedForward>,
+    pub(crate) retained_document: Option<Value>,
 }
 
-fn parse_workspace(value: &Value, skipped: &mut usize) -> Option<ParsedWorkspace> {
+pub(super) fn parse_workspace(value: &Value, skipped: &mut usize) -> Option<ParsedWorkspace> {
     let obj = value.as_object()?;
     let source_id = safe_optional(obj.get("id"))?;
     let name = safe_nonempty(obj.get("name"))?;

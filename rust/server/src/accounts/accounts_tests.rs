@@ -11,7 +11,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, header},
 };
-use fake_users::FakeUsers;
+use fake_users::{FakeUsers, FakeWorkspaces};
 use kubecove_lib::{control::UserEvent, models::IgnoredGroupReason};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
@@ -68,6 +68,7 @@ async fn harness_with(route: Route, auto_create: bool, policy: ImpersonationPoli
         Arc::clone(&sessions),
         Some(Users {
             directory: UserDirectory::new(Arc::clone(&users) as _, STALENESS),
+            workspaces: Arc::new(FakeWorkspaces::default()),
             context: "home".into(),
             namespace: "kubecove".into(),
             auto_create,
@@ -702,5 +703,67 @@ async fn malformed_groups_refuse_the_sign_in_and_scopes_are_requested() {
     assert_eq!(
         harness.provider.requested_scopes().as_deref(),
         Some("openid groups offline_access")
+    );
+}
+
+#[tokio::test]
+async fn saved_workspaces_follow_the_person_and_never_the_request() {
+    let harness = harness().await;
+    let anna = harness.sign_in("anna", &["dev"]).await;
+    let bob = harness.sign_in("bob", &["dev"]).await;
+    let first = harness.session(&anna).await.resume_token.clone();
+    let bobs = harness.session(&bob).await.resume_token.clone();
+    let invoke = async |person: &Person, session: &str, command: &str, args: Value| {
+        let path = format!("/api/v1/invoke/{command}");
+        harness.post(&path, person, Some(session), args).await
+    };
+    let document = json!({"id": "w1", "name": "Payments"});
+    let update = json!({"id": "w1", "base": null, "document": document, "user": bob.user});
+    let args = json!({"update": update, "user": bob.user, "owner": bob.user});
+    let (status, saved) = invoke(&anna, &first, "save_my_workspace", args).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["outcome"], "saved");
+
+    let (_, list) = invoke(
+        &bob,
+        &bobs,
+        "list_my_workspaces",
+        json!({"user": anna.user}),
+    )
+    .await;
+    assert_eq!(list, json!({"available": true, "workspaces": []}));
+    let (status, _) = invoke(&bob, &bobs, "delete_my_workspace", json!({"id": "w1"})).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Another browser of the same person, with its own sign-in.
+    let elsewhere = harness.sign_in("anna", &["dev"]).await;
+    let session = harness.session(&elsewhere).await;
+    let second = session.resume_token.clone();
+    let (_, list) = invoke(&elsewhere, &second, "list_my_workspaces", json!({})).await;
+    assert_eq!(list["workspaces"][0]["document"], document);
+
+    harness.users.edit(&anna.user, |user| user.blocked = true);
+    ended(&session).await;
+    let (status, _) = invoke(&elsewhere, &second, "list_my_workspaces", json!({})).await;
+    assert_ne!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_blocked_user_loses_workspaces_even_before_the_session_ends() {
+    let harness = harness().await;
+    let anna = harness.sign_in("anna", &["dev"]).await;
+    let session = harness.session(&anna).await;
+    let accounts = harness.state.accounts.as_ref().unwrap();
+    let owner = || accounts.workspace_owner(&session.resume_token, "anna");
+    assert_eq!(owner().unwrap().unwrap().user.name, anna.user);
+    let directory = &accounts.users.as_ref().unwrap().directory;
+    let mut blocked = directory.get(&anna.user).unwrap();
+    blocked.blocked = true;
+    directory.apply(UserEvent::Changed(blocked));
+    assert!(owner().is_err());
+    assert!(
+        accounts
+            .workspace_owner(&session.resume_token, "bob")
+            .is_err()
     );
 }

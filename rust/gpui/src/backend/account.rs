@@ -19,6 +19,18 @@ macro_rules! defaults {
         ) -> $crate::backend::Read<kubecove_lib::models::KubecoveUser> {
             $crate::backend::settings_integrations::unavailable("Account unavailable")
         }
+        fn my_workspaces(&self) -> $crate::backend::Read<kubecove_lib::models::MyWorkspaces> {
+            $crate::backend::settings_integrations::unavailable("Account unavailable")
+        }
+        fn save_my_workspace(
+            &self,
+            _update: kubecove_lib::models::MyWorkspaceUpdate,
+        ) -> $crate::backend::Read<kubecove_lib::models::MyWorkspaceSaved> {
+            $crate::backend::settings_integrations::unavailable("Account unavailable")
+        }
+        fn delete_my_workspace(&self, _id: String) -> $crate::backend::Read<()> {
+            $crate::backend::settings_integrations::unavailable("Account unavailable")
+        }
         fn remote_sign_out_everywhere(
             &self,
         ) -> $crate::backend::Read<$crate::backend::RemoteConnectionSummary> {
@@ -101,6 +113,19 @@ macro_rules! remote {
             } else {
                 self.local.update_kubecove_user(update)
             }
+        }
+        // Workspaces are kept per person on a server, so these never use the local backend.
+        fn my_workspaces(&self) -> $crate::backend::Read<kubecove_lib::models::MyWorkspaces> {
+            self.call("list_my_workspaces", serde_json::json!({}))
+        }
+        fn save_my_workspace(
+            &self,
+            update: kubecove_lib::models::MyWorkspaceUpdate,
+        ) -> $crate::backend::Read<kubecove_lib::models::MyWorkspaceSaved> {
+            self.call("save_my_workspace", serde_json::json!({"update": update}))
+        }
+        fn delete_my_workspace(&self, id: String) -> $crate::backend::Read<()> {
+            self.call("delete_my_workspace", serde_json::json!({"id": id}))
         }
         fn remote_sign_out_everywhere(
             &self,

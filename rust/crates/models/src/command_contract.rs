@@ -452,6 +452,9 @@ macro_rules! command_contract {
                 with State<AccountStore>;
             both async fn list_kubecove_users() with State<AccountStore>;
             both async fn update_kubecove_user(update: KubecoveUserUpdate) with State<AccountStore>;
+            both async fn list_my_workspaces() with State<AccountStore>;
+            both async fn save_my_workspace(update: MyWorkspaceUpdate) with State<AccountStore>;
+            both async fn delete_my_workspace(id: String) with State<AccountStore>;
             desktop_only sync fn pick_kubeconfig_paths() with App;
             desktop_only sync fn save_workspace_export_json(fileName: String, content: String)
                 with App;

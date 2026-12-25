@@ -4,6 +4,7 @@ mod tauri_migration;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 pub use store::Store;
+pub(crate) use tauri_migration::parse_web_workspace;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -249,6 +250,41 @@ pub struct Document {
     /// What the Tauri import skipped or kept, shown in Settings until dismissed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tauri_migration_notice: Option<String>,
+}
+impl Document {
+    /// Keeps a workspace's port forwards when it is renamed, because they are filed under its
+    /// name. Another workspace that still has the old name keeps them too.
+    pub fn move_forward_presets(&mut self, id: u64, from: &str, to: &str) {
+        let shared = self
+            .workspaces
+            .iter()
+            .any(|saved| saved.id != id && saved.name == from);
+        let keys = self
+            .saved_forward_presets
+            .keys()
+            .filter_map(|key| {
+                let (source, context, name) =
+                    serde_json::from_str::<(Option<String>, String, String)>(key).ok()?;
+                let moved = serde_json::to_string(&(source, context, to)).ok()?;
+                (name == from).then(|| (key.clone(), moved))
+            })
+            .collect::<Vec<_>>();
+        for (key, moved) in keys {
+            let forwards = if shared {
+                self.saved_forward_presets.get(&key).cloned()
+            } else {
+                self.saved_forward_presets.remove(&key)
+            };
+            let kept = self.saved_forward_presets.entry(moved).or_default();
+            for forward in forwards.unwrap_or_default() {
+                if !kept.iter().any(|known| {
+                    serde_json::to_value(known).ok() == serde_json::to_value(&forward).ok()
+                }) {
+                    kept.push(forward);
+                }
+            }
+        }
+    }
 }
 impl Default for Document {
     fn default() -> Self {

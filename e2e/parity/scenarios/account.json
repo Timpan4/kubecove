@@ -635,6 +635,158 @@
           "value": "Sign in to KubeCove"
         }
       ]
+    },
+    {
+      "id": "account-workspaces.follow-the-person",
+      "title": "A signed-in person's workspaces come from the server, a rename and a new workspace are still there after reconnecting, and this computer's own workspaces stay apart",
+      "steps": [
+        {
+          "action": "configureAccountMock",
+          "script": "keepsWorkspaces"
+        },
+        {
+          "action": "configureSettingsMock",
+          "script": "oidc-server"
+        },
+        {
+          "action": "openLauncher"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Remote server"
+        },
+        {
+          "action": "fillSettingsField",
+          "field": "Server URL",
+          "value": "http://127.0.0.1:43117"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Connect"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Sign in"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Connected to http://127.0.0.1:43117."
+        },
+        {
+          "action": "closeSettings"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Workspaces are saved to your account on this server."
+        },
+        {
+          "action": "expectSavedWorkspace",
+          "name": "Payments on call",
+          "summary": "mock-dev / payments / Pod, Deployment"
+        },
+        {
+          "action": "expectNoSavedWorkspace",
+          "name": "Parity mock workspace"
+        },
+        {
+          "action": "editSavedWorkspace",
+          "name": "Payments on call"
+        },
+        {
+          "action": "nameWorkspace",
+          "value": "Payments duty"
+        },
+        {
+          "action": "saveWorkspace"
+        },
+        {
+          "action": "nameWorkspace",
+          "value": "Made on this device"
+        },
+        {
+          "action": "createWorkspace"
+        },
+        {
+          "action": "expectOpenWorkspace",
+          "name": "Made on this device",
+          "context": "mock-dev"
+        },
+        {
+          "action": "openLauncher"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Remote server"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Disconnect"
+        },
+        {
+          "action": "expectRuntimeEndpoint",
+          "value": "local"
+        },
+        {
+          "action": "closeSettings"
+        },
+        {
+          "action": "expectSavedWorkspace",
+          "name": "Parity mock workspace",
+          "summary": "mock-dev / All namespaces / Pod, Deployment +7"
+        },
+        {
+          "action": "expectNoSavedWorkspace",
+          "name": "Payments duty"
+        },
+        {
+          "action": "openSettings"
+        },
+        {
+          "action": "showSettingsSection",
+          "section": "Remote server"
+        },
+        {
+          "action": "fillSettingsField",
+          "field": "Server URL",
+          "value": "http://127.0.0.1:43117"
+        },
+        {
+          "action": "clickSettingsButton",
+          "label": "Connect"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Connected to http://127.0.0.1:43117."
+        },
+        {
+          "action": "closeSettings"
+        },
+        {
+          "action": "expectSavedWorkspace",
+          "name": "Payments duty",
+          "summary": "mock-dev / payments / Pod, Deployment"
+        },
+        {
+          "action": "expectSavedWorkspace",
+          "name": "Made on this device",
+          "summary": "mock-dev / All namespaces / Pod, Deployment +7"
+        },
+        {
+          "action": "deleteSavedWorkspace",
+          "name": "Payments duty",
+          "confirm": true
+        },
+        {
+          "action": "expectNoSavedWorkspace",
+          "name": "Payments duty"
+        }
+      ]
     }
   ]
 }

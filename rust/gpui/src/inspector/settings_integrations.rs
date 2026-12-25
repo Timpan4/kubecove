@@ -115,17 +115,18 @@ impl Inspector {
         if self.settings.integrations.remote_call.is_some() || !self.can_leave(cx) {
             return;
         }
-        let state = &mut self.settings.integrations;
+        let state = &self.settings.integrations;
         let url = state.url.read(cx).value().to_string();
         let token = state.token.read(cx).value().to_string();
         // An empty token selects the server by its sign-in mode (ADR 0031).
         if url.trim().is_empty() {
             return;
         }
-        let read = self.backend.connect_remote(url, token);
+        let read = self.after_account_saves(move |backend| backend.connect_remote(url, token), cx);
         let read = self.timings.measure("connect_remote", read);
         // Clear the credential immediately, including failed attempts.
-        state
+        self.settings
+            .integrations
             .token
             .update(cx, |input, cx| input.set_value("", window, cx));
         let task = cx.spawn_in(window, async move |this, cx| {
@@ -157,7 +158,7 @@ impl Inspector {
         if self.settings.integrations.remote_call.is_some() || !self.can_leave(cx) {
             return;
         }
-        let read = self.backend.disconnect_remote();
+        let read = self.after_account_saves(|backend| backend.disconnect_remote(), cx);
         let read = self.timings.measure("disconnect_remote", read);
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = read.await;
@@ -177,12 +178,19 @@ impl Inspector {
     }
     pub(super) fn runtime_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.feedback = Default::default();
+        self.forget_account_workspaces();
         // The open workspace survives a runtime change, as the web's selected workspace does.
         let active = self.launcher.active;
+        let in_settings = self.page == Page::Settings && !self.launcher.open;
         self.launcher = super::launcher::LauncherState::new(window, cx);
         self.rbac = super::rbac::RbacState::new(window, cx);
         self.load_preferences(cx);
         self.relink_active_workspace(active);
+        // A person who connects from Settings still has to sign in there. Back shows the
+        // launcher when their workspace is not on the new server.
+        if in_settings {
+            self.launcher.open = false;
+        }
         self.context_task.take();
         self.observation.clear();
         self.map.read.cancel();
@@ -225,6 +233,7 @@ impl Inspector {
         let sources = self.kubeconfig_sources_read(cx);
         self.run_kubeconfig(sources, window, cx);
         self.load_contexts(window, cx);
+        self.load_account_workspaces(window, cx);
     }
     /// Reads the scope again when a page showing its rows opens after a runtime change.
     pub(super) fn sync_scope_reread(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -1,9 +1,13 @@
 //! `users.kubecove.io` without Kubernetes, for the access tests.
 use super::super::*;
 use futures_util::future::BoxFuture;
-use kubecove_lib::control::UserEvent;
+use kubecove_lib::{
+    control::{UserEvent, check_update, merge},
+    models::{MyWorkspace, MyWorkspaceSaved, MyWorkspaceUpdate},
+};
+use serde_json::Value;
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{
         Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -158,6 +162,69 @@ impl UserSource for FakeUsers {
                 display_name.map(str::to_owned),
                 signed_in_unix,
             ));
+            Ok(())
+        })
+    }
+}
+
+/// Workspaces by the uid of their `User` and their ID.
+#[derive(Default)]
+pub(super) struct FakeWorkspaces(Mutex<BTreeMap<(String, String), Value>>);
+
+impl WorkspaceSource for FakeWorkspaces {
+    fn list<'a>(
+        &'a self,
+        owner: &'a UserRecord,
+    ) -> BoxFuture<'a, Result<Vec<MyWorkspace>, AppError>> {
+        Box::pin(async {
+            Ok(self
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|((uid, _), _)| *uid == owner.uid)
+                .map(|((_, id), document)| MyWorkspace {
+                    id: id.clone(),
+                    document: document.clone(),
+                })
+                .collect())
+        })
+    }
+
+    fn save<'a>(
+        &'a self,
+        owner: &'a UserRecord,
+        update: MyWorkspaceUpdate,
+    ) -> BoxFuture<'a, Result<MyWorkspaceSaved, AppError>> {
+        Box::pin(async move {
+            check_update(&update)?;
+            let mut stored = self.0.lock().unwrap();
+            let key = (owner.uid.clone(), update.id);
+            let document = match stored.get(&key) {
+                None if update.base.is_some() => return Ok(MyWorkspaceSaved::Deleted),
+                None => update.document,
+                Some(current) => match merge(update.base.as_ref(), &update.document, current) {
+                    Some(merged) => merged,
+                    None => {
+                        return Ok(MyWorkspaceSaved::Conflict {
+                            document: current.clone(),
+                        });
+                    }
+                },
+            };
+            stored.insert(key, document.clone());
+            Ok(MyWorkspaceSaved::Saved { document })
+        })
+    }
+
+    fn delete<'a>(
+        &'a self,
+        owner: &'a UserRecord,
+        id: &'a str,
+    ) -> BoxFuture<'a, Result<(), AppError>> {
+        Box::pin(async {
+            let key = (owner.uid.clone(), id.to_owned());
+            self.0.lock().unwrap().remove(&key);
             Ok(())
         })
     }

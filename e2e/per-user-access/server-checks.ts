@@ -10,8 +10,9 @@ import type { FluxOperationState } from "../../src/lib/flux-operations-types";
 import { closesSoon, refusal, serverClient } from "./client";
 import { namespaceManifest } from "./cluster-checks";
 import type { Person, startProvider } from "./provider";
+import { checkWorkspaces } from "./workspace-checks";
 
-interface Context {
+export interface Context {
 	api: ApiServer;
 	provider: ReturnType<typeof startProvider>;
 	certificates: Certificates;
@@ -19,7 +20,7 @@ interface Context {
 	audience: string;
 }
 
-const CONTEXT = "in-cluster";
+export const CONTEXT = "in-cluster";
 const DEADLINE_MS = 20_000;
 /** The built-in view role stays empty here: its rules are filled in by the controller manager. */
 const GRANTS = `---
@@ -44,7 +45,7 @@ roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster
 subjects: [{ kind: Group, apiGroup: rbac.authorization.k8s.io, name: "test-admins" }]
 `;
 
-async function launch(context: Context, namespace: string, replaceArgs: (args: string[]) => string[], values: string[]) {
+export async function launch(context: Context, namespace: string, replaceArgs: (args: string[]) => string[], values: string[]) {
 	const { api, certificates, directory, provider } = context;
 	const manifests = await renderChart(namespace, api.version, chartValues(provider.issuer, ...values));
 	await api.apply(namespaceManifest(namespace) + manifests);
@@ -312,6 +313,6 @@ async function checkForwardedTokens(context: Context): Promise<string> {
 
 export async function checkServer(context: Context): Promise<string[]> {
 	await context.api.apply(GRANTS);
-	const checks = [checkImpersonation, checkOnboardingAndGroups, checkForwardedTokens, checkRefusedStarts, checkReadOnlyServer];
+	const checks = [checkImpersonation, checkOnboardingAndGroups, checkForwardedTokens, checkRefusedStarts, checkReadOnlyServer, checkWorkspaces];
 	return (await Promise.all(checks.map((check) => check(context)))).flat();
 }

@@ -4,11 +4,14 @@ use super::{Accounts, Verdict};
 use crate::{observe::SessionId, sessions::Sessions};
 use futures_util::future::BoxFuture;
 use kubecove_lib::{
-    commands::{AccountFacts, AccountProvider, UsersLocation, WaitingSignIn},
+    commands::{AccountFacts, AccountProvider, UsersLocation, WaitingSignIn, WorkspaceOwner},
     control::identity::user_object_name,
-    models::{AccessRefusalReason, AccessRoute},
+    models::{AccessRefusalReason, AccessRoute, AppError, AppErrorKind},
 };
-use std::{collections::HashSet, sync::Weak};
+use std::{
+    collections::HashSet,
+    sync::{Arc, Weak},
+};
 
 pub(crate) struct SessionAccount {
     pub sessions: Weak<Sessions>,
@@ -52,6 +55,17 @@ impl AccountProvider for SessionAccount {
             .and_then(|sessions| sessions.accounts())
             .map_or_default(|accounts| accounts.waiting())
     }
+
+    fn workspaces(&self) -> Result<Option<WorkspaceOwner>, AppError> {
+        let accounts = self
+            .sessions
+            .upgrade()
+            .and_then(|sessions| sessions.accounts());
+        let Some((accounts, subject)) = accounts.zip(self.subject.as_deref()) else {
+            return Ok(None);
+        };
+        accounts.workspace_owner(&self.resume_token, subject)
+    }
 }
 
 impl Accounts {
@@ -67,6 +81,37 @@ impl Accounts {
             .as_ref()
             .and_then(|users| users.directory.get(&name));
         Some(self.describe(&sign_in, user.as_ref()))
+    }
+
+    /// Whose workspaces this session may use, by the same rules that let it stay open.
+    pub(super) fn workspace_owner(
+        &self,
+        resume_token: &str,
+        subject: &str,
+    ) -> Result<Option<WorkspaceOwner>, AppError> {
+        let Some(users) = &self.users else {
+            return Ok(None);
+        };
+        self.oidc
+            .sign_in_of(resume_token, subject)
+            .filter(|_| users.directory.is_usable())
+            .and_then(|sign_in| {
+                let name = user_object_name(&sign_in.issuer, &sign_in.subject);
+                let user = users.directory.get(&name)?;
+                matches!(users.verdict(&sign_in, Some(&user)), Verdict::Allowed(_)).then_some(user)
+            })
+            .map(|user| {
+                Some(WorkspaceOwner {
+                    user,
+                    source: Arc::clone(&users.workspaces),
+                })
+            })
+            .ok_or_else(|| {
+                AppError::new(
+                    "KubeCove cannot confirm your access, so your workspaces are not available",
+                    AppErrorKind::Forbidden,
+                )
+            })
     }
 
     /// People whose current sign-in has no cluster access and who need an administrator.

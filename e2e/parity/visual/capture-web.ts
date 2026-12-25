@@ -22,6 +22,19 @@ async function show(page: Page, view: View) {
             await action(page, { action: "openLauncher" });
             await action(page, { action: "editSavedWorkspace", name: "Parity mock workspace" });
             return;
+        case "workspaces-account":
+            await action(page, { action: "configureAccountMock", script: "keepsWorkspaces" });
+            await action(page, { action: "configureSettingsMock", script: "oidc-server" });
+            await action(page, { action: "openLauncher" });
+            await action(page, { action: "openSettings" });
+            await action(page, { action: "showSettingsSection", section: "Remote server" });
+            await action(page, { action: "fillSettingsField", field: "Server URL", value: "http://127.0.0.1:43117" });
+            await action(page, { action: "clickSettingsButton", label: "Connect" });
+            await action(page, { action: "clickSettingsButton", label: "Sign in" });
+            await action(page, { action: "expectSettingsText", value: "Connected to" });
+            await action(page, { action: "closeSettings" });
+            await action(page, { action: "expectSettingsText", value: "Workspaces are saved to your account on this server." });
+            return;
         case "launcher-errors":
             await action(page, { action: "configureShellRead", phase: "contexts-failed" });
             await action(page, { action: "openLauncher" });

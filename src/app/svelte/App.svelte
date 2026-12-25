@@ -80,7 +80,11 @@
 				scope,
 			),
 		};
-	});
+	});	// The shell still reads its workspace while it unmounts, after another account or server replaced
+	// the saved workspaces.
+	let shellWorkspace: typeof activeWorkspace = null;
+	const mountedWorkspace = $derived((shellWorkspace = activeWorkspace ?? shellWorkspace));
+
 	let workspaceTransitionPending = $state(false);
 	let liveSessionCleanupMessage = $state<string | null>(null);
 	let initialWorkspacePathState = $state<PathStateWorkspaceSnapshot | null>(null);
@@ -359,9 +363,9 @@
 	<DeferredSurface load={loadWorkspaceShell} label="workspace" onRetry={retryWorkspaceLoad}>
 		{#snippet children(WorkspaceShell)}
 			<WorkspaceShell
-				workspace={activeWorkspace}
+				workspace={mountedWorkspace ?? activeWorkspace}
 				isEphemeralContextOverride={activeContextOverride !== null}
-				initialPathState={activeContextOverride === null && initialWorkspacePathState?.workspaceId === activeWorkspace.id
+				initialPathState={activeContextOverride === null && initialWorkspacePathState?.workspaceId === mountedWorkspace?.id
 				? initialWorkspacePathState
 				: null}
 				onPathStateConsumed={() => (initialWorkspacePathState = null)}

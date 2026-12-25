@@ -48,6 +48,31 @@
       },
       "users": null
     },
+    "keepsWorkspaces": {
+      "account": {
+        "route": "impersonation",
+        "user": { "issuer": "https://id.example.com/", "subject": "6f1c0b7e", "displayName": "Anna Berg", "userName": "u-6dad79fe775e363fde77c741e01a6e4f", "usersNamespace": "kubecove", "groupsClaim": "groups", "ignoredGroups": [], "groupsOverage": false },
+        "kubernetesUsername": "kubecove:user", "kubernetesGroups": ["developers"], "hasVisibleAccess": true, "readOnlyCap": null, "sessions": []
+      },
+      "users": null,
+      "workspaces": [
+        {
+          "id": "0a4f8f0c-9d1e-4a55-8a5b-0d7f3c1f2b11",
+          "document": {
+            "id": "0a4f8f0c-9d1e-4a55-8a5b-0d7f3c1f2b11",
+            "name": "Payments on call",
+            "scope": { "clusterContext": "mock-dev", "namespaces": ["payments"], "kinds": ["Pod", "Deployment"], "argoAppFilter": "", "layout": "overview" },
+            "shortcuts": [],
+            "portForwards": [],
+            "rbacReviews": [],
+            "entryPoints": { "pinned": [], "recent": [] },
+            "namedViews": [],
+            "createdAt": "2026-12-20T08:00:00.000Z",
+            "updatedAt": "2026-12-20T08:00:00.000Z"
+          }
+        }
+      ]
+    },
     "usersUnavailable": {
       "account": {
         "route": "impersonation",

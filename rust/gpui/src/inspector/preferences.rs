@@ -188,6 +188,7 @@ impl Inspector {
             Ok(document) => {
                 self.persisted = document;
                 self.persistence_error = None;
+                self.queue_account_save(cx);
             }
             Err(error) => self.persistence_error = Some(error.message),
         }
