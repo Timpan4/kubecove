@@ -13,9 +13,17 @@ use kube::{
     api::{Api, DynamicObject, WatchEvent, WatchParams},
     core::Status,
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use tokio::time::Instant;
 
 pub(super) const WATCH_TIMEOUT_SECS: u32 = 30;
+const RECONNECT_INTERVAL: Duration = Duration::from_secs(2);
+
+/// Reconnects at once when the connection lasted, so a dropped watch does not
+/// hide changes. Connections that keep failing start at most once per interval.
+async fn pace_reconnect(started: Instant) {
+    tokio::time::sleep(RECONNECT_INTERVAL.saturating_sub(started.elapsed())).await;
+}
 
 async fn watch_client(
     access: &ClusterAccess,
@@ -204,6 +212,7 @@ pub(super) async fn run_resource_watch(
         let api = scoped_dynamic_api(client, &key, namespaced, &api_resource);
         let params = WatchParams::default().timeout(WATCH_TIMEOUT_SECS);
         let watch_started = Instant::now();
+        let resumed = *resource_version != "0";
         // A connection at "0" replays objects out of order and omits deletions.
         // A resumed connection continues from the last event, so it keeps the
         // position; after a replay, the version it resumes at starts one.
@@ -222,13 +231,8 @@ pub(super) async fn run_resource_watch(
                 loop {
                     let Some(event) = stream.next().await else {
                         // Kubernetes ends watches normally at timeoutSeconds. Resume from
-                        // the last version without reporting an outage. An earlier EOF keeps
-                        // the reconnect delay so a misbehaving server cannot cause a request loop.
-                        if watch_started.elapsed()
-                            < Duration::from_secs(u64::from(WATCH_TIMEOUT_SECS))
-                        {
-                            tokio::time::sleep(Duration::from_secs(2)).await;
-                        }
+                        // the last version without reporting an outage.
+                        pace_reconnect(watch_started).await;
                         continue 'watch;
                     };
                     match event {
@@ -310,7 +314,11 @@ pub(super) async fn run_resource_watch(
         ) {
             return;
         }
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        // An expired version cannot be resumed, so start over without waiting.
+        // The connection from "0" is paced, which bounds a server that keeps expiring.
+        if !(resumed && *resource_version == "0") {
+            pace_reconnect(watch_started).await;
+        }
     }
 }
 
@@ -364,6 +372,7 @@ pub(super) async fn run_event_watch(
         let params = WatchParams::default()
             .fields(&field_selector)
             .timeout(WATCH_TIMEOUT_SECS);
+        let watch_started = Instant::now();
 
         match api.watch(&params, &resource_version).await {
             Ok(stream) => {
@@ -419,9 +428,13 @@ pub(super) async fn run_event_watch(
         ) {
             return;
         }
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        pace_reconnect(watch_started).await;
     }
 }
+
+#[cfg(test)]
+#[path = "watch_reconnect_tests.rs"]
+mod reconnect_tests;
 
 #[cfg(test)]
 #[path = "watch_renewal_tests.rs"]

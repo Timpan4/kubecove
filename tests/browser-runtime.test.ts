@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import {
 	createBrowserTauriClient,
 	getBrowserSessionState,
@@ -229,5 +229,39 @@ describe("browser OIDC session lifecycle", () => {
 		await signOutBrowserEverywhere();
 		expect(paths.at(-1)).toBe("/api/v1/oidc/logout-everywhere");
 		expect(getBrowserSessionState()).toMatchObject({ status: "login", accessRefusal: null });
+	});
+
+	test("resumes a dropped connection at once and paces a failing one", async () => {
+		TestWebSocket.instances = [];
+		storage.clear();
+		setFetch(async (input: RequestInfo | URL) => {
+			const path = new URL(String(input)).pathname;
+			if (path === "/api/v1/auth") return jsonResponse({ mode: "oidc", authenticated: true });
+			return jsonResponse({ resumeToken: "resume", serverVersion: "test", credentialStore: "memory", sessionGraceSeconds: 30 });
+		});
+		await takeOverBrowserSession();
+		const sockets = TestWebSocket.instances;
+		sockets.at(-1)?.onopen?.();
+		jest.useFakeTimers();
+		/** Drops the newest socket and returns once the session checks have scheduled the retry. */
+		const drop = async () => {
+			sockets.at(-1)?.onclose?.();
+			for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+		};
+		try {
+			jest.advanceTimersByTime(60_000);
+			await drop();
+			jest.advanceTimersByTime(1);
+			expect(sockets).toHaveLength(2);
+
+			await drop();
+			jest.advanceTimersByTime(900);
+			expect(sockets).toHaveLength(2);
+			jest.advanceTimersByTime(100);
+			expect(sockets).toHaveLength(3);
+		} finally {
+			jest.useRealTimers();
+			await signOutBrowserSession();
+		}
 	});
 });
