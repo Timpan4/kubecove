@@ -26,6 +26,7 @@ subjects:
     name: {{ $name }}
     namespace: {{ .Release.Namespace }}
 {{- else }}
+{{- if include "kubecove.keepsUsers" . }}
 ---
 # KubeCove's own account reads users and stamps their status. It never holds update or patch
 # on users, and no permission on workloads. It keeps everyone's saved workspaces.
@@ -60,6 +61,53 @@ subjects:
   - kind: ServiceAccount
     name: {{ $name }}
     namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- if $v.remoteCluster }}
+---
+# The credential for the KubeCove server that this cluster is registered with. Kubernetes fills
+# in the token. Delete this Secret to end that server's access.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}-token
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+  annotations:
+    kubernetes.io/service-account.name: {{ $name }}
+type: kubernetes.io/service-account-token
+{{- else if $v.registeredClusters.credentialSecrets }}
+---
+# Registered clusters, and only the Secrets that hold their credentials.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-clusters
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [kubecove.io]
+    resources: [clusters]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: {{- toYaml $v.registeredClusters.credentialSecrets | nindent 6 }}
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-clusters
+  namespace: {{ .Release.Namespace }}
+  labels: {{- $labels | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}-clusters
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
 {{- if eq $v.kubernetesAccess.mode "impersonation" }}
 {{- $constrained := $v.capabilities.readOnly }}
 {{- $identityGroup := ternary "authentication.k8s.io" "" $constrained }}
@@ -170,7 +218,7 @@ subjects:
     name: {{ $name }}
     namespace: {{ $.Release.Namespace }}
 {{- end }}
-{{- if $v.capabilities.userManagement }}
+{{- if and $v.capabilities.userManagement (not $v.remoteCluster) }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role

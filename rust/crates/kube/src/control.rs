@@ -1,8 +1,10 @@
 //! The server's own Kubernetes client (ADR 0056). It signs in with `KubeCove`'s account and can
-//! only read, create and stamp `users.kubecove.io`, and check that account's privileges. No
+//! only read, create and stamp `users.kubecove.io`, check that account's privileges, and read
+//! registered clusters and the Secrets they name. No
 //! command reaches it: `ClusterAccess` never hands it out and it exposes no `kube::Client`.
 //! Commands reach only its [`WorkspaceClient`], for the caller's own saved workspaces.
 
+mod clusters;
 mod workspaces;
 
 use crate::commands::{
@@ -31,6 +33,7 @@ use serde_json::json;
 use std::{sync::Arc, time::Duration};
 
 pub use crate::commands::{identity, kubecove_users::UserRecord};
+pub use clusters::{ClusterRefresh, ClusterRegistrar, ClusterReport};
 pub use workspaces::{WorkspaceClient, WorkspaceSource, check_update, merge};
 
 /// Unix seconds as Kubernetes writes times.
@@ -73,6 +76,9 @@ pub struct SelfCheck {
     /// `None` when the deployment has no impersonation allowlist.
     pub allowed_groups: Option<Vec<String>>,
     pub read_only: Option<ReadOnlyCap>,
+    /// For the account in a registered cluster. It must accept every allowed group, because
+    /// that cluster has its own allowlist, and a problem never quotes what its server said.
+    pub registered: bool,
 }
 
 #[derive(Debug)]
@@ -110,7 +116,16 @@ async fn answer<T>(
 }
 
 async fn bounded<T>(request: impl Future<Output = Result<T, kube::Error>>) -> Result<T, AppError> {
-    answer(request).await?.map_err(AppError::from)
+    answer(request).await?.map_err(|error| {
+        // The API server answered: it does not know this credential.
+        if matches!(&error, kube::Error::Api(status) if status.code == 401) {
+            return AppError::new(
+                "the Kubernetes API does not accept KubeCove's own credential",
+                AppErrorKind::CredentialUnavailable,
+            );
+        }
+        AppError::from(error)
+    })
 }
 
 impl ControlClient {
@@ -439,16 +454,14 @@ impl ControlClient {
 
     /// Impersonates harmlessly and compares what Kubernetes saw.
     async fn probe(&self, check: &SelfCheck) -> Result<(), SelfCheckError> {
-        let group = match &check.allowed_groups {
-            Some(groups) => groups.first().cloned(),
-            None => Some("kubecove:self-check".to_owned()),
+        let groups = match &check.allowed_groups {
+            Some(groups) if check.registered => groups.clone(),
+            Some(groups) => groups.iter().take(1).cloned().collect(),
+            None => vec!["kubecove:self-check".to_owned()],
         };
-        let identity = EffectiveIdentity::new(
-            PLACEHOLDER_USERNAME,
-            group.clone().into_iter().collect(),
-            "kubecove-self-check",
-        )
-        .map_err(SelfCheckError::Unavailable)?;
+        let identity =
+            EffectiveIdentity::new(PLACEHOLDER_USERNAME, groups.clone(), "kubecove-self-check")
+                .map_err(SelfCheckError::Unavailable)?;
         let layer = ImpersonationLayer::probe(Arc::new(identity));
         let client =
             build(self.config.clone(), Some(&layer)).map_err(SelfCheckError::Unavailable)?;
@@ -459,6 +472,11 @@ impl ControlClient {
         .await
         {
             Ok(review) => review,
+            Err(error) if error.kind == AppErrorKind::Forbidden && check.registered => {
+                return Err(SelfCheckError::Violation(
+                    "its credential may not impersonate every group that this KubeCove server allows. Use the same impersonation and capabilities options for the account in that cluster.".into(),
+                ));
+            }
             Err(error) if error.kind == AppErrorKind::Forbidden => {
                 let hint = if check.read_only.is_some() {
                     " Read-only mode needs constrained impersonation (Kubernetes 1.36 or later with the ConstrainedImpersonation feature gate on). On other clusters, turn read-only mode off and set the impersonation allowlist to groups that only have read access."
@@ -475,17 +493,17 @@ impl ControlClient {
             .status
             .and_then(|status| status.user_info)
             .unwrap_or_default();
-        let group_seen = group.is_none_or(|group| {
+        let groups_seen = groups.iter().all(|group| {
             seen.groups
                 .as_ref()
-                .is_some_and(|groups| groups.contains(&group))
+                .is_some_and(|groups| groups.contains(group))
         });
         let subject_seen = seen.extra.as_ref().is_some_and(|extra| {
             extra
                 .get(SUBJECT_EXTRA)
                 .is_some_and(|values| values.iter().any(|value| value == "kubecove-self-check"))
         });
-        if seen.username.as_deref() == Some(PLACEHOLDER_USERNAME) && group_seen && subject_seen {
+        if seen.username.as_deref() == Some(PLACEHOLDER_USERNAME) && groups_seen && subject_seen {
             Ok(())
         } else {
             Err(SelfCheckError::Violation(

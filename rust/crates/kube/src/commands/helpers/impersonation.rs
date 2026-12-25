@@ -8,7 +8,8 @@ use super::{
 };
 use crate::commands::{
     deployment_cap,
-    identity::{EffectiveIdentity, IMPERSONATE_HEADER_PREFIX},
+    identity::{EffectiveIdentity, IMPERSONATE_HEADER_PREFIX, SessionIdentities},
+    remote_clusters::{self, Registration, RemoteCluster},
 };
 use crate::models::{AppError, AppErrorKind, RequestRefused};
 use kube::client::Body;
@@ -27,21 +28,21 @@ pub(crate) struct IdentitySlot(RwLock<IdentityState>);
 enum IdentityState {
     #[default]
     Empty,
-    Active(Arc<EffectiveIdentity>),
+    Active(SessionIdentities),
     Closed,
 }
 
 impl IdentitySlot {
     /// Sets the identity once. Repeating the same one is harmless; any other closes the slot,
     /// because caches and streams already belong to the first.
-    pub(crate) fn activate(&self, identity: Arc<EffectiveIdentity>) -> bool {
+    pub(crate) fn activate(&self, identity: SessionIdentities) -> bool {
         let mut state = self.0.write().expect("impersonation slot lock");
         match &*state {
             IdentityState::Empty => {
                 *state = IdentityState::Active(identity);
                 true
             }
-            IdentityState::Active(current) if **current == *identity => true,
+            IdentityState::Active(current) if *current == identity => true,
             IdentityState::Active(_) => {
                 *state = IdentityState::Closed;
                 false
@@ -54,9 +55,9 @@ impl IdentitySlot {
         *self.0.write().expect("impersonation slot lock") = IdentityState::Closed;
     }
 
-    pub(crate) fn get(&self) -> Option<Arc<EffectiveIdentity>> {
+    pub(crate) fn get(&self) -> Option<SessionIdentities> {
         match &*self.0.read().expect("impersonation slot lock") {
-            IdentityState::Active(identity) => Some(Arc::clone(identity)),
+            IdentityState::Active(identity) => Some(identity.clone()),
             IdentityState::Empty | IdentityState::Closed => None,
         }
     }
@@ -94,27 +95,82 @@ pub(crate) struct ImpersonationLayer(Option<Binding>);
 struct Binding {
     /// `None` for the internal control client's own probes.
     slot: Option<Arc<IdentitySlot>>,
+    /// Set for a registered cluster.
+    registration: Option<Registration>,
+    use_assigned_identity: bool,
     identity: Arc<EffectiveIdentity>,
 }
 
+/// Whom `identities` acts as in one cluster. `remote` is `None` for `KubeCove`'s own.
+pub(crate) fn identity_in(
+    identities: &SessionIdentities,
+    remote: Option<&RemoteCluster>,
+) -> Result<Arc<EffectiveIdentity>, AppError> {
+    let Some(remote) = remote else {
+        return Ok(Arc::clone(identities.home()));
+    };
+    identities
+        .remote(remote.uses_assigned_identity())
+        .cloned()
+        .ok_or_else(|| {
+            AppError::new(
+                format!(
+                    "The cluster {} uses only the username and groups from your sign-in provider, and it gave none that KubeCove can use.",
+                    remote.registration().name
+                ),
+                AppErrorKind::Forbidden,
+            )
+        })
+}
+
+/// Whom the current session acts as in `cluster_context`, or `None` without impersonation.
+pub fn impersonated_identity(
+    cluster_context: &str,
+) -> Result<Option<Arc<EffectiveIdentity>>, AppError> {
+    let mode = credential_mode();
+    if mode != CredentialMode::Impersonation {
+        return Ok(None);
+    }
+    let identities = SessionScope::current()
+        .and_then(|scope| scope.identities())
+        .ok_or_else(no_session_identity)?;
+    identity_in(
+        &identities,
+        remote_clusters::find(mode, cluster_context).as_deref(),
+    )
+    .map(Some)
+}
+
 impl ImpersonationLayer {
-    /// The layer for a client built now: the current scope's identity when impersonating, and
-    /// a pass-through otherwise.
-    pub(crate) fn current() -> Result<Self, AppError> {
-        Self::for_mode(credential_mode(), SessionScope::current().as_deref())
+    /// The layer for a client built now: the current scope's identity in `KubeCove`'s own
+    /// cluster or in `remote` when impersonating, and a pass-through otherwise.
+    pub(crate) fn current(remote: Option<&RemoteCluster>) -> Result<Self, AppError> {
+        Self::for_mode(
+            credential_mode(),
+            SessionScope::current().as_deref(),
+            remote,
+        )
     }
 
     pub(crate) fn for_mode(
         mode: CredentialMode,
         scope: Option<&SessionScope>,
+        remote: Option<&RemoteCluster>,
     ) -> Result<Self, AppError> {
         if mode != CredentialMode::Impersonation {
             return Ok(Self(None));
         }
-        let slot = scope.ok_or_else(no_session_identity)?.identity_slot();
-        let identity = slot.get().ok_or_else(no_session_identity)?;
+        let scope = scope.ok_or_else(no_session_identity)?;
+        let slot = scope.identity_slot();
+        let identities = slot.get().ok_or_else(no_session_identity)?;
+        let identity = identity_in(&identities, remote)?;
+        if let Some(remote) = remote {
+            scope.use_registration(remote.registration());
+        }
         Ok(Self(Some(Binding {
             slot: Some(slot),
+            registration: remote.map(|remote| remote.registration().clone()),
+            use_assigned_identity: remote.is_none_or(RemoteCluster::uses_assigned_identity),
             identity,
         })))
     }
@@ -122,6 +178,8 @@ impl ImpersonationLayer {
     pub(crate) fn probe(identity: Arc<EffectiveIdentity>) -> Self {
         Self(Some(Binding {
             slot: None,
+            registration: None,
+            use_assigned_identity: true,
             identity,
         }))
     }
@@ -147,10 +205,21 @@ pub(crate) struct ImpersonationService<S> {
 impl Binding {
     fn authorize(&self, request: &mut http::Request<Body>) -> Result<(), RequestRefused> {
         if let Some(slot) = &self.slot
-            && slot.get().is_none_or(|current| *current != *self.identity)
+            && slot.get().is_none_or(|current| {
+                current.remote(self.use_assigned_identity) != Some(&self.identity)
+            })
         {
             return Err(RequestRefused(
                 "the session's Kubernetes identity ended or changed".into(),
+            ));
+        }
+        if self
+            .registration
+            .as_ref()
+            .is_some_and(|registration| !registration.is_current())
+        {
+            return Err(RequestRefused(
+                "this cluster's registration ended or changed".into(),
             ));
         }
         if let Some(refusal) = deployment_cap::request_refusal(request.method(), request.uri()) {

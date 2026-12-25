@@ -1,4 +1,4 @@
-{{- if include "kubecove.perUser" . }}
+{{- if include "kubecove.keepsUsers" . }}
 # A template and not a crds/ file, so `helm upgrade` also upgrades the schema.
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition

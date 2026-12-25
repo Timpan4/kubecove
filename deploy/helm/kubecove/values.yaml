@@ -90,6 +90,16 @@ capabilities:
   # API groups of other custom resources to show, such as example.com.
   extraReadApiGroups: []
 
+registeredClusters:
+  # Secrets in the release namespace with credentials for other clusters. Naming one lets KubeCove
+  # read it and serve the clusters.kubecove.io objects that use it. Impersonation only.
+  # Whoever takes over the KubeCove pod can use every credential listed here.
+  credentialSecrets: []
+
+# Install only the account that a KubeCove server elsewhere needs to serve this cluster, and no
+# server. The impersonation and capabilities options above limit that account.
+remoteCluster: false
+
 metrics:
   # Unauthenticated Prometheus metrics on port 9090. Restrict access with a NetworkPolicy.
   enabled: false

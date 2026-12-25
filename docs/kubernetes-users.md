@@ -2,7 +2,7 @@
 
 With per-user access, each person who signs in to `kubecove-server` acts in Kubernetes as themselves. Your existing RoleBindings decide what they can see and change. KubeCove has no permission system of its own. [ADR 0056](decisions/0056-kubernetes-native-users-and-access.md) records the design.
 
-Use the [Helm chart](../deploy/helm/kubecove). It installs the server, its RBAC, the `users.kubecove.io` and `workspaces.kubecove.io` custom resources and the admission policies.
+Use the [Helm chart](../deploy/helm/kubecove). It installs the server, its RBAC, the `users.kubecove.io`, `workspaces.kubecove.io` and `clusters.kubecove.io` custom resources and the admission policies.
 
 ## Choose a mode
 
@@ -132,6 +132,56 @@ def user_name(issuer, subject):
 assert user_name("https://id.example.com/", "6f1c0b7e") == "u-6dad79fe775e363fde77c741e01a6e4f"
 ```
 
+## Serve several clusters
+
+With `impersonation`, one KubeCove server can serve other clusters too. People choose them where they choose a cluster today, and each cluster's own RoleBindings decide what they can do there. KubeCove must reach the other cluster's API server.
+
+1. In the other cluster, install only the account that KubeCove needs. Set the [`impersonation` and `capabilities`](#limit-who-kubecove-can-act-as) options as for the KubeCove server. The account must accept every user and group that the server allows, and `readOnly` if the server uses it. If a group or `readOnly` is missing, the cluster is not available. If only a username is missing, that person gets `403` there.
+
+   ```sh
+   helm install kubecove deploy/helm/kubecove --namespace kubecove --create-namespace --set remoteCluster=true
+   ```
+
+2. Copy its token into a Secret next to the KubeCove server. The `kubecove-token` Secret in the other cluster holds the token and `ca.crt`.
+
+   ```sh
+   kubectl --context prod --namespace kubecove get secret kubecove-token --output jsonpath='{.data.token}' | base64 --decode > token
+   kubectl --context ops --namespace kubecove create secret generic prod-credentials --from-file=token
+   rm token
+   ```
+
+3. Allow KubeCove to read that Secret, in the values of the KubeCove server:
+
+   ```yaml
+   registeredClusters:
+     credentialSecrets: [prod-credentials]
+   ```
+
+4. Register the cluster next to the KubeCove server:
+
+   ```yaml
+   apiVersion: kubecove.io/v1alpha1
+   kind: Cluster
+   metadata:
+     name: prod # the name people see
+     namespace: kubecove
+   spec:
+     server: https://prod.example.com:6443
+     certificateAuthority: |
+       -----BEGIN CERTIFICATE-----
+       ...
+     credentialsSecret: prod-credentials
+   ```
+
+The cluster appears within 30 seconds. KubeCove first checks that the credential can impersonate and cannot read workloads itself. If the check fails, the cluster stays in the list and says why.
+
+- Usernames and groups from your sign-in provider count in every cluster. `kubernetesUsername`, `groups` and `users.defaultGroup` are assigned in KubeCove and count in a registered cluster only with `useAssignedIdentity: true` in its `spec`. Whoever may edit `User` objects then also decides about access there.
+- A Secret can hold a client certificate in `tls.crt` and `tls.key` instead of a `token`. KubeCove does not use kubeconfig files, credential plugins or insecure TLS for registered clusters.
+- To replace a credential, change the Secret. Sessions stay open.
+- Changing or deleting a `Cluster` ends the sessions that used it, usually within 30 seconds and at most about 80 with up to 64 clusters. To stop new requests at once, delete the ServiceAccount in the other cluster. Open terminals and forwards end when the `Cluster` is deleted, or within ten minutes at the next check.
+- To create or change a `Cluster`, you must be allowed to read the Secret it names. KubeCove sends that credential to the URL in the `Cluster`.
+- Settings → Account and the Users page describe the cluster that KubeCove runs in.
+
 ## Saved workspaces
 
 With either per-user mode, a person's saved workspaces follow them to every browser and desktop app that they sign in from. KubeCove stores each one as a `workspaces.kubecove.io` object in its own namespace, owned by the person's `User`. Back up both resources together. A restored `User` has another UID, so Kubernetes deletes its restored workspaces unless you update their owner references.
@@ -156,7 +206,7 @@ KubeCove's code never impersonates `system:` users or groups. Someone who takes 
 | `forwardToken` | The tokens held in memory, for as long as your provider renews them. The account itself reaches only `users.kubecove.io` and `workspaces.kubecove.io`. |
 | `shared` | Whatever `sharedClusterRole` allows |
 
-In both per-user modes the attacker can also read and change everyone's saved workspaces.
+In both per-user modes the attacker can also read and change everyone's saved workspaces. With [registered clusters](#serve-several-clusters), the attacker also gets every credential in `registeredClusters.credentialSecrets`, and can act in those clusters as anyone that credential may impersonate.
 
 The default matches `kubectl` and needs no list to maintain. If the pod's exposure worries you, use `forwardToken` where the API server supports it, or the options below.
 
@@ -216,5 +266,5 @@ Saved workspaces in each person's browser or desktop app are not affected. After
 | KubeCove cannot check your access | The server cannot read `User` objects, or its self-check failed. The server log names the permission. |
 | `can list pods` at startup | The ServiceAccount still has a workload binding. Remove it. |
 | `--mcp cannot be combined with --kubernetes-impersonation` | MCP requests carry no person's identity, so the server refuses the combination. |
-
-Not available yet: per-user access to several clusters. Users and permission checks use one kubeconfig context.
+| `The cluster <name> is not available` | A [registered cluster](#serve-several-clusters) failed its check. The message names the reason, and the server log has a `cluster_unavailable` event. |
+| `uses only the username and groups from your sign-in provider` | The person's access was assigned in KubeCove, and that cluster does not use it. Map a group in your provider, or set `useAssignedIdentity`. |

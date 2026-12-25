@@ -2,7 +2,10 @@ use super::{
     client_cache::ClientCaches, forwarded_bearer::BearerSlot, impersonation::IdentitySlot,
 };
 use crate::commands::{
-    cluster_access::SourcePolicy, diagnostics::BackendDiagnosticsState, identity::EffectiveIdentity,
+    cluster_access::SourcePolicy,
+    diagnostics::BackendDiagnosticsState,
+    identity::{EffectiveIdentity, SessionIdentities},
+    remote_clusters::Registration,
 };
 use std::{
     future::Future,
@@ -27,6 +30,8 @@ static PROCESS: LazyLock<Arc<SessionScope>> =
 pub struct SessionScope {
     bearer: Arc<BearerSlot>,
     identity: Arc<IdentitySlot>,
+    /// The registered clusters this session has used, as they were then.
+    registrations: Mutex<Vec<Registration>>,
     source_policy: SourcePolicy,
     pub(crate) caches: ClientCaches,
     pub(crate) diagnostics: Mutex<BackendDiagnosticsState>,
@@ -51,6 +56,7 @@ impl SessionScope {
         Arc::new(Self {
             bearer: Arc::default(),
             identity: Arc::default(),
+            registrations: Mutex::default(),
             source_policy,
             caches: ClientCaches::default(),
             diagnostics: Mutex::default(),
@@ -74,13 +80,37 @@ impl SessionScope {
     /// Sets whom this session impersonates, for its whole life. Returns false once the
     /// session's credentials are closed; a different identity closes them.
     #[must_use]
-    pub fn activate_identity(&self, identity: Arc<EffectiveIdentity>) -> bool {
-        self.identity.activate(identity)
+    pub fn activate_identity(&self, identities: impl Into<SessionIdentities>) -> bool {
+        self.identity.activate(identities.into())
     }
 
-    /// Whom this session impersonates now.
+    /// Whom this session impersonates now in `KubeCove`'s own cluster.
     pub fn effective_identity(&self) -> Option<Arc<EffectiveIdentity>> {
+        self.identities()
+            .map(|identities| Arc::clone(identities.home()))
+    }
+
+    /// Whom this session impersonates now, by cluster.
+    pub fn identities(&self) -> Option<SessionIdentities> {
         self.identity.get()
+    }
+
+    /// Remembers that this session has clients for a registered cluster.
+    pub(crate) fn use_registration(&self, registration: &Registration) {
+        let mut used = self.registrations.lock().expect("used clusters lock");
+        if !used.contains(registration) {
+            used.push(registration.clone());
+        }
+    }
+
+    /// Whether a registered cluster this session used is gone, changed or no longer safe.
+    /// Kubernetes checks a stream only when it opens, so such a session must end.
+    pub fn uses_outdated_cluster(&self) -> bool {
+        self.registrations
+            .lock()
+            .expect("used clusters lock")
+            .iter()
+            .any(|registration| !registration.is_current())
     }
 
     pub(crate) fn identity_slot(&self) -> Arc<IdentitySlot> {

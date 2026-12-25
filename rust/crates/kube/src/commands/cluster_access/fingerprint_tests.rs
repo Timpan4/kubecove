@@ -294,6 +294,7 @@ fn forwarded_bearer_binds_exact_credential_and_rejects_rotation_change_or_expiry
         &mut kc,
         CredentialMode::ForwardedBearer,
         Some(&alice_scope),
+        None,
     )
     .expect("alice 1");
 
@@ -304,6 +305,7 @@ fn forwarded_bearer_binds_exact_credential_and_rejects_rotation_change_or_expiry
         &mut kc,
         CredentialMode::ForwardedBearer,
         Some(&alice_scope),
+        None,
     )
     .expect("alice same");
     assert_eq!(fp_alice_1, fp_alice_same);
@@ -317,6 +319,7 @@ fn forwarded_bearer_binds_exact_credential_and_rejects_rotation_change_or_expiry
         &mut kc,
         CredentialMode::ForwardedBearer,
         Some(&alice_scope),
+        None,
     )
     .expect("alice rotated");
     assert_ne!(fp_alice_1, fp_alice_rotated);
@@ -341,6 +344,7 @@ fn forwarded_bearer_binds_exact_credential_and_rejects_rotation_change_or_expiry
         &mut kc,
         CredentialMode::ForwardedBearer,
         Some(&alice_scope),
+        None,
     )
     .expect("jwt 1");
     alice_scope.set_bearer(Some((&jwt_2, u64::MAX)));
@@ -350,6 +354,7 @@ fn forwarded_bearer_binds_exact_credential_and_rejects_rotation_change_or_expiry
         &mut kc,
         CredentialMode::ForwardedBearer,
         Some(&alice_scope),
+        None,
     )
     .expect("jwt 2");
     assert_ne!(fp_jwt_1, fp_jwt_2);
@@ -363,6 +368,7 @@ fn forwarded_bearer_binds_exact_credential_and_rejects_rotation_change_or_expiry
         &mut kc,
         CredentialMode::ForwardedBearer,
         Some(&bob_scope),
+        None,
     )
     .expect("bob scope");
     assert_ne!(fp_alice_1, fp_bob_scope);
@@ -375,6 +381,7 @@ fn forwarded_bearer_binds_exact_credential_and_rejects_rotation_change_or_expiry
         &mut kc,
         CredentialMode::ForwardedBearer,
         Some(&alice_scope),
+        None,
     )
     .unwrap_err();
     assert_eq!(expired_err.kind, AppErrorKind::Forbidden);
@@ -387,6 +394,7 @@ fn forwarded_bearer_binds_exact_credential_and_rejects_rotation_change_or_expiry
         &mut kc,
         CredentialMode::ForwardedBearer,
         Some(&alice_scope),
+        None,
     )
     .unwrap_err();
     assert_eq!(cleared_err.kind, AppErrorKind::Forbidden);
@@ -408,13 +416,14 @@ fn an_impersonated_review_binds_the_identity_and_not_the_sign_in() {
             "alice",
         )
         .unwrap();
-        assert!(scope.activate_identity(identity.into()));
+        assert!(scope.activate_identity(std::sync::Arc::new(identity)));
         fingerprint_kubeconfig_with_principal(
             "src-1",
             "dev",
             &mut kc,
             CredentialMode::Impersonation,
             Some(&scope),
+            None,
         )
         .expect("fingerprint")
         .0
@@ -433,6 +442,7 @@ fn an_impersonated_review_binds_the_identity_and_not_the_sign_in() {
             &mut kc,
             CredentialMode::Impersonation,
             scope,
+            None,
         )
         .unwrap_err();
         assert_eq!(error.kind, AppErrorKind::Forbidden);
@@ -566,6 +576,7 @@ async fn file_backed_tls_snapshot_inlines_bytes_and_builds_client_after_file_rem
         &mut kc,
         CredentialMode::Kubeconfig,
         None,
+        None,
     )
     .expect("snapshot tls files");
     assert!(format!("{fp:?}").starts_with("ConnectionFingerprint("));
@@ -632,6 +643,7 @@ fn inline_tls_data_takes_precedence_over_stale_unused_file_paths() {
         &mut kc,
         CredentialMode::Kubeconfig,
         None,
+        None,
     )
     .expect("inline TLS data should ignore stale file paths");
     assert!(format!("{fp:?}").starts_with("ConnectionFingerprint("));
@@ -675,6 +687,7 @@ fn debug_formatting_never_exposes_credentials() {
         "dev",
         &mut kc,
         CredentialMode::Kubeconfig,
+        None,
         None,
     )
     .expect("fp");

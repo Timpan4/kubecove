@@ -10,6 +10,7 @@ import type { FluxOperationState } from "../../src/lib/flux-operations-types";
 import { closesSoon, refusal, serverClient } from "./client";
 import { namespaceManifest } from "./cluster-checks";
 import type { Person, startProvider } from "./provider";
+import { checkRegisteredClusters } from "./registered-cluster-checks";
 import { checkWorkspaces } from "./workspace-checks";
 
 export interface Context {
@@ -17,6 +18,8 @@ export interface Context {
 	provider: ReturnType<typeof startProvider>;
 	certificates: Certificates;
 	directory: string;
+	/** Holds etcd, kube-apiserver and kubectl. */
+	assets: string;
 	audience: string;
 }
 
@@ -313,6 +316,6 @@ async function checkForwardedTokens(context: Context): Promise<string> {
 
 export async function checkServer(context: Context): Promise<string[]> {
 	await context.api.apply(GRANTS);
-	const checks = [checkImpersonation, checkOnboardingAndGroups, checkForwardedTokens, checkRefusedStarts, checkReadOnlyServer, checkWorkspaces];
+	const checks = [checkImpersonation, checkOnboardingAndGroups, checkForwardedTokens, checkRefusedStarts, checkReadOnlyServer, checkWorkspaces, checkRegisteredClusters];
 	return (await Promise.all(checks.map((check) => check(context)))).flat();
 }

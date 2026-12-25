@@ -1,3 +1,4 @@
+{{- if not .Values.remoteCluster }}
 {{- $v := .Values }}
 {{- $name := include "kubecove.name" . }}
 {{- $labels := include "kubecove.labels" . }}
@@ -158,6 +159,9 @@ spec:
             - {{ $v.kubernetesAccess.audience | toString | quote }}
             {{- else if eq $v.kubernetesAccess.mode "impersonation" }}
             - --kubernetes-impersonation
+            {{- if $v.registeredClusters.credentialSecrets }}
+            - --registered-clusters
+            {{- end }}
             {{- with $v.oidc.groupsPrefix }}
             - --oidc-groups-prefix
             - {{ . | toString | quote }}
@@ -286,3 +290,4 @@ spec:
               - key: {{ $v.oidc.clientSecret.key }}
                 path: client-secret
         {{- end }}
+{{- end }}

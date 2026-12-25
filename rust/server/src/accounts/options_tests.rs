@@ -24,6 +24,7 @@ fn options(arguments: &[(&str, &str)]) -> PerUserOptions {
         match *flag {
             "--kubernetes-impersonation" => options.impersonation = true,
             "--read-only" => options.read_only = true,
+            "--registered-clusters" => options.registered_clusters = true,
             flag => options.set(flag, (*value).to_owned()).unwrap(),
         }
     }
@@ -49,6 +50,7 @@ fn forwarding_refuses_every_impersonation_setting() {
         ("--default-group", "kubecove:viewers"),
         ("--impersonation-allowed-group", "dev"),
         ("--impersonation-allowed-user", "anna"),
+        ("--registered-clusters", ""),
         ("--read-only", ""),
         ("--read-only-allow", "secrets"),
     ] {

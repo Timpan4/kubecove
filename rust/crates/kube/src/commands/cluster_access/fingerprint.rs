@@ -10,9 +10,13 @@
 use super::{ClusterAccess, Source};
 #[cfg(any(feature = "test-support", test))]
 use crate::commands::helpers::credential_mode::credential_mode;
-use crate::commands::helpers::{
-    credential_mode::CredentialMode, impersonation::no_session_identity,
-    session_scope::SessionScope,
+use crate::commands::{
+    helpers::{
+        credential_mode::CredentialMode,
+        impersonation::{identity_in, no_session_identity},
+        session_scope::SessionScope,
+    },
+    remote_clusters::RemoteCluster,
 };
 use crate::models::{AppError, AppErrorKind};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -70,6 +74,7 @@ impl ClusterAccess {
                     &mut kubeconfig,
                     mode,
                     scope.as_deref(),
+                    None,
                 )?;
                 Ok(fingerprint)
             }
@@ -101,7 +106,7 @@ pub(super) fn fixed_connection_fingerprint(
             hash_str(&mut hasher, "forwarded-bearer");
             hash_bytes(&mut hasher, &principal);
         }
-        CredentialMode::Impersonation => hash_impersonated_identity(&mut hasher, scope)?,
+        CredentialMode::Impersonation => hash_impersonated_identity(&mut hasher, scope, None)?,
     }
     Ok(finish(hasher))
 }
@@ -132,6 +137,7 @@ pub(crate) fn fingerprint_kubeconfig_with_principal(
     kubeconfig: &mut Kubeconfig,
     mode: CredentialMode,
     scope: Option<&SessionScope>,
+    remote: Option<&RemoteCluster>,
 ) -> Result<(ConnectionFingerprint, Option<[u8; 32]>), AppError> {
     let context = find_context(kubeconfig, cluster_context)?.clone();
 
@@ -172,7 +178,7 @@ pub(crate) fn fingerprint_kubeconfig_with_principal(
         // The identity, and not the ID token: a refresh that changes neither username nor
         // groups leaves pending reviews valid (ADR 0056).
         if mode == CredentialMode::Impersonation {
-            hash_impersonated_identity(&mut hasher, scope)?;
+            hash_impersonated_identity(&mut hasher, scope, remote)?;
         }
         None
     };
@@ -183,10 +189,12 @@ pub(crate) fn fingerprint_kubeconfig_with_principal(
 fn hash_impersonated_identity(
     hasher: &mut Sha256Context,
     scope: Option<&SessionScope>,
+    remote: Option<&RemoteCluster>,
 ) -> Result<(), AppError> {
-    let identity = scope
-        .and_then(SessionScope::effective_identity)
+    let identities = scope
+        .and_then(SessionScope::identities)
         .ok_or_else(no_session_identity)?;
+    let identity = identity_in(&identities, remote)?;
     hash_str(hasher, "impersonated");
     hash_bytes(hasher, identity.digest());
     Ok(())

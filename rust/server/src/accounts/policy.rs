@@ -5,8 +5,8 @@ use kubecove_lib::{
     control::{
         UserRecord,
         identity::{
-            EffectiveIdentity, PLACEHOLDER_USERNAME, is_kubecove_name, is_system_name,
-            is_transmissible_name,
+            EffectiveIdentity, PLACEHOLDER_USERNAME, SessionIdentities, is_kubecove_name,
+            is_system_name, is_transmissible_name,
         },
     },
     models::{AccessRefusalReason, IgnoredGroup, IgnoredGroupReason, ReadOnlyCap},
@@ -33,9 +33,9 @@ pub struct ImpersonationPolicy {
     pub read_only: Option<ReadOnlyCap>,
 }
 
-/// The identity to impersonate, or why there is none, and the groups that were left out.
+/// Whom to impersonate, or why nobody, and the groups that were left out.
 pub struct Evaluation {
-    pub identity: Result<Arc<EffectiveIdentity>, AccessRefusalReason>,
+    pub identities: Result<SessionIdentities, AccessRefusalReason>,
     pub ignored_groups: Vec<IgnoredGroup>,
 }
 
@@ -43,10 +43,34 @@ impl ImpersonationPolicy {
     pub fn evaluate(&self, subject: &str, claims: &UserClaims, user: &UserRecord) -> Evaluation {
         let mut ignored_groups = Vec::new();
         let groups = self.groups(claims, user, &mut ignored_groups);
+        let identities = self.identity(subject, claims, user, groups).map(|home| {
+            SessionIdentities::new(home, self.provider_identity(subject, claims, user))
+        });
         Evaluation {
-            identity: self.identity(subject, claims, user, groups),
+            identities,
             ignored_groups,
         }
+    }
+
+    /// Whom the sign-in alone names, for registered clusters. Who may edit a `User` or the
+    /// default group here says nothing about who may grant access there.
+    fn provider_identity(
+        &self,
+        subject: &str,
+        claims: &UserClaims,
+        user: &UserRecord,
+    ) -> Option<Arc<EffectiveIdentity>> {
+        let policy = Self {
+            default_group: None,
+            ..self.clone()
+        };
+        let user = UserRecord {
+            kubernetes_username: None,
+            groups: Vec::new(),
+            ..user.clone()
+        };
+        let groups = policy.groups(claims, &user, &mut Vec::new());
+        policy.identity(subject, claims, &user, groups).ok()
     }
 
     fn identity(

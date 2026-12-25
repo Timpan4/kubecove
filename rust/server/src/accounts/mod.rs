@@ -23,8 +23,9 @@ use axum::http::StatusCode;
 use claims::GroupsClaim;
 use kubecove_lib::{
     control::{
-        ControlClient, SelfCheck, SelfCheckError, UserRecord, WorkspaceSource,
-        identity::{EffectiveIdentity, user_object_name},
+        ClusterRefresh, ClusterRegistrar, ControlClient, SelfCheck, SelfCheckError, UserRecord,
+        WorkspaceSource,
+        identity::{SessionIdentities, user_object_name},
     },
     models::{
         AccessRefusal, AccessRefusalReason, AccessRoute, AppError, AppErrorKind, IgnoredGroup,
@@ -37,6 +38,8 @@ use tokio::sync::{Mutex, mpsc};
 /// Ends sessions whose groups or directory became stale without any event.
 const RECONCILE_INTERVAL: Duration = Duration::from_secs(15);
 const SELF_CHECK_INTERVAL: Duration = Duration::from_mins(10);
+/// How long a registered cluster can stay in use after its registration changed.
+const CLUSTER_INTERVAL: Duration = Duration::from_secs(30);
 
 /// Where `User` objects live and how this server uses them.
 pub struct Users {
@@ -75,7 +78,7 @@ pub struct Accounts {
 #[derive(Debug)]
 enum Verdict {
     /// The identity is `None` where Kubernetes reads the user's own token.
-    Allowed(Option<Arc<EffectiveIdentity>>),
+    Allowed(Option<SessionIdentities>),
     Refused(AccessRefusalReason),
     /// The sign-in itself must not be used again.
     Revoked,
@@ -113,9 +116,9 @@ impl Users {
         };
         match policy
             .evaluate(&sign_in.subject, &sign_in.claims, user)
-            .identity
+            .identities
         {
-            Ok(identity) => Verdict::Allowed(Some(identity)),
+            Ok(identities) => Verdict::Allowed(Some(identities)),
             Err(reason) => Verdict::Refused(reason),
         }
     }
@@ -201,7 +204,7 @@ impl Accounts {
     pub async fn authorize(
         &self,
         credential: &OidcCredential,
-    ) -> Result<Option<Arc<EffectiveIdentity>>, ApiError> {
+    ) -> Result<Option<SessionIdentities>, ApiError> {
         let sign_in = self.oidc.sign_in(&credential.0)?;
         let Some(users) = &self.users else {
             return Ok(None);
@@ -293,15 +296,14 @@ impl Accounts {
             .into_iter()
             .filter(|session| {
                 !(usable
+                    && !session.scope.uses_outdated_cluster()
                     && self.oidc.sign_in(&session.credential).is_ok_and(|sign_in| {
                         let name = user_object_name(&sign_in.issuer, &sign_in.subject);
                         match users.verdict(&sign_in, users.directory.get(&name).as_ref()) {
                             // Kubernetes authorized open streams with the token they
                             // started with.
                             Verdict::Allowed(None) => session.claims.same_access(&sign_in.claims),
-                            Verdict::Allowed(identity) => {
-                                session.scope.effective_identity() == identity
-                            }
+                            Verdict::Allowed(identity) => session.scope.identities() == identity,
                             Verdict::Refused(_) | Verdict::Revoked => false,
                         }
                     }))
@@ -333,7 +335,7 @@ impl Accounts {
 
     /// Follows `User` objects and sign-ins until the server stops. Nothing else revokes
     /// access, so the server must not outlive this.
-    pub async fn run(&self, check: Option<PeriodicCheck>) {
+    pub async fn run(&self, check: Option<PeriodicCheck>, registrar: Option<ClusterRegistrar>) {
         let Some(users) = &self.users else { return };
         let reconciling = async {
             let mut signals = self.signals.lock().await;
@@ -368,8 +370,32 @@ impl Accounts {
                 }
             }
         };
+        let registering = async {
+            let Some(mut registrar) = registrar else {
+                return std::future::pending::<()>().await;
+            };
+            let found = |refresh: ClusterRefresh| {
+                for report in &refresh.reports {
+                    observe::cluster_checked(&report.name, report.problem.as_deref());
+                }
+                if refresh.changed {
+                    users.directory.changed.notify_one();
+                }
+            };
+            loop {
+                match registrar.refresh().await {
+                    Ok(refresh) => {
+                        found(refresh);
+                        found(registrar.verify().await);
+                    }
+                    Err(error) => observe::clusters_failed(error.kind),
+                }
+                tokio::time::sleep(CLUSTER_INTERVAL).await;
+            }
+        };
         tokio::select! {
             () = users.directory.follow() => {}
+            () = registering => {}
             () = reconciling => {}
             () = checking => {}
         }

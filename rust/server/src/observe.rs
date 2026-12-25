@@ -501,6 +501,19 @@ pub fn self_check_failed(message: &str) {
     error!(event = "self_check_failed", message);
 }
 
+/// Cluster names and problems are operator configuration. They never hold a credential.
+pub fn cluster_checked(cluster: &str, problem: Option<&str>) {
+    if let Some(problem) = problem {
+        warn!(event = "cluster_unavailable", cluster, problem);
+    } else {
+        info!(event = "cluster_available", cluster);
+    }
+}
+
+pub fn clusters_failed(kind: AppErrorKind) {
+    warn!(event = "clusters_failed", error_kind = kind.as_str());
+}
+
 /// `command` is a declared command name or `unknown`, never request text.
 pub fn command_completed(
     session: SessionId,

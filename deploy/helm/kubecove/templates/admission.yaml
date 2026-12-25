@@ -1,4 +1,4 @@
-{{- if include "kubecove.perUser" . }}
+{{- if include "kubecove.keepsUsers" . }}
 {{- $labels := include "kubecove.labels" . }}
 {{- $clusterName := include "kubecove.clusterName" . }}
 # Kubernetes RBAC cannot see that writing a User grants its username and groups. This policy

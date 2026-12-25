@@ -139,9 +139,17 @@ impl ClusterAccess {
         match &self.source {
             Source::Kubeconfig(source) => {
                 let mut contexts = cluster_contexts_from_kubeconfig(&source.read_kubeconfig()?);
-                // Startup checked the server's privileges on this cluster only.
+                // Startup checked the server's privileges on this cluster. Registered ones have
+                // their own credential and check.
                 if let Some(home) = impersonation_context() {
                     contexts.retain(|context| context.name == home);
+                    let registered = super::remote_clusters::names();
+                    contexts.extend(registered.into_iter().filter(|name| name != home).map(
+                        |name| ClusterContext {
+                            name,
+                            is_current: false,
+                        },
+                    ));
                 }
                 Ok(contexts)
             }

@@ -85,9 +85,9 @@ export async function refusal(server: Server, cookie: string): Promise<AccessRef
 	return access;
 }
 
-export async function closesSoon(closed: Promise<string[]>, why: string): Promise<string[]> {
+export async function closesSoon(closed: Promise<string[]>, why: string, limit = REVOCATION_MS): Promise<string[]> {
 	const started = Date.now();
-	const frames = await Promise.race([closed, Bun.sleep(REVOCATION_MS).then(() => null)]);
+	const frames = await Promise.race([closed, Bun.sleep(limit).then(() => null)]);
 	assert.ok(frames, `${why}: the session stayed open for ${Date.now() - started} ms`);
 	return frames;
 }

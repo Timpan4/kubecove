@@ -22,6 +22,11 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- if ne .Values.kubernetesAccess.mode "shared" }}true{{ end }}
 {{- end }}
 
+{{- /* Whether this release runs a server that keeps users, and not only a registered cluster's account. */}}
+{{- define "kubecove.keepsUsers" -}}
+{{- if and (include "kubecove.perUser" .) (not .Values.remoteCluster) }}true{{ end }}
+{{- end }}
+
 {{- /* Setting either list restricts both. */}}
 {{- define "kubecove.allowlisted" -}}
 {{- if or .Values.impersonation.allowedGroups .Values.impersonation.allowedUsers }}true{{ end }}

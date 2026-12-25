@@ -27,6 +27,7 @@ pub(crate) const HELP: &str = "  --oidc-scopes <LIST>    Extra scopes to request
   --impersonation-allowed-user <NAME>  Only impersonate listed usernames; repeatable\n\
   --read-only             Refuse changes, Secrets and exec; needs constrained impersonation\n\
   --read-only-allow <CAP>  Allow secrets, exec, userManagement or writes:<namespace>; repeatable\n\
+  --registered-clusters   Also give access to the clusters.kubecove.io objects in the users namespace\n\
   --max-group-staleness <TIME>  End access when groups were not confirmed for this long; default 15m\n";
 
 const DEFAULT_STALENESS: Duration = Duration::from_mins(15);
@@ -39,6 +40,8 @@ pub struct UsersConfig {
     pub context: Option<String>,
     pub auto_create: bool,
     pub impersonation: Option<ImpersonationPolicy>,
+    /// Whether to serve `clusters.kubecove.io`.
+    pub registered_clusters: bool,
     /// Also how long sessions survive while `User` objects cannot be read.
     pub max_staleness: Duration,
 }
@@ -52,6 +55,7 @@ impl UsersConfig {
                 .as_ref()
                 .map(|allowlist| allowlist.groups.iter().cloned().collect()),
             read_only: policy.read_only.clone(),
+            registered: false,
         })
     }
 }
@@ -70,6 +74,7 @@ pub struct PerUserOptions {
     pub default_group: Option<String>,
     pub allowed_groups: Vec<String>,
     pub allowed_users: Vec<String>,
+    pub registered_clusters: bool,
     pub read_only: bool,
     pub read_only_allow: Vec<String>,
     pub max_staleness: Option<Duration>,
@@ -123,6 +128,7 @@ impl PerUserOptions {
                 !self.allowed_users.is_empty(),
                 "--impersonation-allowed-user",
             ),
+            (self.registered_clusters, "--registered-clusters"),
             (self.read_only, "--read-only"),
             (!self.read_only_allow.is_empty(), "--read-only-allow"),
         ]
@@ -210,6 +216,7 @@ impl PerUserOptions {
             context: self.users_context,
             auto_create,
             impersonation,
+            registered_clusters: self.registered_clusters,
             max_staleness,
         });
         Ok((Some(oidc), users))

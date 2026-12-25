@@ -4,7 +4,7 @@
 use crate::models::{AppError, AppErrorKind};
 use http::{HeaderName, HeaderValue};
 use ring::digest::{Context, SHA256};
-use std::fmt;
+use std::{fmt, sync::Arc};
 
 /// Sent for a user who has groups but no Kubernetes username. Never bind roles to it.
 pub const PLACEHOLDER_USERNAME: &str = "kubecove:user";
@@ -39,12 +39,15 @@ pub fn is_kubecove_name(value: &str) -> bool {
 /// The `metadata.name` of the `User` for one sign-in: 128 bits of SHA-256 over the
 /// length-prefixed issuer and subject. `GitOps` users compute the same name.
 pub fn user_object_name(issuer: &str, subject: &str) -> String {
-    object_name("u-", &digest(b"", &[issuer, subject]))
+    object_name("u-", &digest(b"", &[issuer.as_bytes(), subject.as_bytes()]))
 }
 
 /// The only `metadata.name` a `Workspace` of `user` with this ID may have.
 pub fn workspace_object_name(user: &str, id: &str) -> String {
-    object_name("w-", &digest(b"workspace", &[user, id]))
+    object_name(
+        "w-",
+        &digest(b"workspace", &[user.as_bytes(), id.as_bytes()]),
+    )
 }
 
 fn object_name(prefix: &str, digest: &[u8; 32]) -> String {
@@ -57,12 +60,12 @@ fn object_name(prefix: &str, digest: &[u8; 32]) -> String {
     name
 }
 
-fn digest(domain: &[u8], values: &[&str]) -> [u8; 32] {
+pub(crate) fn digest(domain: &[u8], values: &[&[u8]]) -> [u8; 32] {
     let mut hasher = Context::new(&SHA256);
     hasher.update(domain);
     for value in values {
         hasher.update(&(value.len() as u64).to_be_bytes());
-        hasher.update(value.as_bytes());
+        hasher.update(value);
     }
     let mut bytes = [0; 32];
     bytes.copy_from_slice(hasher.finish().as_ref());
@@ -128,8 +131,8 @@ impl EffectiveIdentity {
         for group in &groups {
             headers.push(header(IMPERSONATE_GROUP, group)?);
         }
-        let mut values = vec![username, subject];
-        values.extend(groups.iter().map(String::as_str));
+        let mut values = vec![username.as_bytes(), subject.as_bytes()];
+        values.extend(groups.iter().map(String::as_bytes));
         Ok(Self {
             digest: digest(b"kubecove-effective-identity-v1", &values),
             username: username.to_owned(),
@@ -158,6 +161,41 @@ impl EffectiveIdentity {
 
     pub(crate) fn headers(&self) -> &[(HeaderName, HeaderValue)] {
         &self.headers
+    }
+}
+
+/// Whom one session acts as. Like [`EffectiveIdentity`], it cannot change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionIdentities {
+    home: Arc<EffectiveIdentity>,
+    provider: Option<Arc<EffectiveIdentity>>,
+}
+
+impl SessionIdentities {
+    /// `home` counts in `KubeCove`'s own cluster. `provider` leaves out every username and
+    /// group that `KubeCove` assigned, and is `None` when nothing usable remains.
+    pub fn new(home: Arc<EffectiveIdentity>, provider: Option<Arc<EffectiveIdentity>>) -> Self {
+        Self { home, provider }
+    }
+
+    pub fn home(&self) -> &Arc<EffectiveIdentity> {
+        &self.home
+    }
+
+    /// The identity for a registered cluster.
+    pub fn remote(&self, use_assigned: bool) -> Option<&Arc<EffectiveIdentity>> {
+        if use_assigned {
+            Some(&self.home)
+        } else {
+            self.provider.as_ref()
+        }
+    }
+}
+
+/// An identity for `KubeCove`'s own cluster only.
+impl From<Arc<EffectiveIdentity>> for SessionIdentities {
+    fn from(home: Arc<EffectiveIdentity>) -> Self {
+        Self::new(home, None)
     }
 }
 
