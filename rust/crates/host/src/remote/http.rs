@@ -1,7 +1,9 @@
 //! URL validation and response decoding shared by the remote client and its sign-in.
+use flate2::read::GzDecoder;
 use kubecove_models::{AppError, AppErrorKind};
-use reqwest::Url;
+use reqwest::{Url, header::CONTENT_ENCODING};
 use serde_json::Value;
+use std::io::Read as _;
 
 pub(super) fn normalize_server_url(value: &str) -> Result<String, AppError> {
     let value = value.trim();
@@ -50,7 +52,21 @@ pub(super) fn api_url(server_url: &str, path: &str) -> Result<Url, AppError> {
 
 pub(super) async fn response_value(response: reqwest::Response) -> Result<Value, AppError> {
     let status = response.status();
-    let value = response.json::<Value>().await.map_err(network_error)?;
+    let gzip = response
+        .headers()
+        .get(CONTENT_ENCODING)
+        .is_some_and(|encoding| encoding.as_bytes().eq_ignore_ascii_case(b"gzip"));
+    let body = response.bytes().await.map_err(network_error)?;
+    let value = if gzip {
+        let mut json = Vec::new();
+        GzDecoder::new(&body[..])
+            .read_to_end(&mut json)
+            .map_err(network_error)?;
+        serde_json::from_slice::<Value>(&json)
+    } else {
+        serde_json::from_slice(&body)
+    }
+    .map_err(network_error)?;
     if status.is_success() {
         return Ok(value);
     }
