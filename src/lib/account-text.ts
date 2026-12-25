@@ -108,6 +108,8 @@ export function parseGroups(text: string): string[] {
 
 /** Why an edited list cannot be saved. The server and the `User` CRD check it again. */
 export function groupsProblem(groups: readonly string[]): string | null {
+	if (groups.length > 16) return "Add at most 16 groups.";
+	if (groups.some((group) => group.length > 256)) return "Use at most 256 characters per group name, including the kubecove: prefix.";
 	const invalid = groups.find((group) => !/^kubecove:[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?$/.test(group));
 	return invalid === undefined ? null : `"${invalid}" is not a KubeCove group. Names start with kubecove: and use printable ASCII.`;
 }
