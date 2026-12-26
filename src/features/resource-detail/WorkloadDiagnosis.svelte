@@ -77,7 +77,7 @@
 			</p>
 		{/if}
 		{#each blocks as block (block.title)}
-			<div class="rounded-md border bg-background/70 p-3 text-xs">
+			<div class="rounded-md border bg-evidence p-3 text-xs">
 				<h3 class="font-semibold">{block.title}</h3>
 				{#if block.note}<p class="mt-1 text-muted-foreground">{block.note}</p>{/if}
 				<dl class="mt-1">

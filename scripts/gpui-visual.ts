@@ -61,3 +61,15 @@ for (const view of views) {
 await mkdir(latest, { recursive: true });
 await writeFile(join(latest, "scores.json"), JSON.stringify({ ...previous, ...scores }, null, 2));
 console.log(`Visual artifacts: ${out}`);
+if (views.includes("design-system")) {
+	for (const [client, directory] of [["web", webDir], ["gpui", join(out, "gpui")]]) {
+		const reference = join("docs/handbook/design", client + ".png");
+		const actual = join(out, "compare", client + "-gallery.png");
+		const diff = join(out, "compare", client + "-gallery-diff.png");
+		await run(["magick", join(directory, "design-system.png"), "-crop", "1080x620+0+0", "+repage", actual]);
+		const comparison = Bun.spawn(["magick", "compare", "-metric", "AE", reference, actual, diff], { stderr: "pipe" });
+		const [code, changed] = await Promise.all([comparison.exited, new Response(comparison.stderr).text()]);
+		if (code > 1) throw new Error(changed);
+		console.log(`${client} gallery: ${changed.trim()} changed pixels${code ? " (review " + diff + ")" : ""}`);
+	}
+}

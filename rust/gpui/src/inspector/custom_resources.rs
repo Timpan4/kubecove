@@ -415,10 +415,11 @@ impl Inspector {
             .relative()
             .child(
                 ui::outline_button()
+                    .bg(crate::theme::Tokens::surface2())
                     .id("kinds-picker")
                     .test_support()
                     .aria_label("Kinds")
-                    .h(px(32.))
+                    .h(px(crate::design::tokens::FIELD))
                     .px(px(10.))
                     .gap(px(6.))
                     .cursor_pointer()

@@ -175,7 +175,7 @@
 		<label class="flex h-8 w-56 items-center gap-2 rounded-md border bg-muted/20 px-2 text-muted-foreground focus-within:ring-2 focus-within:ring-ring">
 			<Search class="size-3.5 shrink-0" aria-hidden="true" />
 			<Input class="h-full border-0 bg-transparent p-0 shadow-none focus-visible:ring-0" aria-label="Resource action filter" placeholder="Filter actions" bind:value={filter} />
-			<kbd class="text-[0.65rem]">/</kbd>
+			<kbd class="text-eyebrow">/</kbd>
 		</label>
 	</div>
 
@@ -197,7 +197,7 @@
 				<article class="py-3 pl-1" data-resource-action={row.id}>
 					<div class="flex flex-wrap items-start justify-between gap-3">
 						<div class="min-w-0 flex-1">
-							<div class="flex items-center gap-2 font-medium">{row.label}{#if pendingText}<span class="rounded-full bg-sky-500/10 px-2 py-0.5 text-[0.7rem] font-normal text-sky-300">Pending</span>{/if}</div>
+							<div class="flex items-center gap-2 font-medium">{row.label}{#if pendingText}<span class="rounded-full bg-sky-500/10 px-2 py-0.5 text-label font-normal text-sky-300">Pending</span>{/if}</div>
 							<p class="mt-1 break-words text-xs text-muted-foreground">{currentRowLabel(row, actionState, resource.kind)}</p>
 							{#if pendingText}<p class="mt-1 text-xs text-sky-300">{pendingText}</p>{/if}
 							{#if !canAct}<p class="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><LockKeyhole class="size-3.5" aria-hidden="true" />Needs {permission?.requiredPermission || fallbackPermission(rowAction, resource.kind)}{#if permission?.reason}<span>· {permission.reason}</span>{:else if !permission}<span>· Permission has not been confirmed</span>{/if}</p>{/if}

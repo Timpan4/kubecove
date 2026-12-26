@@ -106,7 +106,7 @@
 </script>
 
 {#snippet evidence(card: GatewayCard)}
-	<div role="group" aria-label={card.title} class="flex min-w-0 flex-col gap-2 rounded-md border bg-background/70 p-3">
+	<div role="group" aria-label={card.title} class="flex min-w-0 flex-col gap-2 rounded-md border bg-evidence p-3">
 		<div class="flex flex-wrap items-center gap-2">
 			<span class="min-w-0 break-all text-xs font-semibold">{card.title}</span>
 			{#if card.verdict}
@@ -151,7 +151,7 @@
 	</div>
 {/snippet}
 
-<section class="flex shrink-0 flex-col gap-3 rounded-md border bg-background/30 p-3" aria-label="Gateway API evidence">
+<section class="flex shrink-0 flex-col gap-3 rounded-md border bg-evidence p-3" aria-label="Gateway API evidence">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div class="text-xs font-semibold uppercase text-muted-foreground">Gateway API evidence</div>
 		<Button type="button" variant="outline" size="sm" disabled={inspection.isFetching} onclick={() => inspection.refetch()}>

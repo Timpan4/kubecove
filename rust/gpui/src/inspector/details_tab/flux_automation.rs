@@ -259,7 +259,7 @@ fn steps(path: usize, steps: &[FluxImageStep]) -> Div {
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.7))
+        .bg(Tokens::evidence())
         .children(steps.iter().enumerate().map(|(index, step)| {
             let label = match step.kind {
                 FluxImageStepKind::Selection => "Selection",

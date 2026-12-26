@@ -159,7 +159,7 @@ impl Inspector {
             .rounded(px(8.))
             .border_1()
             .border_color(Tokens::border())
-            .bg(Tokens::background().opacity(0.7))
+            .bg(Tokens::evidence())
             .child(header);
         if idle {
             let intro = format!(
@@ -409,7 +409,7 @@ fn consumer(id: &str, row: &Row, cx: &mut Context<Inspector>) -> Div {
                     .map(|note| ui::xs(note.clone()).w_full().min_w_0()),
             )
             .children(row.evidence.iter().map(|line| {
-                ui::muted(ui::text(line.clone(), 11., 16.5))
+                ui::muted(ui::text(line.clone(), crate::design::tokens::LABEL, 16.5))
                     .w_full()
                     .min_w_0()
             }))

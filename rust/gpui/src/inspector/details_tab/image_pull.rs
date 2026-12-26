@@ -62,7 +62,7 @@ pub(super) fn image_pull_section(evidence: &[PullEvidence]) -> Option<Div> {
                 div()
                     .p(px(8.))
                     .rounded(px(8.))
-                    .bg(Tokens::background().opacity(0.4))
+                    .bg(Tokens::evidence())
                     .child(ui::muted(ui::xs(NOTE))),
             ),
     )

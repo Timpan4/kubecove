@@ -58,7 +58,7 @@
 				<div class="flex items-center gap-2 text-xs text-muted-foreground"><Spinner />Checking with the API server</div>
 			{/if}
 			{#each sections as section (section.title)}
-				<div role="group" aria-label={section.title} class={["min-w-0 rounded-md border p-3 text-xs", section.caution ? "border-amber-500/35 bg-amber-500/5" : "bg-background/70"]}>
+				<div role="group" aria-label={section.title} class={["min-w-0 rounded-md border p-3 text-xs", section.caution ? "border-amber-500/35 bg-amber-500/5" : "bg-evidence"]}>
 					<h3 class="mb-1.5 font-semibold text-muted-foreground">{section.title}</h3>
 					{#if section.lines.some(({ label }) => !label)}
 						<ul class="flex flex-col gap-1">

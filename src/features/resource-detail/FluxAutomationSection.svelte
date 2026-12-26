@@ -58,7 +58,7 @@
 {/snippet}
 
 {#snippet objectCard(item: FluxTraceObject)}
-	<div class="rounded-md border bg-background/70 p-3 text-xs">
+	<div class="rounded-md border bg-evidence p-3 text-xs">
 		<h4 class="mb-2 break-words font-semibold text-muted-foreground">{objectTitle(item)}</h4>
 		<dl>
 			{#each item.facts as fact (fact.label)}
@@ -99,7 +99,7 @@
 		{#each trace?.imagePaths ?? [] as path, index (index)}
 			<div class="flex flex-col gap-2">
 				<p class="text-sm font-semibold">{path.summary}</p>
-				<ol class="rounded-md border bg-background/70 px-3 py-1.5 text-xs">
+				<ol class="rounded-md border bg-evidence px-3 py-1.5 text-xs">
 					{#each path.steps as step (step.kind)}
 						{@const state = STEP_STATES[step.state]}
 						<li class="grid grid-cols-[7rem_minmax(0,1fr)] gap-2 border-b py-1.5 last:border-b-0">
@@ -115,7 +115,7 @@
 					{@render objectCard(item)}
 				{/each}
 				{#if path.pods.length > 0}
-					<div class="rounded-md border bg-background/70 p-3 text-xs">
+					<div class="rounded-md border bg-evidence p-3 text-xs">
 						<h4 class="mb-2 font-semibold text-muted-foreground">Pods with this image</h4>
 						{#each path.pods as pod (pod.object.uid ?? objectName(pod.object))}
 							<div class="flex flex-col gap-0.5 border-b py-1.5 last:border-b-0">

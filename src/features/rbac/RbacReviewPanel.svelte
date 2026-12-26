@@ -101,7 +101,7 @@
 		</div>
 		<div class="space-y-2.5 p-3">
 			<div>
-				<p class="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">Affected identities</p>
+				<p class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Affected identities</p>
 				<div class="mt-1.5 flex flex-wrap gap-1">
 					{#each subjects as subject}
 						<Badge variant="outline" class="font-mono font-normal">{subject}</Badge>

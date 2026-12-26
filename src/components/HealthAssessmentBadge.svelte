@@ -1,4 +1,6 @@
 <script lang="ts">
+	import StatusIndicator from "./design/StatusIndicator.svelte";
+	import PartialEvidence from "./design/PartialEvidence.svelte";
 	import { tick } from "svelte";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import type { HealthAssessment } from "@/lib/types";
@@ -44,14 +46,7 @@
 					? ""
 					: "Backend contract missing",
 	);
-	const variant = $derived(healthState === "degraded" ? "destructive" : "outline");
-	const tone = $derived(
-		healthState === "healthy"
-			? "border-emerald-500/50 text-emerald-700 dark:text-emerald-300"
-			: healthState === "needsAttention"
-				? "border-amber-500/50 text-amber-700 dark:text-amber-300"
-				: "",
-	);
+	const indicatorState = $derived(pending.shown ? "pending" : healthState ?? "unknown");
 
 	function raw<Value>(value: Value): string {
 		return isString(value) ? value : (JSON.stringify(value) ?? String(value));
@@ -67,7 +62,7 @@
 		{#if tooltipReady}
 		<Tooltip>
 			<TooltipTrigger id={triggerId} type="button" class="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-				<Badge {variant} class={tone}>{label}</Badge>
+				{#if label}<StatusIndicator state={indicatorState} {label} />{/if}
 			</TooltipTrigger>
 			<TooltipContent class="max-w-sm flex-col items-stretch rounded-lg border border-border bg-surface-2 p-3 text-popover-foreground shadow-xl">
 				<div class="grid gap-3 text-xs">
@@ -88,20 +83,20 @@
 		{:else}
 			<button id={triggerId} type="button" class="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
 				onpointerenter={() => void activateTooltip(false)} onfocus={() => void activateTooltip(true)}>
-				<Badge {variant} class={tone}>{label}</Badge>
+				{#if label}<StatusIndicator state={indicatorState} {label} />{/if}
 			</button>
 		{/if}
 	{:else}
-		<Badge {variant} class={tone}>{label}</Badge>
+		{#if label}<StatusIndicator state={indicatorState} {label} />{/if}
 		<span class="truncate text-[0.6875rem] text-muted-foreground" title={source}>Source: {source}</span>
 	{/if}
 	{#if assessment?.completeness === "partial"}
-		<Badge variant="outline" class="border-dashed">Partial</Badge>
+		<PartialEvidence />
 	{/if}
 </div>
 
 {#if details && assessment}
-	<details class="mt-2 rounded-md border bg-background/40 p-2 text-xs">
+	<details class="rounded-md border bg-surface-2 p-2 text-xs">
 		<summary class="cursor-pointer font-medium">Health evidence</summary>
 		<ul class="mt-2 grid gap-1.5 text-muted-foreground">
 			{#each assessment.evidence as evidence}

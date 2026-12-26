@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ResourceFact from "@/components/design/ResourceFact.svelte";
 	import { Check, Copy } from "lucide-svelte";
 	import HealthAssessmentBadge from "@/components/HealthAssessmentBadge.svelte";
 	import { Badge, Button } from "@/components/ui/svelte";
@@ -76,7 +77,7 @@
 						{@const selected = key === selectedKey}
 						<article
 							class={cnfast(
-								"overflow-hidden rounded-md border border-l-4 bg-background/35 transition-[background-color,border-color] duration-150",
+								"overflow-hidden rounded-md border border-l-4 bg-evidence transition-[background-color,border-color] duration-150",
 								severityClass(item),
 								selected && "border-primary bg-primary/10",
 							)}
@@ -103,13 +104,13 @@
 									<HealthAssessmentBadge assessment={item.resource.healthAssessment} />
 								</div>
 								<div class="mt-2 flex flex-wrap gap-1.5">
-									{#if item.resource.status}<Badge variant="outline">{item.resource.status}</Badge>{/if}
-									{#if item.resource.ready}<Badge variant="outline">Ready {item.resource.ready}</Badge>{/if}
+									{#if item.resource.status}<ResourceFact label={String(item.resource.status)} />{/if}
+									{#if item.resource.ready}<ResourceFact label={`Ready ${item.resource.ready}`} />{/if}
 									{#if item.resource.restarts && item.resource.restarts > 0}
-										<Badge variant="outline">{item.resource.restarts} restarts</Badge>
+										<ResourceFact label={`${item.resource.restarts} restarts`} />
 									{/if}
 									{#if item.warningEventCount > 0}
-										<Badge variant="outline">{item.warningEventCount} warnings</Badge>
+										<ResourceFact label={`${item.warningEventCount} warnings`} />
 									{/if}
 								</div>
 								<p class="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">

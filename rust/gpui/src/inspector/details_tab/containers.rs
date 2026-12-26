@@ -80,7 +80,7 @@ fn table(headers: &[&str], rows: Vec<Div>) -> Div {
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.8))
+        .bg(Tokens::evidence())
         .child(table_body(headers, rows))
 }
 

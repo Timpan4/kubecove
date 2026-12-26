@@ -138,11 +138,7 @@ fn answer(answer: &Answer, found: bool) -> impl IntoElement + use<> {
             Palette::amber500(0.05),
         )
     } else {
-        (
-            "Request accepted",
-            Tokens::border(),
-            Tokens::background().opacity(0.7),
-        )
+        ("Request accepted", Tokens::border(), Tokens::evidence())
     };
     div()
         .id("flux-submission")

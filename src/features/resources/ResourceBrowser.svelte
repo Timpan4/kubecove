@@ -4,7 +4,9 @@
 	import ResourceLiveStatusMenu from "@/components/ResourceLiveStatusMenu.svelte";
 	import { markStartup } from "@/lib/startup-marks";
 	import FriendlyError from "@/components/FriendlyError.svelte";
-	import { Empty, EmptyDescription, EmptyHeader, EmptyTitle, Spinner } from "@/components/ui/svelte";
+	import LoadingState from "@/components/design/LoadingState.svelte";
+	import ResourceEmpty from "./ResourceEmpty.svelte";
+	import { Spinner } from "@/components/ui/svelte";
 	import ResourceBrowserMapPane from "./ResourceBrowserMapPane.svelte";
 	import ResourceTablePane from "./ResourceTablePane.svelte";
 	import { argoApplicationInspection } from "@/lib/argo-application-inspection.svelte";
@@ -608,31 +610,20 @@
 		/>
 	{/if}
 	{#if !clusterContext}
-		<Empty class="min-h-52 border border-dashed">
-			<EmptyHeader>
-				<EmptyTitle>No cluster context</EmptyTitle>
-				<EmptyDescription>Select a workspace with a cluster context.</EmptyDescription>
-			</EmptyHeader>
-		</Empty>
+		<ResourceEmpty title="No cluster context" description="Select a workspace with a cluster context." />
 	{:else if fetchKeys.length === 0}
-		<Empty class="min-h-52 border border-dashed">
-			<EmptyHeader>
-				<EmptyTitle>No resource scope</EmptyTitle>
-				<EmptyDescription>{readNamespaces ? "Select at least one kind." : "No resources match current scope and filters."}</EmptyDescription>
-			</EmptyHeader>
-		</Empty>
+		<ResourceEmpty title="No resource scope" description={readNamespaces ? "Select at least one kind." : "No resources match current scope and filters."} />
 	{:else if resourceError && errorReplacesBrowser}
 		<FriendlyError
 			error={resourceError}
 			context={{ operation: "resourcesLoad", fallbackTitle: "Failed to load resources" }}
 		/>
 	{:else if loading.active}
-		<div class="flex min-h-52 items-center justify-center gap-2 text-xs text-muted-foreground">
-			{#if loading.shown}
-				<Spinner />
-				<span>Loading resources</span>
-			{/if}
-		</div>
+		{#if loading.shown}
+			<LoadingState compact label="Loading resources" />
+		{:else}
+			<div class="min-h-[var(--kc-empty-height)]"></div>
+		{/if}
 	{:else}
 		{#if tableNotice}
 			{@const label = noticeText(tableNotice, notice.map && !sharedNotice ? "Table" : undefined)}

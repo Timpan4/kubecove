@@ -24,5 +24,6 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "e2e"]
+  "include": ["src", "e2e"],
+  "exclude": ["e2e/artifacts"]
 }

@@ -1,6 +1,7 @@
 <script lang="ts">
+	import StatusLabel from "@/components/design/StatusLabel.svelte";
 	import { onMount } from "svelte";
-	import { Badge, Button } from "@/components/ui/svelte";
+	import { Button } from "@/components/ui/svelte";
 	import { createFiniteReadRequest } from "@/lib/finite-read-lifecycle";
 	import { settingsStore } from "@/lib/settings-store";
 	import { cancelBackendRequests, getDeliveryTrace, type TauriClient } from "@/lib/tauri";
@@ -17,7 +18,7 @@
 	import DeliveryCopy from "./DeliveryCopy.svelte";
 	import { deliveryTarget } from "./delivery-objects";
 	import { deliveryState } from "./delivery-trace";
-	import { compactToneBadgeClass, toneBadgeVariant } from "./detailPresentation";
+
 
 	// One comparison of two copies. The parent mounts a new one for each Compare and destroys it when
 	// the choice changes, which cancels both reads and drops any late reply.
@@ -82,7 +83,7 @@
 			<span class="min-w-0 wrap-anywhere font-medium text-foreground">{side.title}</span>
 			{#if side.state}
 				{@const state = deliveryState(side.state)}
-				<Badge variant={toneBadgeVariant(state.tone)} class={compactToneBadgeClass(state.tone)}>{state.label}</Badge>
+				<StatusLabel tone={state.tone} label={state.label} />
 			{/if}
 		</div>
 		<div class="wrap-anywhere text-muted-foreground">
@@ -102,7 +103,7 @@
 							{#if revision.copyValue}<DeliveryCopy copy={revision.copyValue} />{/if}
 						</div>
 						{#each revision.evidence as line, lineIndex (lineIndex)}
-							<p class="break-words text-[0.6875rem] text-muted-foreground">{line}</p>
+							<p class="break-words text-label text-muted-foreground">{line}</p>
 						{/each}
 					</div>
 				{/each}
@@ -116,7 +117,7 @@
 				{#if blocker.note}<p class="max-w-full break-words text-muted-foreground">{blocker.note}</p>{/if}
 				{#if blocker.nextEligibleAt}<p class="font-semibold">Next eligible {blocker.nextEligibleAt}</p>{/if}
 				{#each blocker.evidence as line, lineIndex (lineIndex)}
-					<p class="max-w-full break-words text-[0.6875rem] text-muted-foreground">{line}</p>
+					<p class="max-w-full break-words text-label text-muted-foreground">{line}</p>
 				{/each}
 				{#if blocker.inspect}
 					{@const inspect = blocker.inspect}

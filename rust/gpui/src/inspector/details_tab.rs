@@ -28,9 +28,7 @@ use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use crate::ui::{self, Tone};
 use gpui_kit::{AnyElement, Context, Div, SharedString, div, prelude::*, px};
-use kubecove_lib::models::{
-    HealthAssessmentCompleteness, HealthAssessmentState, ResourceDetailSection, ResourceSummary,
-};
+use kubecove_lib::models::{HealthAssessmentCompleteness, ResourceDetailSection};
 
 /// `grid grid-cols-[7rem_minmax(0,1fr)] gap-2 py-1.5`; `metadata_card` adds the row borders.
 pub(super) fn row(label: &str, value: impl IntoElement) -> Div {
@@ -54,7 +52,7 @@ pub(super) fn metadata_card(title: &str, rows: Vec<Div>) -> Div {
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.7))
+        .bg(Tokens::evidence())
         .child(
             ui::muted(ui::semibold(ui::xs(title.to_owned())))
                 .mb(px(8.))
@@ -169,16 +167,6 @@ fn evidence_card((index, section): (usize, &ResourceDetailSection)) -> Div {
     metadata_card(&section.title, rows)
 }
 
-fn health(summary: &ResourceSummary) -> (Tone, &'static str) {
-    match summary.health_assessment.state {
-        HealthAssessmentState::Healthy => (Tone::Success, "Healthy"),
-        HealthAssessmentState::NeedsAttention => (Tone::Warning, "Needs attention"),
-        HealthAssessmentState::Degraded => (Tone::Error, "Degraded"),
-        HealthAssessmentState::Unknown => (Tone::Neutral, "Unknown"),
-        HealthAssessmentState::NotEvaluated => (Tone::Neutral, "Not evaluated"),
-    }
-}
-
 /// One section where the order puts it, or `None` when it has nothing to show for this object.
 fn section(
     inspector: &Inspector,
@@ -238,12 +226,11 @@ pub(super) fn details_tab(
     let timezone = inspector.persisted.preferences.timestamp_timezone;
     let loading = &inspector.loading;
     let summary = &detail.data.summary;
-    let (tone, label) = health(summary);
     let source = health_source(&summary.health_assessment.winning_sources);
     // One wrapping badge row (the `HealthAssessmentBadge` group and its closed
     // `<details>` are flex items), the incident summary, then the metadata section.
-    let fact_badge = |id: &'static str, text: String| {
-        ui::status_badge(Tone::Neutral, text.clone())
+    let fact_badge = |id: &'static str, tone: Tone, text: String| {
+        ui::resource_fact(tone, text.clone())
             .id(id)
             .test_support()
             .aria_label(text)
@@ -275,8 +262,9 @@ pub(super) fn details_tab(
                 .flex_wrap()
                 .items_start()
                 .gap(px(8.))
-                .child(ui::outline_badge(summary.kind.clone()))
-                .child(ui::outline_badge(
+                .child(ui::resource_fact(Tone::Neutral, summary.kind.clone()))
+                .child(ui::resource_fact(
+                    Tone::Neutral,
                     summary.namespace.clone().unwrap_or("cluster".into()),
                 ))
                 .child(
@@ -285,22 +273,39 @@ pub(super) fn details_tab(
                         .items_center()
                         .gap(px(6.))
                         .min_w_0()
-                        .child(ui::status_badge(tone, label))
+                        .child(super::surface::health_state_badge(
+                            summary.health_assessment.state,
+                        ))
                         .when(
                             summary.health_assessment.completeness
                                 == HealthAssessmentCompleteness::Partial,
-                            |row| row.child(ui::outline_badge("Partial").border_dashed()),
+                            |row| row.child(crate::design::partial()),
                         )
                         .child(
-                            ui::muted(ui::text(format!("Source: {source}"), 11., 20.)).truncate(),
+                            ui::muted(ui::text(
+                                format!("Source: {source}"),
+                                crate::design::tokens::LABEL,
+                                20.,
+                            ))
+                            .truncate(),
                         ),
                 )
                 .child(status::health_evidence(detail, cx))
                 .when_some(summary.ready.clone(), |row, ready| {
-                    row.child(fact_badge("detail-ready", format!("Ready {ready}")))
+                    row.child(fact_badge(
+                        "detail-ready",
+                        super::table_columns::ready_chip(summary)
+                            .map_or(Tone::Neutral, |(tone, _)| tone),
+                        format!("Ready {ready}"),
+                    ))
                 })
                 .child(fact_badge(
                     "detail-restarts",
+                    if summary.restarts.unwrap_or(0) > 0 {
+                        Tone::Warning
+                    } else {
+                        Tone::Neutral
+                    },
                     format!(
                         "Restarts {}",
                         summary
@@ -339,7 +344,7 @@ pub(super) fn details_tab(
                 .rounded(px(8.))
                 .border_1()
                 .border_color(Tokens::border())
-                .bg(Tokens::background().opacity(0.3))
+                .bg(Tokens::evidence())
                 .child(ui::muted(ui::caps("Metadata", 12.)).mb(px(8.)))
                 .child(
                     div()

@@ -118,7 +118,7 @@ pub(super) fn section(
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.7))
+        .bg(Tokens::evidence())
         .child(header(query.fetching(), cx));
     let path = match query.settled() {
         _ if phase.shown() => {
@@ -394,7 +394,7 @@ fn severity(severity: PathFindingSeverity) -> (&'static str, Tone, Hsla, Hsla) {
             "Unverified",
             Tone::Neutral,
             Tokens::muted(),
-            Tokens::background().opacity(0.5),
+            Tokens::evidence(),
         ),
     }
 }

@@ -2,6 +2,7 @@
 @layer theme, base, xyflow, components, utilities;
 @import "tailwindcss" source("./");
 @import "tw-animate-css";
+@import "./components/design/tokens.css";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 @import "@fontsource-variable/inter";
@@ -112,6 +113,14 @@
 }
 
 @theme inline {
+  --color-evidence: color-mix(in srgb, var(--muted) 50%, var(--card));
+  --text-caption: var(--kc-caption);
+  --text-eyebrow: var(--kc-eyebrow);
+  --text-label: var(--kc-label);
+  --text-compact: var(--kc-compact);
+  --text-body: var(--kc-body);
+  --text-subheading: var(--kc-subheading);
+  --text-heading: var(--kc-heading);
   --font-sans: 'Inter Variable', sans-serif;
   --font-heading: 'Geist Variable', 'Inter Variable', sans-serif;
   --font-mono: 'Geist Mono Variable', 'SFMono-Regular', ui-monospace, monospace;

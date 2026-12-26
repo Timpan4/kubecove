@@ -420,7 +420,7 @@ fn argo_tab(
                         .rounded(px(8.))
                         .border_1()
                         .border_color(Tokens::border())
-                        .bg(Tokens::background().opacity(0.4))
+                        .bg(Tokens::evidence())
                         .cursor_pointer()
                         .on_click(cx.listener(|this, _, _, cx| {
                             if let Some(state) = this.argo_tab_state() {
@@ -481,8 +481,11 @@ fn argo_tab(
                         .items_center()
                         .gap(px(8.))
                         .child(ui::muted(ui::xs("Raw Argo:")))
-                        .child(ui::outline_badge(format!("Health {health}")))
-                        .child(ui::outline_badge(format!("Sync {sync}")))
+                        .child(ui::resource_fact(
+                            ui::Tone::Neutral,
+                            format!("Health {health}"),
+                        ))
+                        .child(ui::resource_fact(ui::Tone::Neutral, format!("Sync {sync}")))
                         .when_some(
                             view.and_then(|view| view.operation_state.clone()),
                             |row, state| row.child(surface::secondary_badge(state)),
@@ -512,7 +515,7 @@ fn argo_tab(
                         .rounded(px(8.))
                         .border_1()
                         .border_color(Tokens::border())
-                        .bg(Tokens::background().opacity(0.5))
+                        .bg(Tokens::evidence())
                         .font_family(MONO)
                         .text_size(px(12.))
                         .line_height(px(16.))

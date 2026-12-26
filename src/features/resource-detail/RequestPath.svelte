@@ -1,7 +1,8 @@
 <script lang="ts">
+	import StatusLabel from "@/components/design/StatusLabel.svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { RefreshCw } from "lucide-svelte";
-	import { Badge, Button } from "@/components/ui/svelte";
+	import { Button } from "@/components/ui/svelte";
 	import { messageFromError } from "@/lib/error-redaction";
 	import { finiteRead } from "@/lib/finite-read-lifecycle";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
@@ -9,7 +10,7 @@
 	import { queryKeys } from "@/lib/queryKeys";
 	import { getRequestPath, type TauriClient } from "@/lib/tauri";
 	import type { PathFinding, PathObject, ResourceSummary } from "@/lib/types";
-	import { compactToneBadgeClass, incidentToneClass, toneBadgeVariant } from "./detailPresentation";
+	import { incidentToneClass } from "./detailPresentation";
 	import RequestPathRelated from "./RequestPathRelated.svelte";
 	import { pathObjectResource, SEVERITY, unexplainedFindings } from "./request-path-model";
 
@@ -46,7 +47,7 @@
 	{@const severity = SEVERITY[finding.severity]}
 	{@const next = finding.next}
 	<div class={`flex flex-col items-start gap-1.5 rounded-md border border-l-4 px-2.5 py-1.5 text-xs ${incidentToneClass(severity.tone)}`}>
-		<Badge variant={toneBadgeVariant(severity.tone)} class={compactToneBadgeClass(severity.tone)}>{severity.label}</Badge>
+		<StatusLabel tone={severity.tone} label={severity.label} />
 		<p class="max-w-full leading-snug [overflow-wrap:anywhere]">{finding.message}</p>
 		{#if next && onOpenResource}
 			<Button type="button" variant="outline" size="sm" class="max-w-full" onclick={() => open(next)}>
@@ -56,7 +57,7 @@
 	</div>
 {/snippet}
 
-<section class="flex flex-col gap-3 rounded-md border bg-background/70 p-3 text-xs" aria-label="Configured path" aria-busy={query.isFetching}>
+<section class="flex flex-col gap-3 rounded-md border bg-evidence p-3 text-xs" aria-label="Configured path" aria-busy={query.isFetching}>
 	<div class="flex items-center justify-between gap-2">
 		<h3 class="font-semibold uppercase text-muted-foreground">Configured path</h3>
 		<Button type="button" variant="ghost" size="icon-sm" aria-label="Refresh configured path" disabled={query.isFetching} onclick={() => query.refetch()}>

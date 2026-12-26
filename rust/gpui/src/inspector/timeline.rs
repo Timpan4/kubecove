@@ -24,7 +24,7 @@ pub(super) fn signal_accent(tone: SignalTone) -> (Hsla, Hsla) {
         SignalTone::Warning => (Palette::amber500(1.), Palette::amber500(0.05)),
         SignalTone::Info => (Palette::sky500(1.), Palette::sky500(0.05)),
         SignalTone::Success => (Palette::emerald500(1.), Palette::emerald500(0.05)),
-        SignalTone::Neutral => (Tokens::muted(), Tokens::background().opacity(0.5)),
+        SignalTone::Neutral => (Tokens::muted(), Tokens::evidence()),
     }
 }
 
@@ -104,7 +104,10 @@ pub(super) fn incident_signals(
                 div()
                     .min_w_0()
                     .child(ui::semibold(ui::xs(signal.label)))
-                    .child(ui::muted(ui::text(signal.value, 12., 16.5)).mt(px(4.))),
+                    .child(
+                        ui::muted(ui::text(signal.value, crate::design::tokens::COMPACT, 16.5))
+                            .mt(px(4.)),
+                    ),
             )
             // `compactToneBadgeClass`: `rounded-full px-2 py-0 text-[0.6875rem]`.
             .child(badge(tone_colors(signal.tone), 11., None, signal.source))
@@ -127,15 +130,13 @@ fn card_tone(tone: SignalTone) -> (Hsla, Hsla) {
         SignalTone::Error => (Palette::red500(0.2), Palette::red500(0.05)),
         SignalTone::Warning => (Palette::amber500(0.2), Palette::amber500(0.05)),
         SignalTone::Info => (Palette::sky500(0.2), Palette::sky500(0.05)),
-        SignalTone::Neutral | SignalTone::Success => {
-            (Tokens::border(), Tokens::background().opacity(0.3))
-        }
+        SignalTone::Neutral | SignalTone::Success => (Tokens::border(), Tokens::evidence()),
     }
 }
 
 /// `text-[0.6875rem]` inheriting `text-xs/relaxed` (1.625).
 fn small(content: impl Into<gpui_kit::SharedString>) -> Div {
-    ui::text(content, 11., 17.875)
+    ui::text(content, crate::design::tokens::LABEL, 17.875)
 }
 
 fn ghost_button(
@@ -153,15 +154,20 @@ fn ghost_button(
         .h(px(24.))
         .px(px(8.))
         .rounded(px(8.))
-        .child(ui::medium(ui::text(label, 12., 19.5)))
+        .child(ui::medium(ui::text(
+            label,
+            crate::design::tokens::COMPACT,
+            19.5,
+        )))
         .on_click(on_click)
 }
 
 fn evidence(item: &TimelineItem) -> crate::targets::ObservedElement<gpui_kit::Stateful<Div>> {
     let row = |label: &str, value: String, mono: bool| {
         [
-            ui::text(label.to_owned(), 11., 16.).text_color(Tokens::foreground().opacity(0.65)),
-            ui::text(value, 11., 16.)
+            ui::text(label.to_owned(), crate::design::tokens::LABEL, 16.)
+                .text_color(Tokens::foreground().opacity(0.65)),
+            ui::text(value, crate::design::tokens::LABEL, 16.)
                 .when(mono, |value| value.font_family(MONO))
                 .when(!mono, |value| value.font_weight(FontWeight::MEDIUM)),
         ]
@@ -214,7 +220,11 @@ fn evidence(item: &TimelineItem) -> crate::targets::ObservedElement<gpui_kit::St
         .border_color(Tokens::foreground().opacity(0.1))
         .text_color(Tokens::foreground().opacity(0.9))
         .when(has_detail, |pane| {
-            pane.child(ui::text(item.detail.clone(), 12., 19.5))
+            pane.child(ui::text(
+                item.detail.clone(),
+                crate::design::tokens::COMPACT,
+                19.5,
+            ))
         })
         .child(list)
 }
@@ -271,7 +281,9 @@ fn entry(
                 .flex()
                 .items_center()
                 .justify_end()
-                .child(ui::muted(ui::text(time, 11., 20.)).font_family(MONO)),
+                .child(
+                    ui::muted(ui::text(time, crate::design::tokens::LABEL, 20.)).font_family(MONO),
+                ),
         )
         .child(
             div()
@@ -319,7 +331,10 @@ fn entry(
                                     .h(px(1.))
                                     .bg(Tokens::card().blend(background)),
                             )
-                            .child(ui::medium(ui::text(source, 11., 12.)).text_color(accent)),
+                            .child(
+                                ui::medium(ui::text(source, crate::design::tokens::LABEL, 12.))
+                                    .text_color(accent),
+                            ),
                     ),
                 )
                 .child(
@@ -337,7 +352,7 @@ fn entry(
                         .py(px(6.))
                         .child({
                             let title = entries::timeline_title(item, resource_kind);
-                            ui::medium(ui::text(title.clone(), 12., 20.))
+                            ui::medium(ui::text(title.clone(), crate::design::tokens::COMPACT, 20.))
                                 .id(gpui_kit::SharedString::from(format!(
                                     "timeline-title:{key}"
                                 )))

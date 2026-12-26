@@ -191,7 +191,7 @@ impl Inspector {
             .rounded(px(8.))
             .border_1()
             .border_color(Tokens::border())
-            .bg(Tokens::background().opacity(0.7))
+            .bg(Tokens::evidence())
             .child(header);
         if loading.shown() {
             section = section.child(
@@ -429,9 +429,13 @@ fn copy(
 
 /// `text-[0.6875rem] text-muted-foreground`: the basis, object and field behind a fact.
 fn evidence(line: &str) -> Div {
-    ui::muted(ui::text(line.to_owned(), 11., 16.5))
-        .w_full()
-        .min_w_0()
+    ui::muted(ui::text(
+        line.to_owned(),
+        crate::design::tokens::LABEL,
+        16.5,
+    ))
+    .w_full()
+    .min_w_0()
 }
 
 /// `elsewhere`: Rollout diagnosis states the cause that the blocker's message names. It holds the

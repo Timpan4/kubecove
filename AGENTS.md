@@ -24,6 +24,13 @@ Kubernetes access, supported operations, Argo CD integration beyond approved sco
 long-lived storage of cluster data, the JavaScript runtime or the package manager.
 An ADR is also required for a second router, table, state, styling or command-wrapper library.
 
+## UI work in Svelte and GPUI
+
+- Before designing or editing UI, read the [design system](docs/handbook/design-system.md), [component registry](scripts/design/registry.json) and [UI workflow](.agents/skills/kubecove-design/SKILL.md). Inspect both implementations and the nearest existing screen.
+- Reuse the registered component and its public API. Extend it in both clients when needed. Keep product-specific layouts in their feature. Preserve the map, keyboard behavior, guarded actions and evidence semantics.
+- Register new shared roles with paired examples, a shared parity scenario and handbook guidance. Use semantic tokens. Do not edit generated files by hand or increase the legacy allowance to make a check pass.
+- Run `bun run design:check`, the affected parity scenarios and paired visual captures. Inspect the screenshots at actual size. Include the evidence and any remaining differences in the handoff.
+
 ## Implementation
 
 - Declare server commands once in [`command_contract!`](rust/crates/models/src/command_contract.rs). Put handlers in the owning [domain crate](rust/crates/README.md) under `src/commands/`. Supply Rust serde models, TypeScript types, typed wrappers and user-visible errors.

@@ -38,12 +38,11 @@ pub(super) fn health_evidence(
         .id("details-health-evidence")
         .test_support()
         .aria_label("Health evidence")
-        .mt(px(8.))
         .p(px(8.))
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.4))
+        .bg(Tokens::surface2())
         .cursor_pointer()
         .on_click(cx.listener(|this, _, _, cx| {
             if let Some(detail) = this.details_status_detail() {
@@ -387,7 +386,7 @@ fn raw_pod_status(payload: &Value, detail: &ResourceDetail, cx: &mut Context<Ins
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.3))
+        .bg(Tokens::evidence())
         .child(toggle)
         .when(open, |block| {
             let text = raw_status_value(payload);
@@ -444,7 +443,7 @@ fn table(headers: &[&str], rows: Vec<Vec<Div>>) -> Div {
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.8))
+        .bg(Tokens::evidence())
         .child(
             div()
                 .flex()

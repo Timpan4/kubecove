@@ -52,7 +52,7 @@ fn failure(id: &'static str, title: &str, detail: String) -> ObservedElement<Sta
                 .text_color(Tokens::foreground().opacity(0.8)),
         )
         .child(
-            ui::text(detail, 11., 17.875)
+            ui::text(detail, crate::design::tokens::LABEL, 17.875)
                 .p(px(8.))
                 .rounded(px(4.))
                 .bg(Tokens::muted().opacity(0.4))
@@ -79,7 +79,7 @@ fn operation_scope(resource: &ResourceSummary) -> ObservedElement<Stateful<Div>>
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.5))
+        .bg(Tokens::evidence())
         .child(line(
             "Operation scope: Selected Kubernetes resource YAML".into(),
         ))
@@ -121,7 +121,7 @@ fn force_conflicts(state: &YamlApply, global: bool) -> Div {
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.5))
+        .bg(Tokens::evidence())
         .child(
             div()
                 .flex()
@@ -151,7 +151,7 @@ fn dry_run_diff(
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.5))
+        .bg(Tokens::evidence())
         .child(
             div()
                 .flex()

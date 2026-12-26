@@ -1,0 +1,54 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "design-system.health-and-events",
+      "title": "Health filters retain partial evidence and the inspector exposes exact event times",
+      "steps": [
+        {
+          "action": "openResources"
+        },
+        {
+          "action": "selectHealthFilter",
+          "label": "Needs attention"
+        },
+        {
+          "action": "expectHealthFilter",
+          "label": "Needs attention",
+          "pressed": true
+        },
+        {
+          "action": "expectHealthTooltip",
+          "kind": "Pod",
+          "namespace": "payments",
+          "name": "payments-api-7d9c9b7f8d-k2r9p",
+          "state": "Needs attention",
+          "source": "Kubernetes status/conditions",
+          "statuses": [
+            "Running"
+          ],
+          "partial": true
+        },
+        {
+          "action": "selectHealthFilter",
+          "label": "Total"
+        },
+        {
+          "action": "openResource",
+          "kind": "Deployment",
+          "namespace": "payments",
+          "name": "payments-api"
+        },
+        {
+          "action": "showTab",
+          "tab": "Events"
+        },
+        {
+          "action": "expectEventTimeTooltip",
+          "index": 0
+        }
+      ]
+    }
+  ]
+}

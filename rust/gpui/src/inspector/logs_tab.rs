@@ -453,7 +453,7 @@ fn viewport(logs: &LogsState, connecting: bool, cx: &mut Context<Inspector>) -> 
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.5))
+        .bg(Tokens::evidence())
         // Several wheel events can arrive between renders. Sample each one
         // in capture, before the list changes its offset during bubbling.
         .child(

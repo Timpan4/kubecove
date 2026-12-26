@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Badge } from "@/components/ui/svelte";
+	import StatusLabel from "@/components/design/StatusLabel.svelte";
 	import type { RbacInspectionSummary } from "@/lib/types";
 	import type { RbacBindingIndex, RbacCockpitItem } from "./cockpitModel";
 	import {
@@ -34,17 +34,12 @@
 					: "Anomalous"
 				: "Unreviewed",
 	);
-	const badgeClass = $derived(
-		status === "stale"
-			? "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-200"
-			: record?.disposition === "expected" && status === "active"
-				? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200"
-				: record?.disposition === "anomalous" && status === "active"
-					? "border-destructive/35 bg-destructive/10 text-destructive"
-					: "text-muted-foreground",
-	);
+	const tone = $derived(status === "stale" ? "warning"
+		: status !== "active" ? "neutral"
+		: record?.disposition === "expected" ? "success"
+		: record?.disposition === "anomalous" ? "error" : "neutral");
 </script>
 
 {#if isReviewableRbacCategory(entry.category)}
-	<Badge variant="outline" class={badgeClass}>{label}</Badge>
+	<StatusLabel {tone} {label} />
 {/if}

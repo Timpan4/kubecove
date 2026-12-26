@@ -212,15 +212,6 @@ pub(super) fn badge(
         )
 }
 
-/// `Badge variant="outline"`: `border-border bg-input/30 text-foreground`.
-pub(super) fn outline() -> (Hsla, Hsla, Hsla) {
-    (
-        Tokens::border(),
-        Tokens::input().opacity(0.3),
-        Tokens::foreground(),
-    )
-}
-
 /// `toneBadgeVariant` plus `CHIP_BADGE_STYLES` classes.
 pub(super) fn tone_colors(tone: SignalTone) -> (Hsla, Hsla, Hsla) {
     let clear = gpui_kit::transparent_black();

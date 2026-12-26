@@ -95,7 +95,7 @@
 
 {#snippet time()}
 	<time
-		class="min-w-[12ch] shrink-0 whitespace-nowrap font-mono text-[11px] leading-[17px] text-muted-foreground tabular-nums"
+		class="min-w-[12ch] shrink-0 whitespace-nowrap font-mono text-label leading-[17px] text-muted-foreground tabular-nums"
 		datetime={line.timestamp}
 		title={formatFullTimestamp(line.timestamp)}
 	>
@@ -119,7 +119,7 @@
 	{#if sourceLabel}
 		<span
 			data-log-source
-			class="overflow-hidden whitespace-nowrap font-mono text-[10.5px] text-muted-foreground {sourceWidth} {extra}"
+			class="overflow-hidden whitespace-nowrap font-mono text-eyebrow text-muted-foreground {sourceWidth} {extra}"
 			title={identity}
 		><span class="min-w-[4ch] shrink-[1000] truncate">{line.source?.podName}</span><span data-log-source-suffix class="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{sourceSuffix}</span></span>
 	{/if}
@@ -144,7 +144,7 @@
 		<div class="flex w-full min-w-0 flex-wrap gap-[3px]">
 			{#each structure.fields as field, index (index)}
 				<span
-					class="max-w-full min-w-0 rounded border bg-muted/40 px-1.5 font-mono text-[10.5px] leading-[15px] whitespace-pre-wrap [overflow-wrap:anywhere] text-foreground/85"
+					class="max-w-full min-w-0 rounded border bg-muted/40 px-1.5 font-mono text-eyebrow leading-[15px] whitespace-pre-wrap [overflow-wrap:anywhere] text-foreground/85"
 				>
 					{@render highlighted(formatLogField(field))}
 				</span>
@@ -155,7 +155,7 @@
 
 {#snippet fieldText(extra: string)}
 	{#if structure.fields.length > 0}
-		<div class="font-mono text-[11px] leading-4 text-foreground/85 {extra} {!wrap ? 'max-h-4' : ''}">
+		<div class="font-mono text-label leading-4 text-foreground/85 {extra} {!wrap ? 'max-h-4' : ''}">
 			{#each structure.fields as field, index (index)}
 				<span class="mr-2.5 {wrap ? 'whitespace-pre-wrap' : 'whitespace-pre'}">{@render highlighted(formatLogField(field))}</span>
 			{/each}
@@ -212,7 +212,7 @@
 		{@render badge()}
 		<div class="min-w-0 flex-1">
 			{#if open}{@render source("flex w-fit leading-[18px]")}{/if}
-			<div data-log-summary class="text-[12px] leading-[18px] {open ? '[overflow-wrap:anywhere]' : 'max-h-[18px] truncate'}">
+			<div data-log-summary class="text-compact leading-[18px] {open ? '[overflow-wrap:anywhere]' : 'max-h-[18px] truncate'}">
 				{#if !open}{@render source("mr-2 inline-flex align-bottom")}{/if}<span data-log-headline
 					class="font-medium text-foreground">{@render highlighted(open ? structure.headline : inlineLogText(structure.headline))}</span
 				>{#if !open && structure.error}<span
@@ -229,7 +229,7 @@
 				<div data-log-details class="flex flex-col items-start gap-1 pb-1 pt-0.5">
 					{@render errorText("[overflow-wrap:anywhere]")}
 					{@render fieldChips()}
-					{#if identity}<div data-log-identity class="font-mono text-[10.5px] leading-[15px] text-muted-foreground [overflow-wrap:anywhere]">{identity}</div>{/if}
+					{#if identity}<div data-log-identity class="font-mono text-eyebrow leading-[15px] text-muted-foreground [overflow-wrap:anywhere]">{identity}</div>{/if}
 					<Button variant="outline" size="xs" onclick={copyLine}>
 						<Copy data-icon="inline-start" />
 						{copied ? "Copied" : "Copy line"}

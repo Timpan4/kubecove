@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ResourceFact from "@/components/design/ResourceFact.svelte";
+	import StatusLabel from "@/components/design/StatusLabel.svelte";
 	import { ExternalLink, Package, Search, X } from "lucide-svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
 	import TimestampText from "@/components/TimestampText.svelte";
@@ -32,6 +34,7 @@
 	import {
 		helmReconciliationResourceLabel,
 		helmReconciliationStatusLabel,
+		helmReconciliationStatusTone,
 		helmReleaseKey,
 		helmStatusTone,
 	} from "@/features/helm/helpers";
@@ -77,12 +80,10 @@
 		reconciliation: {
 			query: QueryState<HelmReleaseReconciliation>;
 			rows: HelmReconciliationResource[];
-			classFor: (status: HelmReconciliationResource["status"]) => string;
 			sourceFor: (resource: HelmReconciliationResource) => string;
 		};
 		actions: {
 			openResources: (namespace?: string | string[], initialSearch?: string) => void;
-			statusVariant: (status: string | undefined) => "destructive" | "outline";
 		};
 	} = $props();
 	const helmQuery = $derived(list.query);
@@ -98,8 +99,6 @@
 	const reconciliationLoading = loadingDelay(() => helmReconciliationQuery.isPending);
 	const helmReconciliationRows = $derived(reconciliation.rows);
 	const onOpenResources = $derived(actions.openResources);
-	const helmStatusVariant = $derived(actions.statusVariant);
-	const helmReconciliationClass = $derived(reconciliation.classFor);
 	const helmReconciliationSource = $derived(reconciliation.sourceFor);
 	const helmViewOptions: { value: HelmViewMode; label: string }[] = [
 		{ value: "cards", label: "Cards" },
@@ -118,13 +117,6 @@
 		helmReleases.filter((release) => release.status === "failed").length,
 	);
 
-	function helmStatusClass(status: string | undefined): string {
-		const tone = helmStatusTone(status);
-		if (tone === "success") return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
-		if (tone === "warning") return "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300";
-		if (tone === "error") return "border-destructive/40 bg-destructive/10 text-destructive";
-		return "";
-	}
 
 	function helmStatusRailClass(status: string | undefined): string {
 		const tone = helmStatusTone(status);
@@ -151,9 +143,7 @@
 					<h2 class="font-heading text-base font-semibold">Helm</h2>
 					{#if helmReleases.length > 0}
 						<div class="mt-2">
-							<Badge variant="outline" class="border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-								Helm storage detected
-							</Badge>
+							<StatusLabel tone="success" label="Helm storage detected" />
 						</div>
 					{/if}
 				</div>
@@ -164,23 +154,23 @@
 			</div>
 			<div class="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2 @min-[42rem]:grid-cols-5">
 				<div class="min-w-0">
-					<div class="text-[0.62rem] font-semibold uppercase tracking-wide text-muted-foreground">Releases</div>
+					<div class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Releases</div>
 					<div class="mt-0.5 font-semibold tabular-nums">{helmReleases.length}</div>
 				</div>
 				<div class="min-w-0">
-					<div class="text-[0.62rem] font-semibold uppercase tracking-wide text-muted-foreground">Namespaces</div>
+					<div class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Namespaces</div>
 					<div class="mt-0.5 font-semibold tabular-nums">{groupedHelmReleases.length}</div>
 				</div>
 				<div class="min-w-0">
-					<div class="text-[0.62rem] font-semibold uppercase tracking-wide text-muted-foreground">Deployed</div>
+					<div class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Deployed</div>
 					<div class="mt-0.5 font-semibold text-emerald-700 tabular-nums dark:text-emerald-300">{deployedReleaseCount}</div>
 				</div>
 				<div class="min-w-0">
-					<div class="text-[0.62rem] font-semibold uppercase tracking-wide text-muted-foreground">Pending</div>
+					<div class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Pending</div>
 					<div class="mt-0.5 font-semibold text-amber-700 tabular-nums dark:text-amber-300">{pendingReleaseCount}</div>
 				</div>
 				<div class="min-w-0">
-					<div class="text-[0.62rem] font-semibold uppercase tracking-wide text-muted-foreground">Failed</div>
+					<div class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Failed</div>
 					<div class="mt-0.5 font-semibold text-destructive tabular-nums">{failedReleaseCount}</div>
 				</div>
 			</div>
@@ -327,9 +317,7 @@
 								<CardContent class="flex min-h-0 flex-1 flex-col gap-3 pl-4">
 									<div class="flex min-h-5 flex-wrap gap-1.5">
 										{#if release.status}
-											<Badge variant={helmStatusVariant(release.status)} class={helmStatusClass(release.status)}>
-												{formatStatusLabel(release.status)}
-											</Badge>
+											<StatusLabel tone={helmStatusTone(release.status)} label={formatStatusLabel(release.status)} />
 										{/if}
 									</div>
 									<div
@@ -340,19 +328,19 @@
 									</div>
 									<div class="grid grid-cols-2 gap-1.5">
 										<div class="min-w-0 rounded-md border bg-surface-0 px-2.5 py-1.5">
-											<div class="text-[0.62rem] text-muted-foreground">Chart</div>
+											<div class="text-caption text-muted-foreground">Chart</div>
 											<div class="truncate text-xs font-medium" title={release.chart ?? "-"}>{release.chart ?? "-"}</div>
 										</div>
 										<div class="min-w-0 rounded-md border bg-surface-0 px-2.5 py-1.5">
-											<div class="text-[0.62rem] text-muted-foreground">App version</div>
+											<div class="text-caption text-muted-foreground">App version</div>
 											<div class="truncate text-xs font-medium" title={release.appVersion ?? "-"}>{release.appVersion ?? "-"}</div>
 										</div>
 										<div class="min-w-0 rounded-md border bg-surface-0 px-2.5 py-1.5">
-											<div class="text-[0.62rem] text-muted-foreground">Revision</div>
+											<div class="text-caption text-muted-foreground">Revision</div>
 											<div class="truncate text-xs font-medium tabular-nums">{release.revision ?? "-"}</div>
 										</div>
 										<div class="min-w-0 rounded-md border bg-surface-0 px-2.5 py-1.5">
-											<div class="text-[0.62rem] text-muted-foreground">Age</div>
+											<div class="text-caption text-muted-foreground">Age</div>
 											<div class="truncate text-xs font-medium tabular-nums">{release.age}</div>
 										</div>
 									</div>
@@ -376,7 +364,7 @@
 					</VirtualCollection>
 				{:else}
 					<div class="overflow-x-auto rounded-lg border">
-						<div class="grid min-w-[76rem] grid-cols-[minmax(12rem,1.1fr)_8rem_minmax(14rem,1.2fr)_minmax(9rem,0.9fr)_minmax(7rem,0.7fr)_5rem_5rem_9rem] items-center gap-3 border-b bg-muted/30 px-3 py-2 text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+						<div class="grid min-w-[76rem] grid-cols-[minmax(12rem,1.1fr)_8rem_minmax(14rem,1.2fr)_minmax(9rem,0.9fr)_minmax(7rem,0.7fr)_5rem_5rem_9rem] items-center gap-3 border-b bg-muted/30 px-3 py-2 text-eyebrow font-semibold uppercase tracking-wide text-muted-foreground">
 							<span>Name</span>
 							<span>Status</span>
 							<span>Storage</span>
@@ -404,9 +392,7 @@
 								</div>
 								<div>
 									{#if release.status}
-										<Badge variant={helmStatusVariant(release.status)} class={helmStatusClass(release.status)}>
-											{formatStatusLabel(release.status)}
-										</Badge>
+										<StatusLabel tone={helmStatusTone(release.status)} label={formatStatusLabel(release.status)} />
 									{:else}
 										<span class="text-muted-foreground">-</span>
 									{/if}
@@ -518,7 +504,7 @@
 								<div class="flex flex-wrap gap-1">
 									{#if details.valuesSummary.topLevelKeys.length > 0}
 										{#each details.valuesSummary.topLevelKeys as key}
-											<Badge variant="outline">{key}</Badge>
+											<ResourceFact label={String(key)} />
 										{/each}
 									{:else}
 										<span class="text-sm text-muted-foreground">None decoded</span>
@@ -607,9 +593,7 @@
 															<TableCell class="truncate px-3 py-2">{helmReconciliationResourceLabel(resource)}</TableCell>
 															<TableCell class="truncate px-3 py-2">{resource.namespace ?? "-"}</TableCell>
 															<TableCell class="px-3 py-2">
-																<Badge variant="outline" class={helmReconciliationClass(resource.status)}>
-																	{helmReconciliationStatusLabel(resource.status)}
-																</Badge>
+																<StatusLabel tone={helmReconciliationStatusTone(resource.status)} label={helmReconciliationStatusLabel(resource.status)} />
 															</TableCell>
 															<TableCell class="truncate px-3 py-2">{helmReconciliationSource(resource)}</TableCell>
 															<TableCell class="truncate px-3 py-2">{resource.statusMessage}</TableCell>

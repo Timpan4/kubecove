@@ -73,7 +73,7 @@ impl Inspector {
             .bg(if selected {
                 Tokens::primary().opacity(0.1)
             } else {
-                Tokens::background().opacity(0.35)
+                Tokens::evidence()
             })
             .pl(px(4.))
             .child(surface::left_rule(rule, 4., 5.))
@@ -115,17 +115,21 @@ impl Inspector {
                     )
                     .child(surface::health_badge(&resource.health_assessment).mt(px(8.)))
                     .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(px(6.))
-                            .mt(px(8.))
-                            .children(badges.into_iter().flatten().map(ui::outline_badge)),
+                        div().flex().flex_wrap().gap(px(6.)).mt(px(8.)).children(
+                            badges
+                                .into_iter()
+                                .flatten()
+                                .map(|label| ui::resource_fact(ui::Tone::Neutral, label)),
+                        ),
                     )
                     .child(
-                        ui::muted(ui::text(incidents::signal_summary(item), 12., 19.5))
-                            .mt(px(8.))
-                            .line_clamp(2),
+                        ui::muted(ui::text(
+                            incidents::signal_summary(item),
+                            crate::design::tokens::COMPACT,
+                            19.5,
+                        ))
+                        .mt(px(8.))
+                        .line_clamp(2),
                     ),
             )
             .child(
@@ -159,7 +163,11 @@ impl Inspector {
                                 12.,
                                 Tokens::foreground(),
                             ))
-                            .child(ui::medium(ui::text(copy_label, 12., 19.5)))
+                            .child(ui::medium(ui::text(
+                                copy_label,
+                                crate::design::tokens::COMPACT,
+                                19.5,
+                            )))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(name.clone()));
                                 this.incidents.copied = Some((copy_key.clone(), true));
@@ -286,7 +294,11 @@ impl Inspector {
                     .items_center()
                     .gap(px(4.))
                     .child(ui::heading(title.to_owned(), 14., 20.))
-                    .child(ui::muted(ui::text(description.to_owned(), 12., 19.5))),
+                    .child(ui::muted(ui::text(
+                        description.to_owned(),
+                        crate::design::tokens::COMPACT,
+                        19.5,
+                    ))),
             )
             .when(clean, |empty| {
                 empty.child(
@@ -298,7 +310,11 @@ impl Inspector {
                         .pr(px(8.))
                         .cursor_pointer()
                         .child(ui::icon("external-link", 14., Tokens::foreground()))
-                        .child(ui::medium(ui::text("Open resources", 12., 19.5)))
+                        .child(ui::medium(ui::text(
+                            "Open resources",
+                            crate::design::tokens::COMPACT,
+                            19.5,
+                        )))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.select_namespace(None, window, cx)
                         })),

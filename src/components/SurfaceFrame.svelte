@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ComponentType, Snippet, SvelteComponent } from "svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
-	import { Spinner } from "@/components/ui/svelte";
+	import LoadingState from "./design/LoadingState.svelte";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 
 	type LucideComponent = ComponentType<SvelteComponent>;
@@ -34,8 +34,8 @@
 
 <section
 	class={wide
-		? "flex w-full flex-col gap-4 px-3 py-4 md:px-5 md:py-5"
-		: "mx-auto flex w-full max-w-7xl flex-col gap-4 px-3 py-4 md:px-4 md:py-5"}
+		? "flex w-full flex-col gap-[var(--kc-panel-inset)] px-3 py-4 md:px-5 md:py-5"
+		: "mx-auto flex w-full max-w-7xl flex-col gap-[var(--kc-panel-inset)] px-3 py-4 md:px-4 md:py-5"}
 >
 	<header class="flex items-center gap-3">
 		<Icon class="size-5 text-muted-foreground" />
@@ -46,9 +46,7 @@
 	</header>
 	{#if loading.active}
 		{#if loading.shown}
-			<div class="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground">
-				<Spinner class="size-4" /> Loading...
-			</div>
+			<LoadingState label="Loading..." />
 		{/if}
 	{:else}
 		{#if query.isError}

@@ -113,17 +113,25 @@ impl Inspector {
         };
         div()
             .min_w_0()
-            .child(ui::semibold(ui::text("Resource metrics", 11., 16.)))
+            .child(ui::semibold(ui::text(
+                "Resource metrics",
+                crate::design::tokens::LABEL,
+                16.,
+            )))
             .child(
-                ui::muted(ui::text(message.to_owned(), 11., 16.))
-                    .id("metrics-message")
-                    .test_support()
-                    .aria_label(message),
+                ui::muted(ui::text(
+                    message.to_owned(),
+                    crate::design::tokens::LABEL,
+                    16.,
+                ))
+                .id("metrics-message")
+                .test_support()
+                .aria_label(message),
             )
             .children(listed.iter().filter_map(|(context, issue)| {
                 let line = format!("{context}: {}", issue.as_deref()?);
                 Some(
-                    ui::muted(ui::text(line.clone(), 11., 16.))
+                    ui::muted(ui::text(line.clone(), crate::design::tokens::LABEL, 16.))
                         .id(format!("metrics-context:{context}"))
                         .test_support()
                         .aria_label(line),

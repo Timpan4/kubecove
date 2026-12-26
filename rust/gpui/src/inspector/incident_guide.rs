@@ -43,7 +43,7 @@ fn section() -> Div {
         .rounded(px(6.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.35))
+        .bg(Tokens::evidence())
 }
 
 fn label(text: &str) -> Div {
@@ -51,7 +51,7 @@ fn label(text: &str) -> Div {
 }
 
 fn relaxed(text: impl Into<SharedString>) -> Div {
-    ui::muted(ui::text(text, 12., 19.5))
+    ui::muted(ui::text(text, crate::design::tokens::COMPACT, 19.5))
 }
 
 fn evidence_row(evidence: &Evidence, timezone: TimestampTimezone) -> Div {
@@ -79,7 +79,7 @@ fn evidence_row(evidence: &Evidence, timezone: TimestampTimezone) -> Div {
                 .when_some(evidence.timestamp.as_deref(), |row, value| {
                     let time = timestamp(value, timezone);
                     row.child(
-                        ui::muted(ui::text(time.clone(), 10., 16.))
+                        ui::muted(ui::text(time.clone(), crate::design::tokens::CAPTION, 16.))
                             .id(SharedString::from(format!(
                                 "incident-evidence-time:{}",
                                 evidence.id
@@ -112,7 +112,7 @@ fn health_evidence(
         .rounded(px(6.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.4))
+        .bg(Tokens::evidence())
         .cursor_pointer()
         .on_click(cx.listener(move |this, _, _, cx| {
             let state = &mut this.incidents;
@@ -215,7 +215,11 @@ impl Inspector {
             .pl(px(8.))
             .pr(px(6.))
             .cursor_pointer()
-            .child(ui::medium(ui::text(title, 12., 19.5)))
+            .child(ui::medium(ui::text(
+                title,
+                crate::design::tokens::COMPACT,
+                19.5,
+            )))
             .child(ui::icon("arrow-right", 12., Tokens::foreground()))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.inspect_logs(target.clone(), Some(tab), logs.clone(), window, cx)
@@ -379,7 +383,7 @@ impl Inspector {
                             .h(px(24.))
                             .pl(px(8.))
                             .pr(px(6.))
-                            .child(ui::medium(ui::text("Review in Actions", 12., 19.5)))
+                            .child(ui::medium(ui::text("Review in Actions", crate::design::tokens::COMPACT, 19.5)))
                             .child(ui::icon("arrow-right", 12., Tokens::foreground()))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.open_resource_on(target.clone(), Some(super::detail::DetailTab::Actions), window, cx);
@@ -563,7 +567,7 @@ impl Inspector {
                                 .when(!failed, |notice| {
                                     notice
                                         .border_color(Tokens::border())
-                                        .bg(Tokens::background().opacity(0.35))
+                                        .bg(Tokens::evidence())
                                         .text_color(Tokens::muted_foreground())
                                 })
                                 .when(enriching, |notice| {

@@ -230,59 +230,16 @@ pub(super) fn risk_rail(risks: &[RbacRiskIndicator]) -> Hsla {
     }
 }
 
-pub(super) fn tinted_badge(
-    label: impl Into<SharedString>,
-    foreground: Hsla,
-    border: Hsla,
-    background: Hsla,
-) -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .overflow_hidden()
-        .h(px(20.))
-        .px(px(8.))
-        .rounded_full()
-        .border_1()
-        .border_color(border)
-        .bg(background)
-        .child(
-            ui::text(label, 10., 14.)
-                .flex_none()
-                .whitespace_nowrap()
-                .font_weight(gpui_kit::FontWeight::MEDIUM)
-                .text_color(foreground),
-        )
-}
-
 /// `riskBadgeClass` around `riskSummaryLabel`.
 pub(super) fn risk_badge(risks: &[RbacRiskIndicator], label: impl Into<SharedString>) -> Div {
-    if has_level(risks, RbacRiskLevel::High) {
-        tinted_badge(
-            label,
-            Tokens::destructive(),
-            Tokens::destructive().opacity(0.35),
-            Tokens::destructive().opacity(0.1),
-        )
+    let tone = if has_level(risks, RbacRiskLevel::High) {
+        ui::Tone::Error
     } else if has_level(risks, RbacRiskLevel::Medium) {
-        tinted_badge(
-            label,
-            Palette::amber300(),
-            Palette::amber500(0.35),
-            Palette::amber500(0.1),
-        )
-    } else if has_level(risks, RbacRiskLevel::Unknown) {
-        tinted_badge(
-            label,
-            Tokens::muted_foreground(),
-            Tokens::muted_foreground().opacity(0.35),
-            Tokens::muted(),
-        )
+        ui::Tone::Warning
     } else {
-        ui::outline_badge(label)
-    }
+        ui::Tone::Neutral
+    };
+    ui::status_badge(tone, label)
 }
 
 /// `RbacReviewBadge`, shown for reviewable categories.
@@ -297,32 +254,13 @@ pub(super) fn review_badge(
     let record = review::find(records, &data.cluster, &item.key);
     let status = review::status(record, data, item);
     let disposition = record.map(|record| record.disposition);
-    Some(match (status, disposition) {
-        (Status::Stale, _) => tinted_badge(
-            "Review stale",
-            Palette::amber300(),
-            Palette::amber500(0.35),
-            Palette::amber500(0.1),
-        ),
-        (Status::Active, Some(review::Disposition::Expected)) => tinted_badge(
-            "Expected",
-            Palette::emerald300(),
-            Palette::emerald500(0.35),
-            Palette::emerald500(0.1),
-        ),
-        (Status::Active, Some(review::Disposition::Anomalous)) => tinted_badge(
-            "Anomalous",
-            Tokens::destructive(),
-            Tokens::destructive().opacity(0.35),
-            Tokens::destructive().opacity(0.1),
-        ),
-        _ => tinted_badge(
-            "Unreviewed",
-            Tokens::muted_foreground(),
-            Tokens::border(),
-            Tokens::input().opacity(0.3),
-        ),
-    })
+    let (tone, label) = match (status, disposition) {
+        (Status::Stale, _) => (ui::Tone::Warning, "Review stale"),
+        (Status::Active, Some(review::Disposition::Expected)) => (ui::Tone::Success, "Expected"),
+        (Status::Active, Some(review::Disposition::Anomalous)) => (ui::Tone::Error, "Anomalous"),
+        _ => (ui::Tone::Neutral, "Unreviewed"),
+    };
+    Some(ui::status_badge(tone, label))
 }
 
 fn queue_card(
@@ -395,13 +333,10 @@ fn queue_card(
                     .into_iter()
                     .enumerate()
                     .map(|(index, tag)| {
-                        ui::outline_badge(tag.clone())
+                        ui::resource_fact(ui::Tone::Neutral, tag.clone())
                             .id(SharedString::from(format!("rbac-tag:{}:{index}", item.key)))
                             .test_support()
                             .aria_label(tag)
-                            .h(px(16.))
-                            .px(px(6.))
-                            .rounded(px(4.))
                     }),
             ),
         )

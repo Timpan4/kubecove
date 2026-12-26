@@ -24,7 +24,11 @@ pub(super) fn card_title(title: &str, description: &str) -> Div {
         .flex_col()
         .gap(px(4.))
         .child(ui::heading(title.to_owned(), 14., 20.))
-        .child(ui::muted(ui::text(description.to_owned(), 12., 19.5)))
+        .child(ui::muted(ui::text(
+            description.to_owned(),
+            crate::design::tokens::COMPACT,
+            19.5,
+        )))
 }
 
 /// `Button size="xs"`: `h-5 rounded-sm px-2 text-[0.625rem]`, `size-2.5` icon.
@@ -44,9 +48,14 @@ pub(super) fn xs_button(icon: &str, label: &str, destructive: bool) -> Div {
     } else {
         (button, Tokens::foreground())
     };
-    button
-        .child(ui::icon(icon, 10., color))
-        .child(ui::medium(ui::text(label.to_owned(), 10., 15.)).text_color(color))
+    button.child(ui::icon(icon, 10., color)).child(
+        ui::medium(ui::text(
+            label.to_owned(),
+            crate::design::tokens::CAPTION,
+            15.,
+        ))
+        .text_color(color),
+    )
 }
 
 pub(super) fn cell(content: impl IntoElement) -> Div {
@@ -118,7 +127,11 @@ pub(super) fn stat(label: &str, value: usize) -> Div {
             .flex_col()
             .gap(px(4.))
             .px(px(12.))
-            .child(ui::muted(ui::text(label.to_owned(), 12., 19.5)))
+            .child(ui::muted(ui::text(
+                label.to_owned(),
+                crate::design::tokens::COMPACT,
+                19.5,
+            )))
             .child(
                 ui::text(value.to_string(), 20., 28.)
                     .font_family(HEADING)

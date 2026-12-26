@@ -67,10 +67,11 @@ impl Inspector {
             .relative()
             .child(
                 ui::outline_button()
+                    .bg(Tokens::surface2())
                     .id("namespace-picker")
                     .test_support()
                     .aria_label("Edit namespace scope")
-                    .h(px(32.))
+                    .h(px(crate::design::tokens::FIELD))
                     .px(px(10.))
                     .gap(px(6.))
                     .cursor_pointer()
@@ -140,7 +141,7 @@ impl Inspector {
                             .id("select-all-namespaces")
                             .test_support()
                             .aria_label("Select all namespaces")
-                            .h(px(32.))
+                            .h(px(crate::design::tokens::FIELD))
                             .child(ui::xs("Select all namespaces"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.select_all_namespaces(window, cx);
@@ -150,7 +151,7 @@ impl Inspector {
                         Input::new(&self.filters.namespace_search)
                             .id("namespace-search")
                             .aria_label("Search namespaces")
-                            .h(px(32.))
+                            .h(px(crate::design::tokens::FIELD))
                             .prefix(ui::icon("search", 16., Tokens::muted_foreground()))
                             .text_xs(),
                     )
@@ -164,7 +165,7 @@ impl Inspector {
                             .rounded(px(6.))
                             .border_1()
                             .border_color(Tokens::border())
-                            .bg(Tokens::background().opacity(0.3))
+                            .bg(Tokens::card())
                             .overflow_y_scroll()
                             .children(
                                 names
@@ -179,7 +180,7 @@ impl Inspector {
                                     .role(gpui_kit::Role::CheckBox)
                                     .aria_label(name.clone())
                                     .aria_description(if checked { "checked" } else { "unchecked" })
-                                    .h(px(32.))
+                                    .h(px(crate::design::tokens::FIELD))
                                     .px(px(8.))
                                     .flex()
                                     .items_center()
@@ -279,10 +280,10 @@ impl Inspector {
                     .id("gitops-owner")
                     .test_support()
                     .aria_label(label.clone())
-                    .h(px(32.))
+                    .h(px(crate::design::tokens::FIELD))
                     .px(px(8.))
                     .gap(px(8.))
-                    .bg(Tokens::background().opacity(0.7))
+                    .bg(Tokens::surface2())
                     .child(ui::xs(label))
                     .child(ui::icon("chevron-down", 14., Tokens::muted_foreground()))
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -328,7 +329,7 @@ impl Inspector {
                             .id(SharedString::from(id))
                             .test_support()
                             .aria_label(label.clone())
-                            .h(px(32.))
+                            .h(px(crate::design::tokens::FIELD))
                             .px(px(8.))
                             .flex()
                             .items_center()
@@ -380,21 +381,22 @@ impl Inspector {
             .cursor_pointer()
             .flex()
             .items_center()
-            .justify_between()
-            .gap(px(8.))
+            .flex_none()
+            .gap(px(6.))
             .h(px(28.))
             .px(px(8.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(if active {
-                Tokens::primary().opacity(0.5)
-            } else {
-                Tokens::border()
+            .rounded(px(6.))
+            .hover(|style| style.bg(Tokens::secondary()))
+            .when(active, |el| {
+                el.bg(Tokens::secondary())
+                    .border_b_2()
+                    .border_color(Tokens::ring())
             })
-            // The outline button's `dark:bg-input/30` wins over its base background.
-            .bg(Tokens::input().opacity(0.3))
-            // The button's `text-xs/relaxed` leading (1.625) also applies to the 10px label.
-            .child(ui::caps(label, 10.).line_height(px(16.25)).truncate())
+            .child(ui::xs(label).text_color(if active {
+                Tokens::foreground()
+            } else {
+                Tokens::muted_foreground()
+            }))
             .child(
                 ui::xs(value.to_string())
                     .line_height(px(19.5))
@@ -418,9 +420,9 @@ impl Inspector {
             .id("clear-resource-filters")
             .test_support()
             .aria_label("Clear")
-            .h(px(32.))
+            .h(px(crate::design::tokens::FIELD))
             .px(px(8.))
-            .bg(Tokens::background().opacity(0.7))
+            .bg(Tokens::surface2())
             .child(ui::icon("x", 12., Tokens::foreground()))
             .child(ui::medium(ui::xs("Clear")))
             .on_click(cx.listener(|this, _, window, cx| {
@@ -462,7 +464,11 @@ impl Inspector {
                     .gap(px(8.))
                     .cursor_pointer()
                     .child(check_box(checked))
-                    .child(ui::muted(ui::text("Hide historical ReplicaSets", 11., 16.)))
+                    .child(ui::muted(ui::text(
+                        "Hide historical ReplicaSets",
+                        crate::design::tokens::LABEL,
+                        16.,
+                    )))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.filters.hide_historical_replicasets = !checked;
                         cx.notify();

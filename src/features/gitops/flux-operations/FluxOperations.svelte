@@ -130,7 +130,7 @@
 	{/if}
 
 	{#if submission}
-		<div role="status" class={["rounded-md border p-3 text-xs", unconfirmed ? "border-amber-500/35 bg-amber-500/5" : "bg-background/70"]}>
+		<div role="status" class={["rounded-md border p-3 text-xs", unconfirmed ? "border-amber-500/35 bg-amber-500/5" : "bg-evidence"]}>
 			<p class="font-semibold">{unconfirmed ? "Request unconfirmed" : "Request accepted"}</p>
 			<p class="mt-1 break-words">{lost && !unconfirmed ? FOUND : submission.result.message}</p>
 			{#if waiting}<p class="mt-1">Waiting to see whether Kubernetes stored the request.</p>{/if}

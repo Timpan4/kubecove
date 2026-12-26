@@ -2,7 +2,7 @@
 //! in `src/components/ui/svelte/classes.ts`. Sizes use the web's px values.
 
 use crate::motion;
-use crate::theme::{HEADING, Palette, SANS, SM_FONT_SIZE, Tokens, XS_FONT_SIZE};
+use crate::theme::{HEADING, SANS, SM_FONT_SIZE, Tokens, XS_FONT_SIZE};
 use gpui_kit::{
     AnyElement, App, Bounds, Div, ElementId, FontWeight, GlobalElementId, Hsla, InspectorElementId,
     LayoutId, Pixels, SharedString, Styled, Svg, Transformation, Window, div, percentage,
@@ -280,31 +280,38 @@ pub enum Tone {
     Error,
 }
 
+pub fn resource_fact(tone: Tone, label: impl Into<SharedString>) -> Div {
+    use crate::design::{fact, tokens};
+    let color = match tone {
+        Tone::Error => gpui_kit::rgb(tokens::DANGER).into(),
+        Tone::Warning => gpui_kit::rgb(tokens::WARNING).into(),
+        Tone::Neutral | Tone::Success => Tokens::foreground(),
+    };
+    fact(label, color)
+}
+
 /// Status badges from `src/components/status-badge-styles.ts`.
 pub fn status_badge(tone: Tone, content: impl Into<SharedString>) -> Div {
-    let colors = match tone {
-        Tone::Success => (
-            Palette::emerald500(0.3),
-            Palette::emerald500(0.15),
-            Palette::emerald300(),
-        ),
-        Tone::Warning => (
-            Palette::amber500(0.3),
-            Palette::amber500(0.15),
-            Palette::amber300(),
-        ),
-        Tone::Error => (
-            gpui_kit::transparent_black(),
-            Tokens::destructive().opacity(0.2),
-            Tokens::destructive(),
-        ),
-        Tone::Neutral => (
-            gpui_kit::transparent_black(),
-            Tokens::secondary(),
-            Tokens::foreground(),
-        ),
+    use crate::design::tokens;
+    let color: Hsla = match tone {
+        Tone::Success => gpui_kit::rgb(tokens::SUCCESS).into(),
+        Tone::Warning => gpui_kit::rgb(tokens::WARNING).into(),
+        Tone::Error => gpui_kit::rgb(tokens::DANGER).into(),
+        Tone::Neutral => Tokens::foreground(),
     };
-    badge(colors, content)
+    let fill = if tone == Tone::Neutral {
+        Tokens::secondary()
+    } else {
+        color.opacity(0.10)
+    };
+    badge_frame(gpui_kit::transparent_black(), fill)
+        .rounded(px(tokens::RADIUS))
+        .px(px(tokens::INSET))
+        .child(
+            medium(text(content, tokens::LABEL, tokens::LINE))
+                .text_color(color)
+                .whitespace_nowrap(),
+        )
 }
 
 /// `Button variant="outline"` body; the caller adds id, size and handlers.

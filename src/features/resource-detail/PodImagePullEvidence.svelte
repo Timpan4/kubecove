@@ -16,7 +16,7 @@
 	<section class="flex flex-col gap-2" aria-label="Image pull evidence">
 		<div class="text-xs font-semibold uppercase text-muted-foreground">Image pull evidence</div>
 		{#each evidence as item, index (`${item.containerType}:${item.container}:${index}`)}
-			<div class="flex flex-col gap-2 rounded-md border bg-background/80 p-3">
+			<div class="flex flex-col gap-2 rounded-md border bg-evidence p-3">
 				<div class="flex flex-wrap items-center gap-2">
 					<span class="text-xs font-semibold">
 						{CONTAINER_TITLES[item.containerType]} · {item.container}

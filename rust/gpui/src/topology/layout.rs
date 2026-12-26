@@ -11,8 +11,8 @@ use std::collections::{HashMap, HashSet};
 use std::{borrow::Cow, ops::Deref};
 
 /// `SVELTE_TOPOLOGY_LAYOUT` in `topology-implementation.ts`.
-pub const NODE_WIDTH: f32 = 408.;
-pub const NODE_HEIGHT: f32 = 98.;
+pub const NODE_WIDTH: f32 = crate::design::tokens::NODE_WIDTH;
+pub const NODE_HEIGHT: f32 = crate::design::tokens::NODE_HEIGHT;
 pub const SUPPORT_WIDTH: f32 = 340.;
 pub const SUPPORT_HEIGHT: f32 = 50.;
 const COLUMN_GAP: f32 = 112.;

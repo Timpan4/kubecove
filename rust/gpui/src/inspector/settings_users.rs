@@ -282,7 +282,7 @@ impl Inspector {
                             ui::status_badge(ui::Tone::Neutral, user_state_text(user.state))
                         }
                         KubecoveUserState::Waiting => {
-                            ui::outline_badge(user_state_text(user.state))
+                            ui::resource_fact(ui::Tone::Neutral, user_state_text(user.state))
                         }
                     },
                 ));
@@ -290,7 +290,7 @@ impl Inspector {
                 header = header.child(labeled(
                     format!("user-{index}-you"),
                     "You",
-                    ui::outline_badge("You"),
+                    ui::resource_fact(ui::Tone::Neutral, "You"),
                 ));
             }
             let sign_in = match (&user.last_sign_in_time, user.exists) {

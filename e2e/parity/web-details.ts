@@ -182,7 +182,7 @@ export const detailsActions = {
 } satisfies Partial<WebActions>;
 
 /** Event rows in the Events tab: each starts with its `<time>`. */
-function eventRows(page: Page) { return page.locator("div.grid:has(> time[datetime])"); }
+function eventRows(page: Page) { return page.locator("article[data-event-row]:has(> time[datetime])"); }
 
 /** Waits until the element's rendered lines include every expected diff line. */
 async function containsLines(locator: Locator, lines: string[]) {

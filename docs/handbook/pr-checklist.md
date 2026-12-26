@@ -4,6 +4,8 @@ Run before PR or completion.
 
 ## Verification
 
+- [ ] UI changes reuse the [design system](design-system.md), pass `bun run design:check` and include reviewed paired screenshots and parity evidence.
+
 - [ ] Docs touched: `bun run docs:check` passes.
 - [ ] Frontend touched: `bun run typecheck` passes.
 - [ ] Frontend behavior touched: nearest `bun test` passes.

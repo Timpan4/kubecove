@@ -170,7 +170,14 @@ fn finding_card(index: usize, finding: &StorageFinding, opener: &mut Opener) -> 
                 .flex_basis(px(192.))
                 .min_w_0()
                 .child(ui::semibold(ui::xs(finding.title.clone())))
-                .child(ui::muted(ui::text(finding.detail.clone(), 12., 16.5)).mt(px(4.))),
+                .child(
+                    ui::muted(ui::text(
+                        finding.detail.clone(),
+                        crate::design::tokens::COMPACT,
+                        16.5,
+                    ))
+                    .mt(px(4.)),
+                ),
         )
         .children(open)
 }
@@ -191,7 +198,7 @@ fn related(claim: &StorageClaimDiagnosis, opener: &mut Opener) -> Option<Div> {
         if link.state == StorageReadState::Read {
             row.children(opener.button(&link.object.kind, &link.object))
         } else {
-            row.child(ui::outline_badge(read_label(link.state)))
+            row.child(ui::resource_fact(ui::Tone::Neutral, read_label(link.state)))
         }
     })
     .collect();
@@ -351,7 +358,7 @@ pub(super) fn card(
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.7))
+        .bg(Tokens::evidence())
         .child(
             div()
                 .flex()
@@ -359,7 +366,7 @@ pub(super) fn card(
                 .items_center()
                 .gap(px(8.))
                 .child(ui::semibold(ui::xs(claim.claim.object.name.clone())).min_w_0())
-                .child(ui::outline_badge(phase.to_owned()))
+                .child(ui::resource_fact(ui::Tone::Neutral, phase.to_owned()))
                 .when(read, |row| row.child(ui::status_badge(tone, binding))),
         )
         .when(findings.is_empty(), |card| {

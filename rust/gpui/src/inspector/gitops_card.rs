@@ -53,7 +53,7 @@ fn source_badge(
         .rounded(px(8.))
         .border_1()
         .border_color(border)
-        .bg(Tokens::background().opacity(0.5))
+        .bg(Tokens::evidence())
         .child(ui::icon(icon, 14., color));
     gitops_tooltip::reveal(
         badge,
@@ -230,7 +230,7 @@ pub(super) fn card(
                         .rounded(px(8.))
                         .border_1()
                         .border_color(Tokens::border())
-                        .bg(Tokens::background().opacity(0.3))
+                        .bg(Tokens::evidence())
                         .child(
                             ui::medium(ui::muted(ui::text(*label, 9.92, 9.92)))
                                 .absolute()
@@ -239,7 +239,14 @@ pub(super) fn card(
                                 .px(px(4.))
                                 .bg(Tokens::card()),
                         )
-                        .child(ui::medium(ui::text(value.clone(), 12., 19.5)).truncate());
+                        .child(
+                            ui::medium(ui::text(
+                                value.clone(),
+                                crate::design::tokens::COMPACT,
+                                19.5,
+                            ))
+                            .truncate(),
+                        );
                     let text = if *label == "Revision" {
                         gitops_tooltip::revision(selection)
                     } else {
@@ -374,7 +381,7 @@ pub(super) fn card(
                             .rounded(px(8.))
                             .border_1()
                             .border_color(Tokens::border())
-                            .bg(Tokens::background().opacity(0.4)),
+                            .bg(Tokens::evidence()),
                         format!("gitops-source-line:{}", selection.key()),
                         gitops_tooltip::source(selection),
                         "source details".to_owned(),

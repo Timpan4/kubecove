@@ -152,7 +152,12 @@ pub(super) fn card(
                                 .truncate(),
                         )
                         .child(
-                            ui::muted(ui::text(release.namespace.clone(), 12., 19.5)).truncate(),
+                            ui::muted(ui::text(
+                                release.namespace.clone(),
+                                crate::design::tokens::COMPACT,
+                                19.5,
+                            ))
+                            .truncate(),
                         ),
                 )
                 .child(
@@ -413,11 +418,15 @@ pub(super) fn alert(title: &str, items: &[String]) -> Div {
         .border_color(Tokens::border())
         .bg(Tokens::card())
         .child(
-            ui::medium(ui::text(title.to_owned(), 12., 19.5))
-                .id(SharedString::from(format!("alert:{title}")))
-                .test_support()
-                .aria_label(title.to_owned())
-                .aria_description(items.join(" ")),
+            ui::medium(ui::text(
+                title.to_owned(),
+                crate::design::tokens::COMPACT,
+                19.5,
+            ))
+            .id(SharedString::from(format!("alert:{title}")))
+            .test_support()
+            .aria_label(title.to_owned())
+            .aria_description(items.join(" ")),
         )
         .child(
             div()
@@ -430,8 +439,16 @@ pub(super) fn alert(title: &str, items: &[String]) -> Div {
                     div()
                         .flex()
                         .gap(px(6.))
-                        .child(ui::muted(ui::text("•", 12., 19.5)))
-                        .child(ui::muted(ui::text(item.clone(), 12., 19.5)))
+                        .child(ui::muted(ui::text(
+                            "•",
+                            crate::design::tokens::COMPACT,
+                            19.5,
+                        )))
+                        .child(ui::muted(ui::text(
+                            item.clone(),
+                            crate::design::tokens::COMPACT,
+                            19.5,
+                        )))
                 })),
         )
 }

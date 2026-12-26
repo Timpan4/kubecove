@@ -30,7 +30,7 @@ export function incidentToneClass(tone: IncidentTimelineTone | "success"): strin
 		case "success":
 			return "border-l-emerald-500 bg-emerald-500/5";
 		case "neutral":
-			return "border-l-muted bg-background/50";
+			return "border-l-muted bg-evidence";
 	}
 }
 
@@ -43,7 +43,7 @@ function toneBadgeClass(tone: ChipVariant, extra = ""): string {
 }
 
 export function compactToneBadgeClass(tone: ChipVariant): string {
-	return toneBadgeClass(tone, "rounded-full px-2 py-0 text-[0.6875rem] shadow-none");
+	return toneBadgeClass(tone);
 }
 
 export function restartsTone(restarts: number | undefined): ChipVariant {

@@ -51,7 +51,7 @@
 	<div class="space-y-2.5 p-3">
 		{#if !model.manual && activeIdentity.name}
 			<div class="rounded-sm border bg-muted/25 p-2">
-				<p class="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">Identity</p>
+				<p class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Identity</p>
 				<p class="mt-1 break-all text-xs font-medium">{identityLabel(activeIdentity)}</p>
 				<Button class="mt-2" size="xs" variant="outline" onclick={() => model.beginIdentity(activeIdentity.kind)}>Change identity</Button>
 			</div>
@@ -101,7 +101,7 @@
 		{#if model.namespaceRequired}
 			<p class="text-xs text-amber-700 dark:text-amber-200">{model.manual ? "Enter the ServiceAccount namespace to verify." : "A ServiceAccount namespace is required. Enter it with Change identity."}</p>
 		{/if}
-		<p class="text-[0.625rem] text-muted-foreground">Result is never inferred from observed grants.</p>
+		<p class="text-caption text-muted-foreground">Result is never inferred from observed grants.</p>
 	</div>
 </section>
 
@@ -109,13 +109,13 @@
 	{@const submitted = accessReview.submitted}
 	{@const review = accessReview.kind === "done" ? accessReview.result : null}
 	<section class="rounded-md border p-3">
-		<p class="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">Latest verification</p>
+		<p class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Latest verification</p>
 		{#if review}
 			<p class={cnfast("mt-2 text-sm font-semibold capitalize", review.outcome === "allowed" && "text-emerald-600 dark:text-emerald-300", review.outcome === "denied" && "text-destructive", review.outcome === "noOpinion" && "text-amber-600 dark:text-amber-300")}>{review.outcome === "noOpinion" ? "No opinion" : review.outcome}</p>
 			{#if review.reason}<p class="mt-1 text-xs text-muted-foreground">{review.reason}</p>{/if}
 			{#if review.evaluationError}<p class="mt-1 text-xs text-destructive">{review.evaluationError}</p>{/if}
 		{/if}
 		{#if accessReview.kind === "failed"}<p class="mt-2 text-xs text-destructive">Verifier unavailable · {accessReview.message}</p>{/if}
-		<p class="mt-2 break-words text-[0.625rem] text-muted-foreground">{cluster} · <TimestampText value={submitted.timestamp} precision="second" /><br />{submitted.identity}<br />{submitted.target}</p>
+		<p class="mt-2 break-words text-caption text-muted-foreground">{cluster} · <TimestampText value={submitted.timestamp} precision="second" /><br />{submitted.identity}<br />{submitted.target}</p>
 	</section>
 {/if}

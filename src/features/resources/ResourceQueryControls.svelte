@@ -21,7 +21,7 @@
 		<span class="font-semibold text-foreground">{title}</span>
 		{#each options as [label, term] (label)}
 			<Button
-				type="button" variant={active(field, term) ? "secondary" : "ghost"} size="xs"
+				class="h-[var(--kc-preset)]" type="button" variant={active(field, term) ? "secondary" : "ghost"} size="xs"
 				aria-label={`${title}: ${label}`} aria-pressed={active(field, term)}
 				onclick={() => (search = replaceQueryTerm(search, field, term))}
 			>{label}</Button>

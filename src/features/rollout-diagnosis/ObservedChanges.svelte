@@ -43,13 +43,13 @@
 	<li class="min-w-0">
 		<p class="break-words">{entryText(entry)}</p>
 		{#if entry.kind === "change" && entry.unwatchedSince !== null}<p class="font-medium">{UNWATCHED}</p>{/if}
-		<p class="flex flex-wrap gap-x-3 text-[0.6875rem] text-muted-foreground">
+		<p class="flex flex-wrap gap-x-3 text-label text-muted-foreground">
 			{#each entryTimes(entry, time) as value (value)}<span>{value}</span>{/each}
 		</p>
 	</li>
 {/snippet}
 
-<section class="mb-3 min-w-0 rounded-md border bg-background/70 px-3 py-2 text-xs" aria-label="Observed changes">
+<section class="mb-3 min-w-0 rounded-md border bg-evidence px-3 py-2 text-xs" aria-label="Observed changes">
 	<button
 		type="button"
 		class="flex w-full min-w-0 items-center gap-2 text-left"
@@ -75,7 +75,7 @@
 				<div class="min-w-0">
 					<div class="truncate font-semibold" title={objectIdentity(group.object)}>{objectLabel(group.object)}</div>
 					{#if !group.current}<p class="font-medium">{NOT_IN_LATEST_READ}</p>{/if}
-					<p class="truncate text-[0.6875rem] text-muted-foreground">UID {group.object.uid}</p>
+					<p class="truncate text-label text-muted-foreground">UID {group.object.uid}</p>
 					<ul class="mt-1 flex flex-col gap-2">{#each group.entries as entry (entry.id)}{@render row(entry)}{/each}</ul>
 				</div>
 			{/each}

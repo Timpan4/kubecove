@@ -58,7 +58,7 @@
 <Popover bind:open>
 	<PopoverTrigger
 		type="button"
-		class="inline-flex h-8 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md border bg-background/70 px-2.5 text-xs text-muted-foreground hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+		class="inline-flex h-[var(--kc-field)] min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md border bg-surface-2 px-2.5 text-xs text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
 		aria-label={triggerAriaLabel}
 	>
 		{triggerLabel}
@@ -72,13 +72,13 @@
 		<Button
 			variant="outline"
 			size="sm"
-			class="h-8 w-full justify-start"
+			class="h-[var(--kc-field)] w-full justify-start"
 			disabled={allSelected}
 			onclick={onSelectAll}
 		>
 			{selectAllLabel}
 		</Button>
-		<InputGroup class="mt-1 h-8 border bg-background/70">
+		<InputGroup class="mt-1 h-[var(--kc-field)] border bg-surface-2">
 			<InputGroupAddon align="inline-start">
 				<InputGroupText><Search class="size-4" /></InputGroupText>
 			</InputGroupAddon>
@@ -89,7 +89,7 @@
 				placeholder={searchPlaceholder}
 			/>
 		</InputGroup>
-		<ScrollArea class="mt-2 h-56 rounded-md border bg-background/30">
+		<ScrollArea class="mt-2 h-56 rounded-md border bg-surface-1">
 			<div class="flex flex-col gap-1 p-1">
 				{#each filteredOptions as option (option.key)}
 					<Label class="cursor-pointer rounded-md px-2 py-1.5 hover:bg-muted/50">

@@ -66,7 +66,7 @@ export async function expectResourceEvent(
     expected: { index: number; reason: string; message: string },
 ) {
     const row = page.getByText(expected.message, { exact: true }).first()
-        .locator("xpath=ancestor::div[time][1]");
+        .locator("xpath=ancestor::article[@data-event-row and time[@datetime]][1]");
     await row.getByText(expected.reason, { exact: true }).waitFor();
     const index = await row.evaluate(element => {
         const siblings = element.parentElement?.children;

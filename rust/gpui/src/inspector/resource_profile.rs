@@ -119,7 +119,7 @@ impl Inspector {
             .rounded(px(8.))
             .border_1()
             .border_color(Tokens::border())
-            .bg(Tokens::background().opacity(0.7))
+            .bg(Tokens::evidence())
             .child(
                 div()
                     .flex()

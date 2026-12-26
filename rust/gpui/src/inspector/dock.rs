@@ -427,8 +427,23 @@ impl Inspector {
                                     .flex()
                                     .min_w_0()
                                     .text_color(Tokens::muted_foreground())
-                                    .child(ui::text(head.to_owned(), 11., 16.).min_w_0().truncate())
-                                    .child(ui::text(tail.to_owned(), 11., 16.).flex_none()),
+                                    .child(
+                                        ui::text(
+                                            head.to_owned(),
+                                            crate::design::tokens::LABEL,
+                                            16.,
+                                        )
+                                        .min_w_0()
+                                        .truncate(),
+                                    )
+                                    .child(
+                                        ui::text(
+                                            tail.to_owned(),
+                                            crate::design::tokens::LABEL,
+                                            16.,
+                                        )
+                                        .flex_none(),
+                                    ),
                             ),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {

@@ -198,7 +198,7 @@
 <section class="@container mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 md:p-6">
 	<header class="flex flex-wrap items-end justify-between gap-3 border-b pb-3">
 		<div class="min-w-0">
-		<p class="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">
+		<p class="text-label font-semibold uppercase tracking-wide text-muted-foreground">
 			Workspace Overview
 		</p>
 		<h1 class="mt-1 truncate text-lg font-semibold tracking-tight">{workspace.name}</h1>

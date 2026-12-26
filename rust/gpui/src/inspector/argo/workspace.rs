@@ -353,7 +353,7 @@ impl Inspector {
                         .child(div().size(px(6.)).rounded_full().bg(match index {
                             1 | 4 => Palette::amber400(),
                             2 => Palette::emerald400(),
-                            3 | 5 => gpui_kit::rgb(0xf87171).into(),
+                            3 | 5 => gpui_kit::rgb(crate::design::tokens::DANGER).into(),
                             _ => Tokens::muted_foreground(),
                         }))
                         .child(ui::xs(format!("{label} {}", state.counts[index])))

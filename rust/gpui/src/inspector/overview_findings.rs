@@ -3,7 +3,7 @@ use crate::focus_reveal::RevealFocusExt as _;
 use crate::{
     motion::{Bezier, Timing},
     targets::TestSupportExt,
-    theme::{MONO, Palette, Tokens},
+    theme::{MONO, Tokens},
     ui,
     workspaces::overview::{Namespace, Overview, Problem, application_owner},
 };
@@ -189,11 +189,16 @@ impl Inspector {
         let status = cause.status.as_deref().unwrap_or("Unknown");
         let ready = row.ready.as_deref().unwrap_or("-");
         let target = row.clone();
-        let color = if state == HealthAssessmentState::Degraded {
-            Palette::red300()
+        let tone = if state == HealthAssessmentState::Degraded {
+            ui::Tone::Error
         } else {
-            Palette::amber300()
+            ui::Tone::Warning
         };
+        let color = gpui_kit::rgb(if tone == ui::Tone::Error {
+            crate::design::tokens::DANGER
+        } else {
+            crate::design::tokens::WARNING
+        });
         let mut name = div()
             .flex()
             .flex_col()
@@ -280,10 +285,11 @@ impl Inspector {
             .flex()
             .flex_col()
             .gap(px(4.))
-            .child(div().flex().child(ui::badge(
-                (color.opacity(0.4), Tokens::input().opacity(0.3), color),
-                status.to_owned(),
-            )))
+            .child(
+                div()
+                    .flex()
+                    .child(ui::status_badge(tone, status.to_owned())),
+            )
             .children(
                 cause
                     .health_assessment

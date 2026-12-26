@@ -6,7 +6,7 @@ use super::{Inspector, controls, resources};
 use crate::control_motion;
 use crate::focus_reveal::RevealFocusExt as _;
 use crate::targets::TestSupportExt;
-use crate::theme::{HEADING, Palette, Tokens};
+use crate::theme::{HEADING, Tokens};
 use crate::ui;
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, ScrollHandle, SharedString, Window, div, prelude::*, px,
@@ -316,36 +316,18 @@ pub(super) fn empty(
                 .font_family(HEADING)
                 .font_weight(FontWeight::MEDIUM),
         )
-        .child(ui::muted(ui::text(description.to_owned(), 12., 19.5)))
+        .child(ui::muted(ui::text(
+            description.to_owned(),
+            crate::design::tokens::COMPACT,
+            19.5,
+        )))
         .children(content.map(|content| div().mt(px(12.)).child(content)))
 }
 
 /// `Badge variant="outline"` with the pages' tinted status classes
 /// (`border-*-500/40 bg-*-500/10 text-*-300`).
 pub(super) fn tinted_badge(tone: ui::Tone, label: impl Into<SharedString>) -> Div {
-    let colors = match tone {
-        ui::Tone::Success => (
-            Palette::emerald500(0.4),
-            Palette::emerald500(0.1),
-            Palette::emerald300(),
-        ),
-        ui::Tone::Warning => (
-            Palette::amber500(0.4),
-            Palette::amber500(0.1),
-            Palette::amber300(),
-        ),
-        ui::Tone::Error => (
-            Tokens::destructive().opacity(0.4),
-            Tokens::destructive().opacity(0.1),
-            Tokens::destructive(),
-        ),
-        ui::Tone::Neutral => (
-            Tokens::border(),
-            Tokens::input().opacity(0.3),
-            Tokens::foreground(),
-        ),
-    };
-    ui::badge(colors, label)
+    ui::status_badge(tone, label)
 }
 
 /// `Button size="sm"` in a variant, with the given label.

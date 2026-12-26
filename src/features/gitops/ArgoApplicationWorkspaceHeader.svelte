@@ -11,10 +11,11 @@
 	} from "lucide-svelte";
 	import CopyableText from "@/components/CopyableText.svelte";
 	import TimestampText from "@/components/TimestampText.svelte";
-	import { STATUS_BADGE_STYLES } from "@/components/status-badge-styles";
+	import StatusLabel from "@/components/design/StatusLabel.svelte";
+	import ResourceFact from "@/components/design/ResourceFact.svelte";
 	import HealthAssessmentBadge from "@/components/HealthAssessmentBadge.svelte";
-	import { Badge, Button, Spinner } from "@/components/ui/svelte";
-	import { healthStatusVariant, syncStatusVariant, type ChipVariant } from "@/features/argo/status";
+	import { Button, Spinner } from "@/components/ui/svelte";
+	import { healthStatusVariant, syncStatusVariant } from "@/features/argo/status";
 	import type {
 		ArgoApplicationInspector,
 		ArgoApplicationSummary,
@@ -96,13 +97,7 @@
 							: `${inspector?.connected ? "Argo CD API" : "Application CRD"} managed-resource state`,
 	);
 
-	function statusBadgeVariant(tone: ChipVariant) {
-		return STATUS_BADGE_STYLES[tone].variant;
-	}
 
-	function statusBadgeClass(tone: ChipVariant) {
-		return `rounded-full px-2 py-0 text-[0.6875rem] shadow-none ${STATUS_BADGE_STYLES[tone].className}`;
-	}
 
 	function statusValue(value: JsonValue | undefined, ...path: string[]): string | null {
 		let current: JsonValue | undefined = value;
@@ -132,10 +127,10 @@
 			<h2 class="min-w-0 max-w-[22em] font-heading text-sm font-semibold">
 				<CopyableText value={app.name} label="application name" />
 			</h2>
-			<Badge variant={statusBadgeVariant(healthTone)} class={statusBadgeClass(healthTone)}>{healthStatus}</Badge>
-			<Badge variant={statusBadgeVariant(syncTone)} class={statusBadgeClass(syncTone)}>{syncStatus}</Badge>
+			<StatusLabel tone={healthTone} label={healthStatus} />
+			<StatusLabel tone={syncTone} label={syncStatus} />
 			{#if operationProgress?.refreshing || operationProgress?.phase}
-				<Badge variant="secondary">{operationProgress.refreshing ? "Refreshing" : `Operation: ${operationProgress.phase}`}</Badge>
+				<ResourceFact label={operationProgress.refreshing ? "Refreshing" : `Operation: ${operationProgress.phase}`} />
 			{/if}
 			<Button type="button" variant="ghost" size="sm" aria-expanded={expanded} onclick={() => (expanded = !expanded)}>
 				GitOps details <ChevronDown class={expanded ? "rotate-180" : ""} />
@@ -162,7 +157,7 @@
 	{#if expanded}
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-2 text-xs text-muted-foreground">
 			<HealthAssessmentBadge assessment={app.healthAssessment} {loading} />
-			<Badge variant="outline">{inspector?.connected ? "Connected Argo CD API" : "Kubernetes Application status"}</Badge>
+			<ResourceFact label={inspector?.connected ? "Connected Argo CD API" : "Kubernetes Application status"} />
 			<span role="status" class="empty:sr-only">
 				{#if reconciledAt && !connectionMessage}
 					<span class="flex items-center gap-1.5"><Wifi class="size-3 text-emerald-400" /> Reconciled <TimestampText value={reconciledAt} precision="millisecond" /></span>
@@ -179,8 +174,8 @@
 				<ArrowRight class="size-4 text-muted-foreground" />
 				<div class="min-w-0 rounded-md border border-sidebar-border/70 bg-surface-1/50 p-2.5">
 					<div class="flex items-center gap-2">
-						<span class="grid size-5 shrink-0 place-items-center rounded-full bg-amber-400/15 text-[0.625rem] font-semibold text-amber-300">4</span>
-						<div class="text-[0.625rem] font-medium uppercase tracking-wide text-muted-foreground">Resource result</div>
+						<span class="grid size-5 shrink-0 place-items-center rounded-full bg-amber-400/15 text-caption font-semibold text-amber-300">4</span>
+						<div class="text-caption font-medium uppercase tracking-wide text-muted-foreground">Resource result</div>
 						<div class="ml-auto text-xs">
 							<strong class="font-semibold tabular-nums">{resourceCounts.needsSync}</strong> need sync ·
 							<strong class="font-semibold tabular-nums">{resourceCounts.current}</strong> current ·
@@ -192,19 +187,19 @@
 						{#if resourceCounts.current}<span class="basis-0 bg-emerald-400/70" style={`flex-grow: ${resourceCounts.current}`}></span>{/if}
 					</div>
 					<div class="mt-1.5 flex min-w-0 flex-wrap items-center gap-2">
-						<span class="shrink-0 text-[0.625rem] text-muted-foreground">Health and prune may overlap sync state</span>
+						<span class="shrink-0 text-caption text-muted-foreground">Health and prune may overlap sync state</span>
 						<div class="flex min-w-0 flex-wrap gap-1">
-							{#if resourceCounts.degraded}<Badge variant={statusBadgeVariant("error")} class={statusBadgeClass("error")}>{resourceCounts.degraded} degraded</Badge>{/if}
-							{#if resourceCounts.progressing}<Badge variant={statusBadgeVariant("warning")} class={statusBadgeClass("warning")}>{resourceCounts.progressing} progressing</Badge>{/if}
-							{#if resourceCounts.prune}<Badge variant={statusBadgeVariant("error")} class={statusBadgeClass("error")}>{resourceCounts.prune} to prune</Badge>{/if}
-							{#if !resourceCounts.degraded && !resourceCounts.progressing && !resourceCounts.prune}<Badge variant={statusBadgeVariant("success")} class={statusBadgeClass("success")}>No additional signals</Badge>{/if}
+							{#if resourceCounts.degraded}<StatusLabel tone="error" label={`${resourceCounts.degraded} degraded`} />{/if}
+							{#if resourceCounts.progressing}<StatusLabel tone="warning" label={`${resourceCounts.progressing} progressing`} />{/if}
+							{#if resourceCounts.prune}<StatusLabel tone="error" label={`${resourceCounts.prune} to prune`} />{/if}
+							{#if !resourceCounts.degraded && !resourceCounts.progressing && !resourceCounts.prune}<StatusLabel tone="success" label="No additional signals" />{/if}
 						</div>
 					</div>
 				</div>
 			</div>
 		</div>
 	{:else}
-		<div class="grid grid-cols-2 items-center gap-3 px-4 py-3 text-[0.8125rem] font-medium @min-[680px]:grid-cols-[1.35fr_auto_1fr_auto_1fr_auto_minmax(12rem,1.2fr)] @min-[980px]:gap-7" aria-label="GitOps release path">
+		<div class="grid grid-cols-2 items-center gap-3 px-4 py-3 text-body font-medium @min-[680px]:grid-cols-[1.35fr_auto_1fr_auto_1fr_auto_minmax(12rem,1.2fr)] @min-[980px]:gap-7" aria-label="GitOps release path">
 			<div class="min-w-0" title={repository}>
 				{@render Caption("Repository")}
 				<CopyableText value={sourceDetail} label="source path" />
@@ -233,17 +228,17 @@
 </section>
 
 {#snippet Caption(label: string)}
-	<div class="mb-1 text-[0.6875rem] font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
+	<div class="mb-1 text-label font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
 {/snippet}
 
 
 {#snippet RouteCard(step: string, label: string, value: string, detail: string)}
 	<div class="min-w-0 rounded-md border border-sidebar-border/70 bg-surface-1/50 p-2.5">
 		<div class="flex items-center gap-2">
-			<span class="grid size-5 shrink-0 place-items-center rounded-full resource-tone-argo-surface text-[0.625rem] font-semibold text-[var(--resource-argo)]">{step}</span>
-			<div class="text-[0.625rem] font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
+			<span class="grid size-5 shrink-0 place-items-center rounded-full resource-tone-argo-surface text-caption font-semibold text-[var(--resource-argo)]">{step}</span>
+			<div class="text-caption font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
 		</div>
 		<CopyableText class="mt-1" textClass="text-sm font-semibold" {value} label={`${label.toLocaleLowerCase()} value`} />
-		<CopyableText textClass="text-[0.6875rem] text-muted-foreground" value={detail} label={`${label.toLocaleLowerCase()} detail`} />
+		<CopyableText textClass="text-label text-muted-foreground" value={detail} label={`${label.toLocaleLowerCase()} detail`} />
 	</div>
 {/snippet}

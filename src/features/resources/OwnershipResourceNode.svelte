@@ -104,7 +104,7 @@
 	/>
 	<div
 		class={cnfast(
-			"resource-topology-node relative flex h-full min-h-[90px] w-full flex-col overflow-hidden rounded-[8px] border px-3.5 py-2.5 pl-4 text-left text-xs transition-opacity",
+			"resource-topology-node relative flex h-full min-h-[90px] w-full flex-col overflow-hidden rounded-[8px] border px-3.5 py-2 pl-4 text-left text-xs transition-opacity",
 			"svelte-ownership-resource-node bg-card text-card-foreground",
 			lifecycle?.progress && node?.health !== "degraded" ? "resource-topology-stoplight-info" : stoplightClass(railTone),
 			visual.surfaceClassName,
@@ -118,14 +118,14 @@
 				<Icon class={cnfast("size-3.5 shrink-0", visual.className)} aria-hidden="true" />
 			</span>
 			<span
-				class="min-w-0 truncate text-sm font-semibold leading-none text-foreground"
+				class="min-w-0 truncate text-sm font-semibold leading-tight text-foreground"
 				title={node ? `${node.kind}/${node.name}` : displayName}
 			>
 				{displayName}
 			</span>
 			{#if node && kindLabel}
 				<span
-					class="resource-topology-kind-label max-w-[5.75rem] shrink-0 truncate text-[0.625rem] font-semibold uppercase leading-none"
+					class="resource-topology-kind-label max-w-[5.75rem] shrink-0 truncate text-[0.625rem] font-semibold uppercase leading-tight"
 					title={node.kind}
 				>
 					{kindLabel}
@@ -135,7 +135,7 @@
 
 		{#if node && metaText}
 			<div
-				class="mt-1 min-w-0 truncate pl-8 text-xs leading-none text-muted-foreground"
+				class="mt-1 min-w-0 truncate pl-8 text-xs leading-tight text-muted-foreground"
 				title={metaText}
 			>
 				{metaText}
@@ -143,7 +143,7 @@
 		{/if}
 
 		<div
-			class="mt-auto ml-8 flex min-w-0 items-center gap-1.5 border-t border-border/35 pt-1.5 text-xs leading-none"
+			class="mt-auto ml-8 flex min-w-0 items-center gap-1.5 border-t border-border/35 pt-1.5 text-xs leading-tight"
 			title={statusTitle}
 		>
 			{#if lifecycle}
@@ -167,7 +167,7 @@
 				<Badge
 					variant="outline"
 					class={cnfast(
-						"resource-topology-restart-badge ml-auto h-5 max-w-[8.625rem] shrink-0 rounded-sm px-2 text-[0.6875rem] font-bold leading-none tabular-nums shadow-none",
+						"resource-topology-restart-badge ml-auto h-5 max-w-[8.625rem] shrink-0 rounded-sm px-2 text-[0.6875rem] font-bold leading-tight tabular-nums shadow-none",
 						`resource-topology-chip-${restartTone}`,
 					)}
 				>

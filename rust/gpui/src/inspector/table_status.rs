@@ -42,7 +42,7 @@ pub(super) fn inventory_label(id: String, status: String) -> impl IntoElement {
 
 /// `ResourceTableStatus` for resources without a lifecycle: the compact
 /// `HealthAssessmentBadge`. Its tooltip lists the state, source and raw status,
-/// and a partial assessment adds the dashed marker.
+/// and a partial assessment adds the evidence marker.
 pub(super) fn health_badge(row: &ResourceSummary) -> Div {
     let assessment = &row.health_assessment;
     let mut lines = vec![
@@ -74,8 +74,7 @@ pub(super) fn health_badge(row: &ResourceSummary) -> Div {
             assessment.completeness == HealthAssessmentCompleteness::Partial,
             |badge| {
                 badge.child(
-                    ui::outline_badge("Partial")
-                        .border_dashed()
+                    crate::design::partial()
                         .id(SharedString::from(format!("partial:{key}")))
                         .test_support()
                         .aria_label("Partial"),

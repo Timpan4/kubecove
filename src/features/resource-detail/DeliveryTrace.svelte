@@ -1,9 +1,10 @@
 <script lang="ts">
+	import StatusLabel from "@/components/design/StatusLabel.svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import type { Snippet } from "svelte";
 	import { RefreshCw } from "lucide-svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
-	import { Badge, Button, Spinner } from "@/components/ui/svelte";
+	import { Button, Spinner } from "@/components/ui/svelte";
 	import type { DeliveryBlocker, DeliveryTraceTarget } from "@/lib/delivery-types";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import { settingsStore } from "@/lib/settings-store";
@@ -13,7 +14,7 @@
 	import DeliveryFacts from "./DeliveryFacts.svelte";
 	import { deliveryTraceQuery } from "./delivery-trace-query";
 	import { deliveryState, deliverySummary, deliveryView, zonedTimestamp } from "./delivery-trace";
-	import { compactToneBadgeClass, toneBadgeVariant } from "./detailPresentation";
+
 
 	let {
 		client,
@@ -60,11 +61,11 @@
 	{#if trace}<p class="text-muted-foreground">Read {zonedTimestamp(trace.readAt, timezone)}</p>{/if}
 {/snippet}
 
-<section aria-label="Delivery" class="@container flex min-w-0 flex-col gap-3 rounded-md border bg-background/70 p-3 text-xs">
+<section aria-label="Delivery" class="@container flex min-w-0 flex-col gap-3 rounded-md border bg-evidence p-3 text-xs">
 	<div class="flex min-h-7 flex-wrap items-center gap-2">
 		<h3 class="font-semibold uppercase text-muted-foreground">Delivery</h3>
 		{#if state && !loading.active}
-			<Badge variant={toneBadgeVariant(state.tone)} class={compactToneBadgeClass(state.tone)}>{state.label}</Badge>
+			<StatusLabel tone={state.tone} label={state.label} />
 			<Button type="button" variant="ghost" size="icon-sm" class="ml-auto" aria-label="Refresh delivery"
 				disabled={query.isFetching} onclick={() => void refresh()}>
 				<RefreshCw />
@@ -108,7 +109,7 @@
 					{#if blocker.note}<p class="max-w-full break-words text-muted-foreground">{blocker.note}</p>{/if}
 					{#if blocker.nextEligibleAt}<p class="font-semibold">Next eligible {blocker.nextEligibleAt}</p>{/if}
 					{#each blocker.evidence as line, lineIndex (lineIndex)}
-						<p class="max-w-full break-words text-[0.6875rem] text-muted-foreground">{line}</p>
+						<p class="max-w-full break-words text-label text-muted-foreground">{line}</p>
 					{/each}
 					{#if blocker.inspect}
 						{@const inspect = blocker.inspect}

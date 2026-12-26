@@ -4,7 +4,7 @@ import type { HealthFilter } from "@/features/resources/helpers";
 import type { ResourceSummary } from "@/lib/types";
 import type { WorkspaceEntryPoint } from "@/lib/workspace-entry-points";
 import type { WorkspaceHealthSummary, WorkspaceShortcut } from "@/lib/workspaces";
-import type { OverviewModel, ProblemTone, Tone } from "./model";
+import type { OverviewModel, Tone } from "./model";
 import type { EntryRow } from "./entries";
 
 export interface OverviewView {
@@ -49,10 +49,6 @@ export const TONE_LABEL = {
 	unknown: "Unknown",
 	notEvaluated: "Not evaluated",
 } satisfies Record<Tone, string>;
-export const STATUS_BADGE = {
-	degraded: "border-red-500/40 text-red-300",
-	needsAttention: "border-amber-500/40 text-amber-300",
-} satisfies Record<ProblemTone, string>;
 // The link variant's primary color is too dim on a card, so names use the foreground color.
 export const LINK =
 	"h-auto max-w-full justify-start p-0 text-left font-mono break-all whitespace-normal text-foreground underline decoration-muted-foreground/40 hover:decoration-foreground";

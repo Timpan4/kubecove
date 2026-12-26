@@ -2,9 +2,9 @@
 	import { ArrowLeft, GitBranch, RefreshCw } from "lucide-svelte";
 	import { createQueries, useQueryClient } from "@tanstack/svelte-query";
 	import VirtualCollection from "@/components/VirtualCollection.svelte";
-	import { STATUS_BADGE_STYLES } from "@/components/status-badge-styles";
+	import StatusLabel from "@/components/design/StatusLabel.svelte";
 	import { formatExactTimestamp } from "@/components/timestamp-format";
-	import { Badge, Button, SegmentedControl } from "@/components/ui/svelte";
+	import { Button, SegmentedControl } from "@/components/ui/svelte";
 	import { messageFromFriendlyError } from "@/lib/friendly-errors";
 	import { queryKeys } from "@/lib/queryKeys";
 	import { settingsStore } from "@/lib/settings-store";
@@ -202,7 +202,6 @@
 					{:else}
 						{@const { row } = entry}
 						{@const style = problemStyle(row.facts.problem)}
-						{@const tone = STATUS_BADGE_STYLES[style.tone]}
 						<button
 							type="button"
 							class="block w-full cursor-pointer border-b px-3 py-2.5 text-left text-xs hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -210,17 +209,17 @@
 							onclick={() => onResourceInspect(row.resource)}
 						>
 							<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-								<Badge variant={tone.variant} class={tone.className}>{style.label}</Badge>
+								<StatusLabel tone={style.tone} label={style.label} />
 								<span class="min-w-0 text-sm font-medium wrap-anywhere">{row.name}</span>
 								<span class="text-muted-foreground">{row.kind} in {row.namespace ?? "no namespace"}</span>
 								<span class="rounded border px-1.5 py-0.5 font-medium wrap-anywhere">{row.context}</span>
-								<span class="font-mono text-[0.7rem] text-muted-foreground wrap-anywhere">UID {row.uid ?? "not reported"}</span>
+								<span class="font-mono text-label text-muted-foreground wrap-anywhere">UID {row.uid ?? "not reported"}</span>
 							</span>
 							<span class="mt-1.5 block break-words">{row.facts.reason}</span>
 							<span class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 @min-[42rem]:grid-cols-5">
 								{#each deliveryFacts(row) as fact}
 									<span class="min-w-0">
-										<span class="block text-[0.7rem] text-muted-foreground">{fact.label}</span>
+										<span class="block text-label text-muted-foreground">{fact.label}</span>
 										<span class="block break-words">{fact.value}</span>
 									</span>
 								{/each}

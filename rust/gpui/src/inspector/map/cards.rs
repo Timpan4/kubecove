@@ -24,7 +24,7 @@ fn tone_color(tone: Tone) -> Hsla {
 }
 
 fn scaled_text(content: impl Into<SharedString>, size: f32, z: f32) -> Div {
-    ui::text(content, size * z, size * z).whitespace_nowrap()
+    ui::text(content, size * z, size * 1.25 * z).whitespace_nowrap()
 }
 
 pub(super) fn resource_card(
@@ -178,8 +178,8 @@ pub(super) fn resource_card(
             linear_color_stop(mix(tone, Tokens::surface2(), 0.15), 0.),
             linear_color_stop(mix(tone, Tokens::card(), 0.05), 1.),
         ))
-        .pt(s(10.))
-        .pb(s(10.))
+        .pt(s(8.))
+        .pb(s(8.))
         .pl(s(16.))
         .pr(s(14.))
         .child(super::super::surface::left_rule(

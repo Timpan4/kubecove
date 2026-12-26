@@ -133,7 +133,7 @@
 {/snippet}
 
 {#snippet source(evidence: RolloutEvidence)}
-	<p class="break-words text-[0.6875rem] text-muted-foreground" title={objectIdentity(evidence.object)}>
+	<p class="break-words text-label text-muted-foreground" title={objectIdentity(evidence.object)}>
 		{evidenceText(evidence)}
 	</p>
 {/snippet}
@@ -156,7 +156,7 @@
 
 {#if diagnosis && !isSettled(diagnosis)}
 	{@const state = ROLLOUT_STATES[diagnosis.state]}
-	<section class="mb-3 flex min-w-0 flex-col gap-3 rounded-md border bg-background/70 p-3" aria-label="Rollout diagnosis">
+	<section class="mb-3 flex min-w-0 flex-col gap-3 rounded-md border bg-evidence p-3" aria-label="Rollout diagnosis">
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<div class="flex flex-wrap items-center gap-2">
 				<h4 class="text-xs font-semibold uppercase text-muted-foreground">Rollout diagnosis</h4>

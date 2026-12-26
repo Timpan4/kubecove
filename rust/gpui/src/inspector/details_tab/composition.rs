@@ -502,7 +502,7 @@ pub(in crate::inspector) fn evidence_disclosure(
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.4))
+        .bg(Tokens::evidence())
         .child(
             div()
                 .flex()

@@ -246,7 +246,7 @@
 			</CardHeader>
 			<CardContent class="grid gap-3">
 				{#each importPreview.items as item (item.id)}
-					<div class="grid gap-2 rounded-md border bg-background/40 p-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+					<div class="grid gap-2 rounded-md border bg-evidence p-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
 						<div class="min-w-0">
 							<div class="flex min-w-0 flex-wrap items-center gap-2">
 								<span class="truncate text-sm font-medium">{item.workspace.name}</span>

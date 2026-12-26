@@ -72,7 +72,7 @@ impl View {
         if sections.is_empty() || (!focus && sections.len() == 1 && sections[0].count == 1) {
             return;
         }
-        let mut width = 408f32;
+        let mut width = crate::design::tokens::NODE_WIDTH;
         let mut selected = None;
         for node in &self.nodes {
             width = width.max(node.x + node.width - CANVAS_PADDING);

@@ -1,3 +1,4 @@
+import tokens from "@/components/design/tokens.json";
 import { compactFocus, usageForConsumer, usageLabel } from "./topology-references";
 import {
 	type CoordinateExtent,
@@ -53,8 +54,8 @@ export type {
 } from "./topology-types";
 
 const SVELTE_TOPOLOGY_LAYOUT = {
-	nodeWidth: 408,
-	nodeHeight: 98,
+	nodeWidth: tokens.nodeWidth,
+	nodeHeight: tokens.nodeHeight,
 	columnGap: 112,
 	rowGap: 30,
 };

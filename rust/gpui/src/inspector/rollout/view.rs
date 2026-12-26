@@ -37,9 +37,13 @@ pub(super) fn plain(id: String, value: &str) -> AnyElement {
 fn source(id: String, evidence: &RolloutEvidence) -> AnyElement {
     let value = text::evidence(evidence);
     let identity = text::identity(&evidence.object);
-    line(ui::muted(ui::text(value.clone(), 11., 16.)), id, value)
-        .tooltip(move |window, cx| Tooltip::new(identity.clone()).build(window, cx))
-        .into_any_element()
+    line(
+        ui::muted(ui::text(value.clone(), crate::design::tokens::LABEL, 16.)),
+        id,
+        value,
+    )
+    .tooltip(move |window, cx| Tooltip::new(identity.clone()).build(window, cx))
+    .into_any_element()
 }
 
 pub(super) fn column() -> Div {
@@ -107,7 +111,7 @@ impl Inspector {
             .rounded(px(8.))
             .border_1()
             .border_color(Tokens::border())
-            .bg(Tokens::background().opacity(0.7))
+            .bg(Tokens::evidence())
             .child(
                 div()
                     .flex()
@@ -517,9 +521,13 @@ fn next_step(
         .pr(px(6.))
         .cursor_pointer()
         .child(
-            ui::medium(ui::text(step.label.clone(), 12., 19.5))
-                .min_w_0()
-                .truncate(),
+            ui::medium(ui::text(
+                step.label.clone(),
+                crate::design::tokens::COMPACT,
+                19.5,
+            ))
+            .min_w_0()
+            .truncate(),
         )
         .child(ui::icon("arrow-right", 12., Tokens::foreground()))
         .tooltip(move |window, cx| Tooltip::new(identity.clone()).build(window, cx))

@@ -1,28 +1,30 @@
 export type StatusTone = "neutral" | "success" | "warning" | "error" | "info";
 
+const statusLabelClasses = "h-5 rounded-[var(--kc-radius)] border-transparent px-[var(--kc-inset)] py-0 text-[length:var(--kc-label)] leading-[var(--kc-line)] shadow-none";
+
 export const STATUS_BADGE_STYLES = {
 	neutral: {
 		variant: "secondary",
-		className: "",
+		className: statusLabelClasses,
 	},
 	success: {
 		variant: "outline",
 		className:
-			"border-emerald-500/30 bg-emerald-500/10 text-emerald-300 dark:bg-emerald-500/15",
+			`${statusLabelClasses} bg-[var(--kc-success)]/10 text-[color:var(--kc-success)]`,
 	},
 	warning: {
 		variant: "outline",
 		className:
-			"border-amber-500/30 bg-amber-500/10 text-amber-300 dark:bg-amber-500/15",
+			`${statusLabelClasses} bg-[var(--kc-warning)]/10 text-[color:var(--kc-warning)]`,
 	},
 	error: {
 		variant: "destructive",
-		className: "",
+		className: `${statusLabelClasses} bg-[var(--kc-danger)]/10 text-[color:var(--kc-danger)]`,
 	},
 	info: {
 		variant: "outline",
 		className:
-			"border-sky-500/30 bg-sky-500/10 text-sky-300 dark:bg-sky-500/15",
+			`${statusLabelClasses} bg-sky-500/10 text-sky-300`,
 	},
 } satisfies Record<
 	StatusTone,

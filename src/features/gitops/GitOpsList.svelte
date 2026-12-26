@@ -139,7 +139,7 @@
 </script>
 
 <div class="@container overflow-x-auto rounded-lg border">
-	<div class={`${columnsClass} border-b bg-muted/30 py-2 text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground`}>
+	<div class={`${columnsClass} border-b bg-muted/30 py-2 text-eyebrow font-semibold uppercase tracking-wide text-muted-foreground`}>
 		<span>Name</span>
 		<span>Health</span>
 		<span>{columns.sync}</span>

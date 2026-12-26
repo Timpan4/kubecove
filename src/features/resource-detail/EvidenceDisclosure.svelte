@@ -10,7 +10,7 @@
 </script>
 
 <!-- Where a section's words come from. The panel shows them on request, so a page stays short. -->
-<details bind:open class="rounded-md border bg-background/40 p-2">
+<details bind:open class="rounded-md border bg-evidence p-2">
 	<summary aria-label={`Evidence for ${about}`} class="cursor-pointer font-medium">Evidence</summary>
 	<div class="mt-2 flex flex-col gap-3">{@render children()}</div>
 </details>
