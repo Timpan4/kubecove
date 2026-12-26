@@ -143,7 +143,6 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             let id = match string(step, "control") {
                 "Open connection" => "argo-connect-open",
                 "Close connection" => {
-                    // The close button sits below the form, so a short window needs a scroll to reach it.
                     reveal(
                         window,
                         "argo-connection-dialog",
@@ -207,10 +206,11 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 assert!(seek(window, cx, "gitops-list", "argo-connect-toolbar"));
                 window.click("argo-connect-toolbar", cx);
                 window.render_frame(cx);
+            } else {
+                reveal(window, anchor, "argo-connect-open", cx);
+                window.click("argo-connect-open", cx);
+                window.render_frame(cx);
             }
-            reveal(window, anchor, "argo-connect-open", cx);
-            window.click("argo-connect-open", cx);
-            window.render_frame(cx);
             if step["tunnel"] != true {
                 // As on the web, choose the source: the dialog keeps the last one.
                 reveal(window, anchor, "argo-external", cx);
@@ -229,6 +229,9 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                     window.click("argo-remember", cx);
                 }
             }
+            if step["insecure"] == true || step["customCa"].is_string() {
+                argo_fields::advanced(window, cx);
+            }
             if step["insecure"] == true {
                 reveal(window, anchor, "argo-insecure", cx);
                 if window.find("argo-insecure").checked() != Some(true) {
@@ -241,6 +244,7 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             window.click("argo-connect-open", cx);
             window.render_frame(cx);
             locate::click_label(window, "root", "Disconnect", cx);
+            window.press("escape", cx);
         }
         "reviewArgoOperation" => {
             if string(step, "operation") == "Hard refresh" {
@@ -300,6 +304,7 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                     .unwrap()
                     .contains("reconnects automatically")
             );
+            window.click("argo-connection-close", cx);
         }
         "configureArgoSync" => {
             reveal(window, "detail-body", "argo-sync-options", cx);
@@ -506,12 +511,29 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 assert!(seek(window, cx, "gitops-list", "argo-connect-toolbar"));
                 window.click("argo-connect-toolbar", cx);
                 window.render_frame(cx);
-                // The page dialog opens on its saved connections, and the form is one press away.
-                if window.try_find("argo-external").is_none() {
-                    reveal(window, "argo-connection-dialog", "argo-connect-open", cx);
-                    window.click("argo-connect-open", cx);
-                    window.render_frame(cx);
-                }
+            }
+            "openDashboard" => window.click("argo-workspace-dashboard", cx),
+            "review" => {
+                reveal(window, "argo-connection-dialog", "argo-connect-submit", cx);
+                window.click("argo-connect-submit", cx);
+            }
+            "back" => {
+                assert!(window.try_find("argo-connect-submit").is_none());
+                reveal(window, "argo-connection-dialog", "argo-review-back", cx);
+                window.click("argo-review-back", cx);
+            }
+            "selectService" => {
+                let port = string(step, "control");
+                let trigger = if port == "443" { "80" } else { "443" };
+                window.click(
+                    format!("argo-server:service:argocd:argocd-server:{trigger}"),
+                    cx,
+                );
+                window.render_frame(cx);
+                let id = format!("argo-server:service:argocd:argocd-server:{port}");
+                window.click(id.clone(), cx);
+                window.render_frame(cx);
+                assert_eq!(window.find(id).checked(), Some(true));
             }
             "openDetail" => {
                 reveal(window, "detail-body", "argo-connect-open", cx);
@@ -522,7 +544,7 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 let id = if source == "chooseExternalUrl" {
                     "argo-external"
                 } else {
-                    "argo-server:service:argocd:argocd-server:443"
+                    "argo-discovered"
                 };
                 reveal(window, "detail-body", id, cx);
                 window.click(id, cx);
@@ -657,6 +679,7 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 if id == "argo-insecure" {
                     reveal(window, "detail-body", "argo-external", cx);
                     window.click("argo-external", cx);
+                    argo_fields::advanced(window, cx);
                 }
                 reveal(window, "detail-body", id, cx);
                 if operation.starts_with("choose") {

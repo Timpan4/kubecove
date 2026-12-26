@@ -8,7 +8,7 @@ async function openArgoConnection() {
 	const open = $("button=Argo CD connection");
 	await open.waitForClickable();
 	await open.click();
-	await $('[role="radiogroup"][aria-label="Discovered Argo CD servers"]').waitForDisplayed();
+	await $("#argo-service").waitForDisplayed();
 }
 
 describe("workspace Argo CD connection", () => {
@@ -24,11 +24,11 @@ describe("workspace Argo CD connection", () => {
 
 	it("connects a discovered server after confirming its Pod and certificate, then reconnects on reload", async () => {
 		await openArgoConnection();
-		const preferred = $('button[role="radio"]*=argocd/argocd-server:443');
-		await expect(preferred).toHaveAttribute("aria-checked", "true");
-		await expect(preferred).toHaveText(expect.stringContaining("HTTPS"));
+		await expect($("#argo-service")).toHaveValue("service:argocd:argocd-server:443");
+		await expect($("#argo-service option:checked")).toHaveText("argocd/argocd-server:443");
+		await expect($('button[role="radio"]=HTTPS')).toHaveAttribute("aria-checked", "true");
 
-		const connect = $("button=Connect");
+		const connect = $("button=Review connection");
 		await expect(connect).toBeDisabled();
 		await $("#argo-token").setValue("mock-token");
 		await $('button[aria-label="Remember credential in native keyring"]').click();
