@@ -9,6 +9,65 @@ import type { StreamMessage, WatchResourceKey } from "./types";
 
 afterEach(() => jest.useRealTimers());
 
+test("large change bursts deliver every event without rescanning unchanged watch health", () => {
+	jest.useFakeTimers();
+	const channels: Array<ReturnType<typeof createMockChannel<StreamMessage>>> = [];
+	let reads = 0;
+	let changes = 0;
+	const observer = observeResourceScope({
+		client: createMockTauriClient({ start_resource_watch: "watch", stop_stream: true }),
+		clusterContext: "dev",
+		keys: Array.from({ length: 100 }, (_, i) => ({ resourceKind: { kind: "Pod" }, namespace: `ns-${i}` })),
+		onState: () => {}, onChange: () => { changes++; },
+		readError: () => { reads++; return null; },
+		reload: async () => {},
+		openChannel: (handler) => { const channel = createMockChannel(handler); channels.push(channel); return channel; },
+	});
+	try {
+		for (const channel of channels) {
+			channel.onmessage({ type: "status", streamId: "watch", status: "connected", message: "connected" });
+		}
+		const baseline = reads;
+		for (let i = 0; i < 20_000; i++) {
+			channels[i % channels.length].onmessage({
+				type: "resourceChanged", streamId: "watch", action: "modified",
+				target: { cluster: "dev", kind: "Pod", name: `pod-${i}` },
+			});
+		}
+		expect(changes).toBe(20_000);
+		expect(reads).toBe(baseline);
+		observer.checkReads();
+		expect(reads).toBe(baseline + 1);
+	} finally { observer.stop(); }
+});
+
+test("failed reconnect catch-up retries the entire scope before resuming permission polling", async () => {
+	jest.useFakeTimers();
+	const channels: Array<ReturnType<typeof createMockChannel<StreamMessage>>> = [];
+	const requested: Array<WatchResourceKey[] | undefined> = [];
+	const denied = { resourceKind: { kind: "Secret" } };
+	const observer = observeResourceScope({
+		client: createMockTauriClient({ start_resource_watch: "watch", stop_stream: true }),
+		clusterContext: "dev", keys: [{ resourceKind: { kind: "Pod" } }, denied],
+		onState: () => {}, onChange: () => {},
+		reload: async (keys) => {
+			requested.push(keys);
+			if (requested.length === 1) throw new Error("cache eviction failed");
+		},
+		openChannel: (handler) => { const channel = createMockChannel(handler); channels.push(channel); return channel; },
+	});
+	try {
+		channels[1].onmessage({ type: "status", streamId: "watch", status: "forbidden", message: "denied" });
+		channels[0].onmessage({ type: "error", streamId: "watch", message: "offline" });
+		channels[0].onmessage({ type: "status", streamId: "watch", status: "connected", message: "connected" });
+		await Promise.resolve();
+		jest.advanceTimersByTime(RESOURCE_RECOVERY_INTERVAL);
+		await Promise.resolve();
+		jest.advanceTimersByTime(RESOURCE_RECOVERY_INTERVAL);
+		expect(requested).toEqual([undefined, undefined, [denied]]);
+	} finally { observer.stop(); }
+});
+
 // Transport recovery does not make a pre-disconnect snapshot current.
 test("reconnect remains catching up until its replacement read completes", async () => {
 	jest.useFakeTimers();

@@ -197,9 +197,11 @@ export class AccountWorkspaceStorage implements StorageLike {
 	async #save(): Promise<void> {
 		let changed = false;
 		let failure: string | null = null;
-		for (const [id, kept] of [...this.#kept]) {
+		for (const id of [...this.#kept.keys()]) {
 			if (this.#closed) return;
-			if (this.#isSaved(kept)) continue;
+			// A previous request may have given the user time to undo a change or deletion.
+			const kept = this.#kept.get(id);
+			if (!kept || this.#isSaved(kept)) continue;
 			try {
 				changed = await this.#saveOne(id, kept) || changed;
 			} catch (error) {

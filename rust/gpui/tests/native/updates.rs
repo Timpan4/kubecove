@@ -465,12 +465,22 @@ fn a_bundle_install_swaps_the_app_and_refuses_an_archive_without_one() {
         ),
         (
             "wrong identifier",
-            archive(&[(
-                "KubeCove.app/Contents/Info.plist",
-                include_str!("../../../test-fixtures/consolidated-info.plist")
-                    .replace("com.timpan.kubecove", "com.timpan.kubecove.gpui")
-                    .as_bytes(),
-            )]),
+            archive(&[
+                ("KubeCove.app/Contents/MacOS/kubecove-gpui", b"new version"),
+                (
+                    "KubeCove.app/Contents/Info.plist",
+                    include_str!("../../../test-fixtures/consolidated-info.plist")
+                        .replace("com.timpan.kubecove", "com.timpan.kubecove.gpui")
+                        .as_bytes(),
+                ),
+            ]),
+        ),
+        (
+            "missing main executable",
+            archive(&[
+                ("KubeCove.app/Contents/Info.plist", info),
+                ("KubeCove.app/Contents/MacOS/kubeconform", b"sidecar"),
+            ]),
         ),
         ("not an archive", b"not gzip".to_vec()),
     ] {
@@ -514,8 +524,14 @@ fn a_windows_install_saves_the_installer_and_runs_it_passively_on_relaunch() {
     let installer = directory.join("KubeCove-99.0.0-setup.exe");
     // An interrupted earlier install left a file at the same path.
     std::fs::write(&installer, b"stale").unwrap();
-    let relaunch = install_unsigned(&target, b"MZ new installer").unwrap();
-    assert_eq!(std::fs::read(&installer).unwrap(), b"MZ new installer");
+    let mut payload = [0_u8; 160];
+    payload[..2].copy_from_slice(b"MZ");
+    payload[0x3c..0x40].copy_from_slice(&128_u32.to_le_bytes());
+    assert!(install_unsigned(&target, &payload).is_err());
+    assert_eq!(std::fs::read(&installer).unwrap(), b"stale");
+    payload[128..132].copy_from_slice(b"PE\0\0");
+    let relaunch = install_unsigned(&target, &payload).unwrap();
+    assert_eq!(std::fs::read(&installer).unwrap(), payload);
     assert_eq!(names(&directory), ["KubeCove-99.0.0-setup.exe"]);
     assert_eq!(relaunch.program, installer);
     assert_eq!(relaunch.args, ["/P", "/R"]);

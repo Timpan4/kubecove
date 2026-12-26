@@ -205,7 +205,7 @@ fn replace_appimage(path: &Path, staged: &Path, file: &mut fs::File) -> io::Resu
     fs::rename(staged, path)
 }
 
-fn verify_bundle_identity(bundle: &Path) -> io::Result<()> {
+fn verify_bundle_identity(bundle: &Path) -> io::Result<plist::Value> {
     let info = plist::Value::from_file(bundle.join("Contents/Info.plist"))
         .map_err(|_| invalid_data("Cannot read the macOS bundle identity"))?;
     if info
@@ -217,6 +217,28 @@ fn verify_bundle_identity(bundle: &Path) -> io::Result<()> {
         return Err(invalid_data(
             "The bundle identifier is not com.timpan.kubecove",
         ));
+    }
+    Ok(info)
+}
+
+fn verify_bundle_executable(bundle: &Path, info: &plist::Value) -> io::Result<()> {
+    let executable = info
+        .as_dictionary()
+        .and_then(|p| p.get("CFBundleExecutable"))
+        .and_then(plist::Value::as_string)
+        .map(Path::new)
+        .filter(|path| path.file_name() == Some(path.as_os_str()))
+        .ok_or_else(|| invalid_data("Invalid macOS bundle executable name"))?;
+    let binary = fs::symlink_metadata(bundle.join("Contents/MacOS").join(executable))?;
+    if !binary.is_file() || binary.len() == 0 {
+        return Err(invalid_data("Invalid macOS bundle executable"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        if binary.permissions().mode() & 0o111 == 0 {
+            return Err(invalid_data("The macOS bundle lacks execute permission"));
+        }
     }
     Ok(())
 }
@@ -244,7 +266,8 @@ fn replace_bundle(
         .rewind()
         .and_then(|()| unpack_bundle(archive, &staging))
         .and_then(|unpacked| {
-            verify_bundle_identity(&unpacked)?;
+            let info = verify_bundle_identity(&unpacked)?;
+            verify_bundle_executable(&unpacked, &info)?;
             rename(bundle, &previous)?;
             rename(&unpacked, bundle).inspect_err(|_| {
                 let _ = rename(&previous, bundle);
@@ -285,7 +308,18 @@ fn unpack_bundle(archive: impl io::Read, staging: &Path) -> io::Result<PathBuf> 
 
 /// Renames the staged installer to `installer` once it holds a Windows executable.
 fn save_installer(installer: &Path, staged: &Path, file: &mut fs::File) -> io::Result<()> {
-    if !starts_with(file, b"MZ")? {
+    // The DOS stub points to the PE signature at the offset stored at 0x3c.
+    let mut dos = [0; 64];
+    file.rewind()?;
+    file.read_exact(&mut dos)?;
+    let offset = u32::from_le_bytes([dos[60], dos[61], dos[62], dos[63]]);
+    if !dos.starts_with(b"MZ") || offset < 64 {
+        return Err(invalid_data("The update is not a Windows installer"));
+    }
+    file.seek(io::SeekFrom::Start(u64::from(offset)))?;
+    let mut signature = [0; 4];
+    file.read_exact(&mut signature)?;
+    if &signature != b"PE\0\0" {
         return Err(invalid_data("The update is not a Windows installer"));
     }
     file.sync_all()?;
