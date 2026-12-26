@@ -32,6 +32,12 @@ describe("command palette entries", () => {
 		expect(ids).not.toContain("kind:argo:Applications");
 	});
 
+	test("Install chart is a palette destination without a sidebar row", () => {
+		const labels = buildNavigationEntries(true).map((entry) => entry.label);
+		expect(labels.filter((label) => label.startsWith("Helm"))).toEqual(["Helm", "Helm › Releases", "Helm › Install chart"]);
+		expect(new Set(labels).size).toBe(labels.length);
+	});
+
 	test("navigation entries keep late actions reachable without query", () => {
 		const entries = buildNavigationEntries(true);
 		const settingsIndex = entries.findIndex((entry) => entry.id === "action:settings");

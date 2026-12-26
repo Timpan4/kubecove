@@ -1,0 +1,17 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: labwidgets.e2e.kubecove.io
+spec:
+  group: e2e.kubecove.io
+  scope: Namespaced
+  names: {kind: LabWidget, listKind: LabWidgetList, plural: labwidgets, singular: labwidget}
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec: {type: object, properties: {size: {type: integer}}}

@@ -627,6 +627,7 @@ mod external_metrics;
 mod fleet;
 mod gitops_admin;
 mod gitops_definitions;
+mod helm_operations;
 mod manifest_projects;
 pub use manifest_projects::{ManifestPick, ManifestSource, PickedManifests};
 mod live_data;
@@ -683,6 +684,9 @@ pub struct NativeBackend {
     external_providers: Arc<commands::ExternalProviderStore>,
     container_transfer_reviews: Arc<commands::ContainerTransferReviewStore>,
     container_transfers: commands::ContainerTransferRegistry,
+    helm_operation_reviews: Arc<commands::HelmOperationReviewStore>,
+    helm_runs: Arc<commands::HelmRunRegistry>,
+    helm_charts: Arc<commands::HelmChartStore>,
 }
 
 impl NativeBackend {
@@ -715,6 +719,9 @@ impl NativeBackend {
             external_providers: Arc::default(),
             container_transfer_reviews: Arc::default(),
             container_transfers: Default::default(),
+            helm_operation_reviews: Arc::default(),
+            helm_runs: Arc::default(),
+            helm_charts: Arc::default(),
         })
     }
 

@@ -25,8 +25,9 @@ productName = "KubeCove"
 identifier = "com.timpan.kubecove"
 description = "Native KubeCove Kubernetes workspace"
 category = "DeveloperTool"
-# cargo-packager selects the checked-in binary for --target and installs it beside GPUI.
-externalBinaries = ["../bin/kubeconform"]
+# cargo-packager selects the binary for --target and installs it beside GPUI. Kubeconform is checked
+# in, and `node scripts/helm-engine.mjs <target>` builds helm-engine.
+externalBinaries = ["../bin/kubeconform", "../bin/helm-engine"]
 icons = [
   "../icons/32x32.png",
   "../icons/128x128.png",

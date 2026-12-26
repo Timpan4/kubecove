@@ -1,7 +1,7 @@
 //! List responses need release identity and chart metadata, never values or manifests.
 use super::{
     DecodedHelmChart, DecodedHelmInfo, HELM_STORAGE_CONFIGMAP, HELM_STORAGE_SECRET, ReleaseFields,
-    configmap_release_data, decode_release, release_summary, secret_release_data,
+    check_metadata, configmap_release_data, decode_release, release_summary, secret_release_data,
 };
 use crate::commands::{ClusterAccess, helpers::list_params};
 use crate::models::{AppError, AppErrorKind, HelmReleaseList, HelmReleaseSummary};
@@ -25,7 +25,7 @@ const CONCURRENT_NAMESPACES: usize = 8;
 const HELM_OWNER_SELECTOR: &str = "owner=helm";
 
 #[derive(Deserialize)]
-struct ReleaseSummary {
+pub(super) struct ReleaseSummary {
     name: Option<String>,
     namespace: Option<String>,
     version: Option<i32>,
@@ -34,6 +34,18 @@ struct ReleaseSummary {
     // Validate the original string type without allocating its contents.
     #[serde(rename = "manifest")]
     _manifest: Option<DiscardedString>,
+}
+
+impl<'a> From<&'a ReleaseSummary> for ReleaseFields<'a> {
+    fn from(release: &'a ReleaseSummary) -> Self {
+        Self {
+            name: release.name.as_deref(),
+            namespace: release.namespace.as_deref(),
+            version: release.version,
+            info: release.info.as_ref(),
+            chart: release.chart.as_ref(),
+        }
+    }
 }
 
 struct DiscardedString;
@@ -61,13 +73,10 @@ fn summary(
     data: Option<&[u8]>,
 ) -> Result<HelmReleaseSummary, AppError> {
     let decoded = data.and_then(|data| decode_release::<ReleaseSummary>(data).ok());
-    let fields = decoded.as_ref().map(|value| ReleaseFields {
-        name: value.name.as_deref(),
-        namespace: value.namespace.as_deref(),
-        version: value.version,
-        info: value.info.as_ref(),
-        chart: value.chart.as_ref(),
-    });
+    let fields = decoded
+        .as_ref()
+        .map(ReleaseFields::from)
+        .filter(|fields| check_metadata(metadata, fields).is_ok());
     release_summary(cluster, kind, metadata, fields)
 }
 

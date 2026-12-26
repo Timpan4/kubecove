@@ -6,6 +6,7 @@ import { externalMetricsActions } from "./web-external-metrics";
 import { fleetActions } from "./web-fleet";
 import { gitopsAdminActions } from "./web-gitops-admin";
 import { gitopsDefinitionsActions } from "./web-gitops-definitions";
+import { helmOperationsActions } from "./web-helm-operations";
 import { manifestProjectsActions } from "./web-manifest-projects";
 import { navigationAreasActions } from "./web-navigation-areas";
 import { plansActions } from "./web-plans";
@@ -18,6 +19,7 @@ export const areaActions = mergeActionMaps(
 	fleetActions,
 	gitopsAdminActions,
 	gitopsDefinitionsActions,
+	helmOperationsActions,
 	manifestProjectsActions,
 	navigationAreasActions,
 	plansActions,

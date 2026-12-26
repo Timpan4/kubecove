@@ -45,6 +45,7 @@ pub use credential_store::{
 };
 pub use credential_store::{KeyringStore, SecureStore};
 pub use operations::{preflight_argo_operation, run_argo_operation};
+pub(crate) use transport::redact_secret_fields;
 
 /// Detect if Argo CD CRDs are present in the cluster.
 pub async fn detect_argocd(

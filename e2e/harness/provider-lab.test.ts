@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { gunzipSync } from "node:zlib";
+import { parse } from "yaml";
 import { allocations, parseWindow } from "../fixtures/providers/server";
+import { packChart, repositoryIndex } from "./chart-archive";
 import { gitCgi } from "./git-http";
 import { observed } from "./gitops-definition-calls";
 import { costFixture, costRecording } from "./provider-cost";
@@ -13,13 +16,13 @@ const hour = 3600;
 
 describe("--fixtures", () => {
 	test("adds nothing by default, and only what it names", () => {
-		const all = ["metric-history", "workload-cost", "gitops-definitions", "gitops-admin"].map((name) => `./specs/real/${name}.e2e.ts`);
+		const all = ["metric-history", "workload-cost", "helm-release", "gitops-definitions", "gitops-admin"].map((name) => `./specs/real/${name}.e2e.ts`);
 		expect(excludedSpecs([], false).sort()).toEqual([...all, "./specs/real/recovery-*.e2e.ts"].sort());
-		// --fixtures gitops installs Flux, but does not run the recovery specs.
-		const enabled = parseFixtures("gitops,gitops");
-		expect([enabled, needsRecoveryLab(enabled), needsRecoveryLab(parseFixtures("metrics,cost"))]).toEqual([["gitops"], true, false]);
-		expect(excludedSpecs(enabled, false)).not.toContain("./specs/real/gitops-admin.e2e.ts");
-		expect(excludedSpecs(enabled, false)).toHaveLength(all.length - 1);
+		// --fixtures helm installs Flux, but does not run the recovery specs.
+		const enabled = parseFixtures("helm,helm");
+		expect([enabled, needsRecoveryLab(enabled), needsRecoveryLab(parseFixtures("metrics,cost"))]).toEqual([["helm"], true, false]);
+		expect(excludedSpecs(enabled, false)).not.toContain("./specs/real/helm-release.e2e.ts");
+		expect(excludedSpecs(enabled, false)).toHaveLength(all.length);
 		expect(() => parseFixtures("metrics,toString")).toThrow("toString");
 	});
 });
@@ -60,6 +63,14 @@ describe("the recorded OpenCost", () => {
 		for (const query of refused) expect(ask(query).status).toBe(400);
 		expect([parseWindow("1h30m", now), parseWindow(window(5, 4), now)]).toEqual([[now - 5400, now], undefined]);
 	});
+});
+
+test("a chart archive depends only on its files, and the index names its digest", async () => {
+	const [chart, again, changed] = await Promise.all([packChart("1.0.0"), packChart("1.0.0"), packChart("1.0.0", "note")]);
+	expect(again.digest).toBe(chart.digest);
+	expect([changed.version, changed.digest === chart.digest]).toEqual([chart.version, false]);
+	expect(gunzipSync(chart.archive).toString()).not.toContain("__VERSION__");
+	expect(parse(repositoryIndex([chart])).entries[chart.name]).toMatchObject([{ version: "1.0.0", digest: chart.digest, urls: ["lab-app-1.0.0.tgz"] }]);
 });
 
 test("every provider object fits the API server and runs a pinned image with limits", async () => {

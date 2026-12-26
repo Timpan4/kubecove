@@ -155,6 +155,7 @@ struct Controlled {
     gitops_definitions: areas::gitops_definitions::DefinitionControls,
     fleet: areas::fleet::FleetControls,
     manifest_projects: areas::manifest_projects::ManifestControls,
+    helm_operations: areas::helm_operations::HelmOperationControls,
     workspace: workspaces::WorkspaceControls,
     views: named_views::ViewControls,
     namespaces: namespace_reads::NamespaceControls,
@@ -183,6 +184,7 @@ impl Backend for Controlled {
     areas::gitops_definitions::controlled!();
     areas::fleet::controlled!();
     areas::manifest_projects::controlled!();
+    areas::helm_operations::controlled!();
     fn updates_enabled(&self) -> bool {
         self.shell.unpublished_release.load(Ordering::SeqCst)
     }
@@ -748,10 +750,11 @@ impl Backend for Controlled {
     }
 
     fn helm_releases(&self, _: String) -> Read<HelmReleaseList> {
-        let releases = self.pages.releases.lock().unwrap().clone();
+        let mut releases = self.pages.releases.lock().unwrap().clone();
+        releases.extend(self.helm_operations.releases());
         self.pages.read(
             "Helm",
-            Box::pin(async {
+            Box::pin(async move {
                 Ok(HelmReleaseList {
                     releases,
                     warnings: vec![],

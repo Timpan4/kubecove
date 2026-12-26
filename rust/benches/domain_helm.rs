@@ -82,8 +82,12 @@ mod helm_storage_records_to_latest_releases {
         let identity = domain_helm::storage_record_projection(
             domain_helm::storage_identity_precedence_record(),
         )
-        .expect("identity precedence fixture decodes");
-        assert_eq!(identity.0.name, "decoded-name");
+        .expect("identity precedence fixture keeps a summary");
+        assert_eq!(identity.0.name, "label-name");
+        assert!(
+            identity.4,
+            "another name in the release makes it unreadable"
+        );
         assert_eq!(
             identity.0.storage_name,
             "sh.helm.release.v1.storage-name.v1"

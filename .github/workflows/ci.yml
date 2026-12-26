@@ -24,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       docs: ${{ steps.detect.outputs.docs }}
+      engine: ${{ steps.detect.outputs.engine }}
       frontend: ${{ steps.detect.outputs.frontend }}
       nix: ${{ steps.detect.outputs.nix }}
       rust: ${{ steps.detect.outputs.rust }}
@@ -37,7 +38,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const required = { docs: false, frontend: false, nix: false, rust: false };
+            const required = { docs: false, engine: false, frontend: false, nix: false, rust: false };
             const all = () => Object.keys(required).forEach((key) => { required[key] = true; });
             try {
               const pr = context.payload.pull_request;
@@ -78,12 +79,15 @@ jobs:
                   if (path.startsWith('.github/') || path === 'scripts/ci-mbx-cargo.mjs' || path === 'scripts/ci-rust-cache-key.mjs' || path === 'scripts/ci-rust-pass.mjs' || path === 'scripts/check-rust-format.mjs') { all(); continue; }
                   const scope = {
                     docs: /\.md$|^docs\//i.test(path),
+                    // The Go helper that renders Helm charts, its build script and its digests.
+                    engine: /^tools\/helm-engine\/|^scripts\/helm-engine\.mjs$|^rust\/bin\/helm-engine\.sha256$/.test(path),
                     frontend: /\.(css|html|js|jsx|json|mjs|cjs|svelte|ts|tsx|mts|cts)$|(^|\/)bun\.lock$|^(src|public|e2e|scripts)\//i.test(path),
-                    // Rust reads no Markdown, and only the Kubernetes fixtures and the GPUI
+                    // Rust reads no Markdown and no engine digests, and only the Kubernetes fixtures and the GPUI
                     // workspace, overview and account mocks outside rust/.
-                    rust: !/^rust\/.*\.md$/i.test(path) &&
+                    rust: !/^rust\/(.*\.md|bin\/helm-engine\.sha256)$/i.test(path) &&
                       /\.rs$|(^|\/)(Cargo\.(lock|toml)|rust-toolchain(\.toml)?)$|(^|\/)\.cargo\/|^rust\/|^tests\/fixtures\/kubernetes\/|^src\/lib\/([^/]+-workspace|tauri-dev-mock-overview|account-mocks)\.json$/i.test(path),
-                    nix: /\.nix$|(^|\/)(Cargo\.(lock|toml)|flake\.lock|bun\.lock|package\.json|vite\.config\.ts|svelte\.config\.js)$/i.test(path),
+                    // The vendored modules of nix/helm-engine.nix follow go.sum.
+                    nix: /\.nix$|^tools\/helm-engine\/go\.(mod|sum)$|(^|\/)(Cargo\.(lock|toml)|flake\.lock|bun\.lock|package\.json|vite\.config\.ts|svelte\.config\.js)$/i.test(path),
                   };
                   // Unknown paths fail toward more coverage, never a silently green gate.
                   if (!Object.values(scope).some(Boolean)) all();
@@ -122,6 +126,7 @@ jobs:
             const serverPass = `${server} ${common} src public e2e scripts deploy tests/server-command-contract.test.ts .agents/skills/verify-kubecove/scripts/processes.ts`;
             const tasks = [
               { task: 'docs', scope: 'docs' },
+              { task: 'helm-engine', scope: 'engine' },
               { task: 'frontend-e2e', scope: 'frontend' },
               // A task is one runner. Tasks that build the same workspace with the same
               // settings share a job, so they share one setup and one build cache.
@@ -188,7 +193,7 @@ jobs:
       actions: read
     needs:
       - changes
-    if: ${{ needs.changes.outputs.docs == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.rust == 'true' }}
+    if: ${{ needs.changes.outputs.docs == 'true' || needs.changes.outputs.engine == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-latest
     # Retain the existing Rust cold-cache allowance; this is not a timing target.
     timeout-minutes: 30
@@ -283,6 +288,19 @@ jobs:
       - name: Check documentation
         if: ${{ matrix.task == 'docs' }}
         run: bun run docs:check
+
+      # The runner's Go fetches the toolchain that go.mod pins, checked against the Go checksum database.
+      - name: Test Helm engine
+        if: ${{ matrix.task == 'helm-engine' }}
+        working-directory: tools/helm-engine
+        run: |
+          go vet ./...
+          go test ./...
+
+      # Release builds refuse another digest, so an outdated one must fail here first.
+      - name: Check Helm engine digests and licenses
+        if: ${{ matrix.task == 'helm-engine' }}
+        run: node scripts/helm-engine.mjs --check
 
       - name: Install GPUI build dependencies
         id: setup-gpui-native
@@ -581,6 +599,7 @@ jobs:
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           DOCS_REQUIRED: ${{ needs.changes.outputs.docs }}
+          ENGINE_REQUIRED: ${{ needs.changes.outputs.engine }}
           FRONTEND_REQUIRED: ${{ needs.changes.outputs.frontend }}
           RUST_REQUIRED: ${{ needs.changes.outputs.rust }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
@@ -594,7 +613,7 @@ jobs:
           echo "Required CI tasks: ${CHECKS_RESULT}"
           echo "Nix build: ${NIX_RESULT}"
           test "${CHANGES_RESULT}" = "success"
-          for required in "${DOCS_REQUIRED}" "${FRONTEND_REQUIRED}" "${RUST_REQUIRED}" "${NIX_REQUIRED}"; do
+          for required in "${DOCS_REQUIRED}" "${ENGINE_REQUIRED}" "${FRONTEND_REQUIRED}" "${RUST_REQUIRED}" "${NIX_REQUIRED}"; do
             [[ "${required}" == "true" || "${required}" == "false" ]]
           done
           verify_result() {
@@ -607,7 +626,7 @@ jobs:
             fi
           }
           checks_required=false
-          if [[ "${DOCS_REQUIRED}" == "true" || "${FRONTEND_REQUIRED}" == "true" || "${RUST_REQUIRED}" == "true" ]]; then
+          if [[ "${DOCS_REQUIRED}" == "true" || "${ENGINE_REQUIRED}" == "true" || "${FRONTEND_REQUIRED}" == "true" || "${RUST_REQUIRED}" == "true" ]]; then
             checks_required=true
           fi
           verify_result "${FRONTEND_REQUIRED}" "${FRONTEND_RESULT}"

@@ -335,8 +335,11 @@ impl Inspector {
     fn nav_selected(&self, row: &Row) -> bool {
         match row.open {
             Open::GitOps(focus) => self.page == Page::GitOps && self.gitops_page.focus == focus,
-            // The section row stands for the page; its one child selects the same view.
-            Open::Helm => self.page == Page::Helm && row.depth == 1,
+            // The section row stands for the page; its one child selects the release list.
+            // Installing a chart has no row of its own, so the section row stands for it.
+            Open::Helm => {
+                self.page == Page::Helm && (row.depth == 0) == self.helm_operations.installing()
+            }
             Open::Nothing => false,
         }
     }

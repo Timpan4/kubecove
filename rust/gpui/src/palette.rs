@@ -22,6 +22,7 @@ pub enum Destination {
     PortForwards,
     GitOps(crate::gitops_surface::Focus),
     Helm,
+    HelmInstall,
     Manifests,
     Rbac(Option<crate::rbac::RbacView>),
     Settings,
@@ -108,7 +109,7 @@ const SECTIONS: &[(&str, &str, &[&str])] = &[
             "Administration",
         ],
     ),
-    ("helm", "Helm", &["Releases"]),
+    ("helm", "Helm", &["Releases", "Install chart"]),
     ("manifests", "Manifests", &[]),
     ("incidents", "Incidents", &[]),
     ("portForwards", "Port Forwards", &[]),
@@ -169,6 +170,7 @@ fn destination(section: &str, label: &'static str, child: Option<&'static str>) 
                 .unwrap_or(Focus::Section);
             Destination::GitOps(focus)
         }
+        "helm" if child == Some("Install chart") => Destination::HelmInstall,
         "helm" => Destination::Helm,
         "rbac" => Destination::Rbac(child.and_then(|child| {
             crate::rbac::RbacView::ALL

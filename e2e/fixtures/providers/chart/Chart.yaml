@@ -1,0 +1,4 @@
+apiVersion: v2
+name: lab-app
+description: A release with hooks, a Secret and a CRD for the Helm specs
+version: __VERSION__

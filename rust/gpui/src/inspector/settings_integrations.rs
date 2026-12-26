@@ -247,6 +247,7 @@ impl Inspector {
         self.plans = Default::default();
         self.debug = Default::default();
         self.access_explanation = Default::default();
+        self.helm_operations = super::helm_operations::HelmOperations::new(window, cx);
         self.fleet = super::fleet::Fleet::new(window, cx);
         self.manifest_projects = super::manifest_projects::ManifestProjects::new(window, cx);
         self.gitops_definitions = super::gitops_definitions::GitopsDefinitions::new(window, cx);

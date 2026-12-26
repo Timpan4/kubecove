@@ -10,6 +10,7 @@
   vulkan-loader,
   wayland,
   kubeconform,
+  helm-engine,
   # Skips link-time optimization, for CI runs that only need to know that the package builds.
   checkOnly ? false,
 }:
@@ -48,7 +49,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
     mv "$out/bin/kubecove-gpui" "$out/bin/kubecove"
     wrapProgram "$out/bin/kubecove" \
       --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [ fontconfig libglvnd vulkan-loader wayland ]}" \
-      --set KUBECOVE_KUBECONFORM "${lib.getExe kubeconform}"
+      --set KUBECOVE_KUBECONFORM "${lib.getExe kubeconform}" \
+      --set KUBECOVE_HELM_ENGINE "${lib.getExe helm-engine}"
   '';
 
   meta = {

@@ -209,6 +209,7 @@ impl Render for Inspector {
                     .children(self.restore_prompt(cx))
                     .children(self.session_cleanup_notice(cx))
                     .children(self.plan_notice(cx))
+                    .children(self.helm_run_notices(cx))
                     .child(
                         div()
                             .relative()

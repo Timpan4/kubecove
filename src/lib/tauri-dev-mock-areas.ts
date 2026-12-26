@@ -6,6 +6,7 @@ import { externalMetricsHandlers } from "./tauri-dev-mock-external-metrics";
 import { fleetHandlers } from "./tauri-dev-mock-fleet";
 import { gitopsAdminHandlers } from "./tauri-dev-mock-gitops-admin";
 import { gitopsDefinitionsHandlers, withDefinitionPlans } from "./tauri-dev-mock-gitops-definitions";
+import { helmOperationsHandlers } from "./tauri-dev-mock-helm-operations";
 import { manifestProjectsHandlers } from "./tauri-dev-mock-manifest-projects";
 import { plansHandlers } from "./tauri-dev-mock-plans";
 import { resourceProfilesHandlers } from "./tauri-dev-mock-resource-profiles";
@@ -18,6 +19,7 @@ export const areaHandlers = {
 	...fleetHandlers,
 	...gitopsAdminHandlers,
 	...gitopsDefinitionsHandlers,
+	...helmOperationsHandlers,
 	...manifestProjectsHandlers,
 	...plansHandlers,
 	...withDefinitionPlans(plansHandlers),

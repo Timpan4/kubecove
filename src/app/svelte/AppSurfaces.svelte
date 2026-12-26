@@ -5,6 +5,7 @@
 	const loadAdministration = () => import("@/features/gitops-admin/AdministrationPage.svelte");
 	const loadFleet = () => import("@/features/fleet/FleetPage.svelte");
 	const loadManifests = () => import("@/features/manifest-projects/ManifestProjectsPage.svelte");
+	const loadHelmInstall = () => import("@/features/helm-operations/HelmInstallPage.svelte");
 	const loadHelm = () => import("@/features/helm/HelmSurface.svelte");
 	const loadRbac = () => import("@/features/rbac/RbacSurface.svelte");
 	const loadIncidents = () => import("@/features/incidents/IncidentSurface.svelte");
@@ -18,6 +19,7 @@
 		type GitOpsSelection,
 	} from "@/features/gitops/surfaceSelection";
 	import { ADMINISTRATION_LABEL, DEFINITIONS_LABEL, DELIVERIES_LABEL, DELIVERIES_NODE } from "@/features/gitops/gitops-nav";
+	import { INSTALL_CHART_LABEL, INSTALL_CHART_NODE } from "@/features/helm/helm-nav";
 	import { selectedHelmReleasePath } from "@/features/helm/surfaceState";
 	import type { IncidentFilter } from "@/features/incidents/model";
 	import type { RbacCockpitState } from "@/features/rbac/cockpitModel";
@@ -61,6 +63,7 @@
 		onRbacVerifierReturn,
 		rbacVerifierReturnLabel,
 		onCloseSettings = () => {},
+		onOpenHelmRelease = () => {},
 	}: {
 		workspace: SavedWorkspace;
 		workspaceReadContext: WorkspaceReadContext;
@@ -90,6 +93,7 @@
 		onRbacVerifierReturn?: () => void;
 		rbacVerifierReturnLabel?: string;
 		onCloseSettings?: () => void;
+		onOpenHelmRelease?: (name: string, namespace: string | null, cluster: string) => void;
 	} = $props();
 
 	const client = createTauriClient();
@@ -125,6 +129,8 @@
 		if (gitOpsOpener?.checkVisibility()) gitOpsOpener.focus();
 		else focusGitOps = true;
 	}
+	const openHelm = () => onNodeSelect({ type: "section", section: "helm" });
+
 	function initialIncidentFilterValue(): IncidentFilter {
 		return initialPathState?.incidentFilter ?? initialIncidentFilter;
 	}
@@ -205,6 +211,15 @@
 			{#snippet children(AdministrationPage)}<AdministrationPage {...pageProps} onBack={openGitOps} />{/snippet}
 		</DeferredSurface>
 	{/key}
+{:else if viewMode === "helm" && openKind === INSTALL_CHART_LABEL}
+	{#key connectionKey}
+		<DeferredSurface load={loadHelmInstall} label="chart installation">
+			{#snippet children(HelmInstallPage)}
+				<HelmInstallPage {...pageProps} onBack={openHelm}
+					onOpenRelease={(name, namespace) => onOpenHelmRelease(name, namespace, workspaceReadContext.clusterContext)} />
+			{/snippet}
+		</DeferredSurface>
+	{/key}
 {:else if viewMode === "argo" && openKind === DELIVERIES_LABEL}
 	{#key workspace.id}
 		<DeferredSurface load={loadDeliveries} label="deliveries">
@@ -250,6 +265,7 @@
 					bind:helmSearch
 					bind:selectedHelmRelease
 					{onTargetHelmReleaseResolved}
+					onInstallChart={() => onNodeSelect(INSTALL_CHART_NODE)}
 					{onOpenResources}
 				/>
 			{/snippet}

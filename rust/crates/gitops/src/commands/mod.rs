@@ -45,6 +45,13 @@ pub use flux::{
     get_flux_resource_details, list_flux_resources, preview_flux_operation,
 };
 pub use helm::{
+    HelmChartStore, HelmOperationReviewStore, HelmRunRegistry, approve_helm_chart_source,
+    fetch_helm_chart, get_helm_operation_run, get_helm_operation_state, list_helm_chart_sources,
+    list_helm_chart_versions, list_helm_operation_runs, load_helm_chart_file,
+    preview_helm_operation, remove_helm_chart_source, search_helm_charts, start_helm_operation,
+    stop_helm_operation_run,
+};
+pub use helm::{
     get_helm_release_details, get_helm_release_reconciliation, helm_release_details_from,
     helm_release_from, helm_release_reconciliation_from, helm_releases_from, list_helm_releases,
 };

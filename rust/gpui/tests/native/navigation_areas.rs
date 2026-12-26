@@ -1,9 +1,13 @@
-//! A failure mode of the Wave 3 pages that the shared scenario cannot see:
-//! - Tab passes over the header action of a new page.
+//! Failure modes of the Wave 3 pages that the shared scenario cannot see:
+//! - Tab passes over the header action of a new page;
+//! - the Helm row, or "Back to Helm", leaves the install task open;
+//! - an install task left open shows again when Helm opens from another page.
 use super::super::{Controlled, open};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, App, AppContext, TestAppContext, Window};
 use std::sync::Arc;
+
+const INSTALL: &str = "helm-install-chart";
 
 fn step<R>(
     cx: &mut TestAppContext,
@@ -36,6 +40,37 @@ fn press(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str) {
         }
     }
     panic!("Tab never reached {id}");
+}
+
+fn installing(cx: &mut TestAppContext, handle: AnyWindowHandle) -> bool {
+    step(cx, handle, |window, _| {
+        let installing = window
+            .try_find("area-title")
+            .is_some_and(|title| title.label() == Some("Install chart"));
+        assert_ne!(installing, window.try_find(INSTALL).is_some());
+        installing
+    })
+}
+
+#[gpui_kit::test]
+fn every_way_to_helm_closes_the_install_task(cx: &mut TestAppContext) {
+    let handle = open(cx, Arc::new(Controlled::default()));
+    step(cx, handle, |window, cx| window.click("nav:Helm", cx));
+    assert!(!installing(cx, handle));
+
+    press(cx, handle, INSTALL);
+    assert!(installing(cx, handle));
+    press(cx, handle, "area-back");
+    assert!(!installing(cx, handle), "Back to Helm");
+
+    press(cx, handle, INSTALL);
+    step(cx, handle, |window, cx| window.click("nav:Helm", cx));
+    assert!(!installing(cx, handle), "the Helm row");
+
+    press(cx, handle, INSTALL);
+    step(cx, handle, |window, cx| window.click("nav:Fleet", cx));
+    step(cx, handle, |window, cx| window.click("nav:Helm", cx));
+    assert!(!installing(cx, handle), "Helm from another page");
 }
 
 #[gpui_kit::test]

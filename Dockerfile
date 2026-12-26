@@ -6,6 +6,23 @@ RUN bun install --frozen-lockfile
 COPY . .
 RUN KUBECOVE_PUBLIC_RUNTIME=web bun run build
 
+# Go cross-compiles, so this stage always runs on the build machine's own platform.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS helm-engine
+ARG TARGETARCH
+WORKDIR /source/tools/helm-engine
+COPY tools/helm-engine/ ./
+COPY rust/bin/helm-engine.sha256 /
+# The flags of scripts/helm-engine.mjs, whose digests this output must match.
+RUN case "$TARGETARCH" in \
+      amd64) target=x86_64-unknown-linux-gnu ;; \
+      arm64) target=aarch64-unknown-linux-gnu ;; \
+      *) exit 1 ;; \
+    esac \
+    && CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" go build -mod=readonly -trimpath -buildvcs=false \
+      -ldflags="-s -w -buildid=" -o "/helm-engine-$target" . \
+    && cd / && grep " helm-engine-$target\$" helm-engine.sha256 | sha256sum --check - \
+    && mv "/helm-engine-$target" /helm-engine
+
 FROM rust:1.99.1-slim-trixie@sha256:b8e062b1c3a80183df83d9ba187cadd2b5ab84bc78d453dbfeb2fccd5f982247 AS backend
 ARG TARGETARCH
 WORKDIR /source
@@ -43,6 +60,7 @@ LABEL org.opencontainers.image.source="https://github.com/Timpan4/kubecove" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 COPY --from=backend --chown=65534:65534 /runtime-data/ /data/
 COPY --from=backend --chmod=0755 /kubeconform /usr/local/bin/kubeconform
+COPY --from=helm-engine --chmod=0755 /helm-engine /usr/local/bin/helm-engine
 COPY LICENSE /usr/share/doc/kubecove/LICENSE
 # Preserve the deployed volume ownership contract across runtime changes.
 USER 65534:65534

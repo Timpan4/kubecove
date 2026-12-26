@@ -233,6 +233,30 @@ macro_rules! command_contract {
                 requestId: Option<String>,
                 cancelScope: Option<String>,
             ) with State<ExternalProviderStore>, State<BackendCancellationRegistry>;
+            both async fn get_helm_operation_state(request: HelmOperationStateRequest)
+                with State<HelmRunRegistry>;
+            both async fn preview_helm_operation(request: HelmOperationRequest)
+                with State<HelmOperationReviewStore>, State<HelmChartStore>, State<HelmRunRegistry>;
+            both async fn start_helm_operation(confirmation: HelmOperationConfirmation)
+                with State<HelmOperationReviewStore>, State<HelmRunRegistry>;
+            both sync fn get_helm_operation_run(request: HelmOperationRunRequest)
+                with State<HelmRunRegistry>;
+            both sync fn list_helm_operation_runs() with State<HelmRunRegistry>;
+            both sync fn stop_helm_operation_run(request: HelmOperationRunRequest)
+                with State<HelmRunRegistry>;
+            both sync fn list_helm_chart_sources() with State<HelmChartStore>;
+            both async fn approve_helm_chart_source(request: HelmChartSourceApproval)
+                with State<HelmChartStore>;
+            both sync fn remove_helm_chart_source(request: HelmChartSourceRequest)
+                with State<HelmChartStore>;
+            both async fn search_helm_charts(request: HelmChartSearchRequest)
+                with State<HelmChartStore>;
+            both async fn list_helm_chart_versions(request: HelmChartVersionsRequest)
+                with State<HelmChartStore>;
+            both async fn fetch_helm_chart(request: HelmChartFetchRequest)
+                with State<HelmChartStore>;
+            both async fn load_helm_chart_file(request: HelmChartFile)
+                with State<HelmChartStore>;
             both async fn detect_argocd(clusterContext: String, kubeconfigEnvVar: Option<String>);
             both async fn list_argocd_applications(
                 clusterContext: String,

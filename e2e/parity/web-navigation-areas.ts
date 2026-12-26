@@ -2,6 +2,7 @@ import type { Page } from "playwright-core";
 import type { WebActions } from "./web-action";
 import type { Area } from "./contract-navigation-areas";
 import { paletteButton, paletteInput } from "./web-locators";
+import { openPage } from "./web-shell";
 import { sidebarRow } from "./web-sidebar-live";
 
 const ROWS = {
@@ -9,12 +10,14 @@ const ROWS = {
 	Manifests: ["Manifests"],
 	Definitions: ["GitOps", "Definitions"],
 	Administration: ["GitOps", "Administration"],
+	"Install chart": ["Helm"],
 } satisfies Record<Area, string[]>;
 const PALETTE = {
 	Fleet: "Fleet",
 	Manifests: "Manifests",
 	Definitions: "GitOps › Definitions",
 	Administration: "GitOps › Administration",
+	"Install chart": "Helm › Install chart",
 } satisfies Record<Area, string>;
 
 const heading = (page: Page, area: Area) => page.getByRole("heading", { level: 2, name: area, exact: true });
@@ -28,6 +31,13 @@ async function unfold(page: Page, area: Area) {
 
 export const navigationAreasActions = {
 	async openArea(page, { area }) {
+		if (area === "Install chart") {
+			await openPage(page, "Helm");
+			await page.getByRole("button", { name: area, exact: true }).press("Enter");
+			// The button is gone, so the page has to take the keyboard focus.
+			await heading(page, area).and(page.locator(":focus")).waitFor();
+			return;
+		}
 		const row = sidebarRow(page, ROWS[area]);
 		await unfold(page, area);
 		await row.click();
@@ -54,6 +64,9 @@ export const navigationAreasActions = {
 		const region = page.getByRole("tabpanel").getByRole("region", { name: section, exact: true });
 		await region.scrollIntoViewIfNeeded();
 		await region.waitFor();
+	},
+	async expectHelmReleaseOperations(page) {
+		await page.getByRole("region", { name: "Release operations", exact: true }).waitFor();
 	},
 	async openAccessExplanation(page) {
 		await page.getByRole("alert").getByRole("button", { name: "Explain access", exact: true }).press("Enter");

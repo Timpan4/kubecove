@@ -5,6 +5,7 @@
  *   the empty set of an interval without data follow core/pkg/opencost/allocation_json.go and
  *   pkg/costmodel/costmodel.go of that release.
  * - 9090 accepts every request and never answers, for the client's own time limit.
+ * - 8080 is a chart repository. A spec publishes its files with PUT.
  */
 
 type Recorded = {
@@ -127,9 +128,29 @@ export function silentServer(port: number) {
 	return Bun.serve({ port, idleTimeout: 0, fetch: () => new Promise<Response>(() => {}) });
 }
 
+export function chartServer(port: number) {
+	const files = new Map<string, Uint8Array<ArrayBuffer>>();
+	return Bun.serve({
+		port, maxRequestBodySize: 1_000_000,
+		async fetch(request) {
+			const { pathname } = new URL(request.url);
+			if (pathname === "/healthz") return new Response("ok");
+			if (!/^\/[a-z0-9-]+\/(?:index\.yaml|[a-z0-9-]+-\d+\.\d+\.\d+\.tgz)$/.test(pathname)) return new Response(null, { status: 404 });
+			if (request.method === "PUT") {
+				files.set(pathname, new Uint8Array(await request.arrayBuffer()));
+				return new Response(null, { status: 201 });
+			}
+			const file = files.get(pathname);
+			if (!file) return new Response(null, { status: 404 });
+			return new Response(file, { headers: { "Content-Type": pathname.endsWith(".yaml") ? "text/yaml" : "application/gzip" } });
+		},
+	});
+}
+
 if (import.meta.main) {
 	const [path] = Bun.argv.slice(2);
 	if (!path) throw new Error("name the cost recording");
 	costServer(await Bun.file(path).json(), 9003);
 	silentServer(9090);
+	chartServer(8080);
 }

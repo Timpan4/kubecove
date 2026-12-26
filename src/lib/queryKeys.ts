@@ -92,6 +92,7 @@ const F = {
 	helmReleases: finite("helm-releases"),
 	helmReleaseDetails: finite("helm-release-details"),
 	helmReleaseReconciliation: finite("helm-release-reconciliation"),
+	helmOperationState: finite("helm-operation-state"),
 	rbacInspection: finite("rbac-inspection"),
 	incidentCockpit: finite("incident-cockpit"),
 	portForwards: nonFinite("port-forwards"),
@@ -394,6 +395,8 @@ export const queryKeys = {
 		storageName: string,
 		source?: string,
 	) => scoped(F.helmReleaseReconciliation, source, context, namespace, storageKind, storageName),
+	helmOperationState: (context: string, namespace: string, storageKind: string, storageName: string, source?: string) =>
+		scoped(F.helmOperationState, source, context, namespace, storageKind, storageName),
 	rbacInspection: contextRead(F.rbacInspection),
 	incidentCockpit: (context: string, fetchKeys: KindFetchKey[], source?: string) =>
 		scoped(F.incidentCockpit, source, context, ...resourceScopeParts(fetchKeys)),

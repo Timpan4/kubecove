@@ -17,6 +17,7 @@ export const providerServices = {
 	silent: { service: "silent", port: 9090 },
 	cost: { service: "opencost", port: 9003 },
 	costLive: { service: "opencost-live", port: 9003 },
+	charts: { service: "charts", port: 8080 },
 } as const;
 export const inCluster = ({ service, port }: { service: string; port: number }) => `${service}.${providerNamespace}.svc.cluster.local:${port}`;
 
@@ -112,7 +113,7 @@ export function livePrometheus(): LabObject[] {
 	];
 }
 
-/** One small server with the recorded OpenCost and an address that never answers. */
+/** One small server with the recorded OpenCost, an address that never answers, and the chart repository. */
 export function fixtureServer(source: string, now: number): LabObject[] {
 	const name = "fixture-server";
 	return [
@@ -120,13 +121,13 @@ export function fixtureServer(source: string, now: number): LabObject[] {
 		deployment(name, {
 			containers: [{
 				name: "server", image: providerImages.bun, command: ["bun"], args: ["/config/server.ts", "/config/cost.json"],
-				env: [{ name: "HOME", value: "/tmp" }], ports: [9003, 9090].map((containerPort) => ({ containerPort })),
-				readinessProbe: { httpGet: { path: "/healthz", port: 9003 }, periodSeconds: 2 }, resources: limits(48, 192),
+				env: [{ name: "HOME", value: "/tmp" }], ports: [8080, 9003, 9090].map((containerPort) => ({ containerPort })),
+				readinessProbe: { httpGet: { path: "/healthz", port: 8080 }, periodSeconds: 2 }, resources: limits(48, 192),
 				volumeMounts: [{ name: "config", mountPath: "/config", readOnly: true }, { name: "tmp", mountPath: "/tmp" }],
 			}],
 			volumes: [{ name: "config", configMap: { name } }, { name: "tmp", emptyDir: {} }],
 		}),
-		...[providerServices.cost, providerServices.silent].map(({ service: alias, port }) => service(alias, name, port)),
+		...[providerServices.cost, providerServices.silent, providerServices.charts].map(({ service: alias, port }) => service(alias, name, port)),
 	];
 }
 
@@ -143,7 +144,7 @@ type Tools = {
 export async function installProviders({ record, fixtures, verified, helm, kubectl, apply }: Tools) {
 	validateProviderPins();
 	const wants = (...names: ProviderFixture[]) => names.some((name) => fixtures.includes(name));
-	if (!wants("metrics", "cost", "cost-live")) return;
+	if (!wants("metrics", "cost", "cost-live", "helm")) return;
 	const now = Math.floor(Date.now() / 1000);
 	const base = recordingBase(now);
 	const { gapStart, gapEnd } = costRecording(now);
@@ -152,7 +153,7 @@ export async function installProviders({ record, fixtures, verified, helm, kubec
 		configMap(recordingName, { data: { base: String(base), gapStart: String(gapStart), gapEnd: String(gapEnd) } }),
 		...wants("metrics") ? recordedPrometheus(base) : [],
 		...wants("cost-live") ? livePrometheus() : [],
-		...wants("metrics", "cost") ? fixtureServer(await readFile(serverSource, "utf8"), now) : [],
+		...wants("metrics", "cost", "helm") ? fixtureServer(await readFile(serverSource, "utf8"), now) : [],
 	];
 	const file = join(record.dir, "providers.json");
 	await writeFile(file, JSON.stringify({ apiVersion: "v1", kind: "List", items: objects.map((object) => markOwned(object, record.cluster)) }));
@@ -164,6 +165,11 @@ export async function installProviders({ record, fixtures, verified, helm, kubec
 		await apply(rendered);
 	}
 	await kubectl(["wait", "--for=condition=Available", "deployment", "--all", "-n", providerNamespace, "--timeout=300s"]);
+}
+
+/** Builds the Helm renderer into `rust/bin`, where the lab's debug server finds it. It needs Go. */
+export async function buildHelmEngine(fixtures: readonly ProviderFixture[], execute: (command: string, args: string[]) => Promise<{ stdout: string }>) {
+	if (fixtures.includes("helm")) await execute("node", ["scripts/helm-engine.mjs"]);
 }
 
 export const providerAssets = { images: providerImages, openCostChart };

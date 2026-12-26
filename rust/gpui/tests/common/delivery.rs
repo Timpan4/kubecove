@@ -135,8 +135,15 @@ impl GitOps {
 
 impl Helm {
     /// `list_helm_releases` for `context`; a context the export did not list reads the primary list.
-    pub fn releases(&self, context: &str) -> Read<HelmReleaseList> {
-        let list = self.lists.get(context).unwrap_or(&self.list).clone();
+    pub fn releases(&self, context: &str, unfinished: bool) -> Read<HelmReleaseList> {
+        let mut list = self.lists.get(context).unwrap_or(&self.list).clone();
+        if unfinished {
+            for release in &mut list.releases {
+                if release.name == "grafana" && release.namespace == "monitoring" {
+                    release.status = Some("pending-upgrade".into());
+                }
+            }
+        }
         ready(Some(list), "Helm releases")
     }
 
@@ -145,7 +152,11 @@ impl Helm {
             .details
             .iter()
             .find(|details| same_release(&details.summary, &release))
-            .cloned();
+            .cloned()
+            .map(|mut details| {
+                details.summary = release;
+                details
+            });
         ready(found, "Helm release")
     }
 
@@ -154,7 +165,11 @@ impl Helm {
             .reconciliations
             .iter()
             .find(|row| same_release(&row.summary, &release))
-            .cloned();
+            .cloned()
+            .map(|mut row| {
+                row.summary = release;
+                row
+            });
         ready(found, "Helm reconciliation")
     }
 }

@@ -44,10 +44,11 @@ test("the bundle step stages cargo-packager outputs under the public channel nam
       mkdirSync(bundle, { recursive: true });
       const sidecar = '#!/usr/bin/env bash\n[[ "$*" == "-v" ]]\n';
       writeFileSync(join(bundle, "kubeconform"), sidecar, { mode: 0o755 });
+      writeFileSync(join(bundle, "helm-engine"), sidecar.replace('"-v"', '"version"'), { mode: 0o755 });
       writeFileSync(join(out, `kubecove-gpui_${version}_x86_64.AppImage`),
-        '#!/usr/bin/env bash\nset -e\n[[ "$*" == "--appimage-extract usr/bin/kubeconform" ]]\n' +
+        '#!/usr/bin/env bash\nset -e\n[[ "$1" == "--appimage-extract" ]]\n' +
         'mkdir -p squashfs-root/usr/bin\n' +
-        'cp "$EXPECTED_PRODUCT.app/Contents/MacOS/kubeconform" squashfs-root/usr/bin/kubeconform\n',
+        'cp "$EXPECTED_PRODUCT.app/Contents/MacOS/${2##*/}" "squashfs-root/$2"\n',
         { mode: 0o755 });
       for (const name of [`kubecove-gpui_${version}_x64-setup.exe`, `${product}_${version}_aarch64.dmg`]) {
         writeFileSync(join(out, name), name);
@@ -64,6 +65,7 @@ test("the bundle step stages cargo-packager outputs under the public channel nam
       const archive = spawnSync("tar", ["-tzf", join(staged, `${prefix}_${version}_aarch64.app.tar.gz`)], { encoding: "utf8" });
       assert.equal(archive.status, 0, archive.stderr);
       assert.ok(archive.stdout.split("\n").includes(product + ".app/Contents/MacOS/kubeconform"));
+      assert.ok(archive.stdout.split("\n").includes(product + ".app/Contents/MacOS/helm-engine"));
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

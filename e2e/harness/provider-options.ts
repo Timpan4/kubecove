@@ -4,13 +4,14 @@ const fixtures = {
 	cost: { specs: ["workload-cost"], recovery: false },
 	/** A real OpenCost with its own Prometheus, beside the recorded one. */
 	"cost-live": { specs: ["workload-cost"], recovery: false },
+	helm: { specs: ["helm-release"], recovery: true },
 	gitops: { specs: ["gitops-definitions", "gitops-admin"], recovery: true },
 } as const;
 export type ProviderFixture = keyof typeof fixtures;
 
 const isFixture = (name: string): name is ProviderFixture => Object.hasOwn(fixtures, name);
 
-/** Reads `--fixtures metrics,cost`. */
+/** Reads `--fixtures metrics,helm`. */
 export function parseFixtures(value: string | undefined): ProviderFixture[] {
 	const names = [...new Set((value ?? "").split(",").filter(Boolean))];
 	const unknown = names.find((name) => !isFixture(name));

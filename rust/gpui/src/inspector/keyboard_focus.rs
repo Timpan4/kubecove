@@ -71,6 +71,8 @@ impl Inspector {
             self.palette.query.focus_handle(cx)
         } else if let Some(plan) = self.plan_focus(cx) {
             plan
+        } else if let Some(focus) = self.helm_dialog_focus(cx) {
+            focus
         } else {
             let returned = self.gitops_page.return_focus.take();
             [returned, self.outside_focus.clone()]
