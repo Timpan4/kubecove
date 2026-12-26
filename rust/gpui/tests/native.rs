@@ -145,8 +145,10 @@ struct Controlled {
     pending: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     detail: detail_tabs::DetailControls,
     flux: flux_automation::FluxControls,
+    container_files: areas::container_files::ContainerFileControls,
     flux_operations: flux_operations::FluxOperationControls,
     access_capacity: areas::access_capacity::AccessCapacityControls,
+    debug_containers: areas::debug_containers::DebugControls,
     external_metrics: areas::external_metrics::ExternalMetricsControls,
     fleet: areas::fleet::FleetControls,
     workspace: workspaces::WorkspaceControls,
@@ -167,8 +169,10 @@ impl Backend for Controlled {
         session_controls::signed_in_account()
     }
     remote_account::controlled!();
+    areas::container_files::controlled!();
     flux_operations::controlled!();
     areas::access_capacity::controlled!();
+    areas::debug_containers::controlled!();
     areas::external_metrics::controlled!();
     areas::fleet::controlled!();
     fn updates_enabled(&self) -> bool {
@@ -353,7 +357,8 @@ impl Backend for Controlled {
             .read(&scope.context)
             .or_else(|| self.map_live.rows(&scope.context))
             .or_else(|| self.flux.rows(&scope.context))
-            .or_else(|| self.flux_operations.rows(&scope.context));
+            .or_else(|| self.flux_operations.rows(&scope.context))
+            .or_else(|| self.container_files.rows(&scope.context));
         let versions = self.live.list_versions.clone();
         let returned = self.live.returned_lists.clone();
         Box::pin(async move {
@@ -459,6 +464,8 @@ impl Backend for Controlled {
         };
         let gate = self.detail.details_gate.lock().unwrap().take();
         let summary = self.flux_operations.live(self.flux.live(summary));
+        let summary = self.debug_containers.live(summary);
+        let status = self.container_files.status();
         Box::pin(async move {
             if let Some(gate) = gate {
                 let _ = gate.await;
@@ -467,7 +474,7 @@ impl Backend for Controlled {
                 summary,
                 yaml: yaml.into(),
                 metadata: json!({"name":"payments-api","namespace":"payments"}),
-                status: None,
+                status,
                 detail_sections: Vec::new(),
                 container_ports: Vec::new(),
             })

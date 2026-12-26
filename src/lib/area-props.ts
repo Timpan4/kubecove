@@ -30,6 +30,8 @@ export interface AreaDetailProps extends AreaConnection {
 	target: ResourceSummary;
 	/** Another object has this name now. Offer no operation. */
 	replaced: boolean;
+	/** The details of the opened object already list an ephemeral container. */
+	hasEphemeralContainers: boolean;
 	/** The Details tab is open. Stop polling when it is not. */
 	active: boolean;
 	onOpenResource: OpenResource;

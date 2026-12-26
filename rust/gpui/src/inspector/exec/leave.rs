@@ -444,15 +444,13 @@ impl Inspector {
                                 .flex_col()
                                 .child(ui::heading(title, 18., 28.))
                                 .child(ui::muted(ui::sm(description)))
-                                .children(self.exec.tabs.iter().filter(|t| t.blocks_leave()).map(
-                                    |t| {
-                                        ui::xs(format!(
-                                            "{} in {}",
-                                            t.command.join(" "),
-                                            t.container
-                                        ))
-                                    },
-                                ))
+                                .children(
+                                    self.exec
+                                        .tabs
+                                        .iter()
+                                        .filter(|t| t.blocks_leave())
+                                        .map(|t| ui::xs(t.activity())),
+                                )
                                 .child(
                                     div()
                                         .flex()
@@ -509,6 +507,14 @@ impl Inspector {
                 if open.len() == 1 { "" } else { "s" },
                 pods.join(", ")
             ));
+        }
+        if self
+            .exec
+            .tabs
+            .iter()
+            .any(|tab| tab.blocks_leave() && tab.attached())
+        {
+            parts.push("Shells in debug containers keep running in their Pods.".to_owned());
         }
         parts.join(" ")
     }

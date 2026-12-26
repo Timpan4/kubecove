@@ -621,6 +621,8 @@ mod account;
 pub mod adapters;
 mod areas;
 mod argo;
+mod container_files;
+mod debug_containers;
 mod external_metrics;
 mod fleet;
 mod live_data;
@@ -670,7 +672,10 @@ pub struct NativeBackend {
     resource_action_reviews: Arc<commands::ResourceActionReviewStore>,
     account: Arc<kubecove_lib::commands::AccountStore>,
     flux_operation_reviews: Arc<commands::FluxOperationReviewStore>,
+    debug_container_reviews: Arc<commands::DebugContainerReviewStore>,
     external_providers: Arc<commands::ExternalProviderStore>,
+    container_transfer_reviews: Arc<commands::ContainerTransferReviewStore>,
+    container_transfers: commands::ContainerTransferRegistry,
 }
 
 impl NativeBackend {
@@ -697,7 +702,10 @@ impl NativeBackend {
             resource_action_reviews: Arc::default(),
             account: Arc::default(),
             flux_operation_reviews: Arc::default(),
+            debug_container_reviews: Arc::default(),
             external_providers: Arc::default(),
+            container_transfer_reviews: Arc::default(),
+            container_transfers: Default::default(),
         })
     }
 
@@ -738,6 +746,7 @@ impl Drop for NativeBackend {
         self.streams.stop_all();
         self.port_forwards.stop_all();
         self.exec_sessions.stop_all();
+        self.container_transfers.stop_all();
         if let Some(runtime) = self.runtime.take() {
             runtime.shutdown_background();
         }
