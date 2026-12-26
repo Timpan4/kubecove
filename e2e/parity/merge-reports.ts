@@ -24,7 +24,37 @@ export function driverReportRows<Report>(driver: Driver, report: Report): unknow
 function scenarioResult(driver: Driver, id: string, result: ReturnType<typeof object>) {
 	const status = result.status;
 	if (status !== "passed" && status !== "failed") throw new Error(`Invalid ${driver} result: ${id}`);
-	return { id, status };
+	return { id, status, error: typeof result.error === "string" ? result.error : undefined };
+}
+
+// Driver errors may contain resource values or browser logs. Print only the
+// step from the contract and recognized diagnostics, keeping raw text local.
+function diagnostic(error: string, steps: Contract["scenarios"][number]["steps"]) {
+	const step = /^step (\d+) \(/.exec(error)?.[1];
+	const action = step && steps[Number(step)]?.action;
+	const location = action ? `step ${step} (${action})` : "scenario";
+	if (error.includes("Resource table columns were ")) return `${location}: resource columns differ`;
+	if (/TimeoutError|Timeout \d+ms exceeded|timed out/i.test(error)) return `${location}: timeout`;
+	if (error.includes("Execution context was destroyed")) return `${location}: execution context destroyed`;
+	return `${location}: failed`;
+}
+
+export function failureSummary(contract: Contract, driver: Driver, results: ReturnType<typeof scenarioResult>[]) {
+	const steps = new Map(contract.scenarios.map(({ id, steps }) => [id, steps]));
+	const groups = new Map<string, { label: string; ids: string[] }>();
+	for (const { id, status, error } of results) {
+		if (status !== "failed") continue;
+		const message = error || "";
+		const label = diagnostic(message, steps.get(id) ?? []);
+		// Different errors can have the same safe label. Never collapse them.
+		const key = JSON.stringify([label, message, message ? null : id]);
+		const group = groups.get(key);
+		if (group) group.ids.push(id);
+		else groups.set(key, { label, ids: [id] });
+	}
+	return [...groups.values()].map(({ label, ids }) => {
+		return `${driver}.json: ${ids.length} failed [${ids.join(", ")}] ${label}`;
+	}).join("\n");
 }
 
 export function driverScenarioResults<Report>(driver: Driver, report: Report) {
