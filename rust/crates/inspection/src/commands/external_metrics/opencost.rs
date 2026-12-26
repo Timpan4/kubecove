@@ -325,6 +325,17 @@ fn summarize(
         if clusters.len() > 1 {
             return Err(Failure::SeveralClusters);
         }
+        // A provider can return cluster-wide idle costs even with includeIdle=false.
+        let idle = name.split('/').any(|part| part == IDLE);
+        let namespace = named(properties.namespace.as_ref());
+        if let Some(allowed) = allowed
+            && (idle
+                || !namespace
+                    .as_ref()
+                    .is_some_and(|namespace| allowed.contains(namespace)))
+        {
+            continue;
+        }
         let started = DateTime::parse_from_rfc3339(&allocation.window.start)
             .map_err(|_| Failure::Incompatible)?
             .timestamp();
@@ -334,8 +345,7 @@ fn summarize(
         else {
             continue;
         };
-        // An allocation's key joins the names of its groups with a slash.
-        if name.split('/').any(|part| part == IDLE) {
+        if idle {
             summary
                 .idle
                 .get_or_insert(Total::ZERO)
@@ -344,14 +354,6 @@ fn summarize(
         }
         let covered = finite(allocation.minutes).unwrap_or_default() * 60.0 / steps.step as f64;
         *interval = interval.max(covered.clamp(0.0, 1.0));
-        let namespace = named(properties.namespace.as_ref());
-        if let Some(allowed) = allowed
-            && !namespace
-                .as_ref()
-                .is_some_and(|namespace| allowed.contains(namespace))
-        {
-            continue;
-        }
         let key = match grouping {
             CostGrouping::Namespace => (namespace, None, None),
             CostGrouping::Workload => (

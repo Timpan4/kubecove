@@ -272,7 +272,7 @@ fn collect(
     };
     let mut by_container = BTreeMap::new();
     let mut foreign = 0;
-    let mut unpinned = None;
+    let mut cluster_identity = None;
     for series in raw {
         let pod = label(&series, style.pod()).filter(|pod| scope.pods.contains(pod));
         let in_namespace = label(&series, style.namespace()).as_deref() == Some(scope.namespace);
@@ -284,8 +284,19 @@ fn collect(
             foreign += 1;
             continue;
         };
-        if scope.cluster_labels.is_empty() && unpinned.is_none() {
-            unpinned = CLUSTER_LABELS.iter().find_map(|name| label(&series, name));
+        if scope.cluster_labels.is_empty() {
+            // Compare every retained label, including absence, even for disjoint Pods.
+            let identity: Vec<_> = CLUSTER_LABELS
+                .iter()
+                .map(|name| label(&series, name))
+                .collect();
+            if cluster_identity
+                .as_ref()
+                .is_some_and(|first| first != &identity)
+            {
+                return Err(Failure::SeveralClusters);
+            }
+            cluster_identity = Some(identity);
         }
         match by_container.entry((pod, label(&series, style.container()))) {
             Entry::Vacant(slot) => {
@@ -311,7 +322,7 @@ fn collect(
         truncated,
         incomplete,
         foreign,
-        unpinned,
+        unpinned: cluster_identity.and_then(|labels| labels.into_iter().flatten().next()),
     })
 }
 

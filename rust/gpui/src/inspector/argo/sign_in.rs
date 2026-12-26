@@ -244,12 +244,13 @@ impl Inspector {
                             .test_support()
                             .aria_label("Cancel sign-in")
                             .child("Cancel")
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_click(cx.listener(move |this, _, window, cx| {
                                 // GPUI buttons drawn disabled still click.
                                 if this.argo.connections.busy() {
                                     return;
                                 }
                                 this.close_argo_sign_in(&cancel_id);
+                                this.focus_argo_connection_dialog(window, cx);
                                 cx.notify();
                             })),
                     ),

@@ -332,6 +332,8 @@ fn finish(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
             "detail-body"
         };
         if step["tunnel"] == true {
+            window.click("argo-discovered", cx);
+            window.render_frame(cx);
             let id = "argo-server:service:argocd:argocd-server:443";
             reveal(window, anchor, id, cx);
             window.click(id, cx);

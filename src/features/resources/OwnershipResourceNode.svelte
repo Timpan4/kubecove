@@ -118,14 +118,14 @@
 				<Icon class={cnfast("size-3.5 shrink-0", visual.className)} aria-hidden="true" />
 			</span>
 			<span
-				class="min-w-0 truncate text-sm font-semibold leading-none text-foreground"
+				class="min-w-0 truncate text-sm font-semibold text-foreground"
 				title={node ? `${node.kind}/${node.name}` : displayName}
 			>
 				{displayName}
 			</span>
 			{#if node && kindLabel}
 				<span
-					class="resource-topology-kind-label max-w-[5.75rem] shrink-0 truncate text-[0.625rem] font-semibold uppercase leading-none"
+					class="resource-topology-kind-label max-w-[5.75rem] shrink-0 truncate text-[0.625rem] font-semibold uppercase leading-4"
 					title={node.kind}
 				>
 					{kindLabel}
@@ -135,7 +135,7 @@
 
 		{#if node && metaText}
 			<div
-				class="mt-1 min-w-0 truncate pl-8 text-xs leading-none text-muted-foreground"
+				class="mt-px min-w-0 truncate pl-8 text-xs leading-4.5 text-muted-foreground"
 				title={metaText}
 			>
 				{metaText}
@@ -143,7 +143,7 @@
 		{/if}
 
 		<div
-			class="mt-auto ml-8 flex min-w-0 items-center gap-1.5 border-t border-border/35 pt-1.5 text-xs leading-none"
+			class="mt-auto ml-8 flex min-w-0 items-center gap-1.5 border-t border-border/35 pt-1.5 text-xs leading-4.5"
 			title={statusTitle}
 		>
 			{#if lifecycle}
@@ -158,16 +158,16 @@
 				)}
 			></span>
 			{/if}
-			<span class={cnfast("min-w-0 truncate font-semibold", lifecycle?.tone === "info" ? "text-sky-700 dark:text-sky-300" : lifecycle?.tone === "error" ? "text-destructive" : "text-foreground/85")}>{statusText}</span>
+			<span class={cnfast("-mx-0.5 min-w-0 truncate px-0.5 font-semibold", lifecycle?.tone === "info" ? "text-sky-700 dark:text-sky-300" : lifecycle?.tone === "error" ? "text-destructive" : "text-foreground/85")}>{statusText}</span>
 			{#if readyText}
 				<span class="shrink-0 text-muted-foreground" aria-hidden="true">•</span>
-				<span class="min-w-0 truncate font-semibold text-foreground/85">{readyText}</span>
+				<span class="-mx-0.5 min-w-0 truncate px-0.5 font-semibold text-foreground/85">{readyText}</span>
 			{/if}
 			{#if restartText}
 				<Badge
 					variant="outline"
 					class={cnfast(
-						"resource-topology-restart-badge ml-auto h-5 max-w-[8.625rem] shrink-0 rounded-sm px-2 text-[0.6875rem] font-bold leading-none tabular-nums shadow-none",
+						"resource-topology-restart-badge ml-auto h-5 max-w-[8.625rem] shrink-0 rounded-sm px-2 text-[0.6875rem] font-bold leading-4 tabular-nums shadow-none",
 						`resource-topology-chip-${restartTone}`,
 					)}
 				>

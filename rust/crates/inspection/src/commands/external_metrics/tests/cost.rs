@@ -211,3 +211,30 @@ async fn the_owners_of_a_pod_lead_to_its_deployment_or_say_why_not() {
         assert_eq!(cost.rows.len(), 1);
     }
 }
+
+#[tokio::test]
+async fn namespace_coverage_excludes_idle_and_unrequested_allocations() {
+    let cost = ask(&["shop"], &[], |_, query| {
+        assert_eq!(query["includeIdle"], "false");
+        Some(answer(&[
+            set(&[
+                ("one/shop", allocation(0, "one", "shop", 1.0)),
+                ("one/__idle__", allocation(0, "one", "shop", 9.0)),
+            ]),
+            set(&[("one/secret", allocation(1, "one", "secret", 7.0))]),
+            set(&[("one/secret", allocation(2, "one", "secret", 7.0))]),
+            set(&[("one/shop", allocation(3, "one", "shop", 1.0))]),
+        ]))
+    })
+    .await;
+    assert_eq!(cost.idle_cost, None);
+    assert_eq!(cost.coverage, MetricCoverage::Partial);
+    assert_eq!(cost.rows.len(), 1);
+    assert_eq!(cost.rows[0].cost, Some(2.0));
+    assert_eq!(cost.rows[0].covered, Some(0.5));
+    assert_eq!(cost.gaps.len(), 1);
+    assert_eq!(
+        (cost.gaps[0].start, cost.gaps[0].end),
+        (START + HOUR, START + 3 * HOUR)
+    );
+}
