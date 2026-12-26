@@ -134,7 +134,7 @@ export const shellActions = {
 		const titles = new Map([
 			["contexts", "Failed to load contexts"],
 			["namespaces", "Failed to load namespaces"],
-			["details", "KubeCove does not have permission for this"],
+			["details", "Kubernetes denied the last request for resource details"],
 		]);
 		const alert = page.getByRole("alert").filter({ hasText: titles.get(step.error) });
 		await alert.getByText("Technical detail", { exact: true }).click();
