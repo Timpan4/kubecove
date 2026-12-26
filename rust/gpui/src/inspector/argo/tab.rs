@@ -2,7 +2,7 @@
 //! Connection credentials and operation reviews stay behind the Rust backend.
 
 use super::super::controls::{self, Variant};
-use super::super::detail::{Detail, ResourceDetail};
+use super::super::detail::{Detail, DetailTab, ResourceDetail, available};
 use super::super::feedback::Disclosure;
 use super::super::request::Fetch;
 use super::super::{Inspector, surface};
@@ -150,7 +150,8 @@ impl Inspector {
         let Detail::Ready(detail) = &mut self.detail else {
             return;
         };
-        if detail.argo.is_some() {
+        // A changed connection asks for this whatever object is open.
+        if detail.argo.is_some() || !available(DetailTab::Argo, &detail.data.summary) {
             return;
         }
         let summary = detail.data.summary.clone();

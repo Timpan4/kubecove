@@ -68,6 +68,8 @@ struct Snapshot {
     /// The Helm release to reopen, whose context the Helm page reads, as the
     /// web restores `targetHelmRelease` and `helmContext` from path state.
     helm: Option<HelmTarget>,
+    /// The GitOps node, as `selectedNode` on the web.
+    gitops: crate::gitops_surface::Focus,
 }
 
 #[derive(Default)]
@@ -207,6 +209,7 @@ impl Inspector {
             custom_kind_locked: self.live.kind_locked,
             detail,
             helm: self.helm_page.remembered_target(),
+            gitops: self.gitops_page.focus,
         };
         self.navigation.workspaces.insert(id, snapshot);
     }
@@ -236,6 +239,7 @@ impl Inspector {
         // The Helm context and release are this workspace's own, never the previous workspace's.
         self.helm_page
             .restore(saved.as_ref().and_then(|saved| saved.helm.clone()));
+        self.gitops_page.focus = saved.as_ref().map_or_default(|saved| saved.gitops);
         self.scope = ChosenScope {
             context: context.to_owned(),
             namespace: saved.as_ref().and_then(|saved| saved.namespace.clone()),

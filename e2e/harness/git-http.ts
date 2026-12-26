@@ -16,9 +16,10 @@ export function validateHttpdPins(pins: Record<string, { version: string; url: s
 	for (const pin of Object.values(pins)) if (!/^\d+\.\d+\.\d+-r\d+$/.test(pin.version) || !pin.url.startsWith("https://") || !pin.url.includes(pin.version) || !/^[a-f0-9]{64}$/.test(pin.sha256)) throw new Error("invalid immutable httpd pin");
 }
 
-/** Serves fetches only. `git-http-backend` refuses pushes unless `http.receivepack` is set. */
+/** Serves fetches only, and asks for a password for `denied.git`. `git-http-backend` refuses pushes unless `http.receivepack` is set. */
 export function gitCgi(backend = "/tmp/git-daemon/usr/libexec/git-core/git-http-backend", root = "/srv/git") {
-	return `#!/bin/sh\nexport GIT_PROJECT_ROOT=${root} GIT_HTTP_EXPORT_ALL=1\nexec ${backend}\n`;
+	const denied = "case \"$PATH_INFO\" in /denied.git/*) printf 'Status: 401 Unauthorized\\r\\nWWW-Authenticate: Basic realm=\"lab\"\\r\\n\\r\\n'; exit 0;; esac";
+	return `#!/bin/sh\n${denied}\nexport GIT_PROJECT_ROOT=${root} GIT_HTTP_EXPORT_ALL=1\nexec ${backend}\n`;
 }
 
 const start = [
@@ -33,7 +34,7 @@ const start = [
 type PodSpec = { containers: JsonObject[]; volumes: JsonObject[] };
 type GitServerSpec = { Service: { ports: JsonValue[] }; Deployment: { template: { spec: PodSpec } }; NetworkPolicy: { ingress: JsonValue[] } };
 
-/** Adds the HTTP container, its Service port and a rule for the Flux namespace to the lab's Git server. */
+/** Adds the HTTP container, its Service port and a rule for the namespaces that fetch from it to the lab's Git server. */
 export function withGitHttp(source: string, owner: string) {
 	// SAFETY: the input is the repository's own git-server fixture.
 	const objects = parseAllDocuments(source).map((document) => document.toJS() as LabObject);
@@ -64,7 +65,7 @@ export function withGitHttp(source: string, owner: string) {
 	});
 	pod.volumes.push({ name: "httpd", configMap: { name: httpdPackageName } });
 	one("NetworkPolicy").ingress.push({
-		from: [{ namespaceSelector: { matchLabels: { "kubernetes.io/metadata.name": fluxNamespace } } }],
+		from: [fluxNamespace, "argocd"].map((namespace) => ({ namespaceSelector: { matchLabels: { "kubernetes.io/metadata.name": namespace } } })),
 		ports: [{ protocol: "TCP", port: 8080 }],
 	});
 	return objects.map((object) => stringify(markOwned(object, owner))).join("---\n");

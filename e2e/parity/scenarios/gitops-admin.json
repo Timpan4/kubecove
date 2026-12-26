@@ -1,0 +1,246 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "gitops-admin.shared-source",
+      "title": "Group the tenants of one failing source and keep the unrelated failure apart",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "configureGitOpsAdmin", "mode": "sharedSource" },
+        { "action": "expectSharedFailure", "provider": "Argo CD", "cause": "git://git-server.e2e-system.svc.cluster.local:9418/fixtures.git", "affected": "2 affected", "since": "Since 2026-06-29 09:12 UTC", "message": "Failed to fetch the repository: connection refused." },
+        { "action": "toggleSharedFailure", "provider": "Argo CD", "cause": "git://git-server.e2e-system.svc.cluster.local:9418/fixtures.git", "expanded": true },
+        { "action": "expectAffectedConsumers", "provider": "Argo CD", "cause": "git://git-server.e2e-system.svc.cluster.local:9418/fixtures.git", "consumers": ["Application argocd/root-application", "Application argocd/tenant-catalog"] },
+        { "action": "expectIndependentFailures", "provider": "Argo CD", "consumers": ["Application argocd/tenant-ledger"] },
+        { "action": "expectSharedFailure", "provider": "Flux", "cause": "GitRepository flux-system/platform", "affected": "2 affected", "since": "Since 2026-06-29 09:12 UTC", "message": "GitRepository flux-system/platform reports: connection refused." },
+        { "action": "toggleSharedFailure", "provider": "Flux", "cause": "GitRepository flux-system/platform", "expanded": true },
+        { "action": "expectAffectedConsumers", "provider": "Flux", "cause": "GitRepository flux-system/platform", "consumers": ["Kustomization flux-system/platform", "HelmRelease flux-system/metrics-gateway"] }
+      ]
+    },
+    {
+      "id": "gitops-admin.source-restored",
+      "title": "Each consumer leaves the group on its own after the source returns",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "configureGitOpsAdmin", "mode": "sharedSource" },
+        { "action": "expectSharedFailure", "provider": "Argo CD", "cause": "git://git-server.e2e-system.svc.cluster.local:9418/fixtures.git", "affected": "2 affected", "message": "Failed to fetch the repository: connection refused." },
+        { "action": "configureGitOpsAdmin", "mode": "sourceRestored" },
+        { "action": "expectSharedFailure", "provider": "Argo CD", "cause": "git://git-server.e2e-system.svc.cluster.local:9418/fixtures.git", "affected": "1 affected", "message": "Failed to fetch the repository: connection refused." },
+        { "action": "expectIndependentFailures", "provider": "Argo CD", "consumers": ["Application argocd/tenant-ledger"] },
+        { "action": "configureGitOpsAdmin", "mode": "base" },
+        { "action": "expectNoSharedFailures", "provider": "Argo CD" }
+      ]
+    },
+    {
+      "id": "gitops-admin.denied-repository",
+      "title": "A single denied repository names the refusal",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "configureGitOpsAdmin", "mode": "deniedRepository" },
+        { "action": "expectSharedFailure", "provider": "Argo CD", "cause": "git://git-server.e2e-system.svc.cluster.local:9418/fixtures.git", "affected": "1 affected", "message": "Argo CD may not read the repository: authentication required." }
+      ]
+    },
+    {
+      "id": "gitops-admin.controller-outage",
+      "title": "A controller outage lists waiting objects and keeps their own failures",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "configureGitOpsAdmin", "mode": "controllerOutage" },
+        { "action": "expectSharedFailure", "provider": "Argo CD", "cause": "repo-server in argocd", "affected": "3 affected", "message": "repo-server in argocd is not ready, so Argo CD cannot render these Applications." },
+        { "action": "expectIndependentFailures", "provider": "Argo CD", "consumers": ["Application argocd/tenant-ledger"] }
+      ]
+    },
+    {
+      "id": "gitops-admin.application-only",
+      "title": "Application access names only readable consumers and opens no administration",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "configureGitOpsAdmin", "mode": "applicationOnly" },
+        { "action": "expectSharedFailure", "provider": "Argo CD", "cause": "git://git-server.e2e-system.svc.cluster.local:9418/fixtures.git", "affected": "1 affected", "message": "Failed to fetch the repository: connection refused.", "hidden": "More consumers may exist in namespaces you may not read." },
+        { "action": "toggleSharedFailure", "provider": "Argo CD", "cause": "git://git-server.e2e-system.svc.cluster.local:9418/fixtures.git", "expanded": true },
+        { "action": "expectAffectedConsumers", "provider": "Argo CD", "cause": "git://git-server.e2e-system.svc.cluster.local:9418/fixtures.git", "consumers": ["Application argocd/tenant-catalog"] },
+        { "action": "expectAdministrationDenied", "provider": "Argo CD", "reason": "Administration needs list secrets in argocd. Access to Applications does not include it." },
+        { "action": "expectAdministrationDenied", "provider": "Flux", "reason": "Administration needs list deployments.apps in flux-system. Access to Applications does not include it." }
+      ]
+    },
+    {
+      "id": "gitops-admin.open-consumer",
+      "title": "An affected Application opens its details",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "configureGitOpsAdmin", "mode": "sharedSource" },
+        { "action": "toggleSharedFailure", "provider": "Argo CD", "cause": "git://git-server.e2e-system.svc.cluster.local:9418/fixtures.git", "expanded": true },
+        { "action": "openAffectedConsumer", "provider": "Argo CD", "cause": "git://git-server.e2e-system.svc.cluster.local:9418/fixtures.git", "consumer": "Application argocd/tenant-catalog" },
+        { "action": "expectDetail", "kind": "Application", "name": "tenant-catalog", "namespace": "argocd" }
+      ]
+    },
+    {
+      "id": "gitops-admin.argo-inventory",
+      "title": "Show repositories, destinations, projects and sign-in of one instance",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "expectAdministrationRow", "provider": "Argo CD", "section": "Repositories", "name": "fixtures", "facts": ["git://git-server.e2e-system.svc.cluster.local:9418/fixtures.git", "git", "Working", "Used by 4"] },
+        { "action": "expectAdministrationRow", "provider": "Argo CD", "section": "Repositories", "name": "charts", "facts": ["helm", "Not reported", "Managed by ExternalSecret repo-charts", "Used by 0"] },
+        { "action": "expectAdministrationRow", "provider": "Argo CD", "section": "Destinations", "name": "edge", "facts": ["https://edge.example.test:6443", "Working", "Used by 1"] },
+        { "action": "expectAdministrationRow", "provider": "Argo CD", "section": "Projects", "name": "e2e-tenants", "facts": ["1 role", "Orphan monitoring on", "Used by 2"] },
+        { "action": "expectAdministrationNotes", "provider": "Argo CD", "section": "Projects", "name": "e2e-tenants", "notes": ["Tenant applications", "Role deployer: sync applications e2e-tenants/* · groups tenant-operators · 1 token", "1 Application with orphaned resources"] },
+        { "action": "expectAdministrationRow", "provider": "Argo CD", "section": "Configuration", "name": "Sign-in", "facts": ["Dex: github", "Admin account off", "Default role role:readonly"] },
+        { "action": "expectAdministrationRow", "provider": "Argo CD", "section": "Configuration", "name": "Notifications", "facts": ["slack", "1 trigger", "2 templates"] }
+      ]
+    },
+    {
+      "id": "gitops-admin.removed-destination",
+      "title": "A removed destination still names the Applications that use it",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "configureGitOpsAdmin", "mode": "removedDestination" },
+        { "action": "expectSharedFailure", "provider": "Argo CD", "cause": "https://edge.example.test:6443", "affected": "1 affected", "message": "Argo CD has no cluster registered for https://edge.example.test:6443." },
+        { "action": "expectAdministrationRow", "provider": "Argo CD", "section": "Destinations", "name": "https://edge.example.test:6443", "facts": ["Not registered", "Failing", "Used by 1"] }
+      ]
+    },
+    {
+      "id": "gitops-admin.review-removal",
+      "title": "Reviewing a removal names what uses the repository",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "reviewAdministration", "section": "Repositories", "name": "fixtures", "label": "Remove" },
+        { "action": "expectAdministrationReview", "object": "argocd/repo-fixtures", "effect": "Argo CD forgets repository fixtures and its credential. The repository itself does not change.", "uses": ["Used by Application argocd/root-application.", "Used by Application argocd/tenant-catalog.", "Used by Application argocd/tenant-ledger.", "Used by ApplicationSet argocd/shop-generators."] },
+        { "action": "confirmPlan", "label": "Delete 1 object" },
+        { "action": "expectPlanRun", "title": "Administration change result", "state": "Completed", "summary": "1 applied" }
+      ]
+    },
+    {
+      "id": "gitops-admin.review-destination-removal",
+      "title": "Reviewing the removal of a destination says what a cluster generator does",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "reviewAdministration", "section": "Destinations", "name": "edge", "label": "Remove" },
+        { "action": "expectAdministrationReview", "object": "argocd/cluster-edge", "effect": "Argo CD forgets cluster edge and its credential, and stops managing what it deployed there.", "uses": ["ApplicationSet argocd/platform stops generating Applications for this cluster. It can delete them and what they deployed. KubeCove cannot preview that.", "Used by Application argocd/platform-metrics.", "Used by ApplicationSet argocd/platform."] }
+      ]
+    },
+    {
+      "id": "gitops-admin.managed-registration",
+      "title": "A registration that a controller manages cannot be confirmed",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "openAdministrationForm", "form": "Rotate credential charts" },
+        { "action": "expectAdministrationFormNote", "form": "Rotate credential charts", "text": "ExternalSecret argocd/repo-charts manages this Secret, so KubeCove does not change it here. Change its source instead." },
+        { "action": "cancelAdministrationForm", "form": "Rotate credential charts" },
+        { "action": "reviewAdministration", "section": "Repositories", "name": "charts", "label": "Remove" },
+        { "action": "expectPlanReview", "title": "Review administration change", "context": "mock-dev", "summary": "1 blocked", "blocked": "ExternalSecret repo-charts manages this object and would undo the change. Change it there." }
+      ]
+    },
+    {
+      "id": "gitops-admin.register-repository",
+      "title": "Register a repository with a credential Secret by name and follow the Plan",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "openAdministrationForm", "form": "Register destination" },
+        { "action": "expectAdministrationFormNote", "form": "Register destination", "text": "KubeCove never asks for a credential. It reads this Secret when you confirm, and never shows its values. It needs the key config with an Argo CD cluster configuration." },
+        { "action": "cancelAdministrationForm", "form": "Register destination" },
+        { "action": "openAdministrationForm", "form": "Register repository" },
+        { "action": "expectAdministrationFormNote", "form": "Register repository", "text": "KubeCove never asks for a credential. It reads this Secret when you confirm, and never shows its values. It needs the keys that Argo CD reads, such as username and password, or sshPrivateKey." },
+        { "action": "submitAdministrationForm", "form": "Register repository" },
+        { "action": "expectAdministrationFormError", "form": "Register repository", "text": "Enter a name." },
+        { "action": "fillAdministrationForm", "form": "Register repository", "fields": { "Name": "shared-charts", "URL": "https://robot:hunter2@charts.example.test/shared", "Type": "Helm", "Credential Secret": "repo-fixtures-next" } },
+        { "action": "submitAdministrationForm", "form": "Register repository" },
+        { "action": "expectAdministrationFormError", "form": "Register repository", "text": "Remove the user name, password and query from the URL. Pick a credential Secret instead." },
+        { "action": "fillAdministrationForm", "form": "Register repository", "fields": { "URL": "https://charts.example.test/shared" } },
+        { "action": "submitAdministrationForm", "form": "Register repository", "enter": "URL" },
+        { "action": "expectPlanReview", "title": "Review administration change", "context": "mock-dev", "summary": "1 ready", "confirm": "Create 1 object" },
+        { "action": "expectPlanNotes", "object": "Create Secret argocd/repo-shared-charts", "notes": ["This preview is not complete. Secret values are not shown.", "The credential comes from Secret repo-fixtures-next. KubeCove reads it when you confirm and does not keep it.", "The dry run did not include the credential, so the confirmed write can still be refused."] },
+        { "action": "confirmPlan", "label": "Create 1 object" },
+        { "action": "expectPlanRun", "title": "Administration change result", "state": "Completed", "summary": "1 applied" },
+        { "action": "expectPlanStarts", "count": 1 },
+        { "action": "closePlan" },
+        { "action": "expectNoAdministrationForm", "form": "Register repository" }
+      ]
+    },
+    {
+      "id": "gitops-admin.rotate-credential",
+      "title": "Rotate a credential through a Secret reference and refuse a changed review",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "configurePlans", "state": "start-refused" },
+        { "action": "openAdministrationForm", "form": "Rotate credential fixtures" },
+        { "action": "submitAdministrationForm", "form": "Rotate credential fixtures" },
+        { "action": "expectAdministrationFormError", "form": "Rotate credential fixtures", "text": "Choose the Secret that holds the credential." },
+        { "action": "fillAdministrationForm", "form": "Rotate credential fixtures", "fields": { "Credential Secret": "repo-fixtures-next" } },
+        { "action": "submitAdministrationForm", "form": "Rotate credential fixtures" },
+        { "action": "expectAdministrationReview", "object": "argocd/repo-fixtures", "effect": "Replaces the credential that Argo CD uses for repository fixtures. Its address and other settings stay.", "uses": ["Used by Application argocd/root-application."] },
+        { "action": "confirmPlan", "label": "Edit 1 object" },
+        { "action": "expectPlanError", "text": "Nothing was started. The connection of this context changed since the review." },
+        { "action": "expectPlanStarts", "count": 0 }
+      ]
+    },
+    {
+      "id": "gitops-admin.edit-project",
+      "title": "Edit a project and review only the changed destination",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "openAdministrationForm", "form": "Edit e2e-tenants" },
+        { "action": "fillAdministrationForm", "form": "Edit e2e-tenants", "fields": { "Destinations": "edge" } },
+        { "action": "submitAdministrationForm", "form": "Edit e2e-tenants" },
+        { "action": "expectAdministrationFormError", "form": "Edit e2e-tenants", "text": "Write each destination as a cluster and a namespace." },
+        { "action": "fillAdministrationForm", "form": "Edit e2e-tenants", "fields": { "Destinations": "https://kubernetes.default.svc tenant-*\nedge tenant-edge" } },
+        { "action": "submitAdministrationForm", "form": "Edit e2e-tenants" },
+        { "action": "expectPlanReview", "title": "Review administration change", "context": "mock-dev", "summary": "1 ready", "confirm": "Edit 1 object" },
+        { "action": "expectPlanDiff", "object": "Edit AppProject argocd/e2e-tenants", "lines": ["+ - name: edge", "+ namespace: tenant-edge"] }
+      ]
+    },
+    {
+      "id": "gitops-admin.flux-inventory",
+      "title": "Show Flux tenant boundaries, impersonation and Flux Operator objects",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "expectAdministrationRow", "provider": "Flux", "section": "Tenants", "name": "tenant-catalog", "facts": ["Own service account", "1 object", "1 object applies as service account deployer in namespace tenant-catalog. Its permissions were not checked."] },
+        { "action": "expectAdministrationRow", "provider": "Flux", "section": "Tenants", "name": "flux-system", "facts": ["Controller permissions", "3 objects"] },
+        { "action": "expectAdministrationRow", "provider": "Flux", "section": "Tenants", "name": "tenant-ledger", "facts": ["Not known", "1 object"] },
+        { "action": "expectAdministrationRow", "provider": "Flux", "section": "Cross-namespace references", "name": "Kustomization tenant-catalog/catalog", "facts": ["GitRepository flux-system/platform", "Allowed"] },
+        { "action": "expectAdministrationRow", "provider": "Flux", "section": "Service accounts", "name": "tenant-catalog/deployer", "facts": ["Found", "Used by 1"] },
+        { "action": "expectAdministrationRow", "provider": "Flux", "section": "Reconciliation", "name": "Kustomization flux-system/platform", "facts": ["Every 5m", "Took 42s"] },
+        { "action": "setLogTimezone", "zone": "utc" },
+        { "action": "expectAdministrationNotes", "provider": "Flux", "section": "Reconciliation", "name": "Kustomization flux-system/platform", "notes": ["Last finished 2026-06-29 09:12 UTC"] },
+        { "action": "expectAdministrationRow", "provider": "Flux", "section": "Flux Operator", "name": "FluxInstance flux-system/flux", "facts": ["Ready", "v2.8.0"] },
+        { "action": "expectAdministrationNotes", "provider": "Flux", "section": "Flux Operator", "name": "FluxInstance flux-system/flux", "notes": ["Syncs from https://git.example.test/platform/fleet.git"] },
+        { "action": "expectAdministrationRow", "provider": "Flux", "section": "Flux Operator", "name": "ResourceSet flux-system/tenants", "facts": ["Ready", "1 input provider", "1 generated object"] },
+        { "action": "expectAdministrationNotes", "provider": "Flux", "section": "Flux Operator", "name": "ResourceSet flux-system/tenants", "notes": ["1 inline input", "Reads inputs from ResourceSetInputProvider flux-system/tenant-list", "Generates Kustomization tenant-catalog/catalog"] }
+      ]
+    },
+    {
+      "id": "gitops-admin.flux-optional-apis",
+      "title": "Missing Flux Operator and unavailable APIs are not failures of the read",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "configureGitOpsAdmin", "mode": "noFluxOperator" },
+        { "action": "expectAdministrationRow", "provider": "Flux", "section": "Tenants", "name": "tenant-catalog", "facts": ["Own service account"] },
+        { "action": "expectNoAdministrationSection", "provider": "Flux", "section": "Flux Operator" },
+        { "action": "configureGitOpsAdmin", "mode": "unavailableApi" },
+        { "action": "expectPageText", "text": "API discovery did not answer for: Kustomization, HelmRelease, GitRepository" },
+        { "action": "expectAdministrationRow", "provider": "Flux", "section": "Controllers", "name": "helm-controller", "facts": ["Version unknown", "Cross-namespace references allowed"] }
+      ]
+    },
+    {
+      "id": "gitops-admin.flux-export-steps",
+      "title": "An upgrade without Flux Operator gives steps and no file",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "configureGitOpsAdmin", "mode": "noFluxOperator" },
+        { "action": "exportFluxAdministration", "purpose": "Upgrade", "version": "2.8.1" },
+        { "action": "expectFluxAdministrationExport", "repository": "https://git.example.test/platform/fleet.git", "notice": "KubeCove does not apply or push this change.", "step": "Run flux install --version=v2.8.1 --export and replace gotk-components.yaml with its output." }
+      ]
+    },
+    {
+      "id": "gitops-admin.flux-export",
+      "title": "Prepare an upgrade for the owning repository without applying it",
+      "steps": [
+        { "action": "openArea", "area": "Administration" },
+        { "action": "exportFluxAdministration", "purpose": "Upgrade" },
+        { "action": "expectPageText", "text": "Enter the Flux version to move to." },
+        { "action": "exportFluxAdministration", "purpose": "Upgrade", "version": "2.8.1" },
+        { "action": "expectFluxAdministrationExport", "repository": "https://git.example.test/platform/fleet.git", "path": "clusters/production/flux-system/flux-instance.yaml", "notice": "KubeCove does not apply or push this change.", "step": "Commit the file to the owning repository." },
+        { "action": "downloadFluxAdministrationFile", "path": "clusters/production/flux-system/flux-instance.yaml", "name": "flux-instance.yaml" }
+      ]
+    }
+  ]
+}

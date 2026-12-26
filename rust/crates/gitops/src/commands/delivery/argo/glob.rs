@@ -20,7 +20,7 @@ enum Token {
 }
 
 /// A malformed pattern matches nothing, as in Argo CD.
-pub(super) fn matches(pattern: &str, text: &str) -> bool {
+pub(in crate::commands) fn matches(pattern: &str, text: &str) -> bool {
     let mut input = pattern.chars().peekable();
     let Some(tokens) = parse(&mut input, 0) else {
         return false;

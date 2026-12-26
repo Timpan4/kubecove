@@ -12,8 +12,8 @@ use gpui_kit::{
     AnyElement, ClickEvent, Context, Div, Hsla, Role, SharedString, Window, div, prelude::*, px,
 };
 use kubecove_lib::models::{
-    PlanFailurePolicy, PlanItem, PlanItemOutcome, PlanItemOutcomeState, PlanObjectRef, PlanPreview,
-    PlanRunState,
+    PlanFailurePolicy, PlanItem, PlanItemOutcome, PlanItemOutcomeState, PlanKind, PlanObjectRef,
+    PlanPreview, PlanRunState,
 };
 use std::time::Duration;
 
@@ -388,7 +388,13 @@ impl PlanView {
         let several = preview.items.len() > 1;
         let mut notes = Vec::new();
         if confirmable {
-            if several {
+            // The backend always stops a definition Plan at the first failure.
+            if several && preview.kind == PlanKind::GitOpsDefinition {
+                notes.push(note(
+                    "plan-policy-fixed",
+                    "This Plan stops at the first failure.",
+                ));
+            } else if several {
                 notes.push(self.policy(!starting, cx).into_any_element());
             }
             let left_out = if model::leaves_out(preview) {

@@ -4,6 +4,8 @@
 
 Proposed on 2026-12-23. Accepted by the owner on 2026-12-24.
 
+The comparison of the source's artifact was accepted on 2026-12-25 under the owner's delegation for roadmap Waves 2 and 3.
+
 This record adds the operations below to the read-only scope of [ADR 0015](0015-flux-inspection-roadmap.md). [ADR 0044](0044-flux-exceptional-recovery.md) asks separately for HelmRelease retry reset and forced releases, which are not accepted and not implemented.
 
 ## Context
@@ -60,7 +62,9 @@ A preview:
 4. Sends the exact patch as a server dry run, with the UID and resourceVersion as preconditions.
 5. Stores the target, API resource, patch and normalized dry-run result in Rust.
 
-Execution consumes the review first, then checks the source and connection, reads the object and compares its UID and resourceVersion. It checks the permission, repeats the dry run and compares the result, checks the permission again, confirms that the session and review are active, and sends one patch. Any difference ends with no write and needs a new review. Flux updates the status of its objects often, so a review can go stale without a person's edit.
+For a reconcile or resume of a Kustomization or HelmRelease, the review also binds the artifact its source offers: the source's UID, the revision and the digest (amended on 2026-12-25).
+
+Execution consumes the review first, then checks the source and connection, reads the object and compares its UID and resourceVersion. It checks the permission, repeats the dry run and compares the result, compares the source's artifact with the reviewed one, checks the permission again, confirms that the session and review are active, and sends one patch. Any difference ends with no write and needs a new review. A source whose artifact could not be read at review is listed as a gap and not compared. Flux updates the status of its objects often, so a review can go stale without a person's edit.
 
 Clients for confirmed operations do not use kube-rs retries, which would send a patch again after a 503 or 504. This also applies to the other operations that use the bound client.
 
