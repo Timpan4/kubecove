@@ -33,7 +33,7 @@ pub(super) async fn confirm_pod(pods: &Api<Pod>, name: &str, uid: &str) -> Resul
     }
 }
 
-fn container_status<'a>(pod: &'a Pod, container: &str) -> Option<&'a ContainerStatus> {
+pub(super) fn container_status<'a>(pod: &'a Pod, container: &str) -> Option<&'a ContainerStatus> {
     let status = pod.status.as_ref()?;
     [
         &status.container_statuses,

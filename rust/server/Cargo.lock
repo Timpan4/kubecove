@@ -2231,8 +2231,10 @@ dependencies = [
  "kube",
  "kubecove-kube",
  "kubecove-models",
+ "ring",
  "serde_json",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

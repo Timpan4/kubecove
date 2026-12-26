@@ -26,7 +26,9 @@
         { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
         { "action": "expectDetailArea", "section": "Capacity" },
         { "action": "expectDetailArea", "section": "Metric history" },
-        { "action": "expectDetailArea", "section": "Workload cost" }
+        { "action": "expectDetailArea", "section": "Workload cost" },
+        { "action": "expectDetailArea", "section": "Debug containers" },
+        { "action": "expectDetailArea", "section": "Container files" }
       ]
     },
     {

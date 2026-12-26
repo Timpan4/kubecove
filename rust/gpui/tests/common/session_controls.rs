@@ -242,8 +242,53 @@ impl SessionControls {
         }) else {
             return refused();
         };
-        let mut summary = record.summary.clone();
-        let messages = record.messages.clone();
+        self.open(record.summary.clone(), record.messages.clone())
+    }
+    /// `openMockExec` for the shell of a debug container.
+    pub fn attach(
+        &self,
+        request: DebugAttachRequest,
+        source_key: Option<String>,
+    ) -> Read<ExecStream> {
+        let summary = PodExecSessionSummary {
+            id: String::new(),
+            cluster_context: request.target.cluster_context,
+            kubeconfig_env_var: request.kubeconfig_env_var,
+            kubeconfig_source_key: source_key,
+            kubeconfig_source_label: None,
+            namespace: request.target.namespace,
+            pod_name: request.target.pod_name,
+            container: Some(request.container.clone()),
+            command: Vec::new(),
+            attach: true,
+            stdin: true,
+            tty: true,
+            terminal_cols: request.terminal_size.cols,
+            terminal_rows: request.terminal_size.rows,
+            status: PodExecSessionStatus::Running,
+            started_at: "2026-06-29T10:00:00Z".into(),
+            finished_at: None,
+            exit_code: None,
+            last_error: None,
+        };
+        let messages = vec![
+            PodExecSessionMessage::Started {
+                session_id: String::new(),
+                summary: summary.clone(),
+            },
+            PodExecSessionMessage::Output {
+                session_id: String::new(),
+                stream: "stdout".into(),
+                data: format!("Attached to {}\r\n/ # ", request.container),
+            },
+        ];
+        self.open(summary, messages)
+    }
+    fn open(
+        &self,
+        mut summary: PodExecSessionSummary,
+        messages: Vec<PodExecSessionMessage>,
+    ) -> Read<ExecStream> {
         let running = self.state.clone();
         // Registration belongs to the first poll, after any pending-start gate.
         Box::pin(async move {

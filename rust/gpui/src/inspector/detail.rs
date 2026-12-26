@@ -133,6 +133,8 @@ pub(super) struct ResourceDetail {
     pub(super) capacity_chain: Option<super::capacity_chain::CapacityChain>,
     pub(super) metric_history: Option<super::metric_history::MetricHistory>,
     pub(super) workload_cost: Option<super::workload_cost::WorkloadCost>,
+    pub(super) debug_containers: Option<super::debug_containers::DebugContainers>,
+    pub(super) container_files: Option<super::container_files::ContainerFiles>,
     pub(super) flux_operations: Option<super::flux_operations::FluxOperations>,
     pub data: ResourceDetailsFull,
     /// Whether the rollout diagnosis saw a change that neither `data` nor a running read may have.
@@ -241,6 +243,8 @@ impl ResourceDetail {
             capacity_chain: None,
             metric_history: None,
             workload_cost: None,
+            debug_containers: None,
+            container_files: None,
             flux_operations: None,
             metadata: Default::default(),
             lenses: Vec::new(),
@@ -326,6 +330,7 @@ impl Inspector {
                 self.open_flux_operations(cx);
             }
             DetailTab::Yaml => self.reload_yaml_view(window, cx),
+            DetailTab::Exec => self.load_debug_containers(cx),
             DetailTab::Details => {
                 self.load_delivery(cx);
                 self.load_consumers(cx);

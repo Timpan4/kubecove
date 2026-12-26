@@ -28,6 +28,13 @@ export function podExecCommandLabel(command: readonly string[]): string {
 	return command.join(" ");
 }
 
+type ExecIdentity = Pick<PodExecSessionSummary, "attach" | "container"> & { command: readonly string[] };
+
+/** What runs in a terminal. An attached session has no command of its own. */
+export function podExecActivity({ attach, command, container }: ExecIdentity): string {
+	return attach ? `Attached · debug · ${container}` : podExecCommandText(command);
+}
+
 export function parsePodExecArgv(text: string): string[] {
 	return text
 		.split(/\r?\n/)

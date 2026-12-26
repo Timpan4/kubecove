@@ -185,6 +185,7 @@ fn section(
     detail: &ResourceDetail,
     evidence: &Evidence,
     id: SectionId,
+    width: f32,
     stacked: bool,
     cx: &mut Context<Inspector>,
 ) -> Option<AnyElement> {
@@ -227,14 +228,18 @@ fn section(
         SectionId::Capacity => inspector.capacity_chain_section(detail, cx)?,
         SectionId::MetricHistory => inspector.metric_history_section(detail, cx)?,
         SectionId::WorkloadCost => inspector.workload_cost_section(detail, cx)?,
+        SectionId::DebugContainers => inspector.debug_containers_section(detail, cx)?,
+        SectionId::ContainerFiles => inspector.container_files_section(detail, width, cx)?,
     };
     Some(composition::anchored(detail, id, content).into_any_element())
 }
 
-/// `stacked`: the panel is too narrow for two columns of delivery facts.
+/// `width`: the detail pane's width. `stacked`: the panel is too narrow for two columns of
+/// delivery facts.
 pub(super) fn details_tab(
     inspector: &Inspector,
     detail: &ResourceDetail,
+    width: f32,
     stacked: bool,
     cx: &mut Context<Inspector>,
 ) -> Div {
@@ -256,7 +261,9 @@ pub(super) fn details_tab(
     let (problems, rest) = evidence.order();
     let mut sections = Vec::new();
     for id in problems {
-        sections.extend(section(inspector, detail, &evidence, id, stacked, cx));
+        sections.extend(section(
+            inspector, detail, &evidence, id, width, stacked, cx,
+        ));
     }
     sections.push(
         div()
@@ -266,7 +273,9 @@ pub(super) fn details_tab(
             .into_any_element(),
     );
     for id in rest {
-        sections.extend(section(inspector, detail, &evidence, id, stacked, cx));
+        sections.extend(section(
+            inspector, detail, &evidence, id, width, stacked, cx,
+        ));
     }
     let column = div()
         .flex()

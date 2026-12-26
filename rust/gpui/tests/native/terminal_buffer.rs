@@ -99,6 +99,7 @@ fn tab(cx: &mut gpui_kit::TestAppContext) -> super::state::ExecTab {
         focus: cx.update(|cx| cx.focus_handle()),
         container: "app".into(),
         command: vec!["/bin/sh".into()],
+        no_shell: false,
         phase: super::state::ExecPhase::Ended(super::state::ExecEnd::Stopped),
         stream: None,
         error: None,

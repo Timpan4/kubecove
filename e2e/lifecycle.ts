@@ -13,6 +13,7 @@ import { downloadAsset, sha256, verifyAsset } from "./harness/assets";
 import { kindConfig, kindDeleteArgs } from "./harness/cluster";
 import { safeDiagnosticCommands, safeDiagnosticText } from "./harness/diagnostics";
 import { gitSeedIdentity, prepareGitSeed } from "./harness/git-seed";
+import { applyNodesLab, labProfile, nodesWorkers } from "./harness/nodes-lab";
 import { gitRepositoryUrl, platformApplicationNames, tenantApplicationNames } from "./harness/lab";
 import { captureProcessOutput, cleanEnvironment, type InterruptSignal, processOutput, rejectFailedPhases, trackChild } from "./harness/lifecycle-processes";
 import { assertOwned, assertOwnedOnDisk, assertOwnedPathOnDisk, expectedCluster, type Ownership, ownershipFromDisk, type Provider } from "./harness/ownership";
@@ -44,6 +45,7 @@ const keep = args.includes("--keep");
 const withRecoveryLab = args.includes("--recovery-lab");
 if (withRecoveryLab && action !== "run") throw new Error("--recovery-lab requires the real suite");
 const fixtures = args.includes("--fixtures") ? requestedFixtures(option("--fixtures"), action) : [];
+const nodesLab = labProfile(process.env.KUBECOVE_E2E_LAB, action, withRecoveryLab || fixtures.length > 0) === "nodes";
 const requestedRunId = option("--run-id") ?? process.env.E2E_RUN_ID;
 const generatedRunId = `${Date.now()}-${process.pid}-${randomUUID().slice(0, 8)}`;
 const runId = requestedRunId ?? generatedRunId;
@@ -331,6 +333,7 @@ async function poll(description: string, timeoutMs: number, check: () => Promise
 async function applyLab(record: Ownership) {
 	await assertOwnedOnDisk(record, record.kind, record.dir, record.runId, workspaceHash);
 	const { kubectl, helm } = await tools(); const env = { KUBECONFIG: record.kubeconfig };
+	if (nodesLab) return applyNodesLab((command) => execute(kubectl, command, env), (values) => applyTemplate(record, helm, kubectl, "cilium", chartPins.cilium, "kube-system", values));
 	await verifyPlatformSources();
 	await applyTemplate(record, helm, kubectl, "cilium", chartPins.cilium, "kube-system", fixturePaths.ciliumValues);
 	await execute(kubectl, ["rollout", "status", "daemonset/cilium", "-n", "kube-system", "--timeout=240s"], env);
@@ -386,7 +389,7 @@ async function create(kindName: Ownership["kind"]) {
 	if (kindName === "dev" && existsSync(file)) { const owned = await readOwnership(file, "dev", dir, id); const selected = await ensureProvider(owned.provider); const { kind, kubectl } = await tools(); if (await clusterExists(kind, owned.cluster, selected)) { current = owned; await bootstrap(owned, kubectl); await applyLab(owned); return owned; } await rm(dir, { recursive: true, force: true }); }
 	if (existsSync(file)) throw new Error(`run ${runId} already exists`);
 	const selected = await selectProvider(); const { kind, kubectl } = await tools(); const record: Ownership = { kind: kindName, runId: id, cluster: expectedCluster(kindName, id, workspaceHash), dir, raw: join(dir, "kind.raw.kubeconfig"), kubeconfig: join(dir, "kubeconfig"), dataDir: join(dir, "data"), kindConfig: join(dir, "kind.yaml"), disableDefaultCNI: true, provider: basename(selected.binary).startsWith("podman") ? "podman" : "docker", kubernetes };
-	assertOwned(record, kindName, dir, id, workspaceHash); await mkdir(record.dataDir, { recursive: true }); await writeFile(record.kindConfig, kindConfig()); await writeFile(file, stringify(record)); await assertOwnedOnDisk(record, kindName, dir, id, workspaceHash); current = record;
+	assertOwned(record, kindName, dir, id, workspaceHash); await mkdir(record.dataDir, { recursive: true }); await writeFile(record.kindConfig, kindConfig(nodesLab ? nodesWorkers : 0)); await writeFile(file, stringify(record)); await assertOwnedOnDisk(record, kindName, dir, id, workspaceHash); current = record;
 	try { await execute(kind, ["create", "cluster", "--name", record.cluster, "--image", images[kubernetes], "--config", record.kindConfig, "--kubeconfig", record.raw], selected.env); await bootstrap(record, kubectl); await applyLab(record); return record; } catch (error) { if (kindName === "dev") { await stoppingChildren; await removeCluster(record); current = undefined; } throw error; }
 }
 
@@ -408,7 +411,7 @@ async function diagnostics(record: Ownership) {
 	await writeFile(join(artifacts, "kubeconfig-summary.json"), JSON.stringify({ contexts: config.contexts.map(({ name }) => name), endpoint: new URL(config.clusters[0].cluster.server).host, loopback: true, sha256: sha256(bytes) }, null, 2));
 	if (existsSync(join(record.dir, "seed-commit.txt"))) await writeFile(join(artifacts, "seed-commit.txt"), await readFile(join(record.dir, "seed-commit.txt")));
 	const versions = await Promise.all([attempt(kind, ["version"]), attempt(kubectl, ["version", "--client", "-o", "yaml"]), attempt(helm, ["version", "--short"])]); await writeFile(join(artifacts, "versions.txt"), `${versions.map((value) => value?.stdout ?? "unavailable").join("\n")}\nimage ${imageFor(record.kubernetes)}\n`);
-	await writeFile(join(artifacts, "verified-assets.json"), JSON.stringify({ ...Object.fromEntries(Object.entries(chartPins).map(([name, pin]) => [name, { version: pin.version, appVersion: "appVersion" in pin ? pin.appVersion : undefined, sha256: pin.sha256 }])), gitDaemon: { version: gitDaemonPins[cpu].version, architecture: cpu, sha256: gitDaemonPins[cpu].sha256 }, recoveryLab: withRecoveryLab ? recoveryLabAssets : undefined, providers: fixtures.length ? providerAssets : undefined }, null, 2));
+	await writeFile(join(artifacts, "verified-assets.json"), JSON.stringify({ ...Object.fromEntries(Object.entries(nodesLab ? { cilium: chartPins.cilium } : chartPins).map(([name, pin]) => [name, { version: pin.version, appVersion: "appVersion" in pin ? pin.appVersion : undefined, sha256: pin.sha256 }])), gitDaemon: nodesLab ? undefined : { version: gitDaemonPins[cpu].version, architecture: cpu, sha256: gitDaemonPins[cpu].sha256 }, recoveryLab: withRecoveryLab ? recoveryLabAssets : undefined, providers: fixtures.length ? providerAssets : undefined }, null, 2));
 }
 
 function interrupt(signal: InterruptSignal) {
@@ -507,7 +510,7 @@ async function real() {
 		const record = lab.value;
 		const env = {
 			KUBECOVE_E2E_CLUSTER: record.cluster, KUBECOVE_E2E_KUBECTL: (await tools()).kubectl,
-			KUBECOVE_E2E_RECOVERY_LAB: withRecoveryLab ? "1" : undefined, KUBECOVE_E2E_FIXTURES: fixtures.join(",") || undefined,
+			KUBECOVE_E2E_RECOVERY_LAB: withRecoveryLab ? "1" : undefined, KUBECOVE_E2E_LAB: nodesLab ? "nodes" : undefined, KUBECOVE_E2E_FIXTURES: fixtures.join(",") || undefined,
 		};
 		await runServerWdio(build.value, record.dataDir, record.kubeconfig, env, artifacts, cancellation.signal, runWdio);
 	} finally {

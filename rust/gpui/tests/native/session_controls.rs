@@ -51,6 +51,8 @@ pub struct SessionControls {
     pub stopped_forwards: Arc<Mutex<Vec<String>>>,
     /// Output the next exec session prints, then keeps open as a shell does.
     pub exec_output: Mutex<Option<String>>,
+    /// The error of the next exec session.
+    pub exec_failure: Mutex<Option<AppError>>,
 }
 
 impl Controlled {
@@ -100,12 +102,16 @@ impl SessionControls {
         let transport = self.transport.load(Ordering::SeqCst);
         let pending = self.pending.lock().unwrap().take();
         let output = self.exec_output.lock().unwrap().take();
+        let failure = self.exec_failure.lock().unwrap().take();
         Box::pin(async move {
             if let Some(pending) = pending {
                 let _ = pending.await;
             }
             if let Some(output) = output {
                 return Ok(scripted_exec(output));
+            }
+            if let Some(failure) = failure {
+                return Err(failure);
             }
             Err(AppError::new(
                 if transport {

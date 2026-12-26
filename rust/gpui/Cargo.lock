@@ -4543,10 +4543,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "bytes",
  "chrono",
  "flate2",
  "futures-util",
  "getrandom 0.4.4",
+ "http-body",
  "kubecove-gitops",
  "kubecove-kube",
  "kubecove-live",
@@ -4621,8 +4623,10 @@ dependencies = [
  "kube",
  "kubecove-kube",
  "kubecove-models",
+ "ring",
  "serde_json",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

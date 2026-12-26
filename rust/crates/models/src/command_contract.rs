@@ -329,6 +329,12 @@ macro_rules! command_contract {
                 State<BackendCancellationRegistry>;
             both async fn execute_flux_operation(confirmation: FluxOperationConfirmation)
                 with State<FluxOperationReviewStore>;
+            both async fn get_debug_container_state(request: DebugContainerStateRequest);
+            both async fn preview_debug_container(request: DebugContainerRequest)
+                with State<DebugContainerReviewStore>;
+            both async fn execute_debug_container(confirmation: DebugContainerConfirmation)
+                with State<DebugContainerReviewStore>;
+            both async fn get_debug_container_status(request: DebugContainerStatusRequest);
             both async fn get_delivery_trace(
                 clusterContext: String,
                 target: DeliveryTraceTarget,
@@ -480,12 +486,21 @@ macro_rules! command_contract {
             remote_intercepted async fn list_port_forwards() with State<PortForwardRegistry>;
             both async fn start_pod_exec_session(request: PodExecSessionRequest)
                 with Channel, State<PodExecRegistry>;
+            both async fn start_debug_attach_session(request: DebugAttachRequest)
+                with Channel, State<PodExecRegistry>;
             both async fn write_pod_exec_stdin(sessionId: String, data: String)
                 with State<PodExecRegistry>;
             both async fn resize_pod_exec_terminal(sessionId: String, size: PodExecTerminalSize)
                 with State<PodExecRegistry>;
             both async fn stop_pod_exec_session(sessionId: String) with State<PodExecRegistry>;
             both async fn list_pod_exec_sessions() with State<PodExecRegistry>;
+            both async fn list_container_files(request: ContainerFilesRequest);
+            both async fn review_container_transfer(request: ContainerTransferRequest)
+                with State<ContainerTransferReviewStore>;
+            both sync fn get_container_transfer(transferId: String)
+                with State<ContainerTransferRegistry>;
+            both sync fn cancel_container_transfer(transferId: String)
+                with State<ContainerTransferRegistry>;
             remote_intercepted async fn stop_live_sessions_outside_scope(
                 request: LiveSessionCleanupRequest,
             ) with State<PortForwardRegistry>, State<PodExecRegistry>;

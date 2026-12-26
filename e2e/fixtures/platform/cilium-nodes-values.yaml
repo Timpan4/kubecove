@@ -1,0 +1,14 @@
+# The nodes lab drains its workers. The operator stays on the control plane, so a drained worker holds
+# only DaemonSet Pods and what the spec put there.
+kubeProxyReplacement: false
+ipam:
+  mode: kubernetes
+operator:
+  replicas: 1
+  nodeSelector:
+    node-role.kubernetes.io/control-plane: ""
+hubble:
+  enabled: false
+l7Proxy: false
+envoy:
+  enabled: false

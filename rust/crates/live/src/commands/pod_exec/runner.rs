@@ -1,6 +1,6 @@
 use crate::models::{
-    AppError, AppErrorKind, PodExecSessionMessage, PodExecSessionRequest, PodExecSessionStatus,
-    PodExecSessionSummary,
+    AppError, AppErrorKind, DebugAttachRequest, PodExecSessionMessage, PodExecSessionRequest,
+    PodExecSessionStatus, PodExecSessionSummary,
 };
 use crate::runtime::Channel;
 use futures_util::SinkExt;
@@ -12,10 +12,11 @@ use tokio::{
     task::JoinSet,
 };
 
+use super::attach::open_attach;
 use super::registry::{
     COMMAND_CAPACITY, ExecCommand, INPUT_CHUNK_BYTES, PodExecRegistry, session_summary,
 };
-use super::validation::{ValidatedPodExecRequest, validate_request};
+use super::validation::{ValidatedPodExecRequest, validate_attach, validate_request};
 use crate::commands::{ClusterAccess, pod_identity::confirm_pod};
 
 pub const EXEC_OUTPUT_CHUNK_BYTES: usize = 4096;
@@ -133,6 +134,9 @@ async fn open_exec(
     request: &ValidatedPodExecRequest,
     params: &AttachParams,
 ) -> Result<AttachedProcess, String> {
+    if request.attach {
+        return open_attach(pods, request, params).await;
+    }
     if let Some(uid) = &request.pod_uid {
         confirm_pod(pods, &request.pod_name, uid).await?;
     }
@@ -156,7 +160,12 @@ async fn run_exec_session(
         PodExecSessionMessage::Status {
             session_id: session_id.clone(),
             status: PodExecSessionStatus::Connecting,
-            message: "Opening Kubernetes exec session".to_string(),
+            message: if request.attach {
+                "Attaching to the debug container"
+            } else {
+                "Opening Kubernetes exec session"
+            }
+            .to_string(),
         },
     );
 
@@ -208,7 +217,12 @@ async fn run_exec_session(
         PodExecSessionMessage::Status {
             session_id: session_id.clone(),
             status: PodExecSessionStatus::Running,
-            message: "Exec session is running".to_string(),
+            message: if request.attach {
+                "Attached to the debug container"
+            } else {
+                "Exec session is running"
+            }
+            .to_string(),
         },
     );
 
@@ -369,13 +383,32 @@ pub(super) async fn start_pod_exec_session_in_registry(
     registry: &PodExecRegistry,
 ) -> Result<PodExecSessionSummary, AppError> {
     let (request, access) = validate_request(&request)?;
+    Ok(start(request, access, &channel, registry))
+}
+
+pub(super) async fn start_debug_attach_session_in_registry(
+    request: DebugAttachRequest,
+    channel: Channel<PodExecSessionMessage>,
+    registry: &PodExecRegistry,
+) -> Result<PodExecSessionSummary, AppError> {
+    let (request, access) = validate_attach(&request)?;
+    Ok(start(request, access, &channel, registry))
+}
+
+/// Registers the session before anything is awaited, so a stop or an ended owner always finds it.
+fn start(
+    request: ValidatedPodExecRequest,
+    access: ClusterAccess,
+    channel: &Channel<PodExecSessionMessage>,
+    registry: &PodExecRegistry,
+) -> PodExecSessionSummary {
     let session_id = registry.session_id();
     let summary = session_summary(session_id.clone(), &request);
     let (commands, command_rx) = mpsc::channel(COMMAND_CAPACITY);
     let pending = registry.insert(summary, commands);
     let summary = pending.summary();
     send(
-        &channel,
+        channel,
         PodExecSessionMessage::Started {
             session_id: session_id.clone(),
             summary: summary.clone(),
@@ -390,7 +423,7 @@ pub(super) async fn start_pod_exec_session_in_registry(
         channel.clone(),
         registry_for_task,
     ));
-    Ok(pending.attach(handle))
+    pending.attach(handle)
 }
 
 #[cfg(test)]

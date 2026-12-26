@@ -9,11 +9,13 @@ mod capacity_chain;
 mod clipped;
 mod cluster;
 mod compare;
+mod container_files;
 mod context_filter;
 mod controls;
 mod copyable;
 mod credential_panel;
 mod custom_resources;
+mod debug_containers;
 mod delivery_summary;
 mod delivery_trace;
 mod delivery_ui;
@@ -262,6 +264,7 @@ pub struct Inspector {
     argo: argo::ArgoState,
     recovery: recovery::RecoveryState,
     flux: flux_operations::FluxSubmissions,
+    debug: debug_containers::DebugSubmissions,
     /// Resource action executions still in flight when their detail closed.
     running_actions: Vec<actions::RunningAction>,
     helm_page: helm_page::HelmPage,
@@ -420,6 +423,7 @@ impl Inspector {
             argo: argo::ArgoState::new(window, cx),
             recovery: Default::default(),
             flux: Default::default(),
+            debug: Default::default(),
             running_actions: Vec::new(),
             helm_page: helm_page::HelmPage::new(window, cx),
             fleet: fleet::Fleet::new(window, cx),
