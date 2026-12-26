@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ResourceFact from "@/components/design/ResourceFact.svelte";
 	import { onMount } from "svelte";
 	import { Badge, Button, FieldGroup } from "@/components/ui/svelte";
 	import SettingsRow from "@/app/svelte/SettingsRow.svelte";
@@ -100,7 +101,7 @@
 					{#each account.sessions as session (session.id)}
 						<li class="flex flex-wrap items-center gap-2">
 							<span>{session.current ? "This session" : "Another session"}</span>
-							<Badge variant="outline">{session.connected ? "Connected" : "Disconnected"}</Badge>
+							<ResourceFact label={String(session.connected ? "Connected" : "Disconnected")} />
 							<span class="text-muted-foreground">Opened <TimestampText value={session.openedAt} /></span>
 						</li>
 					{/each}

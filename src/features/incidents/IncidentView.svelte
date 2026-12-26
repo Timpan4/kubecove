@@ -117,8 +117,8 @@
 
 			<div class="col-span-full grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border @md:grid-cols-5 @3xl:col-span-5">
 				{#each overviewMetrics as metric}
-					<div class="min-w-0 bg-background/80 px-3 py-2">
-						<div class="truncate text-[0.625rem] font-semibold uppercase text-muted-foreground">
+					<div class="flex min-w-0 flex-col justify-between bg-evidence px-3 py-2">
+						<div class="text-balance text-caption font-semibold uppercase leading-[1.5] text-muted-foreground">
 							{metric.label}
 						</div>
 						<div class={`mt-0.5 text-base font-semibold tabular-nums ${metric.tone}`}>{metric.value}</div>

@@ -14,14 +14,14 @@ const PREVIEW_KEY: &str = if cfg!(target_os = "macos") {
 };
 
 pub(super) fn blue() -> Hsla {
-    rgb(0xa9c5ff).into()
+    rgb(crate::design::tokens::PALETTE_ACCENT).into()
 }
 pub(super) fn dim() -> Hsla {
-    rgb(0xa1aab4).into()
+    rgb(crate::design::tokens::PALETTE_MUTED).into()
 }
 fn key(label: &'static str) -> Div {
-    ui::text(label, 11., 18.)
-        .text_color(rgb(0xc0c6ce))
+    ui::text(label, crate::design::tokens::LABEL, 18.)
+        .text_color(rgb(crate::design::tokens::PALETTE_KEY))
         .px(px(5.))
         .rounded(px(5.))
         .border_1()
@@ -62,8 +62,8 @@ impl Inspector {
             .rounded(px(15.))
             .border_1()
             .border_color(Tokens::input())
-            .bg(rgb(0x1d2027))
-            .text_color(rgb(0xe3e7ea))
+            .bg(rgb(crate::design::tokens::PALETTE_PANEL))
+            .text_color(rgb(crate::design::tokens::PALETTE_TEXT))
             .shadow_2xl()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .capture_key_down(cx.listener(Self::palette_key))
@@ -110,8 +110,8 @@ impl Inspector {
             .border_1()
             .border_color(Tokens::border())
             .when(preview, |d| {
-                d.bg(rgb(0x293750))
-                    .border_color(rgb(0x4a6690))
+                d.bg(rgb(crate::design::tokens::PALETTE_SELECTION))
+                    .border_color(rgb(crate::design::tokens::PALETTE_FOCUS))
                     .text_color(blue())
             })
             .when(!enabled, |d| {
@@ -120,7 +120,7 @@ impl Inspector {
             })
             .when(enabled, |d| {
                 d.cursor_pointer()
-                    .hover(|d| d.bg(rgb(0x35435c)))
+                    .hover(|d| d.bg(rgb(crate::design::tokens::PALETTE_HIGHLIGHT)))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.toggle_palette_preview(cx);
                         this.palette

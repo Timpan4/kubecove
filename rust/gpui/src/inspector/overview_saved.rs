@@ -290,7 +290,14 @@ impl Inspector {
                                     .border_1()
                                     .border_color(crate::theme::Tokens::border())
                                     .bg(crate::theme::Tokens::input().opacity(0.3))
-                                    .child(ui::text(label.clone(), 10., 14.).truncate())
+                                    .child(
+                                        ui::text(
+                                            label.clone(),
+                                            crate::design::tokens::CAPTION,
+                                            14.,
+                                        )
+                                        .truncate(),
+                                    )
                             } else {
                                 ui::outline_badge(label.clone())
                             };

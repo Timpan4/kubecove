@@ -165,7 +165,7 @@ fn section(section: &Section) -> Div {
     let (border, background) = if section.caution {
         (Palette::amber500(0.35), Palette::amber500(0.05))
     } else {
-        (Tokens::border(), Tokens::background().opacity(0.7))
+        (Tokens::border(), Tokens::evidence())
     };
     div()
         .flex()

@@ -2,9 +2,10 @@
 //! small buttons, `HealthAssessmentBadge.svelte`, and the page read dispatch.
 
 use super::{Inspector, Page};
+use crate::design::tokens;
 use crate::model::health_source;
 use crate::targets::TestSupportExt;
-use crate::theme::{Palette, Tokens};
+use crate::theme::Tokens;
 use crate::ui::{self, Tone};
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, Hsla, SharedString, Styled, div, prelude::*, px,
@@ -38,7 +39,7 @@ pub(super) fn frame(icon: &str, title: &str, wide: bool, body: impl IntoElement)
     div()
         .flex()
         .flex_col()
-        .gap(px(16.))
+        .gap(px(tokens::PANEL_INSET))
         .w_full()
         .when(!wide, |frame| frame.max_w(px(1280.)).mx_auto())
         .px(px(if wide { 20. } else { 16. }))
@@ -80,7 +81,7 @@ pub(super) fn loading() -> AnyElement {
         .items_center()
         .justify_center()
         .gap(px(8.))
-        .min_h(px(192.))
+        .min_h(px(tokens::LOADING_HEIGHT))
         .child(ui::spinner(16., Tokens::muted_foreground()))
         .child(ui::muted(ui::sm("Loading...")))
         .into_any_element()
@@ -94,7 +95,7 @@ pub(super) fn failed(title: &str, message: String) -> AnyElement {
         .aria_description(message.clone())
         .role(gpui_kit::Role::Alert)
         .p(px(12.))
-        .border_color(Tokens::destructive().opacity(0.4))
+        .border_color(gpui_kit::Hsla::from(gpui_kit::rgb(tokens::DANGER)).opacity(0.3))
         .child(ui::semibold(ui::sm(title.to_owned())))
         .child(ui::muted(ui::xs(message)).mt(px(4.)))
         .into_any_element()
@@ -124,12 +125,6 @@ pub(super) fn secondary_badge(content: impl Into<SharedString>) -> Div {
     ui::status_badge(Tone::Neutral, content)
 }
 
-/// `Badge variant="outline"` with tone classes. `ui::outline_badge` fixes its
-/// text to the foreground, so the tone goes on the text itself.
-fn tinted_outline(color: Hsla, border: Hsla, content: impl Into<SharedString>) -> Div {
-    ui::badge((border, Tokens::input().opacity(0.3), color), content)
-}
-
 /// `healthStateLabel`.
 pub(super) fn health_state_label(state: HealthAssessmentState) -> &'static str {
     match state {
@@ -141,19 +136,15 @@ pub(super) fn health_state_label(state: HealthAssessmentState) -> &'static str {
     }
 }
 
-/// The badge alone, with the web's tone classes.
 pub(super) fn health_state_badge(state: HealthAssessmentState) -> Div {
-    let label = health_state_label(state);
-    match state {
-        HealthAssessmentState::Degraded => ui::status_badge(Tone::Error, label),
-        HealthAssessmentState::Healthy => {
-            tinted_outline(Palette::emerald300(), Palette::emerald500(0.5), label)
-        }
-        HealthAssessmentState::NeedsAttention => {
-            tinted_outline(Palette::amber300(), Palette::amber500(0.5), label)
-        }
-        _ => ui::outline_badge(label),
-    }
+    use crate::design::{State, indicator};
+    let tone = match state {
+        HealthAssessmentState::Healthy => State::Healthy,
+        HealthAssessmentState::NeedsAttention => State::Warning,
+        HealthAssessmentState::Degraded => State::Danger,
+        HealthAssessmentState::Unknown | HealthAssessmentState::NotEvaluated => State::Unknown,
+    };
+    indicator(tone, health_state_label(state))
 }
 
 /// `HealthAssessmentBadge` without `compact`: badge, source and partial marker.
@@ -175,7 +166,7 @@ pub(super) fn health_badge(assessment: &HealthAssessment) -> Div {
         )
         .when(
             assessment.completeness == HealthAssessmentCompleteness::Partial,
-            |row| row.child(ui::outline_badge("Partial").border_dashed()),
+            |row| row.child(crate::design::partial()),
         )
 }
 

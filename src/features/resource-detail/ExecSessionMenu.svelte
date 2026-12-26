@@ -59,12 +59,12 @@
 </script>
 
 {#if mode === "shells"}
-	<div class="truncate px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground">
+	<div class="truncate px-2 pt-1.5 pb-1 text-label text-muted-foreground">
 		Open in <span class="font-mono">{podName}</span>{#if sourceLabel} · {sourceLabel}{/if}
 	</div>
 	{#each containers as container (container.name)}
 		<div role="group" aria-label={`Shells in ${containerLabel(container.name)}`}>
-			<div class="flex items-center gap-1.5 px-2 pt-1.5 pb-0.5 text-[11px] font-medium text-muted-foreground">
+			<div class="flex items-center gap-1.5 px-2 pt-1.5 pb-0.5 text-label font-medium text-muted-foreground">
 				<span class="truncate">{containerLabel(container.name)}</span>
 				{#if container.restartCount > 0}
 					<Badge variant="outline">{container.restartCount} {container.restartCount === 1 ? "restart" : "restarts"}</Badge>
@@ -90,11 +90,11 @@
 	</button>
 {:else}
 	<div class="flex flex-col gap-2.5 p-1.5">
-		<div class="truncate text-[11px] text-muted-foreground">
+		<div class="truncate text-label text-muted-foreground">
 			Custom command in <span class="font-mono">{podName}</span>
 		</div>
 		{#if containers.length > 1}
-			<label class="flex flex-col gap-1 text-[11px] font-medium text-muted-foreground">
+			<label class="flex flex-col gap-1 text-label font-medium text-muted-foreground">
 				Container
 				<Select
 					value={customContainer}
@@ -114,7 +114,7 @@
 				</Select>
 			</label>
 		{/if}
-		<label class="flex flex-col gap-1 text-[11px] font-medium text-muted-foreground">
+		<label class="flex flex-col gap-1 text-label font-medium text-muted-foreground">
 			Arguments, one per line
 			<Textarea
 				bind:value={argvText}

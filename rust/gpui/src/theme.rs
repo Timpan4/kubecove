@@ -112,6 +112,10 @@ impl Tokens {
         fixed!(0.310_08, 0.005_28, 56.043)
     }
     /// `bg-muted/50` over the card, behind an owner group's row.
+    pub fn evidence() -> Hsla {
+        Self::group_row()
+    }
+
     pub fn group_row() -> Hsla {
         static COLOR: LazyLock<Hsla> = LazyLock::new(|| mix(Tokens::muted(), Tokens::card(), 0.5));
         *COLOR

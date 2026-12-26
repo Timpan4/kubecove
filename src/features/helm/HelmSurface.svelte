@@ -23,9 +23,7 @@
 	import { type SavedWorkspace, workspaceScopeContexts } from "@/lib/workspace-model";
 	import {
 		findHelmReleaseTarget,
-		helmReconciliationStatusTone,
 		helmReleaseKey,
-		helmStatusTone,
 		sortHelmReconciliationResources,
 	} from "./helpers";
 	import HelmView from "./HelmView.svelte";
@@ -167,9 +165,6 @@
 		}
 	}
 
-	function helmStatusVariant(status: string | undefined) {
-		return helmStatusTone(status) === "error" ? "destructive" : "outline";
-	}
 
 	function helmReconciliationSource(resource: HelmReconciliationResource): string {
 		if (resource.inManifest && resource.liveResource) return "Manifest + live";
@@ -178,13 +173,6 @@
 		return "-";
 	}
 
-	function helmReconciliationClass(status: HelmReconciliationResource["status"]) {
-		const tone = helmReconciliationStatusTone(status);
-		if (tone === "success") return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
-		if (tone === "warning") return "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300";
-		if (tone === "error") return "border-destructive/40 bg-destructive/10 text-destructive";
-		return "";
-	}
 </script>
 
 {#snippet releaseOperations(release: HelmReleaseSummary)}
@@ -218,11 +206,9 @@
 	reconciliation={{
 		query: helmReconciliationQuery,
 		rows: helmReconciliationRows,
-		classFor: helmReconciliationClass,
 		sourceFor: helmReconciliationSource,
 	}}
 	actions={{
 		openResources: onOpenResources,
-		statusVariant: helmStatusVariant,
 	}}
 />

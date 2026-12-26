@@ -129,7 +129,7 @@
 			<div role="radiogroup" aria-label="Roll back to" class="flex max-h-80 flex-col gap-1.5 overflow-y-auto">
 				{#each earlier as { revision, status, chart, description, rollbackBlockedReason } (revision)}
 					<label class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-3 py-2 text-xs">
-						<input type="radio" name={`${id}-revision`} aria-label={`Revision ${revision}`} aria-describedby={`${id}-revision-${revision}`} disabled={rollbackBlockedReason !== undefined} checked={input.revision === revision} onchange={() => (input.revision = revision)} />
+						<Input type="radio" class="size-4 shrink-0 p-0" name={`${id}-revision`} aria-label={`Revision ${revision}`} aria-describedby={`${id}-revision-${revision}`} disabled={rollbackBlockedReason !== undefined} checked={input.revision === revision} onchange={() => (input.revision = revision)} />
 						<span class="font-medium">Revision {revision}</span>
 						<span id={`${id}-revision-${revision}`} class="min-w-0 flex-1 wrap-anywhere text-muted-foreground">{[chart && `${chart.name} ${chart.version}`, CONDITION_LABELS[status], description, rollbackBlockedReason].filter(Boolean).join(". ")}</span>
 					</label>

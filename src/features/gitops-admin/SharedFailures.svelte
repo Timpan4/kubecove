@@ -21,10 +21,10 @@
 			{@const resource = deliveryObjectResource(item.object)}
 			{@const tone = STATUS_BADGE_STYLES[item.state === "Waiting" ? "warning" : "error"]}
 			<li>
-				<button
+				<Button variant="ghost"
 					type="button"
 					disabled={!resource}
-					class="flex w-full min-w-0 items-start gap-2 px-2.5 py-1.5 text-left enabled:cursor-pointer enabled:hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+					class="h-auto justify-start whitespace-normal p-0 flex w-full min-w-0 items-start gap-2 px-2.5 py-1.5 text-left enabled:cursor-pointer enabled:hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
 					aria-label={failureLabel(item)}
 					onclick={() => resource && onOpenResource(resource)}
 				>
@@ -36,7 +36,7 @@
 						{#each item.details as detail, detailIndex (detailIndex)}<span class="block wrap-anywhere text-muted-foreground">{detail}</span>{/each}
 					</span>
 					{#if resource}<ExternalLink class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />{/if}
-				</button>
+				</Button>
 			</li>
 		{/each}
 	</ul>

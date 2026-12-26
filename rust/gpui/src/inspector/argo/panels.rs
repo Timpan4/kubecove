@@ -61,7 +61,10 @@ pub(super) fn navigator(view: &ArgoView, state: &ArgoTab, cx: &mut Context<Inspe
                             .mt(px(2.)),
                         ),
                 )
-                .child(ui::outline_badge(view.changes.len().to_string())),
+                .child(ui::resource_fact(
+                    ui::Tone::Neutral,
+                    view.changes.len().to_string(),
+                )),
         )
         .child(
             div()
@@ -109,7 +112,10 @@ pub(super) fn navigator(view: &ArgoView, state: &ArgoTab, cx: &mut Context<Inspe
                                     .flex()
                                     .flex_wrap()
                                     .gap(px(4.))
-                                    .child(ui::outline_badge(change.status.clone()))
+                                    .child(ui::resource_fact(
+                                        ui::Tone::Neutral,
+                                        change.status.clone(),
+                                    ))
                                     .when(change.prune, |row| {
                                         row.child(ui::status_badge(Tone::Error, "Prune"))
                                     }),

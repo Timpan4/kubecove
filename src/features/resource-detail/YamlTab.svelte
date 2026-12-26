@@ -102,7 +102,7 @@
 						</div>
 						<div class="flex flex-wrap items-center gap-2">
 							<div class="flex items-center gap-1.5">
-								<span class="text-[11px] font-medium text-muted-foreground">YAML shape</span>
+								<span class="text-label font-medium text-muted-foreground">YAML shape</span>
 								<Select
 									value={yamlEditing ? "applyClean" : yamlViewMode}
 									onValueChange={setYamlViewMode}
@@ -120,7 +120,7 @@
 								</Select>
 							</div>
 							<div class="flex items-center gap-1.5">
-								<span class="text-[11px] font-medium text-muted-foreground">Encoding</span>
+								<span class="text-label font-medium text-muted-foreground">Encoding</span>
 								<Select
 									value={yamlEncoding}
 									onValueChange={setYamlEncoding}
@@ -164,7 +164,7 @@
 						resource={resource.name}
 						operationScope="Selected Kubernetes resource YAML"
 					/>
-					<div class="grid gap-1 rounded-md border bg-background/50 p-3 text-xs sm:grid-cols-2">
+					<div class="grid gap-1 rounded-md border bg-evidence p-3 text-xs sm:grid-cols-2">
 						<div>Force-conflicts: {yamlPreview ? yamlPreviewForceConflicts ? "enabled" : "disabled" : yamlForceConflictsEnabled ? "enabled for next dry run" : "disabled"}</div>
 						<div>Preference source: {yamlForceConflictsSource(yamlGlobalForceConflicts, yamlForceConflictsEnabled)}</div>
 						<p class="text-muted-foreground sm:col-span-2">{yamlForceConflictsReview(yamlPreview ? yamlPreviewForceConflicts : yamlForceConflictsEnabled)}</p>
@@ -294,7 +294,7 @@
 
 				{#if yamlEditing}
 					{#if yamlPreview}
-						<div class="shrink-0 rounded-md border bg-background/50">
+						<div class="shrink-0 rounded-md border bg-evidence">
 							<div class="flex items-center justify-between gap-2 border-b px-3 py-2">
 								<div class="text-xs font-medium">
 									Dry-run diff ({yamlShowFullDiff ? "full" : "compact"})
@@ -335,7 +335,7 @@
 						onChange={clearYamlDraftFeedback}
 					/>
 					{#if yamlLintDiagnostics.length > 0}
-						<div class="shrink-0 rounded-md border bg-background/50">
+						<div class="shrink-0 rounded-md border bg-evidence">
 							<div class="border-b px-3 py-2 text-xs font-medium">YAML diagnostics</div>
 							<div class="flex flex-col divide-y">
 								{#each yamlLintDiagnostics as diagnostic (`${diagnostic.severity}:${diagnostic.source}:${diagnostic.message}:${diagnostic.fieldPath ?? ""}`)}

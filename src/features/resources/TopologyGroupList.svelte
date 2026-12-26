@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from "@/components/ui/svelte";
 	import { ChevronDown, ChevronRight, Table2 } from "lucide-svelte";
 	import { getResourceKindVisual } from "@/app/svelte/resourceVisuals";
 	import type { MapGroups } from "./resourceBrowserGroups.svelte";
@@ -42,7 +43,7 @@
 </script>
 
 <div class={drawn ? "flex max-h-[40%] min-h-0 shrink-0 flex-col border-b" : "flex min-h-0 flex-1 flex-col"} data-topology-groups>
-	<p class="shrink-0 border-b px-3 py-1.5 text-[0.6875rem] text-muted-foreground" data-topology-groups-summary>
+	<p class="shrink-0 border-b px-3 py-1.5 text-label text-muted-foreground" data-topology-groups-summary>
 		{summary}{#if !drawn}<span class="sr-only @min-[600px]:not-sr-only"> · Open a namespace and select a workload to draw it.</span>{/if}
 	</p>
 	<div class="scrollbar-classic min-h-0 flex-1 overflow-y-auto overscroll-contain text-xs" role="group" aria-label="Topology groups"
@@ -59,30 +60,30 @@
 					{#if !workload}
 						{@const isOpen = group.namespace === map.openNamespace}
 						{@const Chevron = isOpen ? ChevronDown : ChevronRight}
-						<button type="button" class="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-3 text-left" aria-expanded={isOpen}
+						<Button variant="ghost" type="button" class="justify-start px-0 py-0 flex h-full min-w-0 flex-1 items-center gap-1.5 pl-3 text-left" aria-expanded={isOpen}
 							title={label} onclick={() => map.toggleNamespace(group.namespace)}>
 							<Chevron class="size-3.5 shrink-0 text-muted-foreground" />
 							<span class="truncate font-semibold">{label}</span>
-						</button>
+						</Button>
 					{:else if workload.head === OTHER}
 						<span class="min-w-0 flex-1 truncate pl-8 text-muted-foreground" title="Resources outside a workload">{label}</span>
 					{:else}
 						{@const visual = getResourceKindVisual(workload.kind ?? "")}
 						{@const KindIcon = visual.icon}
-						<button type="button" class="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-8 text-left" aria-pressed={isSelected}
+						<Button variant="ghost" type="button" class="justify-start px-0 py-0 flex h-full min-w-0 flex-1 items-center gap-1.5 pl-8 text-left" aria-pressed={isSelected}
 							title={`${workload.kind}/${label}`} onclick={() => map.toggleBranch(nodeId(workload.head))}>
 							<KindIcon class={"size-3.5 shrink-0 " + visual.className} />
 							<span class="truncate">{label}</span>
-						</button>
+						</Button>
 					{/if}
 					{#if notes.length}
-						<span class="min-w-0 shrink truncate text-[0.6875rem] text-muted-foreground" title={notes.join(" · ")} data-group-notes>{notes.join(" · ")}</span>
+						<span class="min-w-0 shrink truncate text-label text-muted-foreground" title={notes.join(" · ")} data-group-notes>{notes.join(" · ")}</span>
 					{/if}
 					<span class="shrink-0 px-1 tabular-nums" title={`${count.objects} ${count.objects === 1 ? "object" : "objects"} in the table`} data-group-objects>{count.objects}</span>
-					<button type="button" class="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
+					<Button variant="ghost" type="button" class="p-0 inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
 						aria-label={`Open ${label} in table`} title={`Open ${label} in table`} onclick={() => openRow(row)}>
 						<Table2 class="size-3.5" />
-					</button>
+					</Button>
 				</div>
 			{/each}
 		</div>

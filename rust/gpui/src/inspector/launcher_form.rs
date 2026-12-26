@@ -446,7 +446,7 @@ fn check_list(
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.4))
+        .bg(Tokens::evidence())
         .children(rows)
         .when_some(notice, |list, notice| list.child(notice))
         .reveal_focus()

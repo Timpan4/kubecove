@@ -367,7 +367,7 @@ fn card(
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.7))
+        .bg(Tokens::evidence())
         .child(label(
             format!("{section}-title:{index}"),
             &title,

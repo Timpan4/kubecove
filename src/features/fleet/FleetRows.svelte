@@ -17,9 +17,9 @@
 		{@const tone = STATUS_BADGE_STYLES[row.tone]}
 		{@const { kind, namespace, name, cluster } = row.object}
 		<li>
-			<button
+			<Button variant="ghost"
 				type="button"
-				class="block w-full cursor-pointer px-3 py-2 text-left text-xs hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+				class="h-auto justify-start whitespace-normal p-0 block w-full cursor-pointer px-3 py-2 text-left text-xs hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
 				aria-label={rowLabel(row)}
 				onclick={() => onOpen(row.object)}
 			>
@@ -30,7 +30,7 @@
 					<span class="min-w-0 rounded border px-1.5 py-0.5 font-medium wrap-anywhere">{cluster}</span>
 				</span>
 				<span class="mt-1 block wrap-anywhere">{row.details.join(" · ")}</span>
-			</button>
+			</Button>
 		</li>
 	{/each}
 </ul>

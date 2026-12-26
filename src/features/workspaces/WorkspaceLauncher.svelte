@@ -501,7 +501,7 @@
 								<FieldLegend variant="label" class="text-muted-foreground">
 									Cluster group
 								</FieldLegend>
-								<ScrollArea class="h-32 rounded-md border bg-background/40">
+								<ScrollArea class="h-32 rounded-md border bg-evidence">
 									<div class="p-1">
 										{#each missingGroupContexts as context, index (context)}
 											{@render missingRow(
@@ -546,7 +546,7 @@
 							<FieldLegend variant="label" class="text-muted-foreground">
 								Namespaces
 							</FieldLegend>
-							<ScrollArea class="h-52 rounded-md border bg-background/40">
+							<ScrollArea class="h-52 rounded-md border bg-evidence">
 								<div class="p-1">
 									{#if namespacesLoading.shown && effectiveContext}
 										<div class="px-2 py-1.5 text-xs text-muted-foreground">

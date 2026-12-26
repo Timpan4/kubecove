@@ -69,11 +69,15 @@ impl Inspector {
                     )
                 })
                 .child(
-                    ui::muted(ui::text(evidence.clone(), 10., 14.))
-                        .id("rbac-submitted")
-                        .test_support()
-                        .aria_label(evidence)
-                        .mt(px(8.)),
+                    ui::muted(ui::text(
+                        evidence.clone(),
+                        crate::design::tokens::CAPTION,
+                        14.,
+                    ))
+                    .id("rbac-submitted")
+                    .test_support()
+                    .aria_label(evidence)
+                    .mt(px(8.)),
                 )
                 .into_any_element(),
         )

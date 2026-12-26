@@ -2,7 +2,7 @@
 	import { createQuery } from "@tanstack/svelte-query";
 	import { Archive, Download, ExternalLink } from "lucide-svelte";
 	import { untrack } from "svelte";
-	import { Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Spinner, Tabs, TabsList, TabsTrigger, Textarea } from "@/components/ui/svelte";
+	import { Input, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Spinner, Tabs, TabsList, TabsTrigger, Textarea } from "@/components/ui/svelte";
 	import { createPlanSession, PlanDialog, PlanRunNotice, type PlanView } from "@/features/plans";
 	import { deliveryObjectResource } from "@/features/resource-detail/delivery-objects";
 	import type { OpenResource } from "@/lib/area-props";
@@ -144,7 +144,7 @@
 					<legend class="px-1 font-semibold">Retire {titleOf(draft)}</legend>
 					<div class="flex flex-col gap-2">
 						{#each modes as mode (mode)}
-							<label class="flex cursor-pointer items-center gap-2"><input type="radio" name="definition-retirement" value={mode} checked={retirement.mode === mode} onchange={() => session.retire({ mode })} />{RETIREMENT_MODES[mode]}</label>
+							<label class="flex cursor-pointer items-center gap-2"><Input type="radio" class="size-4 shrink-0 p-0" name="definition-retirement" value={mode} checked={retirement.mode === mode} onchange={() => session.retire({ mode })} />{RETIREMENT_MODES[mode]}</label>
 						{/each}
 					</div>
 					<p class="mt-2 text-muted-foreground">The preview compares both ways before anything is deleted.</p>

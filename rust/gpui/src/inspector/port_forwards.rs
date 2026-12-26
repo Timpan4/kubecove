@@ -329,7 +329,7 @@ impl Inspector {
                             .rounded(px(6.))
                             .border_1()
                             .border_color(Tokens::border())
-                            .bg(Tokens::background().opacity(0.5))
+                            .bg(Tokens::evidence())
                             .child(
                                 div().flex().items_center().gap(px(8.)).id("auto-start-forwards").test_support()
                                     .aria_label("Auto-start saved port forwards").on_click(cx.listener(|this, _, _, cx| {

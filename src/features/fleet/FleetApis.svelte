@@ -62,12 +62,12 @@
 										<ul aria-label="Evidence of use" class="flex flex-col gap-1">
 											{#each api.evidence as evidence, index (index)}
 												<li>
-													<button
+													<Button variant="ghost"
 														type="button"
-														class="cursor-pointer rounded-sm text-left underline decoration-muted-foreground/50 underline-offset-2 wrap-anywhere hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+														class="h-auto justify-start whitespace-normal p-0 cursor-pointer rounded-sm text-left underline decoration-muted-foreground/50 underline-offset-2 wrap-anywhere hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 														aria-label={`Open ${fleetObjectTitle(evidence.object)}`}
 														onclick={() => onOpen(evidence.object)}
-													>{evidenceLine(evidence)}</button>
+													>{evidenceLine(evidence)}</Button>
 												</li>
 											{/each}
 										</ul>

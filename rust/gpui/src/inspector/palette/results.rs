@@ -127,18 +127,22 @@ impl Inspector {
         let info = self.palette_row(hit);
         let active = state.active == Some(position);
         let color: Hsla = match hit.group() {
-            Filter::Resources => rgb(0x78dfc8).into(),
-            Filter::Namespaces => rgb(0xeec68d).into(),
-            Filter::Views => rgb(0xbcb0ee).into(),
+            Filter::Resources => rgb(crate::design::tokens::PALETTE_RESOURCES).into(),
+            Filter::Namespaces => rgb(crate::design::tokens::PALETTE_NAMESPACES).into(),
+            Filter::Views => rgb(crate::design::tokens::PALETTE_VIEWS).into(),
             _ if active => blue(),
-            _ => rgb(0xafb9c5).into(),
+            _ => rgb(crate::design::tokens::PALETTE_ICON).into(),
         };
         let resource = matches!(hit, Hit::Resource(_));
         let stacked = resource && (state.preview || compact);
         let meta = ui::xs(info.meta)
             .min_w_0()
             .truncate()
-            .text_color(if active { rgb(0xc0cfec).into() } else { dim() });
+            .text_color(if active {
+                rgb(crate::design::tokens::PALETTE_HINT).into()
+            } else {
+                dim()
+            });
         let text = div()
             .min_w_0()
             .flex_1()
@@ -188,7 +192,10 @@ impl Inspector {
             .cursor_pointer()
             .border_1()
             .border_color(gpui_kit::transparent_black())
-            .when(active, |d| d.bg(rgb(0x293750)).border_color(rgb(0x405275)))
+            .when(active, |d| {
+                d.bg(rgb(crate::design::tokens::PALETTE_SELECTION))
+                    .border_color(rgb(crate::design::tokens::PALETTE_STROKE))
+            })
             .when(!active, |d| {
                 d.hover(|d| d.bg(gpui_kit::white().opacity(0.05)))
             })
@@ -265,7 +272,7 @@ impl Inspector {
             )
             .when(!compact, |d| {
                 d.child(
-                    ui::text(info.description, 13., 19.)
+                    ui::text(info.description, crate::design::tokens::BODY, 19.)
                         .text_color(dim())
                         .flex_none(),
                 )
@@ -297,9 +304,13 @@ impl Inspector {
                     .rounded(px(7.))
                     .cursor_pointer()
                     .bg(blue())
-                    .text_color(rgb(0x172541))
-                    .hover(|d| d.bg(rgb(0xc9dcff)))
-                    .child(ui::semibold(ui::text(info.open, 13., 18.)))
+                    .text_color(rgb(crate::design::tokens::PALETTE_INK))
+                    .hover(|d| d.bg(rgb(crate::design::tokens::PALETTE_HOVER)))
+                    .child(ui::semibold(ui::text(
+                        info.open,
+                        crate::design::tokens::BODY,
+                        18.,
+                    )))
                     .child("↵")
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if this.palette.active == Some(position)

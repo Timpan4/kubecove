@@ -24,6 +24,8 @@ mod parity_locate;
 
 #[cfg(target_os = "linux")]
 mod visual {
+    #[path = "gallery.rs"]
+    mod gallery;
     use crate::common::Fixture;
     use crate::{parity_locate, parity_scroll};
     use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
@@ -197,6 +199,11 @@ mod visual {
                 // window update, which the clock cannot move inside.
                 kubecove_gpui::control_motion::Moving::set_instant_layout(true, cx);
             });
+            if view == "design-system" {
+                let handle = gallery::open(&mut cx);
+                capture(&mut cx, handle, &out, &view);
+                continue;
+            }
             let window_backend = backend.clone();
             let opening = cx.update(|cx| {
                 gpui_kit::open_window(
@@ -384,6 +391,14 @@ mod visual {
                             );
                         });
                     }
+                }
+                "named-views" => {
+                    act(&mut cx, handle, |window, cx| {
+                        window.click("open-resources", cx)
+                    });
+                    act(&mut cx, handle, |window, cx| {
+                        window.click("panel-control:Named views", cx)
+                    });
                 }
                 "kind-picker" => {
                     act(&mut cx, handle, |window, cx| {

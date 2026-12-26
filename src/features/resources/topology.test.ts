@@ -276,7 +276,10 @@ describe("Svelte topology layout", () => {
 		const job = layout.nodes.find((item) => item.id === "Job:issue-143-failure-control");
 		const pod = layout.nodes.find((item) => item.id === "Pod:issue-143-failure-xj9mv");
 
-		expect((pod?.position.x ?? 0) - (job?.position.x ?? 0)).toBe(520);
+		expect(job?.width).toBe(326);
+		expect(pod?.width).toBe(326);
+		if (!job || !pod) throw new Error("Missing Job or Pod card");
+		expect(pod.position.x - job.position.x - (job.width ?? 0)).toBe(112);
 	});
 
 	test("shows cluster-scoped standalone resources as map groups", () => {

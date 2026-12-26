@@ -195,10 +195,14 @@ impl Inspector {
                             "{} / {}:{}",
                             release.namespace, release.storage_kind, release.storage_name
                         );
-                        ui::muted(ui::text(description.clone(), 12., 19.5))
-                            .id("helm-details-description")
-                            .test_support()
-                            .aria_label(description)
+                        ui::muted(ui::text(
+                            description.clone(),
+                            crate::design::tokens::COMPACT,
+                            19.5,
+                        ))
+                        .id("helm-details-description")
+                        .test_support()
+                        .aria_label(description)
                     }),
             )
             .child(
@@ -379,7 +383,7 @@ impl Inspector {
                             values
                                 .top_level_keys
                                 .iter()
-                                .map(|key| ui::outline_badge(key.clone())),
+                                .map(|key| ui::resource_fact(ui::Tone::Neutral, key.clone())),
                         ),
                 ),
             )

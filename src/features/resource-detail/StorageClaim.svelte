@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { Badge, Button } from "@/components/ui/svelte";
+	import ResourceFact from "@/components/design/ResourceFact.svelte";
+	import StatusLabel from "@/components/design/StatusLabel.svelte";
+	import { Button } from "@/components/ui/svelte";
 	import {
 		STORAGE_BINDING_LABELS,
 		STORAGE_READ_LABELS,
@@ -9,7 +11,7 @@
 		storageObjectLabel,
 	} from "@/lib/storage-diagnosis";
 	import EvidenceDisclosure from "./EvidenceDisclosure.svelte";
-	import { compactToneBadgeClass, incidentToneClass, toneBadgeVariant } from "./detailPresentation";
+	import { incidentToneClass } from "./detailPresentation";
 
 	let { diagnosis, subject, busy, onOpen }: {
 		diagnosis: StorageClaimDiagnosis;
@@ -77,7 +79,7 @@
 			{#each links as link (link.object.kind)}
 				<div class="flex flex-wrap items-center justify-between gap-2 border-b py-1.5 last:border-b-0">
 					<span class="min-w-0 break-all">{storageObjectLabel(link.object)}</span>
-					{#if link.state === "read"}{@render openButton(link.object)}{:else}<Badge variant="outline">{STORAGE_READ_LABELS[link.state]}</Badge>{/if}
+					{#if link.state === "read"}{@render openButton(link.object)}{:else}<ResourceFact label={String(STORAGE_READ_LABELS[link.state])} />{/if}
 				</div>
 			{/each}
 		</div>
@@ -117,16 +119,12 @@
 	{/if}
 {/snippet}
 
-<article class="flex flex-col gap-3 rounded-md border bg-background/70 p-3 text-xs" aria-label={`Claim ${diagnosis.claim.object.name}`}>
+<article class="flex flex-col gap-3 rounded-md border bg-evidence p-3 text-xs" aria-label={`Claim ${diagnosis.claim.object.name}`}>
 	<header class="flex flex-wrap items-center gap-2">
 		<span class="min-w-0 break-all font-semibold">{diagnosis.claim.object.name}</span>
-		<Badge variant="outline">
-			{diagnosis.claim.state === "read" ? diagnosis.phase ?? "Phase not reported" : STORAGE_READ_LABELS[diagnosis.claim.state]}
-		</Badge>
+		<ResourceFact label={diagnosis.claim.state === "read" ? diagnosis.phase ?? "Phase not reported" : STORAGE_READ_LABELS[diagnosis.claim.state]} />
 		{#if diagnosis.claim.state === "read"}
-			<Badge variant={toneBadgeVariant(bindingTone)} class={compactToneBadgeClass(bindingTone)}>
-				{STORAGE_BINDING_LABELS[diagnosis.binding]}
-			</Badge>
+			<StatusLabel tone={bindingTone} label={STORAGE_BINDING_LABELS[diagnosis.binding]} />
 		{/if}
 	</header>
 	{#each diagnosis.findings as finding, index (index)}

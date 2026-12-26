@@ -15,8 +15,16 @@ const SIDEBAR: f32 = 260.;
 fn info_card(title: &str, detail: &str) -> Div {
     div()
         .min_w_0()
-        .child(ui::semibold(ui::text(title.to_owned(), 11., 16.)))
-        .child(ui::muted(ui::text(detail.to_owned(), 11., 16.)))
+        .child(ui::semibold(ui::text(
+            title.to_owned(),
+            crate::design::tokens::LABEL,
+            16.,
+        )))
+        .child(ui::muted(ui::text(
+            detail.to_owned(),
+            crate::design::tokens::LABEL,
+            16.,
+        )))
 }
 
 /// The web's `Empty` block that replaces the resource table (`ResourceBrowser.svelte`).
@@ -28,7 +36,7 @@ fn empty_state(title: &str, description: &str) -> AnyElement {
         .items_center()
         .justify_center()
         .gap(px(4.))
-        .min_h(px(208.))
+        .min_h(px(crate::design::tokens::EMPTY_HEIGHT))
         .p(px(16.))
         .rounded(px(10.))
         .border_1()
@@ -328,8 +336,7 @@ impl Inspector {
         page_width(self, window) - 32. - 18.
     }
 
-    fn top_bar(&self, width: f32, cx: &mut Context<Self>) -> impl IntoElement {
-        let compact = width < 880.;
+    fn top_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let health = &self.filters.summary;
         let has_filters = self.filters_active(cx);
         let extra_count = usize::from(self.filters.hide_historical_replicasets)
@@ -347,6 +354,7 @@ impl Inspector {
                 format!("Filters {extra_count}")
             },
         )
+        .h(px(crate::design::tokens::CONTROL))
         .id("panel-control:Filters")
         .test_support()
         .role(gpui_kit::Role::Button)
@@ -374,8 +382,7 @@ impl Inspector {
             .flex_wrap()
             .items_center()
             .gap(px(8.))
-            .children((!self.filters.owners.is_empty()).then(|| self.gitops_owner_select(cx)))
-            .when(has_filters, |row| row.child(self.clear_filters_button(cx)));
+            .children((!self.filters.owners.is_empty()).then(|| self.gitops_owner_select(cx)));
         let controls = div()
             .flex()
             .flex_wrap()
@@ -389,62 +396,62 @@ impl Inspector {
                     .min_w_0()
                     .child(self.search_input()),
             )
-            .when(has_filters || !self.filters.owners.is_empty(), |row| {
-                row.child(owners)
-            })
+            .when(!self.filters.owners.is_empty(), |row| row.child(owners))
             .child(filters)
+            .when(has_filters, |row| row.child(self.clear_filters_button(cx)))
             .child(self.named_views_button(cx))
             .child(self.live_control(cx));
-        let stats = vec![
-            self.health_stat(HealthFilter::All, "Total", health.total, None, cx),
-            self.health_stat(
+        let stats = [
+            (HealthFilter::All, "Total", health.total, None),
+            (
                 HealthFilter::Healthy,
                 "Healthy",
                 health.healthy,
-                Some(Palette::emerald300()),
-                cx,
+                Some(crate::design::tokens::SUCCESS),
             ),
-            self.health_stat(HealthFilter::Unknown, "Unknown", health.unknown, None, cx),
-            self.health_stat(
+            (
+                HealthFilter::Attention,
+                "Needs attention",
+                health.attention,
+                Some(crate::design::tokens::WARNING),
+            ),
+            (
+                HealthFilter::Degraded,
+                "Degraded",
+                health.degraded,
+                Some(crate::design::tokens::DANGER),
+            ),
+            (HealthFilter::Unknown, "Unknown", health.unknown, None),
+            (
                 HealthFilter::NotEvaluated,
                 "Not evaluated",
                 health.not_evaluated,
                 None,
-                cx,
             ),
-            self.health_stat(
-                HealthFilter::Attention,
-                "Needs attention",
-                health.attention,
-                Some(Palette::amber300()),
-                cx,
-            ),
-            self.health_stat(
-                HealthFilter::Degraded,
-                "Degraded",
-                health.degraded,
-                Some(Palette::red300()),
-                cx,
-            ),
-            self.health_stat(
+            (
                 HealthFilter::Restarted,
                 "Restart evidence",
                 health.restart_evidence,
-                Some(Palette::sky300()),
-                cx,
+                None,
             ),
         ];
-        let summary = div().flex().flex_wrap().gap(px(8.)).mt(px(10.)).children(
-            stats.into_iter().enumerate().map(|(index, stat)| {
-                div()
-                    .flex_grow(1.)
-                    .when(compact, |slot| slot.flex_basis(gpui_kit::relative(0.2)))
-                    .when(compact, |slot| {
-                        slot.min_w(px(if index < 4 { 124. } else { 138. }))
-                    })
-                    .child(stat)
-            }),
-        );
+        let summary = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(4.))
+            .mt(px(8.))
+            .pt(px(6.))
+            .border_t_1()
+            .border_color(Tokens::border())
+            .children(stats.into_iter().map(|(filter, label, count, tone)| {
+                self.health_stat(
+                    filter,
+                    label,
+                    count,
+                    tone.map(|c| gpui_kit::rgb(c).into()),
+                    cx,
+                )
+            }));
         let extras = div()
             .flex()
             .flex_wrap()
@@ -503,7 +510,6 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let width = self.section_width(window);
         let freshness = self.notice_freshness();
         self.reset_hidden_diagnostic(&freshness);
         self.rebuild_map();
@@ -526,7 +532,7 @@ impl Inspector {
                 .flex_1()
                 .min_h_0()
                 .gap(px(12.))
-                .child(self.top_bar(width, cx))
+                .child(self.top_bar(cx))
                 .children(self.named_view_notice(cx))
                 .child(empty_state(
                     "No resource scope",
@@ -540,7 +546,7 @@ impl Inspector {
                 .flex_1()
                 .min_h_0()
                 .gap(px(12.))
-                .child(self.top_bar(width, cx))
+                .child(self.top_bar(cx))
                 .children(self.named_view_notice(cx))
                 .child(
                     div()
@@ -559,7 +565,7 @@ impl Inspector {
             match self.page_load() {
                 Load::Loading | Load::Ready if !loading.ready() => div()
                     .flex()
-                    .min_h(px(208.))
+                    .min_h(px(crate::design::tokens::EMPTY_HEIGHT))
                     .items_center()
                     .justify_center()
                     .gap(px(8.))
@@ -579,7 +585,7 @@ impl Inspector {
                     .flex()
                     .flex_col()
                     .gap(px(12.))
-                    .child(self.top_bar(width, cx))
+                    .child(self.top_bar(cx))
                     .children(self.named_view_notice(cx))
                     .child(self.friendly_failure(
                         "load-error",
@@ -603,7 +609,7 @@ impl Inspector {
                         .flex_shrink_0()
                         .gap(px(12.))
                         .when_some(reveal, |body, opacity| body.opacity(opacity))
-                        .child(self.top_bar(width, cx))
+                        .child(self.top_bar(cx))
                         .children(self.named_view_notice(cx))
                         .children(self.live_notice(freshness, cx))
                         .children(self.contexts_waiting_notice())

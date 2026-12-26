@@ -4,6 +4,7 @@
 	import { ExternalLink } from "lucide-svelte";
 	import ResourceTimeline from "./ResourceTimeline.svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
+	import ResourceFact from "@/components/design/ResourceFact.svelte";
 	import HealthAssessmentBadge from "@/components/HealthAssessmentBadge.svelte";
 	import {
 		Badge,
@@ -82,12 +83,7 @@
 								</Badge>
 							{/if}
 							{#if detailResource.ready}
-								<Badge
-									variant={toneBadgeVariant(resourceReadyTone(detailResource))}
-									class={compactToneBadgeClass(resourceReadyTone(detailResource))}
-								>
-									Ready {resourceReadyLabel(detailResource)}
-								</Badge>
+								<ResourceFact tone={resourceReadyTone(detailResource)} label={`Ready ${resourceReadyLabel(detailResource)}`} />
 							{/if}
 							{#if detailResource.restarts !== undefined && detailResource.restarts > 0}
 								<Badge
@@ -171,25 +167,15 @@
 						<p class="text-muted-foreground text-xs">Could not refresh details. Showing the last successful read.</p>
 					{/if}
 					<div class="flex flex-wrap gap-2">
-						<Badge variant="outline">{detailResource.kind}</Badge>
-						<Badge variant="outline">{detailResource.namespace ?? "cluster"}</Badge>
+						<ResourceFact label={detailResource.kind} />
+						<ResourceFact label={detailResource.namespace ?? "cluster"} />
 						<HealthAssessmentBadge assessment={detailResource.healthAssessment} details />
 						{#if resourceReadyLabel(detailResource)}
-							<Badge
-								variant={toneBadgeVariant(resourceReadyTone(detailResource))}
-								class={compactToneBadgeClass(resourceReadyTone(detailResource))}
-							>
-								Ready {resourceReadyLabel(detailResource)}
-							</Badge>
+							<ResourceFact tone={resourceReadyTone(detailResource)} label={`Ready ${resourceReadyLabel(detailResource)}`} />
 						{/if}
-						<Badge
-							variant={toneBadgeVariant(restartsTone(detailResource.restarts))}
-							class={compactToneBadgeClass(restartsTone(detailResource.restarts))}
-						>
-							Restarts {detailResource.restarts ?? "not reported"}
-						</Badge>
+						<ResourceFact tone={restartsTone(detailResource.restarts)} label={`Restarts ${detailResource.restarts ?? "not reported"}`} />
 						{#if detailResource.ownerRef}
-							<Badge variant="outline" class="max-w-full truncate rounded-full px-2 py-0 text-[0.6875rem] shadow-none">
+							<Badge variant="outline" class="max-w-full truncate rounded-full px-2 py-0 text-label shadow-none">
 								Owner {detailResource.ownerRef}
 							</Badge>
 						{/if}
@@ -215,7 +201,7 @@
 				{#if conditionRows.length > 0}
 					<section class="flex flex-col gap-2">
 						<div class="text-xs font-semibold uppercase text-muted-foreground">Conditions</div>
-						<div class="overflow-hidden rounded-md border bg-background/80">
+						<div class="overflow-hidden rounded-md border bg-evidence">
 							<Table>
 								<TableHeader>
 									<TableRow>
@@ -264,7 +250,7 @@
 					</section>
 				{/if}
 				{#each detailSections as section (section.title)}
-					<section class="rounded-md border bg-background/70 p-3 text-xs">
+					<section class="rounded-md border bg-evidence p-3 text-xs">
 						<h3 class="mb-2 font-semibold text-muted-foreground">{section.title}</h3>
 						<dl>
 							{#each section.rows as row}
@@ -276,10 +262,10 @@
 						</dl>
 					</section>
 				{/each}
-				<section class="@container rounded-md border bg-background/30 p-3">
+				<section class="@container rounded-md border bg-evidence p-3">
 					<div class="mb-2 text-xs font-semibold uppercase text-muted-foreground">Metadata</div>
 					<div class="grid gap-3 @md:grid-cols-2">
-						<div class="rounded-md border bg-background/70 p-3">
+						<div class="rounded-md border bg-evidence p-3">
 							<div class="mb-2 text-xs font-semibold text-muted-foreground">Identity</div>
 							<div class="grid text-xs">
 								{#each curatedMetadata.identity as row (row.label)}
@@ -290,7 +276,7 @@
 								{/each}
 							</div>
 						</div>
-						<div class="rounded-md border bg-background/70 p-3">
+						<div class="rounded-md border bg-evidence p-3">
 							<div class="mb-2 text-xs font-semibold text-muted-foreground">Lifecycle</div>
 							<div class="grid text-xs">
 								{#each curatedMetadata.lifecycle as row (row.label)}
@@ -316,7 +302,7 @@
 								{/each}
 							</div>
 						</div>
-						<div class="rounded-md border bg-background/70 p-3">
+						<div class="rounded-md border bg-evidence p-3">
 							<div class="mb-2 text-xs font-semibold text-muted-foreground">Naming</div>
 							<div class="grid text-xs">
 								{#each curatedMetadata.naming as row (row.label)}
@@ -327,7 +313,7 @@
 								{/each}
 							</div>
 						</div>
-						<div class="rounded-md border bg-background/70 p-3">
+						<div class="rounded-md border bg-evidence p-3">
 							<div class="mb-2 text-xs font-semibold text-muted-foreground">Ownership</div>
 							{#if curatedMetadata.ownership.length === 0}
 								<div class="text-xs text-muted-foreground">None detected</div>
@@ -356,7 +342,7 @@
 								</div>
 							{/if}
 						</div>
-						<div class="rounded-md border bg-background/70 p-3">
+						<div class="rounded-md border bg-evidence p-3">
 							<div class="mb-2 text-xs font-semibold text-muted-foreground">Labels</div>
 							{#if curatedMetadata.labels.length === 0}
 								<div class="text-xs text-muted-foreground">None</div>
@@ -365,7 +351,7 @@
 									{#each visibleMetadataLabels.badges as item (item.key)}
 										<Badge
 											variant="outline"
-											class="h-auto min-h-6 min-w-0 max-w-full justify-start overflow-hidden rounded-sm px-2 py-1 text-left text-[0.6875rem] leading-snug whitespace-nowrap shadow-none"
+											class="h-auto min-h-6 min-w-0 max-w-full justify-start overflow-hidden rounded-sm px-2 py-1 text-left text-label leading-snug whitespace-nowrap shadow-none"
 											style={metadataBadgeStyle(item.key)}
 											title={item.value}
 										>
@@ -394,7 +380,7 @@
 								{/if}
 							{/if}
 						</div>
-						<div class="rounded-md border bg-background/70 p-3">
+						<div class="rounded-md border bg-evidence p-3">
 							<div class="mb-2 text-xs font-semibold text-muted-foreground">Annotations and Management</div>
 							<div class="grid text-xs">
 								<div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-2 border-b py-1.5">
@@ -413,7 +399,7 @@
 									{#each visibleMetadataAnnotations.badges as item (item.key)}
 										<Badge
 											variant="outline"
-											class="h-auto min-h-6 min-w-0 max-w-full justify-start overflow-hidden rounded-sm px-2 py-1 text-left text-[0.6875rem] leading-snug whitespace-nowrap shadow-none"
+											class="h-auto min-h-6 min-w-0 max-w-full justify-start overflow-hidden rounded-sm px-2 py-1 text-left text-label leading-snug whitespace-nowrap shadow-none"
 											style={metadataBadgeStyle(item.key)}
 											title={item.value}
 										>
@@ -442,7 +428,7 @@
 								{/if}
 							{/if}
 							{#if curatedMetadata.annotationCount > curatedMetadata.annotations.length}
-								<div class="mt-2 text-[0.6875rem] text-muted-foreground">
+								<div class="mt-2 text-label text-muted-foreground">
 									{curatedMetadata.annotationCount - curatedMetadata.annotations.length} long or structured
 									annotation{curatedMetadata.annotationCount - curatedMetadata.annotations.length === 1 ? "" : "s"}
 									in Advanced metadata.
@@ -454,7 +440,7 @@
 				{#if containerRows.length > 0}
 					<section class="flex flex-col gap-2">
 						<div class="text-xs font-semibold uppercase text-muted-foreground">Containers</div>
-						<div class="overflow-hidden rounded-md border bg-background/80">
+						<div class="overflow-hidden rounded-md border bg-evidence">
 							<Table>
 								<TableHeader>
 									<TableRow>
@@ -508,11 +494,11 @@
 						</div>
 					</section>
 				{/if}
-				<details bind:open={advancedMetadataOpen} class="rounded-md border bg-background/30">
+				<details bind:open={advancedMetadataOpen} class="rounded-md border bg-evidence">
 					<summary class="cursor-pointer px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
 						Advanced metadata
 					</summary>
-					{#if advancedMetadataOpen}<div class="overflow-hidden border-t bg-background/80">
+					{#if advancedMetadataOpen}<div class="overflow-hidden border-t bg-evidence">
 						<Table>
 							<TableHeader>
 								<TableRow>
@@ -537,7 +523,7 @@
 				{#if statusDetails.rows.length > 0}
 					<section class="flex flex-col gap-2">
 						<div class="text-xs font-semibold uppercase text-muted-foreground">Status details</div>
-						<div class="overflow-hidden rounded-md border bg-background/80">
+						<div class="overflow-hidden rounded-md border bg-evidence">
 							<Table>
 								<TableHeader>
 									<TableRow>
@@ -561,7 +547,7 @@
 				{/if}
 				{#if statusDetails.raw}
 					<details
-						class="rounded-md border bg-background/30"
+						class="rounded-md border bg-evidence"
 						open={rawStatusKey === resourceKey}
 						ontoggle={(event) => { rawStatusKey = event.currentTarget.open ? resourceKey : null; }}
 					>
@@ -569,7 +555,7 @@
 							Raw Pod status
 						</summary>
 						{#if rawStatusKey === resourceKey}
-							<pre class="whitespace-pre-wrap break-all border-t bg-background/80 p-3 font-mono text-xs">{JSON.stringify(statusDetails.raw, null, 2)}</pre>
+							<pre class="whitespace-pre-wrap break-all border-t bg-evidence p-3 font-mono text-xs">{JSON.stringify(statusDetails.raw, null, 2)}</pre>
 						{/if}
 					</details>
 				{/if}

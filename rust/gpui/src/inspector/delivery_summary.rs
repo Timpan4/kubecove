@@ -2,7 +2,7 @@
 //! (`GitOpsView.svelte` and `HelmView.svelte`).
 
 use crate::targets::TestSupportExt;
-use crate::theme::{HEADING, Palette, Tokens};
+use crate::theme::{HEADING, Tokens};
 use crate::ui;
 use gpui_kit::{Div, FontWeight, Hsla, SharedString, div, prelude::*, px};
 
@@ -83,16 +83,7 @@ pub(super) fn summary(
                                 .font_weight(FontWeight::SEMIBOLD),
                         )
                         .map(|column| {
-                            let detected = |label| {
-                                ui::badge(
-                                    (
-                                        Palette::emerald500(0.35),
-                                        Palette::emerald500(0.1),
-                                        Palette::emerald300(),
-                                    ),
-                                    label,
-                                )
-                            };
+                            let detected = |label| ui::status_badge(ui::Tone::Success, label);
                             match badges {
                                 Badges::Row(labels) if !labels.is_empty() => column.child(
                                     div()

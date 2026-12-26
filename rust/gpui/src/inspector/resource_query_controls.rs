@@ -171,7 +171,7 @@ impl Inspector {
                     } else {
                         Variant::Ghost
                     },
-                    20.,
+                    crate::design::tokens::PRESET,
                     false,
                 )
                 .id(SharedString::from(format!("resource-query-preset:{name}")))
@@ -195,7 +195,11 @@ impl Inspector {
                 .flex_wrap()
                 .items_center()
                 .gap(px(4.))
-                .child(ui::semibold(ui::text(title, 11., 16.)))
+                .child(ui::semibold(ui::text(
+                    title,
+                    crate::design::tokens::LABEL,
+                    16.,
+                )))
                 .children(buttons)
         });
         div()

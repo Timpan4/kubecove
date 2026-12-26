@@ -1,8 +1,9 @@
 <script lang="ts">
+	import StatusLabel from "@/components/design/StatusLabel.svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { ExternalLink, RefreshCw } from "lucide-svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
-	import { Badge, Button, Spinner } from "@/components/ui/svelte";
+	import { Button, Spinner } from "@/components/ui/svelte";
 	import { finiteRead } from "@/lib/finite-read-lifecycle";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import { queryKeys } from "@/lib/queryKeys";
@@ -11,7 +12,6 @@
 	import type { ResourceSummary } from "@/lib/types";
 	import type { WorkspaceReadContext } from "@/lib/workspaceReadContext";
 	import { zonedTimestamp } from "./delivery-trace";
-	import { compactToneBadgeClass, toneBadgeVariant } from "./detailPresentation";
 	import { type ConsumersTarget, consumersView } from "./source-consumers";
 
 	let {
@@ -57,12 +57,12 @@
 	const title = $derived(target.onRequest ? "Sources also used by" : "Used by");
 </script>
 
-<section aria-label={title} class="@container mb-3 flex min-w-0 flex-col gap-3 rounded-md border bg-background/70 p-3 text-xs">
+<section aria-label={title} class="@container mb-3 flex min-w-0 flex-col gap-3 rounded-md border bg-evidence p-3 text-xs">
 	<div class="flex min-h-7 flex-wrap items-center gap-2">
 		<h3 class="font-semibold uppercase text-muted-foreground">{title}</h3>
 		{#if found && !loading.active}
 			{#if !found.complete}
-				<Badge variant={toneBadgeVariant("warning")} class={compactToneBadgeClass("warning")}>Incomplete</Badge>
+				<StatusLabel tone="warning" label="Incomplete" />
 			{/if}
 			<Button type="button" variant="ghost" size="icon-sm" class="ml-auto" aria-label="Refresh consumers"
 				disabled={query.isFetching} onclick={() => void query.refetch()}>
@@ -119,13 +119,13 @@
 									{/if}
 								</div>
 								<div class="flex flex-wrap items-center gap-2 pb-1">
-									<Badge variant={toneBadgeVariant(row.state.tone)} class={compactToneBadgeClass(row.state.tone)}>{row.state.label}</Badge>
+									<StatusLabel tone={row.state.tone} label={row.state.label} />
 									<span>{row.basis}</span>
 								</div>
 								{#if row.through}<p class="[overflow-wrap:anywhere]">{row.through}</p>{/if}
 								{#each row.notes as note, noteIndex (noteIndex)}<p class="break-words">{note}</p>{/each}
 								{#each row.evidence as line, lineIndex (lineIndex)}
-									<p class="wrap-anywhere text-[0.6875rem] text-muted-foreground">{line}</p>
+									<p class="wrap-anywhere text-label text-muted-foreground">{line}</p>
 								{/each}
 							</li>
 						{/each}

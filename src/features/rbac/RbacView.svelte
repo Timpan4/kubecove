@@ -3,6 +3,8 @@
 </script>
 
 <script lang="ts">
+	import StatusLabel from "@/components/design/StatusLabel.svelte";
+	import ResourceFact from "@/components/design/ResourceFact.svelte";
 	import {
 		AlertTriangle,
 		Check,
@@ -17,7 +19,6 @@
 	import FriendlyError from "@/components/FriendlyError.svelte";
 	import SurfaceFrame from "@/components/SurfaceFrame.svelte";
 	import {
-		Badge,
 		Button,
 		Card,
 		CardContent,
@@ -50,7 +51,7 @@
 	import RbacReviewBadge from "./RbacReviewBadge.svelte";
 	import RbacReviewPanel from "./RbacReviewPanel.svelte";
 	import type { RbacReviewRecord } from "./reviewModel";
-	import { riskBadgeClass, riskRailClass, riskSummaryLabel } from "./risk";
+	import { riskTone, riskRailClass, riskSummaryLabel } from "./risk";
 	import { bindingSources } from "./queueModel";
 	import type { RbacView } from "./surfaceModel";
 
@@ -114,6 +115,7 @@
 	const completeCoverage = $derived(
 		coverage.filter((item) => item.status === "complete").length,
 	);
+	const fullCoverage = $derived(coverage.length > 0 && completeCoverage === coverage.length);
 	const allObjects = $derived(
 		data
 			? [
@@ -271,10 +273,8 @@
 	{#if inspection && bindingIndex}
 		<div class="flex min-h-0 flex-col gap-3">
 			<div class="flex flex-wrap items-center gap-2">
-				<Badge variant="outline" class="border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300">
-					{coverage.length > 0 && completeCoverage === coverage.length ? "Coverage complete" : "Coverage partial"}
-				</Badge>
-				<Badge variant="outline">Entire cluster</Badge>
+				<StatusLabel tone={fullCoverage ? "success" : "warning"} label={fullCoverage ? "Coverage complete" : "Coverage partial"} />
+				<ResourceFact label="Entire cluster" />
 			</div>
 
 			<Card size="sm" elevation="flat">
@@ -294,7 +294,7 @@
 							["Unknown", unknownObjects],
 						] as metric}
 							<div class="border-r border-border px-3 py-2 last:border-r-0">
-								<p class="text-[0.625rem] font-medium uppercase tracking-wide text-muted-foreground">{metric[0]}</p>
+								<p class="text-caption font-medium uppercase tracking-wide text-muted-foreground">{metric[0]}</p>
 								<p class={cnfast("mt-0.5 text-base font-semibold tabular-nums", metric[0] === "High" && highObjects > 0 && "text-destructive", metric[0] === "Unknown" && unknownObjects > 0 && "text-amber-600 dark:text-amber-300")}>{metric[1]}</p>
 							</div>
 						{/each}
@@ -331,7 +331,7 @@
 				<Card size="sm" elevation="flat" class="min-h-0 gap-0 py-0">
 					<div class="flex flex-wrap items-start gap-3 border-b border-border px-3 py-3">
 						<div class="min-w-0 flex-1">
-							<p class="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">
+							<p class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
 								{selected ? `${selected.kind} · ${selectedSubtitle(selected)}` : "Expert inspector"}
 							</p>
 							<h3 class="mt-1 truncate text-base font-semibold">{selected ? `${selected.kind}/${selected.name}` : "Select an RBAC object"}</h3>
@@ -340,7 +340,7 @@
 							</p>
 						</div>
 						{#if selected}
-							<Badge variant="outline" class={riskBadgeClass(selected.risks)}>{riskSummaryLabel(selected.risks)}</Badge>
+							<StatusLabel tone={riskTone(selected.risks)} label={riskSummaryLabel(selected.risks)} />
 							<RbacReviewBadge {inspection} {bindingIndex} entry={selected} records={reviewRecords} />
 						{/if}
 						<Button size="sm" variant="outline" onclick={copyEvidence} disabled={!selected}>
@@ -355,17 +355,17 @@
 								<div class="min-w-0 space-y-3">
 									<div class="grid gap-2 sm:grid-cols-3">
 										<div class="rounded-md border bg-muted/20 p-2.5">
-											<p class="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">Reach</p>
+											<p class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Reach</p>
 											<p class="mt-1 text-sm font-semibold">{selectedReach()}</p>
 											<p class="mt-0.5 text-xs text-muted-foreground">Observed policy scope</p>
 										</div>
 										<div class="rounded-md border bg-muted/20 p-2.5">
-											<p class="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">Sources</p>
+											<p class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Sources</p>
 											<p class="mt-1 text-sm font-semibold">{selectedSources.length} binding{selectedSources.length === 1 ? "" : "s"}</p>
 											<p class="mt-0.5 text-xs text-muted-foreground">Role and binding provenance</p>
 										</div>
 										<div class="rounded-md border bg-muted/20 p-2.5">
-											<p class="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">
+											<p class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
 											{policyEvidenceLabel(selected)}
 											</p>
 											<p class="mt-1 text-sm font-semibold">
@@ -377,14 +377,14 @@
 
 									<section class="rounded-md border">
 										<div class="border-b border-border px-3 py-2">
-											<p class="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">Why this needs review</p>
+											<p class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Why this needs review</p>
 										</div>
 										<div class="space-y-2 p-2">
 											{#each selected.risks as risk}
 												<div class={cnfast("rounded-sm border border-l-[3px] p-2", riskRailClass([risk]))}>
 													<div class="flex items-center gap-2">
 														<p class="text-xs font-semibold">{risk.label}</p>
-														<Badge variant="outline" class={riskBadgeClass([risk])}>{risk.level}</Badge>
+														<StatusLabel tone={riskTone([risk])} label={risk.level} />
 													</div>
 													<p class="mt-1 text-xs text-muted-foreground">{risk.reason}</p>
 												</div>
@@ -397,7 +397,7 @@
 									{#if "rules" in selected.item}
 										<section class="rounded-md border">
 											<div class="border-b border-border px-3 py-2">
-												<p class="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">Exact rules</p>
+												<p class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Exact rules</p>
 											</div>
 											<div class="space-y-1.5 p-2">
 												{#each selected.item.rules as rule}
@@ -412,7 +412,7 @@
 									{#if "subjects" in selected.item}
 										<section class="rounded-md border">
 											<div class="border-b border-border px-3 py-2">
-												<p class="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">Subjects · {selected.item.roleRefKind}/{selected.item.roleRefName}</p>
+												<p class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Subjects · {selected.item.roleRefKind}/{selected.item.roleRefName}</p>
 											</div>
 											<div class="divide-y divide-border px-2">
 												{#each selected.item.subjects as subject}
@@ -429,7 +429,7 @@
 
 									<section class="rounded-md border">
 										<div class="border-b border-border px-3 py-2">
-											<p class="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">Observed RBAC grants</p>
+											<p class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Observed RBAC grants</p>
 											<p class="mt-0.5 text-xs text-muted-foreground">Policy-derived, not an authorization verdict.</p>
 										</div>
 										<div class="space-y-1.5 p-2">
@@ -448,7 +448,7 @@
 									<section class="rounded-md border">
 										<div class="flex items-center gap-2 border-b border-border px-3 py-2">
 											<Link2 class="size-3.5 text-muted-foreground" />
-											<p class="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">Source chain</p>
+											<p class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Source chain</p>
 										</div>
 										<div class="divide-y divide-border px-2">
 											{#each selectedSources as source}
@@ -485,7 +485,7 @@
 								</DeferredSurface>
 
 								<section class="rounded-md border p-3">
-									<p class="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">Input coverage</p>
+									<p class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Input coverage</p>
 									<div class="mt-2 space-y-1.5">
 										{#each coverage as item}
 											<div class="flex items-center gap-2 text-xs">

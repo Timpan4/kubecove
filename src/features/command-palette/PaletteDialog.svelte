@@ -34,9 +34,9 @@
 	});
 	const expanded = $derived(preview && !!active);
 	const colors = {
-		Resources: "bg-teal-400/10 text-teal-700 dark:text-[#78dfc8]",
-		Namespaces: "bg-amber-400/10 text-amber-700 dark:text-[#eec68d]",
-		Views: "bg-violet-400/10 text-violet-700 dark:text-[#bcb0ee]",
+		Resources: "bg-teal-400/10 text-teal-700 dark:text-[color:var(--kc-palette-resources)]",
+		Namespaces: "bg-amber-400/10 text-amber-700 dark:text-[color:var(--kc-palette-namespaces)]",
+		Views: "bg-violet-400/10 text-violet-700 dark:text-[color:var(--kc-palette-views)]",
 		Actions: "bg-foreground/5 text-muted-foreground",
 	};
 
@@ -107,7 +107,7 @@
 		<DialogTitle class="sr-only">Search</DialogTitle>
 		<DialogDescription class="sr-only">Search views, namespaces, resources, and actions</DialogDescription>
 		<Command
-			class="min-h-0 rounded-none bg-popover dark:bg-[#1d2027] dark:text-[#e3e7ea]"
+			class="min-h-0 rounded-none bg-popover dark:bg-[var(--kc-palette-panel)] dark:text-[color:var(--kc-palette-text)]"
 			value={active?.id ?? ""}
 			onValueChange={(id: string) => { selected = id; }}
 			shouldFilter={false}
@@ -132,7 +132,7 @@
 					type="button" aria-expanded={expanded} aria-controls={expanded ? previewId : undefined} aria-keyshortcuts="Alt+P"
 					aria-label={expanded ? "Hide preview" : "Preview"} disabled={!active}
 					onclick={togglePreview}
-					class="flex h-[30px] shrink-0 items-center gap-1.5 rounded-md border bg-foreground/5 ps-2 pe-1 text-xs font-medium hover:bg-foreground/10 aria-expanded:border-blue-400/40 aria-expanded:bg-blue-400/15 aria-expanded:text-blue-700 disabled:opacity-50 max-sm:h-9 max-sm:px-2 dark:aria-expanded:text-[#c7dbff]"
+					class="flex h-[30px] shrink-0 items-center gap-1.5 rounded-md border bg-foreground/5 ps-2 pe-1 text-xs font-medium hover:bg-foreground/10 aria-expanded:border-blue-400/40 aria-expanded:bg-blue-400/15 aria-expanded:text-blue-700 disabled:opacity-50 max-sm:h-9 max-sm:px-2 dark:aria-expanded:text-[color:var(--kc-palette-expanded)]"
 				>
 					{#if expanded}<PanelRightClose size={15} />{:else}<PanelRightOpen size={15} />{/if}
 					<span class={query ? "max-sm:hidden" : ""}>{expanded ? "Hide preview" : "Preview"}</span>
@@ -143,7 +143,7 @@
 			<div class="flex h-[43px] shrink-0 overflow-x-auto border-b px-3 max-sm:justify-between max-sm:px-1" role="group" aria-label="Filter results" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
 				{#each filters as category}
 					<button type="button" aria-pressed={category === filter} onclick={() => updateSearch(query, category)}
-						class="border-b-2 border-transparent px-3 text-xs font-medium text-muted-foreground hover:text-foreground aria-pressed:border-current aria-pressed:text-blue-700 max-sm:px-1 max-sm:text-[11px] dark:aria-pressed:text-[#a9c5ff]">
+						class="border-b-2 border-transparent px-3 text-xs font-medium text-muted-foreground hover:text-foreground aria-pressed:border-current aria-pressed:text-blue-700 max-sm:px-1 max-sm:text-label dark:aria-pressed:text-[color:var(--kc-palette-accent)]">
 						{category}
 					</button>
 				{/each}
@@ -161,23 +161,23 @@
 									{@const chosen = active?.id === row.id}
 									{@const stacked = (group.category === "Resources" && (expanded || compact.current)) || (group.category === "Actions" && compact.current && row.meta.length > 0)}
 									<CommandItem value={row.id} aria-label={row.label} title={row.label} onSelect={() => activate(row)}
-										class={`min-h-[43px] cursor-pointer gap-3 rounded-[7px] border px-2.5 py-1 text-sm ${chosen ? "border-blue-400/30 bg-blue-400/15 dark:border-[#405275] dark:bg-[#293750]" : "border-transparent hover:bg-foreground/5"}`}>
+										class={`min-h-[43px] cursor-pointer gap-3 rounded-[7px] border px-2.5 py-1 text-sm ${chosen ? "border-blue-400/30 bg-blue-400/15 dark:border-[var(--kc-palette-stroke)] dark:bg-[var(--kc-palette-selection)]" : "border-transparent hover:bg-foreground/5"}`}>
 										<span class={`grid size-[27px] shrink-0 place-items-center rounded-[7px] ${colors[group.category]}`}>
 											<row.icon size={17} strokeWidth={1.75} />
 										</span>
 										<span class={`flex min-w-0 flex-1 gap-1 ${stacked ? "flex-col" : "items-center"}`}>
 											<span class="truncate max-w-full">
 												{#each highlightSegments(row.title, query.trim()) as part}
-													{#if part.match}<mark class="bg-transparent font-semibold text-blue-700 dark:text-[#a9c5ff]">{part.text}</mark>{:else}{part.text}{/if}
+													{#if part.match}<mark class="bg-transparent font-semibold text-blue-700 dark:text-[color:var(--kc-palette-accent)]">{part.text}</mark>{:else}{part.text}{/if}
 												{/each}
 											</span>
 											{#if row.meta.length && (!expanded || group.category !== "Namespaces")}
-												<span class={`truncate text-xs ${stacked ? "max-w-full" : "ms-auto max-w-[60%]"} ${chosen ? "dark:text-[#c0cfec]" : "text-muted-foreground"}`}>
+												<span class={`truncate text-xs ${stacked ? "max-w-full" : "ms-auto max-w-[60%]"} ${chosen ? "dark:text-[color:var(--kc-palette-hint)]" : "text-muted-foreground"}`}>
 													{#each row.meta as part, index}{#if index}{" / "}{/if}<span>{part}</span>{/each}
 												</span>
 											{/if}
 										</span>
-										{#if chosen && !expanded}<CornerDownLeft size={15} class="shrink-0 text-blue-700 dark:text-[#a9c5ff]" />{/if}
+										{#if chosen && !expanded}<CornerDownLeft size={15} class="shrink-0 text-blue-700 dark:text-[color:var(--kc-palette-accent)]" />{/if}
 									</CommandItem>
 								{/each}
 							</div>
@@ -186,15 +186,15 @@
 					{#if !active}
 						<div role="status" class="py-6 text-center text-sm text-muted-foreground">
 							<p>No results found.</p>
-							<button type="button" class="mt-3 p-1 text-blue-700 dark:text-[#a9c5ff]" onclick={() => updateSearch("", "All")}>Reset search</button>
+							<button type="button" class="mt-3 p-1 text-blue-700 dark:text-[color:var(--kc-palette-accent)]" onclick={() => updateSearch("", "All")}>Reset search</button>
 						</div>
 					{/if}
 				</CommandList>
 				{#if expanded && active}
 					<section id={previewId} aria-label="Selection preview" aria-live="polite" class="flex w-[46%] flex-col gap-2 overflow-y-auto border-s bg-foreground/[.015] p-5 max-sm:grid max-sm:max-h-[55%] max-sm:w-full max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:border-s-0 max-sm:border-t max-sm:p-3">
-						<active.icon size={26} class="shrink-0 text-blue-700 max-sm:hidden dark:text-[#a9c5ff]" />
-						<h2 class="text-[19px] font-semibold wrap-anywhere max-sm:self-center max-sm:text-sm">{active.title}</h2>
-						<p class="text-[13px] text-muted-foreground max-sm:hidden">{active.description}</p>
+						<active.icon size={26} class="shrink-0 text-blue-700 max-sm:hidden dark:text-[color:var(--kc-palette-accent)]" />
+						<h2 class="text-heading font-semibold wrap-anywhere max-sm:self-center max-sm:text-sm">{active.title}</h2>
+						<p class="text-body text-muted-foreground max-sm:hidden">{active.description}</p>
 						<dl class="text-xs max-sm:col-span-2">
 							{#each Object.entries(active.fields) as [name, value]}
 								<div class="flex gap-2 border-t py-1.5 max-sm:py-1">
@@ -203,14 +203,14 @@
 								</div>
 							{/each}
 						</dl>
-						<button type="button" class="mt-auto flex min-h-9 items-center justify-center gap-2 rounded-[7px] bg-[#a9c5ff] px-3 text-[13px] font-semibold text-[#172541] hover:bg-[#c9dcff] max-sm:col-start-2 max-sm:row-start-1 max-sm:my-auto" onclick={active.run}>
+						<button type="button" class="mt-auto flex min-h-9 items-center justify-center gap-2 rounded-[7px] bg-[var(--kc-palette-accent)] px-3 text-body font-semibold text-[color:var(--kc-palette-ink)] hover:bg-[var(--kc-palette-hover)] max-sm:col-start-2 max-sm:row-start-1 max-sm:my-auto" onclick={active.run}>
 							{active.open}<CornerDownLeft size={15} class="max-sm:hidden" />
 						</button>
 					</section>
 				{/if}
 			</div>
-			<div class="flex h-[43px] shrink-0 items-center gap-1.5 border-t bg-black/10 px-4 text-xs text-muted-foreground max-sm:px-2 max-sm:text-[11px]">
-				<Network size={15} class="shrink-0 text-blue-700 dark:text-[#a9c5ff]" />
+			<div class="flex h-[43px] shrink-0 items-center gap-1.5 border-t bg-black/10 px-4 text-xs text-muted-foreground max-sm:px-2 max-sm:text-label">
+				<Network size={15} class="shrink-0 text-blue-700 dark:text-[color:var(--kc-palette-accent)]" />
 				<span class="me-auto truncate">{context}</span>
 				<span class="hidden items-center gap-1.5 sm:flex"><kbd><ArrowUp size={12}/></kbd><kbd><ArrowDown size={12}/></kbd>Navigate</span>
 				<span class="flex items-center gap-1 sm:hidden"><kbd>{shortcut}</kbd> Preview</span>

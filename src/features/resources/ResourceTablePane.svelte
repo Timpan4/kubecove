@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { untrack } from "svelte";
 	import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown, PanelRightClose, PanelRightOpen, Pin, Table2, X } from "lucide-svelte";
-	import { Badge, Button, Checkbox, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/svelte";
+	import { Button, Checkbox, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/svelte";
+	import tokens from "@/components/design/tokens.json";
+	import RestartCount from "@/components/design/RestartCount.svelte";
 	import { getResourceGroupVisual, getResourceKindVisual } from "@/app/svelte/resourceVisuals";
 	import CopyableText from "@/components/CopyableText.svelte";
 	import TimestampText from "@/components/TimestampText.svelte";
-	import { STATUS_BADGE_STYLES } from "@/components/status-badge-styles";
-	import type { ChipVariant } from "@/features/argo/status";
+	import ResourceFact from "@/components/design/ResourceFact.svelte";
 	import { gitOpsOwnership } from "@/lib/gitops-ownership-evidence";
 	import { declaredColumnsNote, declaredTableColumns, printerCell, printerCellTitle, printerColumnLabel, printerSortColumn } from "@/lib/printer-columns";
 	import { resourceKey } from "@/lib/resource-identity";
@@ -89,7 +90,7 @@
 	);
 	const tableMinWidth = $derived(
 		286 +
-			130 + (multiContext ? 130 : 0) +
+			tokens.statusWidth + (multiContext ? 130 : 0) +
 			105 +
 			(showKind ? 100 : 0) +
 			(tableModel.columnVisibility.ready ? 70 : 0) +
@@ -261,13 +262,6 @@
 		);
 	}
 
-	function statusBadgeVariant(tone: ChipVariant) {
-		return STATUS_BADGE_STYLES[tone].variant;
-	}
-
-	function statusBadgeClass(tone: ChipVariant) {
-		return `rounded-full px-2 py-0 text-[0.6875rem] shadow-none ${STATUS_BADGE_STYLES[tone].className}`;
-	}
 </script>
 
 {#if tablePanelOpen}
@@ -324,7 +318,7 @@
 				<colgroup>
 					<col style="width: 36px;" />
 					<col />
-					<col style="width: 130px;" />
+					<col style="width: var(--kc-status-width);" />
 					{#if multiContext}<col style="width: 130px;" />{/if}
 					<col style="width: 105px;" />
 					{#if showKind}<col style="width: 100px;" />{/if}
@@ -457,6 +451,7 @@
 										{#if !showKind}<span class="sr-only">{row.kind}</span>{/if}
 										<CopyableText
 											value={row.name}
+											textClass="text-[length:var(--kc-body)] leading-[var(--kc-body-line)]"
 											keepSuffix={row.kind === "Pod" ? row.name.match(/-[a-z0-9]{4,6}$/i)?.[0].length : 0}
 											label="resource name"
 											onActivate={() => openRow(row)}
@@ -480,9 +475,7 @@
 										<TableCell>
 											{@const ready = resourceReadyChip(row)}
 											{#if ready}
-												<Badge variant={statusBadgeVariant(ready.tone)} class={statusBadgeClass(ready.tone)}>
-													{ready.value}
-												</Badge>
+												<ResourceFact label={ready.value} tone={ready.tone} />
 											{:else}
 												<span title={READINESS_NOT_REPORTED} aria-label={READINESS_NOT_REPORTED}>{row.ready ?? EMPTY_CELL}</span>
 											{/if}
@@ -495,12 +488,7 @@
 											{:else if row.restarts === 0}
 												<span class="flex justify-center">{row.restarts}</span>
 											{:else}
-												{@const restartTone = row.restarts > 5 ? "error" : "warning"}
-												<span class="flex justify-center">
-													<Badge variant={statusBadgeVariant(restartTone)} class={statusBadgeClass(restartTone)}>
-														{row.restarts}
-													</Badge>
-												</span>
+												<span class="flex justify-center"><RestartCount count={row.restarts} /></span>
 											{/if}
 										</TableCell>
 									{/if}

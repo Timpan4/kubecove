@@ -7,7 +7,7 @@
 	import type { DiagnosisBlock, DiagnosisRow } from "./workload-diagnosis";
 	import type { ResourceSummary } from "@/lib/types";
 
-	let { block, opener, class: tone = "bg-background/70", onInspect }: {
+	let { block, opener, class: tone = "bg-evidence", onInspect }: {
 		block: DiagnosisBlock;
 		opener: ExactObjectOpener;
 		class?: string;

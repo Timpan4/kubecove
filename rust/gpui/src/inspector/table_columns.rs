@@ -2,6 +2,7 @@
 //! `src/features/resources/helpers.ts`.
 
 use super::overlay_motion::Tooltip;
+use crate::design::tokens;
 use crate::table_sort::Column as SortColumn;
 use crate::targets::TestSupportExt;
 use crate::ui::{self, Tone};
@@ -74,7 +75,7 @@ impl Column {
         match self {
             Column::Select => 40.,
             Column::Name => 250.,
-            Column::Status => 130.,
+            Column::Status => tokens::STATUS_WIDTH,
             // Sized for "admin@solid-k8s", the longest fixture context name;
             // `tests/text_fit.rs` checks that it shows without an ellipsis.
             Column::Context => 150.,
@@ -146,6 +147,7 @@ pub(super) fn resource_id_of(
 }
 /// Keep a generated Pod suffix legible when the shared prefix overflows.
 pub(super) fn name_text(row: &ResourceSummary) -> Div {
+    let name = |value: String| ui::medium(ui::text(value, tokens::BODY, tokens::BODY_LINE));
     if row.kind == "Pod"
         && let Some((prefix, suffix)) = row.name.rsplit_once('-')
         && (4..=6).contains(&suffix.len())
@@ -154,12 +156,10 @@ pub(super) fn name_text(row: &ResourceSummary) -> Div {
         return div()
             .flex()
             .min_w_0()
-            .child(ui::medium(ui::sm(prefix.to_owned())).min_w_0().truncate())
-            .child(ui::medium(ui::sm(format!("-{suffix}"))).flex_none());
+            .child(name(prefix.to_owned()).min_w_0().truncate())
+            .child(name(format!("-{suffix}")).flex_none());
     }
-    ui::medium(ui::sm(row.name.clone()))
-        .whitespace_nowrap()
-        .truncate()
+    name(row.name.clone()).whitespace_nowrap().truncate()
 }
 
 /// Every cell clips to its column, so content cannot draw over a neighbour.

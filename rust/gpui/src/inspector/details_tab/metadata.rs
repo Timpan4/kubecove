@@ -183,7 +183,7 @@ pub(super) fn annotations_card(detail: &ResourceDetail, cx: &mut Context<Inspect
             "{hidden_from_badges} long or structured annotation{plural} in Advanced metadata."
         );
         card = card.child(
-            ui::muted(ui::text(note.clone(), 11., 16.))
+            ui::muted(ui::text(note.clone(), crate::design::tokens::LABEL, 16.))
                 .mt(px(8.))
                 .id("annotations-note")
                 .test_support()
@@ -212,7 +212,7 @@ pub(super) fn advanced_metadata(detail: &ResourceDetail, cx: &mut Context<Inspec
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.3))
+        .bg(Tokens::evidence())
         .child(toggle);
     if open {
         let rows = raw_rows(&detail.data.metadata)
@@ -233,7 +233,7 @@ pub(super) fn advanced_metadata(detail: &ResourceDetail, cx: &mut Context<Inspec
             div()
                 .border_t_1()
                 .border_color(Tokens::border())
-                .bg(Tokens::background().opacity(0.8))
+                .bg(Tokens::evidence())
                 .child(table_body(&["Metadata", "Value"], rows)),
         );
     }

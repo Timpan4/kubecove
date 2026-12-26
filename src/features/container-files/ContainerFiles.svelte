@@ -150,7 +150,7 @@
 			<p class="text-muted-foreground">This Pod has no container to read files from.</p>
 		{:else}
 			<div class="flex flex-wrap items-end gap-2">
-				<label class="flex min-w-32 flex-col gap-1 text-[11px] font-medium text-muted-foreground">
+				<label class="flex min-w-32 flex-col gap-1 text-label font-medium text-muted-foreground">
 					Container
 					<Select value={container} items={names.map((name) => ({ value: name, label: name }))} onValueChange={pickContainer} disabled={running}>
 						<SelectTrigger class="w-full text-foreground" aria-label="File container"><SelectValue /></SelectTrigger>
@@ -163,13 +163,13 @@
 				</label>
 				{#if opened}
 					<form class="flex min-w-48 flex-1 items-end gap-2" onsubmit={(event) => { event.preventDefault(); void read(path); }}>
-						<label class="flex min-w-0 flex-1 flex-col gap-1 text-[11px] font-medium text-muted-foreground">
+						<label class="flex min-w-0 flex-1 flex-col gap-1 text-label font-medium text-muted-foreground">
 							Path
 							<Input bind:value={path} aria-label="Container path" class="font-mono text-xs text-foreground" spellcheck="false" autocapitalize="off" autocomplete="off" />
 						</label>
 						<Button type="submit" variant="outline" size="sm" disabled={reading}>Read directory</Button>
 					</form>
-					<input bind:this={fileInput} type="file" class="hidden" aria-label="File to upload" onchange={pickedUpload} />
+					<Input {@attach (node: HTMLInputElement) => { fileInput = node; }} type="file" class="hidden" aria-label="File to upload" onchange={pickedUpload} />
 					<Button type="button" variant="outline" size="sm" disabled={!shown || reading || running} onclick={() => fileInput?.click()}><Upload data-icon="inline-start" />Upload file</Button>
 				{:else}
 					<Button type="button" variant="outline" size="sm" onclick={() => void read("/")}><FolderOpen data-icon="inline-start" />Browse files</Button>

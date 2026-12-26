@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button } from "@/components/ui/svelte";
+	import { Input, Button } from "@/components/ui/svelte";
 	import type { PickedFile } from "./project-files";
 
 	// A browser cannot read a changed file or a new one from an old selection, so this asks for the project again.
@@ -17,4 +17,4 @@
 </script>
 
 <Button type="button" variant="outline" size="sm" {disabled} title="Choose the project again to read it from disk." onclick={() => input.click()}>Reload files</Button>
-<input bind:this={input} type="file" webkitdirectory={folder} multiple hidden aria-label="Project to reload" onchange={pick} />
+<Input {@attach (node: HTMLInputElement) => { input = node; }} type="file" webkitdirectory={folder} multiple hidden class="hidden" aria-label="Project to reload" onchange={pick} />

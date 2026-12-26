@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from "@/components/ui/svelte";
 	import { ChevronRight, FileText, Folder } from "lucide-svelte";
 	import { SvelteSet } from "svelte/reactivity";
 	import AreaSection from "@/components/AreaSection.svelte";
@@ -36,7 +37,7 @@
 		}
 		return found;
 	});
-	const row = "flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm py-1 pr-1 text-left hover:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+	const row = "h-auto justify-start px-0 flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm py-1 pr-1 text-left hover:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 </script>
 
 <AreaSection title="Project files">
@@ -44,22 +45,22 @@
 		{#each rows as { type, path, name, depth } (`${type}:${path}`)}
 			<li>
 				{#if type === "directory"}
-					<button type="button" class={row} style:padding-left={`${depth * 0.75}rem`} aria-label={path} aria-expanded={!closed.has(path)}
+					<Button variant="ghost" type="button" class={row} style={`padding-left: ${depth * 0.75}rem`} aria-label={path} aria-expanded={!closed.has(path)}
 						onclick={() => { if (!closed.delete(path)) closed.add(path); }}>
 						<ChevronRight class={`size-3 shrink-0 ${closed.has(path) ? "" : "rotate-90"}`} aria-hidden="true" />
 						<Folder class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /><span class="min-w-0 truncate" title={path}>{name}</span>
-					</button>
+					</Button>
 				{:else}
 					{@const count = problems.get(path) ?? 0}
 					{@const open = manifestProject.source?.path === path}
-					<button type="button" class={`${row} ${open ? "bg-accent/60" : ""}`} style:padding-left={`${depth * 0.75 + 0.25}rem`} aria-label={path} aria-current={open || undefined}
+					<Button variant="ghost" type="button" class={`${row} ${open ? "bg-accent/60" : ""}`} style={`padding-left: ${depth * 0.75 + 0.25}rem`} aria-label={path} aria-current={open || undefined}
 						aria-describedby={count || manifestProject.changed(path) ? `project-file-${path}` : undefined} onclick={() => manifestProject.show({ path })}>
 						<FileText class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /><span class="min-w-0 flex-1 truncate" title={path}>{name}</span>
 						<span id={`project-file-${path}`} class="flex shrink-0 gap-1.5">
 							{#if manifestProject.changed(path)}<span class="text-sky-700 dark:text-sky-300">Changed</span>{/if}
 							{#if count}<span class="text-amber-700 dark:text-amber-300">{plural(count, "problem")}</span>{/if}
 						</span>
-					</button>
+					</Button>
 				{/if}
 			</li>
 		{/each}

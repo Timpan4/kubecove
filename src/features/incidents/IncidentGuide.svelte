@@ -96,7 +96,7 @@
 						"flex items-center gap-2 rounded-md border px-3 py-2 text-xs",
 						enrichmentFailed
 							? "border-amber-500/40 bg-amber-500/5 text-amber-700 dark:text-amber-300"
-							: "bg-background/35 text-muted-foreground",
+							: "bg-evidence text-muted-foreground",
 					)}
 				>
 					{#if enriching.shown}<Spinner />{/if}
@@ -108,7 +108,7 @@
 
 			<div class="grid gap-2 @2xl:grid-cols-3">
 				{#each guidance.facts as fact}
-					<section class="rounded-md border bg-background/35 p-3">
+					<section class="rounded-md border bg-evidence p-3">
 						<div class="text-xs font-semibold uppercase text-muted-foreground">{fact.label}</div>
 						<div class="mt-1 break-words text-sm font-semibold">{fact.value}</div>
 						<p class="mt-1 text-xs leading-relaxed text-muted-foreground">{fact.detail}</p>
@@ -118,7 +118,7 @@
 
 			{@render rollout?.()}
 
-			<section class="rounded-md border bg-background/35">
+			<section class="rounded-md border bg-evidence">
 				<header class="border-b px-3 py-2.5">
 					<h4 class="text-xs font-semibold uppercase text-muted-foreground">Confirmed evidence</h4>
 				</header>
@@ -129,7 +129,7 @@
 								<div class="flex flex-wrap items-start justify-between gap-2">
 									<div class="text-xs font-semibold">{evidence.label}</div>
 									{#if evidence.timestamp}
-										<TimestampText value={evidence.timestamp} precision="second" class="text-[0.625rem] tabular-nums text-muted-foreground" />
+										<TimestampText value={evidence.timestamp} precision="second" class="text-caption tabular-nums text-muted-foreground" />
 									{/if}
 								</div>
 								<p class="mt-1 break-words text-xs leading-relaxed text-muted-foreground">{evidence.detail}</p>
@@ -150,7 +150,7 @@
 				</ul>
 			</section>
 
-			<section class="rounded-md border bg-background/35 p-3">
+			<section class="rounded-md border bg-evidence p-3">
 				<div class="mb-3 flex flex-wrap items-start justify-between gap-2">
 					<div>
 						<h4 class="text-xs font-semibold uppercase text-muted-foreground">Next investigation steps</h4>
@@ -208,7 +208,7 @@
 			</section>
 
 			{#if guidance.actions.length > 0}
-				<section class="rounded-md border bg-background/35 p-3">
+				<section class="rounded-md border bg-evidence p-3">
 					<div class="mb-3 flex items-start gap-2">
 						<ShieldAlert class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
 						<div>

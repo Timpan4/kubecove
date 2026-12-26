@@ -12,10 +12,10 @@ fn reveal_cell(window: &mut gpui_kit::Window, id: &str, cx: &mut gpui_kit::App) 
         "resource table did not render {id} after scrolling"
     );
     let target = window.find(id.to_owned());
+    // A clipped header is visible even if its activation point is outside the viewport.
     let bounds = window.find("resource-table").bounds();
-    // A cell cut off by the edge still counts as visible, but the click goes to its middle.
-    let middle = target.bounds().center().x;
-    if !target.visible() || middle < bounds.left() || middle > bounds.right() {
+    let center = target.bounds().center().x;
+    if !target.visible() || center < bounds.left() || center >= bounds.right() {
         let position = bounds.origin + point(px(4.), px(4.));
         window.pointer_move(position, None, cx);
         window.dispatch_event(
@@ -31,6 +31,11 @@ fn reveal_cell(window: &mut gpui_kit::Window, id: &str, cx: &mut gpui_kit::App) 
             cx,
         );
         window.render_frame(cx);
+        let x = window.find(id.to_owned()).bounds().center().x;
+        assert!(
+            x >= bounds.left() && x < bounds.right(),
+            "{id} remains horizontally clipped"
+        );
     }
 }
 

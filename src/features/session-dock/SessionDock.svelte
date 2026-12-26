@@ -284,7 +284,7 @@
 						<span class="flex min-w-0 flex-col">
 							<span class="truncate font-medium">{tab.title}{tab.podLabel}</span>
 							<!-- Pods of one workload differ only in the end of their name. -->
-							<span class="flex min-w-0 text-[11px] text-muted-foreground">
+							<span class="flex min-w-0 text-label text-muted-foreground">
 								<span class="truncate">{tab.target.slice(0, -POD_TAIL)}</span>
 								<span class="shrink-0">{tab.target.slice(-POD_TAIL)}</span>
 							</span>

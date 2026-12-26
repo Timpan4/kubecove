@@ -1,23 +1,20 @@
-//! Events tab of the resource detail panel, mirroring `EventsTab.svelte` at
-//! its `xl:` layout (the capture viewport is 1440px wide).
+//! Resource events with an inline summary and a single metadata line per event.
 
 use super::detail::ResourceDetail;
-use super::events::{EventsLoad, badge, outline};
+use super::events::EventsLoad;
 use super::loading::LoadingDelays;
 use super::windowed::row_id;
 use super::{Inspector, controls, timestamp_text};
 use crate::control_motion;
+use crate::design::tokens;
 use crate::incident::{self, EventFilter};
 use crate::model::exact_timestamp;
 use crate::preferences::TimestampTimezone;
 use crate::targets::TestSupportExt;
-use crate::theme::{Palette, Tokens};
+use crate::theme::Tokens;
 use crate::ui;
 use gpui_kit::component::input::Input;
-use gpui_kit::{
-    AnyElement, Context, Div, FontWeight, HighlightStyle, SharedString, StyledText, div,
-    prelude::*, px,
-};
+use gpui_kit::{AnyElement, Context, Div, SharedString, div, prelude::*, px};
 use kubecove_lib::models::{LogTimeRange, ResourceEventSummary};
 
 const FILTERS: &[(EventFilter, &str, &str)] = &[
@@ -89,30 +86,6 @@ pub(super) fn empty(
         .child(ui::muted(ui::xs(description.to_owned())))
 }
 
-/// `rounded-md border bg-background/40 p-2` summary tile.
-fn tile(label: &str, value: impl IntoElement) -> Div {
-    div()
-        .flex_1()
-        .min_w_0()
-        .p(px(8.))
-        .rounded(px(8.))
-        .border_1()
-        .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.4))
-        .child(
-            // `text-[10px] font-medium uppercase tracking-wide`, inheriting `/relaxed`.
-            ui::muted(ui::text(label.to_uppercase(), 10., 16.25))
-                .font_weight(FontWeight::MEDIUM)
-                .whitespace_nowrap(),
-        )
-        .child(div().mt(px(4.)).min_w_0().child(value))
-}
-
-/// `mt-1 truncate text-sm font-semibold`.
-fn tile_value(text: impl Into<SharedString>) -> Div {
-    ui::semibold(ui::sm(text)).truncate()
-}
-
 /// `formatEventExactTime`: the exact time in the saved timezone, or the raw
 /// relative label when the event has no timestamp.
 fn exact_time(event: &ResourceEventSummary, timezone: TimestampTimezone) -> String {
@@ -125,34 +98,34 @@ fn exact_time(event: &ResourceEventSummary, timezone: TimestampTimezone) -> Stri
 
 fn event_row(event: &ResourceEventSummary, index: usize, timezone: TimestampTimezone) -> Div {
     let warning = warning(event);
-    let (dot, ring) = if warning {
-        (Palette::amber400(), Palette::amber400().opacity(0.12))
+    let dot = gpui_kit::rgb(if warning {
+        tokens::WARNING
     } else {
-        (Palette::emerald400(), Palette::emerald400().opacity(0.12))
-    };
-    let tone = if warning {
-        (
-            Palette::amber500(0.4),
-            Palette::amber500(0.1),
-            Palette::amber200(),
-        )
+        tokens::SUCCESS
+    });
+    let mut meta = format!(
+        "{} · {} · {}",
+        source(event),
+        age(event),
+        event.namespace.as_deref().unwrap_or("cluster")
+    );
+    let reason = if event.reason.is_empty() {
+        &event.event_type
     } else {
-        (
-            Palette::emerald500(0.3),
-            Palette::emerald500(0.1),
-            Palette::emerald200(),
-        )
+        meta.push_str(&format!(" · {}", event.event_type));
+        &event.reason
     };
-    // `grid-cols-[5.75rem_0.75rem_minmax(0,1fr)_7rem] gap-2 px-3 py-2`.
+    if event.count > 1 {
+        meta.push_str(&format!(" · {} occurrences", event.count));
+    }
     div()
         .flex()
         .items_start()
-        .gap(px(8.))
-        .px(px(12.))
-        .py(px(8.))
+        .gap(px(tokens::SPACE))
+        .py(px(12.))
         .child(
             div()
-                .w(px(92.))
+                .w(px(96.))
                 .flex_none()
                 .child(timestamp_text::with_tooltip(
                     format!("event-time:{index}"),
@@ -161,59 +134,27 @@ fn event_row(event: &ResourceEventSummary, index: usize, timezone: TimestampTime
                 )),
         )
         .child(
-            // `mt-1.5 size-2 rounded-full` with a 3px `shadow` ring.
-            div().w(px(12.)).flex_none().h(px(14.)).relative().child(
-                div()
-                    .absolute()
-                    .left(px(-3.))
-                    .top(px(3.))
-                    .size(px(14.))
-                    .rounded_full()
-                    .bg(ring)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(div().size(px(8.)).rounded_full().bg(dot)),
-            ),
+            div()
+                .size(px(tokens::DOT))
+                .flex_none()
+                .mt(px(5.))
+                .rounded_full()
+                .bg(dot),
         )
         .child(
             div()
                 .flex_1()
                 .min_w_0()
-                .child(ui::medium(ui::text(event.message.clone(), 12., 19.5)))
-                .child(
-                    div()
-                        .mt(px(6.))
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(6.))
-                        .child(badge(tone, 10., None, event.event_type.clone()))
-                        .child(badge(outline(), 10., None, event.reason.clone()))
-                        .child(badge(
-                            outline(),
-                            10.,
-                            None,
-                            format!("count {}", event.count),
-                        ))
-                        .child(badge(outline(), 10., None, source(event)))
-                        .child(badge(
-                            outline(),
-                            10.,
-                            None,
-                            event.namespace.clone().unwrap_or("cluster".into()),
-                        )),
-                ),
-        )
-        .child(
-            div()
-                .w(px(112.))
-                .flex_none()
-                .min_w_0()
                 .flex()
                 .flex_col()
-                .items_end()
-                .child(ui::medium(ui::xs(source(event))).truncate())
-                .child(ui::muted(ui::xs(age(event))).truncate()),
+                .gap(px(4.))
+                .child(ui::semibold(ui::xs(reason.clone())).when(warning, |el| el.text_color(dot)))
+                .child(ui::text(
+                    event.message.clone(),
+                    tokens::BODY,
+                    tokens::BODY_LINE,
+                ))
+                .child(ui::muted(ui::xs(meta))),
         )
 }
 
@@ -242,7 +183,7 @@ fn range_notice(
         .rounded(px(8.))
         .border_1()
         .border_color(Tokens::border())
-        .bg(Tokens::background().opacity(0.4))
+        .bg(Tokens::evidence())
         .child(
             div()
                 .flex_1()
@@ -331,28 +272,6 @@ pub(super) fn events_tab(
     if let Some(range) = range {
         visible.retain(|event| incident::in_range(event, range));
     }
-    let latest = summary.latest.map_or(tile_value("-"), |event| {
-        // The reason and its `ml-1 text-xs font-normal` time truncate as one line.
-        let reason = event.reason.clone();
-        let text = format!("{reason} {}", compact_time(event, timezone));
-        let time = reason.len() + 1..text.len();
-        ui::semibold(div().text_size(px(14.)).line_height(px(20.)))
-            .truncate()
-            .child(StyledText::new(text).with_highlights(vec![(
-                time,
-                HighlightStyle {
-                    color: Some(Tokens::muted_foreground()),
-                    font_weight: Some(FontWeight::NORMAL),
-                    ..Default::default()
-                },
-            )]))
-    });
-    let warnings = tile_value(summary.warnings.to_string()).text_color(if summary.warnings > 0 {
-        Palette::amber200()
-    } else {
-        Palette::emerald200()
-    });
-    let normal = summary.total - summary.warnings;
     let slide = control_motion::Slide::new();
     let segmented = div()
         .relative()
@@ -413,7 +332,7 @@ pub(super) fn events_tab(
         .into_any_element()
     } else {
         let last = visible.len() - 1;
-        // The message and badges wrap; the time, dot and source columns are fixed.
+        // The message and metadata wrap. Include every variable field in the height key.
         let ids = visible
             .iter()
             .enumerate()
@@ -425,6 +344,7 @@ pub(super) fn events_tab(
                     event.count,
                     &event.source,
                     &event.namespace,
+                    &event.last_seen,
                     index == last,
                 ))
             })
@@ -445,10 +365,6 @@ pub(super) fn events_tab(
             .test_support()
             .min_w_0()
             .overflow_hidden()
-            .rounded(px(8.))
-            .border_1()
-            .border_color(Tokens::border())
-            .bg(Tokens::background().opacity(0.3))
             .child(rows)
             .into_any_element()
     };
@@ -460,15 +376,27 @@ pub(super) fn events_tab(
         .child(
             div()
                 .flex()
-                .gap(px(8.))
-                .child(tile(
-                    "Total",
-                    tile_value(format!("{} events", summary.total)),
+                .flex_wrap()
+                .gap_x(px(16.))
+                .gap_y(px(4.))
+                .child(timestamp_text::with_tooltip(
+                    "events-total".to_string(),
+                    summary.latest.map(|event| {
+                        format!("Latest: {} · {}", event.reason, exact_time(event, timezone))
+                    }),
+                    ui::muted(ui::xs(format!("Total {} events", summary.total))),
                 ))
-                .child(tile("Warnings", warnings))
-                .child(tile("Latest", latest))
-                .child(tile("Sources", tile_value(summary.sources.to_string())))
-                .child(tile("Namespace", tile_value(summary.namespace.clone())))
+                .child(
+                    ui::xs(format!("Warnings {}", summary.warnings))
+                        .when(summary.warnings > 0, |el| {
+                            el.text_color(gpui_kit::rgb(tokens::WARNING))
+                        }),
+                )
+                .child(ui::muted(ui::xs(format!("Sources {}", summary.sources))))
+                .child(ui::muted(ui::xs(format!(
+                    "Namespace {}",
+                    summary.namespace
+                ))))
                 .id("events-summary")
                 .test_support()
                 .aria_label(format!(
@@ -479,11 +407,11 @@ pub(super) fn events_tab(
         .child(
             div()
                 .flex()
-                .items_center()
-                .justify_between()
+                .flex_col()
+                .items_start()
                 .gap(px(8.))
                 .child(
-                    div().flex_1().min_w_0().child(
+                    div().w_full().min_w_0().child(
                         Input::new(&state.search)
                             .id("events-search")
                             .aria_label("Filter resource events")
@@ -496,39 +424,6 @@ pub(super) fn events_tab(
                     ),
                 )
                 .child(segmented),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(px(6.))
-                .child(badge(
-                    (
-                        Palette::emerald500(0.3),
-                        Tokens::input().opacity(0.3),
-                        Palette::emerald200(),
-                    ),
-                    10.,
-                    Some(Palette::emerald400()),
-                    format!("Normal {normal}"),
-                ))
-                .child(badge(
-                    (
-                        Palette::amber500(0.4),
-                        Tokens::input().opacity(0.3),
-                        Palette::amber200(),
-                    ),
-                    10.,
-                    Some(Palette::amber400()),
-                    format!("Warnings {}", summary.warnings),
-                ))
-                .child(badge(
-                    outline(),
-                    10.,
-                    None,
-                    format!("Sources {}", summary.sources),
-                ))
-                .child(badge(outline(), 10., None, summary.namespace.clone())),
         )
         .children(range.map(|range| range_notice(events, range, timezone, cx)))
         .child(list)

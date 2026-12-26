@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ResourceFact from "@/components/design/ResourceFact.svelte";
 	import { argoOperationFor, getArgoOperationTracker, argoTrackingKey } from "./argo-operation-tracker";
 	import { argoOperationProgress } from "./argo-operation-progress";
 	import FriendlyError from "@/components/FriendlyError.svelte";
@@ -433,8 +434,8 @@
 					</div>
 					<div class="mt-2 flex flex-wrap items-center gap-2">
 						<span class="text-xs text-muted-foreground">Raw Argo:</span>
-						<Badge variant="outline">Health {healthStatus}</Badge>
-						<Badge variant="outline">Sync {syncStatus}</Badge>
+						<ResourceFact label={`Health ${healthStatus}`} />
+						<ResourceFact label={`Sync ${syncStatus}`} />
 						{#if operationStateMessage}<Badge variant="secondary">{operationStateMessage}</Badge>{/if}
 					</div>
 					<div class="mt-1 max-w-xl text-xs leading-relaxed text-muted-foreground">
@@ -593,5 +594,5 @@
 </Dialog>
 
 {#snippet SignalCard(value: number, label: string, description: string)}
-	<div class="bg-surface-1 p-2.5"><div class="flex items-baseline gap-1.5"><div class="text-base font-semibold tabular-nums">{value}</div><div class="text-xs font-medium">{label}</div></div><div class="mt-0.5 text-[0.65rem] text-muted-foreground">{description}</div></div>
+	<div class="bg-surface-1 p-2.5"><div class="flex items-baseline gap-1.5"><div class="text-base font-semibold tabular-nums">{value}</div><div class="text-xs font-medium">{label}</div></div><div class="mt-0.5 text-eyebrow text-muted-foreground">{description}</div></div>
 {/snippet}

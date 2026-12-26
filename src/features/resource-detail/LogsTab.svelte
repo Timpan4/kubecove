@@ -329,7 +329,7 @@
 				/>
 				{#if filtering}
 					<span
-						class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground tabular-nums"
+						class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-label text-muted-foreground tabular-nums"
 					>
 						{visibleLogLines.length}/{lineCount}
 					</span>
@@ -348,7 +348,7 @@
 							{@const shown = !hiddenLevels.has(chip.level)}
 							<Button
 								variant="outline"
-								class="gap-1.5 px-1.5 font-mono text-[11px] font-semibold {shown
+								class="gap-1.5 px-1.5 font-mono text-label font-semibold {shown
 									? chip.activeClass
 									: 'text-muted-foreground/70'}"
 								aria-pressed={shown}
@@ -446,7 +446,7 @@
 			<div
 				bind:this={logViewport}
 				data-log-viewport
-				class="relative min-h-0 flex-1 overflow-auto rounded-md border bg-background/50 [overflow-anchor:none]"
+				class="relative min-h-0 flex-1 overflow-auto rounded-md border bg-evidence [overflow-anchor:none]"
 			>
 				{#if lineCount === 0}
 					<div class="flex items-center gap-2 p-3 text-sm text-muted-foreground">

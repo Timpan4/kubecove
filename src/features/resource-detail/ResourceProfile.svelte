@@ -44,7 +44,7 @@
 
 <!-- Most kinds have no profile, so nothing shows until there is something to say. -->
 {#if profile || query.isError}
-	<section aria-label={title} data-resource-profile class="@container mb-3 flex min-w-0 flex-col gap-3 rounded-md border bg-background/70 p-3 text-xs">
+	<section aria-label={title} data-resource-profile class="@container mb-3 flex min-w-0 flex-col gap-3 rounded-md border bg-evidence p-3 text-xs">
 		<div class="flex min-h-7 flex-wrap items-center gap-2">
 			<h3 class="font-semibold uppercase text-muted-foreground">{title}</h3>
 			<Button type="button" variant="ghost" size="icon-sm" class="ml-auto" aria-label={`Refresh ${title}`}

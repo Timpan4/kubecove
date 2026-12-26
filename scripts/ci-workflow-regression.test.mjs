@@ -750,7 +750,7 @@ test("frontend CI and the local check use the same verification commands", () =>
   const [preflight, ...compilation] = scripts["check:frontend"].split(" && ");
   const tasks = preflight.split(" ");
   assert.deepEqual(tasks.slice(0, 3), ["bun", "run", "--parallel"]);
-  for (const check of ["docs:check", "lint", "lint:anti-slop", "typecheck", "typecheck:bench", "svelte:check", "test:release", "test:bench-groups"]) {
+  for (const check of ["design:check", "docs:check", "lint", "lint:anti-slop", "typecheck", "typecheck:bench", "svelte:check", "test:release", "test:bench-groups"]) {
     assert.ok(tasks.includes(check), `The shared frontend check must run ${check}`);
   }
   assert.deepEqual(compilation, ["bun run test", "bun run test:svelte", "bun run build:bundle"]);

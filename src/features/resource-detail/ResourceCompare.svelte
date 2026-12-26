@@ -156,7 +156,7 @@
 		<div class="break-all text-muted-foreground">{state.row.cluster} · {state.ok ? state.side.apiVersion : state.row.apiVersion ?? ""} {state.row.kind}</div>
 		<div class="break-all text-muted-foreground">{state.row.namespace ?? "cluster-scoped"} / {state.row.name}</div>
 		{#if state.ok}
-			<div class="break-all font-mono text-[0.7rem] text-muted-foreground">UID {state.side.uid}</div>
+			<div class="break-all font-mono text-label text-muted-foreground">UID {state.side.uid}</div>
 			<div class="text-muted-foreground">Read {state.side.readAt}</div>
 		{:else}
 			<div class="text-destructive">{failureText[state.failure]}</div>

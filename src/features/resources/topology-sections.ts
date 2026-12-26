@@ -1,3 +1,4 @@
+import tokens from "@/components/design/tokens.json";
 import { CANVAS_PADDING } from "./topology-layout";
 import type { FlowTopology, FlowTopologyNode } from "./topology-types";
 
@@ -13,7 +14,7 @@ export function sectionView(graph: FlowTopology, definitions: Section[], toggles
 	const sections = focus ? [] : [...definitions];
 	const tail = { label: focus ? "Shared with other workloads" : "Unlinked resources", top: Infinity, count: 0 };
 	let selected: FlowTopologyNode | undefined;
-	let width = 408;
+	let width = tokens.nodeWidth;
 	for (const node of graph.nodes) {
 		if (node.data.selected) selected = node;
 		if (node.parentId) continue;

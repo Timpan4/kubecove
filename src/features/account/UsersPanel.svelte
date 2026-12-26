@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ResourceFact from "@/components/design/ResourceFact.svelte";
 	import { onMount } from "svelte";
 	import { Badge, Button, Label, Textarea } from "@/components/ui/svelte";
 	import { GROUPS_HINT, groupsProblem, NAME_MISMATCH, NOT_SIGNED_IN_YET, parseGroups, personLabel, reviewChange, USER_STATES, USERS_FORBIDDEN } from "@/lib/account-text";
@@ -99,7 +100,7 @@
 					<div class="flex min-w-0 flex-wrap items-center gap-2">
 						<span class="min-w-0 truncate font-medium" title={label}>{label}</span>
 						<Badge variant={user.state === "blocked" ? "destructive" : user.state === "active" ? "secondary" : "outline"}>{USER_STATES[user.state]}</Badge>
-						{#if user.isSelf}<Badge variant="outline">You</Badge>{/if}
+						{#if user.isSelf}<ResourceFact label="You" />{/if}
 						<span class="text-xs text-muted-foreground">
 							{#if user.lastSignInTime}Last sign-in <TimestampText value={user.lastSignInTime} />{:else}{user.exists ? NOT_SIGNED_IN_YET : "No user object yet"}{/if}
 						</span>

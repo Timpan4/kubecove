@@ -3,6 +3,7 @@
 //! action works from the keyboard.
 
 use super::{EditMode, Inspector};
+use crate::design::tokens;
 use crate::focus_reveal::RevealFocusExt as _;
 use crate::inspector::controls::{Variant, button};
 use crate::inspector::surface::small_button;
@@ -42,7 +43,7 @@ impl Inspector {
     ) -> ObservedElement<Stateful<Div>> {
         let id = id.into();
         let focus = self.named_view_button(&id, cx);
-        button(variant, 28., !enabled)
+        button(variant, tokens::CONTROL, !enabled)
             .id(id)
             .test_support()
             .role(Role::Button)
@@ -57,6 +58,7 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         small_button(Some("bookmark"), "Views")
+            .h(px(tokens::CONTROL))
             .id("panel-control:Named views")
             .test_support()
             .role(Role::Button)
@@ -98,7 +100,7 @@ impl Inspector {
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(8.))
+                        .gap(px(tokens::SPACE))
                         .min_w_0()
                         .p(px(8.))
                         .when(index > 0, |row| {
@@ -120,16 +122,17 @@ impl Inspector {
                 .aria_label(text)
         });
         let dialog = ui::card()
+            .bg(Tokens::surface2())
             .id("named-views-dialog")
             .test_support()
             .role(Role::Dialog)
             .aria_label("Named views")
             .track_focus(&dialog_focus)
             .w_full()
-            .max_w(px(512.))
+            .max_w(px(tokens::DIALOG_WIDTH))
             .max_h(relative(0.9))
-            .p(px(16.))
-            .gap(px(16.))
+            .p(px(tokens::PANEL_INSET))
+            .gap(px(tokens::PANEL_INSET))
             .flex()
             .flex_col()
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
@@ -162,7 +165,7 @@ impl Inspector {
                     .id("named-views-scroll")
                     .flex()
                     .flex_col()
-                    .gap(px(8.))
+                    .gap(px(tokens::SPACE))
                     .min_h_0()
                     .overflow_y_scroll()
                     .child(list)
@@ -217,7 +220,7 @@ impl Inspector {
         div()
             .flex()
             .flex_col()
-            .gap(px(8.))
+            .gap(px(tokens::SPACE))
             .children(
                 state
                     .open_error
@@ -228,12 +231,12 @@ impl Inspector {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(px(tokens::SPACE))
                     .child(input_slot(
                         Input::new(&state.name)
                             .id("named-view-name")
                             .aria_label("View name")
-                            .h(px(28.))
+                            .h(px(tokens::CONTROL))
                             .text_xs()
                             .disabled(!enabled),
                     ))
@@ -274,7 +277,7 @@ impl Inspector {
             .flex_1()
             .flex_wrap()
             .items_center()
-            .gap(px(8.))
+            .gap(px(tokens::SPACE))
             .min_w_0();
         let Some(editing) = editing else {
             return row.children(self.named_view_controls(view, cx));
@@ -285,7 +288,7 @@ impl Inspector {
                     Input::new(&self.named_views.rename)
                         .id("named-view-rename")
                         .aria_label(format!("New name for {}", view.name))
-                        .h(px(28.))
+                        .h(px(tokens::CONTROL))
                         .text_xs(),
                 ),
                 self.named_view_action(
@@ -355,7 +358,7 @@ impl Inspector {
             .flex()
             .flex_1()
             .items_center()
-            .gap(px(8.))
+            .gap(px(tokens::SPACE))
             .min_w_0()
             .px(px(8.))
             .py(px(4.))

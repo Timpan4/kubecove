@@ -95,7 +95,7 @@
 	onOpenChange={(open: boolean) => { controller.open = open; if (!open) reset(); }}
 >
 	<DialogContent
-		class="max-h-[calc(100dvh-24px)] grid-rows-[auto_auto_minmax(0,1fr)_auto]"
+		class="max-h-[calc(100dvh-24px)] sm:max-w-[var(--kc-dialog-width)] gap-[var(--kc-panel-inset)] p-[var(--kc-panel-inset)] grid-rows-[auto_auto_minmax(0,1fr)_auto]"
 		onEscapeKeydown={(event: KeyboardEvent) => {
 			if (!editing) return;
 			event.preventDefault();
@@ -107,16 +107,16 @@
 			<DialogDescription>A view keeps the search, filters, kinds, sort, contexts and namespaces. Opening one reads the cluster again.</DialogDescription>
 		</DialogHeader>
 		<div class="flex min-w-0 flex-col gap-2">
-			{#if controller.error}<p role="alert" class="text-xs text-red-700 dark:text-red-300">{controller.error}</p>{/if}
+			{#if controller.error}<p role="alert" class="text-xs text-[color:var(--kc-danger)]">{controller.error}</p>{/if}
 			<form class="flex min-w-0 items-center gap-2" onsubmit={save}>
 				<Input
-					id={`${base}-name`} class="min-w-0 flex-1" aria-label="View name" placeholder="View name" autocomplete="off"
+					id={`${base}-name`} class="h-[var(--kc-control)] min-w-0 flex-1" aria-label="View name" placeholder="View name" autocomplete="off"
 					bind:value={name} disabled={!current.question}
 					aria-invalid={saveError ? "true" : undefined} aria-describedby={`${base}-save-help`}
 				/>
-				<Button type="submit" disabled={!current.question}>Save current view</Button>
+				<Button class="h-[var(--kc-control)]" type="submit" disabled={!current.question}>Save current view</Button>
 			</form>
-			<p id={`${base}-save-help`} role={saveError ? "alert" : undefined} class={`text-xs ${saveError ? "text-red-700 dark:text-red-300" : "text-muted-foreground"}`}>
+			<p id={`${base}-save-help`} role={saveError ? "alert" : undefined} class={`text-xs ${saveError ? "text-[color:var(--kc-danger)]" : "text-muted-foreground"}`}>
 				{saveError ?? (current.question ? namedViewSummary(current.question) : current.blocked)}
 			</p>
 			<p role="status" class="text-xs text-muted-foreground empty:-mt-2">{saved}</p>
@@ -129,20 +129,20 @@
 							{#if editing?.id === view.id && editing.mode === "rename"}
 								<form class="flex min-w-0 flex-1 flex-wrap items-center gap-2" onsubmit={rename}>
 									<Input
-										id={`${base}-rename-input`} class="min-w-0 flex-1" aria-label={`New name for ${view.name}`} autocomplete="off"
+										id={`${base}-rename-input`} class="h-[var(--kc-control)] min-w-0 flex-1" aria-label={`New name for ${view.name}`} autocomplete="off"
 										bind:value={editing.name} aria-invalid={editing.error ? "true" : undefined}
 										aria-describedby={editing.error ? `${base}-edit-error` : undefined}
 									/>
-									<Button type="submit" size="sm">Save name</Button>
+									<Button class="h-[var(--kc-control)]" type="submit" size="sm">Save name</Button>
 									<Button type="button" size="sm" variant="outline" onclick={cancel}>Cancel</Button>
-									{#if editing.error}<p id={`${base}-edit-error`} role="alert" class="basis-full text-xs text-red-700 dark:text-red-300">{editing.error}</p>{/if}
+									{#if editing.error}<p id={`${base}-edit-error`} role="alert" class="basis-full text-xs text-[color:var(--kc-danger)]">{editing.error}</p>{/if}
 								</form>
 							{:else if editing?.id === view.id}
 								<div role="group" aria-label={`Delete ${view.name}`} class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
 									<span class="min-w-0 flex-1 truncate text-xs">Delete view "{view.name}"?</span>
 									<Button id={`${base}-delete-confirm`} type="button" size="sm" variant="destructive" onclick={() => remove(view)}>Delete view</Button>
 									<Button type="button" size="sm" variant="outline" onclick={cancel}>Cancel</Button>
-									{#if editing.error}<p role="alert" class="basis-full text-xs text-red-700 dark:text-red-300">{editing.error}</p>{/if}
+									{#if editing.error}<p role="alert" class="basis-full text-xs text-[color:var(--kc-danger)]">{editing.error}</p>{/if}
 								</div>
 							{:else}
 								<Button

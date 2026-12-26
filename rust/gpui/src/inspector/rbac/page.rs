@@ -4,7 +4,7 @@
 
 use super::super::controls::{Variant, button};
 use super::super::{Inspector, Page, friendly_error::Operation, request::Query, surface};
-use super::queue::{has_level, tinted_badge};
+use super::queue::has_level;
 use super::verify::Verifier;
 use crate::rbac::permissions::{Identity, IdentityKind, Observed, observed};
 use crate::rbac::review::ReviewRecord;
@@ -358,17 +358,12 @@ impl Inspector {
                     .flex()
                     .flex_wrap()
                     .gap(px(8.))
-                    .child(tinted_badge(
-                        if total > 0 && complete == total {
-                            "Coverage complete"
-                        } else {
-                            "Coverage partial"
-                        },
-                        Palette::emerald300(),
-                        Palette::emerald500(0.35),
-                        Palette::emerald500(0.1),
-                    ))
-                    .child(ui::outline_badge("Entire cluster")),
+                    .child(if total > 0 && complete == total {
+                        ui::status_badge(ui::Tone::Success, "Coverage complete")
+                    } else {
+                        ui::status_badge(ui::Tone::Warning, "Coverage partial")
+                    })
+                    .child(ui::resource_fact(ui::Tone::Neutral, "Entire cluster")),
             )
             .child(self.rbac_posture(complete, total, cx))
             .when(!warnings.is_empty(), |body| {

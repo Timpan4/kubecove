@@ -165,7 +165,7 @@ impl Inspector {
             .h(px(32.))
             .px(px(10.))
             .gap(px(8.))
-            .bg(Tokens::background().opacity(0.5))
+            .bg(Tokens::evidence())
             .child(div().size(px(6.)).rounded_full().bg(match status {
                 LiveStatus::Live => Palette::emerald400(),
                 LiveStatus::RefreshFailed => Tokens::destructive(),
@@ -285,7 +285,7 @@ impl Inspector {
                     .aria_label("Current view"),
             )
             .child(
-                ui::muted(ui::text(details.message.clone(), 12., 19.5))
+                ui::muted(ui::text(details.message.clone(), crate::design::tokens::COMPACT, 19.5))
                     .id("live-message")
                     .test_support()
                     .role(gpui_kit::Role::Status)
@@ -323,7 +323,7 @@ impl Inspector {
                 )
             }))
             .child(
-                ui::muted(ui::text(REFRESH_HINT, 12., 19.5))
+                ui::muted(ui::text(REFRESH_HINT, crate::design::tokens::COMPACT, 19.5))
                     .id("live-refresh-hint")
                     .test_support()
                     .aria_label(REFRESH_HINT),

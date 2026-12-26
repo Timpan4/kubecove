@@ -41,7 +41,7 @@
 						</div>
 					{/if}
 					{#each fact.evidence as line, lineIndex (lineIndex)}
-						<p class="wrap-anywhere text-[0.6875rem] text-muted-foreground">{line}</p>
+						<p class="wrap-anywhere text-label text-muted-foreground">{line}</p>
 					{/each}
 				</dd>
 			</div>

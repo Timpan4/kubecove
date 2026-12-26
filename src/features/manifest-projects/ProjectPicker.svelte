@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { FileText, FolderOpen } from "lucide-svelte";
-	import { Button, Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/svelte";
+	import { Input, Button, Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/svelte";
 	import { MANIFEST_PROJECT_MAX_BYTES, MANIFEST_PROJECT_MAX_FILE_BYTES, MANIFEST_PROJECT_MAX_FILES, type ManifestProjectFiles } from "@/lib/manifest-projects-types";
 	import { type PickedFile, readPickedProject, SelectionError } from "./project-files";
 
@@ -41,8 +41,8 @@
 		<Button type="button" disabled={reading} onclick={() => folderInput.click()}><FolderOpen data-icon="inline-start" />Open folder</Button>
 		<Button type="button" variant="outline" disabled={reading} onclick={() => filesInput.click()}><FileText data-icon="inline-start" />Open files</Button>
 	</div>
-	<input bind:this={folderInput} type="file" webkitdirectory multiple hidden aria-label="Project folder" onchange={() => void read(folderInput)} />
-	<input bind:this={filesInput} type="file" multiple hidden aria-label="Project files to open" onchange={() => void read(filesInput)} />
+	<Input {@attach (node: HTMLInputElement) => { folderInput = node; }} type="file" webkitdirectory multiple hidden class="hidden" aria-label="Project folder" onchange={() => void read(folderInput)} />
+	<Input {@attach (node: HTMLInputElement) => { filesInput = node; }} type="file" multiple hidden class="hidden" aria-label="Project files to open" onchange={() => void read(filesInput)} />
 	{#if reading}<p role="status" class="text-xs text-muted-foreground">Reading files</p>{/if}
 	{#if error}<p role="alert" class="wrap-anywhere text-xs text-destructive">{error}</p>{/if}
 	<p class="text-xs text-muted-foreground">

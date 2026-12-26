@@ -107,6 +107,11 @@ async function show(page: Page, view: View) {
             await action(page, { action: "searchCustomKinds", value: "kustom" });
             await action(page, { action: "expectCustomGroup", group: "kustomize.toolkit.fluxcd.io", visible: true });
             return;
+        case "named-views":
+            await action(page, { action: "openResources" });
+            await action(page, { action: "openNamedViews", via: "pointer" });
+            await page.getByRole("dialog", { name: "Named views" }).waitFor();
+            return;
         case "kind-picker":
             await action(page, { action: "openResources" });
             await action(page, { action: "openKindPicker" });
@@ -335,11 +340,16 @@ try {
 		// GPUI's offscreen window renders at scale 2, so the web capture matches it.
 		const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 2, colorScheme: "dark", reducedMotion: "reduce" });
 		page.setDefaultTimeout(readinessTimeoutMs);
-		await page.goto(`http://127.0.0.1:${port}/`);
-		await page.locator("#workspace-name").fill("Parity mock workspace");
-		await page.getByRole("button", { name: "Create workspace", exact: true }).click();
-		await page.waitForLoadState("networkidle");
-		await show(page, view);
+		if (view === "design-system") {
+			await page.goto(`http://127.0.0.1:${port}/e2e/parity/visual/gallery.html`);
+			await page.getByText("Needs attention", { exact: true }).waitFor();
+		} else {
+			await page.goto(`http://127.0.0.1:${port}/`);
+			await page.locator("#workspace-name").fill("Parity mock workspace");
+			await page.getByRole("button", { name: "Create workspace", exact: true }).click();
+			await page.waitForLoadState("networkidle");
+			await show(page, view);
+		}
 		// Let deferred surfaces and fonts settle before the capture.
 		await page.evaluate(() => document.fonts.ready);
 		await page.waitForTimeout(800);

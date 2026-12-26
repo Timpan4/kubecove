@@ -51,7 +51,7 @@ fn entry_row(entry: &Entry, timezone: TimestampTimezone) -> AnyElement {
             div().flex().flex_wrap().gap_x(px(12.)).children(
                 entry_times(entry, |value| time(value, timezone))
                     .into_iter()
-                    .map(|value| ui::muted(ui::text(value, 11., 16.))),
+                    .map(|value| ui::muted(ui::text(value, crate::design::tokens::LABEL, 16.))),
             ),
         )
         .into_any_element()
@@ -78,7 +78,7 @@ fn group_rows(index: usize, group: &Group, timezone: TimestampTimezone) -> AnyEl
             ))
         })
         .child(line(
-            ui::muted(ui::text(uid.clone(), 11., 16.)).truncate(),
+            ui::muted(ui::text(uid.clone(), crate::design::tokens::LABEL, 16.)).truncate(),
             format!("rollout-changes-uid:{index}"),
             uid,
         ))
@@ -188,7 +188,7 @@ impl Inspector {
                 .rounded(px(6.))
                 .border_1()
                 .border_color(Tokens::border())
-                .bg(Tokens::background().opacity(0.7))
+                .bg(Tokens::evidence())
                 .child(header)
                 .when_some(healthy, |card, data| {
                     let now = format!("Now: {}", data.summary);

@@ -1,0 +1,282 @@
+[
+	{
+		"role": "Health state",
+		"web": "src/components/design/StatusIndicator.svelte",
+		"webUse": "src/components/HealthAssessmentBadge.svelte",
+		"component": "StatusIndicator",
+		"native": "rust/gpui/src/design.rs",
+		"nativeUse": "rust/gpui/src/inspector/surface.rs",
+		"helper": "indicator",
+		"view": "design-system"
+	},
+	{
+		"role": "Partial evidence",
+		"web": "src/components/design/PartialEvidence.svelte",
+		"webUse": "src/components/HealthAssessmentBadge.svelte",
+		"component": "PartialEvidence",
+		"native": "rust/gpui/src/design.rs",
+		"nativeUse": "rust/gpui/src/inspector/table_status.rs",
+		"helper": "partial",
+		"view": "design-system"
+	},
+	{
+		"role": "Restarts",
+		"web": "src/components/design/RestartCount.svelte",
+		"webUse": "src/features/resources/ResourceTablePane.svelte",
+		"component": "RestartCount",
+		"native": "rust/gpui/src/design.rs",
+		"nativeUse": "rust/gpui/src/inspector/table.rs",
+		"helper": "restart_count",
+		"view": "design-system"
+	},
+	{
+		"role": "Health filters",
+		"web": "src/features/resources/HealthSummaryStrip.svelte",
+		"webUse": "src/features/resources/ResourceBrowserTopBar.svelte",
+		"component": "HealthSummaryStrip",
+		"native": "rust/gpui/src/inspector/resource_filter_controls.rs",
+		"nativeUse": "rust/gpui/src/inspector/resources.rs",
+		"helper": "health_stat",
+		"view": "resources"
+	},
+	{
+		"role": "Event row",
+		"web": "src/features/resource-detail/EventRow.svelte",
+		"webUse": "src/features/resource-detail/EventsTab.svelte",
+		"component": "EventRow",
+		"native": "rust/gpui/src/inspector/events_tab.rs",
+		"nativeUse": "rust/gpui/src/inspector/events_tab.rs",
+		"helper": "event_row",
+		"view": "events"
+	},
+	{
+		"role": "Resource facts",
+		"component": "ResourceFact",
+		"web": "src/components/design/ResourceFact.svelte",
+		"webUse": "src/features/resource-detail/DetailsTab.svelte",
+		"native": "rust/gpui/src/design.rs",
+		"nativeUse": "rust/gpui/src/ui.rs",
+		"helper": "fact",
+		"view": "detail"
+	},
+	{
+		"role": "Resource identity",
+		"component": "CopyableText",
+		"web": "src/components/CopyableText.svelte",
+		"webUse": "src/features/resources/ResourceTablePane.svelte",
+		"native": "rust/gpui/src/inspector/table_columns.rs",
+		"nativeUse": "rust/gpui/src/inspector/table.rs",
+		"helper": "name_text",
+		"view": "resources"
+	},
+	{
+		"role": "Resource table",
+		"component": "ResourceTablePane",
+		"web": "src/features/resources/ResourceTablePane.svelte",
+		"webUse": "src/features/resources/ResourceBrowser.svelte",
+		"native": "rust/gpui/src/inspector/table.rs",
+		"nativeUse": "rust/gpui/src/inspector/resources.rs",
+		"helper": "table_panel",
+		"view": "resources"
+	},
+	{
+		"role": "Resource toolbar",
+		"component": "ResourceBrowserTopBar",
+		"web": "src/features/resources/ResourceBrowserTopBar.svelte",
+		"webUse": "src/features/resources/ResourceBrowser.svelte",
+		"native": "rust/gpui/src/inspector/resources.rs",
+		"nativeUse": "rust/gpui/src/inspector/resources.rs",
+		"helper": "top_bar",
+		"view": "resources"
+	},
+	{
+		"role": "Resource search",
+		"component": "InputGroup",
+		"web": "src/components/ui/svelte/InputGroup.svelte",
+		"webUse": "src/features/resources/ResourceBrowserTopBar.svelte",
+		"native": "rust/gpui/src/inspector.rs",
+		"nativeUse": "rust/gpui/src/inspector/resources.rs",
+		"helper": "search_input",
+		"view": "resources"
+	},
+	{
+		"role": "Scope dropdown",
+		"component": "ResourceScopeSelector",
+		"web": "src/features/resources/ResourceScopeSelector.svelte",
+		"webUse": "src/features/resources/ResourceBrowserTopBar.svelte",
+		"native": "rust/gpui/src/inspector/custom_resources.rs",
+		"nativeUse": "rust/gpui/src/inspector/resources.rs",
+		"helper": "kinds_picker",
+		"view": "kind-picker"
+	},
+	{
+		"role": "Scope checkbox",
+		"component": "Checkbox",
+		"web": "src/components/ui/svelte/Checkbox.svelte",
+		"webUse": "src/features/resources/ResourceScopeSelector.svelte",
+		"native": "rust/gpui/src/inspector/resource_filter_controls.rs",
+		"nativeUse": "rust/gpui/src/inspector/resource_filter_controls.rs",
+		"helper": "check_box",
+		"view": "kind-picker"
+	},
+	{
+		"role": "Owner select",
+		"component": "Select",
+		"web": "src/components/ui/svelte/Select.svelte",
+		"webUse": "src/features/resources/ResourceBrowserTopBar.svelte",
+		"native": "rust/gpui/src/inspector/resource_filter_controls.rs",
+		"nativeUse": "rust/gpui/src/inspector/resources.rs",
+		"helper": "gitops_owner_select",
+		"view": "resources"
+	},
+	{
+		"role": "Filter presets",
+		"component": "ResourceQueryControls",
+		"web": "src/features/resources/ResourceQueryControls.svelte",
+		"webUse": "src/features/resources/ResourceBrowserTopBar.svelte",
+		"native": "rust/gpui/src/inspector/resource_query_controls.rs",
+		"nativeUse": "rust/gpui/src/inspector/resources.rs",
+		"helper": "query_presets",
+		"view": "resources"
+	},
+	{
+		"role": "Ownership map",
+		"component": "ResourceBrowserMapPane",
+		"web": "src/features/resources/ResourceBrowserMapPane.svelte",
+		"webUse": "src/features/resources/ResourceBrowser.svelte",
+		"native": "rust/gpui/src/inspector/map.rs",
+		"nativeUse": "rust/gpui/src/inspector/resources.rs",
+		"helper": "map_panel",
+		"view": "resources"
+	},
+	{
+		"role": "Map node",
+		"component": "OwnershipResourceNode",
+		"web": "src/features/resources/OwnershipResourceNode.svelte",
+		"webUse": "src/features/resources/OwnershipMap.svelte",
+		"native": "rust/gpui/src/inspector/map/cards.rs",
+		"nativeUse": "rust/gpui/src/inspector/map/viewport.rs",
+		"helper": "resource_card",
+		"view": "resources"
+	},
+	{
+		"role": "Inspector details",
+		"component": "DetailsTab",
+		"web": "src/features/resource-detail/DetailsTab.svelte",
+		"webUse": "src/features/resource-detail/ResourceDetailPanel.svelte",
+		"native": "rust/gpui/src/inspector/details_tab.rs",
+		"nativeUse": "rust/gpui/src/inspector/detail/pane.rs",
+		"helper": "details_tab",
+		"view": "detail"
+	},
+	{
+		"role": "Evidence disclosure",
+		"component": "HealthAssessmentBadge",
+		"web": "src/components/HealthAssessmentBadge.svelte",
+		"webUse": "src/features/resource-detail/DetailsTab.svelte",
+		"native": "rust/gpui/src/inspector/details_tab/status.rs",
+		"nativeUse": "rust/gpui/src/inspector/details_tab.rs",
+		"helper": "health_evidence",
+		"view": "detail"
+	},
+	{
+		"role": "Health tooltip",
+		"component": "Tooltip",
+		"web": "src/components/ui/svelte/Tooltip.svelte",
+		"webUse": "src/components/HealthAssessmentBadge.svelte",
+		"native": "rust/gpui/src/inspector/table_status.rs",
+		"nativeUse": "rust/gpui/src/inspector/table.rs",
+		"helper": "health_badge",
+		"view": "resources"
+	},
+	{
+		"role": "Segmented control",
+		"component": "SegmentedControl",
+		"web": "src/components/ui/svelte/SegmentedControl.svelte",
+		"webUse": "src/features/resource-detail/EventsTab.svelte",
+		"native": "rust/gpui/src/inspector/controls.rs",
+		"nativeUse": "rust/gpui/src/inspector/events_tab.rs",
+		"helper": "segment_pill",
+		"view": "events"
+	},
+	{
+		"role": "Saved view dialog",
+		"component": "NamedViewsDialog",
+		"web": "src/features/named-views/NamedViewsDialog.svelte",
+		"webUse": "src/app/svelte/WorkspaceShell.svelte",
+		"native": "rust/gpui/src/inspector/named_views/dialog.rs",
+		"nativeUse": "rust/gpui/src/inspector/launcher.rs",
+		"helper": "named_views_dialog",
+		"view": "named-views"
+	},
+	{
+		"role": "Form field",
+		"component": "Input",
+		"web": "src/components/ui/svelte/Input.svelte",
+		"webUse": "src/features/named-views/NamedViewsDialog.svelte",
+		"native": "rust/gpui/src/inspector/named_views/dialog.rs",
+		"nativeUse": "rust/gpui/src/inspector/named_views/dialog.rs",
+		"helper": "input_slot",
+		"view": "named-views"
+	},
+	{
+		"role": "Action button",
+		"component": "Button",
+		"web": "src/components/ui/svelte/Button.svelte",
+		"webUse": "src/features/named-views/NamedViewsDialog.svelte",
+		"native": "rust/gpui/src/inspector/controls.rs",
+		"nativeUse": "rust/gpui/src/inspector/named_views/dialog.rs",
+		"helper": "button",
+		"view": "named-views"
+	},
+	{
+		"role": "Page frame",
+		"component": "SurfaceFrame",
+		"web": "src/components/SurfaceFrame.svelte",
+		"webUse": "src/features/incidents/IncidentView.svelte",
+		"native": "rust/gpui/src/inspector/surface.rs",
+		"nativeUse": "rust/gpui/src/inspector/incidents.rs",
+		"helper": "frame",
+		"view": "incidents"
+	},
+	{
+		"role": "Loading state",
+		"component": "LoadingState",
+		"web": "src/components/design/LoadingState.svelte",
+		"webUse": "src/components/SurfaceFrame.svelte",
+		"native": "rust/gpui/src/inspector/surface.rs",
+		"nativeUse": "rust/gpui/src/inspector/surface.rs",
+		"helper": "loading",
+		"view": "incidents"
+	},
+	{
+		"role": "Empty scope",
+		"component": "ResourceEmpty",
+		"web": "src/features/resources/ResourceEmpty.svelte",
+		"webUse": "src/features/resources/ResourceBrowser.svelte",
+		"native": "rust/gpui/src/inspector/resources.rs",
+		"nativeUse": "rust/gpui/src/inspector/resources.rs",
+		"helper": "empty_state",
+		"view": "resources-no-scope"
+	},
+	{
+		"role": "Error feedback",
+		"component": "FriendlyError",
+		"web": "src/components/FriendlyError.svelte",
+		"webUse": "src/components/SurfaceFrame.svelte",
+		"native": "rust/gpui/src/inspector/surface.rs",
+		"nativeUse": "rust/gpui/src/inspector/rbac/page.rs",
+		"helper": "failed",
+		"view": "rbac"
+	},
+	{
+		"role": "Workflow status",
+		"web": "src/components/design/StatusLabel.svelte",
+		"webUse": "src/features/gitops/DeliveryListSurface.svelte",
+		"component": "StatusLabel",
+		"native": "rust/gpui/src/ui.rs",
+		"nativeUse": "rust/gpui/src/inspector/gitops_deliveries.rs",
+		"helper": "status_badge",
+		"view": "gitops-list"
+	}
+]

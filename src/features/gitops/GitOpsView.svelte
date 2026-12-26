@@ -4,11 +4,11 @@
 	import CopyableText from "@/components/CopyableText.svelte";
 	import LazyTooltip from "@/components/LazyTooltip.svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
+	import StatusLabel from "@/components/design/StatusLabel.svelte";
 	import HealthAssessmentBadge from "@/components/HealthAssessmentBadge.svelte";
 	import { copyTextWithAnnouncement } from "@/components/copy-text";
 	import { formatExactTimestamp } from "@/components/timestamp-format";
 	import {
-		Badge,
 		Button,
 		Empty,
 		EmptyDescription,
@@ -64,20 +64,20 @@
 	import VirtualCollection from "@/components/VirtualCollection.svelte";
 
 	const gitOpsFactFieldClass =
-		"relative min-w-0 rounded-md border bg-background/30 px-2.5 pb-2 pt-3 text-left";
+		"relative min-w-0 rounded-md border bg-evidence px-2.5 pb-2 pt-3 text-left";
 	const gitOpsFactLabelClass =
-		"pointer-events-none absolute -top-1.5 left-2 bg-surface-1 px-1 text-[0.62rem] font-medium leading-none text-muted-foreground";
+		"pointer-events-none absolute -top-1.5 left-2 bg-surface-1 px-1 text-caption font-medium leading-none text-muted-foreground";
 	const gitOpsFactValueClass = "block min-w-0 truncate text-left font-medium";
 	const gitOpsTooltipClass =
 		"max-w-[34rem] flex-col items-stretch gap-2 border border-border/70 bg-surface-2 p-2 text-popover-foreground shadow-xl";
 	const gitOpsTooltipHeaderClass =
-		"text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground";
+		"text-eyebrow font-semibold uppercase tracking-wide text-muted-foreground";
 	const gitOpsTooltipRowClass =
-		"rounded-md border bg-background/40 px-2 py-1.5 text-xs leading-snug text-foreground";
+		"rounded-md border bg-evidence px-2 py-1.5 text-xs leading-snug text-foreground";
 	const gitOpsTooltipFieldGridClass =
 		"grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-1";
 	const gitOpsSourceLineClass =
-		"mt-3 w-full truncate rounded-md border bg-background/40 px-2.5 py-2 text-left text-xs text-muted-foreground transition-colors";
+		"mt-3 w-full truncate rounded-md border bg-evidence px-2.5 py-2 text-left text-xs text-muted-foreground transition-colors";
 
 	type GitOpsCardFact = {
 		label: string;
@@ -269,7 +269,7 @@
 
 	function gitOpsSourceIconClass(sourceMode: GitOpsSourceMode | null): string {
 		const base =
-			"inline-flex size-7 shrink-0 items-center justify-center rounded-md border bg-background/50";
+			"inline-flex size-7 shrink-0 items-center justify-center rounded-md border bg-evidence";
 		if (sourceMode === "git") return `${base} border-sky-500/35 text-sky-300`;
 		if (sourceMode === "helm") return `${base} border-violet-500/35 text-violet-300`;
 		if (sourceMode === "multi") return `${base} border-amber-500/35 text-amber-300`;
@@ -290,8 +290,8 @@
 	<div class={gitOpsTooltipHeaderClass}>{title}</div>
 	{#if groups.length > 0}
 		{#each groups as group}
-			<section class="space-y-1.5 rounded-md border bg-background/25 p-2">
-				<div class="flex items-center justify-between gap-3 text-[0.68rem] font-semibold uppercase text-muted-foreground">
+			<section class="space-y-1.5 rounded-md border bg-evidence p-2">
+				<div class="flex items-center justify-between gap-3 text-label font-semibold uppercase text-muted-foreground">
 					<span>{group.label}</span>
 					<span>{group.rows.length} source{group.rows.length === 1 ? "" : "s"}</span>
 				</div>
@@ -368,9 +368,7 @@
 									<h2 class="font-heading text-base font-semibold">{gitOpsSummary.activeProvider}</h2>
 									<div class="mt-2 flex flex-wrap gap-1.5">
 										{#each gitOpsSummary.detectedProviders as provider}
-											<Badge variant="outline" class="border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-												{provider} detected
-											</Badge>
+											<StatusLabel tone="success" label={`${provider} detected`} />
 										{/each}
 									</div>
 								</div>
@@ -382,7 +380,7 @@
 							<div class="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2 @min-[42rem]:grid-cols-5">
 								{#each gitOpsSummary.facts as fact}
 									<div class="min-w-0">
-										<div class="text-[0.62rem] font-semibold uppercase tracking-wide text-muted-foreground">{fact.label}</div>
+										<div class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">{fact.label}</div>
 										<div class={`mt-0.5 font-semibold tabular-nums ${gitOpsSummaryValueClass(fact.tone)}`}>{fact.value}</div>
 									</div>
 								{/each}

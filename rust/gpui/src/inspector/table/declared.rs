@@ -264,7 +264,7 @@ impl Inspector {
                     cx.listener(move |this, _, _, cx| this.toggle_sort(sort_column.clone(), cx)),
                 )
                 .child(
-                    ui::muted(ui::text(name, 11., 16.))
+                    ui::muted(ui::text(name, crate::design::tokens::LABEL, 16.))
                         .font_weight(FontWeight::MEDIUM)
                         .min_w_0()
                         .whitespace_nowrap()

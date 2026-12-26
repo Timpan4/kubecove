@@ -117,7 +117,7 @@
 				{/if}
 			{/if}
 		{/if}
-		<details class="rounded-md border bg-background/55 px-2 py-1.5">
+		<details class="rounded-md border bg-surface-2 px-2 py-1.5">
 			<summary class="cursor-pointer text-xs font-medium text-muted-foreground">
 				Technical detail
 			</summary>

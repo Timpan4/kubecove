@@ -322,10 +322,14 @@ impl Inspector {
                                 .truncate(),
                             )
                             .child(
-                                ui::muted(ui::text(counts.to_owned(), 11., 16.))
-                                    .id("map-counts")
-                                    .test_support()
-                                    .aria_label(subtitle),
+                                ui::muted(ui::text(
+                                    counts.to_owned(),
+                                    crate::design::tokens::LABEL,
+                                    16.,
+                                ))
+                                .id("map-counts")
+                                .test_support()
+                                .aria_label(subtitle),
                             ),
                     ),
             )
@@ -411,7 +415,7 @@ impl Inspector {
                         .when(!self.map.skip_link.as_ref().is_some_and(|focus| focus.is_focused(window)), |hint| hint.h(px(0.)).overflow_hidden())
                         .child(ui::muted(ui::text("Drag to pan. Scroll to zoom. Tab to reach nodes or ",11.,16.)))
                         .child(
-                            ui::text("skip graph", 11., 16.)
+                            ui::text("skip graph", crate::design::tokens::LABEL, 16.)
                                 .id("map-skip-graph")
                                 .test_support()
                                 .aria_label("skip graph")
@@ -442,7 +446,7 @@ impl Inspector {
                                     },
                                 )),
                         )
-                        .child(ui::muted(ui::text(".", 11., 16.)))
+                        .child(ui::muted(ui::text(".", crate::design::tokens::LABEL, 16.)))
                         .into_any_element(),
                     self.map_viewport(view, window, cx),
                     // Focus target after the graph. Tab skips it, so only "skip graph" lands here.
@@ -503,7 +507,7 @@ impl Inspector {
                                     .id("map-warnings")
                                     .overflow_y_scroll()
                                     .children(warnings.iter().enumerate().map(|(index, warning)| {
-                                        ui::muted(ui::text(warning.clone(), 11., 16.))
+                                        ui::muted(ui::text(warning.clone(), crate::design::tokens::LABEL, 16.))
                                             .id(("map-warning", index))
                                             .test_support()
                                             .aria_label(warning.clone())

@@ -115,7 +115,7 @@
 			{#each sources as entry (entry.id)}
 				<div class="flex items-center gap-2 rounded-md border px-3 py-1.5">
 					<label class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
-						<input type="radio" name={`${id}-source`} aria-label={entry.name} aria-describedby={`${id}-${entry.id}`} checked={sourceId === entry.id} onchange={() => pickSource(entry.id)} />
+						<Input type="radio" class="size-4 shrink-0 p-0" name={`${id}-source`} aria-label={entry.name} aria-describedby={`${id}-${entry.id}`} checked={sourceId === entry.id} onchange={() => pickSource(entry.id)} />
 						<span class="font-medium">{entry.name}</span>
 						<span id={`${id}-${entry.id}`} class="min-w-0 wrap-anywhere text-muted-foreground">{entry.url}{entry.hasCredentials ? ", with credentials" : ""}</span>
 					</label>
@@ -131,7 +131,7 @@
 	{:else}
 		<div class="flex flex-wrap items-center gap-2">
 			<Button type="button" variant="outline" size="sm" onclick={() => (adding = true)}><Plus data-icon="inline-start" />Add chart source</Button>
-			<input bind:this={fileInput} type="file" accept=".tgz,.gz" class="hidden" aria-label="Chart file" onchange={(event) => pickFile(event.currentTarget)} />
+			<Input {@attach (node: HTMLInputElement) => { fileInput = node; }} type="file" accept=".tgz,.gz" class="hidden" aria-label="Chart file" onchange={(event: Event & { currentTarget: HTMLInputElement }) => pickFile(event.currentTarget)} />
 			<Button type="button" variant="outline" size="sm" onclick={() => fileInput?.click()}><Upload data-icon="inline-start" />Choose chart file</Button>
 		</div>
 	{/if}
@@ -144,9 +144,9 @@
 		{#if found && !versions}
 			<div role="group" aria-label="Charts found" class="flex max-h-48 flex-col gap-1 overflow-y-auto rounded-md border p-2">
 				{#each found.charts as entry (entry.name)}
-					<button type="button" class="rounded-sm px-2 py-1 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" onclick={() => { pickName(entry.name); void loadVersions(source); }}>
+					<Button variant="ghost" type="button" class="h-auto justify-start whitespace-normal p-0 rounded-sm px-2 py-1 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" onclick={() => { pickName(entry.name); void loadVersions(source); }}>
 						<span class="font-medium">{entry.name}</span> <span class="text-muted-foreground">{entry.latestVersion}{entry.deprecated ? ", deprecated" : ""}{entry.description ? `. ${entry.description}` : ""}</span>
-					</button>
+					</Button>
 				{:else}<p class="px-2 text-muted-foreground">No chart matches this name.</p>{/each}
 				{#if found.total > found.charts.length}<p class="px-2 text-muted-foreground">{found.charts.length} of {found.total} charts. Type more of the name to narrow the search.</p>{/if}
 			</div>
@@ -155,7 +155,7 @@
 			<div role="radiogroup" aria-label="Chart version" class="flex max-h-48 flex-col gap-1 overflow-y-auto rounded-md border p-2">
 				{#each versions as entry, index (entry.version)}
 					<label class="flex flex-wrap items-center gap-x-2 px-1 py-0.5">
-						<input type="radio" name={`${id}-version`} aria-label={entry.version} aria-describedby={`${id}-version-${index}`} checked={version === entry.version} onchange={() => { forget({ keepVersions: true }); version = entry.version; }} />
+						<Input type="radio" class="size-4 shrink-0 p-0" name={`${id}-version`} aria-label={entry.version} aria-describedby={`${id}-version-${index}`} checked={version === entry.version} onchange={() => { forget({ keepVersions: true }); version = entry.version; }} />
 						<span class="font-medium">{entry.version}</span>
 						<span id={`${id}-version-${index}`} class="text-muted-foreground">{entry.appVersion ? `App version ${entry.appVersion}` : ""}{entry.deprecated ? " Deprecated" : ""}</span>
 					</label>

@@ -23,7 +23,7 @@ function resourceRow(page: Page, step: Identity) {
 }
 
 function eventRows(page: Page) {
-	return page.locator("div.grid:has(> time[datetime])");
+	return page.locator("article[data-event-row]:has(> time[datetime])");
 }
 
 /** `formatExactTimestamp` at millisecond precision, with the UTC suffix when the preference is UTC. */

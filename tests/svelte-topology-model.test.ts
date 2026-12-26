@@ -100,7 +100,8 @@ describe("svelte topology model", () => {
 		expect(graph.edges.find((edge) => edge.id === "deployment-to-rs")?.style).toContain("stroke-dasharray: 8 8");
 		expect(graph.edges.every((edge) => edge.animated === false)).toBe(true);
 		expect(graph.nodes[0]?.type).toBe("ownershipResource");
-		expect(graph.nodes[0]?.style).toContain("width: 408px");
+		expect(graph.nodes[0]?.style).toContain("width: 326px");
+		expect(graph.nodes[0]?.style).toContain("height: 98px");
 		expect(graph.edges.every((edge) => edge.type === "smoothstep")).toBe(true);
 		expect(graph.edges.every((edge) => edge.pathOptions?.borderRadius === 10)).toBe(true);
 	});
@@ -161,7 +162,7 @@ describe("svelte topology model", () => {
 
 		expect(view.translateExtent).toEqual([
 			[-8657.333333333334, -4280.666666666667],
-			[9257.333333333334, 4570.666666666667],
+			[9175.333333333334, 4570.666666666667],
 		]);
 	});
 

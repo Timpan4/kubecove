@@ -104,7 +104,7 @@
 	/>
 	<div
 		class={cnfast(
-			"resource-topology-node relative flex h-full min-h-[90px] w-full flex-col overflow-hidden rounded-[8px] border px-3.5 py-2.5 pl-4 text-left text-xs transition-opacity",
+			"resource-topology-node relative flex h-full min-h-[90px] w-full flex-col overflow-hidden rounded-[8px] border px-3.5 py-2 pl-4 text-left text-xs transition-opacity",
 			"svelte-ownership-resource-node bg-card text-card-foreground",
 			lifecycle?.progress && node?.health !== "degraded" ? "resource-topology-stoplight-info" : stoplightClass(railTone),
 			visual.surfaceClassName,

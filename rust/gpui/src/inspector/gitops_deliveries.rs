@@ -472,7 +472,11 @@ fn delivery_row(row: &Row, wide: bool, cx: &mut Context<Inspector>) -> AnyElemen
                     fact.w_1_2().pr(px(16.))
                 }
             })
-            .child(ui::muted(ui::text(label, 11., 14.)))
+            .child(ui::muted(ui::text(
+                label,
+                crate::design::tokens::LABEL,
+                14.,
+            )))
             .child(ui::xs(value.to_owned()))
     });
     div()

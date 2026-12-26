@@ -1,12 +1,14 @@
 <script lang="ts">
-	import { Badge, Button, Card } from "@/components/ui/svelte";
+	import StatusLabel from "@/components/design/StatusLabel.svelte";
+	import ResourceFact from "@/components/design/ResourceFact.svelte";
+	import { Button, Card } from "@/components/ui/svelte";
 	import type { RbacInspectionSummary } from "@/lib/types";
 	import { cnfast } from "@/lib/utils";
 	import type { RbacBindingIndex, RbacCockpitItem } from "./cockpitModel";
 	import { queueSummary, queueTags } from "./queueModel";
 	import RbacReviewBadge from "./RbacReviewBadge.svelte";
 	import type { RbacReviewRecord } from "./reviewModel";
-	import { riskBadgeClass, riskRailClass, riskSummaryLabel } from "./risk";
+	import { riskTone, riskRailClass, riskSummaryLabel } from "./risk";
 	import type { RbacView } from "./surfaceModel";
 	let { inspection, bindingIndex, view, items, selected, visible = $bindable(), select, reviewRecords }: {
 		inspection: RbacInspectionSummary;
@@ -27,7 +29,7 @@
 			<p class="text-sm font-semibold">{view === "Service Accounts" ? "Service account review queue" : `${view} review queue`}</p>
 			<p class="mt-0.5 text-xs text-muted-foreground">Highest risk · most findings · namespace and name</p>
 		</div>
-		<Badge variant="secondary" class="tabular-nums">{items.length}</Badge>
+		<ResourceFact label={String(items.length)} />
 	</div>
 	<div class="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
 		{#each items.slice(0, visible) as item (item.key)}
@@ -46,13 +48,13 @@
 						<p class="truncate text-xs text-muted-foreground">{item.namespace ?? "cluster scope"}</p>
 					</div>
 					<div class="flex shrink-0 flex-col items-end gap-1">
-						<Badge variant="outline" class={riskBadgeClass(item.risks)}>{riskSummaryLabel(item.risks)}</Badge>
+						<StatusLabel tone={riskTone(item.risks)} label={riskSummaryLabel(item.risks)} />
 						<RbacReviewBadge {inspection} {bindingIndex} entry={item} records={reviewRecords} />
 					</div>
 				</div>
 				<div class="mt-2 flex flex-wrap gap-1">
 					{#each queueTags(bindingIndex, item) as tag}
-						<Badge variant="outline" class="h-4 rounded-sm px-1.5 font-normal">{tag}</Badge>
+						<ResourceFact label={tag} />
 					{/each}
 				</div>
 				<p class="mt-2 truncate text-xs text-muted-foreground">{queueSummary(item)}</p>

@@ -142,7 +142,8 @@ impl Inspector {
                     .gap(px(4.))
                     .when(!label.is_empty(), |head| {
                         head.child(
-                            ui::muted(ui::text(label, 11., 16.)).font_weight(FontWeight::MEDIUM),
+                            ui::muted(ui::text(label, crate::design::tokens::LABEL, 16.))
+                                .font_weight(FontWeight::MEDIUM),
                         )
                     }),
             );
@@ -171,7 +172,10 @@ impl Inspector {
                 .on_click(
                     cx.listener(move |this, _, _, cx| this.toggle_sort(sort_column.clone(), cx)),
                 )
-                .child(ui::muted(ui::text(label, 11., 16.)).font_weight(FontWeight::MEDIUM))
+                .child(
+                    ui::muted(ui::text(label, crate::design::tokens::LABEL, 16.))
+                        .font_weight(FontWeight::MEDIUM),
+                )
                 .child(ui::icon(icon, 12., Tokens::muted_foreground())),
         )
     }

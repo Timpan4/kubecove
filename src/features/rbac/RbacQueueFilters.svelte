@@ -50,7 +50,7 @@
 <Card size="sm" elevation="flat" class="gap-0 py-0">
 	<CardContent class="flex flex-col gap-2 px-2 py-2 xl:flex-row xl:items-center">
 		<div class="flex min-w-0 items-center gap-1 overflow-x-auto" aria-label="RBAC categories">
-			<span class="shrink-0 px-1 text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">Explore</span>
+			<span class="shrink-0 px-1 text-caption font-semibold uppercase tracking-wide text-muted-foreground">Explore</span>
 			{#each categories as category}
 				<Button
 					size="sm"
@@ -65,7 +65,7 @@
 			{/each}
 		</div>
 		<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1 xl:justify-end">
-			<span class="px-1 text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">Risk</span>
+			<span class="px-1 text-caption font-semibold uppercase tracking-wide text-muted-foreground">Risk</span>
 			{#each riskFilters as [riskBucket, label]}
 				<Button
 					size="xs"

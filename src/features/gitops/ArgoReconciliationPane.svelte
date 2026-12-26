@@ -1,9 +1,11 @@
 <script lang="ts">
+	import ResourceFact from "@/components/design/ResourceFact.svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { GitCompareArrows } from "lucide-svelte";
 	import type { Snippet } from "svelte";
 	import YamlCodeEditor from "@/components/YamlCodeEditor.svelte";
-	import { Badge, Button, Empty, EmptyDescription, EmptyHeader, EmptyTitle, SegmentedControl, Spinner } from "@/components/ui/svelte";
+	import StatusLabel from "@/components/design/StatusLabel.svelte";
+	import { Button, Empty, EmptyDescription, EmptyHeader, EmptyTitle, SegmentedControl, Spinner } from "@/components/ui/svelte";
 	import { finiteRead } from "@/lib/finite-read-lifecycle";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import { queryKeys } from "@/lib/queryKeys";
@@ -177,12 +179,12 @@
 </script>
 
 <section class="rounded-lg border bg-surface-1 p-3">
-	<div class="flex items-center justify-between gap-2"><div><div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Change navigator</div><div class="mt-0.5 text-xs text-muted-foreground">Focus one reconciliation item or keep the complete snapshot.</div></div><Badge variant="outline">{reconciliationResources.length}</Badge></div>
+	<div class="flex items-center justify-between gap-2"><div><div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Change navigator</div><div class="mt-0.5 text-xs text-muted-foreground">Focus one reconciliation item or keep the complete snapshot.</div></div><ResourceFact label={String(reconciliationResources.length)} /></div>
 	<div class="mt-3 flex gap-2 overflow-x-auto pb-1">
 		<Button type="button" size="sm" variant={selectedResource ? "outline" : "secondary"} class="shrink-0" aria-pressed={!selectedResource} onclick={showAllChanges}>All changes</Button>
 		{#each reconciliationResources as item (argoResourceIdentityKey(item) ?? resourceLabel(item))}
 			<Button type="button" size="sm" variant={resourceSelected(item) ? "secondary" : "outline"} class="h-auto min-w-36 max-w-56 shrink-0 justify-start p-2 text-left" aria-pressed={resourceSelected(item)} onclick={() => selectResource(item)}>
-				<span class="min-w-0"><span class="block truncate text-xs font-medium">{item.kind ?? "Resource"} · {item.name ?? "unknown"}</span><span class="mt-0.5 flex flex-wrap gap-1"><Badge variant="outline">{item.status ?? "Unknown"}</Badge>{#if item.requiresPruning}<Badge variant="destructive">Prune</Badge>{/if}</span></span>
+				<span class="min-w-0"><span class="block truncate text-xs font-medium">{item.kind ?? "Resource"} · {item.name ?? "unknown"}</span><span class="mt-0.5 flex flex-wrap gap-1"><ResourceFact label={String(item.status ?? "Unknown")} />{#if item.requiresPruning}<StatusLabel tone="error" label="Prune" />{/if}</span></span>
 			</Button>
 		{/each}
 	</div>
@@ -214,7 +216,7 @@
 			<article class="min-w-0 overflow-hidden rounded-lg border bg-background">
 				<div class="flex flex-wrap items-center gap-2 border-b bg-surface-1 px-3 py-2">
 					<div class="min-w-0 flex-1 truncate text-xs font-semibold" title={resourceLabel(item)}>{resourceLabel(item)}</div>
-					{#if removal}<Badge variant="destructive">Remove on sync</Badge>{:else if documents.added}<Badge variant="outline" class="border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">Added</Badge>{:else if documents.modified}<Badge variant="outline" class="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300">Modified</Badge>{:else}<Badge variant="secondary">In sync</Badge>{/if}
+					{#if removal}<StatusLabel tone="error" label="Remove on sync" />{:else if documents.added}<StatusLabel tone="success" label="Added" />{:else if documents.modified}<StatusLabel tone="warning" label="Modified" />{:else}<ResourceFact label="In sync" />{/if}
 					{#if removal}<Button type="button" size="xs" variant="ghost" aria-expanded={removalExpanded(item)} onclick={() => toggleRemoval(item)}>{removalExpanded(item) ? "Hide diff" : "Show diff"}</Button>{/if}
 					{#if !selectedResource}<Button type="button" size="xs" variant="ghost" onclick={() => selectResource(item)}>Focus</Button>{/if}
 				</div>
@@ -226,7 +228,7 @@
 				{:else if diffView === "target" && removal}
 					<div class="border-t p-3 font-sans text-xs leading-relaxed"><div class="font-medium">No desired manifest</div><div class="mt-1 text-muted-foreground">Selected revision no longer contains this resource.</div></div>
 				{:else if diffView === "changes" && documents.hasDiff}
-					<div class="overflow-x-auto border-t font-mono text-[0.6875rem] leading-5">
+					<div class="overflow-x-auto border-t font-mono text-label leading-5">
 						<ArgoResourceDiff desired={documents.desired} live={documents.normalizedLive} />
 					</div>
 				{:else if diffView === "changes" && removal && documents.live}

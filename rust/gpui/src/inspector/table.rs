@@ -299,22 +299,15 @@ impl Inspector {
                 text.to_owned(),
             ),
             Column::Ready => match ready {
-                Some((tone, label)) => cell(column, ui::status_badge(tone, label)),
+                Some((tone, label)) => cell(column, ui::resource_fact(tone, label)),
                 None => text_cell(column, text.to_owned()),
             },
             Column::Restarts => {
                 let content: AnyElement = match row.restarts {
                     None => ui::sm(EMPTY).into_any_element(),
                     Some(0) => ui::sm("0").into_any_element(),
-                    Some(count) => ui::status_badge(
-                        if count > 5 {
-                            Tone::Error
-                        } else {
-                            Tone::Warning
-                        },
-                        count.to_string(),
-                    )
-                    .into_any_element(),
+                    Some(count) => crate::design::restart_count(count.to_string(), count > 5)
+                        .into_any_element(),
                 };
                 cell(
                     column,

@@ -367,7 +367,7 @@ impl Inspector {
                         .child(labeled(
                             format!("account-session-{index}-state"),
                             connection,
-                            ui::outline_badge(connection),
+                            ui::resource_fact(ui::Tone::Neutral, connection),
                         ))
                         .child(labeled(
                             format!("account-session-{index}-opened"),

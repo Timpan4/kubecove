@@ -1,0 +1,143 @@
+{
+	"src/app/svelte/ResourceKindOrderSettings.svelte": {
+		"control": 1
+	},
+	"src/app/svelte/SidebarTree.svelte": {
+		"size": 3
+	},
+	"src/app/svelte/SidebarTreeNode.svelte": {
+		"control": 1
+	},
+	"src/app/svelte/UpdateStatusButton.svelte": {
+		"size": 1
+	},
+	"src/components/CopyToast.svelte": {
+		"control": 1
+	},
+	"src/components/CopyableText.svelte": {
+		"control": 2
+	},
+	"src/components/CredentialFailureDetails.svelte": {
+		"size": 4
+	},
+	"src/components/FriendlyError.svelte": {
+		"size": 2
+	},
+	"src/components/HealthAssessmentBadge.svelte": {
+		"control": 1,
+		"size": 1
+	},
+	"src/components/LazyTooltip.svelte": {
+		"control": 1
+	},
+	"src/features/command-palette/PaletteDialog.svelte": {
+		"control": 6,
+		"size": 5
+	},
+	"src/features/gitops/ArgoConnectionDialog.svelte": {
+		"control": 1
+	},
+	"src/features/gitops/DeliveryListSurface.svelte": {
+		"control": 1
+	},
+	"src/features/gitops/GitOpsControllerHealth.svelte": {
+		"control": 1
+	},
+	"src/features/gitops/GitOpsList.svelte": {
+		"control": 1
+	},
+	"src/features/gitops/GitOpsView.svelte": {
+		"control": 1
+	},
+	"src/features/helm/HelmView.svelte": {
+		"control": 2
+	},
+	"src/features/incidents/IncidentQueue.svelte": {
+		"control": 1
+	},
+	"src/features/rbac/RbacReviewQueue.svelte": {
+		"control": 1
+	},
+	"src/features/rbac/RbacView.svelte": {
+		"control": 1
+	},
+	"src/features/resource-detail/DeploymentRevisionsTab.svelte": {
+		"control": 1
+	},
+	"src/features/resource-detail/ExecSessionMenu.svelte": {
+		"control": 2
+	},
+	"src/features/resource-detail/LogEntry.svelte": {
+		"size": 8
+	},
+	"src/features/resource-detail/ResourceActionsTab.svelte": {
+		"control": 2
+	},
+	"src/features/resource-detail/ResourceCompare.svelte": {
+		"control": 1
+	},
+	"src/features/resource-detail/SectionLink.svelte": {
+		"control": 1
+	},
+	"src/features/resources/MapConsumers.svelte": {
+		"control": 2
+	},
+	"src/features/resources/OwnershipMap.svelte": {
+		"size": 3
+	},
+	"src/features/resources/OwnershipResourceNode.svelte": {
+		"size": 4
+	},
+	"src/features/resources/OwnershipSection.svelte": {
+		"control": 1,
+		"size": 2
+	},
+	"src/features/resources/ResourceBrowserTopBar.svelte": {
+		"control": 1,
+		"size": 5
+	},
+	"src/features/resources/ResourceQueryControls.svelte": {
+		"size": 2
+	},
+	"src/features/resources/ResourceScopeSelector.svelte": {
+		"size": 1
+	},
+	"src/features/resources/ResourceTablePane.svelte": {
+		"size": 4
+	},
+	"src/features/resources/StandaloneKindGroupNode.svelte": {
+		"size": 1
+	},
+	"src/features/resources/topology-spike/TopologyHarness.svelte": {
+		"control": 1,
+		"color": 14
+	},
+	"src/features/rollout-diagnosis/ObservedChanges.svelte": {
+		"control": 1
+	},
+	"src/features/rollout-diagnosis/RolloutDiagnosis.svelte": {
+		"control": 1
+	},
+	"src/features/session-dock/SessionDock.svelte": {
+		"control": 1,
+		"color": 1
+	},
+	"src/features/workspaces/WorkspaceFileTransfer.svelte": {
+		"control": 1
+	},
+	"src/features/workspaces/overview/HealthCard.svelte": {
+		"size": 1
+	},
+	"rust/gpui/src/inspector/exec/buffer.rs": {
+		"color": 5
+	},
+	"rust/gpui/src/inspector/exec/view.rs": {
+		"color": 3
+	},
+	"rust/gpui/src/inspector/map/spike/view.rs": {
+		"color": 27
+	},
+	"src/features/resources/topology-spike/topology-spike.css": {
+		"color": 11
+	}
+}
