@@ -45,6 +45,7 @@
         { "action": "expectResource", "kind": "Secret", "namespace": "payments", "name": "payments-api-secrets" },
         { "action": "expectNoResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
         { "action": "selectHealthFilter", "label": "Not evaluated" },
+        { "action": "expectHealthFilter", "label": "Not evaluated", "pressed": true },
         { "action": "expectNoResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
         { "action": "selectHealthFilter", "label": "Restart evidence" },
         { "action": "expectResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },

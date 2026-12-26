@@ -443,22 +443,15 @@ impl Inspector {
             .pt(px(6.))
             .border_t_1()
             .border_color(Tokens::border())
-            .children(
-                stats
-                    .into_iter()
-                    .filter(|(filter, _, count, _)| {
-                        *count > 0 || *filter == HealthFilter::All || *filter == self.filters.health
-                    })
-                    .map(|(filter, label, count, tone)| {
-                        self.health_stat(
-                            filter,
-                            label,
-                            count,
-                            tone.map(|c| gpui_kit::rgb(c).into()),
-                            cx,
-                        )
-                    }),
-            );
+            .children(stats.into_iter().map(|(filter, label, count, tone)| {
+                self.health_stat(
+                    filter,
+                    label,
+                    count,
+                    tone.map(|c| gpui_kit::rgb(c).into()),
+                    cx,
+                )
+            }));
         let extras = div()
             .flex()
             .flex_wrap()

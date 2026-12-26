@@ -21,19 +21,17 @@
 
 <div class="mt-2 flex flex-wrap gap-1 border-t pt-1.5" role="group" aria-label="Resource health summary">
 	{#each items as [filter, label, key] (filter)}
-		{#if summary[key] || filter === "all" || selected === filter}
-			<Button
-				type="button"
-				variant="ghost"
-				size="sm"
-				class={`h-7 gap-1.5 px-2 text-xs font-normal ${selected === filter ? "bg-accent shadow-[inset_0_-2px_var(--ring)]" : "text-muted-foreground"}`}
-				aria-pressed={selected === filter}
-				onclick={() => onSelect(filter)}
-			>
-				{label}
-				<strong data-filter={filter} class="tabular-nums">{summary[key]}</strong>
-			</Button>
-		{/if}
+		<Button
+			type="button"
+			variant="ghost"
+			size="sm"
+			class={`h-7 gap-1.5 px-2 text-xs font-normal ${selected === filter ? "bg-accent shadow-[inset_0_-2px_var(--ring)]" : "text-muted-foreground"}`}
+			aria-pressed={selected === filter}
+			onclick={() => onSelect(filter)}
+		>
+			{label}
+			<strong data-filter={summary[key] ? filter : undefined} class="tabular-nums">{summary[key]}</strong>
+		</Button>
 	{/each}
 </div>
 
@@ -41,4 +39,5 @@
 	[data-filter="healthy"] { color: var(--kc-success); }
 	[data-filter="attention"] { color: var(--kc-warning); }
 	[data-filter="degraded"] { color: var(--kc-danger); }
+	strong:not([data-filter]) { color: var(--color-muted-foreground); }
 </style>
