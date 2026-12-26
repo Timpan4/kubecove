@@ -152,17 +152,16 @@ impl Inspector {
             .child(
                 div()
                     .flex()
-                    .flex_wrap()
-                    .items_center()
+                    .when(!asked, |row| row.flex_col().items_start())
+                    .when(asked, |row| row.flex_wrap().items_center())
                     .justify_between()
                     .gap(px(8.))
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .flex_1()
-                            // Below this the button moves to its own line and the text wraps.
-                            .min_w(px(180.))
+                            .when(!asked, |line| line.w_full().min_w_0())
+                            .when(asked, |line| line.flex_1().min_w(px(180.)))
                             .gap(px(8.))
                             .when(phase.shown(), |status| {
                                 status.child(ui::spinner(16., Tokens::muted_foreground()))

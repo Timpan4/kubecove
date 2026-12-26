@@ -100,9 +100,9 @@
 			{/if}
 			{#if explanation && decision}
 				<div class="flex flex-col gap-1">
-					<p class={["text-sm font-semibold", COLORS[decision]]}>{decision}</p>
+					<p class={["text-sm font-semibold", COLORS[decision]]}>{query.isError ? `Previous decision: ${decision}` : decision}</p>
 					<p class="break-words font-mono">{operationText(explanation.target)}</p>
-					<p class="break-words">{explanation.summary}</p>
+					<p class="break-words">{query.isError ? "The last check failed. Current access is unknown." : explanation.summary}</p>
 					{#if explanation.decision?.reason}<p class="break-words text-muted-foreground">{explanation.decision.reason}</p>{/if}
 					{#if explanation.decision?.evaluationError}<p class="break-words text-destructive">{explanation.decision.evaluationError}</p>{/if}
 				</div>

@@ -284,7 +284,7 @@ fn collect(
             foreign += 1;
             continue;
         };
-        if scope.cluster_labels.is_empty() {
+        {
             // Compare every retained label, including absence, even for disjoint Pods.
             let identity: Vec<_> = CLUSTER_LABELS
                 .iter()
@@ -322,7 +322,9 @@ fn collect(
         truncated,
         incomplete,
         foreign,
-        unpinned: cluster_identity.and_then(|labels| labels.into_iter().flatten().next()),
+        unpinned: cluster_identity
+            .filter(|_| scope.cluster_labels.is_empty())
+            .and_then(|labels| labels.into_iter().flatten().next()),
     })
 }
 

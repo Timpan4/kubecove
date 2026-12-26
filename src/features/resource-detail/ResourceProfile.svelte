@@ -67,7 +67,7 @@
 						<div class="grid gap-x-2 border-b py-1.5 last:border-b-0 @xs:grid-cols-[7rem_minmax(0,1fr)]">
 							<dt class="break-words text-muted-foreground">{row.label}</dt>
 							<dd class="min-w-0">
-								<div class={`flex items-start gap-1 ${row.value ? "" : "flex-wrap"}`}>
+								<div class="flex flex-wrap items-start gap-1">
 									{#if row.value}<span class="min-w-0 wrap-anywhere font-mono font-semibold">{row.value}</span>{/if}
 									{#each row.badges as badge, index (index)}
 										<Badge variant={toneBadgeVariant(badge.tone)} class={`shrink-0 ${compactToneBadgeClass(badge.tone)}`}>{badge.label}</Badge>

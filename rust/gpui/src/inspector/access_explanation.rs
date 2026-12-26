@@ -185,12 +185,12 @@ impl Inspector {
             _ => None,
         });
         let timezone = self.persisted.preferences.timestamp_timezone;
+        let older = query.is_some_and(|query| query.refresh_error().is_some());
         let status = match data {
             _ if phase.shown() => Some(area::note("access-loading", "Checking access".into())),
             Some(data) => {
                 let read_at = exact_timestamp(&data.read_at, timezone);
                 let read_at = read_at.unwrap_or_else(|| data.read_at.clone());
-                let older = query.is_some_and(|query| query.refresh_error().is_some());
                 let text = if older {
                     format!("The decision above is older. It was read {read_at}.")
                 } else {
@@ -221,7 +221,7 @@ impl Inspector {
                         .into(),
                 )
             }))
-            .children(data.map_or_default(|data| explanation(data)))
+            .children(data.map_or_default(|data| explanation(data, older)))
             .when(!asked, |answer| {
                 answer.child(operation("access-question", &question.access))
             })
@@ -279,26 +279,31 @@ fn problem(text: String) -> AnyElement {
 }
 
 /// The decision and its reason first, then who asked, then the evidence and what is missing from it.
-fn explanation(data: &Explanation) -> Vec<AnyElement> {
+fn explanation(data: &Explanation, older: bool) -> Vec<AnyElement> {
     let decision = Decision::of(data);
     let color = match decision {
         Decision::Allowed => Palette::emerald300(),
         Decision::Denied => Tokens::destructive(),
         Decision::NotAllowed | Decision::NotDecided => Palette::amber300(),
     };
-    let label = decision.label();
+    let label = if older {
+        format!("Previous decision: {}", decision.label())
+    } else {
+        decision.label().to_owned()
+    };
+    let summary = if older {
+        "The last check failed. Current access is unknown."
+    } else {
+        &data.summary
+    };
     let mut parts = vec![
         line(
             "access-decision",
-            label,
-            ui::semibold(ui::sm(label)).text_color(color),
+            &label,
+            ui::semibold(ui::sm(label.clone())).text_color(color),
         ),
         operation("access-operation", &data.target),
-        line(
-            "access-summary",
-            &data.summary,
-            ui::xs(data.summary.clone()),
-        ),
+        line("access-summary", summary, ui::xs(summary.to_owned())),
     ];
     let muted = |id: &'static str, text: String| line(id, &text, ui::muted(ui::xs(text.clone())));
     if let Some(result) = &data.decision {

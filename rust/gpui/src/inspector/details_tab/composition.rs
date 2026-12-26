@@ -461,7 +461,7 @@ pub(in crate::inspector) fn section_link(
         .flex()
         .flex_wrap()
         .gap_x(px(4.))
-        .child(ui::xs(text.to_owned()))
+        .child(ui::xs(text.to_owned()).min_w_0().max_w_full())
         .child(
             ui::medium(ui::xs(title))
                 .underline()

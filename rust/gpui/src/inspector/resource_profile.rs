@@ -241,12 +241,13 @@ fn profile_row(index: usize, row: &Row, stacked: bool, cx: &mut Context<Inspecto
                 .flex()
                 .items_start()
                 .gap(px(4.))
-                .when(row.value.is_none(), |line| line.flex_wrap())
-                .children(
-                    row.value
-                        .clone()
-                        .map(|value| ui::semibold(ui::xs(value)).font_family(MONO).min_w_0()),
-                )
+                .flex_wrap()
+                .children(row.value.clone().map(|value| {
+                    ui::semibold(ui::xs(value))
+                        .font_family(MONO)
+                        .min_w_0()
+                        .max_w_full()
+                }))
                 .children(
                     row.badges
                         .iter()

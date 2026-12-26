@@ -323,7 +323,8 @@ fn cost_table(
     let line = || {
         div()
             .flex()
-            .when(stacked, Div::flex_wrap)
+            .when(stacked, Div::flex_col)
+            .min_w_0()
             .items_center()
             .gap(px(8.))
             .px(px(6.))
@@ -334,6 +335,13 @@ fn cost_table(
     let named = |text: Div| match stacked {
         true => text.w_full(),
         false => text.flex_1().min_w_0(),
+    };
+    let metrics = || {
+        div()
+            .flex()
+            .gap(px(8.))
+            .when(stacked, |row| row.w_full().min_w_0())
+            .when(!stacked, Div::flex_none)
     };
     let cell = |text: Div| match stacked {
         true => text.flex_1().min_w_0(),
@@ -350,14 +358,16 @@ fn cost_table(
                 .role(Role::ColumnHeader)
                 .aria_label(first),
         )
-        .children(["CPU", "Memory", "Cost", "Covered"].map(|column| {
-            cell(ui::medium(ui::xs(column)))
-                .text_right()
-                .id(SharedString::from(format!("{id}-column:{column}")))
-                .test_support()
-                .role(Role::ColumnHeader)
-                .aria_label(column)
-        }));
+        .child(
+            metrics().children(["CPU", "Memory", "Cost", "Covered"].map(|column| {
+                cell(ui::medium(ui::xs(column)))
+                    .text_right()
+                    .id(SharedString::from(format!("{id}-column:{column}")))
+                    .test_support()
+                    .role(Role::ColumnHeader)
+                    .aria_label(column)
+            })),
+        );
     let rows = rows.iter().map(|row| {
         let name = model::row_name(row);
         let cells = model::cells(row, currency)
@@ -384,7 +394,7 @@ fn cost_table(
                     .role(Role::RowHeader)
                     .aria_label(name),
             )
-            .children(cells)
+            .child(metrics().children(cells))
     });
     let table = div()
         .flex()
@@ -401,7 +411,8 @@ fn cost_table(
         .id(SharedString::from(format!("{id}-scroll")))
         .test_support()
         .w_full()
-        .overflow_x_scroll()
+        .min_w_0()
+        .when(!stacked, |container| container.overflow_x_scroll())
         .child(table)
         .into_any_element()
 }

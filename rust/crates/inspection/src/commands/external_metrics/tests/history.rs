@@ -349,28 +349,30 @@ fn range_and_step_are_limited() {
 }
 
 #[tokio::test]
-async fn disjoint_pods_must_agree_on_all_unpinned_cluster_labels() {
-    for second_id in [Some("two"), None] {
-        let history = ask(&[], MetricTemplate::CpuUsage, move |_, _| {
-            let mut first = sample("shop", "api-1-a");
-            let mut second = sample("shop", "api-1-b");
-            first["cluster"] = json!("dev");
-            second["cluster"] = json!("dev");
-            first["cluster_id"] = json!("one");
-            if let Some(id) = second_id {
-                second["cluster_id"] = json!(id);
-            }
-            Some(matrix(&json!([
-                series(first, full("1")),
-                series(second, full("2")),
-            ])))
-        })
-        .await;
-        assert_eq!(history.results[0].coverage, MetricCoverage::Failed);
-        assert!(history.results[0].series.is_empty());
-        assert_eq!(
-            history.results[0].message.as_deref(),
-            Some("The provider holds several clusters. Add a cluster label to it.")
-        );
+async fn disjoint_pods_must_agree_on_all_cluster_labels() {
+    for labels in [&[][..], &[("cluster", "dev")][..]] {
+        for second_id in [Some("two"), None] {
+            let history = ask(labels, MetricTemplate::CpuUsage, move |_, _| {
+                let mut first = sample("shop", "api-1-a");
+                let mut second = sample("shop", "api-1-b");
+                first["cluster"] = json!("dev");
+                second["cluster"] = json!("dev");
+                first["cluster_id"] = json!("one");
+                if let Some(id) = second_id {
+                    second["cluster_id"] = json!(id);
+                }
+                Some(matrix(&json!([
+                    series(first, full("1")),
+                    series(second, full("2")),
+                ])))
+            })
+            .await;
+            assert_eq!(history.results[0].coverage, MetricCoverage::Failed);
+            assert_eq!(history.results[0].series.len(), 0);
+            assert_eq!(
+                history.results[0].message.as_deref(),
+                Some("The provider holds several clusters. Add a cluster label to it.")
+            );
+        }
     }
 }

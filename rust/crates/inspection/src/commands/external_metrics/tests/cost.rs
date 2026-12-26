@@ -238,3 +238,18 @@ async fn namespace_coverage_excludes_idle_and_unrequested_allocations() {
         (START + HOUR, START + 3 * HOUR)
     );
 }
+
+#[tokio::test]
+async fn identified_and_unidentified_allocations_cannot_share_a_report() {
+    let cost = ask(&["shop"], &[], |_, _| {
+        let mut unknown = allocation(1, "one", "shop", 7.0);
+        unknown["properties"]["cluster"] = Value::Null;
+        Some(answer(&[
+            set(&[("one/shop", allocation(0, "one", "shop", 1.0))]),
+            set(&[("shop", unknown)]),
+        ]))
+    })
+    .await;
+    assert_eq!(cost.coverage, MetricCoverage::Failed);
+    assert_eq!(cost.rows.len(), 0);
+}

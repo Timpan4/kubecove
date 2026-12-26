@@ -320,7 +320,7 @@ fn summarize(
         if cluster.is_some() && properties.cluster.as_ref() != cluster {
             continue;
         }
-        clusters.extend(properties.cluster.clone());
+        clusters.insert(properties.cluster.clone());
         // Two clusters can have a namespace of the same name.
         if clusters.len() > 1 {
             return Err(Failure::SeveralClusters);

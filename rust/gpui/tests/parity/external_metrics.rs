@@ -82,9 +82,20 @@ fn provider(window: &mut Window, shown: &str) -> String {
 
 /// The cells of one row of a cost table, in column order.
 fn cost_cells(window: &mut Window, section: &str, row: &str) -> Vec<String> {
+    let viewport =
+        (section == "workload-cost").then(|| window.find("workload-cost-scroll").bounds());
     (0..4)
         .map(|column| {
             let cell = window.find(format!("{section}-cell:{row}:{column}"));
+            if let Some(viewport) = viewport {
+                let bounds = cell.bounds();
+                assert!(
+                    bounds.left() >= viewport.left()
+                        && bounds.right() <= viewport.right()
+                        && bounds.right() > bounds.left(),
+                    "workload cost column {column} is clipped"
+                );
+            }
             cell.label().unwrap_or_default().to_owned()
         })
         .collect()

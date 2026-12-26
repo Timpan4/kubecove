@@ -113,7 +113,7 @@
         {"action": "configureAccessCapacity", "state": "access-allowed"},
         {"action": "recheckAccess"},
         {"action": "expectOlderAccessDecision", "error": "Scripted read: network"},
-        {"action": "expectAccessDecision", "decision": "Not allowed", "operation": "get deployments.apps payments-api in payments", "summary": "Kubernetes does not allow this now, and no observed binding matches it. 1 comes close."},
+        {"action": "expectAccessDecision", "decision": "Previous decision: Not allowed", "operation": "get deployments.apps payments-api in payments", "summary": "The last check failed. Current access is unknown."},
         {"action": "mockTiming", "control": {"operation": "release", "command": "get_access_explanation", "context": "mock-dev"}},
         {"action": "recheckAccess"},
         {"action": "expectAccessDecision", "decision": "Allowed", "operation": "get deployments.apps payments-api in payments", "summary": "Kubernetes allows this now, and 1 observed binding matches it."}

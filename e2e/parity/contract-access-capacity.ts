@@ -16,7 +16,7 @@ export const accessCapacitySteps = {
 	/** The form names another action, so the last answer is gone until the user asks again. */
 	expectNoAccessDecision: noPayload,
 	expectAccessDecision: (item) => ({
-		decision: oneOf(DECISIONS, item.decision, "an access decision"),
+		decision: oneOf([...DECISIONS, ...DECISIONS.map((value) => `Previous decision: ${value}` as const)], item.decision, "an access decision"),
 		operation: string(item.operation),
 		summary: string(item.summary),
 	}),
