@@ -360,7 +360,8 @@ fn a_double_click_starts_one_upload(cx: &mut TestAppContext) {
         }
     });
     assert_eq!(backend.container_files.started(), ["review-1"]);
-    expect_label(cx, h, STATUS, "Completed");
+    // The fixture returns no checksum verification with the completed transfer.
+    expect_label(cx, h, STATUS, "Completed, unverified");
     // The open directory now holds the new file.
     assert_eq!(*backend.container_files.reads.lock().unwrap(), ["/", "/"]);
 }
@@ -545,7 +546,7 @@ fn an_upload_being_put_in_place_shows_its_real_end_after_the_pod_was_replaced(
     expect_label(cx, h, STATUS, "Copying, 50%");
     files.release();
     cx.run_until_parked();
-    expect_label(cx, h, STATUS, "Completed");
+    expect_label(cx, h, STATUS, "Completed, unverified");
     expect_shown(cx, h, "container-transfer-detail", false);
     // The old Pod's directory is not read again.
     assert_eq!(*files.reads.lock().unwrap(), ["/"]);
