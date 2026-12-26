@@ -77,12 +77,24 @@ pub(super) struct DialogChoices {
     pub insecure: bool,
     pub remember: bool,
     /// Keep the service and its overrides when temporarily viewing the URL form.
-    pub external: bool,
+    pub source: Option<ServerSource>,
     pub endpoint: Option<ArgoServerEndpoint>,
 }
+#[derive(Clone, Copy)]
+pub(super) enum ServerSource {
+    Service,
+    External,
+}
 impl DialogChoices {
+    pub fn uses_service(&self) -> bool {
+        match self.source {
+            Some(ServerSource::Service) => true,
+            Some(ServerSource::External) => false,
+            None => self.endpoint.is_some(),
+        }
+    }
     pub fn tunnel(&self) -> Option<&ArgoServerEndpoint> {
-        self.endpoint.as_ref().filter(|_| !self.external)
+        self.endpoint.as_ref().filter(|_| self.uses_service())
     }
 }
 /// The text one web dialog keeps until it unmounts: its server URL, its Advanced fields and
@@ -251,8 +263,11 @@ impl Connections {
     pub(super) fn ready_to_connect(&self, cx: &gpui_kit::App) -> bool {
         let fields = self.fields();
         let credential = &fields.credential;
-        let has_endpoint =
-            self.choices().tunnel().is_some() || !fields.url.read(cx).value().trim().is_empty();
+        let has_endpoint = if self.choices().uses_service() {
+            self.choices().endpoint.is_some()
+        } else {
+            !fields.url.read(cx).value().trim().is_empty()
+        };
         let complete = if self.choices().local {
             !credential.username.read(cx).value().is_empty()
                 && !credential.password.read(cx).value().is_empty()

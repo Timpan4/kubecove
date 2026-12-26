@@ -173,9 +173,10 @@ export const argoActions = {
 		const text = page.getByText(step.text, { exact: false }).first();
 		await text.waitFor({ state: "attached" });
 		// A collapsed native select displays its selected option through the control.
-		if (await text.evaluate((node) => node instanceof HTMLOptionElement)) {
+		const selected = await text.evaluate((node) => node instanceof HTMLOptionElement ? node.selected : null);
+		if (selected !== null) {
 			await text.locator("..").waitFor();
-			if (!(await text.evaluate((node) => (node as HTMLOptionElement).selected))) throw new Error("Expected the discovered service to be selected");
+			if (!selected) throw new Error("Expected the discovered service to be selected");
 			return;
 		}
 		const technical = page.locator("details").filter({ has: text });

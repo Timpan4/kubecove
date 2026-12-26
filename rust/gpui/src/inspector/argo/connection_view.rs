@@ -261,6 +261,23 @@ impl Inspector {
                 .child(ui::xs("Your Argo CD credential will be sent to this workload. A workload behind this Service can receive it."))
                 .child(ui::xs(super::profiles::endpoint_label(endpoint)))
                 .child(ui::xs(format!("Pod {}",preview.pod_name)).id("argo-tunnel-target").test_support().aria_label(workload));
+            let labeled = state.servers.iter().any(|server| {
+                server.argo_labeled
+                    && server
+                        .endpoint
+                        .as_ref()
+                        .is_some_and(|candidate| same_server(endpoint, candidate))
+            });
+            if !labeled {
+                let warning = "Could not verify the standard Argo CD Service label (app.kubernetes.io/part-of=argocd).";
+                review = review.child(
+                    ui::xs(warning)
+                        .text_color(Tokens::destructive())
+                        .id("argo-review-unlabeled")
+                        .test_support()
+                        .aria_label(warning),
+                );
+            }
             if let Some(sha) = &preview.certificate_sha256 {
                 let fingerprint = sha
                     .as_bytes()
@@ -270,6 +287,15 @@ impl Inspector {
                     .join(":");
                 review = review.child(ui::xs(format!("SHA-256 {fingerprint}")))
                     .child(ui::muted(ui::xs("Only this certificate is accepted later. If Argo CD replaces it, you confirm again.")));
+            } else {
+                let warning = "HTTP sends credentials without TLS. Any pod behind this service can receive them.";
+                review = review.child(
+                    ui::xs(warning)
+                        .text_color(Tokens::destructive())
+                        .id("argo-review-http")
+                        .test_support()
+                        .aria_label(warning),
+                );
             }
             return review
                 .child(ui::xs(
@@ -323,7 +349,7 @@ impl Inspector {
                     .test_support()
                     .child(if state.busy() {
                         "Connecting…"
-                    } else if state.choices().tunnel().is_some() {
+                    } else if state.choices().uses_service() {
                         "Review connection"
                     } else {
                         "Connect"

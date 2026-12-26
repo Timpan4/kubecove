@@ -19,6 +19,8 @@ pub struct ArgoControls {
     pub forget_fail: AtomicBool,
     pub forgotten: Mutex<Vec<String>>,
     pub discovery_fail: AtomicBool,
+    pub unavailable_service: AtomicBool,
+    pub http_service: AtomicBool,
     pub reviews: Mutex<Vec<ArgoOperationRequest>>,
     pub lazy: AtomicBool,
     pub comparison_gate: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
@@ -148,16 +150,19 @@ impl ArgoControls {
                 ))
             });
         }
-        Box::pin(async {
+        let unavailable = self.unavailable_service.load(Ordering::SeqCst);
+        let http = self.http_service.load(Ordering::SeqCst);
+        Box::pin(async move {
             Ok(vec![kubecove_lib::models::ArgoServerCapability {
+                unavailable_reason: unavailable.then(|| "No ready pods".into()),
                 id: "fixture-service".into(),
                 name: "argocd-server".into(),
                 namespace: Some("argocd".into()),
                 endpoint: Some(kubecove_lib::models::ArgoServerEndpoint::ServiceTunnel {
                     namespace: "argocd".into(),
                     service_name: "argocd-server".into(),
-                    service_port: 443,
-                    scheme: "https".into(),
+                    service_port: if http { 80 } else { 443 },
+                    scheme: if http { "http" } else { "https" }.into(),
                     root_path: None,
                     tls_server_name: None,
                 }),
@@ -167,6 +172,7 @@ impl ArgoControls {
     }
     pub fn preview(&self) -> Read<kubecove_lib::models::ArgoTunnelTargetPreview> {
         let gate = self.preview_gate.lock().unwrap().take();
+        let http = self.http_service.load(Ordering::SeqCst);
         let fail = self.preview_fail.load(Ordering::SeqCst);
         Box::pin(async move {
             if let Some(gate) = gate {
@@ -182,7 +188,7 @@ impl ArgoControls {
                 namespace: "argocd".into(),
                 service_name: "argocd-server".into(),
                 pod_name: "fixture-pod".into(),
-                certificate_sha256: Some("3f".repeat(32)),
+                certificate_sha256: (!http).then(|| "3f".repeat(32)),
             })
         })
     }

@@ -3,7 +3,7 @@ use super::super::{
     Inspector,
     controls::{Variant, button},
 };
-use super::connection::connectable_endpoint;
+use super::connection::{ServerSource, connectable_endpoint};
 use super::connection_view::{same_server, toggled};
 use crate::{targets::TestSupportExt, theme::Tokens, ui};
 use gpui_kit::{
@@ -66,7 +66,7 @@ impl Inspector {
         let choices = state.choices_mut();
         choices.endpoint = Some(endpoint);
         choices.services_open = false;
-        choices.external = false;
+        choices.source = Some(ServerSource::Service);
         state.editing = None;
         state.step.clear_preview();
         cx.notify();
@@ -76,7 +76,7 @@ impl Inspector {
         let state = &self.argo.connections;
         let choices = state.choices();
         let fields = state.fields();
-        let tunnel = choices.tunnel().is_some();
+        let tunnel = choices.uses_service();
         let source = group().children(
             [
                 ("argo-discovered", "Service tunnel", true),
@@ -93,7 +93,11 @@ impl Inspector {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let state = &mut this.argo.connections;
                         let choices = state.choices_mut();
-                        choices.external = !service;
+                        choices.source = Some(if service {
+                            ServerSource::Service
+                        } else {
+                            ServerSource::External
+                        });
                         choices.services_open = false;
                         state.editing = None;
                         state.step.clear_preview();
@@ -218,46 +222,59 @@ impl Inspector {
                 let warning = "HTTP sends credentials without TLS. Any pod behind this service can receive them.";
                 form = form.child(ui::xs(warning).text_color(Tokens::destructive()));
             }
-        } else {
+        } else if !tunnel {
             form = form.child(ui::xs("Argo CD server URL")).child(
                 Input::new(&fields.url)
                     .id("argo-url")
                     .aria_label("Argo CD server URL"),
             );
         }
-        form = form.child(
-            div().flex().child(
-                button(Variant::Ghost, 24., false)
-                    .id("argo-advanced")
-                    .test_support()
-                    .aria_label("Advanced")
-                    .aria_toggled(toggled(choices.advanced))
-                    .child(ui::icon(
-                        if choices.advanced {
-                            "chevron-down"
-                        } else {
-                            "chevron-right"
-                        },
-                        14.,
-                        Tokens::muted_foreground(),
-                    ))
-                    .child(ui::muted(ui::xs("Advanced")))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.argo.connections.choices_mut().advanced ^= true;
-                        cx.notify();
-                    })),
-            ),
-        );
-        if choices.advanced && tunnel {
+        if !tunnel || !services.is_empty() {
+            form = form.child(
+                div().flex().child(
+                    button(Variant::Ghost, 24., false)
+                        .id("argo-advanced")
+                        .test_support()
+                        .aria_label("Advanced")
+                        .aria_toggled(toggled(choices.advanced))
+                        .child(ui::icon(
+                            if choices.advanced {
+                                "chevron-down"
+                            } else {
+                                "chevron-right"
+                            },
+                            14.,
+                            Tokens::muted_foreground(),
+                        ))
+                        .child(ui::muted(ui::xs("Advanced")))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.argo.connections.choices_mut().advanced ^= true;
+                            cx.notify();
+                        })),
+                ),
+            );
+        }
+        if tunnel && (choices.advanced || services.is_empty()) {
             for server in &state.servers {
                 if let Some(reason) = &server.unavailable_reason {
-                    form = form.child(ui::muted(ui::xs(format!(
+                    let message = format!(
                         "{}/{}: {reason}",
                         server.namespace.as_deref().unwrap_or("unknown"),
                         server.name
-                    ))));
+                    );
+                    form = form.child(
+                        ui::muted(ui::xs(message.clone()))
+                            .id(gpui_kit::SharedString::from(format!(
+                                "argo-unavailable:{}",
+                                server.id
+                            )))
+                            .test_support()
+                            .aria_label(message),
+                    );
                 }
             }
+        }
+        if choices.advanced && choices.tunnel().is_some() {
             form = form
                 .child(ui::xs("Root path"))
                 .child(
@@ -271,7 +288,7 @@ impl Inspector {
                         .id("argo-tls-name")
                         .aria_label("TLS server name"),
                 );
-        } else if choices.advanced {
+        } else if choices.advanced && !tunnel {
             form = form
                 .child(ui::xs("Custom CA PEM (session only)"))
                 .child(
