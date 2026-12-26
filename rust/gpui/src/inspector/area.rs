@@ -23,6 +23,9 @@ pub(super) const WORKLOADS: &[(&str, &str)] = &[
     ("CronJob", "batch/v1"),
 ];
 
+/// The kind with a Debug containers and Container files section.
+pub(super) const PODS: &[(&str, &str)] = &[("Pod", "v1")];
+
 /// The open object when it is one of `kinds`, with the UID the user opened. A custom resource can
 /// have the same kind name, so a known API version must match too.
 pub(super) fn target(detail: &ResourceDetail, kinds: &[(&str, &str)]) -> Option<ResourceSummary> {
@@ -51,6 +54,8 @@ pub(super) fn open_detail(
     detail.capacity_chain = super::capacity_chain::CapacityChain::new(detail, window, cx);
     detail.metric_history = super::metric_history::MetricHistory::new(detail, window, cx);
     detail.workload_cost = super::workload_cost::WorkloadCost::new(detail, window, cx);
+    detail.debug_containers = super::debug_containers::DebugContainers::new(detail, window, cx);
+    detail.container_files = super::container_files::ContainerFiles::new(detail, window, cx);
 }
 
 impl Inspector {
@@ -65,6 +70,8 @@ impl Inspector {
         self.load_capacity_chain(cx);
         self.load_metric_history(cx);
         self.load_workload_cost(cx);
+        self.load_debug_containers(cx);
+        self.load_container_files(cx);
     }
 }
 

@@ -65,6 +65,26 @@ pub(super) fn stop_forward(backend: &NativeBackend, id: String) -> Read<bool> {
     backend.read(async move { commands::stop_port_forward(id, State::new(&registry)).await })
 }
 pub(super) fn exec(backend: &NativeBackend, request: PodExecSessionRequest) -> Read<ExecStream> {
+    open(backend, |channel, registry| async move {
+        commands::start_pod_exec_session(request, channel, State::new(&registry)).await
+    })
+}
+/// Joins the shell of a debug container. The session is an exec session from here on.
+pub(super) fn attach_debug(
+    backend: &NativeBackend,
+    request: DebugAttachRequest,
+) -> Read<ExecStream> {
+    open(backend, |channel, registry| async move {
+        commands::start_debug_attach_session(request, channel, State::new(&registry)).await
+    })
+}
+fn open<F>(
+    backend: &NativeBackend,
+    start: impl FnOnce(Channel<PodExecSessionMessage>, commands::PodExecRegistry) -> F + Send + 'static,
+) -> Read<ExecStream>
+where
+    F: Future<Output = Result<PodExecSessionSummary, AppError>> + Send,
+{
     let registry = backend.exec_sessions.clone();
     let runtime = backend
         .runtime
@@ -75,8 +95,7 @@ pub(super) fn exec(backend: &NativeBackend, request: PodExecSessionRequest) -> R
     backend.read(async move {
         let (sender, messages) = mpsc::unbounded_channel();
         let channel = Channel::new(move |message| sender.send(message).map_err(|_| ChannelClosed));
-        let summary =
-            commands::start_pod_exec_session(request, channel, State::new(&registry)).await?;
+        let summary = start(channel, registry.clone()).await?;
         let owner = StopExec {
             id: summary.id.clone(),
             registry,

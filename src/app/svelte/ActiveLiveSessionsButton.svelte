@@ -17,7 +17,7 @@
 	import RetainedSessions from "@/features/live-sessions/RetainedSessions.svelte";
 	import { refreshLiveSessionQueries, trackLiveSessionUi } from "@/features/live-sessions/sessionPolling.svelte";
 	import { openExecSessions, showOpenExecSession } from "@/features/live-sessions/openExecSessions.svelte";
-	import { podExecCommandText } from "@/features/live-sessions/podExecHelpers";
+	import { podExecActivity } from "@/features/live-sessions/podExecHelpers";
 	import { podExecQueryOptions, stopPodExec } from "@/features/live-sessions/podExecLifecycle";
 	import {
 		execControlName,
@@ -193,7 +193,7 @@
 									</div>
 									<div class="break-all text-xs text-muted-foreground">Context: {session.clusterContext}</div>
 									<div class="truncate font-mono text-xs text-muted-foreground">
-										{podExecCommandText(session.command)}
+										{podExecActivity(session)}
 									</div>
 									{#if showKubeconfigSourceLabels && session.kubeconfigSourceLabel}
 										<div class="truncate text-xs text-muted-foreground">

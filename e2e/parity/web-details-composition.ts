@@ -7,6 +7,7 @@ import { tabTo } from "./web-keyboard";
 const TITLES = new Map<string, string>([
 	...Object.entries(SECTION_TITLES), ["incident", "Incident summary"],
 	["capacity", "Capacity"], ["metricHistory", "Metric history"], ["workloadCost", "Workload cost"],
+	["debugContainers", "Debug containers"], ["containerFiles", "Container files"],
 ]);
 
 const section = (page: Page, title: string) => {

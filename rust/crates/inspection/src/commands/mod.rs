@@ -1,6 +1,7 @@
 mod access_explanation;
 pub mod account;
 mod capacity_chain;
+mod debug_containers;
 pub mod discovery;
 mod event_projection;
 pub mod events;
@@ -37,6 +38,10 @@ pub use account::{
     get_my_account, list_kubecove_users, update_kubecove_user,
 };
 pub use capacity_chain::get_capacity_chain;
+pub use debug_containers::{
+    DebugContainerReviewStore, execute_debug_container, get_debug_container_state,
+    get_debug_container_status, preview_debug_container,
+};
 pub use discovery::{list_present_custom_resource_kinds, list_resource_kinds, resource_kinds_from};
 pub use events::{list_resource_events, list_workspace_events, resource_events_from};
 pub use external_metrics::{

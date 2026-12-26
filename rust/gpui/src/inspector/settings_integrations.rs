@@ -244,6 +244,7 @@ impl Inspector {
 
     /// Comparisons and answers of the previous person. Their running tasks end here.
     fn forget_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.debug = Default::default();
         self.access_explanation = Default::default();
         self.fleet = super::fleet::Fleet::new(window, cx);
     }

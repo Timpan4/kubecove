@@ -338,10 +338,16 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
             if string(step, "status") == "closed" {
                 assert!(window.try_find("session-dock").is_none());
             } else {
+                let container = string(step, "container");
+                // A tab that joined a debug container has no command of its own.
+                let command = if container.starts_with("kubecove-debug-") {
+                    "debug"
+                } else {
+                    "sh"
+                };
                 let suffix = format!(
-                    " · {} · {}, {}",
-                    step["command"].as_str().unwrap_or("sh"),
-                    string(step, "container"),
+                    " · {} · {container}, {}",
+                    step["command"].as_str().unwrap_or(command),
                     string(step, "status")
                 );
                 assert!(

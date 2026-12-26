@@ -110,7 +110,7 @@ impl RemoteConnection {
         result
     }
 
-    fn redact(&self, error: AppError) -> AppError {
+    pub(super) fn redact(&self, error: AppError) -> AppError {
         redact(
             error,
             &[
@@ -355,7 +355,7 @@ impl RemoteConnection {
     /// HTTP 401 means the sign-in is gone; 409 with kind Session means the
     /// session is (ADR 0031 session-state table). The socket, its tunnel
     /// relays and channel deliveries stop with it.
-    fn observe_refusal(&self, status: StatusCode, error: &AppError) {
+    pub(super) fn observe_refusal(&self, status: StatusCode, error: &AppError) {
         let state = if status == StatusCode::UNAUTHORIZED {
             RemoteSessionState::SignInExpired
         } else if status == StatusCode::CONFLICT && error.kind == AppErrorKind::Session {

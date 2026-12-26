@@ -36,6 +36,7 @@ fn test_summary(id: &str) -> PodExecSessionSummary {
         pod_name: "api-0".to_string(),
         container: Some("api".to_string()),
         command: vec!["/bin/sh".to_string()],
+        attach: false,
         stdin: true,
         tty: true,
         terminal_cols: 100,

@@ -7,6 +7,7 @@
 		invalidatePodExecQueries,
 		podExecCommandLabel,
 		podExecTarget,
+		startDebugAttach,
 		startPodExec,
 		stopPodExec,
 	} from "@/features/live-sessions";
@@ -20,6 +21,8 @@
 	import type {
 		PodExecSessionMessage,
 		PodExecSessionStatus,
+		PodExecSessionSummary,
+		PodExecTerminalSize,
 		ResourceSummary,
 	} from "@/lib/types";
 	import type { ExecStart } from "@/features/live-sessions/execReview";
@@ -38,6 +41,7 @@
 		kubeconfigSourceKey,
 		container,
 		command,
+		attach = false,
 		visible,
 		startKey,
 		sessionId = $bindable(null),
@@ -49,6 +53,8 @@
 		kubeconfigSourceKey?: string;
 		container: string;
 		command: readonly string[];
+		/** Joins the container's own shell instead of running `command`. */
+		attach?: boolean;
 		visible: boolean;
 		startKey: ExecStart;
 		/** Set only while the backend session is live. */
@@ -179,7 +185,7 @@
 				ended("exited", event.exitCode === undefined ? "exited" : `exited with code ${event.exitCode}`);
 				return;
 			case "stopped":
-				ended("stopped", "session stopped");
+				ended("stopped", attach ? "detached" : "session stopped");
 		}
 	}
 
@@ -188,6 +194,32 @@
 			startTask = null;
 		});
 		return startTask;
+	}
+
+	type Start = (channel: ReturnType<typeof createPodExecChannel>, identity: ExecStart) => Promise<PodExecSessionSummary>;
+	type Prepared = { ok: true; intro: string; start: Start } | { ok: false; message: string };
+
+	function prepareExec({ cols, rows }: PodExecTerminalSize): Prepared {
+		const built = buildPodExecRequest(resource, { command, container, podUid, cols, rows }, kubeconfigSourceKey);
+		if (!built.ok) return built;
+		return {
+			ok: true,
+			intro: `Starting ${podExecCommandLabel(command)} on ${podExecTarget(resource, container)}`,
+			start: (channel, identity) => startPodExec({ client, request: built.request, channel, identity, invalidateQueries }),
+		};
+	}
+
+	function prepareAttach(terminalSize: PodExecTerminalSize): Prepared {
+		const { cluster, namespace, name } = resource;
+		if (!namespace || !podUid) return { ok: false, message: "Attach needs the exact Pod. Open its details and attach again." };
+		const target = { clusterContext: cluster, namespace, podName: name, podUid };
+		return {
+			ok: true,
+			intro: `Attaching to ${podExecTarget(resource, container)}\r\nPress Enter if no prompt shows. Closing this tab detaches. Type exit to end the shell.`,
+			start: (channel, identity) => startDebugAttach({
+				client, request: { target, container, terminalSize, kubeconfigEnvVar: kubeconfigSourceKey }, channel, identity, invalidateQueries,
+			}),
+		};
 	}
 
 	async function runStart() {
@@ -199,20 +231,11 @@
 		await tick();
 		if (run !== startRun) return;
 		terminal?.fit();
-		const built = buildPodExecRequest(
-			resource,
-			{
-				command,
-				container,
-				podUid,
-				cols: terminal?.cols ?? DEFAULT_COLS,
-				rows: terminal?.rows ?? DEFAULT_ROWS,
-			},
-			kubeconfigSourceKey,
-		);
-		if (!built.ok) {
+		const size = { cols: terminal?.cols ?? DEFAULT_COLS, rows: terminal?.rows ?? DEFAULT_ROWS };
+		const begin = attach ? prepareAttach(size) : prepareExec(size);
+		if (!begin.ok) {
 			status = "error";
-			error = built.message;
+			error = begin.message;
 			return;
 		}
 		const identity = startKey;
@@ -223,10 +246,10 @@
 		channel = nextChannel;
 		status = "starting";
 		terminal?.writeln(
-			`${DIM}Starting ${podExecCommandLabel(command)} on ${podExecTarget(resource, container)}${RESET}\r\n`,
+			`${DIM}${begin.intro}${RESET}\r\n`,
 		);
 		try {
-			const summary = await startPodExec({ client, request: built.request, channel: nextChannel, identity, invalidateQueries });
+			const summary = await begin.start(nextChannel, identity);
 			if (channel !== nextChannel) {
 				// The tab stopped, closed, or unmounted, or the session already ended,
 				// while start was in flight. Stop it so no session runs without a tab.
@@ -277,7 +300,7 @@
 			status = "stopped";
 			input?.dispose();
 			input = null;
-			terminal?.writeln(`\r\n${DIM}[stopping session]${RESET}`);
+			terminal?.writeln(`\r\n${DIM}[${attach ? "detaching" : "stopping session"}]${RESET}`);
 			stopTask = stopBackendSession(liveSessionId);
 			stopped = await stopTask;
 			stopTask = null;
@@ -286,13 +309,13 @@
 				void invalidatePodExecQueries(invalidateQueries);
 			}
 		} else {
-			ended("stopped", "stopping session");
+			ended("stopped", attach ? "detaching" : "stopping session");
 			// Still starting: the start gives up or, once its channel is closed, stops its own
 			// session. The backend start returns right after registering, so this wait is short.
 			await startInFlight;
 			stopped = sessionId === null;
 		}
-		if (stopped) terminal?.writeln(`${DIM}[session stopped]${RESET}`);
+		if (stopped) terminal?.writeln(`${DIM}[${attach ? "detached" : "session stopped"}]${RESET}`);
 		return stopped;
 	}
 </script>
@@ -300,7 +323,7 @@
 <div class="absolute inset-0 flex flex-col" class:hidden={!visible}>
 	{#if error}
 		<div class="max-h-[60%] shrink-0 overflow-y-auto p-2">
-			<FriendlyError {error} context={{ operation: "exec", fallbackTitle: "Exec failed" }} />
+			<FriendlyError {error} context={{ operation: "exec", fallbackTitle: attach ? "Attach failed" : "Exec failed" }} />
 		</div>
 	{/if}
 	<div bind:this={host} class="min-h-0 flex-1 px-2.5 pt-2"></div>

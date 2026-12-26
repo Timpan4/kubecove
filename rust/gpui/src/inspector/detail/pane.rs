@@ -300,7 +300,7 @@ impl Inspector {
                         .gap(px(12.))
                         .children(super::super::delivery_trace::replaced_notice(detail))
                         // `@xs:grid-cols-[7rem_minmax(0,1fr)]` inside the section's padding.
-                        .child(details_tab(self, detail, width - 58. < 320., cx))
+                        .child(details_tab(self, detail, width, width - 58. < 320., cx))
                         .into_any_element(),
                     DetailTab::Forward => self.forward_tab(cx).into_any_element(),
                     DetailTab::Exec => self.exec_view(cx),
@@ -365,6 +365,7 @@ impl Inspector {
                             DetailTab::Details
                                 | DetailTab::Events
                                 | DetailTab::Argo
+                                | DetailTab::Exec
                                 | DetailTab::Forward
                                 | DetailTab::Revisions
                         ) || (detail.tab == DetailTab::Actions && detail.flux_operations.is_some()),
