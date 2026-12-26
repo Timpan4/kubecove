@@ -9,3 +9,7 @@ pub(super) mod debug_containers;
 pub(super) mod external_metrics;
 #[path = "fleet.rs"]
 pub(super) mod fleet;
+#[path = "manifest_projects.rs"]
+pub(super) mod manifest_projects;
+#[path = "plans.rs"]
+pub(super) mod plans;

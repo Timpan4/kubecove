@@ -325,6 +325,11 @@
 		...tablePage,
 		entries: buildPageEntries(tablePage, scope.collapsedGroups, selectedResource),
 	});
+	// Kinds found later join "all" without a change of scope.
+	const selectionScopeKey = $derived(JSON.stringify([
+		workspaceReadContext.workspaceId, workspaceReadContext.kubeconfigSourceKey, reads.contexts, readNamespaces,
+		scope.kindMode === "all" ? "all" : scope.selectedKinds.map(kindKey), gitOpsFocusApplication?.namespace, gitOpsFocusApplication?.name,
+	]));
 	const filterTableTopology = createTableTopologyFilter();
 	const topology = $derived(filterTableTopology(
 		groups.mapSource.topology, groups.mapSource.rows, hideHistoricalReplicaSets,
@@ -685,6 +690,7 @@
 				sort={tableSort} onSortChange={(sort) => { scope.sortColumn = sort.id; scope.sortDesc = sort.desc; }} bind:collapsedGroups={scope.collapsedGroups}
 				{selectedResource} metricsIndex={reads.metricsIndex} contexts={reads.contexts} {title}
 				{pinnedResourceKeys} {updatesCurrent} {selectResource} {onResourcePinToggle}
+				{client} kubeconfigSourceKey={workspaceReadContext.kubeconfigSourceKey} scopeKey={selectionScopeKey} scopeRows={scopedRows}
 				group={groups.tableGroup} onGroupClear={() => { groups.clearTableGroup(); scope.pageIndex = 0; }}
 			/>
 		</div>

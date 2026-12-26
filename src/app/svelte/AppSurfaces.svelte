@@ -2,6 +2,7 @@
 	const loadGitOps = () => import("@/features/gitops/GitOpsSurface.svelte");
 	const loadDeliveries = () => import("@/features/gitops/DeliveryListSurface.svelte");
 	const loadFleet = () => import("@/features/fleet/FleetPage.svelte");
+	const loadManifests = () => import("@/features/manifest-projects/ManifestProjectsPage.svelte");
 	const loadHelm = () => import("@/features/helm/HelmSurface.svelte");
 	const loadRbac = () => import("@/features/rbac/RbacSurface.svelte");
 	const loadIncidents = () => import("@/features/incidents/IncidentSurface.svelte");
@@ -162,6 +163,12 @@
 	{#key connectionKey}
 		<DeferredSurface load={loadFleet} label="fleet">
 			{#snippet children(FleetPage)}<FleetPage {...pageProps} onBack={openOverview} />{/snippet}
+		</DeferredSurface>
+	{/key}
+{:else if viewMode === "manifests"}
+	{#key connectionKey}
+		<DeferredSurface load={loadManifests} label="manifests">
+			{#snippet children(ManifestProjectsPage)}<ManifestProjectsPage {...pageProps} />{/snippet}
 		</DeferredSurface>
 	{/key}
 {:else if viewMode === "argo" && selectedNode?.type === "kind" && selectedNode.kind === DELIVERIES_LABEL}

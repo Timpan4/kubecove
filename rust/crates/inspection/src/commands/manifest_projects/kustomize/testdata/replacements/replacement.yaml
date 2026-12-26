@@ -1,0 +1,9 @@
+- source:
+    kind: Service
+    name: web
+  targets:
+    - select:
+        kind: ConfigMap
+        name: copy
+      fieldPaths:
+        - data.service

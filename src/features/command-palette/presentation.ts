@@ -1,5 +1,5 @@
 import {
-	Activity, ArrowRightLeft, Box, Boxes, Clock, Database, FileCodeCorner, FileCog, Folder,
+	Activity, ArrowRightLeft, Box, Boxes, Clock, Database, FileCodeCorner, FileCog, Folder, FolderOpen,
 	GitBranch, GitCompareArrows, HardDrive, Layers, LockKeyhole, Network, Package, PanelsTopLeft,
 	Rocket, RotateCcw, Server, Settings, Shield, SlidersHorizontal, Table2, Waypoints,
 } from "lucide-svelte";
@@ -33,7 +33,7 @@ const icons = new Map<string, typeof Box>([
 	["StorageClass", HardDrive], ["Storage", HardDrive], ["PersistentVolume", Database],
 	["PersistentVolumeClaim", Database], ["Secret", LockKeyhole], ["Config", FileCog],
 	["ConfigMap", FileCog], ["GitOps", GitBranch], ["Incidents", Activity], ["RBAC", Shield],
-	["Helm", Package], ["Releases", Package], ["Fleet", Server],
+	["Helm", Package], ["Releases", Package], ["Fleet", Server], ["Manifests", FolderOpen],
 ]);
 
 type ResourcePreviewFields = {

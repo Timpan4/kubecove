@@ -16,6 +16,8 @@ pub(super) const RESTART_COUNT_NOT_REPORTED: &str = "Restart count not reported"
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Column {
+    /// The bulk selection's checkbox (`table/select.rs`).
+    Select,
     Name,
     Status,
     /// The row's Kubernetes context, shown when the workspace has several.
@@ -34,6 +36,7 @@ pub(super) enum Column {
 impl Column {
     pub(super) fn label(self) -> &'static str {
         match self {
+            Column::Select => "Select",
             Column::Name => "Name",
             Column::Status => "Status",
             Column::Context => "Context",
@@ -49,7 +52,7 @@ impl Column {
         }
     }
 
-    /// The sort that this column's header applies. `Owner` and the pin column have none.
+    /// The sort that this column's header applies. `Owner` and the two control columns have none.
     pub(super) fn sort_column(self) -> Option<SortColumn> {
         Some(match self {
             Column::Name => SortColumn::Name,
@@ -62,13 +65,14 @@ impl Column {
             Column::Cpu => SortColumn::Cpu,
             Column::Memory => SortColumn::Memory,
             Column::Age => SortColumn::Age,
-            Column::Owner | Column::Pin => return None,
+            Column::Select | Column::Owner | Column::Pin => return None,
         })
     }
 
     /// `<colgroup>` widths in px; Name takes the remaining width.
     pub(super) fn width(self) -> f32 {
         match self {
+            Column::Select => 40.,
             Column::Name => 250.,
             Column::Status => 130.,
             // Sized for "admin@solid-k8s", the longest fixture context name;

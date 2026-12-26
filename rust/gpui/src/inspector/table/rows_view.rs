@@ -18,7 +18,8 @@ use super::super::table_controls::{group_row_id, pin_id_of, sort_id};
 use super::super::table_status::row_height_key;
 use super::super::windowed::row_id;
 use super::declared::DeclaredColumns;
-use super::sticky;
+use super::select::{SELECT_PAGE_ID, select_id_of};
+use super::{RowHandle, sticky};
 use crate::model::{Entry, RowsId, SelectionIdentity, TablePage, TableView, project_table_page};
 use crate::preferences::{ResourceGrouping, TimestampTimezone};
 use crate::table_sort::{self, Sort};
@@ -111,6 +112,26 @@ impl Prepared {
         row.is_some_and(|row| self.page.entries.contains(&Entry::Row(row)))
     }
 
+    /// The entry and row of each row the page draws, in table order. A collapsed group hides its rows.
+    pub fn drawn_rows<'a>(
+        &'a self,
+        rows: &'a [ResourceSummary],
+    ) -> impl DoubleEndedIterator<Item = (usize, RowHandle)> + 'a {
+        let entries = self.page.entries.iter().enumerate();
+        entries.filter_map(move |(entry, own)| {
+            let Entry::Row(row) = own else {
+                return None;
+            };
+            let index = self.page.rows[*row];
+            let handle = RowHandle {
+                index,
+                id: self.ids[*row].clone(),
+                api_version: rows[index].api_version.clone(),
+            };
+            Some((entry, handle))
+        })
+    }
+
     /// Whether `next` shows what this page shows: the same header, entries and
     /// rows, none of which a patch has replaced since.
     fn shows_same_as(&self, next: &Self, inspector: &Inspector) -> bool {
@@ -141,6 +162,8 @@ struct Appearance {
     tops: Rc<[f32]>,
     pinned: Vec<bool>,
     returned: Option<SharedString>,
+    /// Changes with the bulk selection.
+    selection: u64,
     exact_timestamps: bool,
     timezone: TimestampTimezone,
     updates_current: bool,
@@ -217,13 +240,17 @@ impl Render for RowsView {
 }
 
 impl Inspector {
+    /// The page as the rows stand now. A watch patch can move rows between a render and the input
+    /// that follows it.
+    pub(super) fn current_page(&mut self) -> Option<Rc<Prepared>> {
+        let drawn = self.table_scroll.rows.prepared.as_ref()?;
+        let (narrow, multi_context) = (drawn.inputs.narrow, drawn.inputs.multi_context);
+        Some(self.prepared_table(narrow, multi_context))
+    }
+
     /// Whether the table's page, as it is now, has the row with this `resource_id`.
     pub(in crate::inspector) fn table_draws(&mut self, id: &SharedString) -> bool {
-        let Some(drawn) = &self.table_scroll.rows.prepared else {
-            return false;
-        };
-        let (narrow, multi_context) = (drawn.inputs.narrow, drawn.inputs.multi_context);
-        self.prepared_table(narrow, multi_context).draws(id)
+        self.current_page().is_some_and(|page| page.draws(id))
     }
 
     /// The page the table shows. `narrow` drops the columns that the group rows
@@ -324,8 +351,9 @@ impl Inspector {
         let mut live_ids: HashSet<String> = prepared
             .ids
             .iter()
-            .flat_map(|id| [id.to_string(), pin_id_of(id)])
+            .flat_map(|id| [id.to_string(), pin_id_of(id), select_id_of(id)])
             .collect();
+        live_ids.insert(SELECT_PAGE_ID.to_owned());
         live_ids.extend(
             prepared
                 .page
@@ -359,7 +387,11 @@ impl Inspector {
                     cells.push(self.declared_header(declared, own, &sort, cx));
                 }
             }
-            cells.push(self.header_cell(*column, &sort, cx));
+            cells.push(if *column == Column::Select {
+                self.select_page_cell(prepared, cx)
+            } else {
+                self.header_cell(*column, &sort, cx)
+            });
         }
         div()
             .flex_none()
@@ -462,6 +494,7 @@ impl Inspector {
                 .map(|&index| self.resource_pinned(&rows[index]))
                 .collect(),
             returned: self.table_scroll.returned.clone(),
+            selection: self.table_scroll.bulk.revision(),
             exact_timestamps: preferences.show_exact_timestamps,
             timezone: preferences.timestamp_timezone,
             updates_current: self.table_updates_current(),

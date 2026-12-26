@@ -328,6 +328,7 @@ pub(super) fn details_tab(
                 }),
         )
         .children(super::compare::panel(detail, timezone, cx))
+        .children(inspector.manifest_owner_section(detail, cx))
         .children(sections)
         .child(timeline.section);
     if !timeline.near_end {

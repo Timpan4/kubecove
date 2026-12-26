@@ -1,0 +1,28 @@
+- op: test
+  path: /spec/replicas
+  value: 1
+- op: replace
+  path: /spec/replicas
+  value: 5
+- op: add
+  path: /metadata/annotations
+  value: {}
+- op: add
+  path: /metadata/annotations/example.com~1path
+  value: a~b
+- op: add
+  path: /spec/template/spec/containers/-
+  value: {name: last, image: last}
+- op: add
+  path: /spec/template/spec/containers/0
+  value: {name: first, image: first}
+- op: copy
+  from: /spec/template/spec/containers/1/image
+  path: /spec/template/spec/containers/1/command
+- op: move
+  from: /spec/template/metadata/labels/old
+  path: /spec/template/metadata/labels/new
+- op: remove
+  path: /spec/paused
+- op: remove
+  path: /spec/template/spec/tolerations/-1

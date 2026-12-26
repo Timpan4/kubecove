@@ -320,9 +320,12 @@ impl Inspector {
                         .child(self.argo_detail_tab(detail, cx))
                         .into_any_element(),
                     // A Flux object has no other actions.
-                    DetailTab::Actions => self
-                        .flux_operations_section(detail, cx)
-                        .unwrap_or_else(|| actions_tab(detail, &self.loading, cx)),
+                    DetailTab::Actions => {
+                        self.flux_operations_section(detail, cx).unwrap_or_else(|| {
+                            let actions = actions_tab(detail, &self.loading, cx);
+                            super::super::node_drain::above(self, detail, actions, cx)
+                        })
+                    }
                     DetailTab::Yaml => {
                         yaml_tab(self, detail, &self.persisted.preferences, cx).into_any_element()
                     }
@@ -368,7 +371,9 @@ impl Inspector {
                                 | DetailTab::Exec
                                 | DetailTab::Forward
                                 | DetailTab::Revisions
-                        ) || (detail.tab == DetailTab::Actions && detail.flux_operations.is_some()),
+                        ) || (detail.tab == DetailTab::Actions
+                            && (detail.flux_operations.is_some()
+                                || super::super::node_drain::shows(detail))),
                         |body| body.flex_none(),
                     )
                     .child(

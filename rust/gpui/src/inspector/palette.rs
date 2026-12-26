@@ -405,6 +405,7 @@ impl Inspector {
                 | (Destination::Incidents, Page::Incidents)
                 | (Destination::PortForwards, Page::PortForwards)
                 | (Destination::Fleet, Page::Fleet)
+                | (Destination::Manifests, Page::Manifests)
         ) {
             self.supersede_navigation();
             let _ = self.take_draft_navigation();
@@ -466,6 +467,7 @@ impl Inspector {
             Destination::GitOps(focus) => self.open_gitops(focus, cx),
             Destination::Helm => self.open_helm(cx),
             Destination::Fleet => self.open_page(Page::Fleet, cx),
+            Destination::Manifests => self.open_page(Page::Manifests, cx),
             Destination::Rbac(view) => self.open_rbac(view, window, cx),
             Destination::Settings if self.page == Page::Settings => self.close_settings(cx),
             Destination::Settings => self.open_settings(window, cx),

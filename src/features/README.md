@@ -12,6 +12,7 @@ Current areas:
 - `helm/`
 - `incidents/`
 - `live-sessions/`
+- `plans/`
 - `rbac/`
 - `remote-connection/`
 - `resource-detail/`

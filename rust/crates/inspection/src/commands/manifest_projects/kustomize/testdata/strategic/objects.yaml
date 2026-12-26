@@ -1,0 +1,97 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+  selector:
+    matchLabels: {app: web}
+  template:
+    metadata:
+      labels: {app: web}
+    spec:
+      containers:
+        - name: first
+          image: first:1
+        - name: unwanted
+          image: unwanted:1
+        - name: web
+          image: web:1
+          args: [--original, --more]
+          env:
+            - name: KEEP
+              value: "yes"
+            - name: OLD
+              value: "yes"
+            - name: MODE
+              value: original
+          volumeMounts:
+            - mountPath: /data
+              name: data
+      volumes:
+        - name: data
+          emptyDir: {}
+      tolerations:
+        - key: original
+          operator: Exists
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector: {app: web}
+  ports:
+    - port: 80
+      protocol: TCP
+      targetPort: http
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: doomed
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: one
+  labels: {patched: "yes"}
+data: {k: v}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: two
+  labels: {patched: "yes", skip: "1"}
+data: {k: v}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: renamed
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: reader
+spec:
+  containers:
+    - name: main
+      image: busybox
+      envFrom:
+        - configMapRef: {name: renamed}
+---
+apiVersion: example.com/v1
+kind: Widget
+metadata:
+  name: widget
+spec:
+  parts:
+    - name: a
+      size: 1
+  nested:
+    kept: 1
+    other: 2
