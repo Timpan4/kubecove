@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import WebSocket from "ws";
 import type { AccessRefusal, KubecoveUserUpdate } from "../../src/lib/account-types";
 import type { PodLogStreamRequest } from "../../src/lib/log-types";
+import type { PlanConfirmation, PlanRequest, PlanRunRequest } from "../../src/lib/plans-types";
 import type { JsonObject, PodExecSessionRequest } from "../../src/lib/types";
 import type { Person, startProvider } from "./provider";
 
-type RequestBody = JsonObject | { update: KubecoveUserUpdate } | { request: PodExecSessionRequest | PodLogStreamRequest; channel: string };
+type RequestBody = JsonObject | { update: KubecoveUserUpdate } | { request: PodExecSessionRequest | PodLogStreamRequest; channel: string } | { request: PlanRequest | PlanRunRequest } | { confirmation: PlanConfirmation };
 
 /** Far below the five-minute reconnect grace, and above one missed watch event. */
 export const REVOCATION_MS = 5_000;

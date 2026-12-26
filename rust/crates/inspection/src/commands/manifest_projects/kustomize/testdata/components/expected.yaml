@@ -1,0 +1,33 @@
+apiVersion: v1
+data:
+  size: "1"
+kind: ConfigMap
+metadata:
+  annotations:
+    debug: "on"
+  labels:
+    overlay: "yes"
+  name: cache-cached-d5hb4bfh2h
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    debug: "on"
+  labels:
+    overlay: "yes"
+  name: base-web-cached
+spec:
+  template:
+    metadata:
+      annotations:
+        debug: "on"
+    spec:
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: cache-cached-d5hb4bfh2h
+        image: cache:1
+        name: cache
+      - image: web:1
+        name: web

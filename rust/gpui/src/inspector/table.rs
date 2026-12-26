@@ -1,8 +1,10 @@
 //! Resource table panel, mirroring the table in `ResourceBrowser.svelte`
 //! (`TABLE_CLASS`, sortable headers, group rows, `ResourceTableStatus` and the pager).
 
+mod bulk;
 mod declared;
 mod rows_view;
+mod select;
 mod sticky;
 
 use super::resources::Panel;
@@ -38,6 +40,8 @@ pub(super) struct TableScroll {
     /// The row whose details closed last, marked so the reader finds it again.
     pub(super) returned: Option<SharedString>,
     rows: rows_view::RowsState,
+    /// The rows picked for one bulk action.
+    bulk: bulk::BulkSelection,
 }
 
 impl TableScroll {
@@ -85,7 +89,7 @@ impl Inspector {
     /// rows, so the Context column stays while a context fails or lists nothing.
     fn columns(&self, indices: &[usize], multi_context: bool) -> Vec<Column> {
         let rows = || indices.iter().map(|&index| &self.visible.all_rows()[index]);
-        let mut columns = vec![Column::Name, Column::Status];
+        let mut columns = vec![Column::Select, Column::Name, Column::Status];
         if multi_context {
             columns.push(Column::Context);
         }
@@ -156,7 +160,7 @@ impl Inspector {
                 .or_else(|| row.helm_release.clone())
                 .unwrap_or_else(|| EMPTY.into()),
             Column::Age => self.timestamp_label(&row.age, row.created_at.as_deref()),
-            Column::Pin => String::new(),
+            Column::Select | Column::Pin => String::new(),
         }
     }
 
@@ -354,6 +358,7 @@ impl Inspector {
                     ui::sm(text.to_owned()).whitespace_nowrap(),
                 ),
             ),
+            Column::Select => self.select_cell(row, handle, cx),
             Column::Pin => self.pin_cell(row, handle, cx),
         }
     }
@@ -561,6 +566,7 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let _profile = crate::frame_profile::scope("table", "build");
+        self.sync_bulk_scope();
         let contexts = self.workspace_contexts().len();
         let prepared = self.prepared_table(width < 1100., contexts > 1);
         let page = &prepared.page;
@@ -678,6 +684,7 @@ impl Inspector {
                     )
                     .reveal_focus_in(&self.table_scroll.handle),
             )
+            .children(self.bulk_bar(&prepared, cx))
             .child(
                 div()
                     .flex()

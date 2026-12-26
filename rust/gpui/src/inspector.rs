@@ -12,6 +12,7 @@ mod compare;
 mod container_files;
 mod context_filter;
 mod controls;
+pub(crate) use controls::{Variant, button, diff_pre};
 mod copyable;
 mod credential_panel;
 mod custom_resources;
@@ -73,6 +74,9 @@ mod log_row;
 mod log_view;
 mod logs_state;
 mod logs_tab;
+mod manifest_owner;
+#[path = "manifest_projects.rs"]
+mod manifest_projects;
 mod map;
 mod map_context;
 mod metric_history;
@@ -80,6 +84,7 @@ mod metrics;
 mod named_views;
 mod namespace_list;
 mod navigation_state;
+mod node_drain;
 mod overlay_motion;
 mod overview;
 mod overview_findings;
@@ -89,6 +94,7 @@ mod overview_state;
 mod page_refresh;
 mod palette;
 mod partial;
+mod plans;
 mod port_forward_rows;
 mod port_forwards;
 mod preference_controls;
@@ -189,6 +195,7 @@ pub(crate) enum Page {
     Helm,
     Namespaces,
     Fleet,
+    Manifests,
 }
 
 enum PageDestination {
@@ -269,6 +276,7 @@ pub struct Inspector {
     running_actions: Vec<actions::RunningAction>,
     helm_page: helm_page::HelmPage,
     fleet: fleet::Fleet,
+    manifest_projects: manifest_projects::ManifestProjects,
     access_explanation: access_explanation::AccessExplanation,
     cluster: cluster::ClusterState,
     incidents: incidents::IncidentsState,
@@ -296,6 +304,7 @@ pub struct Inspector {
     navigation: navigation_state::Memory,
     named_views: named_views::NamedViews,
     page_refresh: page_refresh::PageRefresh,
+    plans: plans::PlanHost,
     notice: Option<String>,
     feedback: feedback::Feedback,
     restore_prompt: restore_prompt::RestorePrompt,
@@ -427,6 +436,7 @@ impl Inspector {
             running_actions: Vec::new(),
             helm_page: helm_page::HelmPage::new(window, cx),
             fleet: fleet::Fleet::new(window, cx),
+            manifest_projects: manifest_projects::ManifestProjects::new(window, cx),
             access_explanation: Default::default(),
             cluster: Default::default(),
             incidents: incidents::IncidentsState::new(),
@@ -450,6 +460,7 @@ impl Inspector {
             navigation: Default::default(),
             named_views: named_views::NamedViews::new(window, cx),
             page_refresh: Default::default(),
+            plans: Default::default(),
             notice: None,
             feedback: Default::default(),
             restore_prompt: Default::default(),
@@ -647,6 +658,7 @@ impl Inspector {
             Page::Helm => self.helm_page_view(window, cx),
             Page::Namespaces => self.namespace_list_page(cx),
             Page::Fleet => self.fleet_page(window, cx),
+            Page::Manifests => self.manifest_projects_page(window, cx),
         }
     }
 }

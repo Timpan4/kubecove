@@ -198,10 +198,11 @@ const consumerObject = (cluster: string, kind: Kind, namespace: string, name: st
 	});
 };
 
-/** Consumers that no mock list shows. Their details exist, so no table gains a row. */
+/** Consumers and manifest owners that no mock list shows. Their details exist, so no table gains a row. */
 export const consumerObjects: ResourceSummary[] = [
 	consumerObject("mock-dev", "HelmChart", "flux-system", "platform-gateway", "mock-uid-gateway-chart"),
 	consumerObject("mock-dev", "HelmRelease", "platform", "gateway", "mock-uid-gateway-release"),
+	consumerObject("mock-dev", "HelmRelease", "flux-system", "checkout", "mock-uid-checkout-release"),
 	consumerObject("mock-dev", "Kustomization", "tenant-catalog", "catalog-config", "mock-uid-catalog-config"),
 	consumerObject(OTHER, "Application", "argocd", "edge-previews", "mock-uid-edge-previews", "OutOfSync"),
 	consumerObject(OTHER, "GitRepository", "flux-system", "fleet-mirror", "mock-uid-fleet-mirror"),

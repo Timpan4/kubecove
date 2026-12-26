@@ -180,6 +180,7 @@ describe("svelte workspace shell model", () => {
 			"Port Forwards",
 			"GitOps",
 			"Helm",
+			"Manifests",
 			"RBAC",
 			"Cluster Overview",
 			"Workloads",
