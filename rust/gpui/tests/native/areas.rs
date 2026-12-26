@@ -9,7 +9,13 @@ pub(super) mod debug_containers;
 pub(super) mod external_metrics;
 #[path = "fleet.rs"]
 pub(super) mod fleet;
+#[path = "gitops_admin.rs"]
+pub(super) mod gitops_admin;
+#[path = "gitops_definitions.rs"]
+pub(super) mod gitops_definitions;
 #[path = "manifest_projects.rs"]
 pub(super) mod manifest_projects;
+#[path = "navigation_areas.rs"]
+mod navigation_areas;
 #[path = "plans.rs"]
 pub(super) mod plans;

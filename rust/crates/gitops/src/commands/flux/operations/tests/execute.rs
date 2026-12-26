@@ -94,6 +94,49 @@ async fn a_changed_object_connection_or_permission_means_no_write() {
     .await;
 }
 
+fn edit_source(cluster: &Cluster, change: impl FnOnce(&mut Value)) {
+    cluster.server(|server| change(server.object("GitRepository", "flux-system/apps")));
+}
+
+#[tokio::test]
+async fn another_artifact_than_the_reviewed_one_means_no_write() {
+    let message = "GitRepository flux-system/apps no longer offers the artifact you reviewed.";
+    let changes: [fn(&mut Value); 4] = [
+        |source| source["status"]["artifact"]["revision"] = json!("main@sha1:b"),
+        |source| source["status"]["artifact"]["digest"] = json!("sha256:other"),
+        |source| source["metadata"]["uid"] = json!("uid-2"),
+        |source| source["status"]["artifact"] = Value::Null,
+    ];
+    for change in changes {
+        refused_after(
+            |cluster| edit_source(cluster, change),
+            AppErrorKind::Validation,
+            message,
+        )
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn a_status_update_without_another_artifact_does_not_end_the_review() {
+    let (cluster, preview) = reviewed(Reconcile).await;
+    edit_source(&cluster, |source| {
+        source["metadata"]["resourceVersion"] = json!("42");
+    });
+    cluster.execute(&preview.review_id).await.expect("result");
+    assert_eq!(cluster.writes().len(), 1);
+}
+
+#[tokio::test]
+async fn a_suspend_does_not_depend_on_the_artifact() {
+    let (cluster, preview) = reviewed(Suspend).await;
+    edit_source(&cluster, |source| {
+        source["status"]["artifact"]["revision"] = json!("main@sha1:b");
+    });
+    cluster.execute(&preview.review_id).await.expect("result");
+    assert_eq!(cluster.writes().len(), 1);
+}
+
 #[tokio::test]
 async fn a_changed_kubeconfig_source_means_no_write() {
     let (cluster, preview) = reviewed(Reconcile).await;

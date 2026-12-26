@@ -4,6 +4,8 @@ import { containerFilesSteps } from "./contract-container-files";
 import { debugContainersSteps } from "./contract-debug-containers";
 import { externalMetricsSteps } from "./contract-external-metrics";
 import { fleetSteps } from "./contract-fleet";
+import { gitopsAdminSteps } from "./contract-gitops-admin";
+import { gitopsDefinitionsSteps } from "./contract-gitops-definitions";
 import { manifestProjectsSteps } from "./contract-manifest-projects";
 import { navigationAreasSteps } from "./contract-navigation-areas";
 import { plansSteps } from "./contract-plans";
@@ -14,6 +16,8 @@ export const areaSteps = mergeActionMaps(
 	debugContainersSteps,
 	externalMetricsSteps,
 	fleetSteps,
+	gitopsAdminSteps,
+	gitopsDefinitionsSteps,
 	manifestProjectsSteps,
 	navigationAreasSteps,
 	plansSteps,

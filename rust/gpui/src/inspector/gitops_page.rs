@@ -18,8 +18,8 @@ use crate::targets::TestSupportExt;
 use crate::theme::{Palette, Tokens};
 use crate::ui;
 use gpui_kit::{
-    AnyElement, Context, Div, ListAlignment, ListState, ScrollHandle, SharedString, Window, div,
-    list, prelude::*, px,
+    AnyElement, Context, Div, FocusHandle, ListAlignment, ListState, ScrollHandle, SharedString,
+    Window, div, list, prelude::*, px,
 };
 use kubecove_lib::models::ArgoApplicationSummary;
 
@@ -58,6 +58,12 @@ pub(super) struct GitOpsPage {
     pub controllers: super::gitops_controllers::Controllers,
     pub deliveries: super::gitops_deliveries::Deliveries,
     pub focus: Focus,
+    /// Outlives the page's header, so the keyboard can return to "All deliveries".
+    deliveries_focus: FocusHandle,
+    /// The control that opened the page inside GitOps, with that page.
+    opener: Option<(Focus, FocusHandle)>,
+    /// Where the keyboard goes once the back button has left the window.
+    pub return_focus: Option<FocusHandle>,
     pub mode: ViewMode,
     /// The height of the rail for the inventory `rows` came from.
     rail_height: f32,
@@ -85,13 +91,16 @@ pub(super) struct GitOpsPage {
 }
 
 impl GitOpsPage {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(deliveries_focus: FocusHandle) -> Self {
         Self {
             workspace: None,
             x_scroll: ScrollHandle::new(),
             controllers: Default::default(),
             deliveries: Default::default(),
             focus: Focus::Section,
+            deliveries_focus,
+            opener: None,
+            return_focus: None,
             mode: ViewMode::Cards,
             rail_height: 0.,
             rows: Vec::new(),
@@ -190,8 +199,35 @@ impl Inspector {
         }
         self.gitops_page.focus = focus;
         self.gitops_page.deliveries.reopen();
+        self.sync_areas(cx);
         self.gitops_page.list.scroll_to(Default::default());
         cx.notify();
+    }
+
+    /// Keeps the control that had the keyboard when a page inside GitOps opened.
+    pub(super) fn track_gitops_opener(&mut self) {
+        let focus = self.gitops_page.focus;
+        let inside = matches!(
+            focus,
+            Focus::Deliveries | Focus::Definitions | Focus::Administration
+        );
+        if self.page != Page::GitOps || !inside {
+            self.gitops_page.opener = None;
+        } else if self
+            .gitops_page
+            .opener
+            .as_ref()
+            .is_none_or(|(page, _)| *page != focus)
+        {
+            self.gitops_page.opener = self.outside_focus.clone().map(|opener| (focus, opener));
+        }
+    }
+
+    /// The back button of a page inside GitOps. It goes away with the page, so the keyboard
+    /// returns to what opened the page.
+    pub(super) fn leave_gitops_page(&mut self, cx: &mut Context<Self>) {
+        self.gitops_page.return_focus = self.gitops_page.opener.take().map(|(_, opener)| opener);
+        self.open_gitops(Focus::Section, cx);
     }
 
     fn sync_gitops_rows(&mut self) {
@@ -294,8 +330,11 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.gitops_page.focus == Focus::Deliveries {
-            return self.deliveries_view(window, cx);
+        match self.gitops_page.focus {
+            Focus::Deliveries => return self.deliveries_view(window, cx),
+            Focus::Definitions => return self.gitops_definitions_page(window, cx),
+            Focus::Administration => return self.gitops_admin_page(window, cx),
+            _ => {}
         }
         self.gitops_page.status = self.loading.phase(
             "surface-gitops",
@@ -391,15 +430,20 @@ impl Inspector {
             .gitops
             .inventory()
             .is_some_and(|data| data.argo.is_some());
-        let deliveries = super::surface::small_button(Some("layers"), "All deliveries")
-            .id("open-deliveries")
-            .test_support()
-            .on_click(cx.listener(|this, _, _, cx| this.open_gitops(Focus::Deliveries, cx)))
-            .h(px(28.));
+        let deliveries = crate::targets::focus_ring(
+            super::surface::small_button(Some("layers"), "All deliveries")
+                .id("open-deliveries")
+                .test_support()
+                .track_focus(&self.gitops_page.deliveries_focus),
+            true,
+        )
+        .on_click(cx.listener(|this, _, _, cx| this.open_gitops(Focus::Deliveries, cx)))
+        .h(px(28.));
         let mut actions = vec![
             deliveries.into_any_element(),
             self.live_control(cx).into_any_element(),
         ];
+        actions.extend(self.new_definition_button(cx));
         if argo {
             actions.push(
                 super::surface::small_button(Some("link-2"), "Argo CD connection")

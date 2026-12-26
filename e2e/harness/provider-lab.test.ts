@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { allocations, parseWindow } from "../fixtures/providers/server";
+import { gitCgi } from "./git-http";
+import { observed } from "./gitops-definition-calls";
 import { costFixture, costRecording } from "./provider-cost";
 import { fixtureServer, livePrometheus, recordedPrometheus } from "./provider-lab";
 import { metricFixture, recordedSamples, recordingBase } from "./provider-metrics";
-import { excludedSpecs, parseFixtures } from "./provider-options";
+import { excludedSpecs, needsRecoveryLab, parseFixtures } from "./provider-options";
 import { validateProviderPins } from "./provider-pins";
 
 const now = 1_800_000_000;
@@ -11,12 +13,13 @@ const hour = 3600;
 
 describe("--fixtures", () => {
 	test("adds nothing by default, and only what it names", () => {
-		const all = ["metric-history", "workload-cost"].map((name) => `./specs/real/${name}.e2e.ts`);
+		const all = ["metric-history", "workload-cost", "gitops-definitions", "gitops-admin"].map((name) => `./specs/real/${name}.e2e.ts`);
 		expect(excludedSpecs([], false).sort()).toEqual([...all, "./specs/real/recovery-*.e2e.ts"].sort());
-		const enabled = parseFixtures("cost,cost");
-		expect(enabled).toEqual(["cost"]);
-		expect(excludedSpecs(enabled, false)).not.toContain("./specs/real/workload-cost.e2e.ts");
-		expect(excludedSpecs(enabled, false)).toHaveLength(all.length);
+		// --fixtures gitops installs Flux, but does not run the recovery specs.
+		const enabled = parseFixtures("gitops,gitops");
+		expect([enabled, needsRecoveryLab(enabled), needsRecoveryLab(parseFixtures("metrics,cost"))]).toEqual([["gitops"], true, false]);
+		expect(excludedSpecs(enabled, false)).not.toContain("./specs/real/gitops-admin.e2e.ts");
+		expect(excludedSpecs(enabled, false)).toHaveLength(all.length - 1);
 		expect(() => parseFixtures("metrics,toString")).toThrow("toString");
 	});
 });
@@ -68,4 +71,16 @@ test("every provider object fits the API server and runs a pinned image with lim
 	expect(images.length).toBeGreaterThan(4);
 	expect(images.filter((image) => !/@sha256:[0-9a-f]{64}$/.test(image ?? ""))).toEqual([]);
 	expect(text.match(/"limits":/g)).toHaveLength(images.length);
+});
+
+test("the Git server asks for a password for one repository only", () => {
+	const answer = (path: string) => Bun.spawnSync(["sh", "-c", gitCgi("/bin/false")], { env: { PATH: process.env.PATH, PATH_INFO: path, QUERY_STRING: "", REQUEST_METHOD: "GET" } }).stdout.toString();
+	expect(answer("/denied.git/info/refs")).toContain("401");
+	expect(answer("/fixtures.git/info/refs")).not.toContain("401");
+});
+
+test("a recreated object is a replacement, not a change", () => {
+	const was = { kept: { uid: "1", spec: "a" }, edited: { uid: "2", spec: "a" }, gone: { uid: "3", spec: "a" }, recreated: { uid: "4", spec: "a" } };
+	const is = { kept: was.kept, edited: { uid: "2", spec: "b" }, recreated: { uid: "5", spec: "a" }, fresh: { uid: "6", spec: "a" } };
+	expect(observed(was, is)).toEqual({ edited: "changed", fresh: "added", gone: "removed", kept: "unchanged", recreated: "replaced" });
 });

@@ -5,12 +5,16 @@ import {
 	filterCustomResourceKinds,
 } from "@/components/sidebar-tree-helpers";
 import {
+	ADMINISTRATION_LABEL,
+	ADMINISTRATION_NODE,
 	ARGO_NAV_KINDS,
 	ARGO_PROVIDER_GROUP_ID,
-	FLUX_FAMILIES,
-	FLUX_PROVIDER_GROUP_ID,
+	DEFINITIONS_LABEL,
+	DEFINITIONS_NODE,
 	DELIVERIES_LABEL,
 	DELIVERIES_NODE,
+	FLUX_FAMILIES,
+	FLUX_PROVIDER_GROUP_ID,
 } from "@/features/gitops/gitops-nav";
 import { uniqueKinds } from "@/lib/kind-identity";
 import {
@@ -145,7 +149,11 @@ function buildGitOpsNode({
 		});
 	}
 	// Other workspace contexts can have providers that the primary context lacks.
-	children.push({ id: DELIVERIES_NODE, label: DELIVERIES_LABEL });
+	children.push(
+		{ id: DELIVERIES_NODE, label: DELIVERIES_LABEL },
+		{ id: DEFINITIONS_NODE, label: DEFINITIONS_LABEL },
+		{ id: ADMINISTRATION_NODE, label: ADMINISTRATION_LABEL },
+	);
 	return {
 		id: { type: "section", section: "argo" },
 		label: SECTIONS.argo.label,

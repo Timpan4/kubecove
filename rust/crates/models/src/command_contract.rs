@@ -346,6 +346,19 @@ macro_rules! command_contract {
             both async fn execute_debug_container(confirmation: DebugContainerConfirmation)
                 with State<DebugContainerReviewStore>;
             both async fn get_debug_container_status(request: DebugContainerStatusRequest);
+            both sync fn list_gitops_definition_templates();
+            both async fn get_gitops_definition(request: DefinitionStateRequest);
+            both async fn preview_gitops_definition(
+                request: DefinitionRequest,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<ArgoConnectionStore>, State<BackendCancellationRegistry>;
+            both async fn review_gitops_definition(
+                request: DefinitionReviewRequest,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<PlanReviewStore>, State<ArgoConnectionStore>,
+                State<BackendCancellationRegistry>;
             both async fn get_delivery_trace(
                 clusterContext: String,
                 target: DeliveryTraceTarget,
@@ -383,6 +396,13 @@ macro_rules! command_contract {
                 requestId: Option<String>,
                 cancelScope: Option<String>,
             ) with State<BackendCancellationRegistry>;
+            both async fn get_gitops_shared_failures(
+                clusterContext: String,
+                namespaces: Vec<String>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
             both async fn get_fleet_api_compatibility(
                 clusterContext: String,
                 namespaces: Vec<String>,
@@ -391,6 +411,24 @@ macro_rules! command_contract {
                 requestId: Option<String>,
                 cancelScope: Option<String>,
             ) with State<BackendCancellationRegistry>;
+            both async fn get_argo_admin_inventory(
+                clusterContext: String,
+                namespaces: Vec<String>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_flux_admin_inventory(
+                clusterContext: String,
+                namespaces: Vec<String>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn preview_gitops_administration(request: GitOpsAdminRequest)
+                with State<PlanReviewStore>, State<BackendCancellationRegistry>;
+            both async fn export_flux_administration(request: FluxAdminExportRequest)
+                with State<BackendCancellationRegistry>;
             both async fn get_flux_automation_trace(
                 clusterContext: String,
                 target: FluxAutomationTarget,

@@ -150,6 +150,20 @@ fn non_json_secret_state_is_redacted() {
 }
 
 #[test]
+fn aliases_are_read_only_when_they_expand_to_little() {
+    let small = serde_json::json!("a: &a [x]\nb: *a\n");
+    assert_eq!(redacted_state(small)["b"], serde_json::json!(["x"]));
+
+    // Two million values in about eight kilobytes stay text.
+    let bomb = format!(
+        "a: &a [{}]\nb: [{}]\n",
+        "x,".repeat(1000),
+        "*a,".repeat(2000)
+    );
+    assert_eq!(redacted_state(Value::String(bomb.clone())), bomb.as_str());
+}
+
+#[test]
 fn kubernetes_comparisons_do_not_imply_desired_state() {
     let comparison = kubernetes_comparison(ArgoManagedResource {
         kind: Some("Deployment".into()),
