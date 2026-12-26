@@ -1,0 +1,50 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: new
+---
+apiVersion: v1
+data:
+  absent: added
+  from-json: "1"
+  k: v
+kind: ConfigMap
+metadata:
+  annotations:
+    pick: me
+  name: picked
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    example.com/path: a~b
+  name: web
+spec:
+  replicas: 5
+  template:
+    metadata:
+      labels:
+        new: x
+    spec:
+      containers:
+      - image: first
+        name: first
+      - command: web
+        image: web
+        name: web
+      - image: last
+        name: last
+      tolerations:
+      - key: one
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: reader
+spec:
+  containers:
+  - envFrom:
+    - configMapRef:
+        name: new
+    name: main

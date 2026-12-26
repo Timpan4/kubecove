@@ -1,0 +1,15 @@
+{
+  "words": ["password", "passwd", "passphrase", "secret", "token", "key", "credential", "cert", "auth", "dsn", "connection"],
+  "hidden": [
+    "password", "DB_PASSWD", "sshPassphrase", "pass_phrase", "pass-phrase", "clientSecret", "API_TOKEN", "api-key", "tlsKey",
+    "credentials", "caCert", "basicAuth", "SENTRY_DSN", "connectionString", "connection_string",
+    "database.auth.user", "keystore.passphrase", "env[name=API_TOKEN].value", "annotations[\"example.com/token\"]"
+  ],
+  "shown": ["replicaCount", "image.tag", "database", "database.user", "hosts[0].name", "fields.name", "compass.phrase", "env[name=LOG_LEVEL].value"],
+  "values": [
+    { "text": "env:\n  - name: DB_PASSWORD\n    value: s3cret\n  - name: LOG_LEVEL\n    value: debug\n", "shown": "env:\n  - name: DB_PASSWORD\n    value: (hidden)\n  - name: LOG_LEVEL\n    value: debug" },
+    { "text": "env:\n- value: s3cret\n  name: \"API_TOKEN\"\n- value: debug\n  name: LOG_LEVEL\n", "shown": "env:\n- value: (hidden)\n  name: \"API_TOKEN\"\n- value: debug\n  name: LOG_LEVEL" },
+    { "text": "env:\n  - name: TLS_CERT\n# a: comment\n    from:\n      name: other\n    value: |\n      s3cret\nreplicas: 1\n", "shown": "env:\n  - name: TLS_CERT\n# a: comment\n    from:\n      name: other\n    value: (hidden)\n      (hidden)\nreplicas: 1" },
+    { "text": "# - name: DB_PASSWORD\n#   value: s3cret\nname: app\nvalue: 1\n", "shown": "# - name: DB_PASSWORD\n#   value: (hidden)\nname: app\nvalue: 1" }
+  ]
+}

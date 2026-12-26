@@ -137,6 +137,13 @@ export const SECTIONS = {
     label: "Helm",
     children: ["Releases"] as const,
   },
+  /** Manifests: local manifest projects and Kustomize overlays. */
+  manifests: {
+    id: "manifests",
+    label: "Manifests",
+    // SAFETY: the manifests page has no static child-name navigation entries.
+    children: [] as readonly string[],
+  },
   /** Incidents: workspace-level triage across resource status and warning events. */
   incidents: {
     id: "incidents",
@@ -175,6 +182,7 @@ export const STATIC_SECTION_NAMES: SectionName[] = [
   "discovered",
   "argo",
   "helm",
+  "manifests",
   "incidents",
   "portForwards",
   "rbac",

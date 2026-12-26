@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+  paused: true
+  template:
+    metadata:
+      labels: {old: x}
+    spec:
+      containers:
+        - name: web
+          image: web
+      tolerations:
+        - key: one
+        - key: two
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: picked
+  annotations: {pick: me}
+data: {k: v}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: old
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: reader
+spec:
+  containers:
+    - name: main
+      envFrom:
+        - configMapRef: {name: old}

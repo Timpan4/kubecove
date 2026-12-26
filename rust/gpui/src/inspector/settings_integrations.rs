@@ -242,11 +242,13 @@ impl Inspector {
         self.load_account_workspaces(window, cx);
     }
 
-    /// Comparisons and answers of the previous person. Their running tasks end here.
+    /// Plans, projects and answers of the previous person. Their running tasks end here.
     fn forget_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.plans = Default::default();
         self.debug = Default::default();
         self.access_explanation = Default::default();
         self.fleet = super::fleet::Fleet::new(window, cx);
+        self.manifest_projects = super::manifest_projects::ManifestProjects::new(window, cx);
     }
 
     /// Reads the scope again when a page showing its rows opens after a runtime change.

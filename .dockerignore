@@ -23,6 +23,7 @@ tests/*
 tests/fixtures/*
 !tests/fixtures/kubernetes/
 tests/fixtures/kubernetes/*
+!tests/fixtures/kubernetes/manifest-sensitive-names.json
 !tests/fixtures/kubernetes/topology-groups-contract.json
 !rust/
 rust/*

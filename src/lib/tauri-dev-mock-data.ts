@@ -187,11 +187,11 @@ export const resources: ResourceSummary[] = [
 	res("ConfigMap", "argocd-cm", "argocd", "healthy", "true", "Active", 0, "argocd"),
 	res("Secret", "argocd-secret", "argocd", "unknown", undefined, "Redacted", 0, "argocd"),
 	res("ConfigMap", "kube-root-ca.crt", "argocd", "unknown", "false", "Active", 0, "argocd"),
-	res("Deployment", "cert-manager", "cert-manager", "healthy", "1/1", "Ready", 0, "platform"),
+	res("Deployment", "cert-manager", "cert-manager", "healthy", "1/1", "Ready", 0, "platform", { uid: "mock-uid-cert-manager" }),
 	res("Pod", "cert-manager-65b765f58f-2w8cs", "cert-manager", "healthy", "1/1", "Running", 0, "platform"),
 	res("Service", "cert-manager", "cert-manager", "healthy", undefined, "ClusterIP", 0, "platform"),
 	res("Secret", "cert-manager-webhook-ca", "cert-manager", "unknown", undefined, "Redacted", 0, "platform"),
-	res("Deployment", "coredns", "kube-system", "healthy", "2/2", "Ready", 0, "platform"),
+	res("Deployment", "coredns", "kube-system", "healthy", "2/2", "Ready", 0, "platform", { uid: "mock-uid-coredns" }),
 	res("Pod", "coredns-7859998f6-lf7hm", "kube-system", "healthy", "1/1", "Running", 0, "platform"),
 	res("Service", "kube-dns", "kube-system", "healthy", undefined, "ClusterIP", 0, "platform"),
 	res("ConfigMap", "coredns", "kube-system", "healthy", undefined, "Active", 0, "platform"),
@@ -209,7 +209,7 @@ export const resources: ResourceSummary[] = [
 	res("Ingress", "opensearch-dashboards", "opensearch", "attention", undefined, "RetryBudget", 0, "logs", { apiVersion: "networking.k8s.io/v1" }),
 	res("ConfigMap", "opensearch-dashboards-config", "opensearch", "healthy", undefined, "Active", 0, "logs"),
 	res("Secret", "opensearch-admin-password", "opensearch", "unknown", undefined, "Redacted", 0, "logs"),
-	res("Deployment", "traefik", "traefik", "healthy", "1/1", "Ready", 0, "platform"),
+	res("Deployment", "traefik", "traefik", "healthy", "1/1", "Ready", 0, "platform", { uid: "mock-uid-traefik" }),
 	res("Pod", "traefik-6d89b8d6f8-mk7r5", "traefik", "healthy", "1/1", "Running", 0, "platform"),
 	res("Service", "traefik", "traefik", "healthy", undefined, "LoadBalancer", 0, "platform"),
 	res("Secret", "traefik-gateway-tls", "traefik", "unknown", undefined, "Redacted", 0, "platform"),
@@ -289,7 +289,7 @@ export const resources: ResourceSummary[] = [
 		health: "unknown", healthAssessment: mockHealthAssessment("notEvaluated", "No health assessment"),
 	},
 	...budgetResources,
-	res("Node", "dev-control-plane", null, "healthy", "Ready", "Ready"),
+	res("Node", "dev-control-plane", null, "healthy", "Ready", "Ready", 0, "platform", { uid: "mock-uid-node-dev-control-plane" }),
 ];
 
 export const dockerResources: ResourceSummary[] = [

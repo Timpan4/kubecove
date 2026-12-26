@@ -22,6 +22,7 @@ pub enum Destination {
     PortForwards,
     GitOps(crate::gitops_surface::Focus),
     Helm,
+    Manifests,
     Rbac(Option<crate::rbac::RbacView>),
     Settings,
     Launcher,
@@ -106,6 +107,7 @@ const SECTIONS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     ("helm", "Helm", &["Releases"]),
+    ("manifests", "Manifests", &[]),
     ("incidents", "Incidents", &[]),
     ("portForwards", "Port Forwards", &[]),
     (
@@ -125,6 +127,7 @@ fn destination(section: &str, label: &'static str, child: Option<&'static str>) 
     match section {
         "workspaceOverview" => Destination::WorkspaceOverview,
         "fleet" => Destination::Fleet,
+        "manifests" => Destination::Manifests,
         "clusterOverview" => child.map_or(Destination::ClusterOverview, |kind| {
             Destination::Resources(Some(kind))
         }),

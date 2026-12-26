@@ -1,0 +1,19 @@
+resources:
+  - objects.yaml
+patches:
+  - target:
+      kind: Deployment
+      name: web
+    path: ops.yaml
+  - target:
+      version: v1
+      kind: ConfigMap|Nothing
+      annotationSelector: pick=me
+    patch: '[{"op": "add", "path": "/data/from-json", "value": "1"}, {"op": "replace", "path": "/data/absent", "value": "added"}]'
+  - target:
+      kind: ConfigMap
+      name: old
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: new

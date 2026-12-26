@@ -149,8 +149,10 @@ struct Controlled {
     flux_operations: flux_operations::FluxOperationControls,
     access_capacity: areas::access_capacity::AccessCapacityControls,
     debug_containers: areas::debug_containers::DebugControls,
+    plans: areas::plans::PlanControls,
     external_metrics: areas::external_metrics::ExternalMetricsControls,
     fleet: areas::fleet::FleetControls,
+    manifest_projects: areas::manifest_projects::ManifestControls,
     workspace: workspaces::WorkspaceControls,
     views: named_views::ViewControls,
     namespaces: namespace_reads::NamespaceControls,
@@ -173,8 +175,10 @@ impl Backend for Controlled {
     flux_operations::controlled!();
     areas::access_capacity::controlled!();
     areas::debug_containers::controlled!();
+    areas::plans::controlled!();
     areas::external_metrics::controlled!();
     areas::fleet::controlled!();
+    areas::manifest_projects::controlled!();
     fn updates_enabled(&self) -> bool {
         self.shell.unpublished_release.load(Ordering::SeqCst)
     }
@@ -358,7 +362,9 @@ impl Backend for Controlled {
             .or_else(|| self.map_live.rows(&scope.context))
             .or_else(|| self.flux.rows(&scope.context))
             .or_else(|| self.flux_operations.rows(&scope.context))
-            .or_else(|| self.container_files.rows(&scope.context));
+            .or_else(|| self.container_files.rows(&scope.context))
+            .or_else(|| self.plans.rows(&scope.context))
+            .or_else(|| self.manifest_projects.rows(&scope.context));
         let versions = self.live.list_versions.clone();
         let returned = self.live.returned_lists.clone();
         Box::pin(async move {

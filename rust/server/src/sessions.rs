@@ -51,6 +51,9 @@ impl Owner {
         self.backend.resource_action_reviews.close();
         self.backend.flux_operation_reviews.close();
         self.backend.debug_container_reviews.close();
+        self.backend.plan_reviews.close();
+        // The item in flight still finishes. Nothing after it starts.
+        self.backend.plan_runs.close();
         self.backend.container_transfer_reviews.close();
         // An upload then removes its partial file. The person's credentials end right here, so
         // that cleanup can be refused (ADR 0049).

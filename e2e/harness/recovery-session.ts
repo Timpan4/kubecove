@@ -230,7 +230,7 @@ export async function openLab(kind: keyof typeof labs = "recovery") {
 	return {
 		owner, admin: `${owner}-admin`, restricted: `${owner}-restricted`, client,
 		kubectl, get, list, merge, create, remove, commit, stopController, workload, observe,
-		openSession, stream: own.stream, stalledUpload: own.stalledUpload,
+		openSession, disconnect: own.disconnect, reconnect: own.reconnect, stream: own.stream, stalledUpload: own.stalledUpload,
 		cleanup: (work: () => Promise<void>) => { cleanups.push(work); },
 		loseAnswer,
 		/** Waits until the restricted account has, or no longer has, a permission. */

@@ -1,0 +1,30 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: shop
+nameSuffix: -prod
+resources:
+  - ../base
+labels:
+  - pairs:
+      env: production
+  - pairs:
+      release: stable
+    includeTemplates: true
+  - pairs:
+      zone: north
+    includeSelectors: true
+  - pairs:
+      extra: field
+    fields:
+      - path: spec/custom/labels
+        create: true
+        kind: Service
+images:
+  - name: nginx
+    newTag: "1.27"
+  - name: registry.example.com:5000/tools/init
+    newName: mirror.example.com/init
+    digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+replicas:
+  - name: web
+    count: 4

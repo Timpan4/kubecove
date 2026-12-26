@@ -1,0 +1,111 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: new-name
+---
+apiVersion: v1
+data:
+  added: value
+  k: v
+kind: ConfigMap
+metadata:
+  annotations:
+    touched: "true"
+  labels:
+    patched: "yes"
+  name: one
+---
+apiVersion: v1
+data:
+  k: v
+kind: ConfigMap
+metadata:
+  labels:
+    patched: "yes"
+    skip: "1"
+  name: two
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  ports:
+  - name: tls
+    port: 443
+    protocol: TCP
+  - nodePort: 30080
+    port: 80
+    protocol: TCP
+    targetPort: http
+  type: NodePort
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  selector:
+    matchLabels:
+      app: web
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+      - image: sidecar:2
+        name: sidecar
+      - args:
+        - --patched
+        env:
+        - name: MODE
+          value: patched
+        - name: NEW
+          value: "1"
+        - name: KEEP
+          value: "yes"
+        image: web:1
+        name: web
+        resources:
+          limits:
+            memory: 128Mi
+        volumeMounts:
+        - mountPath: /cache
+          name: cache
+        - mountPath: /data
+          name: data
+      - image: first:1
+        name: first
+      tolerations:
+      - key: added
+        operator: Exists
+      volumes:
+      - emptyDir: {}
+        name: cache
+---
+apiVersion: example.com/v1
+kind: Widget
+metadata:
+  name: widget
+spec:
+  nested:
+    extra: 1
+    other: 2
+  parts:
+  - name: b
+    size: 2
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: reader
+spec:
+  containers:
+  - envFrom:
+    - configMapRef:
+        name: new-name
+    image: busybox
+    name: main

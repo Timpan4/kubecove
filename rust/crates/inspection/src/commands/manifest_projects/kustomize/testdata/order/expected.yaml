@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: d
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: "n"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: j
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: c
+  namespace: a
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: c
+  namespace: z
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: c
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: a
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: b

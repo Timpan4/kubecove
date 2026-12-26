@@ -68,6 +68,8 @@ impl Inspector {
             self.launcher.focus.clone()
         } else if self.palette.open {
             self.palette.query.focus_handle(cx)
+        } else if let Some(plan) = self.plan_focus(cx) {
+            plan
         } else {
             self.outside_focus
                 .as_ref()

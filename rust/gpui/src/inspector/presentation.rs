@@ -50,6 +50,7 @@ fn page_names(page: Page) -> (&'static str, &'static str) {
         Page::Helm => ("helm.present", "helm.render"),
         Page::Namespaces => ("namespaces.present", "namespaces.render"),
         Page::Fleet => ("fleet.present", "fleet.render"),
+        Page::Manifests => ("manifests.present", "manifests.render"),
     }
 }
 

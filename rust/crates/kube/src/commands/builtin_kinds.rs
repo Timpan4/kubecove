@@ -150,6 +150,25 @@ pub fn builtin_kind(kind: &str) -> Option<&'static BuiltinKind> {
     BUILTIN_KINDS.iter().find(|entry| entry.kind == kind)
 }
 
+/// Kinds that a manifest Plan may create (ADR 0045). A kind of another API group with the same name
+/// is not one of them.
+pub fn manifest_can_create(group: &str, kind: &str) -> bool {
+    matches!(
+        (group, kind),
+        (
+            "",
+            "Pod" | "Service" | "ConfigMap" | "PersistentVolumeClaim" | "Namespace"
+        ) | ("apps", "Deployment" | "StatefulSet" | "DaemonSet")
+            | ("batch", "Job" | "CronJob")
+            | ("networking.k8s.io", "Ingress")
+    )
+}
+
+/// Kinds that a manifest Plan may change (ADR 0045): those of the YAML apply, without Secret.
+pub fn manifest_can_apply(group: &str, kind: &str) -> bool {
+    kind != "Secret" && builtin_kind(kind).is_some_and(|entry| entry.group == group && entry.apply)
+}
+
 impl BuiltinKind {
     pub fn api_version(&self) -> String {
         if self.group.is_empty() {
