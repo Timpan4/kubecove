@@ -4,6 +4,7 @@ use crate::models::{
     HelmReleaseCondition as Status, PlanItemOutcomeState as Outcome, PlanRunState,
 };
 
+const CONFIG_MAPS: &str = "/api/v1/namespaces/apps/configmaps";
 const RECORD_1: &str = "/api/v1/namespaces/apps/secrets/sh.helm.release.v1.web.v1";
 const RECORD_2: &str = "/api/v1/namespaces/apps/secrets/sh.helm.release.v1.web.v2";
 
@@ -73,12 +74,96 @@ async fn an_install_creates_its_namespace_before_the_record() {
         [
             "POST /api/v1/namespaces".to_owned(),
             format!("POST {SECRETS}"),
-            format!("PATCH {SETTINGS}"),
-            format!("PATCH {CREDENTIALS}"),
+            format!("POST {CONFIG_MAPS}"),
+            format!("POST {SECRETS}"),
             format!("PUT {RECORD_1}"),
         ]
     );
+    assert!(lab.api().objects.contains_key(CREDENTIALS));
     assert_eq!(lab.status(1).as_deref(), Some("deployed"));
+}
+
+#[tokio::test]
+async fn an_install_records_three_way_patches_for_the_next_upgrade() {
+    let mut lab = Lab::empty();
+    let preview = lab.reviewed(install()).await;
+    assert_eq!(lab.run(&preview).await.state, PlanRunState::Completed);
+    assert_eq!(lab.stored(1).unwrap()["apply_method"], "csa");
+
+    lab.renderer.objects[0] = settings("changed");
+    let installed = lab.writes();
+    let preview = lab.preview(upgrade()).await.unwrap();
+    assert_eq!(preview.blocked_reason, None);
+    assert_eq!(lab.writes(), installed, "upgrade review writes nothing");
+    assert_eq!(lab.renderer.calls().last(), Some(&"patch"));
+    assert_eq!(lab.run(&preview).await.state, PlanRunState::Completed);
+    assert_eq!(lab.api().objects[SETTINGS]["data"]["mode"], "changed");
+}
+
+#[tokio::test]
+async fn recreating_an_object_changes_the_next_revisions_method() {
+    let lab = Lab::deployed("ssa");
+    lab.api().objects.remove(SETTINGS);
+    let preview = lab.reviewed(upgrade()).await;
+    assert_eq!(lab.run(&preview).await.state, PlanRunState::Completed);
+    assert!(lab.writes().contains(&format!("POST {CONFIG_MAPS}")));
+    assert_eq!(lab.stored(2).unwrap()["apply_method"], "csa");
+}
+
+#[tokio::test]
+async fn a_missing_object_is_created_only_if_its_name_is_still_free() {
+    let rollback_lab = Lab::deployed("ssa");
+    rollback_lab.record(&stored_release(1, "superseded", "ssa", &[settings("old")]));
+    rollback_lab.record(&stored_release(
+        2,
+        "deployed",
+        "ssa",
+        &[credentials(MARKER)],
+    ));
+    for (lab, intent) in [
+        (Lab::empty(), install()),
+        (Lab::deployed("ssa"), upgrade()),
+        (rollback_lab, rollback(1, 2)),
+    ] {
+        lab.api().objects.remove(SETTINGS);
+        lab.api().denied.push("patch configmaps");
+        let preview = lab.reviewed(intent).await;
+        let api = Arc::clone(&lab.api);
+        lab.reply(
+            &format!("POST {SECRETS}"),
+            Reply::Meanwhile(Box::new(move || {
+                api.lock().unwrap().insert(owned(settings("concurrent")));
+            })),
+        );
+        let run = lab.run(&preview).await;
+        assert_eq!(run.items[0].state, Outcome::Failed);
+        assert_eq!(lab.writes()[1], format!("POST {CONFIG_MAPS}"));
+        assert_eq!(lab.api().objects[SETTINGS]["data"]["mode"], "concurrent");
+    }
+}
+
+#[tokio::test]
+async fn losing_the_cleanup_answer_stops_successful_and_failed_hooks() {
+    for (policy, condition) in [("hook-succeeded", None), ("hook-failed", Some("Failed"))] {
+        let mut lab = Lab::deployed("ssa");
+        lab.renderer.hooks = vec![migration("pre-upgrade", &[policy])];
+        lab.api().job_ends = condition;
+        let preview = lab.reviewed(upgrade()).await;
+        lab.reply(&format!("DELETE {JOBS}/migrate"), Reply::StoredThenLost);
+        let run = lab.run(&preview).await;
+        assert_eq!(run.hooks[0].state, Outcome::Unconfirmed);
+        assert!(run.message.contains("One change is unconfirmed"));
+        assert_eq!(run.record.status, Status::Failed);
+        assert_eq!(
+            lab.writes(),
+            [
+                format!("POST {SECRETS}"),
+                format!("POST {JOBS}"),
+                format!("DELETE {JOBS}/migrate"),
+                format!("PUT {RECORD_2}"),
+            ]
+        );
+    }
 }
 
 #[tokio::test]

@@ -17,7 +17,7 @@ use kube::{
 use kubecove_kube::commands::helpers::write_outcome::{plain_error, status_code};
 use serde_json::{Value, json};
 
-/// Helm's own manager name, so that a later `helm upgrade` owns the same fields.
+/// Helm's manager name. Kubernetes tracks Update and Apply ownership separately.
 pub(super) const FIELD_MANAGER: &str = "helm";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,8 +63,7 @@ pub(super) enum Change {
     /// Like `Create`, with the stored text. The API server reads it as Helm does, so it needs no
     /// engine.
     CreateYaml(String),
-    /// Server-side apply, never forced. It also creates, because fields that are created in another
-    /// way would stay when a later chart drops them.
+    /// Server-side apply for an existing object, never forced.
     Apply(Value),
     /// Helm's three-way merge for a release without server-side apply.
     Patch {
@@ -100,7 +99,6 @@ impl Write {
     fn accesses(&self) -> Vec<Access> {
         let verbs: &[&'static str] = match &self.change {
             Change::Create(_) | Change::CreateYaml(_) => &["create"],
-            Change::Apply(_) if self.live.is_none() => &["create", "patch"],
             Change::Apply(_) | Change::Patch { .. } => &["patch"],
             Change::Delete => &["delete"],
         };

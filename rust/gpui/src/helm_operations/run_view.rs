@@ -36,13 +36,18 @@ impl HelmTask {
     }
 
     fn run_body(&self, run: &HelmOperationRun, cx: &mut Context<Self>) -> Div {
-        let mut body = column(16.).child(self.run_objects(&run.items, cx));
         let message = |id: String, message: &Option<String>| -> Vec<AnyElement> {
             message
                 .iter()
                 .map(|text| note(id.clone(), text.clone()))
                 .collect()
         };
+        let mut body = column(16.).child(lines_section(
+            "Release record",
+            vec![model::record_line(&run.record)],
+            "",
+            message("helm-record-message".into(), &run.record.message),
+        ));
         let mut sections = Vec::new();
         let hooks = run.hooks.iter().map(|hook| {
             let id = format!("helm-hook:{}", hook.id);
@@ -70,12 +75,7 @@ impl HelmTask {
             }
             body = body.child(group(section, title, &lines, vec![list(rows)]));
         }
-        body.child(lines_section(
-            "Release record",
-            vec![model::record_line(&run.record)],
-            "",
-            message("helm-record-message".into(), &run.record.message),
-        ))
+        body.child(self.run_objects(&run.items, cx))
     }
 
     pub(super) fn run_phase(&self, following: &Following, cx: &mut Context<Self>) -> Shown {
@@ -99,12 +99,20 @@ impl HelmTask {
             .aria_label(title)
             .aria_description(message)
             .into_any_element();
+        let timestamp = |value: &str| {
+            crate::model::exact_timestamp(value, self.timezone).unwrap_or_else(|| value.to_owned())
+        };
+        let mut timing = format!("Started {}", timestamp(&run.started_at));
+        if let Some(end) = &run.finished_at {
+            timing.push_str(&format!(", ended {}", timestamp(end)));
+        }
         let mut head = vec![
             plain(
                 "helm-run-context",
                 format!("Context: {}", run.target.cluster_context),
             ),
             status,
+            plain("helm-run-timing", timing),
         ];
         if model::has(run, PlanItemOutcomeState::Unconfirmed) {
             head.push(warning("helm-unconfirmed", UNCONFIRMED));

@@ -18,7 +18,7 @@ use crate::commands::{ClusterAccess, helm::sensitive::Sensitive};
 use crate::models::{
     AppError, AppErrorKind, HelmOperationIntent, HelmOperationKind, HelmOperationPreview,
     HelmOperationRequest, HelmReleaseCondition, HelmSchemaState, HelmStorageKind,
-    PlanItemReviewState,
+    PlanItemReviewState, PlanOperation,
 };
 use kube::Client;
 use serde_json::Value;
@@ -53,7 +53,7 @@ pub(super) async fn prepare(
         &mut preview,
     ))
     .await?;
-    let Some(material) = gathered else {
+    let Some(mut material) = gathered else {
         return Ok((preview, None));
     };
     preview.values_digest = material::values_digest(&request, &material)?;
@@ -95,6 +95,20 @@ pub(super) async fn prepare(
         &mut preview,
     ))
     .await?;
+    // Existing objects still undergo SSA conflict checks in this review. Helm
+    // stores one method per revision, so a POST during upgrade or rollback
+    // requires three-way patches on the next revision, including from the CLI.
+    if material.server_side
+        && preview
+            .items
+            .iter()
+            .any(|item| item.operation == PlanOperation::Create)
+    {
+        material.release["apply_method"] = Value::from("csa");
+        preview.notices.push(
+            "This revision creates objects, so future upgrades will use Helm's three-way patches for the whole release.".into(),
+        );
+    }
     let record = plan_record(&client, &request, storage, material, records, &mut preview);
     let Some(record) = record.filter(|_| preview.blocked_reason.is_none()) else {
         return Ok((preview, None));

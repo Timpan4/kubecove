@@ -9,6 +9,7 @@
         { "action": "configureHelmOperations", "state": "base" },
         { "action": "openPage", "page": "Helm" },
         { "action": "openHelmRelease", "name": "operations", "namespace": "operations" },
+        { "action": "expectHelmDetails", "title": "operations", "description": "operations / Secret:sh.helm.release.v1.operations.v1", "totals": "4 tracked, 0 missing, 0 label-only" },
         { "action": "expectHelmOperations", "status": "Deployed", "revision": 1, "labels": ["Upgrade", "Roll back", "Uninstall"] },
         { "action": "expectHelmOperation", "label": "Roll back", "enabled": false, "reason": "This release has no earlier revision." },
         { "action": "openHelmOperation", "label": "Upgrade" },
@@ -90,6 +91,7 @@
         { "action": "expectHelmRun", "status": "Running", "message": "Running the hooks before the objects change." },
         { "action": "stopHelmRun" },
         { "action": "expectHelmRun", "status": "Stopped", "message": "Stopped before the later steps. The release is recorded as failed." },
+        { "action": "expectHelmRunSection", "section": "Release record", "lines": ["Revision 1: Failed"] },
         { "action": "expectHelmRunSection", "section": "Objects", "lines": ["Deployment operations/operations: Not started", "Service operations/operations: Not started", "Secret operations/operations-auth: Not started", "PersistentVolumeClaim operations/operations-data: Kept"] }
       ]
     },
@@ -229,6 +231,7 @@
         { "action": "configureHelmOperations", "state": "pending" },
         { "action": "openPage", "page": "Helm" },
         { "action": "openHelmRelease", "name": "grafana", "namespace": "monitoring" },
+        { "action": "expectHelmDetails", "title": "grafana", "description": "monitoring / Secret:sh.helm.release.v1.grafana.v14", "totals": "3 tracked, 0 missing, 0 label-only" },
         { "action": "expectHelmOperations", "status": "Pending upgrade", "revision": 14, "labels": ["Upgrade", "Roll back", "Uninstall"] },
         { "action": "expectHelmOperation", "label": "Upgrade", "enabled": false, "reason": "Revision 14 is an unfinished upgrade. Wait for it, or check who started it." },
         { "action": "expectHelmOperation", "label": "Roll back", "enabled": false, "reason": "Revision 14 is an unfinished upgrade. A rollback is possible after 2026-06-29 11:10 UTC if it does not finish." },

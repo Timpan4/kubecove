@@ -281,7 +281,10 @@ async fn render(
     } else {
         (Status::PendingUpgrade, "Preparing upgrade")
     };
-    let server_side = source.latest.is_none_or(|latest| {
+    // A create-only POST gives Helm Update ownership. Even with the same manager
+    // name, a later Apply can conflict with it. Start new releases on Helm's
+    // three-way patch path and inherit SSA only from an existing SSA release.
+    let server_side = source.latest.is_some_and(|latest| {
         latest.release.as_ref().is_ok_and(uses_server_side_apply)
             && source.base.is_some_and(uses_server_side_apply)
     });

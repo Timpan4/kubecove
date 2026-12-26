@@ -275,12 +275,12 @@ impl Inspector {
                 .border_color(Tokens::border())
                 .bg(Tokens::card())
                 .child(header)
-                .child(div().px(px(12.)).child(content))
                 .child(
                     div()
                         .px(px(12.))
                         .child(self.helm_release_operations(release, cx)),
-                ),
+                )
+                .child(div().px(px(12.)).child(content)),
         )
     }
 
@@ -334,8 +334,8 @@ impl Inspector {
             .map(|resource| {
                 [
                     &resource.kind,
-                    &resource.name,
                     &resource.namespace,
+                    &resource.name,
                     &resource.api_version,
                 ]
                 .map(|value| ui::sm(value.clone().unwrap_or_else(|| "-".into())).truncate())
@@ -398,10 +398,10 @@ impl Inspector {
                             .bg(Tokens::card())
                             .overflow_hidden()
                             .child(table(
-                                &["Kind", "Name", "Namespace", "API"],
+                                &["Kind", "Namespace", "Name", "API"],
                                 manifest_rows,
                                 "No manifest resources decoded",
-                                720.,
+                                448.,
                                 left - 26.,
                             )),
                     )

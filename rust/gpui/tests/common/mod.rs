@@ -769,14 +769,11 @@ impl Backend for Fixture {
     }
 
     fn helm_releases(&self, context: String) -> Read<HelmReleaseList> {
-        self.coverage_read(
-            "list_helm_releases",
-            self.page_read(
-                "list_helm_releases",
-                self.timing
-                    .wrap("list_helm_releases", &context, self.helm.releases(&context)),
-            ),
-        )
+        let command = "list_helm_releases";
+        let unfinished = self.areas.helm_operations.unfinished();
+        let releases = self.helm.releases(&context, unfinished);
+        let timed = self.timing.wrap(command, &context, releases);
+        self.coverage_read(command, self.page_read(command, timed))
     }
     fn helm_release(&self, release: HelmReleaseSummary) -> Read<HelmReleaseDetails> {
         self.coverage_read("get_helm_release_details", self.helm.release(release))

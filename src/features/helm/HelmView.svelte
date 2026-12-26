@@ -96,6 +96,10 @@
 	const helmSearch = $derived(list.search);
 	const selectedHelmRelease = $derived(list.selected);
 	const selectedHelmReleaseKey = $derived(list.selectedKey);
+	let detailsAnchor = $state<HTMLDivElement>();
+	$effect(() => {
+		if (selectedHelmReleaseKey) detailsAnchor?.scrollIntoView({ block: "start" });
+	});
 	const helmDetailsQuery = $derived(details.query);
 	const helmReconciliationQuery = $derived(reconciliation.query);
 	const detailsLoading = loadingDelay(() => helmDetailsQuery.isPending);
@@ -450,7 +454,7 @@
 		{#if selectedHelmRelease}
 		<Card size="sm" elevation="flat">
 			<CardHeader class="flex flex-row items-start justify-between gap-3">
-				<div class="min-w-0">
+				<div bind:this={detailsAnchor} class="min-w-0 scroll-mt-6">
 					<CardTitle>{selectedHelmRelease?.name ?? "Release details"}</CardTitle>
 					<CardDescription>
 						{#if selectedHelmRelease}

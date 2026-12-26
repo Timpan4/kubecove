@@ -249,7 +249,19 @@ pub(super) fn act(window: &mut Window, cx: &mut App, step: &Value) -> bool {
             let section = string(step, "section");
             let id = format!("helm-section:{section}");
             assert_eq!(label(window, &id), section);
-            assert_eq!(lines(window, &id), strings(step, "lines"), "{section}");
+            let expected = strings(step, "lines");
+            assert_eq!(lines(window, &id), expected, "{section}");
+            if section == "Objects" && string(step, "action") == "expectHelmReviewSection" {
+                for effect in ids(window, "helm-item-effect:") {
+                    let text = label(window, &effect);
+                    for line in &expected {
+                        if let Some((target, "Kept" | "No change")) = line.rsplit_once(": ") {
+                            assert_ne!(text, format!("Delete {target}."));
+                            assert_ne!(text, format!("Update {target}."));
+                        }
+                    }
+                }
+            }
         }
         "expectHelmNotice" => {
             labeled(window, "helm-notice:", string(step, "text"));
@@ -286,6 +298,12 @@ pub(super) fn act(window: &mut Window, cx: &mut App, step: &Value) -> bool {
         "expectHelmRun" => {
             assert_eq!(label(window, "helm-run-status"), string(step, "status"));
             assert_eq!(lines(window, "helm-run-status"), [string(step, "message")]);
+            let timing = label(window, "helm-run-timing");
+            assert!(timing.starts_with("Started "));
+            assert_eq!(
+                timing.contains(", ended "),
+                string(step, "status") != "Running"
+            );
         }
         "stopHelmRun" => press(window, cx, "helm-stop", "Stop"),
         _ => return false,

@@ -84,7 +84,7 @@ impl<'a> HookRunner<'a> {
                 Outcome::Unconfirmed => return Err(Ending::Unconfirmed),
                 _ => {
                     if hook.policies.failed {
-                        self.clean_up(hook, step, Outcome::Failed).await;
+                        self.clean_up(hook, step, Outcome::Failed).await?;
                     }
                     ended = Err(Ending::HookFailed);
                     break;
@@ -94,7 +94,7 @@ impl<'a> HookRunner<'a> {
         // Later hooks can need the objects of earlier ones, so they go together and last.
         for (step, hook) in succeeded.into_iter().rev() {
             if hook.policies.succeeded {
-                self.clean_up(hook, step, Outcome::Applied).await;
+                self.clean_up(hook, step, Outcome::Applied).await?;
             }
         }
         ended
@@ -222,19 +222,31 @@ impl<'a> HookRunner<'a> {
         }
     }
 
-    /// The hook has its result, so a cleanup that fails only adds a sentence.
-    async fn clean_up(&self, hook: &ReviewedHook, step: Step, state: Outcome) {
+    /// A refused cleanup preserves the hook result. An unknown deletion stops the run.
+    async fn clean_up(
+        &self,
+        hook: &ReviewedHook,
+        step: Step,
+        state: Outcome,
+    ) -> Result<(), Ending> {
         let Some(uid) = self.created.get(&hook.write.target.key()) else {
-            return;
+            return Ok(());
         };
         if uid.is_empty() || self.run.session_ended() {
-            return;
+            return Ok(());
         }
         let problem = match connect(self.op).await {
             Ok(client) => match self.delete(&client, hook, uid).await {
-                Ok(()) => return,
+                Ok(()) => return Ok(()),
                 Err(error) if not_stored(&error) => refusal(self.op, error),
-                Err(_) => "The answer from Kubernetes was lost.".into(),
+                Err(_) => {
+                    self.run.amend(
+                        step,
+                        Outcome::Unconfirmed,
+                        &format!("Hook cleanup is unconfirmed. {LOST}"),
+                    );
+                    return Err(Ending::Unconfirmed);
+                }
             },
             Err(result) => result.message.unwrap_or_default(),
         };
@@ -243,6 +255,7 @@ impl<'a> HookRunner<'a> {
             state,
             &format!("Its object was not deleted: {problem}"),
         );
+        Ok(())
     }
 
     /// Looks for the exact UID. A failed read proves nothing, so it is tried again.

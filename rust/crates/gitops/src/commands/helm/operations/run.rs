@@ -258,17 +258,6 @@ async fn current(
 ) -> Result<Option<Identity>, StepResult> {
     let hidden = |message: &str| StepResult::failed(op.sensitive.text(message));
     let Some(reviewed) = &write.live else {
-        // An apply would change an object that someone created in the meantime.
-        if matches!(write.change, Change::Apply(_)) {
-            let live = live::get(client, &write.target)
-                .await
-                .map_err(|error| hidden(&error.message))?;
-            if live.is_some() {
-                return Err(StepResult::failed(
-                    "An object with this name exists now. It was not changed.",
-                ));
-            }
-        }
         return Ok(None);
     };
     let live = live::get(client, &write.target)

@@ -25,7 +25,10 @@ impl HelmTask {
             |item| item.review == PlanItemReviewState::Unchanged,
             |item, cx| {
                 let id = &item.id;
-                let mut body = vec![note(format!("helm-item-effect:{id}"), item.effect.clone())];
+                let mut body = Vec::new();
+                if item.review == PlanItemReviewState::Ready {
+                    body.push(note(format!("helm-item-effect:{id}"), item.effect.clone()));
+                }
                 body.extend(
                     model::item_notes(item)
                         .into_iter()

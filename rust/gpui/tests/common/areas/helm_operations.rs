@@ -114,6 +114,13 @@ impl HelmOperationsFixture {
         }
     }
 
+    pub fn unfinished(&self) -> bool {
+        matches!(
+            self.script.lock().unwrap().condition.as_deref(),
+            Some("pending" | "abandoned")
+        )
+    }
+
     pub fn submissions(&self) -> u64 {
         self.script.lock().unwrap().submissions
     }

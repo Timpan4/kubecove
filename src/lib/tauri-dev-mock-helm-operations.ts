@@ -87,17 +87,22 @@ export function configureHelmOperations(next: HelmOperationMockState): void {
 export const helmOperationSubmissions = () => submissions;
 
 const refuse = (kind: string, message: string) => ({ kind, message });
-const unfinished = () => condition === "pending" || condition === "abandoned";
+const unfinished = (target: Pick<HelmOperationTarget, "name" | "namespace">) =>
+	target.name === "grafana" && target.namespace === "monitoring" && (condition === "pending" || condition === "abandoned");
+
+export function operationReleasesFor(context: string | undefined) {
+	return helmReleasesFor(context).map((release) => unfinished(release) ? { ...release, status: "pending-upgrade" } : release);
+}
 const label = (target: HelmOperationTarget) => `${target.namespace}/${target.name}`;
 const installed = (target: HelmOperationTarget) =>
 	helmReleasesFor(target.clusterContext).find((release) => release.name === target.name && release.namespace === target.namespace);
 
 function blockedReason(operation: HelmOperationKind, target: HelmOperationTarget, current: number | undefined): string | undefined {
-	if (unfinished() && operation === "upgrade") return `Revision ${current} is an unfinished upgrade. Wait for it, or check who started it.`;
+	if (unfinished(target) && operation === "upgrade") return `Revision ${current} is an unfinished upgrade. Wait for it, or check who started it.`;
 	if (condition === "denied") return `Kubernetes denied create secrets in ${target.namespace}, and a release record needs it.`;
 	if (condition === "engine-missing" && operation !== "uninstall") return "The Helm engine is not installed, so KubeCove can only uninstall.";
 	if (operation === "rollback" && (current ?? 0) < 2) return "This release has no earlier revision.";
-	if (condition === "pending" && operation === "rollback") return `Revision ${current} is an unfinished upgrade. A rollback is possible after 2026-06-29 11:10 UTC if it does not finish.`;
+	if (unfinished(target) && condition === "pending" && operation === "rollback") return `Revision ${current} is an unfinished upgrade. A rollback is possible after 2026-06-29 11:10 UTC if it does not finish.`;
 	return undefined;
 }
 
@@ -116,12 +121,12 @@ export function helmOperationStateMock(target: HelmOperationTarget): HelmOperati
 	}
 	const current = release.revision ?? 1;
 	const [latest, ...earlier] = revisions(release.chart ?? release.name, current, release.appVersion);
-	const status: HelmReleaseCondition = unfinished() ? "pendingUpgrade" : "deployed";
+	const status: HelmReleaseCondition = unfinished(target) ? "pendingUpgrade" : "deployed";
 	return {
 		target,
 		storageKind: "Secret",
 		status,
-		...(unfinished() && { statusMessage: `Revision ${current} is an unfinished upgrade. Another client can still be working on it.` }),
+		...(unfinished(target) && { statusMessage: `Revision ${current} is an unfinished upgrade. Another client can still be working on it.` }),
 		currentRevision: current,
 		revisions: [{ ...latest, status }, ...earlier],
 		values: VALUES,
@@ -183,7 +188,7 @@ export function helmOperationPreviewMock({ target, intent, skipHooks }: HelmOper
 		crds: blocked || !renders ? [] : [crd(install)],
 		lookups: blocked || !renders ? [] : [{ apiVersion: "v1", kind: "Secret", namespace: target.namespace, name: `${target.name}-auth`, found: !install }],
 		notices: operation !== "rollback" ? [] : [
-			...(condition === "abandoned" ? [`Revision ${current} is an unfinished upgrade. Another Helm client can still be working on it. Roll back only when you know that none is.`] : []),
+			...(unfinished(target) && condition === "abandoned" ? [`Revision ${current} is an unfinished upgrade. Another Helm client can still be working on it. Roll back only when you know that none is.`] : []),
 			"A rollback does not restore data that a hook or a workload changed.",
 		],
 	};

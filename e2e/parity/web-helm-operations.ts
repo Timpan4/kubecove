@@ -100,7 +100,15 @@ export const helmOperationsActions = {
 		await review.getByText(`Context: ${step.context}`, { exact: true }).and(page.locator("p")).waitFor();
 	},
 	async expectHelmReviewSection(page, step) {
-		await expectLines(dialog(page).getByRole("group", { name: step.section, exact: true }), step.section, step.lines);
+		const group = dialog(page).getByRole("group", { name: step.section, exact: true });
+		await expectLines(group, step.section, step.lines);
+		if (step.section === "Objects") {
+			const text = await group.innerText();
+			for (const line of step.lines) {
+				const target = /^(.+): (?:Kept|No change)$/.exec(line)?.[1];
+				if (target && (text.includes(`Delete ${target}.`) || text.includes(`Update ${target}.`))) throw new Error(`Contradictory Helm effect for ${target}`);
+			}
+		}
 	},
 	async expectHelmNotice(page, step) {
 		await dialog(page).getByRole("list", { name: "Review notices", exact: true }).getByText(step.text, { exact: true }).waitFor();
@@ -134,6 +142,8 @@ export const helmOperationsActions = {
 		const run = dialog(page).getByRole("status");
 		await run.getByText(step.status, { exact: true }).waitFor();
 		await run.getByText(step.message, { exact: true }).waitFor();
+		const timing = await dialog(page).locator("p").filter({ hasText: /^Started / }).innerText();
+		if (timing.includes(", ended ") !== (step.status !== "Running")) throw new Error(`Unexpected Helm timing: ${timing}`);
 	},
 	async expectHelmRunSection(page, step) {
 		await expectLines(dialog(page).getByRole("group", { name: step.section, exact: true }), step.section, step.lines);

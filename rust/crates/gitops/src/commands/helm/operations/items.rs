@@ -288,11 +288,8 @@ fn place<'a>(
     let Some(live) = live else {
         let write = Write {
             checked: !starts_later(context, object, &target),
-            change: if server_side {
-                Change::Apply(manifest.clone())
-            } else {
-                Change::Create(manifest.clone())
-            },
+            // A create cannot overwrite an object that appears after review.
+            change: Change::Create(manifest.clone()),
             target,
             live: None,
             after: None,
