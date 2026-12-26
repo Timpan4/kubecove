@@ -2,13 +2,17 @@
 //! them. A profile adds conditions, scalar fields and links on top of the generic view.
 //!
 //! `definition` holds and checks the data, `project` reads one object, `resolve` looks up what
-//! it names and `backlinks` starts from a workload instead. Nothing here knows a specific kind.
+//! it names, `backlinks` starts from a workload instead and `compatibility` says what a context
+//! lacks. Nothing here knows a specific kind.
 
 mod backlinks;
+mod compatibility;
 mod definition;
 mod project;
 mod resolve;
 
+#[cfg(test)]
+mod compatibility_tests;
 #[cfg(test)]
 mod tests;
 
@@ -18,12 +22,14 @@ use crate::models::{AppError, AppErrorKind, ProfileTarget, ResourceProfile};
 use crate::runtime::State;
 use backlinks::Backlink;
 use chrono::{SecondsFormat, Utc};
+pub use compatibility::{list_resource_profiles, preview_resource_profile};
 use definition::{Profile, bundled};
 use kube::Client;
 use kube::api::{Api, DynamicObject};
 
 /// Reads the profile of one object, or the profiled objects that a workload is used by. Answers
-/// `None` without reading the cluster for a kind that no profile covers or names.
+/// `None` without reading the cluster for a kind that no profile covers or names, and for a
+/// profile the user turned off.
 pub async fn get_resource_profile(
     cluster_context: String,
     target: ProfileTarget,
@@ -90,6 +96,9 @@ impl Plan {
             .iter()
             .find(|profile| profile.covers(group, &target.kind))
         {
+            if target.disabled.contains(&profile.id) {
+                return None;
+            }
             return Some(if profile.versions.iter().any(|own| own == version) {
                 Self::Profile {
                     profile,
@@ -99,7 +108,7 @@ impl Plan {
                 Self::UnknownVersion(profile)
             });
         }
-        let backlinks = backlinks::candidates(profiles, group, version, &target.kind);
+        let backlinks = backlinks::candidates(profiles, group, version, target);
         (!backlinks.is_empty()).then_some(Self::Backlinks(backlinks))
     }
 }
@@ -182,14 +191,9 @@ fn generic(profile: &Profile, reason: &str) -> ResourceProfile {
 }
 
 fn unknown_version(profile: &Profile, target: &ProfileTarget) -> ResourceProfile {
-    let covered: Vec<_> = profile
-        .versions
-        .iter()
-        .map(|version| format!("{}/{version}", profile.group))
-        .collect();
     let reason = format!(
         "this profile covers {}, not {}",
-        covered.join(" and "),
+        profile.api_versions().join(" and "),
         target.api_version
     );
     generic(profile, &reason)

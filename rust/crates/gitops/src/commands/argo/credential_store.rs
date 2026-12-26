@@ -1,7 +1,6 @@
-use crate::{
-    commands::helpers::session_scope::SessionScope,
-    models::{AppError, AppErrorKind},
-};
+use crate::{commands::helpers::session_scope::SessionScope, models::AppError};
+use kubecove_kube::commands::secure_store::credential_error;
+pub use kubecove_kube::commands::secure_store::{KeyringStore, SecureStore};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, RwLock};
@@ -13,14 +12,6 @@ const PROBE_SERVICE: &str = "KubeCove Credential Store Probe";
 #[cfg(unix)]
 const FILE_STORE_KIND: &str = "encryptedFile";
 const NATIVE_STORE_KIND: &str = "native";
-
-/// Native credential storage. The desktop remote client also stores its
-/// sign-ins here (ADR 0031).
-pub trait SecureStore: Send + Sync {
-    fn read(&self, service: &str, id: &str) -> Result<Option<String>, AppError>;
-    fn write(&self, service: &str, id: &str, value: &str) -> Result<(), AppError>;
-    fn delete(&self, service: &str, id: &str) -> Result<(), AppError>;
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -41,46 +32,6 @@ fn native_description() -> CredentialStoreDescription {
         NATIVE_STORE_KIND,
         "Credentials are stored in native credential storage.",
     )
-}
-
-fn credential_error() -> AppError {
-    AppError::new(
-        "native credential storage unavailable",
-        AppErrorKind::CredentialUnavailable,
-    )
-}
-
-fn credential_io_error(error: impl std::error::Error + Send + Sync + 'static) -> AppError {
-    credential_error().with_source(error)
-}
-
-#[derive(Default)]
-pub struct KeyringStore;
-
-impl SecureStore for KeyringStore {
-    fn read(&self, service: &str, id: &str) -> Result<Option<String>, AppError> {
-        let entry = keyring::Entry::new(service, id).map_err(credential_io_error)?;
-        match entry.get_password() {
-            Ok(value) => Ok(Some(value)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(error) => Err(credential_io_error(error)),
-        }
-    }
-
-    fn write(&self, service: &str, id: &str, value: &str) -> Result<(), AppError> {
-        keyring::Entry::new(service, id)
-            .map_err(credential_io_error)?
-            .set_password(value)
-            .map_err(credential_io_error)
-    }
-
-    fn delete(&self, service: &str, id: &str) -> Result<(), AppError> {
-        let entry = keyring::Entry::new(service, id).map_err(credential_io_error)?;
-        match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(error) => Err(credential_io_error(error)),
-        }
-    }
 }
 
 static ACTIVE_STORE: OnceLock<RwLock<Arc<dyn SecureStore>>> = OnceLock::new();

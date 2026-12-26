@@ -26,6 +26,7 @@ export interface MockArgs {
 	name?: string;
 	namespace?: string | null;
 	namespaces?: string[];
+	profileId?: string;
 	rememberCredential?: boolean;
 	request?: MockRequest;
 	requests?: ResourceListRequest[];

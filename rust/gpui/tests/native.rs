@@ -1,3 +1,5 @@
+#[path = "native/areas.rs"]
+mod areas;
 #[path = "native/argo.rs"]
 mod argo;
 #[path = "native/argo_gaps.rs"]
@@ -93,6 +95,8 @@ mod tauri_migration_lifecycle;
 mod updates;
 #[path = "native/watch_burst.rs"]
 mod watch_burst;
+#[path = "native/window.rs"]
+mod window;
 #[path = "native/workspace_events.rs"]
 mod workspace_events;
 #[path = "native/workspaces.rs"]
@@ -123,6 +127,7 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
+use window::{open, refresh};
 
 #[derive(Default)]
 struct Controlled {
@@ -141,6 +146,9 @@ struct Controlled {
     detail: detail_tabs::DetailControls,
     flux: flux_automation::FluxControls,
     flux_operations: flux_operations::FluxOperationControls,
+    access_capacity: areas::access_capacity::AccessCapacityControls,
+    external_metrics: areas::external_metrics::ExternalMetricsControls,
+    fleet: areas::fleet::FleetControls,
     workspace: workspaces::WorkspaceControls,
     views: named_views::ViewControls,
     namespaces: namespace_reads::NamespaceControls,
@@ -158,8 +166,11 @@ impl Backend for Controlled {
     fn my_account(&self, _: Option<String>) -> Read<kubecove_lib::models::MyAccount> {
         session_controls::signed_in_account()
     }
-    flux_operations::controlled!();
     remote_account::controlled!();
+    flux_operations::controlled!();
+    areas::access_capacity::controlled!();
+    areas::external_metrics::controlled!();
+    areas::fleet::controlled!();
     fn updates_enabled(&self) -> bool {
         self.shell.unpublished_release.load(Ordering::SeqCst)
     }
@@ -388,6 +399,7 @@ impl Backend for Controlled {
                 warnings: vec![],
                 versions,
                 listed: vec![],
+                failed: vec![],
             })
         })
     }
@@ -437,6 +449,9 @@ impl Backend for Controlled {
         workspace_events::read()
     }
     fn details(&self, summary: ResourceSummary) -> Read<ResourceDetailsFull> {
+        if let Some(denied) = self.access_capacity.denied_details() {
+            return denied;
+        }
         let yaml = if summary.kind == "Secret" {
             adapters::SECRET_YAML
         } else {
@@ -528,6 +543,7 @@ impl Backend for Controlled {
                 warnings: vec![],
                 versions: Default::default(),
                 listed,
+                failed: vec![],
             })
         })
     }
@@ -739,58 +755,6 @@ const KUBECONFIG_WRITES: &str = "Kubeconfig settings cannot be saved here.";
 
 const MAP_NODE: &str = "mock-dev:apps/v1:Deployment:payments:payments-api";
 
-fn open(cx: &mut TestAppContext, backend: Arc<Controlled>) -> gpui_kit::AnyWindowHandle {
-    cx.update(gpui_kit::init);
-    let opening = cx.update(|cx| {
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds {
-                    origin: Default::default(),
-                    // The web driver's viewport.
-                    size: size(px(1440.), px(900.)),
-                })),
-                focus: false,
-                show: false,
-                ..Default::default()
-            },
-            cx,
-            move |window, cx| {
-                cx.new(|cx| {
-                    Inspector::new(backend, window, cx).with_saved_workspace(
-                        "Parity mock workspace",
-                        "mock-dev",
-                        cx,
-                    )
-                })
-            },
-        )
-    });
-    cx.run_until_parked();
-    let (window, _) = futures::FutureExt::now_or_never(opening)
-        .expect("window opened")
-        .unwrap();
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.click("open-resources", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    window
-}
-
-/// Refresh lives in the Live updates menu, as in the web top bar. The menu
-/// stays open after a refresh, so this closes it again.
-fn refresh(cx: &mut TestAppContext, handle: gpui_kit::AnyWindowHandle) {
-    cx.update_window(handle, |_, window, cx| {
-        window.render_frame(cx);
-        window.click("live-status", cx);
-        window.render_frame(cx);
-        window.click("refresh", cx);
-        window.render_frame(cx);
-        window.click("live-status", cx);
-    })
-    .unwrap();
-}
 #[path = "native/adapters.rs"]
 mod adapters;
 #[path = "native/mcp.rs"]

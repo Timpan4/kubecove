@@ -1,4 +1,5 @@
 import { networkIngressTargets, networkServiceFallbackSelectors, networkServicePodMap, now, operationsRevisions, ownershipDependencyHints, res, resources } from "./tauri-dev-mock-data";
+import { mockTopologyWorkloads } from "./tauri-dev-mock-topology-groups";
 import type { ResourceSummary, ResourceTopology, TopologyNode } from "./types";
 
 // Browser-mock ownership and network-flow maps, built from the mock rows of one cluster.
@@ -69,7 +70,7 @@ export function ownershipTopology(cluster: string, namespaces: ReadonlySet<strin
 					.filter((edge): edge is NonNullable<typeof edge> => edge !== null),
 		),
 	].filter((edge) => nodes.some((node) => node.id === edge.source) && nodes.some((node) => node.id === edge.target));
-	return { nodes, edges, warnings: ["Browser mock ownership map includes curated support-resource ownership."] };
+	return { nodes, edges, workloads: mockTopologyWorkloads({ nodes, edges }), warnings: ["Browser mock ownership map includes curated support-resource ownership."] };
 }
 
 export function networkTopology(cluster: string, namespaces: ReadonlySet<string>, allRows: ResourceSummary[]): ResourceTopology {

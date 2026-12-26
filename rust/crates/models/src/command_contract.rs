@@ -201,6 +201,27 @@ macro_rules! command_contract {
                 with State<ResourceActionReviewStore>;
             both async fn execute_resource_action(confirmation: ResourceActionConfirmation)
                 with State<ResourceActionReviewStore>;
+            both async fn list_external_providers(request: ExternalProviderListRequest)
+                with State<ExternalProviderStore>;
+            both async fn save_external_provider(request: ExternalProviderSaveRequest)
+                with State<ExternalProviderStore>;
+            both async fn remove_external_provider(request: ExternalProviderRequest)
+                with State<ExternalProviderStore>;
+            both async fn check_external_provider(
+                request: ExternalProviderRequest,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<ExternalProviderStore>, State<BackendCancellationRegistry>;
+            both async fn get_metric_history(
+                request: MetricHistoryRequest,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<ExternalProviderStore>, State<BackendCancellationRegistry>;
+            both async fn get_cost_allocation(
+                request: CostAllocationRequest,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<ExternalProviderStore>, State<BackendCancellationRegistry>;
             both async fn detect_argocd(clusterContext: String, kubeconfigEnvVar: Option<String>);
             both async fn list_argocd_applications(
                 clusterContext: String,
@@ -337,6 +358,22 @@ macro_rules! command_contract {
                 requestId: Option<String>,
                 cancelScope: Option<String>,
             ) with State<BackendCancellationRegistry>;
+            both async fn get_fleet_context(
+                clusterContext: String,
+                namespaces: Vec<String>,
+                includeTlsSecrets: bool,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_fleet_api_compatibility(
+                clusterContext: String,
+                namespaces: Vec<String>,
+                targetVersion: Option<String>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
             both async fn get_flux_automation_trace(
                 clusterContext: String,
                 target: FluxAutomationTarget,
@@ -347,6 +384,15 @@ macro_rules! command_contract {
             both async fn get_resource_profile(
                 clusterContext: String,
                 target: ProfileTarget,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both sync fn list_resource_profiles();
+            both async fn preview_resource_profile(
+                clusterContext: String,
+                profileId: String,
+                namespaces: Vec<String>,
                 kubeconfigEnvVar: Option<String>,
                 requestId: Option<String>,
                 cancelScope: Option<String>,
@@ -389,6 +435,16 @@ macro_rules! command_contract {
             ) with State<BackendCancellationRegistry>;
             both async fn review_rbac_access(
                 request: RbacAccessReviewRequest,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_access_explanation(
+                request: AccessExplanationRequest,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_capacity_chain(
+                request: CapacityChainRequest,
                 requestId: Option<String>,
                 cancelScope: Option<String>,
             ) with State<BackendCancellationRegistry>;

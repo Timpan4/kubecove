@@ -1,0 +1,198 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "capacity.pending-pod-constraint",
+      "title": "A Pending Pod follows its chain to nodes that miss its selector, with requests and measured use apart",
+      "steps": [
+        {"action": "configureShellRead", "phase": "workload-diagnosis"},
+        {"action": "openResources"},
+        {"action": "search", "value": "reports-worker-6c9d7f5b44-tq8zn"},
+        {"action": "openResource", "kind": "Pod", "namespace": "payments", "name": "reports-worker-6c9d7f5b44-tq8zn"},
+        {"action": "expectDetail", "kind": "Pod", "namespace": "payments", "name": "reports-worker-6c9d7f5b44-tq8zn"},
+        {"action": "explainCapacity"},
+        {"action": "expectCapacityBlock", "title": "Findings", "rows": ["Constraint: None of the 3 nodes meets the node selector pool=batch.", "Node room: No node currently has enough unrequested cpu. The Pod requests 3."]},
+        {"action": "expectCapacityBlock", "title": "From Pod to workload", "rows": ["Pod: reports-worker-6c9d7f5b44-tq8zn", "ReplicaSet: reports-worker-6c9d7f5b44", "Deployment: reports-worker", "Pods: 2 running · 2 waiting for a node · 4 wanted"]},
+        {"action": "expectNoCapacityBlock", "title": "Scheduler report"},
+        {"action": "expectNoCapacityBlock", "title": "Requests of one Pod"},
+        {"action": "openCapacityEvidence"},
+        {"action": "expectCapacityBlock", "title": "Measured use", "rows": ["cpu: 5460m used · 6 requested", "memory: 2.2Gi used · 3Gi requested"]},
+        {"action": "expectCapacityBlock", "title": "Limit ranges", "rows": ["LimitRange: container-defaults", "Container cpu: max 4 · default request 100m · default limit 500m"]},
+        {"action": "expectCapacityBlock", "title": "Nodes", "rows": ["worker-batch-01: node selector pool=batch · cpu 1400m unrequested of 4 (too little) · memory 10Gi unrequested of 16Gi", "worker-batch-02: cordoned · node selector pool=batch · cpu 500m unrequested of 4 (too little) · memory 4Gi unrequested of 16Gi", "worker-gpu-01: untolerated taint dedicated=gpu:NoSchedule · node selector pool=batch · cpu 1 unrequested of 8 (too little) · memory 44Gi unrequested of 64Gi"]},
+        {"action": "expectCapacityBlock", "title": "KEDA", "rows": ["ScaledObject: reports-worker · Targets this workload", "Replicas: 1 to 6 allowed", "Triggers: cpu"]},
+        {"action": "expectCapacityBlock", "title": "Karpenter", "rows": ["NodePool: batch · Owns 2 of the nodes", "cpu limit: 8 of 8 in use"]},
+        {"action": "followCapacityDiagnosis", "text": "Scheduler report, Requests of one Pod, HorizontalPodAutoscaler reports-worker and Declared constraints are in"}
+      ]
+    },
+    {
+      "id": "capacity.quota-exhausted",
+      "title": "A quota that refuses Pods is told apart from node room, and opens",
+      "steps": [
+        {"action": "configureShellRead", "phase": "workload-diagnosis"},
+        {"action": "openResources"},
+        {"action": "search", "value": "exports-api"},
+        {"action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "exports-api"},
+        {"action": "expectDetail", "kind": "Deployment", "namespace": "payments", "name": "exports-api"},
+        {"action": "explainCapacity"},
+        {"action": "expectCapacityBlock", "title": "Findings", "rows": ["Quota: ResourceQuota compute-limits refused a Pod. It asked for requests.cpu 500m, and 200m is left."]},
+        {"action": "expectNoCapacityBlock", "title": "Pod creation refused"},
+        {"action": "openCapacityEvidence"},
+        {"action": "expectCapacityBlock", "title": "Quotas", "rows": ["Quota: compute-limits", "pods: 9 used of 50 · one more Pod adds 1", "requests.cpu: 1800m used of 2 · one more Pod adds 500m (too much)"]},
+        {"action": "expectCapacityBlock", "title": "Nodes", "rows": ["worker-batch-01: cpu 1400m unrequested of 4"]},
+        {"action": "expectNoCapacityBlock", "title": "KEDA"},
+        {"action": "expectNoCapacityBlock", "title": "Scheduler report"},
+        {"action": "openCapacityObject", "label": "Open ResourceQuota compute-limits"},
+        {"action": "expectDetail", "kind": "ResourceQuota", "namespace": "payments", "name": "compute-limits"}
+      ]
+    },
+    {
+      "id": "capacity.missing-metric",
+      "title": "A missing metric is reported as missing, never as zero use",
+      "steps": [
+        {"action": "openResources"},
+        {"action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api"},
+        {"action": "expectDetail", "kind": "Deployment", "namespace": "payments", "name": "payments-api"},
+        {"action": "explainCapacity"},
+        {"action": "expectCapacityBlock", "title": "Findings", "rows": ["Missing metric: HorizontalPodAutoscaler payments-api has no value for cpu, so it cannot scale on it."]},
+        {"action": "expectCapacityBlock", "title": "Not known", "rows": ["Missing: Measured use: the metrics API has no sample of the 3 running Pods."]},
+        {"action": "openCapacityEvidence"},
+        {"action": "expectCapacityBlock", "title": "Requests of one Pod", "rows": ["cpu: 250m · containers"]},
+        {"action": "expectCapacityBlock", "title": "HorizontalPodAutoscaler payments-api", "rows": ["Replicas: 3 now · 3 wanted · 2 to 8 allowed", "cpu: measured not reported · target 70% of requests", "ScalingActive: False · FailedGetResourceMetric · the HPA was unable to compute the replica count: failed to get cpu utilization", "Autoscaler: payments-api"]},
+        {"action": "expectCapacityBlock", "title": "Measured use", "rows": ["Use: No sample of a running Pod"]}
+      ]
+    },
+    {
+      "id": "capacity.denied-namespace",
+      "title": "Denied reads leave named gaps, and a refresh reads the chain again",
+      "steps": [
+        {"action": "configureShellRead", "phase": "workload-diagnosis"},
+        {"action": "openResources"},
+        {"action": "search", "value": "reports-worker-6c9d7f5b44-tq8zn"},
+        {"action": "openResource", "kind": "Pod", "namespace": "payments", "name": "reports-worker-6c9d7f5b44-tq8zn"},
+        {"action": "expectDetail", "kind": "Pod", "namespace": "payments", "name": "reports-worker-6c9d7f5b44-tq8zn"},
+        {"action": "configureAccessCapacity", "state": "namespace-denied"},
+        {"action": "explainCapacity"},
+        {"action": "expectCapacityBlock", "title": "Findings", "rows": ["Now: No cause found in what could be read. Some evidence is missing."]},
+        {"action": "expectNoCapacityBlock", "title": "Quotas"},
+        {"action": "expectNoCapacityBlock", "title": "Nodes"},
+        {"action": "expectCapacityBlock", "title": "Not known", "rows": ["Denied: Events of the Pod: you have no permission.", "Denied: Pods of the workload: you have no permission.", "Denied: HorizontalPodAutoscalers: you have no permission.", "Denied: ResourceQuotas: you have no permission.", "Denied: LimitRanges: you have no permission.", "Denied: Nodes: you have no permission.", "Denied: KEDA ScaledObjects: you have no permission.", "Denied: Karpenter NodePools: you have no permission."]},
+        {"action": "configureAccessCapacity", "state": "base"},
+        {"action": "refreshCapacity"},
+        {"action": "expectCapacityBlock", "title": "Findings", "rows": ["Constraint: None of the 3 nodes meets the node selector pool=batch.", "Node room: No node currently has enough unrequested cpu. The Pod requests 3."]},
+        {"action": "expectNoCapacityBlock", "title": "Not known"}
+      ]
+    },
+    {
+      "id": "access.nearly-matching",
+      "title": "A denied read explains the exact operation with a nearly matching binding, then a new decision",
+      "steps": [
+        {"action": "mockTiming", "control": {"operation": "fail", "command": "get_resource_details", "context": "mock-dev", "kind": "forbidden"}},
+        {"action": "openResources"},
+        {"action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api"},
+        {"action": "explainAccess"},
+        {"action": "expectAccessDecision", "decision": "Not allowed", "operation": "get deployments.apps payments-api in payments", "summary": "Kubernetes does not allow this now, and no observed binding matches it. 1 comes close."},
+        {"action": "expectAccessEvidence", "title": "RoleBinding payments/payments-oncall", "label": "Nearly matches", "lines": ["Names User alice", "Refers to Role payments/payments-reader", "Rule: get, list, watch · core/pods, services, configmaps", "API group: needs apps, has core", "Resource: needs deployments, has pods, services, configmaps"]},
+        {"action": "expectAccessEvidence", "title": "ClusterRole workload-editor", "label": "Not bound to you here", "lines": ["Rule: * · apps/deployments, deployments/scale"]},
+        {"action": "configureAccessCapacity", "state": "access-allowed"},
+        {"action": "recheckAccess"},
+        {"action": "expectAccessDecision", "decision": "Allowed", "operation": "get deployments.apps payments-api in payments", "summary": "Kubernetes allows this now, and 1 observed binding matches it."},
+        {"action": "expectAccessEvidence", "title": "RoleBinding payments/payments-developers", "label": "Matches", "lines": ["Names Group developers", "Refers to ClusterRole workload-viewer", "Rule: get, list, watch · apps/*"]}
+      ]
+    },
+    {
+      "id": "access.failed-recheck",
+      "title": "A failed recheck keeps the older decision and says when it was read",
+      "steps": [
+        {"action": "mockTiming", "control": {"operation": "fail", "command": "get_resource_details", "context": "mock-dev", "kind": "forbidden"}},
+        {"action": "openResources"},
+        {"action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api"},
+        {"action": "explainAccess"},
+        {"action": "expectAccessDecision", "decision": "Not allowed", "operation": "get deployments.apps payments-api in payments", "summary": "Kubernetes does not allow this now, and no observed binding matches it. 1 comes close."},
+        {"action": "mockTiming", "control": {"operation": "fail", "command": "get_access_explanation", "context": "mock-dev", "kind": "network"}},
+        {"action": "configureAccessCapacity", "state": "access-allowed"},
+        {"action": "recheckAccess"},
+        {"action": "expectOlderAccessDecision", "error": "Scripted read: network"},
+        {"action": "expectAccessDecision", "decision": "Previous decision: Not allowed", "operation": "get deployments.apps payments-api in payments", "summary": "The last check failed. Current access is unknown."},
+        {"action": "mockTiming", "control": {"operation": "release", "command": "get_access_explanation", "context": "mock-dev"}},
+        {"action": "recheckAccess"},
+        {"action": "expectAccessDecision", "decision": "Allowed", "operation": "get deployments.apps payments-api in payments", "summary": "Kubernetes allows this now, and 1 observed binding matches it."}
+      ]
+    },
+    {
+      "id": "access.unreadable-rbac",
+      "title": "RBAC that cannot be read is a gap next to the decision",
+      "steps": [
+        {"action": "configureAccessCapacity", "state": "rbac-denied"},
+        {"action": "mockTiming", "control": {"operation": "fail", "command": "get_resource_details", "context": "mock-dev", "kind": "forbidden"}},
+        {"action": "openResources"},
+        {"action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api"},
+        {"action": "explainAccess"},
+        {"action": "expectAccessDecision", "decision": "Not allowed", "operation": "get deployments.apps payments-api in payments", "summary": "Kubernetes does not allow this now. No observed binding explains why, because some RBAC objects were not read."},
+        {"action": "expectAccessGaps", "texts": ["RoleBindings in other namespaces: you have no permission.", "ClusterRoleBindings: you have no permission.", "ClusterRoles: you have no permission."]}
+      ]
+    },
+    {
+      "id": "access.unread-bindings",
+      "title": "A matching role is not called unbound when the bindings were not read",
+      "steps": [
+        {"action": "configureAccessCapacity", "state": "bindings-denied"},
+        {"action": "mockTiming", "control": {"operation": "fail", "command": "get_resource_details", "context": "mock-dev", "kind": "forbidden"}},
+        {"action": "openResources"},
+        {"action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api"},
+        {"action": "explainAccess"},
+        {"action": "expectAccessDecision", "decision": "Allowed", "operation": "get deployments.apps payments-api in payments", "summary": "Kubernetes allows this now. No observed binding explains why, because some RBAC objects were not read."},
+        {"action": "expectAccessEvidence", "title": "ClusterRole workload-editor", "label": "Binding not known", "lines": ["Rule: * · apps/deployments, deployments/scale", "ClusterRoleBindings: you have no permission."]},
+        {"action": "expectAccessGaps", "texts": ["ClusterRoleBindings: you have no permission."]},
+        {"action": "configureAccessCapacity", "state": "base"},
+        {"action": "recheckAccess"},
+        {"action": "expectAccessEvidence", "title": "ClusterRole workload-editor", "label": "Not bound to you here", "lines": ["Rule: * · apps/deployments, deployments/scale"]}
+      ]
+    },
+    {
+      "id": "access.no-decision",
+      "title": "A failed access review leaves no decision, whatever the bindings say",
+      "steps": [
+        {"action": "configureAccessCapacity", "state": "review-failed"},
+        {"action": "mockTiming", "control": {"operation": "fail", "command": "get_resource_details", "context": "mock-dev", "kind": "forbidden"}},
+        {"action": "openResources"},
+        {"action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api"},
+        {"action": "explainAccess"},
+        {"action": "expectAccessDecision", "decision": "Not decided", "operation": "get deployments.apps payments-api in payments", "summary": "Kubernetes gave no decision. The bindings below do not replace one."},
+        {"action": "expectAccessEvidence", "title": "RoleBinding payments/payments-oncall", "label": "Nearly matches", "lines": ["Names User alice", "Refers to Role payments/payments-reader", "Rule: get, list, watch · core/pods, services, configmaps", "API group: needs apps, has core", "Resource: needs deployments, has pods, services, configmaps"]},
+        {"action": "expectAccessGaps", "texts": ["Fresh decision: the read failed."]}
+      ]
+    },
+    {
+      "id": "capacity.failed-read",
+      "title": "A failed read says so and can be repeated",
+      "steps": [
+        {"action": "openResources"},
+        {"action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api"},
+        {"action": "expectDetail", "kind": "Deployment", "namespace": "payments", "name": "payments-api"},
+        {"action": "mockTiming", "control": {"operation": "fail", "command": "get_capacity_chain", "context": "mock-dev", "kind": "network"}},
+        {"action": "explainCapacity"},
+        {"action": "expectCapacityText", "text": "Capacity unavailable: Scripted read: network"},
+        {"action": "expectNoCapacityBlock", "title": "Findings"},
+        {"action": "mockTiming", "control": {"operation": "release", "command": "get_capacity_chain", "context": "mock-dev"}},
+        {"action": "refreshCapacity"},
+        {"action": "expectCapacityBlock", "title": "Findings", "rows": ["Missing metric: HorizontalPodAutoscaler payments-api has no value for cpu, so it cannot scale on it."]}
+      ]
+    },
+    {
+      "id": "access.rbac-page",
+      "title": "The RBAC page explains the action in its form, and drops the answer when the action changes",
+      "steps": [
+        {"action": "mockTiming", "control": {"operation": "fail", "command": "get_resource_details", "context": "mock-dev", "kind": "forbidden"}},
+        {"action": "openResources"},
+        {"action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api"},
+        {"action": "inspectRequiredPermission"},
+        {"action": "expectPermissionTarget", "verb": "get", "resource": "deployments"},
+        {"action": "explainRbacAction"},
+        {"action": "expectAccessDecision", "decision": "Not allowed", "operation": "get deployments.apps payments-api in payments", "summary": "Kubernetes does not allow this now, and no observed binding matches it. 1 comes close."},
+        {"action": "coverageFill", "label": "Verb", "value": "delete"},
+        {"action": "expectNoAccessDecision"}
+      ]
+    }
+  ]
+}

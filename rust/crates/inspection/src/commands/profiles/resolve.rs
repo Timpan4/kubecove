@@ -35,8 +35,10 @@ impl Gap {
             kube::Error::Api(status)
                 if status.details.as_ref().is_some_and(|details| !name.is_empty() && details.name == name)
         );
+        // An expired token says nothing about the object either.
+        let signed_out = matches!(&error, kube::Error::Api(status) if status.code == 401);
         let error = AppError::from(error);
-        if ends_request(&error) {
+        if signed_out || ends_request(&error) {
             return Err(error);
         }
         let ApiResource {
@@ -181,6 +183,7 @@ impl Open<'_> {
             object,
             state,
             message,
+            condition: None,
         };
         let (kind, name) = match &reference.name {
             None => return settled(None, ProfileLinkState::NotSet, None),
@@ -239,6 +242,7 @@ impl Open<'_> {
             object,
             state,
             message,
+            condition: None,
         };
         let params = list_params().limit(MAX_LISTED);
         let api = self.api(&kind.resource, kind.namespaced);

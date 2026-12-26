@@ -15,6 +15,70 @@ pub struct ProfileTarget {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uid: Option<String>,
+    /// IDs of the profiles the user turned off. Nothing is read for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disabled: Vec<String>,
+}
+
+/// A bundled profile, as Settings lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileSummary {
+    pub id: String,
+    pub title: String,
+    /// The `group/version` of each version it covers.
+    pub api_versions: Vec<String>,
+    pub kind: String,
+}
+
+/// Whether a context has what a profile needs, checked without reading any object.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileCompatibility {
+    pub id: String,
+    pub cluster: String,
+    pub checked_at: String,
+    pub support: ProfileSupport,
+    /// One sentence that says what the user will see.
+    pub summary: String,
+    /// The `group/version` of each version the cluster serves.
+    pub served_versions: Vec<String>,
+    /// Empty unless the cluster serves a version the profile covers.
+    pub reads: Vec<ProfileRead>,
+    /// What was not checked.
+    pub notes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProfileSupport {
+    Ready,
+    /// Some reads are denied or could not be checked.
+    Partial,
+    NotServed,
+    VersionMismatch,
+    Unknown,
+}
+
+/// One read that a profile does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileRead {
+    pub label: String,
+    /// Such as `list certificates.cert-manager.io`.
+    pub permission: String,
+    pub state: ProfileReadState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProfileReadState {
+    Allowed,
+    Denied,
+    NotServed,
+    Unknown,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +159,9 @@ pub struct ProfileLink {
     pub state: ProfileLinkState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The condition that says whether the linked object works, on a link from a workload.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub condition: Option<ProfileCondition>,
 }
 
 /// A referenced object. `uid` comes only from a live read, so an object with one can be opened.

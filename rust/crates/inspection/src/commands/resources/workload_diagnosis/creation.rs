@@ -24,7 +24,7 @@ struct PodCreated {
     metadata: ObjectMeta,
 }
 
-pub(super) async fn deployment(
+pub(crate) async fn deployment(
     reads: &mut Reads,
     deployment: &Deployment,
 ) -> Result<Option<CreationRefusal>, AppError> {
@@ -76,7 +76,7 @@ fn missing(set: &ReplicaSet) -> i32 {
     set.spec.replicas.unwrap_or(1) - set.status.as_ref().map_or(0, |status| status.replicas)
 }
 
-pub(super) async fn replica_set(
+pub(crate) async fn replica_set(
     reads: &mut Reads,
     set: &ReplicaSet,
 ) -> Result<Option<CreationRefusal>, AppError> {
@@ -112,7 +112,7 @@ pub(super) async fn replica_set(
     .await
 }
 
-pub(super) async fn stateful_set(
+pub(crate) async fn stateful_set(
     reads: &mut Reads,
     set: &StatefulSet,
 ) -> Result<Option<CreationRefusal>, AppError> {
@@ -124,7 +124,7 @@ pub(super) async fn stateful_set(
     refusal(reads, controller, desired, observed, None, selector).await
 }
 
-pub(super) async fn daemon_set(
+pub(crate) async fn daemon_set(
     reads: &mut Reads,
     set: &DaemonSet,
 ) -> Result<Option<CreationRefusal>, AppError> {
@@ -139,7 +139,7 @@ pub(super) async fn daemon_set(
     refusal(reads, controller, desired, observed, None, selector).await
 }
 
-pub(super) async fn job(reads: &mut Reads, job: &Job) -> Result<Option<CreationRefusal>, AppError> {
+pub(crate) async fn job(reads: &mut Reads, job: &Job) -> Result<Option<CreationRefusal>, AppError> {
     let spec = job.spec.clone().unwrap_or_default();
     let status = job.status.clone().unwrap_or_default();
     let ended = super::jobs::final_condition(&status).is_some();

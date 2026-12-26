@@ -49,7 +49,8 @@ export async function refusal(call: Promise<unknown>): Promise<string> {
 export async function openLab() {
 	const kubectlPath = process.env.KUBECOVE_E2E_KUBECTL;
 	const kubeconfig = process.env.KUBECONFIG;
-	if (!kubectlPath || !kubeconfig || !process.env.KUBECOVE_E2E_RECOVERY_LAB) throw new Error("run this spec with: bun run e2e:real -- --recovery-lab");
+	const ready = process.env.KUBECOVE_E2E_RECOVERY_LAB || process.env.KUBECOVE_E2E_FIXTURES;
+	if (!kubectlPath || !kubeconfig || !ready) throw new Error("run this spec with: bun run e2e:real -- --recovery-lab, or --fixtures for a provider spec");
 	const owner = ownerValue(process.env.KUBECOVE_E2E_CLUSTER ?? "");
 	const { client: server, origin, token } = await runnerServer();
 	const { session } = await server.login();

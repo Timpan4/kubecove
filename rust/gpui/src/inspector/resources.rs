@@ -149,6 +149,9 @@ impl Inspector {
         if (self.page == Page::GitOps) != (page == Page::GitOps) {
             self.detail_size = None;
         }
+        if page != Page::Fleet {
+            self.fleet.close();
+        }
         self.request_view();
         self.page = page;
     }

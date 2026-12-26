@@ -57,6 +57,13 @@ export const SECTIONS = {
     // SAFETY: empty section has same readonly child-name contract as populated sections.
     children: [] as readonly string[],
   },
+  /** Fleet: the workspace's contexts compared. */
+  fleet: {
+    id: "fleet",
+    label: "Fleet",
+    // SAFETY: the fleet page has no static child-name navigation entries.
+    children: [] as readonly string[],
+  },
   /** Cluster Overview: cluster-scoped resources (Node, StorageClass, PersistentVolume) */
   clusterOverview: {
     id: "clusterOverview",
@@ -159,6 +166,7 @@ export type SectionName = keyof typeof SECTIONS;
 /** Sections that are always shown regardless of namespace selection. */
 export const STATIC_SECTION_NAMES: SectionName[] = [
   "workspaceOverview",
+  "fleet",
   "clusterOverview",
   "workloads",
   "network",

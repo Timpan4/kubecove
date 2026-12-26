@@ -1,8 +1,11 @@
+mod access_explanation;
 mod account_details;
 mod account_text;
 mod account_workspaces;
 mod actions;
+mod area;
 mod argo;
+mod capacity_chain;
 mod clipped;
 mod cluster;
 mod compare;
@@ -24,7 +27,11 @@ mod draft_navigation;
 mod events;
 mod events_tab;
 mod exec;
+#[path = "external_providers.rs"]
+mod external_providers;
 mod feedback;
+#[path = "fleet.rs"]
+mod fleet;
 mod flux_operations;
 mod foreground_bar;
 mod forward_tab;
@@ -66,6 +73,7 @@ mod logs_state;
 mod logs_tab;
 mod map;
 mod map_context;
+mod metric_history;
 mod metrics;
 mod named_views;
 mod namespace_list;
@@ -114,6 +122,7 @@ mod settings_integrations;
 mod settings_kubeconfig;
 mod settings_mcp;
 mod settings_page;
+mod settings_profiles;
 mod settings_sections;
 mod settings_users;
 mod shell;
@@ -139,6 +148,7 @@ mod updates;
 mod usage;
 mod watch_status;
 mod windowed;
+mod workload_cost;
 mod workspace_editing;
 mod workspace_entries;
 mod workspace_reads;
@@ -176,6 +186,7 @@ pub(crate) enum Page {
     GitOps,
     Helm,
     Namespaces,
+    Fleet,
 }
 
 enum PageDestination {
@@ -254,6 +265,8 @@ pub struct Inspector {
     /// Resource action executions still in flight when their detail closed.
     running_actions: Vec<actions::RunningAction>,
     helm_page: helm_page::HelmPage,
+    fleet: fleet::Fleet,
+    access_explanation: access_explanation::AccessExplanation,
     cluster: cluster::ClusterState,
     incidents: incidents::IncidentsState,
     /// What changed around the open Deployment or Pod. Never stored on disk.
@@ -409,6 +422,8 @@ impl Inspector {
             flux: Default::default(),
             running_actions: Vec::new(),
             helm_page: helm_page::HelmPage::new(window, cx),
+            fleet: fleet::Fleet::new(window, cx),
+            access_explanation: Default::default(),
             cluster: Default::default(),
             incidents: incidents::IncidentsState::new(),
             observed: Default::default(),
@@ -582,6 +597,7 @@ impl Inspector {
         self.keep_argo_submission();
         self.keep_action_execution();
         self.detail = Detail::Closed;
+        self.access_explanation.close();
         self.argo.reset_dialog(argo::DialogHost::Detail, cx);
         self.notice = None;
         cx.notify();
@@ -626,6 +642,7 @@ impl Inspector {
             Page::GitOps => self.gitops_page_view(window, cx),
             Page::Helm => self.helm_page_view(window, cx),
             Page::Namespaces => self.namespace_list_page(cx),
+            Page::Fleet => self.fleet_page(window, cx),
         }
     }
 }

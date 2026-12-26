@@ -35,6 +35,7 @@ pub use summaries::{
 pub use topology::{
     NetworkTopologyFixture, OwnershipTopologyFixture, build_network_topology,
     build_ownership_topology, ownership_topology_fixture, topology_fixture,
+    topology_groups_fixture,
 };
 
 use chrono::{DateTime, Utc};

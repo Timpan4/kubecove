@@ -48,6 +48,7 @@ export interface WorkspaceNavigationModel {
 
 const SECTION_LABELS = new Map<string, string>([
 	["workspaceOverview", "Workspace Overview"],
+	["fleet", "Fleet"],
 	["clusterOverview", "Cluster Overview"],
 	["namespaces", "Namespaces"],
 	["workloads", "Workloads"],
@@ -125,6 +126,7 @@ function workspaceTitle(
 	const scope = resolveTreeScope(state.selectedNode);
 	if (state.viewMode === "overview") return workspace.name;
 	if (state.viewMode === "settings") return "Settings";
+	if (state.viewMode === "fleet") return "Fleet";
 	if (state.viewMode === "helm") return "Helm Releases";
 	if (state.viewMode === "incidents") return "Incident Cockpit";
 	if (state.viewMode === "portForwards") return "Port Forwards";
@@ -561,6 +563,7 @@ export function viewModeForTreeNode(nodeId: TreeNodeId | null): WorkspaceViewMod
 	if (nodeId.type === "section" && nodeId.section === "workspaceOverview") {
 		return "overview";
 	}
+	if (nodeId.section === "fleet") return "fleet";
 	if (nodeId.section === "argo") return "argo";
 	if (nodeId.section === "helm") return "helm";
 	if (nodeId.section === "rbac") return "rbac";

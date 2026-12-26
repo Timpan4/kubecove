@@ -8,6 +8,35 @@ export interface ProfileTarget {
 	namespace?: string;
 	name: string;
 	uid?: string;
+	/** IDs of the profiles that are off. Nothing is read for them. */
+	disabled?: string[];
+}
+
+/** A bundled profile, as Settings lists it. */
+export interface ProfileSummary {
+	id: string;
+	title: string;
+	/** The `group/version` of each version it covers. */
+	apiVersions: string[];
+	kind: string;
+}
+
+export type ProfileSupport = "ready" | "partial" | "notServed" | "versionMismatch" | "unknown";
+
+export type ProfileReadState = "allowed" | "denied" | "notServed" | "unknown";
+
+/** Whether a context has what a profile needs, checked without reading any object. */
+export interface ProfileCompatibility {
+	id: string;
+	cluster: string;
+	checkedAt: string;
+	support: ProfileSupport;
+	summary: string;
+	servedVersions: string[];
+	/** Empty unless the cluster serves a version the profile covers. */
+	reads: { label: string; permission: string; state: ProfileReadState; message?: string }[];
+	/** What was not checked. */
+	notes: string[];
 }
 
 /** What a bundled profile shows for one object, or what leads to a workload. */
@@ -58,6 +87,8 @@ export interface ProfileLink {
 	object?: ProfileObject;
 	state: ProfileLinkState;
 	message?: string;
+	/** Whether the linked object works, on a link from a workload. */
+	condition?: ProfileCondition;
 }
 
 /** `uid` comes only from a live read, so an object with one can be opened. */

@@ -34,6 +34,8 @@ pub(super) struct SettingsState {
     pub(super) integrations: super::settings_integrations::Integrations,
     pub(super) mcp: super::settings_mcp::McpState,
     pub(super) account: super::settings_account::AccountState,
+    pub(super) external_providers: super::external_providers::ExternalProviders,
+    pub(super) profiles: super::settings_profiles::ProfileSettings,
     category: Category,
     search: Entity<InputState>,
     pub(super) env_var: Entity<InputState>,
@@ -77,6 +79,8 @@ impl SettingsState {
             integrations: super::settings_integrations::Integrations::new(window, cx),
             mcp: super::settings_mcp::McpState::new(window, cx),
             account: super::settings_account::AccountState::new(window, cx),
+            external_providers: super::external_providers::ExternalProviders::new(window, cx),
+            profiles: Default::default(),
             category: Category::General,
             search,
             env_var,
@@ -116,6 +120,8 @@ impl Inspector {
         self.initialize_settings_integrations(window, cx);
         self.initialize_mcp(window, cx);
         self.read_account(window, cx);
+        self.initialize_external_providers(window, cx);
+        self.load_profile_settings(cx);
         self.open_page(Page::Settings, cx);
     }
 
@@ -282,6 +288,9 @@ impl Inspector {
         if category == Category::Remote {
             return self.remote_settings_section(cx).into_any_element();
         }
+        if category == Category::ExternalProviders {
+            return self.external_providers_section(cx);
+        }
         if category == Category::Updates {
             return self.updates_settings_section(cx).into_any_element();
         }
@@ -308,6 +317,8 @@ impl Inspector {
                     remote.filter(|_| row.title == settings::SERVER_INFORMATION)
                 {
                     super::settings_sections::server_information(row, remote)
+                } else if row.title == settings::RESOURCE_PROFILES {
+                    self.profile_settings(row, cx)
                 } else if row.title == "Latency report" {
                     self.latency_report(row, cx)
                 } else if row.title == "Record interactions" {
@@ -363,7 +374,8 @@ fn setting_row(row: &'static Row, control: AnyElement) -> Observed {
 /// `Switch`: `h-6 w-10 rounded-full border p-0.5` with a `size-4` thumb. The
 /// track's `transition-colors` and the thumb's `transition-transform` run over
 /// `control_motion::DURATION`.
-pub(super) fn switch(label: &'static str, checked: bool) -> Observed {
+pub(super) fn switch(label: impl Into<SharedString>, checked: bool) -> Observed {
+    let label = label.into();
     // The track's border and background, drawn over its border box.
     let track = control_motion::eased(
         SharedString::from(format!("switch-track:{label}")),
@@ -385,12 +397,13 @@ pub(super) fn switch(label: &'static str, checked: bool) -> Observed {
                 ))
         },
     );
+    let thumb_id = SharedString::from(format!("setting-thumb:{label}"));
     let thumb = control_motion::eased(
         SharedString::from(format!("switch-thumb:{label}")),
         checked,
         move |on| {
             div()
-                .id(SharedString::from(format!("setting-thumb:{label}")))
+                .id(thumb_id)
                 .test_support()
                 .size(px(16.))
                 .rounded_full()

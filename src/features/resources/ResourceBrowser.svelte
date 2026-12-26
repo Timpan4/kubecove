@@ -45,6 +45,7 @@
 	import { namedViewNotices } from "@/features/named-views/named-view-notices";
 	import { type NamedView, namedViewContexts, namespacesInWorkspace, type TemporaryContext } from "@/lib/named-views";
 	import { parseResourceQuery, unreadScopeHints } from "./resourceQuery";
+	import { resourceBrowserGroups } from "./resourceBrowserGroups.svelte";
 	import { resourceBrowserScope } from "./resourceBrowserScope.svelte";
 	import { resourceBrowserReads } from "./resourceBrowserReads.svelte";
 	import {
@@ -167,8 +168,10 @@
 	}));
 	// One opening of a view. Renaming the view is not another opening.
 	const openedViewKey = $derived(namedView ? `${namedView.view.id}:${namedView.revision}` : null);
+	// A group opened in the table follows the graph, so the graph stays current with the map closed.
+	let groupInTable = $state(false);
 	const reads = resourceBrowserReads(client, () => ({
-		readContext: workspaceReadContext, fetchKeys, namespaces: readNamespaces ?? scope.selectedNamespaces, topologyMode: scope.topologyMode, mapPanelOpen: scope.mapPanelOpen,
+		readContext: workspaceReadContext, fetchKeys, namespaces: readNamespaces ?? scope.selectedNamespaces, topologyMode: scope.topologyMode, mapPanelOpen: scope.mapPanelOpen || groupInTable,
 		tablePanelOpen: scope.tablePanelOpen, customResourcesEnabled, focusedApplication: gitOpsFocusApplication, openedView: openedViewKey,
 	}));
 	const live = reads.live;
@@ -296,9 +299,16 @@
 			if (context) reads.selectMapContext(context);
 		});
 	});
-	const membership = $derived(buildResourceTableMembership(tableProjection, {
+	const allMembership = $derived(buildResourceTableMembership(tableProjection, {
 		search: scope.filterSearch, gitOpsFilter: scope.gitOpsFilter, healthFilter: scope.healthFilter, contextFilter: new Set(scope.contextFilter),
 	}, Math.max(ageTick, Date.now())));
+	const groups = resourceBrowserGroups(() => ({
+		topology: topologyQuery.data, context: reads.mapContext, scopedRows, membership: allMembership,
+		failures: resourcesQuery.data?.failures ?? [], selectedResource, stale: mapStaleShown,
+		scopeKey: JSON.stringify([reads.mapContext, scope.topologyMode, scope.selectedNamespaces]),
+	}), () => { scope.tablePanelOpen = true; scope.pageIndex = 0; });
+	const membership = $derived(groups.tableMembership);
+	$effect(() => { groupInTable = groups.tableGroup !== null; });
 	const tableSort = $derived(effectiveResourceSort(membership.filteredRows, { id: scope.sortColumn, desc: scope.sortDesc }));
 	const sortedRows = $derived(sortResourceTableRows(
 		membership.filteredRows, tableSort, reads.contexts,
@@ -317,7 +327,7 @@
 	});
 	const filterTableTopology = createTableTopologyFilter();
 	const topology = $derived(filterTableTopology(
-		topologyQuery.data, membership.filteredRows, hideHistoricalReplicaSets,
+		groups.mapSource.topology, groups.mapSource.rows, hideHistoricalReplicaSets,
 		topologyLinkKinds(scope.selectedKinds, defaultKinds),
 	));
 	function setGrouping(grouping: ResourceGrouping) {
@@ -356,6 +366,7 @@
 		&& notice.map.status !== "partial" && notice.map.status !== "polling");
 	const tableStale = loadingDelay(() => tableStalePending, staleNoticeDelayMs);
 	const mapStale = loadingDelay(() => mapStalePending, staleNoticeDelayMs);
+	const mapStaleShown = $derived(Boolean(notice.map && (notice.map.failed || notice.map.error || notice.map.sharesTableError || mapStale.shown)));
 	// Narrow the wording as soon as the panel that is still stale can keep the banner visible.
 	const onlyTableStale = $derived(tableStalePending && tableStale.shown && !mapStalePending);
 	const onlyMapStale = $derived(mapStalePending && mapStale.shown && !tableStalePending);
@@ -499,6 +510,7 @@
 		scope.healthFilter = "all";
 		scope.argoResourceFilter = "none";
 		scope.pageIndex = 0;
+		groups.clearTableGroup();
 	}
 
 	function setGitOpsFilter(value: string) {
@@ -663,7 +675,7 @@
 				isError={topologyQuery.isError && !topologyQuery.data} error={topologyQuery.error}
 				mode={scope.topologyMode} selectedNodeId={syncedTopologyNodeId} {showFullTopologyOnSelection}
 				onFullMapChange={$settingsStore.setShowFullTopologyOnSelection}
-				fitViewKey={reads.topologyFitViewKey} contexts={reads.contexts} mapContext={reads.mapContext}
+				groups={groups.map} fitViewKey={`${reads.topologyFitViewKey}:${groups.map.branch ?? ""}`} contexts={reads.contexts} mapContext={reads.mapContext}
 				onMapContextChange={(context) => { reads.selectMapContext(context); scope.selectedTopologyNodeId = null; }}
 				onModeChange={(mode) => { scope.topologyMode = mode; scope.selectedTopologyNodeId = null; }}
 				onNodeSelect={selectTopologyResource} onMapToggle={closeMapPanel}
@@ -673,6 +685,7 @@
 				sort={tableSort} onSortChange={(sort) => { scope.sortColumn = sort.id; scope.sortDesc = sort.desc; }} bind:collapsedGroups={scope.collapsedGroups}
 				{selectedResource} metricsIndex={reads.metricsIndex} contexts={reads.contexts} {title}
 				{pinnedResourceKeys} {updatesCurrent} {selectResource} {onResourcePinToggle}
+				group={groups.tableGroup} onGroupClear={() => { groups.clearTableGroup(); scope.pageIndex = 0; }}
 			/>
 		</div>
 	{/if}

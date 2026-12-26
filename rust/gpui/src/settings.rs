@@ -10,6 +10,7 @@ pub enum Category {
     Sessions,
     Yaml,
     Kubeconfig,
+    ExternalProviders,
     Updates,
     Diagnostics,
     Advanced,
@@ -19,13 +20,14 @@ pub enum Category {
 
 impl Category {
     /// Desktop categories in the web's order, with their lucide icon.
-    pub const ALL: [(Self, &'static str, &'static str); 11] = [
+    pub const ALL: [(Self, &'static str, &'static str); 12] = [
         (Self::General, "General", "sliders-horizontal"),
         (Self::Account, "Account", "circle-user"),
         (Self::Appearance, "Appearance", "palette"),
         (Self::Sessions, "Live sessions", "cable"),
         (Self::Yaml, "YAML", "file-code-corner"),
         (Self::Kubeconfig, "Kubeconfig", "folder-cog"),
+        (Self::ExternalProviders, "External providers", "chart-line"),
         (Self::Updates, "Updates", "refresh-cw"),
         (Self::Diagnostics, "Diagnostics", "bug"),
         (Self::Advanced, "Advanced", "wrench"),
@@ -175,6 +177,13 @@ pub const ROWS: &[Row] = &[
         None,
     ),
     row(
+        C::General,
+        RESOURCE_PROFILES,
+        "Adds conditions, fields and links for the custom kinds below. While one is off, KubeCove reads nothing for it and shows the generic view.",
+        Section,
+        None,
+    ),
+    row(
         C::Appearance,
         "Log layout",
         "Controls how entries are shown in the Logs tab.",
@@ -263,6 +272,13 @@ pub const ROWS: &[Row] = &[
         C::Kubeconfig,
         "Added kubeconfig paths",
         "Extra kubeconfig files KubeCove reads alongside the environment variable.",
+        Section,
+        None,
+    ),
+    row(
+        C::ExternalProviders,
+        "External providers",
+        "Prometheus and OpenCost connections for metric history and workload cost.",
         Section,
         None,
     ),
@@ -356,6 +372,9 @@ pub fn matches(query: &str, row: &Row) -> bool {
 
 /// The General row with the connected server's version and credential store.
 pub const SERVER_INFORMATION: &str = "Server information";
+
+/// The General section with a switch for each bundled resource profile.
+pub const RESOURCE_PROFILES: &str = "Resource profiles";
 
 /// Whether the catalog lists `row`. The web lists Server information while a
 /// server backs the client: always in the browser runtime, and on a desktop

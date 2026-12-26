@@ -26,6 +26,7 @@ fn check(nodes: &[(&str, &str, &str)], edges: &[(&str, &str)], scratch: &mut Scr
             })
             .collect(),
         warnings: vec![],
+        workloads: Vec::new(),
     };
     let rows = topology
         .nodes

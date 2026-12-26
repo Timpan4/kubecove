@@ -70,7 +70,7 @@ This map locates the implementation for every retained family and folded helper.
 | --- | --- | --- |
 | R01, R04, R17 | `resource_catalog::summaries` | R02 metadata, R03 health, Namespace projection and CRD catalog |
 | R05, R06, R18 | `resource_catalog::planning` | R07 Flux enrichment; synthetic kubeconfig parsing and validation |
-| R08, R09 | `resource_catalog::topology` | R10 production graph input conversion; R07 Flux ownership |
+| R08, R09 | `resource_catalog::topology` | R10 production graph input conversion; R07 Flux ownership; workload groups of 5,000 workloads |
 | R11 | `resource_catalog::cache` | R12 keys, R14/R15 deep-cloned reads and invalidation |
 | R20, R22, R23 | `resource_catalog::inspection` | R21 detail shaping; R24 schema output mapping |
 | R25, R27, R28 | `domain_catalog::domain_helm` | R26 latest release selection; manifest preview within storage records |

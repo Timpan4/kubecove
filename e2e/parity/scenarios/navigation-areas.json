@@ -1,0 +1,66 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "navigation-areas.sidebar",
+      "title": "Every new page opens from its normal entry and selects its sidebar row",
+      "steps": [
+        { "action": "openArea", "area": "Fleet" },
+        { "action": "expectArea", "area": "Fleet" }
+      ]
+    },
+    {
+      "id": "navigation-areas.palette",
+      "title": "Every new page opens from the command palette",
+      "steps": [
+        { "action": "openAreaFromPalette", "area": "Fleet" },
+        { "action": "expectArea", "area": "Fleet" }
+      ]
+    },
+    {
+      "id": "navigation-areas.pod-details",
+      "title": "A Pod shows every new details section",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "expectDetailArea", "section": "Capacity" },
+        { "action": "expectDetailArea", "section": "Metric history" },
+        { "action": "expectDetailArea", "section": "Workload cost" }
+      ]
+    },
+    {
+      "id": "navigation-areas.workload-details",
+      "title": "A workload shows capacity, metrics and cost",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "expectDetailArea", "section": "Capacity" },
+        { "action": "expectDetailArea", "section": "Metric history" },
+        { "action": "expectDetailArea", "section": "Workload cost" }
+      ]
+    },
+    {
+      "id": "navigation-areas.access",
+      "title": "Access is explained from a denied read and on the RBAC page",
+      "steps": [
+        { "action": "mockTiming", "control": {"operation": "fail", "command": "get_resource_details", "context": "mock-dev", "kind": "forbidden"} },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "openAccessExplanation" },
+        { "action": "expectAccessExplanation" },
+        { "action": "openPage", "page": "RBAC" },
+        { "action": "expectAccessExplanation" }
+      ]
+    },
+    {
+      "id": "navigation-areas.settings",
+      "title": "Settings has a category for external providers",
+      "steps": [
+        { "action": "openSettings" },
+        { "action": "showSettingsSection", "section": "External providers" },
+        { "action": "expectSettingsHeading", "heading": "External providers" }
+      ]
+    }
+  ]
+}

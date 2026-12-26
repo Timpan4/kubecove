@@ -72,6 +72,28 @@ pub struct ScopeResult {
     /// The lists this read completed. A row missing from a completed list is
     /// gone; one missing from a failed or unread list may still exist.
     pub listed: Vec<Listed>,
+    /// The lists this read left out of the rows.
+    pub failed: Vec<FailedList>,
+}
+
+/// One list that failed while the rest of its read went on.
+#[derive(Clone)]
+pub struct FailedList {
+    pub kind: String,
+    /// `None` when the list covered every namespace.
+    pub namespace: Option<String>,
+    /// The account may not list the kind there.
+    pub denied: bool,
+}
+
+impl FailedList {
+    pub(crate) fn new(key: &WatchResourceKey, error: &AppError) -> Self {
+        Self {
+            kind: key.resource_kind.kind.clone(),
+            namespace: key.namespace.clone(),
+            denied: error.kind == AppErrorKind::Forbidden,
+        }
+    }
 }
 
 /// One completed list, as the web's `ResourceEntryPointCoverage` request: a
@@ -143,6 +165,7 @@ pub trait Backend: Send + Sync + 'static {
     mcp::defaults!();
     account::defaults!();
     flux_operations::defaults!();
+    areas::defaults!();
     fn remote_status(&self) -> Read<Option<RemoteConnectionSummary>> {
         Box::pin(async { Ok(None) })
     }
@@ -593,10 +616,15 @@ pub trait Backend: Send + Sync + 'static {
     fn argo_inspector(&self, application: ArgoApplicationRef) -> Read<ArgoApplicationInspector>;
 }
 
+mod access_capacity;
 mod account;
 pub mod adapters;
+mod areas;
 mod argo;
+mod external_metrics;
+mod fleet;
 mod live_data;
+mod resource_profiles;
 pub use argo::{ArgoConnect, ArgoInspection, ArgoTarget};
 pub use live_data::{WatchTarget, discovered_key, scoped_keys, watch_signature};
 mod delivery;
@@ -642,6 +670,7 @@ pub struct NativeBackend {
     resource_action_reviews: Arc<commands::ResourceActionReviewStore>,
     account: Arc<kubecove_lib::commands::AccountStore>,
     flux_operation_reviews: Arc<commands::FluxOperationReviewStore>,
+    external_providers: Arc<commands::ExternalProviderStore>,
 }
 
 impl NativeBackend {
@@ -668,6 +697,7 @@ impl NativeBackend {
             resource_action_reviews: Arc::default(),
             account: Arc::default(),
             flux_operation_reviews: Arc::default(),
+            external_providers: Arc::default(),
         })
     }
 

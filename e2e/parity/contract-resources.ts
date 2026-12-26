@@ -24,6 +24,14 @@ function resourceIdentity(item: JsonObject) {
 	return { kind: string(item.kind), name: string(item.name), namespace: string(item.namespace) };
 }
 
+/** A namespace, or with `name` one workload in it. An empty namespace is the cluster-scoped group, and an empty kind is "Other resources". */
+function topologyGroup(item: JsonObject) {
+	if (!isString(item.namespace)) throw new Error("Expected namespace");
+	if (item.name === undefined) return { namespace: item.namespace };
+	if (!isString(item.kind)) throw new Error("Expected kind");
+	return { namespace: item.namespace, kind: item.kind, name: string(item.name) };
+}
+
 function clusterResourceIdentity(item: JsonObject) {
 	return { kind: string(item.kind), name: string(item.name) };
 }
@@ -85,6 +93,15 @@ export const resourcesSteps = {
 	setWindowActive: (item) => ({ active: boolean(item.active) }),
 	expectTopologyEmpty: (item) => ({ title: string(item.title) }),
 	selectTopologyNode: (item) => ({ id: string(item.id) }),
+	setTopologyGrouped: (item) => ({ grouped: boolean(item.grouped) }),
+	expectTopologyGrouped: (item) => ({ grouped: boolean(item.grouped) }),
+	expectTopologyGroupSummary: (item) => ({ text: string(item.text) }),
+	selectTopologyGroup: topologyGroup,
+	expectTopologyGroup: (item) => withOptional({ ...topologyGroup(item), objects: count(item.objects) }, { notes: item.notes !== undefined ? string(item.notes) : undefined }),
+	expectNoTopologyGroup: topologyGroup,
+	openTopologyGroupInTable: topologyGroup,
+	expectTableGroup: (item) => ({ label: item.label === "" ? "" : string(item.label) }),
+	clearTableGroup: noPayload,
 	expectNoTopologyNode: (item) => ({ id: string(item.id) }),
 	expectResourceMetrics: (item) => {
 		if (!isString(item.namespace)) throw new Error("Expected namespace");

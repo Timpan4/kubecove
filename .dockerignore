@@ -17,6 +17,13 @@ scripts/*
 !scripts/dev-interactions-plugin.ts
 !scripts/tsrs.ts
 !scripts/svelte-check.mjs
+!tests/
+tests/*
+!tests/fixtures/
+tests/fixtures/*
+!tests/fixtures/kubernetes/
+tests/fixtures/kubernetes/*
+!tests/fixtures/kubernetes/topology-groups-contract.json
 !rust/
 rust/*
 !rust/Cargo.toml

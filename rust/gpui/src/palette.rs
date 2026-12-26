@@ -11,6 +11,7 @@ pub const NAMESPACE_CAP: usize = 8;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {
     WorkspaceOverview,
+    Fleet,
     ClusterOverview,
     Resources(Option<&'static str>),
     /// A built-in sidebar category, such as Network, by its sidebar label.
@@ -45,6 +46,7 @@ fn entry(id: String, label: String, destination: Destination) -> NavEntry {
 /// `STATIC_SECTION_NAMES` with each section's label and curated children.
 const SECTIONS: &[(&str, &str, &[&str])] = &[
     ("workspaceOverview", "Workspace Overview", &[]),
+    ("fleet", "Fleet", &[]),
     (
         "clusterOverview",
         "Cluster Overview",
@@ -122,6 +124,7 @@ const SECTIONS: &[(&str, &str, &[&str])] = &[
 fn destination(section: &str, label: &'static str, child: Option<&'static str>) -> Destination {
     match section {
         "workspaceOverview" => Destination::WorkspaceOverview,
+        "fleet" => Destination::Fleet,
         "clusterOverview" => child.map_or(Destination::ClusterOverview, |kind| {
             Destination::Resources(Some(kind))
         }),

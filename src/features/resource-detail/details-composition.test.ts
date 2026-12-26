@@ -47,6 +47,11 @@ describe("section order", () => {
 		for (const state of ["missing", "replaced", "unowned"] as const) expect(problems(link(state))).toEqual(["profile"]);
 		for (const state of ["found", "denied", "unavailable", "unsupported", "notSet"] as const) expect(problems(link(state))).toEqual([]);
 		expect(problems({ profile: null })).toEqual([]);
+		// A workload leads with its Certificate's failure, but not with one of an earlier generation.
+		const certificate = (stale: boolean) =>
+			({ profile: profile({ links: [{ label: "Certificate", state: "found", condition: { type: "Ready", status: "False", tone: "attention", stale } }] }) });
+		expect(problems(certificate(false))).toEqual(["profile"]);
+		expect(problems(certificate(true))).toEqual([]);
 
 		const signal = { id: "condition:Ready", label: "Condition", value: "Ready=False", tone: "error", source: "condition" } satisfies IncidentSignal;
 		expect(unexplainedSignals({ imagePull: [], ...condition("attention") }, [signal])).toEqual([]);

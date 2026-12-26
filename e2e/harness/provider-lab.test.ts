@@ -1,0 +1,71 @@
+import { describe, expect, test } from "bun:test";
+import { allocations, parseWindow } from "../fixtures/providers/server";
+import { costFixture, costRecording } from "./provider-cost";
+import { fixtureServer, livePrometheus, recordedPrometheus } from "./provider-lab";
+import { metricFixture, recordedSamples, recordingBase } from "./provider-metrics";
+import { excludedSpecs, parseFixtures } from "./provider-options";
+import { validateProviderPins } from "./provider-pins";
+
+const now = 1_800_000_000;
+const hour = 3600;
+
+describe("--fixtures", () => {
+	test("adds nothing by default, and only what it names", () => {
+		const all = ["metric-history", "workload-cost"].map((name) => `./specs/real/${name}.e2e.ts`);
+		expect(excludedSpecs([], false).sort()).toEqual([...all, "./specs/real/recovery-*.e2e.ts"].sort());
+		const enabled = parseFixtures("cost,cost");
+		expect(enabled).toEqual(["cost"]);
+		expect(excludedSpecs(enabled, false)).not.toContain("./specs/real/workload-cost.e2e.ts");
+		expect(excludedSpecs(enabled, false)).toHaveLength(all.length);
+		expect(() => parseFixtures("metrics,toString")).toThrow("toString");
+	});
+});
+
+test("the recorded samples have a gap in one namespace and never a zero in it", () => {
+	const base = recordingBase(now);
+	const { gap, namespaces } = metricFixture;
+	const memory = recordedSamples(base).split("\n").filter((line) => line.startsWith("container_memory_working_set_bytes") && line.includes('cluster="lab"') && line.includes('container="app"'));
+	const inGap = (namespace: string) => memory.filter((line) => {
+		const offset = Number(line.split(" ").at(-1)) - base;
+		return line.includes(`namespace="${namespace}"`) && offset >= gap.start && offset < gap.end;
+	});
+	expect(inGap(namespaces.first)).toEqual([]);
+	expect(inGap(namespaces.second)).toHaveLength((gap.end - gap.start) / metricFixture.intervalSeconds);
+});
+
+describe("the recorded OpenCost", () => {
+	const recording = costRecording(now);
+	const ask = (query: Record<string, string>) => allocations(recording, new URLSearchParams(query), now);
+	const window = (start: number, end: number) => `${start},${end}`;
+
+	test("leaves a missing interval empty and shortens a partly covered one", () => {
+		const { gapStart, gapEnd } = recording;
+		const { body } = ask({ window: window(gapStart - hour, gapEnd + hour), step: "1h", aggregate: "namespace" });
+		if (!("data" in body)) throw new Error(body.message);
+		expect(body.data.map((set) => Object.keys(set).length)).toEqual([2, 0, 0, 2]);
+		const day = ask({ window: window(gapEnd - 24 * hour, gapEnd), step: "1d", aggregate: "namespace" }).body;
+		if (!("data" in day)) throw new Error(day.message);
+		expect(day.data[0]?.[costFixture.namespaces.first]?.minutes).toBe(22 * 60);
+		expect(day.data[0]?.[costFixture.namespaces.first]?.totalCost).toBeCloseTo(costFixture.hourlyCost.first * 22, 5);
+	});
+	test("sends null for a price it does not have, and refuses what it does not record", () => {
+		const { body } = ask({ window: "1h", aggregate: "cluster,namespace,controllerKind,controller" });
+		if (!("data" in body)) throw new Error(body.message);
+		const unpriced = Object.values(body.data[0] ?? {}).find(({ properties }) => "controller" in properties && properties.controller === costFixture.unpriced);
+		expect([unpriced?.totalCost, unpriced?.cpuCost]).toEqual([null, null]);
+		const refused: Record<string, string>[] = [{ window: "1h", aggregate: "pod" }, { window: "1h", aggregate: "namespace", filter: "namespace:a" }, { window: "soon", aggregate: "namespace" }];
+		for (const query of refused) expect(ask(query).status).toBe(400);
+		expect([parseWindow("1h30m", now), parseWindow(window(5, 4), now)]).toEqual([[now - 5400, now], undefined]);
+	});
+});
+
+test("every provider object fits the API server and runs a pinned image with limits", async () => {
+	expect(validateProviderPins).not.toThrow();
+	const objects = [...recordedPrometheus(recordingBase(now)), ...livePrometheus(), ...fixtureServer(await Bun.file("e2e/fixtures/providers/server.ts").text(), now)];
+	for (const object of objects) expect(JSON.stringify(object).length).toBeLessThan(1024 * 1024);
+	const text = JSON.stringify(objects);
+	const images = [...text.matchAll(/"image":"([^"]+)"/g)].map(([, image]) => image);
+	expect(images.length).toBeGreaterThan(4);
+	expect(images.filter((image) => !/@sha256:[0-9a-f]{64}$/.test(image ?? ""))).toEqual([]);
+	expect(text.match(/"limits":/g)).toHaveLength(images.length);
+});

@@ -61,7 +61,9 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             let title = string(step, "title");
             let alert = match title {
                 "Failed to load contexts" => window.find("launcher-context-error"),
-                "KubeCove does not have permission for this" => window.find("detail-error"),
+                "Kubernetes denied the last request for resource details" => {
+                    window.find("detail-error")
+                }
                 // Page panels keep their page ID, so the classified title finds them.
                 _ => {
                     let mut alerts = window.find_all_by_label(title);

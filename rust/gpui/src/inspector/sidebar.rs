@@ -49,6 +49,7 @@ const WORKSPACE: &[Node] = &[
         false,
         Page::Overview,
     ),
+    node("Fleet", "server", Tokens::cluster, false, Page::Fleet),
     node(
         "Incidents",
         "circle-alert",

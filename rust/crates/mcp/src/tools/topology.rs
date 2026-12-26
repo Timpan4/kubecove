@@ -106,6 +106,7 @@ pub fn topology_body(
         mut nodes,
         edges,
         warnings,
+        ..
     } = topology;
     if let Some((kind, name)) = focus {
         let keep = connected_to(&nodes, &edges, kind, name)?;

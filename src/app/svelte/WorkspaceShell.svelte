@@ -411,6 +411,7 @@
 						onOpenArgo={openArgo}
 						onOpenIncidents={openIncidents}
 						onOpenPortForwards={openPortForwards}
+						onCompareContexts={() => selectNode({ type: "section", section: "fleet" })}
 						onOpenLauncher={openLauncher}
 					/>
 				{:else if isNamespaceList}
@@ -475,7 +476,7 @@
 								inspectResource(gitOpsSelectionResource({ type: "argoApp", item: app }), "argo")}
 						/>
 					</section>
-				{:else if viewMode === "argo" || viewMode === "helm" || viewMode === "rbac" || viewMode === "incidents" || viewMode === "portForwards" || viewMode === "settings"}
+				{:else if viewMode === "fleet" || viewMode === "argo" || viewMode === "helm" || viewMode === "rbac" || viewMode === "incidents" || viewMode === "portForwards" || viewMode === "settings"}
 					<AppSurfaces
 						{workspace}
 						{workspaceReadContext}

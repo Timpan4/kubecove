@@ -71,6 +71,49 @@ pub(super) fn apply(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step:
             super::scroll::reveal(window, "resources", &node, cx);
             window.click(node, cx)
         }
+        "setTopologyGrouped" => {
+            if is_grouped(window) != step["grouped"].as_bool().expect("grouped") {
+                window.click("map-group-toggle", cx);
+            }
+        }
+        "expectTopologyGrouped" => assert_eq!(
+            is_grouped(window),
+            step["grouped"].as_bool().expect("grouped")
+        ),
+        "expectTopologyGroupSummary" => assert_eq!(
+            window.find("topology-groups-summary").label(),
+            Some(s("text"))
+        ),
+        "selectTopologyGroup" => {
+            let id = reveal_group(window, cx, "topology-group", step);
+            window.click(gpui_kit::ElementId::Name(id.into()), cx);
+        }
+        "expectTopologyGroup" => {
+            reveal_group(window, cx, "topology-group", step);
+            let objects = window.find(group_id("topology-group-objects", step));
+            assert_eq!(objects.label(), Some(step["objects"].to_string().as_str()));
+            let notes = window.try_find(group_id("topology-group-notes", step));
+            assert_eq!(
+                notes.as_ref().and_then(|notes| notes.label()),
+                step["notes"].as_str()
+            );
+        }
+        "expectNoTopologyGroup" => {
+            let id = group_id("topology-group", step);
+            assert!(!super::scroll::seek(window, cx, "topology-groups", &id));
+        }
+        "openTopologyGroupInTable" => {
+            let id = reveal_group(window, cx, "topology-group-open", step);
+            window.click(gpui_kit::ElementId::Name(id.into()), cx);
+        }
+        "expectTableGroup" => assert_eq!(
+            window
+                .try_find("table-group")
+                .as_ref()
+                .and_then(|chip| chip.description()),
+            Some(s("label")).filter(|label| !label.is_empty())
+        ),
+        "clearTableGroup" => window.click("table-group", cx),
         "expectTopologyEmpty" => assert_eq!(window.find("map-empty").label(), Some(s("title"))),
         "expectNoTopologyNode" => {
             assert!(window.try_find(format!("map-node:{}", s("id"))).is_none())
@@ -111,4 +154,32 @@ pub(super) fn apply(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step:
         _ => return false,
     }
     true
+}
+
+fn is_grouped(window: &gpui_kit::Window) -> bool {
+    window.find("map-group-toggle").description() == Some("pressed")
+}
+
+/// `part` of the group a step names, as `data-topology-group` names its row on the web.
+fn group_id(part: &str, step: &Value) -> String {
+    let namespace = step["namespace"].as_str().expect("namespace");
+    match (step["kind"].as_str(), step["name"].as_str()) {
+        (Some(kind), Some(name)) => format!("{part}:{namespace}/{kind}/{name}"),
+        _ => format!("{part}:{namespace}"),
+    }
+}
+
+/// Scrolls the group list to `part` of the step's group and returns its id.
+fn reveal_group(
+    window: &mut gpui_kit::Window,
+    cx: &mut gpui_kit::App,
+    part: &str,
+    step: &Value,
+) -> String {
+    let id = group_id(part, step);
+    assert!(
+        super::scroll::seek(window, cx, "topology-groups", &id),
+        "no topology group {id}"
+    );
+    id
 }

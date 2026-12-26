@@ -26,6 +26,7 @@ const ICONS: &[(&str, &[u8])] = embedded![
     "briefcase-business",
     "bug",
     "cable",
+    "chart-line",
     "check",
     "chevron-down",
     "chevron-right",

@@ -16,9 +16,8 @@
 <script lang="ts">
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import { onDestroy, type Snippet, untrack } from "svelte";
-	import { ChevronLeft, ChevronRight } from "lucide-svelte";
 	import { SvelteSet } from "svelte/reactivity";
-	import { Button, Spinner, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/svelte";
+	import { Button, Spinner, Tabs, TabsContent } from "@/components/ui/svelte";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import {
 		formatExactTimeOnly,
@@ -66,9 +65,11 @@
 	import { deliveryObjectResource, deliveryTarget } from "./delivery-objects";
 	import { zonedTimestamp } from "./delivery-trace";
 	import { profileTarget } from "./resource-profile";
+	import { disabledProfiles } from "@/lib/profile-preferences";
 	import { consumersTarget } from "./source-consumers";
 	import ResourceCompare from "./ResourceCompare.svelte";
 	import { isBuiltinKind } from "@/lib/kind-identity";
+	import DetailTabRail from "./DetailTabRail.svelte";
 	import DetailsSections from "./DetailsSections.svelte";
 	import DetailsTab from "./DetailsTab.svelte";
 	import DeploymentRevisionsTab from "./DeploymentRevisionsTab.svelte";
@@ -281,7 +282,7 @@
 	// Read by the opened UID, or by the details read's when the opened row has none.
 	const identityReady = $derived(Boolean(resource.uid) || detailsQuery.isSuccess || detailsQuery.isError);
 	const deliveryTraceTarget = $derived(identityReady ? deliveryTarget(resource, resource.uid ?? liveUid) : null);
-	const resourceProfileTarget = $derived(identityReady ? profileTarget(resource, resource.uid ?? liveUid) : null);
+	const resourceProfileTarget = $derived(identityReady ? profileTarget(resource, resource.uid ?? liveUid, $disabledProfiles) : null);
 	const sourceConsumersTarget = $derived(identityReady ? consumersTarget(resource, resource.uid ?? liveUid) : null);
 	// The query key names the Pod. A recreated Pod can have the same name.
 	const forwardIdentityMatches = $derived.by(() => {
@@ -436,57 +437,10 @@
 	$effect(() => {
 		if (activeTab) panelScroll.scrollTop = 0;
 	});
-
-	let tabRail: HTMLDivElement;
-	let railWidth = $state(0);
-	let tabsWidth = $state(0);
-	let viewportWidth = $state(0);
-	let railOffset = $state(0);
-	const overflow = $derived(tabsWidth > railWidth);
-	const atStart = $derived(railOffset <= 0);
-	const atEnd = $derived(railOffset + viewportWidth >= tabsWidth - 1);
-	function scrollTabs(direction: -1 | 1) {
-		if (direction < 0 ? atStart : atEnd) return;
-		tabRail.scrollBy({ left: direction * Math.max(80, railWidth - 120) });
-	}
-	$effect(() => {
-		if (!activeTab || !viewportWidth || !tabsWidth) return;
-		const selected = tabRail.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-		if (!selected) return;
-		const rail = tabRail.getBoundingClientRect();
-		const tab = selected.getBoundingClientRect();
-		if (tab.left < rail.left) tabRail.scrollLeft += tab.left - rail.left;
-		else if (tab.right > rail.right) tabRail.scrollLeft += tab.right - rail.right;
-	});
 </script>
 
 <Tabs value={activeTab} onValueChange={tabChanged} class="h-full min-h-0 gap-3">
-	<div class="flex min-w-0 shrink-0 items-center" bind:clientWidth={railWidth}>
-		{#if overflow}
-			<Button size="icon-sm" variant="ghost" aria-label="Scroll tabs left"
-				aria-disabled={atStart} onclick={() => scrollTabs(-1)}><ChevronLeft /></Button>
-		{/if}
-		<div class="min-w-0 flex-1 overflow-x-auto overflow-y-hidden pb-1" bind:this={tabRail} bind:clientWidth={viewportWidth}
-			onscroll={() => (railOffset = tabRail.scrollLeft)}>
-			<div class="w-max" bind:clientWidth={tabsWidth}>
-				<TabsList variant="line" class="justify-start">
-					<TabsTrigger value="details">Details</TabsTrigger>
-					<TabsTrigger value="events">Events</TabsTrigger>
-					{#if canShowLogs}<TabsTrigger value="logs">Logs</TabsTrigger>{/if}
-					{#if canShowExec}<TabsTrigger value="exec">Exec</TabsTrigger>{/if}
-					{#if canShowPortForward}<TabsTrigger value="portForward">Forward</TabsTrigger>{/if}
-					{#if canShowRevisions}<TabsTrigger value="revisions">Revisions</TabsTrigger>{/if}
-					{#if isArgoApplication}<TabsTrigger value="argo">Argo CD</TabsTrigger>{/if}
-					<TabsTrigger value="operations">Actions</TabsTrigger>
-					<TabsTrigger value="yaml">YAML</TabsTrigger>
-				</TabsList>
-			</div>
-		</div>
-		{#if overflow}
-			<Button size="icon-sm" variant="ghost" aria-label="Scroll tabs right"
-				aria-disabled={atEnd} onclick={() => scrollTabs(1)}><ChevronRight /></Button>
-		{/if}
-	</div>
+	<DetailTabRail {activeTab} logs={canShowLogs} exec={canShowExec} portForward={canShowPortForward} revisions={canShowRevisions} argo={isArgoApplication} />
 	<div bind:this={panelScroll} class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain">
 		{@render panels()}
 	</div>
@@ -531,6 +485,7 @@
 		onOpenLogs={canShowLogs ? openLogs : undefined}
 		{onOpenHelmRelease}
 		requiredPermission={detailReadPermission}
+		accessScope={{ client, context: resource.cluster, kubeconfigEnvVar: kubeconfigSourceKey }}
 		bind:metadataLabelsExpanded
 		bind:metadataAnnotationsExpanded
 		{formatFullTimestamp}

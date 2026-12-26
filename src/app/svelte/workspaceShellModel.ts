@@ -221,6 +221,7 @@ export function buildSidebarTree({
 			id: { type: "section", section: "workspaceOverview" },
 			label: SECTIONS.workspaceOverview.label,
 		},
+		{ id: { type: "section", section: "fleet" }, label: SECTIONS.fleet.label },
 		{ id: { type: "section", section: "incidents" }, label: SECTIONS.incidents.label },
 		{
 			id: { type: "section", section: "portForwards" },

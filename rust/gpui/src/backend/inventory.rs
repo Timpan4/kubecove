@@ -190,5 +190,6 @@ pub(super) async fn cluster_resources(
         warnings,
         versions,
         listed,
+        failed: Vec::new(),
     })
 }

@@ -1,0 +1,74 @@
+//! The pages, Details sections and settings category the Wave 3 areas live in.
+use super::*;
+
+const SIDEBAR: &str = "sidebar-tree";
+
+/// The sidebar row that stands for an area.
+fn row(area: &str) -> String {
+    format!("nav:{area}")
+}
+
+fn expect_section(
+    window: &mut gpui_kit::Window,
+    anchor: &str,
+    title: &str,
+    cx: &mut gpui_kit::App,
+) {
+    let id = format!("area-section:{title}");
+    reveal(window, anchor, &id, cx);
+    let section = window.find(id);
+    assert!(section.visible(), "{title} is not visible");
+    assert_eq!(section.label(), Some(title));
+}
+
+pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) -> bool {
+    match string(step, "action") {
+        "openArea" => {
+            let area = string(step, "area");
+            reveal(window, SIDEBAR, &row(area), cx);
+            window.click(row(area), cx);
+        }
+        // `finish` presses Enter once the results match the query.
+        "openAreaFromPalette" => {
+            window.click("open-palette", cx);
+            window.render_frame(cx);
+            replace_text(window, cx, "palette-query", string(step, "area"));
+        }
+        "expectArea" => {
+            let area = string(step, "area");
+            let title = window.find("area-title");
+            assert!(title.visible());
+            assert_eq!(title.label(), Some(area));
+            reveal(window, SIDEBAR, &row(area), cx);
+            assert_eq!(window.find(row(area)).selected(), Some(true), "{area}");
+        }
+        "expectDetailArea" => expect_section(window, "detail-body", string(step, "section"), cx),
+        "openAccessExplanation" => {
+            resource_table::tab_to(window, "detail-error:explain", cx);
+            window.press("enter", cx);
+        }
+        "expectAccessExplanation" => {
+            let anchor = if window.try_find("detail-body").is_some() {
+                "detail-body"
+            } else {
+                RBAC_TOP
+            };
+            expect_section(window, anchor, "Access explanation", cx);
+        }
+        _ => return false,
+    }
+    true
+}
+
+pub(super) fn finish(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
+    if step["action"] != "openAreaFromPalette" {
+        return;
+    }
+    let label = string(step, "area");
+    let entry = window.within("palette-list").find_by_label(label);
+    assert_eq!(entry.selected(), Some(true), "Enter would not open {label}");
+    window.press("enter", cx);
+    // The palette stays drawn while it fades out.
+    overlay_motion::settle(window, cx);
+    assert!(window.try_find("palette-dialog").is_none());
+}

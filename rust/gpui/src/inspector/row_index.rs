@@ -5,6 +5,7 @@ use super::{Inspector, Page};
 use crate::model::{KindFilter, PreparedRows, RowsChange, RowsId};
 use crate::resource_query::Query;
 use gpui_kit::Context;
+use kubecove_lib::models::ResourceSummary;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -35,6 +36,13 @@ pub(super) struct RowIndex {
 impl RowIndex {
     pub(super) fn invalidate(&mut self) {
         *self = Self::default();
+    }
+
+    /// Per source row, whether it was read for the shown scope, whatever the filters keep.
+    pub(super) fn in_scope(&self) -> &[bool] {
+        self.eligibility
+            .as_ref()
+            .map_or(&[], |eligibility| &eligibility.in_scope)
     }
 
     pub(super) fn invalidate_filters(&mut self) {
@@ -121,6 +129,7 @@ struct Eligibility {
     page: Page,
     palette_kind: Option<&'static str>,
     application_scope: bool,
+    in_scope: Vec<bool>,
     /// Scope and owner filtering are independent of the search text and health.
     included: Vec<bool>,
     preferred: Vec<bool>,
@@ -147,6 +156,7 @@ impl Eligibility {
         );
         // Keep the choices from all rows in scope, before search, owner and health filters.
         let mut first_row = vec![usize::MAX; source.owner_count()];
+        let mut scoped = Vec::with_capacity(source.len());
         let mut included = Vec::with_capacity(source.len());
         let mut preferred = Vec::with_capacity(source.len());
         for (index, (row, key)) in source.keyed_rows().enumerate() {
@@ -154,6 +164,7 @@ impl Eligibility {
                 && inspector.row_scope_visible(row)
                 && contexts.as_ref().is_none_or(|c| c.contains(&row.cluster))
                 && inspector.filters.in_namespace(row);
+            scoped.push(in_scope);
             let owner = key.owner_index();
             if let Some(owner) = owner.filter(|_| in_scope) {
                 first_row[owner] = first_row[owner].min(index);
@@ -192,6 +203,7 @@ impl Eligibility {
                 page: inspector.page,
                 palette_kind: inspector.palette.kind,
                 application_scope: inspector.application_workspace_name().is_some(),
+                in_scope: scoped,
                 included,
                 preferred,
             },
@@ -222,21 +234,32 @@ impl Inspector {
             self.row_index.eligibility = Some(eligibility);
             self.filters.owners = owners;
         }
+        let group = self.table_group_rows(&source);
+        let base = group.is_some().then(|| self.map.groups.take_base());
         let eligibility = self
             .row_index
             .eligibility
             .as_ref()
             .expect("scope eligibility prepared");
         let health = self.filters.health;
+        let kept = |index: usize, row: &ResourceSummary| {
+            eligibility.included[index] && health.matches(row) && query.matches(row, now)
+        };
+        let in_group = |index: usize| group.as_ref().is_none_or(|rows| rows[index]);
+        let lanes = &self.persisted.preferences.resource_kind_lanes;
         self.visible.refilter_prepared(
             source.clone(),
             &text,
-            |index, row| {
-                eligibility.included[index] && health.matches(row) && query.matches(row, now)
-            },
+            |index, row| in_group(index) && kept(index, row),
             |index, _| eligibility.preferred[index],
-            &self.persisted.preferences.resource_kind_lanes,
+            lanes,
         );
+        // The map and its counts keep every group.
+        let base = base.map(|mut base| {
+            base.refilter_prepared(source.clone(), &text, kept, |_, _| false, lanes);
+            base
+        });
+        self.map.groups.set_base(base);
         let _profile = crate::frame_profile::scope("rows", "summary");
         // Without a health filter the refilter has already summarized these rows.
         self.filters.summary = if health == HealthFilter::All {
@@ -245,6 +268,7 @@ impl Inspector {
             let matches = self.visible.search_matches();
             source.health_of((0..source.len()).filter(|&index| {
                 eligibility.included[index]
+                    && in_group(index)
                     && matches.contains(index)
                     && query.matches(&source[index], now)
             }))

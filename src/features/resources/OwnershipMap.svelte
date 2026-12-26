@@ -30,6 +30,8 @@
 	import MapGrid from "./MapGrid.svelte";
 	import OwnershipSection from "./OwnershipSection.svelte";
 	import MapConsumers from "./MapConsumers.svelte";
+	import TopologyGroupList from "./TopologyGroupList.svelte";
+	import type { MapGroups } from "./resourceBrowserGroups.svelte";
 	import { sectionView } from "./topology-sections";
 	import OwnershipMapEdgeLayer from "./OwnershipMapEdgeLayer.svelte";
 	import OwnershipMapPulseLayer from "./OwnershipMapPulseLayer.svelte";
@@ -63,6 +65,7 @@
 		contexts = [],
 		mapContext = "",
 		onMapContextChange = () => {},
+		groups,
 	}: {
 		topology: ResourceTopology | undefined;
 		metricsIndex?: ResourceMetricIndex;
@@ -82,6 +85,8 @@
 		contexts?: readonly string[];
 		mapContext?: string;
 		onMapContextChange?: (context: string) => void;
+		/** Groups by namespace and workload. While grouped, `topology` is the open branch only. */
+		groups?: MapGroups;
 	} = $props();
 	setContext(RESOURCE_ACTIVITY_CURRENT, () => updatesCurrent);
 	setContext(TOPOLOGY_METRICS, () => metricsIndex);
@@ -241,6 +246,14 @@
 					onclick={() => onFullMapChange?.(!showFullTopologyOnSelection)}
 				>Full map</Button>
 			{/if}
+			{#if groups?.available && mode === "ownership"}
+				<Button
+					type="button" size="sm" variant={groups.grouped ? "secondary" : "outline"}
+					class="h-7 px-2 text-xs" aria-pressed={groups.grouped}
+					aria-label="Group by namespace and workload" title="Group by namespace and workload"
+					onclick={() => groups.toggle()}
+				>Group</Button>
+			{/if}
 			{#if contexts.length > 1}
 				<MapContextSelect {contexts} value={mapContext} onChange={onMapContextChange} />
 			{/if}
@@ -272,6 +285,9 @@
 		</div>
 	</div>
 
+	{#if groups?.groups && !loading.active && !isError}
+		<TopologyGroupList map={groups} groups={groups.groups} />
+	{/if}
 	{#if loading.active}
 		<div class="flex min-h-0 flex-1 items-center justify-center gap-2 text-xs text-muted-foreground">
 			{#if loading.shown}
@@ -286,6 +302,8 @@
 				context={{ operation: "resourcesLoad", fallbackTitle: errorTitle }}
 			/>
 		</div>
+	{:else if groups?.grouped && groups.branch === null}
+		{#if error}<div class="relative h-12 shrink-0">{@render mapRefreshError()}</div>{/if}
 	{:else if !topology || topology.nodes.length === 0 || !graph}
 		<div class="relative flex min-h-0 flex-1">
 			<Empty class="flex-1 border-0">

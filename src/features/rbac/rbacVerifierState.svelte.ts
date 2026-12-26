@@ -1,5 +1,5 @@
 import { createTauriClient, reviewRbacAccess } from "@/lib/tauri";
-import type { RbacAccessReviewRequest, RbacAccessReviewResult, RbacInspectionSummary } from "@/lib/types";
+import type { RbacAccessReviewRequest, RbacAccessReviewResult, RbacAccessReviewTarget, RbacInspectionSummary } from "@/lib/types";
 import { stepRbacHandoff, type RbacVerifierHandoff } from "./handoff";
 import {
 	identityDefaults,
@@ -81,12 +81,8 @@ export function rbacVerifier(options: RbacVerifierOptions) {
 	});
 	// Verify stays disabled until the ServiceAccount names its namespace; the view says so.
 	const namespaceRequired = $derived(missingServiceAccountNamespace(activeIdentity));
-	const canVerify = $derived.by(() => {
-		if (!data || !activeIdentity.name || !verb.trim()) return false;
-		if (namespaceRequired) return false;
-		if (targetKind === "resource") return resource.trim() !== "";
-		return nonResourceUrl.trim().startsWith("/");
-	});
+	const hasAction = $derived(verb.trim() !== "" && (targetKind === "resource" ? resource.trim() !== "" : nonResourceUrl.trim().startsWith("/")));
+	const canVerify = $derived(Boolean(data && activeIdentity.name && hasAction) && !namespaceRequired);
 	const fingerprint = $derived(
 		JSON.stringify({
 			cluster: data?.cluster,
@@ -161,25 +157,23 @@ export function rbacVerifier(options: RbacVerifierOptions) {
 		};
 	}
 
+	function formTarget(): RbacAccessReviewTarget {
+		if (targetKind === "nonResource") return { kind: "nonResource", verb: verb.trim(), nonResourceUrl: nonResourceUrl.trim() };
+		return {
+			kind: "resource",
+			verb: verb.trim(),
+			resource: resource.trim(),
+			apiGroup: apiGroup.trim(),
+			namespace: namespace.trim() || null,
+			subresource: subresource.trim() || undefined,
+			name: resourceName.trim() || undefined,
+		};
+	}
+
 	async function verify() {
 		if (!data || !canVerify) return;
 		const identity = reviewIdentity(activeIdentity);
-		const target =
-			targetKind === "resource"
-				? {
-						kind: "resource" as const,
-						verb: verb.trim(),
-						resource: resource.trim(),
-						apiGroup: apiGroup.trim(),
-						namespace: namespace.trim() || null,
-						subresource: subresource.trim() || undefined,
-						name: resourceName.trim() || undefined,
-					}
-				: {
-						kind: "nonResource" as const,
-						verb: verb.trim(),
-						nonResourceUrl: nonResourceUrl.trim(),
-					};
+		const target = formTarget();
 		const request: RbacAccessReviewRequest = {
 			clusterContext: data.cluster,
 			identity,
@@ -232,6 +226,10 @@ export function rbacVerifier(options: RbacVerifierOptions) {
 		get accessReview() { return accessReview; },
 		get reviewing() { return reviewing; },
 		get canVerify() { return canVerify; },
+		/** The form's action, or null while it is incomplete. */
+		get action() { return hasAction ? formTarget() : null; },
+		/** The form's identity, or undefined while it names none. */
+		get identity() { return activeIdentity.name ? reviewIdentity(activeIdentity) : undefined; },
 		get namespaceRequired() { return namespaceRequired; },
 		get verb() { return verb; },
 		set verb(value: typeof verb) { verb = value; },

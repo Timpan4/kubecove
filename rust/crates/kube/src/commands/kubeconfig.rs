@@ -553,6 +553,11 @@ fn settings_path() -> Option<PathBuf> {
     SETTINGS_PATH.get().cloned()
 }
 
+/// Where the host keeps its settings files, once it has set the path.
+pub fn settings_directory() -> Option<PathBuf> {
+    settings_path()?.parent().map(PathBuf::from)
+}
+
 fn load_persisted_sources() -> Result<PersistedKubeconfigSources, AppError> {
     let Some(path) = settings_path() else {
         return Ok(PersistedKubeconfigSources::default());

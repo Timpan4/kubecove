@@ -185,6 +185,7 @@ impl Inspector {
         let active = self.launcher.active;
         let in_settings = self.page == Page::Settings && !self.launcher.open;
         self.launcher = super::launcher::LauncherState::new(window, cx);
+        self.reset_external_providers();
         self.rbac = super::rbac::RbacState::new(window, cx);
         self.load_preferences(cx);
         self.relink_active_workspace(active);
@@ -204,6 +205,7 @@ impl Inspector {
         self.clear_dock();
         self.forget_gitops();
         self.forget_helm();
+        self.forget_changes(window, cx);
         self.incidents = super::incidents::IncidentsState::new();
         self.cluster = Default::default();
         let revision = self.metrics.revision;
@@ -223,6 +225,7 @@ impl Inspector {
         }
         self.live.reset_scope();
         self.visible = Default::default();
+        self.map.groups.clear_table();
         self.row_index.invalidate();
         self.namespaces.clear();
         self.warnings.clear();
@@ -230,6 +233,7 @@ impl Inspector {
         // The Overview keeps its own copy of the rows.
         self.update_saved_overview();
         self.settings.sources = None;
+        self.load_profile_settings(cx);
         self.settings.integrations.scope_reread = true;
         self.reset_account(window, cx);
         let sources = self.kubeconfig_sources_read(cx);
@@ -237,6 +241,13 @@ impl Inspector {
         self.load_contexts(window, cx);
         self.load_account_workspaces(window, cx);
     }
+
+    /// Comparisons and answers of the previous person. Their running tasks end here.
+    fn forget_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.access_explanation = Default::default();
+        self.fleet = super::fleet::Fleet::new(window, cx);
+    }
+
     /// Reads the scope again when a page showing its rows opens after a runtime change.
     pub(super) fn sync_scope_reread(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.settings.integrations.scope_reread

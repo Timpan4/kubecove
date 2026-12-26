@@ -1,3 +1,4 @@
+import type { Page } from "playwright-core";
 import type { WebActions } from "./web-action";
 import { resourceRow } from "./web-resource-table";
 
@@ -26,6 +27,11 @@ function edgeMotion({ id, want }: { id: string; want: { flow: boolean; pulse: bo
 	const pulse = Array.from(document.querySelectorAll("[data-pulse]")).find((item) => item.getAttribute("data-pulse") === id);
 	const found = { flow: running(edge?.querySelector(".svelte-flow__edge-path")), pulse: running(pulse?.querySelector(".ownership-map-pulse")) };
 	return want === null ? JSON.stringify(found) : Boolean(edge) && found.flow === want.flow && found.pulse === want.pulse;
+}
+
+function topologyGroup(page: Page, step: { namespace: string; kind?: string; name?: string }) {
+	const id = step.name === undefined ? step.namespace : `${step.namespace}/${step.kind ?? ""}/${step.name}`;
+	return page.locator(`[data-topology-group="${id}"]`);
 }
 
 export const topologyActions = {
@@ -64,6 +70,39 @@ export const topologyActions = {
 	},
 	async selectTopologyNode(page, step) {
 		await page.locator(`.svelte-flow__node[data-id="${step.id}"]`).click();
+	},
+	async setTopologyGrouped(page, step) {
+		const toggle = page.getByRole("button", { name: "Group by namespace and workload", exact: true });
+		if (await toggle.getAttribute("aria-pressed") !== String(step.grouped)) await toggle.click();
+	},
+	async expectTopologyGrouped(page, step) {
+		await page.locator(`button[aria-label="Group by namespace and workload"][aria-pressed=${step.grouped}]`).waitFor();
+	},
+	async expectTopologyGroupSummary(page, step) {
+		const summary = page.locator("[data-topology-groups-summary]").filter({ hasText: step.text });
+		await summary.waitFor();
+	},
+	async selectTopologyGroup(page, step) {
+		await topologyGroup(page, step).getByRole("button").first().click();
+	},
+	async expectTopologyGroup(page, step) {
+		const row = topologyGroup(page, step);
+		await row.locator("[data-group-objects]").getByText(String(step.objects), { exact: true }).waitFor();
+		const notes = await row.locator("[data-group-notes]").allTextContents();
+		if (notes.join("") !== (step.notes ?? "")) throw new Error(`Group notes were ${JSON.stringify(notes)}`);
+	},
+	async expectNoTopologyGroup(page, step) {
+		await topologyGroup(page, step).waitFor({ state: "detached" });
+	},
+	async openTopologyGroupInTable(page, step) {
+		await topologyGroup(page, step).getByRole("button", { name: /^Open .* in table$/ }).click();
+	},
+	async expectTableGroup(page, step) {
+		if (step.label) await page.locator("[data-table-group]").getByText(step.label, { exact: true }).waitFor();
+		else await page.locator("[data-table-group]").waitFor({ state: "detached" });
+	},
+	async clearTableGroup(page) {
+		await page.locator("[data-table-group]").click();
 	},
 	async expectTopologyEmpty(page, step) {
 		await page.getByText(step.title, { exact: true }).waitFor();

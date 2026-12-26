@@ -1,3 +1,7 @@
+<script module lang="ts">
+	const loadProviders = () => import("@/features/external-metrics/ProviderSettings.svelte");
+</script>
+
 <script lang="ts">
 	import { onMount } from "svelte";
 	import {
@@ -5,6 +9,7 @@
 		Bug,
 		CircleUser,
 		Cable,
+		ChartLine,
 		FileCode2,
 		FolderCog,
 		Palette,
@@ -31,15 +36,18 @@
 		type BrowserSessionState,
 	} from "@/lib/browser-runtime";
 	import { desktopRemoteConnection } from "@/lib/remote-runtime";
+	import { createTauriClient } from "@/lib/tauri";
+	import type { WorkspaceReadContext } from "@/lib/workspaceReadContext";
 	import type { YamlEncoding, YamlViewMode } from "@/lib/types";
 	import DeferredSurface from "@/components/DeferredSurface.svelte";
 	import McpServerSettings from "./McpServerSettings.svelte";
 	import AccountPanel from "@/features/account/AccountPanel.svelte";
 	import DiagnosticsSettings from "./DiagnosticsSettings.svelte";
 	import KubeconfigSettings from "./KubeconfigSettings.svelte";
-	import { GENERAL_ROWS, SESSION_ROWS, APPEARANCE_ROWS, YAML_ROWS, KUBECONFIG_ROWS, UPDATES_ROWS, MCP_ROWS, ADVANCED_ROWS, ACCOUNT_ROW, SERVER_INFO_ROW, DIAGNOSTICS_ROWS, type SettingsRowMeta } from "./settingsCatalog";
+	import { GENERAL_ROWS, SESSION_ROWS, APPEARANCE_ROWS, YAML_ROWS, KUBECONFIG_ROWS, EXTERNAL_PROVIDER_ROWS, UPDATES_ROWS, MCP_ROWS, ADVANCED_ROWS, ACCOUNT_ROW, SERVER_INFO_ROW, DIAGNOSTICS_ROWS, type SettingsRowMeta } from "./settingsCatalog";
 	import SettingsRow from "./SettingsRow.svelte";
 	import { settingsStore } from "@/lib/settings-store";
+	import ProfileSettings from "./ProfileSettings.svelte";
 	import ResourceKindOrderSettings from "./ResourceKindOrderSettings.svelte";
 	import AdvancedActionsSettings from "./AdvancedActionsSettings.svelte";
 
@@ -50,6 +58,7 @@
 		| "sessions"
 		| "yaml"
 		| "kubeconfig"
+		| "providers"
 		| "updates"
 		| "diagnostics"
 		| "advanced"
@@ -80,6 +89,7 @@
 		sessions: Object.values(SESSION_ROWS),
 		yaml: Object.values(YAML_ROWS),
 		kubeconfig: Object.values(KUBECONFIG_ROWS),
+		providers: Object.values(EXTERNAL_PROVIDER_ROWS),
 		updates: USE_BROWSER_DEV_MOCKS ? Object.values(UPDATES_ROWS) : [],
 		diagnostics: DIAGNOSTICS_ROWS,
 		advanced: Object.values(ADVANCED_ROWS),
@@ -96,6 +106,7 @@
 		{ id: "sessions", label: "Live sessions" },
 		{ id: "yaml", label: "YAML" },
 		{ id: "kubeconfig", label: "Kubeconfig" },
+		{ id: "providers", label: "External providers" },
 		...(USE_BROWSER_DEV_MOCKS ? [{ id: "updates" as const, label: "Updates" }] : []),
 		{ id: "diagnostics", label: "Diagnostics" },
 		{ id: "advanced", label: "Advanced" },
@@ -107,7 +118,12 @@
 
 	let activeCategory = $state<SettingsCategoryId>("general");
 	let query = $state("");
-	let { onBack }: { onBack?: () => void } = $props();
+	let { onBack, readContext }: {
+		onBack?: () => void;
+		/** Absent when Settings opens from the launcher. */
+		readContext?: WorkspaceReadContext;
+	} = $props();
+	const client = createTauriClient();
 	const settings = $derived($settingsStore);
 
 	onMount(() =>
@@ -205,6 +221,7 @@
 					{:else if category.id === "sessions"}<Cable data-icon="inline-start" />
 					{:else if category.id === "yaml"}<FileCode2 data-icon="inline-start" />
 					{:else if category.id === "kubeconfig"}<FolderCog data-icon="inline-start" />
+					{:else if category.id === "providers"}<ChartLine data-icon="inline-start" />
 					{:else if category.id === "updates"}<RefreshCw data-icon="inline-start" />
 					{:else if category.id === "diagnostics"}<Bug data-icon="inline-start" />
 					{:else if category.id === "advanced"}<Wrench data-icon="inline-start" />
@@ -315,6 +332,7 @@
 					aria-label={GENERAL_ROWS.customResources.title}
 				/>
 			</SettingsRow>
+			<ProfileSettings {...GENERAL_ROWS.resourceProfiles} workspace={readContext} />
 		</FieldGroup>
 		{/if}
 		{#if showCategory("account")}
@@ -410,6 +428,15 @@
 
 		{#if showCategory("kubeconfig")}
 			<KubeconfigSettings />
+		{/if}
+
+		{#if showCategory("providers")}
+			<DeferredSurface load={loadProviders} label="external providers">
+				{#snippet children(ProviderSettings)}
+					<ProviderSettings {client} context={readContext?.clusterContext ?? null} contexts={readContext?.clusterContexts ?? []}
+						kubeconfigEnvVar={readContext?.kubeconfigSourceKey} ready={readContext?.sourceReady ?? false} />
+				{/snippet}
+			</DeferredSurface>
 		{/if}
 
 		{#if browserMockSurfaces && showCategory("updates")}

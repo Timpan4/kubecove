@@ -1,5 +1,10 @@
 import {
 	decodePathStateSnapshot,
+	defaultPathStateSnapshot,
+	defaultWorkspaceSnapshot,
+	encodePathStateSnapshot,
+	parsePathStateHash,
+	pathForPathState,
 	sanitizePathStateTreeNode,
 } from "./path-state";
 
@@ -11,6 +16,17 @@ declare function expect<T>(actual: T): {
 };
 
 describe("path state sanitization", () => {
+	test("restores the new pages and views from the hash and the session", () => {
+		for (const [viewMode, node] of [
+			["fleet", { type: "section", section: "fleet" }],
+		] as const) {
+			const snapshot = { ...defaultPathStateSnapshot(), workspace: { ...defaultWorkspaceSnapshot("ops"), viewMode, selectedNode: node } };
+			expect(parsePathStateHash(pathForPathState(snapshot))?.workspace?.viewMode).toBe(viewMode);
+			const restored = decodePathStateSnapshot(encodePathStateSnapshot(snapshot))?.workspace;
+			expect(restored?.viewMode).toBe(viewMode);
+		}
+	});
+
 	test("drops invalid tree nodes", () => {
 		expect(sanitizePathStateTreeNode({ type: "kind", kind: "Pod" })).toBe(null);
 	});

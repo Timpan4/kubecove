@@ -4,6 +4,7 @@ import {
 	credentialSummary,
 	credentialTitle,
 } from "./credential-failure";
+import type { AreaConnection } from "./area-props";
 import { messageFromError } from "./error-redaction";
 import type { RbacAccessReviewTarget } from "./rbac-types";
 import type { JsonObject } from "./types";
@@ -30,6 +31,7 @@ export type FriendlyErrorBucket =
 export type FriendlyErrorOperation =
 	| "contextLoad"
 	| "detailsLoad"
+	| "resourceDetailsRead"
 	| "eventsLoad"
 	| "resourcesLoad"
 	| "surfaceLoad"
@@ -49,6 +51,8 @@ export interface FriendlyErrorContext {
 	partial?: boolean;
 	requiredPermission?: RbacAccessReviewTarget;
 	permissionSourceLabel?: string;
+	/** The connection that was denied. Without it the error offers no access explanation. */
+	accessScope?: AreaConnection;
 }
 
 export interface FriendlyErrorPresentation {
@@ -173,6 +177,7 @@ function operationSubject(operation: FriendlyErrorOperation | undefined): string
 		case "contextLoad":
 			return "cluster contexts";
 		case "detailsLoad":
+		case "resourceDetailsRead":
 			return "resource details";
 		case "eventsLoad":
 			return "events";
@@ -265,6 +270,14 @@ export function friendlyError(
 				next: "Choose another kubeconfig source or fix the selected kubeconfig, then retry.",
 			};
 		case "forbiddenRbac":
+			if (context.operation === "resourceDetailsRead") {
+				return {
+					...base,
+					title: partialTitle(context, "Kubernetes denied the last request for resource details"),
+					summary: `The selected context could connect, but Kubernetes RBAC denied the request${target}.`,
+					next: "If access has changed, reload the resource details. Otherwise, ask a cluster admin for access.",
+				};
+			}
 			return {
 				...base,
 				title: partialTitle(context, "KubeCove does not have permission for this"),

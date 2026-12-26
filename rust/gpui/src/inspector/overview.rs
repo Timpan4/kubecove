@@ -109,17 +109,39 @@ impl Inspector {
                             .child(self.saved_scope_view()),
                     )
                     .child(
-                        self.overview_button(
-                            "open-resources",
-                            "Open resources",
-                            true,
-                            cx,
-                            |this, window, cx| {
-                                this.open_overview_resources(None, HealthFilter::All, window, cx)
-                            },
-                        )
-                        .child(ui::icon("boxes", 14., Tokens::foreground()))
-                        .child(ui::xs("Open resources")),
+                        div()
+                            .flex()
+                            .flex_none()
+                            .gap(px(8.))
+                            .child(
+                                self.overview_button(
+                                    "compare-contexts",
+                                    "Compare contexts",
+                                    true,
+                                    cx,
+                                    |this, _, cx| this.open_page(Page::Fleet, cx),
+                                )
+                                .child(ui::icon("server", 14., Tokens::foreground()))
+                                .child(ui::xs("Compare contexts")),
+                            )
+                            .child(
+                                self.overview_button(
+                                    "open-resources",
+                                    "Open resources",
+                                    true,
+                                    cx,
+                                    |this, window, cx| {
+                                        this.open_overview_resources(
+                                            None,
+                                            HealthFilter::All,
+                                            window,
+                                            cx,
+                                        )
+                                    },
+                                )
+                                .child(ui::icon("boxes", 14., Tokens::foreground()))
+                                .child(ui::xs("Open resources")),
+                            ),
                     ),
             )
             .when(multi_context, |view| view.children(self.compare_cards()))
@@ -141,7 +163,8 @@ impl Inspector {
                     )
                     .child(rail),
             )
-            .when(!multi_context, |view| view.children(self.compare_cards()));
+            .when(!multi_context, |view| view.children(self.compare_cards()))
+            .children(self.cost_allocation_section(cx));
         self.finish_overview_buttons();
         view
     }

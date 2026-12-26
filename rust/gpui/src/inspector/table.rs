@@ -629,6 +629,7 @@ impl Inspector {
                                     .mt(px(2.)),
                             ),
                     )
+                    .children(self.table_group_chip(cx))
                     .child(self.grouping_controls(cx))
                     .child(
                         ui::ghost_icon("panel-right-close", 28., 14.)

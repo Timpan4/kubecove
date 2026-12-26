@@ -165,6 +165,14 @@ fn env_number(key: &str) -> usize {
 }
 
 fn main() {
+    if let (Some(fixture), Some(report), Ok(phase)) = (
+        std::env::var_os("KUBECOVE_FRAMES_FIXTURE"),
+        std::env::var_os("KUBECOVE_TOPOLOGY_GROUPS_REPORT"),
+        std::env::var("KUBECOVE_TOPOLOGY_GROUPS_PHASE"),
+    ) {
+        cases::groups::run(Path::new(&fixture), Path::new(&report), &phase);
+        return;
+    }
     let (Some(fixture), Some(report)) = (
         std::env::var_os("KUBECOVE_FRAMES_FIXTURE"),
         std::env::var_os("KUBECOVE_FRAMES_REPORT"),

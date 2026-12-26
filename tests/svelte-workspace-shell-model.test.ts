@@ -175,6 +175,7 @@ describe("svelte workspace shell model", () => {
 		expect(nodes.map((group) => group.id)).toEqual(["workspace", "cluster", "scope", "namespaces"]);
 		expect(nodes.flatMap((group) => group.nodes).map((node) => node.label)).toEqual([
 			"Workspace Overview",
+			"Fleet",
 			"Incidents",
 			"Port Forwards",
 			"GitOps",

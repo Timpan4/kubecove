@@ -14,6 +14,7 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 ## Engineering
 
 - [Kubernetes-native users and access](decisions/0056-kubernetes-native-users-and-access.md): generic OIDC, in-cluster `User` CRDs, `kubectl`-matching Kubernetes RBAC via token forwarding or impersonation, Helm hardening profiles, and multi-cluster / future Agent mode direction.
+- [Fleet comparison](decisions/0055-fleet-comparison.md): one read per context, certificate dates, API versions that an upgrade removes, and what is stored.
 - [Argo CD advanced sync](decisions/0043-argocd-advanced-sync.md) (proposed): selective sync, revisions per source, destructive options, and why automated sync blocks rollback.
 - [Flux retry reset, forced releases and image automation](decisions/0044-flux-exceptional-recovery.md) (Proposed): two separately reviewed HelmRelease requests, and why image automation has no actions.
 - [Guarded Flux reconcile, suspend and resume](decisions/0039-guarded-flux-operations.md): the fields KubeCove writes, the kinds and versions allowed, the review and what its result does and does not prove.
@@ -31,6 +32,7 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 - [Legacy code and test audit](legacy-test-audit.md) — removal evidence, preserved coverage, and verification boundaries.
 - [Rust build measurements](rust-build-measurements.md) — private-crate boundaries, incremental rebuild evidence, and GPUI client edit-loop timings.
 - [CodSpeed benchmark catalog](codspeed-benchmark-catalog.md) — current coverage, benchmark candidates, fixtures, and measurement boundaries.
+- [Resource profile catalog evaluation](resource-profile-catalog.md): what the bundled KEDA and cert-manager profiles show about a catalog, and which kinds come next.
 - [Built-in resource summary projection](resource-summary-projection.md) — shared list, details, and topology summary rules, kept differences, and measurements.
 - [Deferred Svelte surfaces](lazy-surface-loading.md) — import boundaries and before/after bundle and native launcher evidence.
 - [Engineering Handbook](handbook/README.md) — code organization, design system, hygiene, and pull request checklist.
@@ -55,6 +57,8 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 - [Cluster access by intent](decisions/0026-cluster-access-by-intent.md) — single module for Kubernetes clients named by intent, and the server's restriction to operator-configured kubeconfig sources.
 - [Server observability](decisions/0027-server-observability.md): structured server logs, redaction rules and the opt-in Prometheus metrics listener.
 - [Read-only MCP server](decisions/0028-read-only-mcp-server.md): opt-in read-only tools for AI agents on the desktop loopback listener and `kubecove-server --mcp`, with a dedicated bearer token.
+- [External metrics providers](decisions/0052-external-metrics-providers.md): optional Prometheus-compatible history through the Service proxy or an operator's URL.
+- [OpenCost allocation](decisions/0053-opencost-allocation.md): optional cost by namespace and workload, with missing intervals and prices shown as missing.
 - [Security Policy](../SECURITY.md) — vulnerability reporting and support.
 - [OSS Scanner](../.oss-scanner/README.md) — offline audit environment, threat model, and maintainer enrollment.
 - [Contributing](../CONTRIBUTING.md) — contribution and documentation reporting process.

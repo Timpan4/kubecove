@@ -8,6 +8,7 @@ use kubecove_lib::models::{
     ProfileCondition, ProfileFact, ProfileLink, ProfileLinkState, ProfileObject, ProfileTarget,
     ProfileTone, ResourceFields, ResourceProfile, ResourceSummary,
 };
+use std::collections::BTreeSet;
 
 pub(super) struct Row {
     pub(super) label: String,
@@ -23,7 +24,11 @@ pub(super) struct Open {
 }
 
 /// What to ask for an open resource, or `None` when no profile can cover it.
-pub(super) fn target(resource: &ResourceSummary, uid: Option<String>) -> Option<ProfileTarget> {
+pub(super) fn target(
+    resource: &ResourceSummary,
+    uid: Option<String>,
+    disabled: &BTreeSet<String>,
+) -> Option<ProfileTarget> {
     let listed = resource.api_version.as_deref();
     let api_version = if resource.dynamic == Some(true) {
         listed?
@@ -44,6 +49,7 @@ pub(super) fn target(resource: &ResourceSummary, uid: Option<String>) -> Option<
         namespace: Some(resource.namespace.clone()?),
         name: resource.name.clone(),
         uid,
+        disabled: disabled.iter().cloned().collect(),
     })
 }
 
@@ -92,31 +98,47 @@ pub(super) fn rows(profile: &ResourceProfile, timezone: TimestampTimezone) -> Ve
         .collect()
 }
 
-fn condition_row(condition: &ProfileCondition) -> Row {
+/// The badges of a condition whose status reads as `status`.
+fn condition_badges(condition: &ProfileCondition, status: String) -> Vec<(String, Tone)> {
     let tone = match condition.tone {
         ProfileTone::Good => Tone::Success,
         ProfileTone::Attention => Tone::Warning,
         ProfileTone::Neutral => Tone::Neutral,
     };
+    // A value for an earlier generation says nothing about the object as it is now.
+    if condition.stale {
+        vec![
+            (status, Tone::Neutral),
+            ("Earlier generation".to_owned(), Tone::Warning),
+        ]
+    } else {
+        vec![(status, tone)]
+    }
+}
+
+fn condition_note(condition: &ProfileCondition) -> Option<String> {
     let note: Vec<_> = [condition.reason.as_deref(), condition.message.as_deref()]
         .into_iter()
         .flatten()
         .collect();
-    let status = condition.status.as_deref().unwrap_or("Not reported");
-    // A value for an earlier generation says nothing about the object as it is now.
-    let badges = if condition.stale {
-        vec![
-            (status.to_owned(), Tone::Neutral),
-            ("Earlier generation".to_owned(), Tone::Warning),
-        ]
-    } else {
-        vec![(status.to_owned(), tone)]
-    };
+    (!note.is_empty()).then(|| note.join(" · "))
+}
+
+fn status(condition: &ProfileCondition) -> &str {
+    condition.status.as_deref().unwrap_or("Not reported")
+}
+
+/// Whether it reports a problem of the object as it is now.
+pub(in crate::inspector) fn needs_attention(condition: &ProfileCondition) -> bool {
+    condition.tone == ProfileTone::Attention && !condition.stale
+}
+
+fn condition_row(condition: &ProfileCondition) -> Row {
     Row {
         label: condition.condition_type.clone(),
         value: None,
-        badges,
-        note: (!note.is_empty()).then(|| note.join(" · ")),
+        badges: condition_badges(condition, status(condition).to_owned()),
+        note: condition_note(condition),
         open: None,
     }
 }
@@ -164,13 +186,27 @@ fn link_row(link: &ProfileLink) -> Row {
         None => format!("{} {}", object.kind, object.name),
     });
     let resource = link.object.as_ref().and_then(object_resource);
+    // Why the linked object needs attention is on its own page. The workload says it too, since
+    // that is where the user meets the problem.
+    let problem = link.condition.as_ref().filter(|own| needs_attention(own));
+    let note: Vec<_> = link
+        .message
+        .as_deref()
+        .map(sentence)
+        .into_iter()
+        .chain(problem.and_then(condition_note))
+        .collect();
     Row {
         label: link.label.clone(),
         badges: badge
             .map(|(label, tone)| (label.to_owned(), tone))
             .into_iter()
+            .chain(link.condition.iter().flat_map(|condition| {
+                let shown = format!("{}: {}", condition.condition_type, status(condition));
+                condition_badges(condition, shown)
+            }))
             .collect(),
-        note: link.message.as_deref().map(sentence),
+        note: (!note.is_empty()).then(|| note.join(" ")),
         open: value.as_ref().zip(resource).map(|(value, resource)| Open {
             label: format!("Open {value}"),
             resource,
@@ -179,7 +215,7 @@ fn link_row(link: &ProfileLink) -> Row {
     }
 }
 
-fn sentence(text: &str) -> String {
+pub(in crate::inspector) fn sentence(text: &str) -> String {
     let mut characters = text.chars();
     let first = characters.next().map(|first| first.to_ascii_uppercase());
     let end = if text.ends_with('.') { "" } else { "." };
@@ -220,5 +256,36 @@ mod tests {
         condition.stale = false;
         let row = condition_row(&condition);
         assert!(matches!(row.badges.as_slice(), [(_, Tone::Success)]));
+    }
+
+    // Failure mode: a workload shows its Certificate as found, and the failed condition is only on
+    // the Certificate's own page.
+    #[test]
+    fn a_linked_object_says_why_it_needs_attention() {
+        let mut link = ProfileLink {
+            label: "Certificate".into(),
+            object: None,
+            state: ProfileLinkState::Found,
+            message: Some("for Secret web-tls, mounted here".into()),
+            condition: Some(ProfileCondition {
+                condition_type: "Ready".into(),
+                status: Some("False".into()),
+                tone: ProfileTone::Attention,
+                reason: Some("DoesNotExist".into()),
+                message: Some("Secret does not exist".into()),
+                stale: false,
+            }),
+        };
+        let row = link_row(&link);
+        assert!(matches!(row.badges.as_slice(), [(text, Tone::Warning)] if text == "Ready: False"));
+        assert_eq!(
+            row.note.as_deref(),
+            Some("For Secret web-tls, mounted here. DoesNotExist · Secret does not exist")
+        );
+        link.condition.as_mut().unwrap().stale = true;
+        assert_eq!(
+            link_row(&link).note.as_deref(),
+            Some("For Secret web-tls, mounted here.")
+        );
     }
 }

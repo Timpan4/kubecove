@@ -418,6 +418,7 @@ pub(super) fn builtin_resources(
         );
         let mut versions = ListVersions::new();
         let mut listed = Vec::new();
+        let mut failed = Vec::new();
         for (key, result) in keys.iter().zip(results) {
             match result {
                 Ok(snapshot) => {
@@ -431,7 +432,8 @@ pub(super) fn builtin_resources(
                     });
                 }
                 Err(error) if error.kind == AppErrorKind::Forbidden => {
-                    warnings.push(list_warning(&scope, key, &error.message))
+                    warnings.push(list_warning(&scope, key, &error.message));
+                    failed.push(super::FailedList::new(key, &error));
                 }
                 Err(error) => return Err(error),
             }
@@ -442,6 +444,7 @@ pub(super) fn builtin_resources(
             warnings,
             versions,
             listed,
+            failed,
         })
     })
 }
@@ -462,6 +465,7 @@ pub(super) fn custom_resources(
         let mut resources = Vec::new();
         let mut versions = ListVersions::new();
         let mut listed = Vec::new();
+        let mut failed = Vec::new();
         let discovered = crate::read_retry::cancelled_read(
             || {
                 Box::pin({
@@ -528,7 +532,10 @@ pub(super) fn custom_resources(
                                 key,
                             });
                         }
-                        Err(error) => warnings.push(list_warning(&scope, &key, &error.message)),
+                        Err(error) => {
+                            warnings.push(list_warning(&scope, &key, &error.message));
+                            failed.push(super::FailedList::new(&key, &error));
+                        }
                     }
                 }
             }
@@ -540,6 +547,7 @@ pub(super) fn custom_resources(
             warnings,
             versions,
             listed,
+            failed,
         })
     })
 }

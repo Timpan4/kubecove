@@ -145,6 +145,7 @@ impl Inspector {
         let reviews = std::mem::take(&mut self.rbac.reviews);
         self.rbac = RbacState::new(window, cx);
         self.rbac.reviews = reviews;
+        self.access_explanation.close();
     }
 
     pub(in crate::inspector) fn reset_rbac_target_scope(
@@ -221,6 +222,7 @@ impl Inspector {
 
     pub(in crate::inspector) fn cancel_rbac_read(&mut self) {
         self.rbac.load.cancel();
+        self.access_explanation.close();
     }
 
     /// `setView`: clears the search, selection and subject.
@@ -303,6 +305,8 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> Div {
         self.sync_rbac_review_note(window, cx);
+        let action = self.rbac.verifier.target(cx);
+        self.access_explanation.keep_only(action.as_ref());
         let pending =
             surface::pending_slot(self.loading.phase("surface-rbac", self.rbac.load.pending()));
         let reveal = self.loading.reveal("surface-rbac");

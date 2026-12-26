@@ -115,6 +115,7 @@ pub fn build(node_count: usize) -> ResourceTopology {
         nodes,
         edges,
         warnings: Vec::new(),
+        workloads: Vec::new(),
     }
 }
 

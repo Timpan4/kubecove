@@ -1,6 +1,7 @@
-import type { ProfileLink, ProfileObject, ResourceProfile } from "./profile-types";
+import type { ProfileCondition, ProfileLink, ProfileObject, ResourceProfile } from "./profile-types";
 import type { MockArgs } from "./tauri-dev-mock-contract";
 import { mockHealthAssessment, now, res } from "./tauri-dev-mock-data";
+import { isCrdRemoved, profileCatalog, profileOf } from "./tauri-dev-mock-resource-profiles";
 import type { ResourceSummary } from "./types";
 
 // Resource profiles for existing mock workloads and the objects that lead to them
@@ -8,6 +9,7 @@ import type { ResourceSummary } from "./types";
 
 const KEDA = "keda.sh/v1alpha1";
 const CERT_MANAGER = "cert-manager.io/v1";
+const QUEUES = "queues.example.test/v1";
 
 type Shown = Partial<ResourceProfile> & Pick<ResourceProfile, "title">;
 
@@ -17,8 +19,13 @@ function profiles(cluster: string): Map<string, Shown> {
 	const scaler = (name: string, namespace: string, apiVersion = KEDA) =>
 		ref(apiVersion, "ScaledObject", namespace, name, `mock-uid-scaledobject-${name}`, "scaledobjects");
 	const certificate = ref(CERT_MANAGER, "Certificate", "todo", "todo-web-tls", "mock-uid-certificate-todo", "certificates");
-	const found = (label: string, object: ProfileObject, message?: string): ProfileLink =>
-		({ label, object, state: "found", ...(message && { message }) });
+	const found = (label: string, object: ProfileObject, message?: string, condition?: ProfileCondition): ProfileLink =>
+		({ label, object, state: "found", ...(message && { message }), ...(condition && { condition }) });
+	const scalerReady: ProfileCondition = { type: "Ready", status: "True", tone: "good", reason: "ScaledObjectReady", message: "ScaledObject is defined correctly and is ready for scaling" };
+	const certificateReady: ProfileCondition = { type: "Ready", status: "True", tone: "good", reason: "Ready", message: "Certificate is up to date and has not expired", stale: true };
+	const certificateFailed: ProfileCondition = { type: "Ready", status: "False", tone: "attention", reason: "DoesNotExist", message: "Issuing certificate as Secret does not exist" };
+	const queueConnected: ProfileCondition = { type: "Connected", status: "True", tone: "good" };
+	const dashboards = "opensearch-dashboards";
 	const related = "Related objects";
 	const keda = "KEDA ScaledObject";
 
@@ -26,14 +33,14 @@ function profiles(cluster: string): Map<string, Shown> {
 		["apps/v1/Deployment/todo/todo-web", {
 			title: related,
 			links: [
-				found("Scaled by", scaler("todo-web", "todo")),
-				found("Certificate", certificate, "for Secret todo-web-tls, mounted here"),
+				found("Scaled by", scaler("todo-web", "todo"), undefined, scalerReady),
+				found("Certificate", certificate, "for Secret todo-web-tls, mounted here", certificateReady),
 			],
 		}],
 		[`${KEDA}/ScaledObject/todo/todo-web`, {
 			title: keda,
 			conditions: [
-				{ type: "Ready", status: "True", tone: "good", reason: "ScaledObjectReady", message: "ScaledObject is defined correctly and is ready for scaling" },
+				scalerReady,
 				{ type: "Active", status: "False", tone: "neutral", reason: "ScalerNotActive", message: "Scaling is not performed because triggers are not active" },
 				{ type: "Fallback", status: "False", tone: "good", reason: "NoFallbackFound" },
 				{ type: "Paused", tone: "neutral" },
@@ -52,7 +59,7 @@ function profiles(cluster: string): Map<string, Shown> {
 		[`${CERT_MANAGER}/Certificate/todo/todo-web-tls`, {
 			title: "cert-manager Certificate",
 			conditions: [
-				{ type: "Ready", status: "True", tone: "good", reason: "Ready", message: "Certificate is up to date and has not expired", stale: true },
+				certificateReady,
 				{ type: "Issuing", tone: "neutral" },
 			],
 			facts: [
@@ -67,7 +74,7 @@ function profiles(cluster: string): Map<string, Shown> {
 				found("Latest request", ref(CERT_MANAGER, "CertificateRequest", "todo", "todo-web-tls-2", "mock-uid-certificaterequest-2", "certificaterequests")),
 			],
 		}],
-		["apps/v1/Deployment/platform/metrics-gateway", { title: related, links: [found("Scaled by", scaler("metrics-gateway", "platform"))] }],
+		["apps/v1/Deployment/platform/metrics-gateway", { title: related, links: [found("Scaled by", scaler("metrics-gateway", "platform"), undefined, { ...scalerReady, message: undefined })] }],
 		[`${KEDA}/ScaledObject/platform/metrics-gateway`, {
 			title: keda,
 			conditions: [{ type: "Ready", status: "True", tone: "good", reason: "ScaledObjectReady" }],
@@ -80,6 +87,24 @@ function profiles(cluster: string): Map<string, Shown> {
 				},
 				found("Created HPA", ref("autoscaling/v2", "HorizontalPodAutoscaler", "platform", "keda-hpa-metrics-gateway", "mock-uid-hpa-metrics-gateway")),
 			],
+		}],
+		[`apps/v1/Deployment/opensearch/${dashboards}`, {
+			title: related,
+			links: [
+				found("Certificate", ref(CERT_MANAGER, "Certificate", "opensearch", `${dashboards}-tls`, "mock-uid-certificate-dashboards", "certificates"), `for Secret ${dashboards}-tls, mounted here`, certificateFailed),
+				found("Consumes", ref(QUEUES, "Queue", "opensearch", "index-jobs", "mock-uid-queue", "queues"), undefined, queueConnected),
+			],
+		}],
+		[`${CERT_MANAGER}/Certificate/opensearch/${dashboards}-tls`, {
+			title: "cert-manager Certificate",
+			conditions: [certificateFailed, { type: "Issuing", status: "True", tone: "neutral", reason: "DoesNotExist" }],
+			links: [{ label: "Secret", object: ref("v1", "Secret", "opensearch", `${dashboards}-tls`), state: "missing", message: "this Secret does not exist" }],
+		}],
+		[`${QUEUES}/Queue/opensearch/index-jobs`, {
+			title: "Example Queue",
+			conditions: [queueConnected],
+			facts: [{ label: "Depth", values: [{ text: "7" }], omitted: 0 }],
+			links: [found("Consumer", ref("apps/v1", "Deployment", "opensearch", dashboards, "mock-uid-1"))],
 		}],
 		// The backend links back by the versions it covers. This one stands for an object of a later
 		// version, which the generic view shows.
@@ -102,7 +127,21 @@ export function resourceProfileMock({ clusterContext = "mock-dev", target }: Moc
 	const shown = clusterContext === "mock-dev" && target
 		? profiles(clusterContext).get(`${target.apiVersion}/${target.kind}/${target.namespace}/${target.name}`)
 		: undefined;
-	return shown ? { readAt: now, conditions: [], facts: [], links: [], notes: [], ...shown } : null;
+	if (!shown || !target) return null;
+	const profile: ResourceProfile = { readAt: now, conditions: [], facts: [], links: [], notes: [], ...shown };
+	const disabled = "disabled" in target ? target.disabled ?? [] : [];
+	const { apiVersion = "", kind } = target;
+	const own = profileOf(apiVersion, kind);
+	if (own) {
+		if (disabled.includes(own.id)) return null;
+		if (!isCrdRemoved(own.id)) return profile;
+		const fallback = `Showing the generic view: this cluster does not serve ${apiVersion} ${kind}.`;
+		return { ...profile, conditions: [], facts: [], links: [], fallback };
+	}
+	const hidden = profileCatalog.filter(({ id }) => disabled.includes(id) || isCrdRemoved(id));
+	const links = profile.links.filter(({ object }) => !hidden.some((other) => object && other === profileOf(object.apiVersion, object.kind)));
+	const notes = profile.notes.filter((note) => !hidden.some(({ title }) => note.startsWith(title)));
+	return links.length || notes.length ? { ...profile, links, notes } : null;
 }
 
 const custom = (apiVersion: string, kind: string, plural: string, namespace: string | null, name: string, uid: string): ResourceSummary => {
@@ -139,6 +178,8 @@ export const profileObjects: ResourceSummary[] = [
 	custom(KEDA, "ScaledObject", "scaledobjects", "platform", "metrics-gateway", "mock-uid-scaledobject-metrics-gateway"),
 	custom("keda.sh/v2", "ScaledObject", "scaledobjects", "tenant-catalog", "catalog", "mock-uid-scaledobject-catalog"),
 	custom(CERT_MANAGER, "Certificate", "certificates", "todo", "todo-web-tls", "mock-uid-certificate-todo"),
+	custom(CERT_MANAGER, "Certificate", "certificates", "opensearch", "opensearch-dashboards-tls", "mock-uid-certificate-dashboards"),
+	custom(QUEUES, "Queue", "queues", "opensearch", "index-jobs", "mock-uid-queue"),
 	custom(CERT_MANAGER, "CertificateRequest", "certificaterequests", "todo", "todo-web-tls-2", "mock-uid-certificaterequest-2"),
 	custom(CERT_MANAGER, "ClusterIssuer", "clusterissuers", null, "letsencrypt", "mock-uid-clusterissuer"),
 	...kedaHpas.map(({ namespace, target }) =>

@@ -17,6 +17,8 @@ import { gitRepositoryUrl, platformApplicationNames, tenantApplicationNames } fr
 import { captureProcessOutput, cleanEnvironment, type InterruptSignal, processOutput, rejectFailedPhases, trackChild } from "./harness/lifecycle-processes";
 import { assertOwned, assertOwnedOnDisk, assertOwnedPathOnDisk, expectedCluster, type Ownership, ownershipFromDisk, type Provider } from "./harness/ownership";
 import { chartPins, fixturePaths, gitDaemonPins, validateImmutablePins } from "./harness/platform";
+import { installProviders, providerAssets } from "./harness/provider-lab";
+import { requestedFixtures } from "./harness/provider-options";
 import { recoveryLab, recoveryLabAssets } from "./harness/recovery-lab";
 import { obscuraArchives, obscuraRelease, toolPins } from "./harness/tool-pins";
 
@@ -41,6 +43,7 @@ if (memoryFixture && (!profiling || (memoryFixture !== "normal" && memoryFixture
 const keep = args.includes("--keep");
 const withRecoveryLab = args.includes("--recovery-lab");
 if (withRecoveryLab && action !== "run") throw new Error("--recovery-lab requires the real suite");
+const fixtures = args.includes("--fixtures") ? requestedFixtures(option("--fixtures"), action) : [];
 const requestedRunId = option("--run-id") ?? process.env.E2E_RUN_ID;
 const generatedRunId = `${Date.now()}-${process.pid}-${randomUUID().slice(0, 8)}`;
 const runId = requestedRunId ?? generatedRunId;
@@ -366,6 +369,7 @@ async function applyLab(record: Ownership) {
 	await execute(kubectl, ["run", "ingress-probe", "-n", "tenant-catalog", "--image=busybox:1.38.0@sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e", "--restart=Never", "--command", "--", "sh", "-ec", "wget -qO- --header='Host: catalog.e2e.local' http://traefik.traefik.svc.cluster.local | grep catalog-ingress-marker"], env);
 	await execute(kubectl, ["wait", "--for=jsonpath={.status.phase}=Succeeded", "pod/ingress-probe", "-n", "tenant-catalog", "--timeout=120s"], env);
 	await execute(kubectl, ["delete", "pod", "ingress-probe", "-n", "tenant-catalog", "--wait=true"], env);
+	if (fixtures.length) await installProviders({ record, fixtures, verified, kubectl: (command) => execute(kubectl, command, env), helm: (command) => execute(helm, command, env, true), apply: (file) => applyFile(kubectl, file, env, true) });
 	await execute(helm, ["upgrade", "--install", "operations", fixturePaths.chart, "-n", "operations", "--create-namespace"], env);
 	await execute(kubectl, ["rollout", "status", "deployment/operations", "-n", "operations", "--timeout=120s"], env);
 	await poll("expected CrashLoop incident", 120_000, async () => {
@@ -404,7 +408,7 @@ async function diagnostics(record: Ownership) {
 	await writeFile(join(artifacts, "kubeconfig-summary.json"), JSON.stringify({ contexts: config.contexts.map(({ name }) => name), endpoint: new URL(config.clusters[0].cluster.server).host, loopback: true, sha256: sha256(bytes) }, null, 2));
 	if (existsSync(join(record.dir, "seed-commit.txt"))) await writeFile(join(artifacts, "seed-commit.txt"), await readFile(join(record.dir, "seed-commit.txt")));
 	const versions = await Promise.all([attempt(kind, ["version"]), attempt(kubectl, ["version", "--client", "-o", "yaml"]), attempt(helm, ["version", "--short"])]); await writeFile(join(artifacts, "versions.txt"), `${versions.map((value) => value?.stdout ?? "unavailable").join("\n")}\nimage ${imageFor(record.kubernetes)}\n`);
-	await writeFile(join(artifacts, "verified-assets.json"), JSON.stringify({ ...Object.fromEntries(Object.entries(chartPins).map(([name, pin]) => [name, { version: pin.version, appVersion: "appVersion" in pin ? pin.appVersion : undefined, sha256: pin.sha256 }])), gitDaemon: { version: gitDaemonPins[cpu].version, architecture: cpu, sha256: gitDaemonPins[cpu].sha256 }, recoveryLab: withRecoveryLab ? recoveryLabAssets : undefined }, null, 2));
+	await writeFile(join(artifacts, "verified-assets.json"), JSON.stringify({ ...Object.fromEntries(Object.entries(chartPins).map(([name, pin]) => [name, { version: pin.version, appVersion: "appVersion" in pin ? pin.appVersion : undefined, sha256: pin.sha256 }])), gitDaemon: { version: gitDaemonPins[cpu].version, architecture: cpu, sha256: gitDaemonPins[cpu].sha256 }, recoveryLab: withRecoveryLab ? recoveryLabAssets : undefined, providers: fixtures.length ? providerAssets : undefined }, null, 2));
 }
 
 function interrupt(signal: InterruptSignal) {
@@ -502,7 +506,8 @@ async function real() {
 		if (lab.status !== "fulfilled" || build.status !== "fulfilled") throw new Error("Real E2E prerequisites did not finish");
 		const record = lab.value;
 		const env = {
-			KUBECOVE_E2E_CLUSTER: record.cluster, KUBECOVE_E2E_KUBECTL: (await tools()).kubectl, KUBECOVE_E2E_RECOVERY_LAB: withRecoveryLab ? "1" : undefined,
+			KUBECOVE_E2E_CLUSTER: record.cluster, KUBECOVE_E2E_KUBECTL: (await tools()).kubectl,
+			KUBECOVE_E2E_RECOVERY_LAB: withRecoveryLab ? "1" : undefined, KUBECOVE_E2E_FIXTURES: fixtures.join(",") || undefined,
 		};
 		await runServerWdio(build.value, record.dataDir, record.kubeconfig, env, artifacts, cancellation.signal, runWdio);
 	} finally {
