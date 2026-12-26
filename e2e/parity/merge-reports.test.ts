@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Contract } from "./contract";
-import { collectReports, inspectDriverResults, mergeReports } from "./merge-reports";
+import { collectReports, failureSummary, inspectDriverResults, mergeReports } from "./merge-reports";
 import { newestAttempts } from "./shard-attempts";
 
 // Failure modes are recorded in the implementation report before these tests:
@@ -33,6 +33,32 @@ test("rejects duplicate, unexpected, failed and malformed results", () => {
 		[report("other", "one", "two"), valid[1]],
 		[null, valid[1]],
 	]) expect(() => mergeReports(contract, invalid)).toThrow();
+});
+
+test("failure summary groups exact repeats without hiding distinct or missing results", () => {
+	const selected: Contract = { scenarios: ["a", "b", "c", "d", "missing", "ok"].map((id) => ({
+		id, title: id, steps: [{ action: "openResources" }],
+	})) };
+	const failed = (id: string, reason: string) => ({ id, status: "failed", error: `step 0 (openResources): ${reason}` });
+	const { results, problems } = inspectDriverResults(selected, "web", { driver: "web", scenarios: [
+		failed("a", "TimeoutError: private value"), failed("b", "TimeoutError: private value"),
+		failed("c", "Execution context was destroyed"), failed("d", "TimeoutError: different value"),
+		{ id: "ok", status: "passed" },
+	] });
+	expect(problems).toEqual(["Missing web results: missing"]);
+	expect(failureSummary(selected, "web", results)).toBe([
+		"web.json: 2 failed [a, b] step 0 (openResources): timeout",
+		"web.json: 1 failed [c] step 0 (openResources): execution context destroyed",
+		"web.json: 1 failed [d] step 0 (openResources): timeout",
+	].join("\n"));
+});
+
+test("native failures without diagnostics stay separate and passing runs are quiet", () => {
+	const { results } = inspectDriverResults(contract, "gpui", {
+		driver: "gpui", scenarios: contract.scenarios.map(({ id }) => ({ id, status: "failed" })),
+	});
+	expect(failureSummary(contract, "gpui", results)).toBe("gpui.json: 1 failed [one] scenario: failed\ngpui.json: 1 failed [two] scenario: failed");
+	expect(failureSummary(contract, "gpui", inspectDriverResults(contract, "gpui", report("gpui", "one", "two")).results)).toBe("");
 });
 
 test("partial coverage keeps only unique valid results from the selected driver", () => {
