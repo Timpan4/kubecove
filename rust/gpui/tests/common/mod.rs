@@ -559,8 +559,9 @@ impl Backend for Fixture {
         self.workspace_events_fixture(context, namespace)
     }
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
-        self.flux_operations
-            .identify(self.details_fixture(resource))
+        let read = self.details_fixture(resource);
+        let read = self.areas.gitops_definitions.identify(read);
+        self.flux_operations.identify(read)
     }
     fn application_resources(&self, app: ArgoApplicationSummary, _: bool) -> Read<ScopeResult> {
         self.application_resources_fixture(app)

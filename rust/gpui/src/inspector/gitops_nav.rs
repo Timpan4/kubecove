@@ -112,6 +112,8 @@ impl Inspector {
         match self.gitops_page.focus {
             Focus::Section => "GitOps",
             Focus::Deliveries => "All deliveries",
+            Focus::Definitions => "Definitions",
+            Focus::Administration => "Administration",
             Focus::Argo(None) => "Argo CD",
             Focus::Argo(Some(kind)) => ARGO_KINDS
                 .iter()
@@ -279,6 +281,19 @@ impl Inspector {
             ("package", Tokens::muted_foreground),
             Open::GitOps(Focus::Deliveries),
         ));
+        for (label, icon, focus) in [
+            ("Definitions", "file-pen-line", Focus::Definitions),
+            ("Administration", "wrench", Focus::Administration),
+        ] {
+            rows.push(row(
+                1,
+                format!("nav:{label}"),
+                None,
+                label,
+                (icon, Tokens::primary),
+                Open::GitOps(focus),
+            ));
+        }
         rows
     }
 

@@ -15,7 +15,7 @@ use crate::commands::delivery::argo::source::without_password;
 
 /// What the address names. A Git repository and a chart repository at one address differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum RepositoryKind {
+pub(in crate::commands) enum RepositoryKind {
     Git,
     /// A Helm repository with an index.
     Helm,
@@ -28,14 +28,14 @@ pub(super) enum RepositoryKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Repository {
+pub(in crate::commands) struct Repository {
     pub(super) kind: RepositoryKind,
     address: String,
 }
 
 impl Repository {
     /// `None` for an address that names no server or still holds a template expression.
-    pub(super) fn new(kind: RepositoryKind, url: &str) -> Option<Self> {
+    pub(in crate::commands) fn new(kind: RepositoryKind, url: &str) -> Option<Self> {
         let url = url.trim();
         if url.contains("{{") || url.contains(char::is_whitespace) {
             return None;
@@ -94,7 +94,7 @@ impl Repository {
     }
 
     /// The normalised address without its query, which can hold a token.
-    pub(super) fn display(&self) -> &str {
+    pub(in crate::commands) fn display(&self) -> &str {
         self.address.split('?').next().unwrap_or_default()
     }
 }

@@ -12,13 +12,13 @@ enum Position {
 }
 
 /// A source, whose fields are looked up when they are asked for.
-pub(in crate::commands::delivery) struct Source<'a> {
+pub(in crate::commands) struct Source<'a> {
     position: Position,
     value: &'a Value,
 }
 
 /// A repository without credentials: no user part, query or fragment.
-pub(in crate::commands::delivery) fn repository(url: &str) -> String {
+pub(in crate::commands) fn repository(url: &str) -> String {
     // An address without a scheme loses its password first, which can hold `?` or `#`.
     let url = if url.contains("://") {
         url
@@ -42,7 +42,7 @@ pub(in crate::commands::delivery) fn without_password(address: &str) -> &str {
 
 impl<'a> Source<'a> {
     /// `ApplicationSpec.GetSources`.
-    pub(in crate::commands::delivery) fn all(spec: &'a Value) -> Vec<Self> {
+    pub(in crate::commands) fn all(spec: &'a Value) -> Vec<Self> {
         let one = |position| move |value| vec![Self { position, value }];
         if let Some(hydrator) = spec.get("sourceHydrator").filter(|value| value.is_object()) {
             return one(Position::Hydrator)(hydrator);
@@ -76,7 +76,7 @@ impl<'a> Source<'a> {
         }
     }
 
-    pub(in crate::commands::delivery) fn repo(&self) -> &'a str {
+    pub(in crate::commands) fn repo(&self) -> &'a str {
         match (
             self.text("repoURL", Some("/syncSource/repoURL")),
             self.position,
@@ -86,15 +86,15 @@ impl<'a> Source<'a> {
         }
     }
 
-    pub(in crate::commands::delivery) fn path(&self) -> &'a str {
+    pub(in crate::commands) fn path(&self) -> &'a str {
         self.text("path", Some("/syncSource/path"))
     }
 
-    pub(in crate::commands::delivery) fn chart(&self) -> &'a str {
+    pub(in crate::commands) fn chart(&self) -> &'a str {
         self.text("chart", None)
     }
 
-    pub(in crate::commands::delivery) fn target(&self) -> &'a str {
+    pub(in crate::commands) fn target(&self) -> &'a str {
         self.text("targetRevision", Some("/syncSource/targetBranch"))
     }
 
@@ -112,7 +112,7 @@ impl<'a> Source<'a> {
     }
 
     /// Where the source is configured, such as `spec.sources[1]`.
-    pub(in crate::commands::delivery) fn field(&self) -> String {
+    pub(in crate::commands) fn field(&self) -> String {
         match self.position {
             Position::Hydrator => "spec.sourceHydrator.syncSource".into(),
             Position::Single => "spec.source".into(),

@@ -59,9 +59,9 @@
         { "action": "openResources" },
         { "action": "setResourceGrouping", "mode": "Flat" },
         { "action": "toggleShownRows" },
-        { "action": "expectRowSelection", "text": "5 selected" },
-        { "action": "selectMatchingRows", "count": 7 },
-        { "action": "expectRowSelection", "text": "7 selected, 2 not shown here" }
+        { "action": "expectRowSelection", "text": "6 selected" },
+        { "action": "selectMatchingRows", "count": 8 },
+        { "action": "expectRowSelection", "text": "8 selected, 2 not shown here" }
       ]
     },
     {

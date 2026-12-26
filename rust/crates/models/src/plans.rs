@@ -116,6 +116,10 @@ pub enum PlanKind {
     Manifests,
     BulkAction,
     NodeDrain,
+    /// An Argo CD or Flux definition change (ADR 0051).
+    GitOpsDefinition,
+    /// Argo CD or Flux administration (ADR 0054).
+    GitOpsAdministration,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

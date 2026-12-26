@@ -124,6 +124,30 @@ pub fn git_ops_claims(metadata: &ObjectMeta, group: &str, kind: &str) -> GitOpsC
     result
 }
 
+/// API version, kind, namespace and name of the Flux Operator object that generates this one.
+/// Flux Operator marks what it applies with these labels and sets no owner reference.
+pub fn flux_operator_owner(
+    metadata: &ObjectMeta,
+) -> Option<(&'static str, &'static str, Option<String>, String)> {
+    let labels = metadata.labels.as_ref()?;
+    let value = |prefix: &str, key: &str| {
+        labels
+            .get(&format!("{prefix}/{key}"))
+            .filter(|value| !value.trim().is_empty())
+            .cloned()
+    };
+    [
+        ("resourceset.fluxcd.controlplane.io", "ResourceSet"),
+        ("fluxcd.controlplane.io", "FluxInstance"),
+    ]
+    .into_iter()
+    .find_map(|(prefix, kind)| {
+        let name = value(prefix, "name")?;
+        let namespace = value(prefix, "namespace").or_else(|| metadata.namespace.clone());
+        Some(("fluxcd.controlplane.io/v1", kind, namespace, name))
+    })
+}
+
 /// Whether `<app>:<group>/<kind>:<namespace>/<name>` names this object, as Argo CD requires
 /// before it treats the annotation as its own. An ID in another form is left to the controller's
 /// report to confirm.

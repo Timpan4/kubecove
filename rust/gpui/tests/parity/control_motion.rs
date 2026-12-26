@@ -389,7 +389,7 @@ fn row_below(target: &str) -> Option<(&'static str, &'static str, &'static str)>
             "nav:Network",
             "tree:Workloads/PodDisruptionBudget",
         )),
-        "gitops" => Some(("nav:GitOps", "nav:Helm", "nav:All deliveries")),
+        "gitops" => Some(("nav:GitOps", "nav:Helm", "nav:Administration")),
         "custom-section" => Some((
             "nav:Custom Resources",
             "namespace:argocd",

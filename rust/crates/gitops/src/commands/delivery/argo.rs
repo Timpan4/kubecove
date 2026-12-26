@@ -5,11 +5,11 @@
 //! the Kubernetes API, so nothing here names it.
 mod blockers;
 mod cron;
-mod glob;
+pub(in crate::commands) mod glob;
 mod lineage;
 mod list_facts;
 pub(in crate::commands) mod report;
-pub(in crate::commands::delivery) mod source;
+pub(in crate::commands) mod source;
 mod sync_windows;
 
 #[cfg(test)]

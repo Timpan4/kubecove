@@ -152,7 +152,7 @@ export function runSummary({ state }: Pick<PlanRun, "state">, items: readonly Pl
 }
 
 const SUBJECTS = {
-	manifests: "manifests", nodeDrain: "Node drain",
+	manifests: "manifests", nodeDrain: "Node drain", gitOpsDefinition: "definition change", gitOpsAdministration: "administration change",
 } satisfies Record<Exclude<PlanKind, "bulkAction">, string>;
 
 /** A noun phrase for titles, such as "bulk restart". */

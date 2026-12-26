@@ -205,6 +205,8 @@ describe("svelte workspace shell model", () => {
 			"Argo CD",
 			"Flux",
 			"All deliveries",
+			"Definitions",
+			"Administration",
 		]);
 	});
 
@@ -308,6 +310,8 @@ describe("svelte workspace shell model", () => {
 			"Argo CD",
 			"Flux",
 			"All deliveries",
+			"Definitions",
+			"Administration",
 		]);
 		expect(findNode(failedTree, "GitOps").children?.slice(0, 2).every((node) => node.disabled)).toBe(
 			true,

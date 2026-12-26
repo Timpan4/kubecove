@@ -316,6 +316,7 @@ impl Inspector {
                         .flex()
                         .flex_col()
                         .gap(px(12.))
+                        .children(super::super::gitops_definitions::edit_button(detail, cx))
                         .children(self.delivery_pointer(detail, cx))
                         .child(self.argo_detail_tab(detail, cx))
                         .into_any_element(),
