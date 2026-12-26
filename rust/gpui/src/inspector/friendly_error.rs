@@ -344,6 +344,18 @@ pub(crate) fn present(
                 .to_owned(),
             "Choose another kubeconfig source or fix the selected kubeconfig, then retry.",
         ),
+        Bucket::ForbiddenRbac if matches!(context.operation, Some(Operation::Details)) => {
+            with_next(
+                partial_title(
+                    context,
+                    "Kubernetes denied the last request for resource details",
+                ),
+                format!(
+                    "The selected context could connect, but Kubernetes RBAC denied the request{target}."
+                ),
+                "If access has changed, reload the resource details. Otherwise, ask a cluster admin for access.",
+            )
+        }
         Bucket::ForbiddenRbac => with_next(
             partial_title(context, "KubeCove does not have permission for this"),
             format!(

@@ -268,6 +268,14 @@ export function friendlyError(
 				next: "Choose another kubeconfig source or fix the selected kubeconfig, then retry.",
 			};
 		case "forbiddenRbac":
+			if (context.operation === "detailsLoad") {
+				return {
+					...base,
+					title: partialTitle(context, "Kubernetes denied the last request for resource details"),
+					summary: `The selected context could connect, but Kubernetes RBAC denied the request${target}.`,
+					next: "If access has changed, reload the resource details. Otherwise, ask a cluster admin for access.",
+				};
+			}
 			return {
 				...base,
 				title: partialTitle(context, "KubeCove does not have permission for this"),

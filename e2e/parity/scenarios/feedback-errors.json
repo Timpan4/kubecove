@@ -33,7 +33,7 @@
         { "action": "mockTiming", "control": { "operation": "fail", "command": "get_resource_details", "context": "mock-dev", "kind": "forbidden" } },
         { "action": "openResources" },
         { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
-        { "action": "expectFriendlyError", "title": "KubeCove does not have permission for this", "next": "Use a context with the required permission or ask a cluster admin to grant access." },
+        { "action": "expectFriendlyError", "title": "Kubernetes denied the last request for resource details", "next": "If access has changed, reload the resource details. Otherwise, ask a cluster admin for access." },
         { "action": "copyErrorDetail", "error": "details", "expected": "Scripted read: forbidden" },
         { "action": "inspectRequiredPermission" },
         { "action": "expectPermissionTarget", "verb": "get", "resource": "deployments" },
