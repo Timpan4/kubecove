@@ -11,6 +11,7 @@
 	import { configureQueryCatalog } from "@/lib/queryKeys";
 	import { cancelBackendRequests, createTauriClient } from "@/lib/tauri";
 	import { queryRetry } from "@/lib/query-retry";
+	import { sessionEnded } from "@/lib/session-end";
 	import { attachMemoryProfile } from "@/lib/memory-profile";
 
 	const queryClient = new QueryClient({
@@ -55,6 +56,7 @@
 			}
 			// Another session may belong to another person or carry other permissions.
 			queryClient.clear();
+			sessionEnded();
 			opened = null;
 			workspacesReady = false;
 			stopAccountWorkspaces();

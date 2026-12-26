@@ -60,6 +60,7 @@
 		resourceDetailsQuery,
 		resourceEventsQuery,
 	} from "./resourceDetailReadSpec";
+	import { requestDebugContainer } from "@/features/debug-containers/debug-request.svelte";
 	import DeliveryPointer from "./DeliveryPointer.svelte";
 	import { FluxOperations, isFluxObject } from "@/features/gitops/flux-operations";
 	import { deliveryObjectResource, deliveryTarget } from "./delivery-objects";
@@ -418,6 +419,11 @@
 		}
 	}
 
+	function openDebugContainer() {
+		requestDebugContainer(resource);
+		tabChanged("details");
+	}
+
 	function openLogs(range: LogTimeRange) {
 		// A copy, so asking for the same range again still applies it.
 		logTimeRange = { ...range };
@@ -564,6 +570,7 @@
 				containers={containerRows}
 				{selectedContainer}
 				{kubeconfigSourceKey}
+				onDebugContainer={openDebugContainer}
 			/>
 		{:else if activeTab === "exec" && execTabLoadError}
 			<div class="flex min-h-32 items-center justify-center gap-2 text-muted-foreground">

@@ -1,6 +1,6 @@
 use crate::commands::ClusterAccess;
 use crate::models::AppErrorKind;
-use crate::models::{AppError, PodExecSessionRequest, PodExecTerminalSize};
+use crate::models::{AppError, DebugAttachRequest, PodExecSessionRequest, PodExecTerminalSize};
 
 const MIN_TERMINAL_SIZE: u16 = 1;
 const MAX_TERMINAL_SIZE: u16 = 500;
@@ -15,7 +15,10 @@ pub(super) struct ValidatedPodExecRequest {
     pub(super) pod_name: String,
     pub(super) pod_uid: Option<String>,
     pub(super) container: Option<String>,
+    /// Empty for an attached session.
     pub(super) command: Vec<String>,
+    /// Joins the container's own process instead of starting `command`.
+    pub(super) attach: bool,
     pub(super) stdin: bool,
     pub(super) tty: bool,
     pub(super) terminal_size: PodExecTerminalSize,
@@ -131,8 +134,57 @@ pub(super) fn validate_request(
             .filter(|uid| !uid.is_empty()),
         container,
         command: command.clone(),
+        attach: false,
         stdin: request.stdin,
         tty: request.tty,
+        terminal_size: request.terminal_size.clone(),
+    };
+    Ok((validated, access))
+}
+
+/// Validates a debug attach. The action that names the container and the Pod is the confirmation,
+/// and no command starts: the reviewed shell already runs.
+pub(super) fn validate_attach(
+    request: &DebugAttachRequest,
+) -> Result<(ValidatedPodExecRequest, ClusterAccess), AppError> {
+    let target = &request.target;
+    let cluster_context = trimmed(&target.cluster_context);
+    let namespace = trimmed(&target.namespace);
+    let pod_name = trimmed(&target.pod_name);
+    let pod_uid = trimmed(&target.pod_uid);
+    let container = trimmed(&request.container);
+    if [
+        &cluster_context,
+        &namespace,
+        &pod_name,
+        &pod_uid,
+        &container,
+    ]
+    .iter()
+    .any(|value| value.is_empty())
+    {
+        return Err(AppError::new(
+            "An exact Pod and debug container are required.",
+            AppErrorKind::Validation,
+        ));
+    }
+    crate::commands::helpers::validate_namespace(Some(&namespace))?;
+    crate::commands::helpers::validate_path_segment(&pod_name, "Pod name")?;
+    validate_terminal_size(&request.terminal_size)?;
+    let access = ClusterAccess::resolve(request.kubeconfig_env_var.as_deref())?;
+    let validated = ValidatedPodExecRequest {
+        cluster_context,
+        kubeconfig_env_var: request.kubeconfig_env_var.clone(),
+        kubeconfig_source_key: Some(access.source_key().to_string()),
+        kubeconfig_source_label: access.source_label().map(str::to_string),
+        namespace,
+        pod_name,
+        pod_uid: Some(pod_uid),
+        container: Some(container),
+        command: Vec::new(),
+        attach: true,
+        stdin: true,
+        tty: true,
         terminal_size: request.terminal_size.clone(),
     };
     Ok((validated, access))

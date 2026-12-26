@@ -14,7 +14,9 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 ## Engineering
 
 - [Kubernetes-native users and access](decisions/0056-kubernetes-native-users-and-access.md): generic OIDC, in-cluster `User` CRDs, `kubectl`-matching Kubernetes RBAC via token forwarding or impersonation, Helm hardening profiles, and multi-cluster / future Agent mode direction.
+- [Reviewed ephemeral debug containers](decisions/0048-ephemeral-debug-containers.md): the images, commands and security profiles KubeCove can add to a live Pod, what the review shows, and how a terminal attaches.
 - [Fleet comparison](decisions/0055-fleet-comparison.md): one read per context, certificate dates, API versions that an upgrade removes, and what is stored.
+- [Container file transfer](decisions/0049-container-file-transfer.md): reviewed downloads and uploads over Pod exec, their limits, and what a checksum does and does not prove.
 - [Argo CD advanced sync](decisions/0043-argocd-advanced-sync.md) (proposed): selective sync, revisions per source, destructive options, and why automated sync blocks rollback.
 - [Flux retry reset, forced releases and image automation](decisions/0044-flux-exceptional-recovery.md) (Proposed): two separately reviewed HelmRelease requests, and why image automation has no actions.
 - [Guarded Flux reconcile, suspend and resume](decisions/0039-guarded-flux-operations.md): the fields KubeCove writes, the kinds and versions allowed, the review and what its result does and does not prove.

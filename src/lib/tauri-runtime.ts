@@ -53,6 +53,8 @@ export async function traceInvoke<T, Args extends object>(
 export interface TauriClient {
 	createChannel?<T>(onMessage: (message: T) => void): StreamChannel<T>;
 	invoke<T, Args extends object = object>(cmd: string, args?: Args): Promise<T>;
+	/** Posts to a byte route of the server and resolves once it accepted. Absent in the browser mocks. */
+	stream?(path: string, init: { body?: Blob; signal?: AbortSignal }): Promise<Response>;
 }
 
 type MockInvokeResult = boolean | number | object | string | null | undefined;

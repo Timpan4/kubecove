@@ -2,6 +2,8 @@
 macro_rules! defaults {
     () => {
         $crate::backend::access_capacity::defaults!();
+        $crate::backend::container_files::defaults!();
+        $crate::backend::debug_containers::defaults!();
         $crate::backend::external_metrics::defaults!();
         $crate::backend::fleet::defaults!();
         $crate::backend::resource_profiles::defaults!();
@@ -10,6 +12,8 @@ macro_rules! defaults {
 macro_rules! native {
     () => {
         $crate::backend::access_capacity::native!();
+        $crate::backend::container_files::native!();
+        $crate::backend::debug_containers::native!();
         $crate::backend::external_metrics::native!();
         $crate::backend::fleet::native!();
         $crate::backend::resource_profiles::native!();
@@ -19,6 +23,8 @@ macro_rules! native {
 macro_rules! remote {
     () => {
         $crate::backend::access_capacity::remote!();
+        $crate::backend::container_files::remote!();
+        $crate::backend::debug_containers::remote!();
         $crate::backend::external_metrics::remote!();
         $crate::backend::fleet::remote!();
         $crate::backend::resource_profiles::remote!();

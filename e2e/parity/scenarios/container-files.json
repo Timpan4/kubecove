@@ -1,0 +1,422 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "container-files.browse",
+      "title": "The Files section reads one directory at a time and never follows a link",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/", "entries": ["app: Directory", "etc: Directory", "tmp: Directory"] },
+        { "action": "openContainerDirectory", "name": "app" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app", "entries": ["config: Directory", "app.sock: Special file", "core.dump: File", "current.log: Symbolic link", "server.log: File"] },
+        { "action": "expectContainerFileDownload", "name": "server.log", "shown": true },
+        { "action": "expectContainerFileDownload", "name": "config", "shown": true },
+        { "action": "expectContainerFileDownload", "name": "current.log", "shown": false },
+        { "action": "expectContainerFileDownload", "name": "app.sock", "shown": false },
+        { "action": "openContainerDirectory", "name": "config" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app/config", "entries": ["settings.yaml: File"] },
+        { "action": "openContainerDirectory", "name": ".." },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app", "entries": ["config: Directory", "app.sock: Special file", "core.dump: File", "current.log: Symbolic link", "server.log: File"] },
+        { "action": "openContainerPath", "path": "/tmp" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/tmp", "entries": [] },
+        { "action": "openContainerPath", "path": "/missing" },
+        { "action": "expectContainerFilesError", "title": "Could not read /missing", "text": "/missing was not found in container app." },
+        { "action": "openContainerPath", "path": "../etc" },
+        { "action": "expectContainerFilesError", "title": "Could not read ../etc", "text": "Enter an absolute path in the container, such as /app." }
+      ]
+    },
+    {
+      "id": "container-files.download",
+      "title": "A download is reviewed, shows progress and reports its checksum",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/app" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app", "entries": ["config: Directory", "app.sock: Special file", "core.dump: File", "current.log: Symbolic link", "server.log: File"] },
+        { "action": "configureContainerFiles", "state": "hold" },
+        { "action": "reviewContainerDownload", "name": "server.log" },
+        { "action": "expectContainerTransferReview", "title": "Review download of server.log", "context": "mock-dev", "effect": "Copy /app/server.log from container app to this computer. Nothing changes in the container.", "warnings": [], "enabled": true },
+        { "action": "expectContainerTransferFact", "fact": "Size: 18 KiB" },
+        { "action": "confirmContainerTransfer", "label": "Download" },
+        { "action": "expectContainerTransfer", "title": "Download of /app/server.log", "status": "Copying, 50%" },
+        { "action": "configureContainerFiles", "state": "release" },
+        { "action": "expectContainerTransfer", "title": "Download of /app/server.log", "status": "Completed", "detail": "The container computed the same SHA-256." }
+      ]
+    },
+    {
+      "id": "container-files.download-directory",
+      "title": "A directory is copied as one archive that is not unpacked",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/app" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app", "entries": ["config: Directory", "app.sock: Special file", "core.dump: File", "current.log: Symbolic link", "server.log: File"] },
+        { "action": "reviewContainerDownload", "name": "config" },
+        { "action": "expectContainerTransferReview", "title": "Review download of config.tar", "context": "mock-dev", "effect": "Copy /app/config and everything below it from container app to this computer as one tar archive. KubeCove does not unpack it.", "warnings": [], "enabled": true },
+        { "action": "expectContainerTransferFact", "fact": "Size: Not known before the copy" },
+        { "action": "confirmContainerTransfer", "label": "Download" },
+        { "action": "expectContainerTransfer", "title": "Download of /app/config", "status": "Completed", "detail": "Not verified: an archive has no checksum in the container." }
+      ]
+    },
+    {
+      "id": "container-files.download-secret",
+      "title": "A path on a Secret volume is refused in the review",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/etc/credentials" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/etc/credentials", "entries": ["password: File"] },
+        { "action": "reviewContainerDownload", "name": "password" },
+        { "action": "expectContainerTransferReviewError", "text": "/etc/credentials/password is on Secret volume credentials (/etc/credentials). KubeCove does not copy Secret values out of a container." }
+      ]
+    },
+    {
+      "id": "container-files.download-secret-parent",
+      "title": "A directory above a Secret volume is refused and names the mount",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/", "entries": ["app: Directory", "etc: Directory", "tmp: Directory"] },
+        { "action": "reviewContainerDownload", "name": "etc" },
+        { "action": "expectContainerTransferReviewError", "text": "/etc contains Secret volume credentials (/etc/credentials). KubeCove does not copy Secret values out of a container. Download a narrower directory instead." }
+      ]
+    },
+    {
+      "id": "container-files.download-host-path",
+      "title": "Files of the node behind a hostPath volume are refused and the mount is named",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/mnt" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/mnt", "entries": ["node: Directory"] },
+        { "action": "reviewContainerDownload", "name": "node" },
+        { "action": "expectContainerTransferReviewError", "text": "/mnt/node contains hostPath volume node-logs (/mnt/node/logs). KubeCove does not copy the node's files, which can hold Secret values. Download a narrower directory instead." },
+        { "action": "closeContainerTransferReview" },
+        { "action": "openContainerPath", "path": "/mnt/node/logs" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/mnt/node/logs", "entries": ["kubelet.log: File"] },
+        { "action": "reviewContainerDownload", "name": "kubelet.log" },
+        { "action": "expectContainerTransferReviewError", "text": "/mnt/node/logs/kubelet.log is on hostPath volume node-logs (/mnt/node/logs). KubeCove does not copy the node's files, which can hold Secret values." }
+      ]
+    },
+    {
+      "id": "container-files.download-proc",
+      "title": "Below /proc only the files of a process root can be copied",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/proc/1" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/proc/1", "entries": ["environ: File", "root: Directory"] },
+        { "action": "reviewContainerDownload", "name": "environ" },
+        { "action": "expectContainerTransferReviewError", "text": "/proc/1/environ is below /proc, which can expose Secret values. Only paths below /proc/<pid>/root can be copied." },
+        { "action": "closeContainerTransferReview" },
+        { "action": "openContainerPath", "path": "/proc/1/root/app" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/proc/1/root/app", "entries": ["server.log: File"] },
+        { "action": "reviewContainerDownload", "name": "server.log" },
+        { "action": "expectContainerTransferReview", "title": "Review download of server.log", "context": "mock-dev", "effect": "Copy /proc/1/root/app/server.log from container app to this computer. Nothing changes in the container.", "warnings": [], "enabled": true }
+      ]
+    },
+    {
+      "id": "container-files.unverified",
+      "title": "A container without sha256sum leaves the copy unverified",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "configureContainerFiles", "state": "no-checksum-tool" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/app" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app", "entries": ["config: Directory", "app.sock: Special file", "core.dump: File", "current.log: Symbolic link", "server.log: File"] },
+        { "action": "reviewContainerDownload", "name": "server.log" },
+        { "action": "expectContainerTransferReview", "title": "Review download of server.log", "context": "mock-dev", "effect": "Copy /app/server.log from container app to this computer. Nothing changes in the container.", "warnings": [], "enabled": true },
+        { "action": "confirmContainerTransfer", "label": "Download" },
+        { "action": "expectContainerTransfer", "title": "Download of /app/server.log", "status": "Completed", "detail": "Not verified: the container has no sha256sum. The size matches." }
+      ]
+    },
+    {
+      "id": "container-files.checksum-mismatch",
+      "title": "A copy that does not match is not saved",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/app" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app", "entries": ["config: Directory", "app.sock: Special file", "core.dump: File", "current.log: Symbolic link", "server.log: File"] },
+        { "action": "reviewContainerDownload", "name": "server.log" },
+        { "action": "expectContainerTransferReview", "title": "Review download of server.log", "context": "mock-dev", "effect": "Copy /app/server.log from container app to this computer. Nothing changes in the container.", "warnings": [], "enabled": true },
+        { "action": "configureContainerFiles", "state": "checksum-mismatch" },
+        { "action": "confirmContainerTransfer", "label": "Download" },
+        { "action": "expectContainerTransfer", "title": "Download of /app/server.log", "status": "Failed", "detail": "The copy does not match the file in the container. It was not saved." }
+      ]
+    },
+    {
+      "id": "container-files.too-large",
+      "title": "A file that grows past the limit is not saved",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/app" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app", "entries": ["config: Directory", "app.sock: Special file", "core.dump: File", "current.log: Symbolic link", "server.log: File"] },
+        { "action": "reviewContainerDownload", "name": "server.log" },
+        { "action": "expectContainerTransferReview", "title": "Review download of server.log", "context": "mock-dev", "effect": "Copy /app/server.log from container app to this computer. Nothing changes in the container.", "warnings": [], "enabled": true },
+        { "action": "configureContainerFiles", "state": "too-large" },
+        { "action": "confirmContainerTransfer", "label": "Download" },
+        { "action": "expectContainerTransfer", "title": "Download of /app/server.log", "status": "Failed", "detail": "The copy passed the 512 MiB limit. It was not saved." }
+      ]
+    },
+    {
+      "id": "container-files.connection-lost",
+      "title": "A copy that was cut off is not saved",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/app" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app", "entries": ["config: Directory", "app.sock: Special file", "core.dump: File", "current.log: Symbolic link", "server.log: File"] },
+        { "action": "reviewContainerDownload", "name": "server.log" },
+        { "action": "expectContainerTransferReview", "title": "Review download of server.log", "context": "mock-dev", "effect": "Copy /app/server.log from container app to this computer. Nothing changes in the container.", "warnings": [], "enabled": true },
+        { "action": "configureContainerFiles", "state": "connection-lost" },
+        { "action": "confirmContainerTransfer", "label": "Download" },
+        { "action": "expectContainerTransfer", "title": "Download of /app/server.log", "status": "Failed", "detail": "The connection to the container ended during the copy. It was not saved." }
+      ]
+    },
+    {
+      "id": "container-files.changed-uid",
+      "title": "A Pod that was replaced after the review gets no transfer",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/app" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app", "entries": ["config: Directory", "app.sock: Special file", "core.dump: File", "current.log: Symbolic link", "server.log: File"] },
+        { "action": "reviewContainerDownload", "name": "server.log" },
+        { "action": "expectContainerTransferReview", "title": "Review download of server.log", "context": "mock-dev", "effect": "Copy /app/server.log from container app to this computer. Nothing changes in the container.", "warnings": [], "enabled": true },
+        { "action": "configureContainerFiles", "state": "replaced-after-review" },
+        { "action": "confirmContainerTransfer", "label": "Download" },
+        { "action": "expectContainerTransfer", "title": "Download of /app/server.log", "status": "Failed", "detail": "Nothing was copied. The Pod was replaced." }
+      ]
+    },
+    {
+      "id": "container-files.size-limit",
+      "title": "A file over the limit is refused in the review",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/app" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app", "entries": ["config: Directory", "app.sock: Special file", "core.dump: File", "current.log: Symbolic link", "server.log: File"] },
+        { "action": "reviewContainerDownload", "name": "core.dump" },
+        { "action": "expectContainerTransferReviewError", "text": "/app/core.dump is larger than the 512 MiB limit." }
+      ]
+    },
+    {
+      "id": "container-files.cancel",
+      "title": "A cancelled download stops and saves nothing",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/app" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app", "entries": ["config: Directory", "app.sock: Special file", "core.dump: File", "current.log: Symbolic link", "server.log: File"] },
+        { "action": "configureContainerFiles", "state": "hold" },
+        { "action": "reviewContainerDownload", "name": "server.log" },
+        { "action": "expectContainerTransferReview", "title": "Review download of server.log", "context": "mock-dev", "effect": "Copy /app/server.log from container app to this computer. Nothing changes in the container.", "warnings": [], "enabled": true },
+        { "action": "confirmContainerTransfer", "label": "Download" },
+        { "action": "expectContainerTransfer", "title": "Download of /app/server.log", "status": "Copying, 50%" },
+        { "action": "cancelContainerTransfer" },
+        { "action": "expectContainerTransfer", "title": "Download of /app/server.log", "status": "Cancelled" }
+      ]
+    },
+    {
+      "id": "container-files.keep-tab",
+      "title": "A running transfer survives a switch to another details tab",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/app/config" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app/config", "entries": ["settings.yaml: File"] },
+        { "action": "configureContainerFiles", "state": "hold" },
+        { "action": "reviewContainerUpload", "fileName": "flags.json", "content": "{}\n" },
+        { "action": "expectContainerTransferReview", "title": "Review upload of flags.json", "context": "mock-dev", "effect": "Write flags.json to /app/config/flags.json in container app.", "warnings": ["The file is lost when container app restarts. To keep the change, make it in the image or its source."], "enabled": true },
+        { "action": "confirmContainerTransfer", "label": "Upload" },
+        { "action": "expectContainerTransfer", "title": "Upload of /app/config/flags.json", "status": "Copying, 33%" },
+        { "action": "showTab", "tab": "Events" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectContainerTransfer", "title": "Upload of /app/config/flags.json", "status": "Copying, 33%" },
+        { "action": "configureContainerFiles", "state": "release" },
+        { "action": "expectContainerTransfer", "title": "Upload of /app/config/flags.json", "status": "Completed", "detail": "The container computed the same SHA-256." },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app/config", "entries": ["settings.yaml: File", "flags.json: File"] },
+        { "action": "expectContainerWrites", "count": 1 }
+      ]
+    },
+    {
+      "id": "container-files.upload",
+      "title": "An upload names its target, size and checksum, and writes once",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/app/config" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app/config", "entries": ["settings.yaml: File"] },
+        { "action": "reviewContainerUpload", "fileName": "flags.json", "content": "{}\n" },
+        { "action": "expectContainerTransferReview", "title": "Review upload of flags.json", "context": "mock-dev", "effect": "Write flags.json to /app/config/flags.json in container app.", "warnings": ["The file is lost when container app restarts. To keep the change, make it in the image or its source."], "enabled": true },
+        { "action": "expectContainerTransferFact", "fact": "Path: /app/config/flags.json" },
+        { "action": "expectContainerTransferFact", "fact": "Size: 3 B" },
+        { "action": "expectContainerTransferFact", "fact": "SHA-256: ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
+        { "action": "expectContainerTransferFact", "fact": "Existing file: None" },
+        { "action": "expectContainerWrites", "count": 0 },
+        { "action": "confirmContainerTransfer", "label": "Upload" },
+        { "action": "expectContainerTransfer", "title": "Upload of /app/config/flags.json", "status": "Completed", "detail": "The container computed the same SHA-256." },
+        { "action": "expectContainerWrites", "count": 1 }
+      ]
+    },
+    {
+      "id": "container-files.upload-host-path",
+      "title": "An upload to a hostPath volume says that it writes to the node",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/mnt/node/logs" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/mnt/node/logs", "entries": ["kubelet.log: File"] },
+        { "action": "reviewContainerUpload", "fileName": "flags.json", "content": "{}\n" },
+        { "action": "expectContainerTransferReview", "title": "Review upload of flags.json", "context": "mock-dev", "effect": "Write flags.json to /mnt/node/logs/flags.json in container app.", "warnings": ["The file is written to the node, on hostPath volume node-logs. It stays there when the Pod is gone, and the node and other Pods can use it."], "enabled": true },
+        { "action": "closeContainerTransferReview" },
+        { "action": "expectContainerWrites", "count": 0 }
+      ]
+    },
+    {
+      "id": "container-files.upload-proc",
+      "title": "An upload through the root of another process is refused",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/proc/1/root/app" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/proc/1/root/app", "entries": ["server.log: File"] },
+        { "action": "reviewContainerUpload", "fileName": "flags.json", "content": "{}\n" },
+        { "action": "expectContainerTransferReviewError", "text": "Nothing can be uploaded to /proc/1/root/app. KubeCove writes no files below /proc." },
+        { "action": "closeContainerTransferReview" },
+        { "action": "expectContainerWrites", "count": 0 }
+      ]
+    },
+    {
+      "id": "container-files.overwrite",
+      "title": "An existing file is replaced only after the user allows it",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/app/config" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app/config", "entries": ["settings.yaml: File"] },
+        { "action": "reviewContainerUpload", "fileName": "settings.yaml", "content": "replicas: 3\n" },
+        { "action": "expectContainerTransferReview", "title": "Review upload of settings.yaml", "context": "mock-dev", "effect": "Replace /app/config/settings.yaml in container app with settings.yaml.", "warnings": ["The file is lost when container app restarts. To keep the change, make it in the image or its source.", "The new file keeps the old file's mode, but not its owner."], "enabled": false },
+        { "action": "expectContainerTransferFact", "fact": "Existing file: 512 B" },
+        { "action": "allowContainerOverwrite" },
+        { "action": "expectContainerTransferReview", "title": "Review upload of settings.yaml", "context": "mock-dev", "effect": "Replace /app/config/settings.yaml in container app with settings.yaml.", "warnings": ["The file is lost when container app restarts. To keep the change, make it in the image or its source.", "The new file keeps the old file's mode, but not its owner."], "enabled": true },
+        { "action": "expectContainerWrites", "count": 0 },
+        { "action": "confirmContainerTransfer", "label": "Upload and replace" },
+        { "action": "expectContainerTransfer", "title": "Upload of /app/config/settings.yaml", "status": "Completed", "detail": "The container computed the same SHA-256." },
+        { "action": "expectContainerWrites", "count": 1 }
+      ]
+    },
+    {
+      "id": "container-files.upload-unconfirmed",
+      "title": "An upload whose last answer is lost is not sent again",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/app/config" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app/config", "entries": ["settings.yaml: File"] },
+        { "action": "reviewContainerUpload", "fileName": "flags.json", "content": "{}\n" },
+        { "action": "expectContainerTransferReview", "title": "Review upload of flags.json", "context": "mock-dev", "effect": "Write flags.json to /app/config/flags.json in container app.", "warnings": ["The file is lost when container app restarts. To keep the change, make it in the image or its source."], "enabled": true },
+        { "action": "configureContainerFiles", "state": "unconfirmed" },
+        { "action": "confirmContainerTransfer", "label": "Upload" },
+        { "action": "expectContainerTransfer", "title": "Upload of /app/config/flags.json", "status": "Not confirmed", "detail": "The connection ended while /app/config/flags.json was put in place, so it may or may not be there. KubeCove does not send it again. Check the directory first." }
+      ]
+    },
+    {
+      "id": "container-files.upload-cancel",
+      "title": "A closed review sends nothing",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "openContainerPath", "path": "/app/config" },
+        { "action": "expectContainerFiles", "container": "app", "path": "/app/config", "entries": ["settings.yaml: File"] },
+        { "action": "reviewContainerUpload", "fileName": "flags.json", "content": "{}\n" },
+        { "action": "expectContainerTransferReview", "title": "Review upload of flags.json", "context": "mock-dev", "effect": "Write flags.json to /app/config/flags.json in container app.", "warnings": ["The file is lost when container app restarts. To keep the change, make it in the image or its source."], "enabled": true },
+        { "action": "closeContainerTransferReview" },
+        { "action": "expectContainerWrites", "count": 0 }
+      ]
+    },
+    {
+      "id": "container-files.helper-missing",
+      "title": "A container without tools points to a debug container",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "configureContainerFiles", "state": "helper-missing" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "expectContainerFilesError", "title": "No file tools in this container", "text": "Container app has no ls. Use a debug container to reach its files." }
+      ]
+    },
+    {
+      "id": "container-files.denied",
+      "title": "A denied exec permission is shown as one",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "configureContainerFiles", "state": "denied" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "expectContainerFilesError", "title": "Could not read /", "text": "Kubernetes denied exec into Pods in namespace payments." }
+      ]
+    },
+    {
+      "id": "container-files.pod-replaced",
+      "title": "Files of a replaced Pod are not listed",
+      "steps": [
+        { "action": "configureContainerFiles", "state": "base" },
+        { "action": "configureContainerFiles", "state": "pod-replaced" },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "openContainerFiles" },
+        { "action": "expectContainerFilesError", "title": "Could not read /", "text": "The Pod was replaced." }
+      ]
+    }
+  ]
+}

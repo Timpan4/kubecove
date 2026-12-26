@@ -5,7 +5,7 @@ use super::{Inspector, Page, overlay_motion::Overlay, surface};
 use crate::backend::LiveSessions;
 use crate::focus_reveal::RevealFocusExt as _;
 use crate::live_sessions::{
-    exec_command, exec_control_name, exec_status, forward_control_name, forward_status,
+    exec_activity, exec_control_name, exec_status, forward_control_name, forward_status,
     forward_title, local_url,
 };
 use crate::targets::ObservedElement;
@@ -286,7 +286,11 @@ impl Inspector {
         show_source: bool,
         cx: &mut Context<Self>,
     ) -> ObservedElement<Stateful<Div>> {
-        let label = format!("{}/Pod/{}", session.namespace, session.pod_name);
+        let mut label = format!("{}/Pod/{}", session.namespace, session.pod_name);
+        if session.attach {
+            let container = session.container.as_deref().unwrap_or_default();
+            label = format!("{label} · debug · {container}");
+        }
         let context = format!("Context: {}", session.cluster_context);
         let showable = self.exec.has_session(&session.id);
         let session_id = session.id.clone();
@@ -342,7 +346,7 @@ impl Inspector {
                             .min_w_0()
                             .child(ui::medium(ui::xs(label.clone())))
                             .child(
-                                ui::muted(ui::xs(exec_command(&session.command)))
+                                ui::muted(ui::xs(exec_activity(session)))
                                     .font_family(MONO)
                                     .truncate(),
                             )

@@ -318,6 +318,7 @@ pub(super) fn session_summary(
         pod_name: request.pod_name.clone(),
         container: request.container.clone(),
         command: request.command.clone(),
+        attach: request.attach,
         stdin: request.stdin,
         tty: request.tty,
         terminal_cols: request.terminal_size.cols,

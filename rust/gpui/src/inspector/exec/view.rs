@@ -26,11 +26,13 @@ fn status_dot(status: &str) -> gpui_kit::Div {
     div().size(px(7.)).flex_none().rounded_full().bg(color)
 }
 
-/// The tab's command and container, such as `sh · app`.
+/// The tab's command and container, such as `sh · app`, or `debug · <container>` for a joined shell.
 fn tab_title(tab: &ExecTab) -> String {
     format!(
         "{} · {}",
-        tab.command[0].rsplit('/').next().unwrap_or_default(),
+        tab.command.first().map_or("debug", |program| {
+            program.rsplit('/').next().unwrap_or_default()
+        }),
         if tab.container.is_empty() {
             "default"
         } else {
@@ -133,7 +135,7 @@ impl Inspector {
             1 => "1 exec session in the dock".to_owned(),
             count => format!("{count} exec sessions in the dock"),
         };
-        div()
+        let start = div()
             .relative()
             .flex()
             .flex_col()
@@ -191,7 +193,13 @@ impl Inspector {
                             .child(ui::xs("Show in dock"))
                             .on_click(cx.listener(move |this, _, _, cx| this.show_dock_tab(key, cx)))
                     })),
-            )
+            );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(start)
+            .children(self.debug_containers_section(detail, cx))
             .into_any_element()
     }
 
@@ -204,7 +212,9 @@ impl Inspector {
                 let close = (!self.exec.tab_stop_owned(tab)).then(|| {
                     format!(
                         "{} {} · {title}",
-                        if tab.blocks_leave() {
+                        if tab.blocks_leave() && tab.attached() {
+                            "Detach and close"
+                        } else if tab.blocks_leave() {
                             "Stop and close"
                         } else {
                             "Close"
@@ -229,7 +239,10 @@ impl Inspector {
     }
 
     pub(in crate::inspector) fn exec_pod_note(&self) -> Option<&'static str> {
-        self.exec.active()?.pod_state?.note()
+        let tab = self.exec.active()?;
+        tab.pod_state.and_then(PodState::note).or_else(|| {
+            (tab.attached() && tab.session_id().is_some()).then_some(super::attach::DETACH_NOTE)
+        })
     }
 
     pub(in crate::inspector) fn exec_toolbar(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -268,7 +281,11 @@ impl Inspector {
             controls.push(
                 dock_button(
                     "exec-stop",
-                    "Stop session",
+                    if tab.attached() {
+                        "Detach"
+                    } else {
+                        "Stop session"
+                    },
                     28.,
                     ui::icon("square", 14., Tokens::destructive()),
                     false,
@@ -286,16 +303,24 @@ impl Inspector {
             controls.push(
                 dock_button(
                     "exec-restart",
-                    format!(
-                        "Restart {} in {} of {}",
-                        tab.command.join(" "),
-                        if tab.container.is_empty() {
-                            "default container"
-                        } else {
-                            &tab.container
-                        },
-                        tab.target.label()
-                    ),
+                    if tab.attached() {
+                        format!(
+                            "Attach again to {} of {}",
+                            tab.container,
+                            tab.target.label()
+                        )
+                    } else {
+                        format!(
+                            "Restart {} in {} of {}",
+                            tab.command.join(" "),
+                            if tab.container.is_empty() {
+                                "default container"
+                            } else {
+                                &tab.container
+                            },
+                            tab.target.label()
+                        )
+                    },
                     28.,
                     ui::icon("play", 14., Tokens::muted_foreground()),
                     tab.restarting,
@@ -326,7 +351,11 @@ impl Inspector {
                     &error.message,
                     super::super::friendly_error::Context {
                         operation: Some(super::super::friendly_error::Operation::Exec),
-                        fallback_title: Some("Exec failed"),
+                        fallback_title: Some(if active.is_some_and(ExecTab::attached) {
+                            "Attach failed"
+                        } else {
+                            "Exec failed"
+                        }),
                         ..Default::default()
                     },
                     None,
@@ -350,6 +379,7 @@ impl Inspector {
             .min_h_0()
             .overflow_hidden()
             .children(error)
+            .children(self.missing_shell_offer(cx))
             // The menu wraps a plain container: the terminal's test-support wrappers are not
             // styled parent elements, which the context menu needs.
             .child(menu::with_terminal_menu(

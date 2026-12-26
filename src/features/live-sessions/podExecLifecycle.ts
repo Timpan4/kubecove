@@ -1,4 +1,6 @@
+import type { DebugAttachRequest } from "@/lib/debug-containers-types";
 import { queryKeys } from "@/lib/queryKeys";
+import { startDebugAttachSession } from "@/lib/tauri-debug-containers";
 import type { ExecStart } from "./execReview";
 import {
 	listPodExecSessions,
@@ -71,7 +73,32 @@ export async function startPodExec({
 	identity: ExecStart;
 	invalidateQueries: InvalidatePodExecQueries;
 }): Promise<PodExecSessionSummary> {
-	const session = await startPodExecSession(client, request, channel);
+	return trackExecStart(startPodExecSession(client, request, channel), identity, invalidateQueries);
+}
+
+/** Joins the running shell of a debug container. The session ends like any other exec session. */
+export async function startDebugAttach({
+	client,
+	request,
+	channel,
+	identity,
+	invalidateQueries,
+}: {
+	client: TauriClient;
+	request: DebugAttachRequest;
+	channel: Parameters<typeof startDebugAttachSession>[2];
+	identity: ExecStart;
+	invalidateQueries: InvalidatePodExecQueries;
+}): Promise<PodExecSessionSummary> {
+	return trackExecStart(startDebugAttachSession(client, request, channel), identity, invalidateQueries);
+}
+
+async function trackExecStart(
+	starting: Promise<PodExecSessionSummary>,
+	identity: ExecStart,
+	invalidateQueries: InvalidatePodExecQueries,
+): Promise<PodExecSessionSummary> {
+	const session = await starting;
 	// The terminal channel may already be closed while this refetch is pending.
 	identity.assign(session.id);
 	await invalidatePodExecQueries(invalidateQueries);

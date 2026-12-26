@@ -2,6 +2,8 @@
 use serde::Deserialize;
 
 pub mod access_capacity;
+pub mod container_files;
+pub mod debug_containers;
 #[allow(dead_code)] // Each test program uses a part of it.
 pub mod external_metrics;
 pub mod fleet;
@@ -12,6 +14,8 @@ pub mod resource_profiles;
 #[serde(rename_all = "camelCase", default)]
 pub struct Areas {
     pub access_capacity: access_capacity::AccessCapacityFixture,
+    pub container_files: container_files::ContainerFilesFixture,
+    pub debug_containers: debug_containers::DebugContainersFixture,
     pub external_metrics: external_metrics::ExternalMetricsFixture,
     pub fleet: fleet::FleetFixture,
     pub resource_profiles: resource_profiles::ResourceProfilesFixture,
@@ -20,6 +24,8 @@ pub struct Areas {
 macro_rules! fixture {
     () => {
         areas::access_capacity::fixture!();
+        areas::container_files::fixture!();
+        areas::debug_containers::fixture!();
         areas::external_metrics::fixture!();
         areas::fleet::fixture!();
         areas::resource_profiles::fixture!();
