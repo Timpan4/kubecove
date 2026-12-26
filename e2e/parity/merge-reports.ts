@@ -1,7 +1,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Contract, loadContract, validateReports } from "./contract";
-import { count, object, string } from "./contract-values";
+import { count, isString, object, string } from "./contract-values";
 import { selectedContract } from "./selected-contract";
 import { newestAttempts } from "./shard-attempts";
 
@@ -24,7 +24,7 @@ export function driverReportRows<Report>(driver: Driver, report: Report): unknow
 function scenarioResult(driver: Driver, id: string, result: ReturnType<typeof object>) {
 	const status = result.status;
 	if (status !== "passed" && status !== "failed") throw new Error(`Invalid ${driver} result: ${id}`);
-	return { id, status, error: typeof result.error === "string" ? result.error : undefined };
+	return { id, status, error: isString(result.error) ? result.error : undefined };
 }
 
 // Driver errors may contain resource values or browser logs. Print only the
