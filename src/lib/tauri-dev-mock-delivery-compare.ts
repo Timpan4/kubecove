@@ -85,8 +85,22 @@ function comparedTraces(cluster: string): Map<string, Partial<DeliveryTrace>> {
 	const ref = (apiVersion: string, kind: string, namespace: string, name: string): DeliveryObjectRef => ({ cluster, apiVersion, kind, namespace, name });
 	const deployment = (namespace: string, name: string) => ref("apps/v1", "Deployment", namespace, name);
 	const shop = ref(ARGO_API, "Application", "argocd", "shop");
+	const certManager = ref(ARGO_API, "Application", "argocd", "platform-cert-manager");
+	// Staging synced the newest commit. It changes nothing in production, so Argo CD only compared it there.
+	const certManagerTrace = (summary: string, applied: string): [string, Partial<DeliveryTrace>] => ["Deployment/cert-manager/cert-manager", owned("argo", certManager,
+		rolledOut(deployment("cert-manager", "cert-manager"), "cert-manager-65b765f58f-2w8cs", [["cert-manager", "example/cert-manager:1.19.0", "e3b1a7f4"]]),
+		`Deployment cert-manager runs example/cert-manager:1.19.0. Application platform-cert-manager ${summary}`,
+		{ sources: [{ label: "https://git.example.test/platform/fleet.git", path: "cert-manager" }], revisions: argoRevisions(certManager, applied, FLEET_NEW) })];
+	const observability = ref(ARGO_API, "Application", "argocd", "observability");
+	// Production moved to this repository without a change to its objects. Its history is of the old one, so it has no index.
+	const grafanaTrace = (summary: string, revisions: DeliveryRevision[]): [string, Partial<DeliveryTrace>] => ["Deployment/monitoring/grafana", owned("argo", observability,
+		rolledOut(deployment("monitoring", "grafana"), "grafana-5d7864bb9c-4twqz", [["grafana", "example/grafana:12.1.0", "8c5e2d90"]]),
+		`Deployment grafana runs example/grafana:12.1.0. Application observability last applied ${summary}`,
+		{ sources: [{ label: "https://git.example.test/platform/observability.git", path: "grafana" }], revisions })];
 	if (cluster === "mock-dev") {
-		return new Map([["Deployment/payments/checkout-worker", owned("argo", shop,
+		return new Map([certManagerTrace("last applied 6f2d1c8. It found nothing to sync at 82ca371.", FLEET_OLD),
+		grafanaTrace("6f2d1c8, which may be from an earlier source. It found nothing to sync at 82ca371.",
+			argoRevisions(observability, FLEET_OLD, FLEET_NEW).map((revision) => revision.role === "applied" ? { ...revision, sourceIndex: undefined } : revision)), ["Deployment/payments/checkout-worker", owned("argo", shop,
 			rolledOut(deployment("payments", "checkout-worker"), "checkout-worker-6bfbd7d5dd-9qj2f", [["worker", "example/checkout-worker:1.9.0", "5d2c71ae"]]),
 			"Deployment checkout-worker runs example/checkout-worker:1.9.0. Application shop last applied 9b7e4d2.",
 			{ sources: [{ label: "https://git.example.test/shop/deploy.git", path: "overlays/production" }], revisions: argoRevisions(shop, NEWEST) })]]);
@@ -98,6 +112,8 @@ function comparedTraces(cluster: string): Map<string, Partial<DeliveryTrace>> {
 	const tenants = ref(KUSTOMIZE_API, "Kustomization", "flux-system", "tenants");
 	const tenantsRepository = ref(SOURCE_API, "GitRepository", "flux-system", "tenants");
 	return new Map<string, Partial<DeliveryTrace>>([
+		certManagerTrace("last applied 82ca371.", FLEET_NEW),
+		grafanaTrace("82ca371.", argoRevisions(observability, FLEET_NEW)),
 		["Deployment/payments/payments-api", owned("argo", shop,
 			rolledOut(deployment("payments", "payments-api"), "payments-api-5c8f6d7b94-m7q2t", [["app", "example/payments-api:4.3.0", "a83f5b07"], ["sidecar", "example/sidecar:1.8.3", "b07c65d1"]]),
 			"Deployment payments-api runs example/payments-api:4.3.0 and example/sidecar:1.8.3. Application shop last applied 9b7e4d2.",

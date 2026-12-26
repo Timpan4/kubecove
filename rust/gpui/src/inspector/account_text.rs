@@ -177,6 +177,14 @@ fn is_kubecove_group(group: &str) -> bool {
 
 /// Why an edited list cannot be saved. The server and the `User` CRD check it again.
 pub(super) fn groups_problem(groups: &[String]) -> Option<String> {
+    if groups.len() > 16 {
+        return Some("Add at most 16 groups.".to_owned());
+    }
+    if groups.iter().any(|group| group.len() > 256) {
+        return Some(
+            "Use at most 256 characters per group name, including the kubecove: prefix.".to_owned(),
+        );
+    }
     groups
         .iter()
         .find(|group| !is_kubecove_group(group))
@@ -195,6 +203,18 @@ mod tests {
     fn groups_are_split_without_blank_lines_or_repeats() {
         let groups = parse_groups("kubecove:a\n\nkubecove:b\nkubecove:a");
         assert_eq!(groups, ["kubecove:a", "kubecove:b"]);
+    }
+
+    #[test]
+    fn group_limits_apply_to_distinct_names_including_the_prefix() {
+        let mut groups = (0..15).map(|i| format!("kubecove:{i}")).collect::<Vec<_>>();
+        groups.push(format!("kubecove:{}", "a".repeat(247)));
+        assert_eq!(groups_problem(&groups), None);
+        groups.last_mut().unwrap().push('a');
+        assert!(groups_problem(&groups).unwrap().contains("256"));
+        groups.pop();
+        groups.extend(["kubecove:a".to_owned(), "kubecove:b".to_owned()]);
+        assert!(groups_problem(&groups).unwrap().contains("16"));
     }
 
     #[test]

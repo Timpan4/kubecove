@@ -104,8 +104,31 @@
         { "action": "clickSettingsButton", "label": "Apply import" },
         { "action": "configureShellRead", "phase": "primary-context-missing" },
         { "action": "openLauncher" },
-        { "action": "expectContextUnavailable", "name": "Unavailable scope" },
+        { "action": "expectContextUnavailable", "name": "Unavailable scope", "visible": true },
         { "action": "configureShellRead", "phase": "ready" }
+      ]
+    },
+    {
+      "id": "launcher-errors.remove-missing-scope",
+      "title": "Editing a saved workspace can remove a cluster group member and a namespace that no longer exist",
+      "steps": [
+        { "action": "configureSettingsMock", "script": "choose-unavailable-workspace" },
+        { "action": "openLauncher" },
+        { "action": "clickSettingsButton", "label": "Import" },
+        { "action": "clickSettingsButton", "label": "Apply import" },
+        { "action": "expectContextUnavailable", "name": "Unavailable scope", "visible": true },
+        { "action": "editSavedWorkspace", "name": "Unavailable scope" },
+        { "action": "expectScopeChoiceUnavailable", "name": "missing-context" },
+        { "action": "expectScopeChoiceUnavailable", "name": "missing-space" },
+        { "action": "toggleWorkspaceContext", "context": "missing-context" },
+        { "action": "toggleWorkspaceNamespace", "namespace": "missing-space" },
+        { "action": "saveWorkspace" },
+        { "action": "expectSavedWorkspace", "name": "Unavailable scope", "summary": "mock-dev / All namespaces / Pod" },
+        { "action": "expectContextUnavailable", "name": "Unavailable scope", "visible": false },
+        { "action": "openSavedWorkspace", "name": "Unavailable scope" },
+        { "action": "restartClient" },
+        { "action": "openLauncher" },
+        { "action": "expectSavedWorkspace", "name": "Unavailable scope", "summary": "mock-dev / All namespaces / Pod" }
       ]
     },
     {

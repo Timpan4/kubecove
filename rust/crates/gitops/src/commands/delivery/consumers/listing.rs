@@ -17,6 +17,8 @@ const PAGE_SIZE: u32 = 500;
 /// Pages read of one kind in one context.
 const MAX_PAGES: usize = 4;
 const CONCURRENT_LISTS: usize = 4;
+/// Namespaces of one kind read at a time, so at most 16 lists are open in one context.
+const CONCURRENT_NAMESPACES: usize = 4;
 /// Namespaces read when a list across all of them is denied.
 const MAX_NAMESPACES: usize = 20;
 /// A context besides the source's own may be unreachable. It must not hold up the others.
@@ -203,9 +205,21 @@ async fn list_kind(
     }
     let mut read = Vec::new();
     let mut denied = Vec::new();
-    for namespace in namespaces.iter().take(MAX_NAMESPACES) {
-        let api = Api::namespaced_with(client.client().clone(), namespace, resource);
-        match pages(cluster, client, resource, &api, &mut nodes).await {
+    let reads: Vec<_> = namespaces
+        .iter()
+        .take(MAX_NAMESPACES)
+        .map(|namespace| {
+            let api = Api::namespaced_with(client.client().clone(), namespace, resource);
+            async move {
+                let mut nodes = Vec::new();
+                let complete = pages(cluster, client, resource, &api, &mut nodes).await;
+                (namespace, nodes, complete)
+            }
+        })
+        .collect();
+    for (namespace, found, complete) in bounded_join_all(reads, CONCURRENT_NAMESPACES).await {
+        nodes.extend(found);
+        match complete {
             Ok(true) => read.push(namespace.clone()),
             Ok(false) => return Ok((nodes, Some(Shortfall::Truncated))),
             Err(error) if error.kind == AppErrorKind::Forbidden => denied.push(namespace.clone()),

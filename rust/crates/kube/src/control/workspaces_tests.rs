@@ -233,6 +233,19 @@ async fn saves_from_two_clients_are_merged_or_refused() {
 }
 
 #[test]
+fn first_pin_and_visit_merge_in_either_order() {
+    let pin = json!({ "entryPoints": { "pinned": [1], "recent": [] } });
+    let visit = json!({ "entryPoints": { "pinned": [], "recent": [2] } });
+    let both = json!({ "entryPoints": { "pinned": [1], "recent": [2] } });
+    let other_pin = json!({ "entryPoints": { "pinned": [3], "recent": [] } });
+    for base in [json!({}), json!({ "entryPoints": {} })] {
+        assert_eq!(merge(Some(&base), &pin, &visit).unwrap(), both);
+        assert_eq!(merge(Some(&base), &visit, &pin).unwrap(), both);
+        assert_eq!(merge(Some(&base), &pin, &other_pin), None);
+    }
+}
+
+#[test]
 fn merging_keeps_both_changes_and_removals() {
     let base = json!({
         "a": 1, "gone": 1, "updatedAt": "1",

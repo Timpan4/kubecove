@@ -55,6 +55,48 @@
       ]
     },
     {
+      "id": "delivery-compare.in-sync-at-later-commit",
+      "title": "An Application that a later commit does not change is delivered and not behind the copy that synced it",
+      "steps": [
+        {"action": "openLauncher"},
+        {"action": "editSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "toggleWorkspaceContext", "context": "admin@solid-k8s"},
+        {"action": "saveWorkspace"},
+        {"action": "openSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "openResources"},
+        {"action": "search", "value": "cert-manager"},
+        {"action": "openResource", "kind": "Deployment", "namespace": "cert-manager", "name": "cert-manager", "context": "mock-dev"},
+        {"action": "expectDetailContext", "context": "mock-dev"},
+        {"action": "expectDelivery", "state": "Delivered", "summary": "Deployment cert-manager runs example/cert-manager:1.19.0. Application platform-cert-manager last applied 6f2d1c8. It found nothing to sync at 82ca371."},
+        {"action": "openComparison"},
+        {"action": "chooseComparison", "context": "admin@solid-k8s", "namespace": "cert-manager", "name": "cert-manager"},
+        {"action": "runComparison"},
+        {"action": "expectDeliveryComparison", "headline": "Neither side can be called behind.", "lines": ["admin@solid-k8s applied 82ca371d. Argo CD found nothing to sync at it in mock-dev.", "Both follow https://git.example.test/platform/fleet.git at main."]},
+        {"action": "expectDeliverySide", "side": "This copy", "context": "mock-dev", "texts": ["Applied: 6f2d1c8a", "Available: 82ca371d"], "state": "Delivered"}
+      ]
+    },
+    {
+      "id": "delivery-compare.in-sync-after-source-change",
+      "title": "An Application in sync with a replaced source is delivered, and its older revision is not compared",
+      "steps": [
+        {"action": "openLauncher"},
+        {"action": "editSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "toggleWorkspaceContext", "context": "admin@solid-k8s"},
+        {"action": "saveWorkspace"},
+        {"action": "openSavedWorkspace", "name": "Parity mock workspace"},
+        {"action": "openResources"},
+        {"action": "search", "value": "grafana"},
+        {"action": "openResource", "kind": "Deployment", "namespace": "monitoring", "name": "grafana", "context": "mock-dev"},
+        {"action": "expectDetailContext", "context": "mock-dev"},
+        {"action": "expectDelivery", "state": "Delivered", "summary": "Deployment grafana runs example/grafana:12.1.0. Application observability last applied 6f2d1c8, which may be from an earlier source. It found nothing to sync at 82ca371."},
+        {"action": "openComparison"},
+        {"action": "chooseComparison", "context": "admin@solid-k8s", "namespace": "monitoring", "name": "grafana"},
+        {"action": "runComparison"},
+        {"action": "expectDeliveryComparison", "headline": "Neither side can be called behind.", "lines": ["The applied revision of mock-dev may be from an earlier source.", "Both follow https://git.example.test/platform/observability.git at main."]},
+        {"action": "expectDeliverySide", "side": "This copy", "context": "mock-dev", "texts": ["Applied: 6f2d1c8a", "Available: 82ca371d"], "state": "Delivered"}
+      ]
+    },
+    {
       "id": "delivery-compare.unrelated-sources",
       "title": "Unread Pods leave the images unverified, and two repositories are never ordered",
       "steps": [

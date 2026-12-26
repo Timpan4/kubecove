@@ -38,7 +38,7 @@ Prefer end-to-end coverage of user behavior. For isolated logic, identify failur
 Add regression tests that fail without the fix where practical. Keep E2E reports under `e2e/artifacts/`.
 
 - Ship UI changes in both clients with a [shared scenario](e2e/parity/scenarios/) in the same PR, except for `desktop_only` behavior. Implement new actions in both drivers' area files. Keep shared hubs limited to registration and dispatch.
-- Run both drivers with `PARITY_PREFIX=<area> bun run e2e:parity`. The contract check covers scenario definitions. Running both drivers verifies behavior. See the [parity guide](e2e/parity/README.md) for selection and reruns.
+- Run both drivers with `PARITY_PREFIX=<area> bun run e2e:parity:agent`. Use `bun run e2e:parity` with the same prefix for step screenshots. The contract check covers scenario definitions. Running both drivers verifies behavior. See the [parity guide](e2e/parity/README.md) for selection and reruns.
 - For styling and layout, compare both renders with `bun scripts/gpui-visual.ts <views>`. Run [text fit checks](e2e/parity/README.md#equal-tests-rule) for GPUI column widths, toolbars or text sizes.
 - Use `bun run e2e:fast` for mock web flows, `bun run e2e:real` for server and Kind integration, or `bun run e2e:desktop-smoke` for native startup. Mock parity cannot verify live Kubernetes access or packaged apps.
 

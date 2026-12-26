@@ -108,12 +108,14 @@ impl ClusterLiveStore {
                     .split(',')
                     .any(|namespace| namespaces.iter().any(|selected| selected == namespace))
         };
-        cleared += self.topologies.evict_where(|key| {
+        let in_scope = |key: &str| {
             key.starts_with(&prefix)
                 && key
                     .rsplit_once("|namespaces=")
                     .is_some_and(|(_, scope)| overlaps(scope))
-        });
+        };
+        cleared += self.topologies.evict_where(in_scope);
+        self.map_rows.evict_where(in_scope);
         cleared += self.present_custom_resource_kinds.evict_where(|key| {
             key.strip_prefix(&format!("{prefix}present_custom_resource_kinds="))
                 .is_some_and(overlaps)

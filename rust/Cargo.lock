@@ -1800,6 +1800,7 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "chrono",
+ "flate2",
  "futures-util",
  "getrandom 0.4.4",
  "kubecove-gitops",

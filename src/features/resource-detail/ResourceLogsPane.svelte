@@ -51,7 +51,7 @@
 	} = $props();
 
 	const queryClient = useQueryClient();
-	const docked = $derived(sessionDock.logsFor(resource));
+	const docked = $derived(sessionDock.logsFor(resource, podUid));
 
 	/** A run that was asked for opens again with its own container, whichever one a docked stream shows now. */
 	function open(): LogSession {

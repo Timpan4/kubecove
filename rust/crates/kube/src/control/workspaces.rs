@@ -110,9 +110,17 @@ fn merge_fields(
         } else if let ("entryPoints", Some(Value::Object(now)), Some(Value::Object(theirs))) =
             (key.as_str(), now, theirs)
         {
-            let empty = Map::new();
-            let was = was.and_then(Value::as_object).unwrap_or(&empty);
-            Some(Value::Object(merge_fields(was, now, theirs)?))
+            let mut entries = was.and_then(Value::as_object).cloned().unwrap_or_default();
+            // Both clients fill in missing lists on the first pin or visit. An empty
+            // default must not erase a concurrent visit or conflict with a new pin.
+            for list in ["pinned", "recent"] {
+                if now.get(list).is_some_and(Value::is_array)
+                    && theirs.get(list).is_some_and(Value::is_array)
+                {
+                    entries.entry(list).or_insert_with(|| json!([]));
+                }
+            }
+            Some(Value::Object(merge_fields(&entries, now, theirs)?))
         } else {
             return None;
         };

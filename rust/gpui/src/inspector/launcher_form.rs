@@ -2,13 +2,14 @@
 
 use super::Inspector;
 use super::controls::{Variant, button};
+use super::launcher::LauncherState;
 use super::loading::Phase;
 use super::request::Fetch;
 use crate::focus_reveal::RevealFocusExt as _;
 use crate::targets::TestSupportExt;
-use crate::theme::Tokens;
+use crate::theme::{Palette, Tokens};
 use crate::ui;
-use crate::workspaces::{self, Discovery};
+use crate::workspaces::{self, Discovery, SavedWorkspace};
 use gpui_kit::component::input::Input;
 use gpui_kit::{AnyElement, Context, Div, FontWeight, SharedString, Stateful, div, prelude::*, px};
 
@@ -24,20 +25,68 @@ fn toggle(selection: &mut Vec<String>, name: &str) {
     }
 }
 
+impl LauncherState {
+    fn edited(&self) -> Option<&SavedWorkspace> {
+        self.saved
+            .iter()
+            .find(|saved| Some(saved.id) == self.editing)
+    }
+
+    /// Cluster group members that the kubeconfig no longer has.
+    fn missing_group(&self) -> Vec<&str> {
+        // Without contexts the read is pending, failed or empty, so nothing is known missing.
+        if self.context_choices.is_empty() {
+            return vec![];
+        }
+        let saved = self.edited().into_iter().flat_map(|saved| {
+            saved
+                .group
+                .iter()
+                .filter(move |name| **name != saved.context)
+        });
+        let mut missing =
+            workspaces::missing_names(saved.chain(&self.group), |name| self.has_context(name));
+        missing.retain(|name| *name != self.effective());
+        missing
+    }
+
+    /// Chosen namespaces that the form's context no longer lists.
+    fn missing_namespaces(&self) -> Vec<&str> {
+        let Fetch::Ready(discovered) = &self.discovery else {
+            return vec![];
+        };
+        let saved = self
+            .edited()
+            .filter(|saved| saved.context == self.effective())
+            .map_or(&[][..], |saved| saved.namespaces.as_slice());
+        workspaces::missing_names(saved.iter().chain(&self.namespaces), |name| {
+            discovered.iter().any(|known| known == name)
+        })
+    }
+}
+
 impl Inspector {
     pub(super) fn workspace_form(&self, cx: &mut Context<Self>) -> Div {
         let state = &self.launcher;
         let contexts_loading = self.launcher_contexts_loading().shown();
         let effective = state.effective().to_owned();
-        let missing = !state
-            .context_choices
-            .iter()
-            .any(|(name, _)| *name == effective);
+        let missing = !state.has_context(&effective);
+        let missing_group = state.missing_group();
+        let show_group = state.context_choices.len() > 1 || !missing_group.is_empty();
         let blocked = workspaces::availability(&effective, missing, state.discovery_status()).err();
-        let contexts = state
-            .context_choices
-            .iter()
-            .map(|(name, _)| {
+        let contexts = missing_group
+            .into_iter()
+            .map(|name| {
+                let checked = state.group.iter().any(|member| member == name);
+                let name = name.to_owned();
+                missing_row(format!("workspace-group:{name}"), &name, checked).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        toggle(&mut this.launcher.group, &name);
+                        cx.notify();
+                    }),
+                )
+            })
+            .chain(state.context_choices.iter().map(|(name, _)| {
                 let primary = *name == effective;
                 let checked = primary || state.group.contains(name);
                 let name = name.clone();
@@ -53,12 +102,22 @@ impl Inspector {
                         cx.notify();
                     }))
                 })
-            })
+            }))
             .collect::<Vec<_>>();
         let namespaces: Vec<_> = state
-            .discovered()
-            .iter()
+            .missing_namespaces()
+            .into_iter()
             .map(|name| {
+                let checked = state.namespaces.iter().any(|chosen| chosen == name);
+                let name = name.to_owned();
+                missing_row(format!("workspace-namespace:{name}"), &name, checked).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        toggle(&mut this.launcher.namespaces, &name);
+                        cx.notify();
+                    }),
+                )
+            })
+            .chain(state.discovered().iter().map(|name| {
                 let checked = state.namespaces.contains(name);
                 let name = name.clone();
                 check_row(
@@ -71,7 +130,7 @@ impl Inspector {
                     toggle(&mut this.launcher.namespaces, &name);
                     cx.notify();
                 }))
-            })
+            }))
             .collect();
         let namespace_notice = self.namespace_notice(cx);
         let menu = state.context_menu.then(|| {
@@ -204,7 +263,7 @@ impl Inspector {
                         .children(menu),
                 ),
             )
-            .when(state.context_choices.len() > 1, |form| {
+            .when(show_group, |form| {
                 form.child(muted_label("Cluster group").child(check_list(
                     "workspace-groups",
                     128.,
@@ -311,7 +370,7 @@ impl Inspector {
                     .into_any_element(),
             ),
             _ if !loading.ready() => None,
-            _ if state.discovered().is_empty() => {
+            _ if state.discovered().is_empty() && state.missing_namespaces().is_empty() => {
                 Some(notice("launcher-namespaces-empty", "All namespaces"))
             }
             _ => None,
@@ -433,4 +492,16 @@ pub(super) fn check_row(id: SharedString, label: &str, checked: bool, disabled: 
                 }),
         )
         .child(ui::xs(label.to_owned()).truncate())
+}
+
+/// A saved scope name that discovery no longer lists, still removable.
+fn missing_row(id: String, name: &str, checked: bool) -> Observed {
+    check_row(SharedString::from(id), name, checked, false)
+        .aria_description("Unavailable")
+        .child(
+            ui::xs("Unavailable")
+                .flex_none()
+                .ml_auto()
+                .text_color(Palette::amber300()),
+        )
 }

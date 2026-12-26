@@ -241,8 +241,7 @@ async function show(page: Page, view: View) {
 			await page.getByText("Verify exact action", { exact: true }).waitFor();
 			return;
 		case "workspaces":
-			await page.getByRole("button", { name: "Open workspaces", exact: true }).click();
-			await page.getByRole("checkbox", { name: "payments", exact: true }).waitFor();
+			await action(page, { action: "openLauncher" });
 			return;
 		case "settings":
 			await page.getByRole("button", { name: "Open settings", exact: true }).click();

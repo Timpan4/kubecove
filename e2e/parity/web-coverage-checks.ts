@@ -197,7 +197,7 @@ export async function checkCoverage(page: Page, check: string) {
 				});
 			}
 			break;
-		case "map-drag-node": case "map-wheel":
+		case "map-drag-node": case "map-wheel": case "map-pinch":
 			await checkMapGesture(page, check);
 			break;
 		case "map-viewport-settled": case "map-viewport-held": case "map-viewport-moved":

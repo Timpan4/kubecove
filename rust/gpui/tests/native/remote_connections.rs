@@ -13,6 +13,9 @@ use tokio::{
     task::JoinSet,
 };
 
+/// How long `distant-host` takes to answer a command.
+const DISTANT_ANSWER: std::time::Duration = std::time::Duration::from_millis(100);
+
 type Requests = tokio::sync::mpsc::UnboundedReceiver<(String, serde_json::Value)>;
 
 /// The next command the controlled server received. The server keeps its
@@ -110,6 +113,7 @@ async fn server(name: &'static str) -> (String, tokio::task::JoinHandle<()>, Req
                 let mut body = vec![0;length]; stream.read_exact(&mut body).await.unwrap();
                 let command = header.lines().next().unwrap().split(' ').nth(1).unwrap().strip_prefix("/api/v1/invoke/");
                 if let Some(command) = command { let _ = sent.send((command.to_owned(), serde_json::from_slice(&body).unwrap())); }
+                if name == "distant-host" && command.is_some() { tokio::time::sleep(DISTANT_ANSWER).await; }
                 let response = if header.starts_with("POST /api/v1/session ") {
                     // The session grace default is from ADR 0020. This test does not wait for it.
                     json!({"resumeToken":"controlled-session","sessionGraceSeconds":300,"serverVersion":"0.13.0"})
@@ -424,6 +428,42 @@ fn a_remote_selection_lists_its_namespaces_in_one_request_per_kind() {
         assert!((read.listed.iter()).all(|list| list.key.namespace.as_deref() == Some("payments")));
         assert_eq!(read.warnings.len(), lists);
         assert!(read.warnings.contains(&"Pod in denied: refused".to_owned()));
+        backend.disconnect_remote().await.unwrap();
+        task.abort();
+        let _ = task.await;
+    });
+}
+
+/// Failure mode: the desktop waits for each kind's list before it asks a distant server for the
+/// next one, so every kind adds a round trip.
+#[test]
+fn a_distant_server_is_asked_for_several_lists_at_a_time() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let backend = DesktopBackend::new(NativeBackend::new().unwrap());
+    runtime.block_on(async {
+        let (url, task, _requests) = server("distant-host").await;
+        backend
+            .connect_remote(url, "controlled-test-credential".into())
+            .await
+            .unwrap();
+        let scope = Scope {
+            context: "distant-host".into(),
+            namespaces: Vec::new(),
+        };
+        let started = std::time::Instant::now();
+        let read = backend.resources(scope, false).await.unwrap();
+        let resources = started.elapsed();
+        // Lists keep the order of the kinds, whichever answer came first.
+        let kinds: Vec<_> = (read.listed.iter())
+            .map(|list| list.key.resource_kind.kind.as_str())
+            .collect();
+        assert_eq!(kinds, INSPECTION_KINDS);
+        let started = std::time::Instant::now();
+        backend.gitops("distant-host".into()).await.unwrap();
+        let gitops = started.elapsed();
+        println!("{DISTANT_ANSWER:?} per command: resources {resources:?}, GitOps {gitops:?}");
+        let one_by_one = DISTANT_ANSWER * u32::try_from(INSPECTION_KINDS.len()).unwrap();
+        assert!(resources < one_by_one / 2, "{resources:?}");
         backend.disconnect_remote().await.unwrap();
         task.abort();
         let _ = task.await;

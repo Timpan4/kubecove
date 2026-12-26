@@ -73,6 +73,16 @@ export function uniqueWorkspaceContexts(
 	return Array.from(new Set([primaryContext, ...groupContexts].filter(Boolean)));
 }
 
+/** Saved or selected names that discovery no longer lists. The form shows them so they can be removed. */
+export function missingScopeNames(
+	saved: string[],
+	selected: string[],
+	discovered: { name: string }[],
+): string[] {
+	const known = new Set(discovered.map(({ name }) => name));
+	return Array.from(new Set([...saved, ...selected])).filter((name) => !known.has(name));
+}
+
 export function buildWorkspaceInput({
 	name,
 	effectiveContext,

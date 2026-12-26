@@ -1,6 +1,7 @@
 //! Live reads and the combined verdict, against a fixture API server.
 mod partial;
 mod paused;
+mod sources;
 mod stateful_set;
 
 use super::*;
@@ -276,6 +277,21 @@ async fn healthy_pods_never_make_a_held_change_delivered() {
     assert_eq!(
         trace.summary,
         "Deployment api runs shop/api:a. Kustomization apps last applied main@sha1:aaaaaaa. main@sha1:bbbbbbb is available."
+    );
+}
+
+#[tokio::test]
+async fn a_later_commit_that_changes_nothing_is_not_shown_as_waiting() {
+    let mut trace = trace_pod(cluster(), None).await;
+    trace.controllers = vec![DeliveryController {
+        provider: DeliveryProvider::Argo,
+        ..controller(DeliveryState::Delivered, A, B)
+    }];
+    verdict::conclude(&mut trace);
+    assert_eq!(trace.state, DeliveryState::Delivered);
+    assert_eq!(
+        trace.summary,
+        "Deployment api runs shop/api:a. Kustomization apps last applied main@sha1:aaaaaaa. It found nothing to sync at main@sha1:bbbbbbb."
     );
 }
 

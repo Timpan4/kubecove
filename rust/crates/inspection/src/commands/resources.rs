@@ -37,6 +37,7 @@ pub use topology::{TopologyInputResource, build_resource_topology};
 mod topology_collection;
 mod topology_dynamic;
 mod topology_network;
+mod topology_reader;
 mod topology_references;
 #[cfg(test)]
 mod topology_references_tests;

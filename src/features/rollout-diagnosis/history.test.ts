@@ -149,6 +149,14 @@ describe("observed history", () => {
 		expect(texts(changes("a"))).toEqual(["Restarts changed from 4 to 5"]);
 	});
 
+	test.each(["a", "b"])("scope changes discard the watch for Pod %s, active or pending", (uid) => {
+		read([seen("Pod", "a", { restarts: "1" })]);
+		history.watch(row(uid), "unavailable", now, "forbidden");
+		history.setScope("dev/all");
+		read([seen("Pod", "c", { restarts: "0" })]);
+		expect(history.view(row("c"))).toBeNull();
+	});
+
 	test("an older reply never overwrites a newer one", () => {
 		read([seen("Pod", "a", { readiness: "Not ready" })]);
 		const slow = readTicket();

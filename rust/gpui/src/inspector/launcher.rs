@@ -158,6 +158,10 @@ impl LauncherState {
         namespaces.is_empty() || namespaces.iter().any(|candidate| candidate == namespace)
     }
 
+    pub(super) fn has_context(&self, context: &str) -> bool {
+        self.context_choices.iter().any(|(name, _)| name == context)
+    }
+
     pub(super) fn effective(&self) -> &str {
         workspaces::effective_context(&self.context, &self.context_choices)
     }
@@ -190,12 +194,13 @@ fn no_saved_workspaces() -> crate::targets::ObservedElement<Stateful<Div>> {
         )
 }
 
-/// The web's "Context unavailable" badge for a saved workspace whose context is missing.
+/// The web's "Context unavailable" badge for a saved workspace with a missing context.
 fn context_unavailable(name: &str) -> crate::targets::ObservedElement<Stateful<Div>> {
     div()
         .id(SharedString::from(format!("workspace-unavailable:{name}")))
         .test_support()
         .aria_label(format!("{name} Context unavailable"))
+        .self_start()
         .flex()
         .items_center()
         .h(px(20.))
@@ -659,10 +664,9 @@ impl Inspector {
                     .children(saved.into_iter().map(|workspace| {
                         let id = workspace.id;
                         let unavailable = !state.context_choices.is_empty()
-                            && !state
-                                .context_choices
-                                .iter()
-                                .any(|(name, _)| name == &workspace.context);
+                            && workspace
+                                .context_names()
+                                .any(|context| !state.has_context(context));
                         div()
                             .id(("workspace", id as usize))
                             .test_support()

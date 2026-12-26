@@ -18,7 +18,7 @@ The frontend receives safe summaries such as configured source labels, paths, wa
 4. Select **Create workspace**. Open a saved workspace with **Open**.
 5. Use **Edit** to change its name, primary context, cluster-group members, or namespaces. Use **Delete** to remove the local saved workspace.
 
-A workspace may display **Context unavailable** when its primary saved context is absent from the discovered kubeconfig. You can still edit or delete it. On open, the overview identifies unavailable contexts, group members, namespaces, and kinds; available scope remains usable.
+A workspace may display **Context unavailable** when its primary context or a cluster-group member is absent from the discovered kubeconfig. You can still edit or delete it. The edit form marks missing group members and namespaces **Unavailable**; clear one and save to remove it. On open, the overview identifies unavailable contexts, group members, namespaces, and kinds; available scope remains usable.
 
 Browser tabs share saved workspaces and settings, and each tab follows what another saves. Auto-start and keeping live sessions are the exception: a change there applies to other tabs after a reload, so it never starts or stops their sessions. Turning on **Skip change review** or **Allow YAML force-conflicts**, or turning off **Redact secrets**, also applies to other tabs only after a reload. Restoring one of these safeguards applies at once. An open workspace keeps the scope it was opened with. If another tab changes that scope or deletes the workspace, a notice says so and your page stays open. A deleted workspace is not saved again.
 
@@ -31,7 +31,7 @@ Browser tabs share saved workspaces and settings, and each tab follows what anot
 
 For example, an operations workspace can use primary context `prod-eu`, group `prod-us`, and namespaces `payments` and `platform`. Resources then lists the matching objects from both `prod-eu` and `prod-us` in one table, each row marked with its context. Resource health and comparisons use the saved multi-context scope.
 
-To compare one workload across contexts, open it, select **Compare resources** and pick the other copy. Above the YAML diff, KubeCove shows the images each side runs, its delivery state, what holds it and its applied and available revisions. It calls a side behind only when both follow the same source and the other side has applied a revision this side has available but not applied.
+To compare one workload across contexts, open it, select **Compare resources** and pick the other copy. Above the YAML diff, KubeCove shows the images each side runs, its delivery state, what holds it and its applied and available revisions. It calls a side behind only when both follow the same source and the other side has applied a revision this side has available but not applied. An Argo CD side that found nothing to sync at that revision is not behind.
 
 ## Import and export
 

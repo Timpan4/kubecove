@@ -13,6 +13,7 @@ remote-client = [
     "dep:kubecove-gitops",
     "dep:axum",
     "dep:base64",
+    "dep:flate2",
     "dep:futures-util",
     "dep:getrandom",
     "dep:open",
@@ -29,6 +30,7 @@ kubecove-kube = { path = "../kube", default-features = false }
 kubecove-live = { path = "../live", optional = true }
 kubecove-gitops = { path = "../gitops", optional = true }
 chrono = { workspace = true }
+flate2 = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
 serde = { workspace = true }

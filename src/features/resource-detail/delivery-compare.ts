@@ -381,12 +381,17 @@ function compareRevisions(
 		};
 	}
 	if (sameValues(leftApplied, rightApplied)) return { headline: `Both last applied ${short(leftApplied)}.`, lines };
-	const leftBehind = sameValues(revisionsOf(left, "available"), rightApplied);
-	const rightBehind = sameValues(revisionsOf(right, "available"), leftApplied);
-	if (leftBehind === rightBehind) {
+	// Argo CD does not sync a commit that changes nothing in the Application, so a delivered one can have an available revision that it never applied.
+	const waits = ({ provider, state }: DeliveryController) => provider !== "argo" || state !== "delivered";
+	const leftMatches = sameValues(revisionsOf(left, "available"), rightApplied);
+	const rightMatches = sameValues(revisionsOf(right, "available"), leftApplied);
+	if (leftMatches === rightMatches) {
 		return { headline: NOT_BEHIND, lines: ["The applied revisions differ, but the evidence does not show which is newer.", ...lines] };
 	}
-	const [behind, ahead, applied] = leftBehind ? [leftName, rightName, rightApplied] : [rightName, leftName, leftApplied];
+	const [behind, ahead, applied] = leftMatches ? [leftName, rightName, rightApplied] : [rightName, leftName, leftApplied];
+	if (!waits(leftMatches ? left : right)) {
+		return { headline: NOT_BEHIND, lines: [`${ahead} applied ${short(applied)}. Argo CD found nothing to sync at it in ${behind}.`, ...lines] };
+	}
 	return {
 		headline: `${behind} is behind ${ahead}.`,
 		lines: [`${ahead} applied ${short(applied)}. It is available to ${behind} but not applied there.`, ...lines],

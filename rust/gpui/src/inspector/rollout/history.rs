@@ -195,6 +195,8 @@ impl ObservedHistory {
     /// Clears everything, and refuses the replies of reads that already started.
     pub(in crate::inspector) fn forget(&mut self) {
         self.scope_ticket = self.tickets;
+        self.pending = None;
+        self.link = WatchState::Opening;
         self.clear();
     }
 

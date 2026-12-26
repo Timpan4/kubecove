@@ -136,6 +136,8 @@ export class ObservedHistory {
 		if (scope === this.#scope) return;
 		this.#scope = scope;
 		this.#scopeTicket = tickets;
+		this.#pending = null;
+		this.#link = { state: "opening", message: "" };
 		this.#clear();
 		this.#update();
 	}

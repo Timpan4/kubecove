@@ -201,10 +201,3 @@ test("selected files use the fewest groups meeting the measured full-run duratio
   assert.deepEqual(JSON.parse(unknown[0].selection).include, ["benchmarks/new.bench.ts"]);
   assert.equal(JSON.parse(unknown[0].selection).testNamePattern, undefined);
 });
-
-test("repository diffs report the selected files and matrix size", async (t) => {
-  for (const path of ["src/App.svelte", "src/lib/yamlFormat.ts", "bun.lock", "e2e/parity/web.ts", ".github/workflows/codspeed.yml"]) {
-    const result = await selectBenchmarks([path]);
-    t.diagnostic(JSON.stringify({ path, selected: result.selected, jobs: frontendMatrix(result.selected).include.length, rust: result.rust }));
-  }
-});

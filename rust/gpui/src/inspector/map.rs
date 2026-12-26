@@ -14,6 +14,7 @@ mod links;
 mod loaded;
 mod motion;
 mod paint;
+mod pinch;
 mod reads;
 #[cfg(any(debug_assertions, feature = "topology-spike"))]
 pub(super) mod spike;
@@ -86,6 +87,7 @@ pub(super) struct MapState {
     /// The phases of the moving dashes and pulses (`flow.rs`).
     edge_clock: flow::EdgeClock,
     drag: Option<(Point<Pixels>, Viewport)>,
+    pinch: pinch::PinchScale,
     /// Set once a press on the map moves past `NODE_CLICK_DISTANCE`. The node under
     /// the release then gets no click, so a pan does not select a node.
     pan_moved: bool,
@@ -148,6 +150,7 @@ impl MapState {
             motion: motion::Motion::default(),
             edge_clock: flow::EdgeClock::default(),
             drag: None,
+            pinch: Default::default(),
             pan_moved: false,
             resource_focus: Vec::new(),
             group_focus: HashMap::new(),

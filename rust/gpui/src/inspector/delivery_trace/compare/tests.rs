@@ -14,6 +14,11 @@ fn trace(cluster: &str, applied: &str, available: &str) -> Value {
     let app = object(cluster, "Application", "shop");
     let fact = json!({ "basis": "controllerReport", "object": app, "field": "status" });
     let revision = |role: &str, value: &str| json!({ "role": role, "value": value, "sourceIndex": 0, "evidence": fact });
+    let state = if applied == available {
+        "delivered"
+    } else {
+        "held"
+    };
     let web = object(cluster, "Deployment", "web");
     let pod = |name: &str| {
         json!({ "object": object(cluster, "Pod", name), "ready": true, "containers": [
@@ -25,7 +30,7 @@ fn trace(cluster: &str, applied: &str, available: &str) -> Value {
         "ownerChain": [], "state": "delivered", "summary": "", "claimsConflict": false, "gaps": [],
         "claims": [{ "provider": "argo", "kind": "Application", "name": "shop", "namespace": "shop", "evidence": fact, "confirmation": "confirmed" }],
         "controllers": [{
-            "provider": "argo", "object": app, "state": "delivered", "statuses": [],
+            "provider": "argo", "object": app, "state": state, "statuses": [],
             "destination": { "state": "sameCluster", "label": "in-cluster", "evidence": fact },
             "sources": [{ "label": "https://git.example.test/shop.git" }],
             "revisions": [revision("configured", "main"), revision("available", available), revision("applied", applied)],
@@ -171,6 +176,19 @@ fn a_revision_of_an_earlier_source_is_not_compared() {
 }
 
 #[test]
+fn a_no_op_sync_cannot_order_crossed_revisions() {
+    for delivered in [true, false] {
+        let mut left = trace("production", OLD, NEW);
+        let mut right = trace("staging", NEW, OLD);
+        let settled = if delivered { &mut left } else { &mut right };
+        settled["controllers"][0]["state"] = json!("delivered");
+        let found = compare(left, right).1;
+        assert_eq!(found.headline, "Neither side can be called behind.");
+        assert!(found.lines[0].contains("does not show which is newer"));
+    }
+}
+
+#[test]
 fn only_an_available_revision_the_other_side_applied_proves_a_lag() {
     let source = |left, right| compare(left, right).1;
     assert_eq!(
@@ -180,6 +198,25 @@ fn only_an_available_revision_the_other_side_applied_proves_a_lag() {
     let unproven = source(trace("production", OLD, OLD), trace("staging", NEW, NEW));
     assert_eq!(unproven.headline, "Neither side can be called behind.");
     assert!(unproven.lines[0].contains("does not show which is newer"));
+
+    // Argo CD found nothing to sync at the revision that the other side applied.
+    let mut in_sync = trace("production", OLD, NEW);
+    in_sync["controllers"][0]["state"] = json!("delivered");
+    let applied = || trace("staging", NEW, NEW);
+    // `compare` names the left side production and the right side staging.
+    for (found, line) in [
+        (
+            source(in_sync.clone(), applied()),
+            "staging applied 9b7e4d2c. Argo CD found nothing to sync at it in production.",
+        ),
+        (
+            source(applied(), in_sync),
+            "production applied 9b7e4d2c. Argo CD found nothing to sync at it in staging.",
+        ),
+    ] {
+        assert_eq!(found.headline, "Neither side can be called behind.");
+        assert_eq!(found.lines[0], line);
+    }
 
     let mut unconfirmed = trace("production", OLD, NEW);
     unconfirmed["claims"][0]["confirmation"] = json!("unknown");

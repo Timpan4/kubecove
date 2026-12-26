@@ -1,3 +1,6 @@
+//! What an Application reports and what holds it.
+mod sources;
+
 use super::super::ControllerQuery;
 use super::*;
 use crate::models::{DeliveryBlockerKind, DeliveryController, DeliveryRevisionRole, DeliveryState};
@@ -185,7 +188,7 @@ fn automated_sync_that_is_off_waits_for_a_person() {
 }
 
 #[test]
-fn delivered_needs_the_available_revision_applied_and_synced() {
+fn delivered_needs_a_completed_sync_and_the_available_revision_synced() {
     let synced = json!({ "status": { "sync": { "status": "Synced", "revision": "aaa" } } });
     let state = |patch: &Value| {
         let mut app = shop(&synced);
@@ -194,9 +197,10 @@ fn delivered_needs_the_available_revision_applied_and_synced() {
     };
     assert_eq!(state(&json!({})), DeliveryState::Delivered);
     for (patch, expected) in [
+        // A later commit that changes nothing here starts no sync, so the history stays at `aaa`.
         (
             json!({ "status": { "sync": { "revision": "bbb" } } }),
-            DeliveryState::Unverified,
+            DeliveryState::Delivered,
         ),
         (
             json!({ "status": { "sync": { "status": "Unknown" } } }),
@@ -643,37 +647,6 @@ async fn an_inventory_from_an_earlier_destination_confirms_nothing_here() {
 }
 
 #[test]
-fn revisions_are_compared_source_by_source() {
-    let state = |available: &Value, applied: &Value| {
-        let app = shop(&json!({
-            "spec": { "source": null, "sources": [
-                { "repoURL": "https://git.example/a.git", "path": "." },
-                { "repoURL": "https://git.example/b.git", "path": "." },
-            ] },
-            "status": {
-                "sync": { "status": "Synced", "revision": null, "revisions": available },
-                "history": [{ "id": 3, "revisions": applied }],
-            },
-        }));
-        assembled(&app, &json!([])).state
-    };
-    let both = json!(["abc", "def"]);
-    assert_eq!(state(&both, &both), DeliveryState::Delivered);
-    for (available, applied) in [
-        (json!(["abc", ""]), json!(["", "abc"])),
-        (json!(["abc", ""]), json!(["abc", ""])),
-        (json!(["abc"]), json!(["abc"])),
-        (json!(["abc", "def"]), json!(["def", "abc"])),
-    ] {
-        assert_eq!(
-            state(&available, &applied),
-            DeliveryState::Unverified,
-            "{available} {applied}"
-        );
-    }
-}
-
-#[test]
 fn self_heal_explains_only_a_revision_that_was_synced() {
     let message = |patch: &Value| {
         let mut app = shop(&json!({ "status": { "sync": { "revision": "aaa" } } }));
@@ -689,87 +662,6 @@ fn self_heal_explains_only_a_revision_that_was_synced() {
         let message = message(&patch);
         assert!(message.contains("does not report both"), "{message}");
     }
-}
-
-#[test]
-fn a_revision_of_another_source_shows_nothing_about_the_current_one() {
-    let charts = |names: [&str; 2]| {
-        names.map(|name| json!({ "repoURL": "https://charts.example", "chart": name, "targetRevision": "1.0.0" }))
-    };
-    let read = |deployed: [&str; 2], phase: &str, sync: &str| {
-        let revisions = json!(["1.0.0", "1.0.0"]);
-        let app = shop(&json!({
-            "spec": { "source": null, "sources": charts(["web", "db"]) },
-            "status": {
-                "sync": { "status": sync, "revision": null, "revisions": revisions,
-                          "comparedTo": { "sources": charts(["web", "db"]) } },
-                "operationState": { "phase": phase, "syncResult": {
-                    "revision": null, "revisions": revisions, "sources": charts(deployed),
-                } },
-                // Argo CD writes an empty `source` next to several.
-                "history": [{ "id": 3, "revisions": revisions, "sources": charts(deployed),
-                              "source": { "repoURL": "" } }],
-            },
-        }));
-        assembled(&app, &json!([]))
-    };
-    let indexes = |controller: &DeliveryController, role| {
-        controller
-            .revisions
-            .iter()
-            .filter(|revision| revision.role == role)
-            .map(|revision| revision.source_index)
-            .collect::<Vec<_>>()
-    };
-    let same = read(["web", "db"], "Succeeded", "Synced");
-    assert_eq!(same.state, DeliveryState::Delivered);
-    assert_eq!(
-        indexes(&same, DeliveryRevisionRole::Applied),
-        [Some(0), Some(1)]
-    );
-    // Another chart at the same version, and the same charts in another order.
-    for deployed in [["old", "db"], ["db", "web"]] {
-        let controller = read(deployed, "Succeeded", "Synced");
-        assert_eq!(controller.state, DeliveryState::Unverified, "{deployed:?}");
-        for role in [
-            DeliveryRevisionRole::Applied,
-            DeliveryRevisionRole::Attempted,
-        ] {
-            assert_eq!(indexes(&controller, role), [None, None]);
-        }
-        assert_eq!(
-            indexes(&controller, DeliveryRevisionRole::Available),
-            [Some(0), Some(1)]
-        );
-    }
-    // A failed sync of the old chart does not stop the new one.
-    let failed = |deployed| read(deployed, "Failed", "OutOfSync").state;
-    assert_eq!(failed(["web", "db"]), DeliveryState::Failed);
-    assert_eq!(failed(["old", "db"]), DeliveryState::Unverified);
-}
-
-#[test]
-fn a_single_source_that_was_replaced_is_not_delivered() {
-    let mut app = compared(&json!({}));
-    app["status"]["history"][1]["source"] = app["spec"]["source"].clone();
-    let applied = |controller: &DeliveryController| {
-        let mut revisions = controller.revisions.iter();
-        revisions
-            .find(|revision| revision.role == DeliveryRevisionRole::Applied)
-            .expect("applied")
-            .source_index
-    };
-    let same = assembled(&app, &json!([]));
-    assert_eq!(
-        (same.state, applied(&same)),
-        (DeliveryState::Delivered, Some(0))
-    );
-    app["status"]["history"][1]["source"]["repoURL"] = json!("https://git.example/old.git");
-    let replaced = assembled(&app, &json!([]));
-    assert_eq!(
-        (replaced.state, applied(&replaced)),
-        (DeliveryState::Unverified, None)
-    );
 }
 
 #[test]

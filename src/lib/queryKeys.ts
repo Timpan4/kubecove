@@ -208,6 +208,8 @@ export const queryKeys = {
 		resourceKey(F.metricHistory, resource, source, resource.uid ?? "", providerId, range),
 	costAllocation: (context: string, namespaces: string[], providerId: string, grouping: string, range: string, source?: string, workload?: ResourceSummary) =>
 		scoped(F.costAllocation, source, context, sortedNamespaces(namespaces), providerId, grouping, range, workload?.kind ?? "", workload?.name ?? "", workload?.uid ?? ""),
+	resourceDetailsScope: (resource: ResourceSummary, source?: string) =>
+		resourceKey(F.resourceDetails, resource, source),
 	resourceDetails: (resource: ResourceSummary, source?: string, view: ResourceReadView = {}) =>
 		resourceKey(F.resourceDetails, resource, source, ...viewParts(view)),
 	/** `refreshVersion` gives a watch-driven YAML refresh its own entry. */

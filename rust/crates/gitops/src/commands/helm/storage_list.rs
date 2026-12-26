@@ -15,9 +15,13 @@ use kube::{
     Client,
     api::{Api, ListParams},
 };
+use kubecove_kube::commands::list_projection::bounded_join_all;
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use std::collections::BTreeMap;
 
+/// Namespaces read at a time for one storage kind. Secrets and `ConfigMap`s are read together,
+/// so a fallback has at most 16 lists open, as the resource lists do.
+const CONCURRENT_NAMESPACES: usize = 8;
 const HELM_OWNER_SELECTOR: &str = "owner=helm";
 
 #[derive(Deserialize)]
@@ -375,19 +379,37 @@ where
         + std::fmt::Debug,
 {
     let params = helm_list_params();
+    // Each future keeps only the summaries, so the payloads of a large list are dropped
+    // before the next one arrives.
+    let reads: Vec<_> = namespaces
+        .iter()
+        .map(|namespace| {
+            let api: Api<K> = Api::namespaced(client.clone(), namespace);
+            let params = &params;
+            async move {
+                api.list(params).await.map(|items| {
+                    items
+                        .items
+                        .iter()
+                        .map(|object| to_summary(cluster_context, object))
+                        .collect::<Result<Vec<_>, _>>()
+                })
+            }
+        })
+        .collect();
     let mut summaries = Vec::new();
     let mut succeeded = false;
     let mut errors = Vec::new();
     let mut skipped = Vec::new();
 
-    for namespace in namespaces {
-        let api: Api<K> = Api::namespaced(client.clone(), namespace);
-        match api.list(&params).await {
-            Ok(items) => {
+    for (namespace, read) in namespaces
+        .iter()
+        .zip(bounded_join_all(reads, CONCURRENT_NAMESPACES).await)
+    {
+        match read {
+            Ok(found) => {
                 succeeded = true;
-                for object in &items.items {
-                    summaries.push(to_summary(cluster_context, object)?);
-                }
+                summaries.append(&mut found?);
             }
             Err(err) => {
                 let mut error = AppError::from(err);
