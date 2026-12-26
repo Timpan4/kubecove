@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  strategy:
+    $patch: replace
+    type: Recreate
+  template:
+    spec:
+      containers:
+        - name: sidecar
+          image: sidecar:2
+        - name: web
+          resources:
+            limits:
+              memory: 128Mi
+          env:
+            - name: OLD
+              $patch: delete
+            - name: MODE
+              value: patched
+            - name: NEW
+              value: "1"
+          args: [--patched]
+          volumeMounts:
+            - mountPath: /cache
+              name: cache
+        - name: unwanted
+          $patch: delete
+      volumes:
+        - $patch: replace
+        - name: cache
+          emptyDir: {}
+      tolerations:
+        - key: added
+          operator: Exists

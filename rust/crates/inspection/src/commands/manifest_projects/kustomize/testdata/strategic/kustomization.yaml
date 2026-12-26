@@ -1,0 +1,62 @@
+resources:
+  - objects.yaml
+patches:
+  - path: containers.yaml
+  - patch: |-
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: web
+      spec:
+        type: NodePort
+        selector: null
+        ports:
+          - port: 80
+            protocol: TCP
+            nodePort: 30080
+          - port: 443
+            protocol: TCP
+            name: tls
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: doomed
+      $patch: delete
+  - target:
+      kind: ConfigMap
+      labelSelector: patched in (yes, maybe),!skip
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: ignored
+        annotations:
+          touched: "true"
+      data:
+        added: value
+  - target:
+      group: example.com
+      name: w.*
+    patch: |-
+      apiVersion: example.com/v1
+      kind: Widget
+      metadata:
+        name: any
+      spec:
+        parts:
+          - name: b
+            size: 2
+        nested:
+          kept: null
+          extra: 1
+  - target:
+      kind: ConfigMap
+      name: renamed
+    options:
+      allowNameChange: true
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: new-name

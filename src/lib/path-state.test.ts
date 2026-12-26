@@ -19,6 +19,7 @@ describe("path state sanitization", () => {
 	test("restores the new pages and views from the hash and the session", () => {
 		for (const [viewMode, node] of [
 			["fleet", { type: "section", section: "fleet" }],
+			["manifests", { type: "section", section: "manifests" }],
 		] as const) {
 			const snapshot = { ...defaultPathStateSnapshot(), workspace: { ...defaultWorkspaceSnapshot("ops"), viewMode, selectedNode: node } };
 			expect(parsePathStateHash(pathForPathState(snapshot))?.workspace?.viewMode).toBe(viewMode);

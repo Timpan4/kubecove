@@ -6,9 +6,11 @@ import { sidebarRow } from "./web-sidebar-live";
 
 const ROWS = {
 	Fleet: ["Fleet"],
+	Manifests: ["Manifests"],
 } satisfies Record<Area, string[]>;
 const PALETTE = {
 	Fleet: "Fleet",
+	Manifests: "Manifests",
 } satisfies Record<Area, string>;
 
 const heading = (page: Page, area: Area) => page.getByRole("heading", { level: 2, name: area, exact: true });

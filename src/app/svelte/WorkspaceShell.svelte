@@ -476,7 +476,7 @@
 								inspectResource(gitOpsSelectionResource({ type: "argoApp", item: app }), "argo")}
 						/>
 					</section>
-				{:else if viewMode === "fleet" || viewMode === "argo" || viewMode === "helm" || viewMode === "rbac" || viewMode === "incidents" || viewMode === "portForwards" || viewMode === "settings"}
+				{:else if viewMode === "fleet" || viewMode === "manifests" || viewMode === "argo" || viewMode === "helm" || viewMode === "rbac" || viewMode === "incidents" || viewMode === "portForwards" || viewMode === "settings"}
 					<AppSurfaces
 						{workspace}
 						{workspaceReadContext}

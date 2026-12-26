@@ -1,0 +1,19 @@
+resources:
+  - ../base
+namePrefix: over-
+configMapGenerator:
+  - name: merged
+    behavior: merge
+    literals:
+      - changed=overlay
+      - added=overlay
+  - name: replaced
+    behavior: replace
+    literals:
+      - new=overlay
+secretGenerator:
+  - name: typed
+    behavior: merge
+    type: example.com/custom
+    literals:
+      - extra=example
