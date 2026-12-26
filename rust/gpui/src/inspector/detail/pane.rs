@@ -275,7 +275,7 @@ impl Inspector {
                     Some(failed.error.kind),
                     &failed.error.message,
                     friendly_error::Context {
-                        operation: Some(friendly_error::Operation::Details),
+                        operation: Some(friendly_error::Operation::ResourceDetailsRead),
                         fallback_title: Some("Failed to load details"),
                         credential: failed.error.credential.as_deref(),
                         ..Default::default()

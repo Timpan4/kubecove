@@ -31,6 +31,7 @@ export type FriendlyErrorBucket =
 export type FriendlyErrorOperation =
 	| "contextLoad"
 	| "detailsLoad"
+	| "resourceDetailsRead"
 	| "eventsLoad"
 	| "resourcesLoad"
 	| "surfaceLoad"
@@ -176,6 +177,7 @@ function operationSubject(operation: FriendlyErrorOperation | undefined): string
 		case "contextLoad":
 			return "cluster contexts";
 		case "detailsLoad":
+		case "resourceDetailsRead":
 			return "resource details";
 		case "eventsLoad":
 			return "events";
@@ -268,7 +270,7 @@ export function friendlyError(
 				next: "Choose another kubeconfig source or fix the selected kubeconfig, then retry.",
 			};
 		case "forbiddenRbac":
-			if (context.operation === "detailsLoad") {
+			if (context.operation === "resourceDetailsRead") {
 				return {
 					...base,
 					title: partialTitle(context, "Kubernetes denied the last request for resource details"),

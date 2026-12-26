@@ -159,7 +159,7 @@
 			<FriendlyError
 				error={detailsQuery.error}
 				context={{
-					operation: "detailsLoad",
+					operation: "resourceDetailsRead",
 					fallbackTitle: "Failed to load details",
 					requiredPermission: requiredPermission ?? undefined,
 					permissionSourceLabel: "Resource details",

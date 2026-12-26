@@ -233,7 +233,14 @@ fn an_older_decision_never_passes_for_a_failed_new_one(cx: &mut TestAppContext) 
     let failure = label(cx, h, "access-failure");
     assert_eq!(failure.as_deref(), Some("Access check failed: timed out"));
     // The older decision stays, with the time it was read.
-    assert_eq!(label(cx, h, "access-decision").as_deref(), Some("Allowed"));
+    assert_eq!(
+        label(cx, h, "access-decision").as_deref(),
+        Some("Previous decision: Allowed")
+    );
+    assert_eq!(
+        label(cx, h, "access-summary").as_deref(),
+        Some("The last check failed. Current access is unknown.")
+    );
     let read_at = label(cx, h, "access-read-at").expect("the time shows");
     assert!(
         read_at.starts_with("The decision above is older. It was read 2026-"),
