@@ -43,7 +43,7 @@ export interface PlanRequest {
 	kubeconfigEnvVar?: string;
 }
 
-export type PlanKind = "manifests" | "bulkAction" | "nodeDrain";
+export type PlanKind = "manifests" | "bulkAction" | "nodeDrain" | "gitOpsDefinition" | "gitOpsAdministration";
 
 export type PlanOperation =
 	| "create"

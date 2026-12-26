@@ -9,7 +9,11 @@
         { "action": "openArea", "area": "Fleet" },
         { "action": "expectArea", "area": "Fleet" },
         { "action": "openArea", "area": "Manifests" },
-        { "action": "expectArea", "area": "Manifests" }
+        { "action": "expectArea", "area": "Manifests" },
+        { "action": "openArea", "area": "Definitions" },
+        { "action": "expectArea", "area": "Definitions" },
+        { "action": "openArea", "area": "Administration" },
+        { "action": "expectArea", "area": "Administration" }
       ]
     },
     {
@@ -19,7 +23,36 @@
         { "action": "openAreaFromPalette", "area": "Fleet" },
         { "action": "expectArea", "area": "Fleet" },
         { "action": "openAreaFromPalette", "area": "Manifests" },
-        { "action": "expectArea", "area": "Manifests" }
+        { "action": "expectArea", "area": "Manifests" },
+        { "action": "openAreaFromPalette", "area": "Definitions" },
+        { "action": "expectArea", "area": "Definitions" },
+        { "action": "openAreaFromPalette", "area": "Administration" },
+        { "action": "expectArea", "area": "Administration" }
+      ]
+    },
+    {
+      "id": "navigation-areas.back-to-gitops",
+      "title": "Leaving a page inside GitOps returns the keyboard to what opened it",
+      "steps": [
+        { "action": "openArea", "area": "Definitions" },
+        { "action": "expectArea", "area": "Definitions" },
+        { "action": "backToGitOps", "page": "Definitions", "opener": "row" },
+        { "action": "openDeliveries", "from": "page" },
+        { "action": "backToGitOps", "page": "All deliveries", "opener": "button" },
+        { "action": "openArea", "area": "Administration" },
+        { "action": "expectArea", "area": "Administration" },
+        { "action": "backToGitOps", "page": "Administration", "opener": "row" }
+      ]
+    },
+    {
+      "id": "navigation-areas.restore",
+      "title": "A reopened workspace returns to the page inside GitOps",
+      "steps": [
+        { "action": "openArea", "area": "Definitions" },
+        { "action": "expectArea", "area": "Definitions" },
+        { "action": "openLauncher" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "expectArea", "area": "Definitions" }
       ]
     },
     {

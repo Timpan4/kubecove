@@ -3,6 +3,7 @@
 mod cordon;
 mod kinds;
 mod managers;
+mod sealed;
 
 use super::*;
 use crate::commands::{FixedClusterAccess, builtin_kinds::builtin_kind};

@@ -1,6 +1,8 @@
 <script module lang="ts">
 	const loadGitOps = () => import("@/features/gitops/GitOpsSurface.svelte");
 	const loadDeliveries = () => import("@/features/gitops/DeliveryListSurface.svelte");
+	const loadDefinitions = () => import("@/features/gitops-definitions/DefinitionsPage.svelte");
+	const loadAdministration = () => import("@/features/gitops-admin/AdministrationPage.svelte");
 	const loadFleet = () => import("@/features/fleet/FleetPage.svelte");
 	const loadManifests = () => import("@/features/manifest-projects/ManifestProjectsPage.svelte");
 	const loadHelm = () => import("@/features/helm/HelmSurface.svelte");
@@ -15,7 +17,7 @@
 		selectedGitOpsApplicationRef,
 		type GitOpsSelection,
 	} from "@/features/gitops/surfaceSelection";
-	import { DELIVERIES_LABEL, DELIVERIES_NODE } from "@/features/gitops/gitops-nav";
+	import { ADMINISTRATION_LABEL, DEFINITIONS_LABEL, DELIVERIES_LABEL, DELIVERIES_NODE } from "@/features/gitops/gitops-nav";
 	import { selectedHelmReleasePath } from "@/features/helm/surfaceState";
 	import type { IncidentFilter } from "@/features/incidents/model";
 	import type { RbacCockpitState } from "@/features/rbac/cockpitModel";
@@ -91,6 +93,7 @@
 	} = $props();
 
 	const client = createTauriClient();
+	const openKind = $derived(selectedNode?.type === "kind" ? selectedNode.kind : undefined);
 	const pageProps = $derived<AreaPageProps>({
 		client,
 		context: workspaceReadContext.clusterContext,
@@ -103,6 +106,25 @@
 	// A page that holds a review or an unsaved choice starts over when the connection changes.
 	const connectionKey = $derived(JSON.stringify([workspace.id, workspaceReadContext.clusterContext, workspaceReadContext.kubeconfigSourceKey]));
 	const openOverview = () => onNodeSelect({ type: "section", section: "workspaceOverview" });
+	const gitOpsPage = $derived(viewMode === "argo" && (openKind === DELIVERIES_LABEL || openKind === DEFINITIONS_LABEL || openKind === ADMINISTRATION_LABEL) ? openKind : null);
+	/** The control that opened the page inside GitOps, unless it went away with the page before it. */
+	let gitOpsOpener: HTMLElement | null = null;
+	let focusGitOps = $state(false);
+	$effect(() => {
+		if (!gitOpsPage) return;
+		focusGitOps = false;
+		const { activeElement } = document;
+		gitOpsOpener = activeElement instanceof HTMLElement && activeElement !== document.body ? activeElement : null;
+	});
+	$effect(() => {
+		if (viewMode !== "argo") focusGitOps = false;
+	});
+	/** Leaves a page inside GitOps. Its back button goes away, so the keyboard position returns to the opener. */
+	function openGitOps() {
+		onNodeSelect({ type: "section", section: "argo" });
+		if (gitOpsOpener?.checkVisibility()) gitOpsOpener.focus();
+		else focusGitOps = true;
+	}
 	function initialIncidentFilterValue(): IncidentFilter {
 		return initialPathState?.incidentFilter ?? initialIncidentFilter;
 	}
@@ -171,13 +193,25 @@
 			{#snippet children(ManifestProjectsPage)}<ManifestProjectsPage {...pageProps} />{/snippet}
 		</DeferredSurface>
 	{/key}
-{:else if viewMode === "argo" && selectedNode?.type === "kind" && selectedNode.kind === DELIVERIES_LABEL}
+{:else if viewMode === "argo" && openKind === DEFINITIONS_LABEL}
+	{#key connectionKey}
+		<DeferredSurface load={loadDefinitions} label="definitions">
+			{#snippet children(DefinitionsPage)}<DefinitionsPage {...pageProps} workspaceId={workspace.id} onBack={openGitOps} />{/snippet}
+		</DeferredSurface>
+	{/key}
+{:else if viewMode === "argo" && openKind === ADMINISTRATION_LABEL}
+	{#key connectionKey}
+		<DeferredSurface load={loadAdministration} label="administration">
+			{#snippet children(AdministrationPage)}<AdministrationPage {...pageProps} onBack={openGitOps} />{/snippet}
+		</DeferredSurface>
+	{/key}
+{:else if viewMode === "argo" && openKind === DELIVERIES_LABEL}
 	{#key workspace.id}
 		<DeferredSurface load={loadDeliveries} label="deliveries">
 			{#snippet children(DeliveryListSurface)}
 				<DeliveryListSurface
 					readContext={workspaceReadContext}
-					onBack={() => onNodeSelect({ type: "section", section: "argo" })}
+					onBack={openGitOps}
 					{onResourceInspect}
 				/>
 			{/snippet}
@@ -197,6 +231,7 @@
 					{onTargetGitOpsApplicationResolved}
 					{onOpenResources}
 					{onResourceInspect}
+					focusDeliveries={focusGitOps}
 					onOpenDeliveries={() => onNodeSelect(DELIVERIES_NODE)}
 				/>
 			{/snippet}

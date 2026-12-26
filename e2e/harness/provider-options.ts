@@ -1,9 +1,10 @@
 /** The optional parts of the lab, each with the specs that need it. Nothing is on by default. */
 const fixtures = {
-	metrics: { specs: ["metric-history"] },
-	cost: { specs: ["workload-cost"] },
+	metrics: { specs: ["metric-history"], recovery: false },
+	cost: { specs: ["workload-cost"], recovery: false },
 	/** A real OpenCost with its own Prometheus, beside the recorded one. */
-	"cost-live": { specs: ["workload-cost"] },
+	"cost-live": { specs: ["workload-cost"], recovery: false },
+	gitops: { specs: ["gitops-definitions", "gitops-admin"], recovery: true },
 } as const;
 export type ProviderFixture = keyof typeof fixtures;
 
@@ -24,6 +25,9 @@ export function requestedFixtures(value: string | undefined, action: string) {
 	if (!names.length) throw new Error("--fixtures requires a list");
 	return names;
 }
+
+/** Flux and the HTTP way in to the Git server come from the recovery lab. */
+export const needsRecoveryLab = (enabled: readonly ProviderFixture[]) => enabled.some((name) => fixtures[name].recovery);
 
 /** What a run without the matching option leaves out. */
 export function excludedSpecs(enabled: readonly ProviderFixture[], recovery: boolean) {

@@ -192,7 +192,7 @@ bun run e2e:nodes --spec node-drain
 ```
 
 The script sets `KUBECOVE_E2E_LAB=nodes`, which gives the runner one control plane and two workers with Cilium and nothing else. It accepts the options of `e2e:real`, except `--recovery-lab`. Ownership, diagnostics, `--keep` and cleanup are the same. The drain specs read the API server's eviction count, so do not drain or evict in a kept cluster while they run. CI does not run this lab.
-Specs that need a metrics or cost source each have a fixture that is off by default:
+Specs that need a metrics, cost or multi-tenant source each have a fixture that is off by default:
 
 ```sh
 bun run e2e:real -- --fixtures metrics,cost
@@ -203,6 +203,7 @@ bun run e2e:real -- --fixtures metrics,cost
 | `metrics` | Prometheus with recorded samples, the fixture server | 112 / 448 MiB | `metric-history` |
 | `cost` | The fixture server with recorded OpenCost answers | 48 / 192 MiB | `workload-cost` |
 | `cost-live` | OpenCost from its pinned chart and a Prometheus that scrapes the lab | 151 / 896 MiB | `workload-cost` |
+| `gitops` | The recovery lab | Flux only | `gitops-definitions`, `gitops-admin` |
 
 `metrics` and `cost` share one fixture server. The recorded data has a known gap, a second cluster and a missing price, so a spec can tell missing data from zero. A fixture runs only its own specs. Add `--recovery-lab` to run the recovery specs too.
 

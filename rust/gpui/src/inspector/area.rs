@@ -60,11 +60,13 @@ pub(super) fn open_detail(
 }
 
 impl Inspector {
-    /// Runs when a page opens, when the scope changes or refreshes
-    /// . Each area checks whether it shows, then starts or drops its reads.
+    /// Runs when a page opens, when the scope changes or refreshes, and when the GitOps node
+    /// changes. Each area checks whether it shows, then starts or drops its reads.
     pub(super) fn sync_areas(&mut self, cx: &mut Context<Self>) {
         self.sync_fleet(cx);
         self.sync_manifest_projects(cx);
+        self.sync_gitops_definitions(cx);
+        self.sync_gitops_admin(cx);
     }
 
     /// Runs when the Details tab opens on an object, and when the user returns to it.

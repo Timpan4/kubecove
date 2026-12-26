@@ -6,6 +6,7 @@
 	import { listReadVersions } from "@/lib/live-view-refresh";
 	import { liveViewRefresh } from "@/lib/live-view-refresh.svelte";
 	import { createQueries, createQuery, useQueryClient } from "@tanstack/svelte-query";
+	import { NewDefinition } from "@/features/gitops-definitions";
 	import type { HealthFilter } from "@/features/resources";
 	import type { PathStateDetailTab, PathStateTargetRef } from "@/lib/path-state";
 	import { queryKeys, queryMatchers } from "@/lib/queryKeys";
@@ -59,6 +60,7 @@
 		onTargetGitOpsApplicationResolved = () => {},
 		onOpenResources,
 		onResourceInspect,
+		focusDeliveries = false,
 		onOpenDeliveries,
 	}: {
 		workspace: SavedWorkspace;
@@ -76,6 +78,8 @@
 			gitOpsFocusApplication?: ArgoApplicationSummary | null,
 		) => void;
 		onResourceInspect: (resource: ResourceSummary, detailTab?: PathStateDetailTab) => void;
+		/** The user came back from a page inside GitOps whose opener is gone. */
+		focusDeliveries?: boolean;
 		onOpenDeliveries: () => void;
 	} = $props();
 
@@ -248,9 +252,10 @@
 </script>
 
 {#snippet refreshControls()}
-	<Button type="button" variant="outline" size="sm" onclick={onOpenDeliveries}>
+	<Button type="button" variant="outline" size="sm" onclick={onOpenDeliveries} {@attach focusDeliveries && ((button: HTMLButtonElement) => button.focus())}>
 		<Layers data-icon="inline-start" />{DELIVERIES_LABEL}
 	</Button>
+	{#if (gitOpsData?.argoDetected || gitOpsData?.fluxDetected) && !unavailableProvider}<NewDefinition {client} {context} kubeconfigEnvVar={kubeconfigSourceKey} workspaceId={workspace.id} provider={activeRailKey.startsWith("flux:") ? "flux" : "argo"} ready={sourceReady} onOpenResource={onResourceInspect} />{/if}
 	{#key live.key}
 		<ResourceLiveStatusMenu {live} disabled={!sourceReady} />
 	{/key}
