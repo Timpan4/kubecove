@@ -69,7 +69,7 @@ pub async fn get_gitops_controller_health(
         .await
 }
 
-async fn controller_health(
+pub(super) async fn controller_health(
     client: &Client,
     cluster_context: String,
     namespaces: Vec<String>,
@@ -103,6 +103,27 @@ async fn controller_health(
         cluster: cluster_context,
         providers,
     })
+}
+
+/// The version each Flux controller runs, by component. A controller without a readable version is
+/// `None`, and one that could not be found is absent.
+pub(crate) async fn flux_versions(
+    client: &Client,
+) -> Result<Vec<(&'static str, Option<String>)>, AppError> {
+    let namespaces = searched_namespaces(Vec::new());
+    let deployments = list_workloads::<Deployment>(client, &namespaces, "deployments.apps").await?;
+    let mut versions: Vec<_> = deployments
+        .rows
+        .iter()
+        .filter_map(|workload| {
+            let (provider, component) = workload.component()?;
+            (provider == GitOpsProvider::Flux)
+                .then(|| (component, workload.controller(component, None).version))
+        })
+        .collect();
+    versions.sort_unstable();
+    versions.dedup();
+    Ok(versions)
 }
 
 /// Every distinct namespace, because a skipped one could hold the only readable controller.

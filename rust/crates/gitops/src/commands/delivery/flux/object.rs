@@ -208,7 +208,7 @@ pub(in crate::commands) struct Condition<'a> {
     pub(in crate::commands) reason: Cow<'a, str>,
     pub(in crate::commands) message: Cow<'a, str>,
     /// When the status last changed.
-    pub(in crate::commands::delivery) recorded_at: Option<&'a str>,
+    pub(in crate::commands) recorded_at: Option<&'a str>,
     /// False when the controller wrote it for an older spec.
     pub(in crate::commands::delivery) current: bool,
     observed: Option<i64>,
@@ -403,7 +403,7 @@ pub(in crate::commands) fn title(reference: &DeliveryObjectRef) -> String {
 }
 
 /// A non-blank string at `pointer`.
-pub(in crate::commands::delivery) fn text<'a>(data: &'a Value, pointer: &str) -> Option<&'a str> {
+pub(in crate::commands) fn text<'a>(data: &'a Value, pointer: &str) -> Option<&'a str> {
     at(data, pointer)
         .and_then(Value::as_str)
         .filter(|text| !text.trim().is_empty())

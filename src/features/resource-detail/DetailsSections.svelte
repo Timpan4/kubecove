@@ -14,6 +14,7 @@
 	import type { RequestPath as Path, ResourceDetailsFull, ResourceSummary } from "@/lib/types";
 	import type { WorkloadDiagnosis as Diagnosis } from "@/lib/workload-diagnosis-types";
 	import type { WorkspaceReadContext } from "@/lib/workspaceReadContext";
+	import AreaSections from "./AreaSections.svelte";
 	import DeliveryTrace from "./DeliveryTrace.svelte";
 	import { type DetailsEvidence, rolloutStates, SECTION_TITLES, type SectionId, sectionOrder, sectionStating, unexplainedSignals } from "./details-composition";
 	import { cachedReads } from "./details-reads.svelte";
@@ -28,6 +29,7 @@
 	import ResourceProfile from "./ResourceProfile.svelte";
 	import SectionLink from "./SectionLink.svelte";
 	import type { ConsumersTarget } from "./source-consumers";
+	import { showSection } from "./show-section";
 	import SourceConsumers from "./SourceConsumers.svelte";
 	import StorageDiagnosis from "./StorageDiagnosis.svelte";
 	import WorkloadDiagnosis from "./WorkloadDiagnosis.svelte";
@@ -75,6 +77,11 @@
 	const automationTarget = $derived(fluxAutomationTarget(detailResource, resource.uid ?? detailResource.uid ?? liveUid));
 	const diagnosed = $derived(diagnosisApplies(detailResource, details?.status, Boolean(details?.metadata?.deletionTimestamp)));
 
+	const hasEphemeralContainers = $derived.by(() => {
+		const statuses = details?.status?.ephemeralContainerStatuses;
+		return Array.isArray(statuses) && statuses.length > 0;
+	});
+
 	const read = cachedReads<SectionId>(cache, () => ({
 		...(storageApplies && { storage: queryKeys.storageDiagnosis(detailResource, kubeconfigSourceKey, uid, detailResource.status) }),
 		...(diagnosed && { diagnosis: queryKeys.workloadDiagnosis(detailResource, kubeconfigSourceKey, diagnosisUid) }),
@@ -83,7 +90,7 @@
 		...(isGatewayResource(resource) && { gateway: queryKeys.gatewayInspection(resource, kubeconfigSourceKey) }),
 		...(automationTarget && { automation: queryKeys.fluxAutomation(detailResource.cluster, automationTarget, kubeconfigSourceKey) }),
 		...(deliveryTarget && { delivery: queryKeys.deliveryTrace(resource, kubeconfigSourceKey, deliveryTarget.uid) }),
-		...(profileTarget && { profile: queryKeys.resourceProfile(resource, kubeconfigSourceKey, profileTarget.uid) }),
+		...(profileTarget && { profile: queryKeys.resourceProfile(resource, kubeconfigSourceKey, profileTarget.uid, profileTarget.disabled) }),
 	}));
 	const evidence: DetailsEvidence = $derived({
 		uid: diagnosisUid,
@@ -102,15 +109,7 @@
 	const unexplained = $derived(unexplainedSignals(evidence, signals));
 
 	let root: HTMLDivElement;
-	function show(id: SectionId) {
-		const section = root.querySelector<HTMLElement>(`[data-details-section="${id}"]`);
-		if (!section) return;
-		let pane = section.parentElement;
-		while (pane && !/auto|scroll/.test(getComputedStyle(pane).overflowY)) pane = pane.parentElement;
-		// Only the pane moves. `scrollIntoView` also shifts the clipped layout around it.
-		if (pane) pane.scrollTop += section.getBoundingClientRect().top - pane.getBoundingClientRect().top;
-		section.focus({ preventScroll: true });
-	}
+	const show = (id: SectionId) => showSection(root, id);
 </script>
 
 {#snippet quote(message: string)}
@@ -182,4 +181,7 @@
 			{/if}
 		</div>
 	{/each}
+	{#if details && sourceReady}
+		<AreaSections {client} {resource} {detailResource} {kubeconfigSourceKey} {replaced} {hasEphemeralContainers} {active} onOpenResource={onResourceInspect} />
+	{/if}
 </div>

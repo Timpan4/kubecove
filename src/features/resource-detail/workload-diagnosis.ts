@@ -34,11 +34,11 @@ export interface DiagnosisBlock {
 	rows: DiagnosisRow[];
 }
 
-type Time = (timestamp: string) => string;
+export type Time = (timestamp: string) => string;
 
 const NOT_REPORTED = "not reported";
 const STATES = { failed: "Failed", complete: "Complete", suspended: "Suspended", running: "Not finished" } satisfies Record<JobState, string>;
-const GAPS = {
+export const GAP_LABELS = {
 	denied: "Denied",
 	missing: "Missing",
 	unavailable: "Unavailable",
@@ -102,15 +102,15 @@ export function diagnosisBlocks(diagnosis: WorkloadDiagnosis, time: Time): Diagn
 		blocks.push({
 			title: "Not known",
 			note: "This explanation is partial.",
-			rows: gaps.map((gap) => ({ label: GAPS[gap.reason], value: gap.message })),
+			rows: gaps.map((gap) => ({ label: GAP_LABELS[gap.reason], value: gap.message })),
 		});
 	}
 	return blocks;
 }
 
-const joined = (...parts: (string | undefined | false)[]) => parts.filter(Boolean).join(" · ");
+export const joined = (...parts: (string | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 
-function conditionRows(condition: ReportedCondition | undefined): DiagnosisRow[] {
+export function conditionRows(condition: ReportedCondition | undefined): DiagnosisRow[] {
 	if (!condition) return [];
 	const rows = [{ label: condition.conditionType, value: joined(condition.status, condition.reason) }];
 	if (condition.message) rows.push({ label: "Message", value: condition.message });
@@ -118,7 +118,7 @@ function conditionRows(condition: ReportedCondition | undefined): DiagnosisRow[]
 }
 
 /** The Event text is left out when the condition already shows the same words. */
-function eventRows(events: ReportedEvent[], shown: string | undefined, time: Time): DiagnosisRow[] {
+export function eventRows(events: ReportedEvent[], shown: string | undefined, time: Time): DiagnosisRow[] {
 	return events.map((event) => {
 		const seen = joined(
 			event.count > 1 ? `Seen ${event.count} times` : "Seen once",
@@ -189,14 +189,14 @@ function capacityBlock({ nodesRead, podsRead, findings, nodes }: NodeCapacity): 
 	};
 }
 
-function amountText({ resource, allocatable, unrequested, short }: NodeAmount): string {
+export function amountText({ resource, allocatable, unrequested, short }: NodeAmount): string {
 	const amount = unrequested === undefined
 		? `${resource} ${allocatable} allocatable`
 		: `${resource} ${unrequested} unrequested of ${allocatable}`;
 	return short ? `${amount} (too little)` : amount;
 }
 
-function creationBlocks(creation: CreationRefusal, object: DeliveryObjectRef, time: Time): DiagnosisBlock[] {
+export function creationBlocks(creation: CreationRefusal, object: DeliveryObjectRef, time: Time): DiagnosisBlock[] {
 	const { controller, desired, observed, condition, events, quotas } = creation;
 	const rows: DiagnosisRow[] = [];
 	if (controller.uid !== object.uid) rows.push({ label: controller.kind, value: controller.name, open: controller });
@@ -218,7 +218,7 @@ function creationBlocks(creation: CreationRefusal, object: DeliveryObjectRef, ti
 	];
 }
 
-function autoscalerBlock({ object, min, max, current, desired, conditions, metrics }: AutoscalerStatus): DiagnosisBlock {
+export function autoscalerBlock({ object, min, max, current, desired, conditions, metrics }: AutoscalerStatus): DiagnosisBlock {
 	return {
 		title: `HorizontalPodAutoscaler ${object.name}`,
 		note: "Measured use and targets from the autoscaler status and spec. They are not requests.",

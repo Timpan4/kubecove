@@ -17,6 +17,8 @@ use crate::ui;
 use gpui_kit::{AnyElement, Context, Div, SharedString, div, prelude::*, px};
 use kubecove_lib::models::{ProfileTarget, ResourceProfile};
 use model::{Open, Row};
+pub(super) use model::{needs_attention, sentence};
+use std::collections::BTreeSet;
 
 pub(super) struct Profile {
     target: ProfileTarget,
@@ -27,10 +29,11 @@ pub(super) struct Profile {
 
 impl Profile {
     /// Read by the UID the user opened, or by the details read's when the opened row had none.
-    pub(super) fn new(detail: &ResourceDetail) -> Option<Self> {
+    /// `disabled` names the profiles that are off.
+    pub(super) fn new(detail: &ResourceDetail, disabled: &BTreeSet<String>) -> Option<Self> {
         let uid = detail.listed_uid.clone().or_else(|| live_uid(detail));
         Some(Self {
-            target: model::target(&detail.data.summary, uid)?,
+            target: model::target(&detail.data.summary, uid, disabled)?,
             query: Query::default(),
             stale: true,
         })
@@ -238,12 +241,13 @@ fn profile_row(index: usize, row: &Row, stacked: bool, cx: &mut Context<Inspecto
                 .flex()
                 .items_start()
                 .gap(px(4.))
-                .when(row.value.is_none(), |line| line.flex_wrap())
-                .children(
-                    row.value
-                        .clone()
-                        .map(|value| ui::semibold(ui::xs(value)).font_family(MONO).min_w_0()),
-                )
+                .flex_wrap()
+                .children(row.value.clone().map(|value| {
+                    ui::semibold(ui::xs(value))
+                        .font_family(MONO)
+                        .min_w_0()
+                        .max_w_full()
+                }))
                 .children(
                     row.badges
                         .iter()

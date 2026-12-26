@@ -189,5 +189,6 @@ pub async fn resources(
         warnings,
         versions,
         listed: Vec::new(),
+        failed: Vec::new(),
     })
 }

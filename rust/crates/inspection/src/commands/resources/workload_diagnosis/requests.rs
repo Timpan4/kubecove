@@ -4,14 +4,14 @@ use crate::models::EffectiveRequest;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-pub(super) type Amounts = BTreeMap<String, Quantity>;
+pub(crate) type Amounts = BTreeMap<String, Quantity>;
 type Declared = BTreeMap<String, String>;
 
 /// The parts of a Pod spec that requests are counted from, for whole-cluster Pod lists.
 #[derive(Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct RequestSpec {
-    pub(super) node_name: Option<String>,
+pub(crate) struct RequestSpec {
+    pub(crate) node_name: Option<String>,
     containers: Option<Vec<Container>>,
     init_containers: Option<Vec<Container>>,
     overhead: Option<Declared>,
@@ -32,8 +32,8 @@ struct Resources {
 }
 
 /// Requests in one Pod. `basis` names the spec parts behind each amount.
-pub(super) struct PodRequests {
-    pub(super) amounts: Amounts,
+pub(crate) struct PodRequests {
+    pub(crate) amounts: Amounts,
     basis: BTreeMap<String, String>,
 }
 
@@ -56,7 +56,7 @@ fn add(total: &mut Amounts, more: &Amounts) {
 /// Mirrors `PodRequests` in `k8s.io/component-helpers/resource`: containers and sidecars run
 /// together, each ordinary init container runs beside the sidecars started before it, and the
 /// larger of the two counts. Pod-level requests replace that, and overhead comes on top.
-pub(super) fn pod_requests(spec: &RequestSpec) -> Option<PodRequests> {
+pub(crate) fn pod_requests(spec: &RequestSpec) -> Option<PodRequests> {
     let container_requests =
         |container: &Container| parsed(container.resources.as_ref()?.requests.as_ref());
     let requests = |container: &Container| match &container.resources {
@@ -121,7 +121,7 @@ pub(super) fn pod_requests(spec: &RequestSpec) -> Option<PodRequests> {
 }
 
 impl PodRequests {
-    pub(super) fn rows(&self) -> Vec<EffectiveRequest> {
+    pub(crate) fn rows(&self) -> Vec<EffectiveRequest> {
         self.amounts
             .iter()
             .map(|(resource, amount)| EffectiveRequest {
@@ -134,7 +134,7 @@ impl PodRequests {
 }
 
 /// Text in the resource's usual unit. A leading `~` marks an amount rounded toward zero.
-pub(super) fn display(resource: &str, amount: Quantity) -> String {
+pub(crate) fn display(resource: &str, amount: Quantity) -> String {
     const UNIT: i128 = 1_000_000_000;
     let sign = if amount.nanos() < 0 { "-" } else { "" };
     let nanos = amount.nanos().abs();

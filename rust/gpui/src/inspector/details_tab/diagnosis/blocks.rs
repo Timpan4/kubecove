@@ -1,5 +1,7 @@
 //! The diagnosis as titled rows. `workload-diagnosis.ts` builds the same blocks, so both clients
 //! say the same words. Every number names where it was read from.
+pub(super) mod capacity;
+
 use super::LogRun;
 use crate::incident::condition_rows;
 use kubecove_lib::models::{

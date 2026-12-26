@@ -26,6 +26,7 @@ impl Backend for NativeBackend {
     mcp::native!();
     account::native!();
     flux_operations::native!();
+    super::areas::native!();
     fn add_kubeconfig_paths(&self, paths: Vec<String>) -> Read<KubeconfigSourcesSummary> {
         if !self.settings_initialized {
             return self.read(security::unsaved());

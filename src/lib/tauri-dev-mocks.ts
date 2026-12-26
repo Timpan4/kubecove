@@ -3,6 +3,7 @@ import { stringify } from "yaml";
 import { cancelSignInRemoteMock, connectRemoteMock, disconnectRemoteMock, remoteMockStatus, saveWorkspaceMock, selectedDialogPath, selectedWorkspaceFile, signInLinkRemoteMock, signInRemoteMock, signOutEverywhereRemoteMock, signOutRemoteMock, startNewSessionRemoteMock } from "./settings-integration-mocks";
 import { accountMockHandlers } from "./tauri-dev-mock-account";
 import { argoApplicationSummary, argoApplicationYaml, argoMockHandlers, customResourceKinds, inventoryApplication, presentCustomResourceKinds } from "./tauri-dev-mock-argo";
+import { areaHandlers } from "./tauri-dev-mock-areas";
 import { argoRecoveryApplicationYaml, argoRecoveryHandlers } from "./tauri-dev-mock-argo-recovery";
 import { budgetDocument } from "./tauri-dev-mock-budgets";
 import { type MockArgs, type MockHandler, type MockLogOptions, type MockResult, readMockArgs } from "./tauri-dev-mock-contract";
@@ -24,7 +25,9 @@ import { gitOpsControllerHealthMock, gitOpsControllerRow } from "./tauri-dev-moc
 import { mockCase, mockCaseRows, workloadDiagnosis } from "./tauri-dev-mock-composition";
 import { fluxAutomationRow } from "./tauri-dev-mock-flux-automation";
 import { fluxOperationHandlers, fluxRecoveryHandlers, withFluxOperationIdentity } from "./tauri-dev-mock-flux-operations";
-import { helmReleases, helmReleasesFor } from "./tauri-dev-mock-gitops-data";
+import { helmReleases } from "./tauri-dev-mock-gitops-data";
+import { operationReleasesFor } from "./tauri-dev-mock-helm-operations";
+import { deleteItems } from "./tauri-dev-mock-helm-operations-data";
 import { paymentsConfig, paymentsPodSpec, withDetailStatusFixture } from "./tauri-dev-mock-detail-status";
 import { evictedWorkerName, evictedWorkerStatus } from "./tauri-dev-mock-incidents";
 import { addKubeconfigPathsMock, kubeContextsMock, kubeconfigSourceKeyMock, reorderKubeconfigPathsMock } from "./tauri-dev-mock-kubeconfig";
@@ -36,7 +39,7 @@ import { endpointSliceDocument, endpointSliceRow, requestPathMock } from "./taur
 import { rbacInspectionMock, rbacReviewMock } from "./tauri-dev-mock-rbac";
 import { cleanupMockSessions, listMockExecs, listMockForwards, mockExecInput, resizeMockExec, startMockExec, startMockForward, stopMockExec, stopMockForward } from "./tauri-dev-mock-session-controls";
 import { declaredColumnRows } from "./tauri-dev-mock-declared";
-import { shellKubeconfigSourcesRead, shellRead, shellScopeRequests, shellWithoutRemoved } from "./tauri-dev-mock-shell";
+import { forbiddenListMessage, shellKubeconfigSourcesRead, shellRead, shellScopeRequests, shellTopology, shellWithoutRemoved } from "./tauri-dev-mock-shell";
 import { deliveryObject, deliveryTraceMock } from "./tauri-dev-mock-delivery";
 import { kedaHpaDocument, profileObjects, resourceProfileMock } from "./tauri-dev-mock-profile";
 import { sourceConsumerObject, sourceConsumersMock } from "./tauri-dev-mock-source-consumers";
@@ -242,7 +245,7 @@ const handlers = {
                 completedRequests: completed,
                 // Read with the rows it describes, so a held read keeps its version.
                 resourceVersions: completed.map((request) => ({ request, resourceVersion: mockListVersion() })),
-                failures: forbidden.map((request) => ({ clusterContext: args?.clusterContext ?? "mock-dev", request, error: { kind: "forbidden", message: request.kind === "NetworkPolicy" ? "networkpolicies.networking.k8s.io is forbidden" : "deployments.apps is forbidden" } })),
+                failures: forbidden.map((request) => ({ clusterContext: args?.clusterContext ?? "mock-dev", request, error: { kind: "forbidden", message: forbiddenListMessage(request.kind) } })),
             };
         };
         return held ? held.then(read) : read();
@@ -265,7 +268,7 @@ const handlers = {
 	get_gateway_inspection: gatewayInspectionFor,
 	list_workspace_events: workspaceEventsFor,
 	list_resource_events: (args) => { const item = mockCase(args); return item ? item.events ?? [] : eventsFor(args); },
-	list_resource_topology: (args) => coverageTopology(topologyFor(args)),
+	list_resource_topology: (args) => coverageTopology(shellTopology(topologyFor(args))),
 	refresh_resource_cache: () => ({ clearedEntries: 1 }),
 	start_resource_watch: (args) => registerMockWatch({ channel: args.channel, context: args.clusterContext ?? "mock-dev", keys: args.keys, unavailable: failedWorkspaceContext !== undefined && (args.clusterContext ?? "mock-dev") === failedWorkspaceContext }),
 	start_resource_event_watch: (args) => registerMockWatch({ channel: args.channel, context: args.clusterContext ?? "mock-dev", kind: args.kind, name: args.name, namespace: args.namespace }),
@@ -290,10 +293,11 @@ const handlers = {
 	...deliveryListHandlers(argoHandlers),
 	...argoRecovery,
 	...fluxOperationHandlers,
+	...areaHandlers,
 	...fluxRecoveryHandlers(argoRecovery),
 	get_gitops_controller_health: (args) => gitOpsControllerHealthMock(args.clusterContext),
 	reveal_secret_data_value: () => "c2VjcmV0",
-	list_helm_releases: (args) => coverageHelm({ releases: helmReleasesFor(args?.clusterContext), warnings: [] } satisfies HelmReleaseList),
+	list_helm_releases: (args) => coverageHelm({ releases: operationReleasesFor(args?.clusterContext), warnings: [] } satisfies HelmReleaseList),
 	get_helm_release_details: (args) => helmDetails(args),
 	get_helm_release_reconciliation: (args) => helmReconciliation(args),
 	list_rbac_inspection: (args) => coverageRbac(rbacInspectionMock(args?.clusterContext)),
@@ -480,27 +484,38 @@ function usage(): AppUsageMetrics {
 }
 
 function helmReleaseFromArgs(args: MockArgs): HelmReleaseSummary {
-	return helmReleasesFor(args?.clusterContext).find((release) => release.storageName === args?.storageName && release.namespace === args?.namespace) ?? helmReleases[0];
+	return operationReleasesFor(args?.clusterContext).find((release) => release.storageName === args?.storageName && release.namespace === args?.namespace) ?? helmReleases[0];
 }
 
 function helmDetails(args: MockArgs): HelmReleaseDetails {
 	const summary = helmReleaseFromArgs(args);
-	const manifestResources = summary.name === "grafana"
-		? [{ apiVersion: "apps/v1", kind: "Deployment", name: "grafana", namespace: "monitoring" }, { apiVersion: "v1", kind: "Service", name: "grafana", namespace: "monitoring" }, { apiVersion: "networking.k8s.io/v1", kind: "Ingress", name: "grafana", namespace: "monitoring" }]
-		: [{ apiVersion: "apps/v1", kind: "Deployment", name: "metrics-gateway", namespace: "platform" }, { apiVersion: "v1", kind: "Service", name: "metrics-gateway", namespace: "platform" }, { apiVersion: "v1", kind: "PersistentVolumeClaim", name: "metrics-gateway-cache", namespace: "platform" }, { apiVersion: "helm.toolkit.fluxcd.io/v2", kind: "HelmRelease", name: "metrics-gateway", namespace: "flux-system" }];
+	const manifestResources = summary.name === "operations"
+		? deleteItems(summary.name, summary.namespace).map(({ target }) => target)
+		: summary.name === "grafana"
+			? [{ apiVersion: "apps/v1", kind: "Deployment", name: "grafana", namespace: "monitoring" }, { apiVersion: "v1", kind: "Service", name: "grafana", namespace: "monitoring" }, { apiVersion: "networking.k8s.io/v1", kind: "Ingress", name: "grafana", namespace: "monitoring" }]
+			: [{ apiVersion: "apps/v1", kind: "Deployment", name: "metrics-gateway", namespace: "platform" }, { apiVersion: "v1", kind: "Service", name: "metrics-gateway", namespace: "platform" }, { apiVersion: "v1", kind: "PersistentVolumeClaim", name: "metrics-gateway-cache", namespace: "platform" }, { apiVersion: "helm.toolkit.fluxcd.io/v2", kind: "HelmRelease", name: "metrics-gateway", namespace: "flux-system" }];
 	return { summary, yaml: genericYaml("Secret", summary.storageName, summary.namespace), metadata: { labels: { owner: "helm", name: summary.name } }, valuesSummary: { hasValues: true, topLevelKeys: ["replicaCount", "image", "service", "resources"], valueCount: 8 }, manifestSummary: { resourceCount: manifestResources.length, resources: manifestResources, truncated: false }, release: { name: summary.name } };
 }
 
 function helmReconciliation(args: MockArgs): HelmReleaseReconciliation {
 	const summary = helmReleaseFromArgs(args);
 	const live = resourcesForCluster(summary.cluster);
-	const releaseResources = live.filter((row) => row.helmRelease === summary.name);
+	// The operations fixture has its own live objects outside the general resource inventory.
+	if (summary.name === "operations") {
+		const resources: HelmReconciliationResource[] = deleteItems(summary.name, summary.namespace).map(({ target }) => ({
+			...target, status: "tracked", statusMessage: "Tracked in mock Helm release", inManifest: true, explicitHelmLabel: true,
+		}));
+		return { summary, totals: { tracked: resources.length, unlabeledLive: 0, missing: 0, labelOnly: 0, unavailable: 0 }, resources, warnings: [] };
+	}
+	const manifest = helmDetails(args).manifestSummary.resources;
+	const releaseResources = live.filter((row) => row.helmRelease === summary.name && manifest.some((resource) =>
+		resource.kind === row.kind && resource.name === row.name && resource.namespace === row.namespace));
 	if (summary.name !== "metrics-gateway") {
 		return { summary, totals: { tracked: releaseResources.length, unlabeledLive: 0, missing: 0, labelOnly: 0, unavailable: 0 }, resources: releaseResources.map((row) => ({ apiVersion: row.apiVersion, kind: row.kind, namespace: row.namespace ?? undefined, name: row.name, status: "tracked", statusMessage: "Tracked in mock Helm release", inManifest: true, explicitHelmLabel: true, liveResource: row })), warnings: [] };
 	}
 	const tracked: HelmReconciliationResource[] = releaseResources.map((row) => ({ apiVersion: row.apiVersion, kind: row.kind, namespace: row.namespace ?? undefined, name: row.name, status: "tracked", statusMessage: "Tracked in mock Helm release", inManifest: true, explicitHelmLabel: true, liveResource: row }));
 	const ciliumSecret = live.find((row) => row.kind === "Secret" && row.name === "sh.helm.release.v1.cilium.v2");
-	return { summary, totals: { tracked: 4, unlabeledLive: 1, missing: 1, labelOnly: 0, unavailable: 0 }, resources: tracked.concat([{ apiVersion: "v1", kind: "ConfigMap", namespace: "platform", name: "metrics-gateway-dashboard", status: "missing", statusMessage: "Manifest resource is not present in mock live state.", inManifest: true, explicitHelmLabel: false }, { apiVersion: "v1", kind: "Secret", namespace: "kube-system", name: "sh.helm.release.v1.cilium.v2", status: "unlabeledLive", statusMessage: "Live Helm storage Secret is outside the selected release manifest.", inManifest: false, explicitHelmLabel: false, liveResource: ciliumSecret }]), warnings: [] };
+	return { summary, totals: { tracked: tracked.length, unlabeledLive: 1, missing: 1, labelOnly: 0, unavailable: 0 }, resources: tracked.concat([{ apiVersion: "v1", kind: "ConfigMap", namespace: "platform", name: "metrics-gateway-dashboard", status: "missing", statusMessage: "Manifest resource is not present in mock live state.", inManifest: true, explicitHelmLabel: false }, { apiVersion: "v1", kind: "Secret", namespace: "kube-system", name: "sh.helm.release.v1.cilium.v2", status: "unlabeledLive", statusMessage: "Live Helm storage Secret is outside the selected release manifest.", inManifest: false, explicitHelmLabel: false, liveResource: ciliumSecret }]), warnings: [] };
 }
 
 function incidents(cluster = "mock-dev"): IncidentCockpitSummary {

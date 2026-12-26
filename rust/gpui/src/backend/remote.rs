@@ -92,6 +92,7 @@ macro_rules! route {
 impl Backend for DesktopBackend {
     super::mcp::local!();
     super::flux_operations::remote!();
+    super::areas::remote!();
     super::recovery::remote!();
     super::session_controls::local!();
     super::account::remote!();
@@ -438,13 +439,7 @@ impl Backend for DesktopBackend {
                     .map(|namespace| vec![namespace])
                     .collect()
             };
-            let mut result = ScopeResult {
-                namespaces: vec![],
-                resources: vec![],
-                warnings: vec![],
-                versions: Default::default(),
-                listed: vec![],
-            };
+            let mut result = ScopeResult::default();
             // Kind alone does not name a resource type: custom resources from two API
             // groups can share a kind and object names.
             let mut seen = std::collections::HashSet::new();

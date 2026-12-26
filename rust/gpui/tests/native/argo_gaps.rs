@@ -44,11 +44,14 @@ fn reconnecting_a_remembered_profile_ignores_typed_credentials(cx: &mut TestAppC
 
 fn forget(cx: &mut TestAppContext, h: gpui_kit::AnyWindowHandle, id: &str) {
     step(cx, h, |w, cx| {
-        scroll::reveal(w, "detail-body", "argo-connect-open", cx);
-        w.click("argo-connect-open", cx);
-        w.render_frame(cx);
+        // A failed attempt leaves the dialog open for the retry.
+        if w.try_find("argo-connection-dialog").is_none() {
+            scroll::reveal(w, "detail-body", "argo-connect-open", cx);
+            w.click("argo-connect-open", cx);
+            w.render_frame(cx);
+        }
         let id = format!("argo-forget:{id}");
-        scroll::reveal(w, "detail-body", &id, cx);
+        scroll::reveal(w, "argo-connection-dialog", &id, cx);
         w.click(id, cx);
     });
 }
@@ -196,6 +199,57 @@ fn forget_does_not_delete_credential_when_reconnect_opt_out_cannot_save(cx: &mut
                 .contains("before credential deletion")
         )
     });
+}
+
+#[gpui_kit::test]
+fn unavailable_tunnel_shows_why_and_never_submits_the_hidden_url(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend
+        .argo
+        .unavailable_service
+        .store(true, Ordering::SeqCst);
+    let h = open_argo(cx, backend.clone());
+    step(cx, h, |w, cx| w.click("argo-connect-open", cx));
+    step(cx, h, |w, cx| {
+        w.click("argo-url", cx);
+        w.input("https://argo.example.test", cx);
+        w.click("argo-discovered", cx);
+    });
+    step(cx, h, |w, cx| {
+        assert!(
+            w.find("argo-unavailable:fixture-service")
+                .label()
+                .unwrap()
+                .contains("No ready pods")
+        );
+        assert!(w.try_find("argo-url").is_none());
+        w.click("argo-token", cx);
+        w.input("native-fixture-token", cx);
+    });
+    step(cx, h, |w, cx| w.click("argo-connect-submit", cx));
+    assert_eq!(backend.argo.connections.load(Ordering::SeqCst), 0);
+}
+
+#[gpui_kit::test]
+fn reviewing_an_unlabeled_http_service_keeps_both_warnings(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend.argo.http_service.store(true, Ordering::SeqCst);
+    let h = super::argo::preview(cx, backend.clone());
+    step(cx, h, |w, _| {
+        assert!(
+            w.find("argo-review-http")
+                .label()
+                .unwrap()
+                .contains("without TLS")
+        );
+        assert!(
+            w.find("argo-review-unlabeled")
+                .label()
+                .unwrap()
+                .contains("app.kubernetes.io/part-of=argocd")
+        );
+    });
+    assert_eq!(backend.argo.connections.load(Ordering::SeqCst), 0);
 }
 
 #[gpui_kit::test]

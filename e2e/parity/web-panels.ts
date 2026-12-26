@@ -101,6 +101,18 @@ export const panelActions = {
 	async expectMapNodeStatus(page, step) {
 		const node = await mapNode(page, step.id);
 		await node.getByText(step.status, { exact: true }).waitFor({ state: "visible" });
+		// Horizontal ellipsis is intentional. The font's vertical extent must fit the clip.
+		await node.locator(".truncate").evaluateAll((labels) => {
+			for (const label of labels) {
+				const range = document.createRange();
+				range.selectNodeContents(label);
+				const ink = range.getBoundingClientRect();
+				const box = label.getBoundingClientRect();
+				if (ink.top < box.top - 0.5 || ink.bottom > box.bottom + 0.5) {
+					throw new Error(`Map label "${label.textContent}" exceeds its vertical clip`);
+				}
+			}
+		});
 	},
 	async expectMapNodeInView(page, step) {
 		// xyflow's viewport is the `.svelte-flow` container. A node is in view when its box overlaps that box.

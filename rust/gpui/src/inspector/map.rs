@@ -8,6 +8,8 @@ mod consumers;
 mod derived;
 mod flow;
 mod focus;
+mod group_list;
+mod groups;
 mod links;
 mod loaded;
 mod motion;
@@ -115,6 +117,8 @@ pub(super) struct MapState {
     /// Set when the kind selection may have changed, so the next rebuild
     /// recomputes which nodes join as links.
     pub(super) links_stale: bool,
+    /// Groups by namespace and workload, and the table filter one opens with.
+    pub(super) groups: groups::GroupState,
 }
 
 impl MapState {
@@ -161,6 +165,7 @@ impl MapState {
             unselected_built: RefCell::default(),
             prepared: RefCell::default(),
             links_stale: false,
+            groups: Default::default(),
         }
     }
 }
@@ -229,6 +234,7 @@ impl Inspector {
                     this.save_preferences(cx);
                 }))
         });
+        let group_toggle = self.group_toggle(cx);
         let segment = |icon: &str, label: &'static str, active: bool| {
             let network = label == "Network Flow";
             let focus = mode_focus
@@ -334,6 +340,7 @@ impl Inspector {
                     .gap(px(8.))
                     .flex_wrap()
                     .children(full_toggle)
+                    .children(group_toggle)
                     .children(context_select)
                     .child(
                         div()
@@ -364,6 +371,7 @@ impl Inspector {
         let loading = self
             .loading
             .phase("map", matches!(self.map.topology, TopologyLoad::Loading));
+        let group_list = loading.ready().then(|| self.group_list(cx)).flatten();
         let body: Vec<AnyElement> = match (&self.map.topology, &view) {
             // As in OwnershipMap.svelte, a held indicator precedes a failure.
             _ if !loading.ready() => {
@@ -398,6 +406,7 @@ impl Inspector {
                     )
                     .into_any_element(),
             ],
+            (TopologyLoad::Ready(_), Some(_)) if self.map_draws_nothing() => Vec::new(),
             (TopologyLoad::Ready(_), Some(view)) if !view.nodes.is_empty() => {
                 let mut body = vec![
                     div()
@@ -543,6 +552,7 @@ impl Inspector {
                     .py(px(8.)),
                 )
             })
+            .children(group_list)
             .children(body)
     }
 }

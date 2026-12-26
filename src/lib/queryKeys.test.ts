@@ -64,6 +64,7 @@ const finiteKeys = [
 	queryKeys.helmReleases("dev"),
 	queryKeys.helmReleaseDetails("dev", "shop", "Secret", "release.v1"),
 	queryKeys.helmReleaseReconciliation("dev", "shop", "Secret", "release.v1"),
+	queryKeys.helmOperationState("dev", "shop", "Secret", "release.v1"),
 	queryKeys.rbacInspection("dev"),
 	queryKeys.incidentCockpit("dev", [{ kind: "Pod", namespace: "shop" }]),
 ];

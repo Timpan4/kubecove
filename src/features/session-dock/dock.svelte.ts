@@ -22,7 +22,10 @@ export interface ExecDockTab {
 	podUid?: string;
 	kubeconfigSourceKey?: string;
 	container: string;
+	/** Empty when attached. */
 	command: string[];
+	/** Joined to the running shell of the debug container `container`. */
+	attach?: boolean;
 	sessionId: string | null;
 	status: PodExecSessionStatus | "stopped";
 	/** Checked once the session ended. Null means not checked yet. */
@@ -38,7 +41,7 @@ export interface LogDockTab {
 	podState: PodState | null;
 }
 
-export type ExecDockStart = Pick<ExecDockTab, "resource" | "podUid" | "kubeconfigSourceKey" | "container" | "command">;
+export type ExecDockStart = Pick<ExecDockTab, "resource" | "podUid" | "kubeconfigSourceKey" | "container" | "command" | "attach">;
 
 // A tab keeps its session id after a failed stop, so it still offers Stop then.
 export function hasSession(tab: ExecDockTab): boolean {
@@ -175,6 +178,7 @@ registerOpenExecSessions({
 			podName: tab.resource.name,
 			container: tab.container,
 			command: tab.command,
+			attach: tab.attach,
 		})),
 	show: (sessionId) => {
 		const tab = sessionDock.tabs.find((candidate) => candidate.sessionId === sessionId);

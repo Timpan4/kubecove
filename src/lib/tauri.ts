@@ -48,6 +48,7 @@ export * from "./tauri-argo";
 export * from "./tauri-delivery";
 export * from "./tauri-request-path";
 export * from "./tauri-workload-diagnosis";
+export * from "./tauri-areas";
 export * from "./tauri-flux-automation";
 export * from "./tauri-profile";
 export * from "./tauri-recovery";

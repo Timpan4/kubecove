@@ -7,10 +7,12 @@ Current areas:
 - `app-updates/`
 - `argo/`
 - `command-palette/`
+- `external-metrics/`
 - `gitops/`
 - `helm/`
 - `incidents/`
 - `live-sessions/`
+- `plans/`
 - `rbac/`
 - `remote-connection/`
 - `resource-detail/`

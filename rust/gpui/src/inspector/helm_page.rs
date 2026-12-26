@@ -246,14 +246,18 @@ impl Inspector {
                     .or(namespace);
                 page.namespace = helm::resolve_namespace(page.releases(), namespace);
                 // `selectedHelmReleaseExists`: a vanished release closes its details.
+                // A new revision keeps the release open and reads its details again.
+                let mut revised = false;
                 page.selected = target_index.or_else(|| {
-                    previous.and_then(|previous| {
-                        page.releases()
-                            .iter()
-                            .position(|release| helm::same_release(release, &previous))
-                    })
+                    let previous = previous?;
+                    let index = page
+                        .releases()
+                        .iter()
+                        .position(|release| helm::same_name(release, &previous))?;
+                    revised = !helm::same_release(&page.releases()[index], &previous);
+                    Some(index)
                 });
-                if target_index.is_some() {
+                if target_index.is_some() || revised {
                     page.details = HelmDetails::default();
                 }
                 if page.selected.is_none() {
@@ -303,6 +307,7 @@ impl Inspector {
     pub(super) fn cancel_helm_reads(&mut self) {
         self.helm_page.load.cancel();
         self.helm_page.details.cancel();
+        self.helm_operations.cancel_reads();
     }
 
     fn filter_helm(&mut self, cx: &mut Context<Self>) {
@@ -366,6 +371,9 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if self.helm_operations.installing() {
+            return self.helm_install_page(window, cx);
+        }
         let frame = self.frame_width(window);
         let status = self
             .loading
@@ -413,7 +421,9 @@ impl Inspector {
             .filter(|_| !matches!(self.helm_item(index), Item::Header));
         let item = match self.helm_item(index) {
             Item::Header => {
-                dui::frame_header("package", "Helm", self.helm_context_badge()).pt(px(20.))
+                let mut actions = self.helm_context_badge();
+                actions.push(self.helm_install_button(cx));
+                dui::frame_header("package", "Helm", actions).pt(px(20.))
             }
             Item::Status => div().pt(px(16.)).child(
                 match (

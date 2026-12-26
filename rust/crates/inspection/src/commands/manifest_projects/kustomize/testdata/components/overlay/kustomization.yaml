@@ -1,0 +1,6 @@
+resources:
+  - ../base
+components:
+  - ../debug
+labels:
+  - pairs: {overlay: "yes"}

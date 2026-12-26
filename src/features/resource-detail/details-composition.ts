@@ -1,7 +1,7 @@
 import type { DeliveryBlocker, DeliveryTrace } from "@/lib/delivery-types";
 import type { FluxAutomationTrace, FluxTraceObject } from "@/lib/flux-automation-types";
 import { type GatewayInspection, inspectionSections } from "@/lib/gateway-inspection";
-import type { ProfileCondition, ProfileLinkState, ResourceProfile } from "@/lib/profile-types";
+import type { ProfileLinkState, ResourceProfile } from "@/lib/profile-types";
 import type { RolloutDiagnosis } from "@/lib/rollout-types";
 import type { StorageDiagnosis } from "@/lib/storage-diagnosis";
 import type { RequestPath } from "@/lib/types";
@@ -9,6 +9,7 @@ import type { WorkloadDiagnosis } from "@/lib/workload-diagnosis-types";
 import { factFails } from "./flux-automation";
 import type { IncidentSignal } from "./helpers";
 import type { ImagePullEvidence } from "./pod-image-pull-evidence";
+import { needsAttention } from "./resource-profile";
 
 // Which Details section comes first, and which one states a cause that several of them know.
 // `rust/gpui/src/inspector/details_tab/composition.rs` makes the same choices.
@@ -53,9 +54,6 @@ const SECTION_ORDER: SectionId[] = ["storage", "imagePull", "diagnosis", "rollou
 /** What a profile reads as wrong. A denied or unavailable read is a gap, which the section shows wherever it is. */
 const BROKEN_LINKS = new Set<ProfileLinkState>(["missing", "replaced", "unowned"]);
 
-/** The profile shows a value for an earlier generation as neutral, so it is no current problem. */
-const needsAttention = ({ tone, stale }: ProfileCondition) => tone === "attention" && !stale;
-
 const objectFails = ({ facts }: FluxTraceObject) => facts.some(factFails);
 
 const rolloutFails = ({ rollout }: DetailsEvidence) =>
@@ -86,7 +84,8 @@ const PROBLEMS = {
 		automation.notification.some(objectFails))),
 	delivery: ({ delivery }) => delivery?.state === "failed" || delivery?.state === "blocked" || delivery?.state === "held",
 	profile: ({ profile }) => Boolean(profile && (
-		profile.conditions.some(needsAttention) || profile.links.some(({ state }) => BROKEN_LINKS.has(state)))),
+		profile.conditions.some(needsAttention) || profile.links.some(({ state, condition }) =>
+			BROKEN_LINKS.has(state) || (condition !== undefined && needsAttention(condition))))),
 	consumers: () => false,
 } satisfies Record<SectionId, (evidence: DetailsEvidence) => boolean>;
 

@@ -22,8 +22,17 @@ pub(super) struct Source {
 }
 
 /// The source a controller consumes first, then the sources that one is made from.
+/// What a controller applies next: one artifact of one source object.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SourceArtifact {
+    pub(crate) title: String,
+    uid: String,
+    revision: String,
+    digest: Option<String>,
+}
+
 #[derive(Default)]
-pub(super) struct Sources {
+pub(in crate::commands::delivery) struct Sources {
     pub(super) chain: Vec<Source>,
     pub(super) gaps: Vec<DeliveryGap>,
     /// Inputs exist that were not read.
@@ -40,7 +49,7 @@ struct Named {
 
 /// Resolves the sources of `object`. With `refused`, the controller reports that it may not use
 /// the reference, so what that source offers is not available to it and is not read.
-pub(super) async fn resolve(
+pub(in crate::commands::delivery) async fn resolve(
     reader: &Reader<'_>,
     object: &FluxObject<'_>,
     refused: Option<String>,
@@ -336,6 +345,17 @@ impl Sources {
                     .map(str::to_string),
                 ..source.reported("status.artifact.revision")
             },
+        })
+    }
+
+    /// The exact artifact behind [`Self::available`].
+    pub(in crate::commands::delivery) fn artifact(&self) -> Option<SourceArtifact> {
+        let source = self.consumed()?.object.as_ref()?;
+        Some(SourceArtifact {
+            title: source.title(),
+            uid: source.reference.uid.clone()?,
+            revision: source.text("/status/artifact/revision")?.to_string(),
+            digest: source.text("/status/artifact/digest").map(str::to_string),
         })
     }
 

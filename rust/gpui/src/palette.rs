@@ -11,6 +11,7 @@ pub const NAMESPACE_CAP: usize = 8;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {
     WorkspaceOverview,
+    Fleet,
     ClusterOverview,
     Resources(Option<&'static str>),
     /// A built-in sidebar category, such as Network, by its sidebar label.
@@ -21,6 +22,8 @@ pub enum Destination {
     PortForwards,
     GitOps(crate::gitops_surface::Focus),
     Helm,
+    HelmInstall,
+    Manifests,
     Rbac(Option<crate::rbac::RbacView>),
     Settings,
     Launcher,
@@ -45,6 +48,7 @@ fn entry(id: String, label: String, destination: Destination) -> NavEntry {
 /// `STATIC_SECTION_NAMES` with each section's label and curated children.
 const SECTIONS: &[(&str, &str, &[&str])] = &[
     ("workspaceOverview", "Workspace Overview", &[]),
+    ("fleet", "Fleet", &[]),
     (
         "clusterOverview",
         "Cluster Overview",
@@ -101,9 +105,12 @@ const SECTIONS: &[(&str, &str, &[&str])] = &[
             "Flux Image Repositories",
             "Flux Image Policies",
             "Flux Image Update Automations",
+            "Definitions",
+            "Administration",
         ],
     ),
-    ("helm", "Helm", &["Releases"]),
+    ("helm", "Helm", &["Releases", "Install chart"]),
+    ("manifests", "Manifests", &[]),
     ("incidents", "Incidents", &[]),
     ("portForwards", "Port Forwards", &[]),
     (
@@ -122,6 +129,8 @@ const SECTIONS: &[(&str, &str, &[&str])] = &[
 fn destination(section: &str, label: &'static str, child: Option<&'static str>) -> Destination {
     match section {
         "workspaceOverview" => Destination::WorkspaceOverview,
+        "fleet" => Destination::Fleet,
+        "manifests" => Destination::Manifests,
         "clusterOverview" => child.map_or(Destination::ClusterOverview, |kind| {
             Destination::Resources(Some(kind))
         }),
@@ -136,6 +145,11 @@ fn destination(section: &str, label: &'static str, child: Option<&'static str>) 
         "portForwards" => Destination::PortForwards,
         "argo" => {
             use crate::gitops_surface::{ARGO_KINDS, FLUX_FAMILIES, Focus};
+            match child {
+                Some("Definitions") => return Destination::GitOps(Focus::Definitions),
+                Some("Administration") => return Destination::GitOps(Focus::Administration),
+                _ => {}
+            }
             let focus = child
                 .and_then(|child| {
                     ARGO_KINDS
@@ -156,6 +170,7 @@ fn destination(section: &str, label: &'static str, child: Option<&'static str>) 
                 .unwrap_or(Focus::Section);
             Destination::GitOps(focus)
         }
+        "helm" if child == Some("Install chart") => Destination::HelmInstall,
         "helm" => Destination::Helm,
         "rbac" => Destination::Rbac(child.and_then(|child| {
             crate::rbac::RbacView::ALL

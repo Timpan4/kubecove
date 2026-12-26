@@ -27,6 +27,11 @@ fn scaled_text(content: impl Into<SharedString>, size: f32, z: f32) -> Div {
     ui::text(content, size * z, size * 1.25 * z).whitespace_nowrap()
 }
 
+// Truncation clips on both axes. Leave room for descenders even at fit zoom.
+fn card_text(content: impl Into<SharedString>, size: f32, z: f32) -> Div {
+    ui::text(content, size * z, (size + 6.) * z).whitespace_nowrap()
+}
+
 pub(super) fn resource_card(
     node: &FlowNode,
     resource: &TopologyNode,
@@ -50,12 +55,12 @@ pub(super) fn resource_card(
             .overflow_hidden()
             .child(ui::icon(icon, 16. * z, tone))
             .child(
-                scaled_text(resource.kind.clone(), 14., z)
+                card_text(resource.kind.clone(), 14., z)
                     .flex_none()
                     .text_color(tone),
             )
             .child(
-                scaled_text(resource.name.clone(), 14., z)
+                card_text(resource.name.clone(), 14., z)
                     .min_w_0()
                     .truncate()
                     .font_weight(FontWeight::SEMIBOLD)
@@ -95,7 +100,7 @@ pub(super) fn resource_card(
             .border_color(color.opacity(0.55))
             .bg(Palette::violet500(0.23))
             .child(
-                scaled_text(label.to_string(), 12., z)
+                card_text(label.to_string(), 12., z)
                     .truncate()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(mix(color, Tokens::foreground(), 0.55)),
@@ -158,7 +163,7 @@ pub(super) fn resource_card(
             .border_color(chip.opacity(0.36))
             .bg(chip.opacity(0.1))
             .child(
-                scaled_text(text, 11., z)
+                card_text(text, 11., z)
                     .font_weight(FontWeight::BOLD)
                     .text_color(mix(chip, Tokens::foreground(), 0.88))
                     .truncate(),
@@ -207,7 +212,7 @@ pub(super) fn resource_card(
                         .child(ui::icon(icon, 14. * z, tone)),
                 )
                 .child(
-                    scaled_text(card.name, 14., z)
+                    card_text(card.name, 14., z)
                         .flex_1()
                         .min_w_0()
                         .truncate()
@@ -215,7 +220,7 @@ pub(super) fn resource_card(
                         .text_color(Tokens::foreground()),
                 )
                 .child(
-                    scaled_text(card.kind_label, 10., z)
+                    card_text(card.kind_label, 10., z)
                         .flex_none()
                         .max_w(s(92.))
                         .truncate()
@@ -224,8 +229,8 @@ pub(super) fn resource_card(
                 ),
         )
         .child(
-            scaled_text(card.meta, 12., z)
-                .mt(s(4.))
+            card_text(card.meta, 12., z)
+                .mt(s(1.))
                 .pl(s(32.))
                 .truncate()
                 .text_color(Tokens::muted_foreground()),
@@ -243,7 +248,7 @@ pub(super) fn resource_card(
                 .pt(s(6.))
                 .child(marker)
                 .child(
-                    scaled_text(card.status.clone(), 12., z)
+                    card_text(card.status.clone(), 12., z)
                         .id("map-node-status")
                         .test_support()
                         .aria_label(card.status)
@@ -255,12 +260,12 @@ pub(super) fn resource_card(
                 .when_some(card.ready, |footer, ready| {
                     footer
                         .child(
-                            scaled_text("•", 12., z)
+                            card_text("•", 12., z)
                                 .flex_none()
                                 .text_color(Tokens::muted_foreground()),
                         )
                         .child(
-                            scaled_text(ready, 12., z)
+                            card_text(ready, 12., z)
                                 .min_w_0()
                                 .truncate()
                                 .font_weight(FontWeight::SEMIBOLD)

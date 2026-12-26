@@ -82,6 +82,7 @@ impl Inspector {
         }
         self.map.context = Some(context);
         self.load_topology(cx);
+        self.end_table_group(cx);
     }
 
     fn open_map_context(&mut self, cx: &mut Context<Self>) {

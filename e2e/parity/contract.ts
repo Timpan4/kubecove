@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { JsonValue } from "../../src/lib/types";
 
 import { mergeActionMaps } from "./action-maps";
+import { areaSteps } from "./contract-areas";
 import { argoRecoverySteps } from "./contract-argo-recovery";
 import { compareSteps } from "./contract-compare";
 import { coverageSteps } from "./contract-coverage";
@@ -33,6 +34,7 @@ import { yamlSteps } from "./contract-yaml";
 import { isString, object, string } from "./contract-values";
 
 const parsers = mergeActionMaps(
+	areaSteps,
 	argoRecoverySteps,
 	compareSteps,
 	coverageSteps,

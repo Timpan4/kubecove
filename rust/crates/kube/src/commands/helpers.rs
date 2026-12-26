@@ -1,6 +1,7 @@
 pub mod client_cache;
 pub(crate) mod client_cancellation;
 pub(crate) mod credential_mode;
+mod digest;
 pub mod forwarded_bearer;
 mod health;
 pub mod http_activity;
@@ -13,7 +14,11 @@ mod stateful_set;
 pub use stateful_set::StatefulSetTarget;
 mod time;
 mod validation;
+pub mod write_outcome;
+mod yaml_limit;
+pub use digest::sha256_hex;
 pub use validation::{validate_api_resource, validate_namespace, validate_path_segment};
+pub use yaml_limit::{YamlBudget, YamlReadError, check_yaml, parse_yaml};
 
 pub use health::{
     Readiness, SharedAssessments, assess_kubernetes_health, kubernetes_assessment,
@@ -23,8 +28,8 @@ pub use metadata::{
     FluxOwnershipIndex, GitOpsClaim, argo_app_name, base_resource_summary,
     base_resource_summary_from, enrich_resource_summaries_with_flux_inventory,
     extract_git_ops_owner, extract_helm_release, extract_owner_ref, extract_owner_ref_summary,
-    fetch_flux_ownership_index, filter_flux_ownership_index, git_ops_claims, is_ownership_key,
-    parse_inventory_id, read_flux_ownership_index,
+    fetch_flux_ownership_index, filter_flux_ownership_index, flux_operator_owner, git_ops_claims,
+    is_ownership_key, parse_inventory_id, read_flux_ownership_index,
 };
 #[cfg(feature = "bench-support")]
 pub use metadata::{

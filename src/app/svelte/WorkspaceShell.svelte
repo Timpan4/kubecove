@@ -411,6 +411,7 @@
 						onOpenArgo={openArgo}
 						onOpenIncidents={openIncidents}
 						onOpenPortForwards={openPortForwards}
+						onCompareContexts={() => selectNode({ type: "section", section: "fleet" })}
 						onOpenLauncher={openLauncher}
 					/>
 				{:else if isNamespaceList}
@@ -475,7 +476,7 @@
 								inspectResource(gitOpsSelectionResource({ type: "argoApp", item: app }), "argo")}
 						/>
 					</section>
-				{:else if viewMode === "argo" || viewMode === "helm" || viewMode === "rbac" || viewMode === "incidents" || viewMode === "portForwards" || viewMode === "settings"}
+				{:else if viewMode === "fleet" || viewMode === "manifests" || viewMode === "argo" || viewMode === "helm" || viewMode === "rbac" || viewMode === "incidents" || viewMode === "portForwards" || viewMode === "settings"}
 					<AppSurfaces
 						{workspace}
 						{workspaceReadContext}
@@ -500,6 +501,7 @@
 						onRbacVerifierReturn={controller.rbacVerifierReturnNavigation ? returnFromRbacVerifier : undefined}
 						rbacVerifierReturnLabel={controller.rbacVerifierReturnLabel}
 						onCloseSettings={closeSettings}
+						onOpenHelmRelease={openHelmReleaseFromResource}
 					/>
 				{:else}
 					<section class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:p-6">

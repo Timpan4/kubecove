@@ -33,7 +33,7 @@
 		savedPortForwardLabel,
 	} from "@/features/live-sessions/helpers";
 	import { type LiveSessionRowActions, savedForwardRowId } from "./rowActions.svelte";
-	import { podExecCommandText } from "./podExecHelpers";
+	import { podExecActivity } from "./podExecHelpers";
 	import type { PodExecSessionSummary, PortForwardSessionSummary } from "@/lib/types";
 	import type { SavedPortForward, SavedWorkspace } from "@/lib/workspace-model";
 	import StatGrid from "@/components/StatGrid.svelte";
@@ -417,7 +417,7 @@
 									{/if}
 								</TableCell>
 								<TableCell class="truncate px-3 py-2">{session.namespace}</TableCell>
-								<TableCell class="truncate px-3 py-2">{podExecCommandText(session.command)}</TableCell>
+								<TableCell class="truncate px-3 py-2">{podExecActivity(session)}</TableCell>
 									<TableCell class="truncate px-3 py-2">{session.status}</TableCell>
 									<TableCell class="truncate px-3 py-2"><TimestampText value={session.startedAt} precision="second" /></TableCell>
 									<TableCell class="px-3 py-2">

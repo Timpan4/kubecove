@@ -54,6 +54,8 @@ pub(super) struct FakeState {
     pub logout_requested: Notify,
     /// The logout endpoint fails without revoking while set.
     pub refuse_logouts: AtomicBool,
+    /// What the container file route sends, and the transfer the server then lists.
+    pub download: Mutex<(String, Value)>,
     /// WebSocket connections the client has not closed yet.
     pub open_sockets: AtomicUsize,
     sockets: Mutex<Vec<mpsc::UnboundedSender<Option<String>>>>,
@@ -243,6 +245,12 @@ async fn route(
         ("POST", "/api/v1/session/close") => {
             *state.closes.lock().unwrap() += 1;
             (200, "true".into())
+        }
+        ("POST", path) if path.starts_with("/api/v1/container-files/") && signed_in => {
+            (200, state.download.lock().unwrap().0.clone())
+        }
+        ("POST", "/api/v1/invoke/get_container_transfer") if signed_in => {
+            (200, state.download.lock().unwrap().1.to_string())
         }
         ("POST", path) if path.starts_with("/api/v1/invoke/") && signed_in => (200, "true".into()),
         _ if !signed_in => refusal(401, "OIDC sign-in is required or has expired", "forbidden"),

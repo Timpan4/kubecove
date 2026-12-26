@@ -23,6 +23,7 @@ pub(super) struct State {
     pub application_page: Cell<usize>,
     pub workspace: Option<String>,
     focus: RefCell<HashMap<String, ButtonFocus>>,
+    pub cost: super::workload_cost::CostOverview,
 }
 struct ButtonFocus {
     handle: FocusHandle,

@@ -1,6 +1,7 @@
 //! The map's view of the shown graph, rebuilt only when an input that decides
 //! it changed.
 
+use super::groups::Drawn;
 use super::{Inspector, TopologyLoad};
 use crate::model::SelectionIdentity;
 use crate::topology::{self, Index};
@@ -14,6 +15,7 @@ pub(super) struct PreparedMap {
     rows: u64,
     /// The "Hide historical ReplicaSets" toggle the layout was filtered with.
     hide_historical: bool,
+    drawn: Drawn,
     links: Option<Vec<bool>>,
     source: topology::Source,
     data: Rc<topology::Prepared>,
@@ -52,6 +54,8 @@ impl ViewInputs {
 impl Inspector {
     pub(in crate::inspector) fn rebuild_map(&mut self) {
         let links_stale = std::mem::take(&mut self.map.links_stale);
+        // The same changes that can move a link can move a count.
+        self.sync_groups(links_stale);
         let view = match (&self.map.topology, &self.map.index) {
             (TopologyLoad::Ready(topology), Some(index)) => {
                 let _span = crate::frame_profile::scope("map", "prepare_view");
@@ -90,18 +94,21 @@ impl Inspector {
     fn new_prepared_map(&self, topology: &ResourceTopology, index: &Arc<Index>) -> PreparedMap {
         let hide_historical = self.filters.hide_historical_replicasets;
         let links = self.map_links(topology, index);
-        let source = topology::Source::join(index.clone(), topology, &self.visible);
+        let mut source = topology::Source::join(index.clone(), topology, self.map_rows());
+        let drawn = self.drawn(index);
+        source.set_branch(drawn.mask(index));
         let data = topology::prepare(
             topology,
-            &self.visible,
+            self.map_rows(),
             &source,
             links.as_deref(),
             hide_historical,
         );
 
         PreparedMap {
-            rows: self.visible.generation(),
+            rows: self.map_rows().generation(),
             hide_historical,
+            drawn,
             links,
             source,
             data: Rc::new(data),
@@ -115,11 +122,14 @@ impl Inspector {
         index: &Index,
         links_stale: bool,
     ) {
-        let rows = self.visible.generation();
+        let rows = self.map_rows().generation();
         let hide_historical = self.filters.hide_historical_replicasets;
-        let joined = prepared.source.matches(&self.visible);
-        let same_filter =
-            joined && prepared.rows == rows && prepared.hide_historical == hide_historical;
+        let joined = prepared.source.matches(self.map_rows());
+        let drawn = self.drawn(index);
+        let same_filter = joined
+            && prepared.rows == rows
+            && prepared.hide_historical == hide_historical
+            && prepared.drawn == drawn;
         if same_filter && !links_stale {
             return;
         }
@@ -132,11 +142,15 @@ impl Inspector {
         }
 
         if !joined {
-            prepared.source.rejoin(topology, &self.visible);
+            prepared.source.rejoin(topology, self.map_rows());
+        }
+        if prepared.drawn != drawn {
+            prepared.source.set_branch(drawn.mask(index));
+            prepared.drawn = drawn;
         }
         let changed = topology::prepare_changed(
             topology,
-            &self.visible,
+            self.map_rows(),
             &prepared.source,
             links.as_deref(),
             hide_historical,

@@ -6,6 +6,7 @@
 
 mod connection;
 mod connection_dialog;
+mod connection_setup;
 mod connection_view;
 mod highlight;
 mod observed;

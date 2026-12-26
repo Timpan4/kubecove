@@ -1,0 +1,45 @@
+generatorOptions:
+  labels:
+    generated: "true"
+  annotations:
+    note: shared
+configMapGenerator:
+  - name: merged
+    literals:
+      - kept=base
+      - changed=base
+  - name: replaced
+    literals:
+      - gone=base
+  - name: files
+    files:
+      - config/app.properties
+      - renamed.txt=config/note.txt
+  - name: env
+    envs:
+      - config/app.env
+  - name: empty
+  - name: quoted
+    literals:
+      - a="double"
+      - b='single'
+      - c=x=y
+      - d=<&>
+  - name: plain-name
+    options:
+      disableNameSuffixHash: true
+      immutable: true
+      labels:
+        own: label
+    literals: [k=v]
+secretGenerator:
+  - name: typed
+    type: example.com/custom
+    literals:
+      - user=example
+  - name: long
+    files:
+      - config/note.txt
+  - name: hollow
+resources:
+  - pod.yaml

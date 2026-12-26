@@ -337,7 +337,7 @@ impl Inspector {
                 )
                 .into_any_element(),
             text(session.namespace.clone()),
-            text(exec_command(&session.command)),
+            text(exec_activity(session)),
             text(exec_status(session.status)),
             super::timestamp_text::with_tooltip(
                 format!("exec-started:{id}"),

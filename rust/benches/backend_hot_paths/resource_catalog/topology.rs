@@ -346,3 +346,20 @@ mod network_topology_endpoint_slice_and_selector_500_services {
             .bench_values(|fixture| black_box(build_network_topology(fixture)));
     }
 }
+
+// Workload groups of a whole graph, ids resolved first, as both clients receive them.
+mod topology_groups_5k_workloads {
+    use super::*;
+    use kubecove_lib::models::{NO_WORKLOAD, resolve_topology_workloads};
+
+    #[codspeed_divan_compat::bench]
+    fn topology_groups_5k_workloads(bencher: codspeed_divan_compat::Bencher) {
+        assert_eq!(GROUPS_INPUT.nodes.len(), 15_620);
+        let heads: HashSet<i32> = GROUPS_INPUT.workloads.iter().copied().collect();
+        // One group per workload, and the ConfigMaps that several workloads share.
+        assert_eq!(heads.len(), 5_001);
+        assert!(heads.contains(&NO_WORKLOAD));
+
+        bencher.bench(|| black_box(resolve_topology_workloads(black_box(&GROUPS_INPUT))));
+    }
+}

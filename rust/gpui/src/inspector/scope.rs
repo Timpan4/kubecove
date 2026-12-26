@@ -123,6 +123,7 @@ impl SharedScopeReads {
                             result.resources.extend(custom.resources);
                             result.warnings.extend(custom.warnings);
                             result.listed.extend(custom.listed);
+                            result.failed.extend(custom.failed);
                         }
                         // The backend's combined read fails with its custom kinds.
                         Err(error) => *slot = Err(error),
@@ -318,6 +319,7 @@ impl Inspector {
         }
         self.map.network = network;
         self.load_topology(cx);
+        self.end_table_group(cx);
     }
 
     pub(super) fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {

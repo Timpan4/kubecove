@@ -47,3 +47,6 @@ Thumbs.db
 .e2e/
 .t/
 e2e/artifacts/
+
+# Built by scripts/helm-engine.mjs
+/rust/bin/helm-engine-*

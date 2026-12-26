@@ -16,6 +16,8 @@ pub struct Source {
     topology_index: Arc<Index>,
     rows: RowsId,
     matches: Vec<RowMatch>,
+    /// The nodes of the open group, while the map shows one group only.
+    branch: Option<Vec<bool>>,
     layout: RefCell<layout::Scratch>,
     filter: RefCell<Filter>,
 }
@@ -78,6 +80,7 @@ impl Source {
             topology_index: index,
             rows: rows.source().identity(),
             matches: Vec::new(),
+            branch: None,
             layout: RefCell::default(),
             filter: RefCell::default(),
         };
@@ -124,6 +127,11 @@ impl Source {
         }
 
         self.rows = prepared.identity();
+    }
+
+    /// Limits later marks to `branch`, or to the whole graph without one.
+    pub fn set_branch(&mut self, branch: Option<Vec<bool>>) {
+        self.branch = branch;
     }
 
     pub fn matches(&self, rows: &Visible) -> bool {
@@ -193,7 +201,8 @@ impl Source {
     /// `filterHistoricalReplicaSets` does on the web.
     pub(super) fn mark(&self, rows: &Visible, links: Option<&[bool]>, hide_historical: bool) {
         let filter = &mut *self.filter.borrow_mut();
-        let is_hidden = |node: usize| hide_historical && self.historical[node];
+        let outside = |node: usize| self.branch.as_ref().is_some_and(|branch| !branch[node]);
+        let is_hidden = |node: usize| (hide_historical && self.historical[node]) || outside(node);
 
         filter.reset(self.canonical.len());
         self.keep_matches(filter, rows, is_hidden);
@@ -204,7 +213,7 @@ impl Source {
             self.keep_ancestors(filter, is_hidden);
         }
 
-        let kept_all_ancestors = links.is_none() && !hide_historical;
+        let kept_all_ancestors = links.is_none() && !hide_historical && self.branch.is_none();
         filter.ancestor_closed = kept_all_ancestors || self.keeps_every_owner(&filter.kept);
     }
 

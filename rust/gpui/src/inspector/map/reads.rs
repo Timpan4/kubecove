@@ -136,6 +136,9 @@ impl Inspector {
                                 this.map.read.error = None;
                                 let previous = this.map.show_topology(loaded);
                                 loaded::retire(previous, cx.background_executor());
+                                if this.map.groups.filters_table() {
+                                    this.filter_search(cx);
+                                }
                             }
                             Err(error) if matches!(this.map.topology, TopologyLoad::Ready(_)) => {
                                 this.map.read.error = Some(error);

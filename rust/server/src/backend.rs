@@ -1,8 +1,11 @@
 use kubecove_lib::{
     commands::{
         AccountStore, AppUsageMonitor, ArgoConnectionStore, BackendCancellationRegistry,
-        ClusterLiveStore, FluxOperationReviewStore, PodExecRegistry, PortForwardRegistry,
-        ResourceActionReviewStore, SessionScope, StreamRegistry, cancel_workspace_requests,
+        ClusterLiveStore, ContainerTransferRegistry, ContainerTransferReviewStore,
+        DebugContainerReviewStore, ExternalProviderStore, FluxOperationReviewStore, HelmChartStore,
+        HelmOperationReviewStore, HelmRunRegistry, PlanReviewStore, PlanRunRegistry,
+        PodExecRegistry, PortForwardRegistry, ResourceActionReviewStore, SessionScope,
+        StreamRegistry, cancel_workspace_requests,
     },
     models::AppError,
     runtime::State,
@@ -20,6 +23,15 @@ pub struct BackendState {
     pub resource_action_reviews: ResourceActionReviewStore,
     pub account: AccountStore,
     pub flux_operation_reviews: FluxOperationReviewStore,
+    pub debug_container_reviews: DebugContainerReviewStore,
+    pub plan_reviews: PlanReviewStore,
+    pub plan_runs: PlanRunRegistry,
+    pub external_providers: ExternalProviderStore,
+    pub container_transfer_reviews: ContainerTransferReviewStore,
+    pub container_transfers: ContainerTransferRegistry,
+    pub helm_operation_reviews: HelmOperationReviewStore,
+    pub helm_runs: HelmRunRegistry,
+    pub helm_charts: HelmChartStore,
     pub scope: Arc<SessionScope>,
 }
 
@@ -45,6 +57,15 @@ impl BackendState {
             resource_action_reviews: ResourceActionReviewStore::default(),
             account,
             flux_operation_reviews: FluxOperationReviewStore::default(),
+            debug_container_reviews: DebugContainerReviewStore::default(),
+            plan_reviews: PlanReviewStore::default(),
+            plan_runs: PlanRunRegistry::default(),
+            external_providers: ExternalProviderStore::default(),
+            container_transfer_reviews: ContainerTransferReviewStore::default(),
+            container_transfers: ContainerTransferRegistry::default(),
+            helm_operation_reviews: HelmOperationReviewStore::default(),
+            helm_runs: HelmRunRegistry::default(),
+            helm_charts: HelmChartStore::default(),
             scope,
         }
     }
@@ -59,6 +80,7 @@ impl BackendState {
         self.streams.stop_all();
         self.pod_exec.stop_all();
         self.port_forwards.stop_all();
+        self.container_transfers.stop_all();
     }
 
     pub async fn cleanup(&self) -> Result<(), AppError> {
@@ -95,4 +117,13 @@ managed_state! {
     resource_action_reviews: ResourceActionReviewStore,
     account: AccountStore,
     flux_operation_reviews: FluxOperationReviewStore,
+    debug_container_reviews: DebugContainerReviewStore,
+    plan_reviews: PlanReviewStore,
+    plan_runs: PlanRunRegistry,
+    external_providers: ExternalProviderStore,
+    container_transfer_reviews: ContainerTransferReviewStore,
+    container_transfers: ContainerTransferRegistry,
+    helm_operation_reviews: HelmOperationReviewStore,
+    helm_runs: HelmRunRegistry,
+    helm_charts: HelmChartStore,
 }

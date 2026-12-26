@@ -3,6 +3,7 @@ import type { Query, QueryClient } from "@tanstack/svelte-query";
 import { finiteReadMeta } from "./finite-read-lifecycle";
 import type { FluxAutomationTarget } from "./flux-automation-types";
 import { type KindFetchKey, kindKey } from "./kind-identity";
+import type { RbacAccessReviewTarget } from "./rbac-types";
 import { kubeconfigSourceKey } from "./settings";
 import type {
 	FluxResourceKind,
@@ -55,7 +56,17 @@ const F = {
 	sourceConsumers: finite("source-consumers"),
 	storageDiagnosis: finite("storage-diagnosis"),
 	workloadDiagnosis: finite("workload-diagnosis"),
+	capacityChain: finite("capacity-chain"),
+	accessExplanation: finite("access-explanation"),
+	fleetContext: finite("fleet-context"),
+	fleetApis: finite("fleet-apis"),
 	resourceProfile: finite("resource-profile"),
+	externalProviders: nonFinite("external-providers"),
+	externalProviderCheck: finite("external-provider-check"),
+	metricHistory: finite("metric-history"),
+	costAllocation: finite("cost-allocation"),
+	resourceProfiles: nonFinite("resource-profiles"),
+	resourceProfileCheck: finite("resource-profile-check"),
 	argoConnectionStatuses: nonFinite("argo-connection-status"),
 	argoServerDiscovery: finite("argo-server-discovery"),
 	argoDetect: finite("argo-detect"),
@@ -70,11 +81,18 @@ const F = {
 	fluxResources: finite("flux-resources"),
 	fluxResourceDetails: finite("flux-resource-details"),
 	gitOpsControllers: finite("gitops-controllers"),
+	gitOpsSharedFailures: finite("gitops-shared-failures"),
+	gitOpsArgoAdmin: finite("gitops-argo-admin"),
+	gitOpsFluxAdmin: finite("gitops-flux-admin"),
+	gitOpsCredentialSecrets: finite("gitops-credential-secrets"),
 	fluxAutomation: finite("flux-automation"),
 	fluxOperationState: finite("flux-operation-state"),
+	debugContainerState: finite("debug-container-state"),
+	debugContainerStatus: finite("debug-container-status"),
 	helmReleases: finite("helm-releases"),
 	helmReleaseDetails: finite("helm-release-details"),
 	helmReleaseReconciliation: finite("helm-release-reconciliation"),
+	helmOperationState: finite("helm-operation-state"),
 	rbacInspection: finite("rbac-inspection"),
 	incidentCockpit: finite("incident-cockpit"),
 	portForwards: nonFinite("port-forwards"),
@@ -190,6 +208,13 @@ export const queryKeys = {
 	) => scoped(F.resourceTopology, source, context, sortedNamespaces(namespaces), mode, customResourceKinds),
 	resourceMetrics: (context: string, namespaces: string[], source?: string) =>
 		scoped(F.resourceMetrics, source, context, sortedNamespaces(namespaces)),
+	externalProviders: contextRead(F.externalProviders),
+	externalProviderCheck: (context: string, providerId: string, source?: string) =>
+		scoped(F.externalProviderCheck, source, context, providerId),
+	metricHistory: (resource: ResourceSummary, providerId: string, range: string, source?: string) =>
+		resourceKey(F.metricHistory, resource, source, resource.uid ?? "", providerId, range),
+	costAllocation: (context: string, namespaces: string[], providerId: string, grouping: string, range: string, source?: string, workload?: ResourceSummary) =>
+		scoped(F.costAllocation, source, context, sortedNamespaces(namespaces), providerId, grouping, range, workload?.kind ?? "", workload?.name ?? "", workload?.uid ?? ""),
 	resourceDetailsScope: (resource: ResourceSummary, source?: string) =>
 		resourceKey(F.resourceDetails, resource, source),
 	resourceDetails: (resource: ResourceSummary, source?: string, view: ResourceReadView = {}) =>
@@ -214,11 +239,24 @@ export const queryKeys = {
 		resourceKey(F.storageDiagnosis, resource, source, uid ?? "", status ?? ""),
 	workloadDiagnosis: (resource: ResourceSummary, source?: string, uid?: string) =>
 		resourceKey(F.workloadDiagnosis, resource, source, uid ?? ""),
+	capacityChain: (resource: ResourceSummary, source?: string, uid?: string) =>
+		resourceKey(F.capacityChain, resource, source, uid ?? ""),
+	accessExplanation: (context: string, target: RbacAccessReviewTarget, source?: string) =>
+		scoped(F.accessExplanation, source, context, target),
+	/** `tlsSecrets` keeps the read that lists TLS Secrets apart from the one that does not. */
+	fleetContext: (context: string, namespaces: readonly string[], tlsSecrets: boolean, source?: string) =>
+		scoped(F.fleetContext, source, context, sortedNamespaces([...namespaces]), tlsSecrets),
+	fleetApis: (context: string, namespaces: readonly string[], targetVersion?: string, source?: string) =>
+		scoped(F.fleetApis, source, context, sortedNamespaces([...namespaces]), targetVersion ?? ""),
 	/** Prefix of every profile read for the resource, whichever UID it was read by. */
 	resourceProfileScope: (resource: ResourceSummary, source?: string) =>
 		resourceKey(F.resourceProfile, resource, source),
-	resourceProfile: (resource: ResourceSummary, source?: string, uid?: string) =>
-		resourceKey(F.resourceProfile, resource, source, uid ?? ""),
+	resourceProfile: (resource: ResourceSummary, source?: string, uid?: string, disabled: readonly string[] = []) =>
+		resourceKey(F.resourceProfile, resource, source, uid ?? "", disabled),
+	/** The bundled profiles, which no context changes. */
+	resourceProfiles: [F.resourceProfiles.root],
+	resourceProfileCheck: (context: string, id: string, namespaces: string[], source?: string) =>
+		scoped(F.resourceProfileCheck, source, context, id, sortedNamespaces(namespaces)),
 	argoConnectionStatuses: (
 		context: string,
 		workspaceId: string,
@@ -297,6 +335,15 @@ export const queryKeys = {
 	fluxDetect: contextRead(F.fluxDetect),
 	gitOpsControllers: (context: string, namespaces: string[], source?: string) =>
 		scoped(F.gitOpsControllers, source, context, sortedNamespaces(namespaces)),
+	gitOpsSharedFailures: (context: string, namespaces: string[], source?: string) =>
+		scoped(F.gitOpsSharedFailures, source, context, sortedNamespaces(namespaces)),
+	gitOpsArgoAdmin: (context: string, namespaces: string[], source?: string) =>
+		scoped(F.gitOpsArgoAdmin, source, context, sortedNamespaces(namespaces)),
+	gitOpsFluxAdmin: (context: string, namespaces: string[], source?: string) =>
+		scoped(F.gitOpsFluxAdmin, source, context, sortedNamespaces(namespaces)),
+	/** The Secret names that a credential form offers. Never holds a value. */
+	gitOpsCredentialSecrets: (context: string, namespace: string, source?: string) =>
+		scoped(F.gitOpsCredentialSecrets, source, context, namespace),
 	fluxResources: (context: string, kind: FluxResourceKind, source?: string) =>
 		scoped(F.fluxResources, source, context, kind.apiVersion, kind.plural, kind.kind),
 	fluxResourceDetails: (
@@ -324,6 +371,10 @@ export const queryKeys = {
 		resourceKey(F.fluxOperationState, resource, source),
 	fluxOperationState: (resource: ResourceSummary, source?: string, uid?: string) =>
 		resourceKey(F.fluxOperationState, resource, source, uid ?? ""),
+	debugContainerState: (pod: ResourceSummary, source?: string, uid?: string) =>
+		resourceKey(F.debugContainerState, pod, source, uid ?? ""),
+	debugContainerStatus: (pod: ResourceSummary, source: string | undefined, uid: string | undefined, containers: string[]) =>
+		resourceKey(F.debugContainerStatus, pod, source, uid ?? "", ...containers),
 	fluxAutomation: (context: string, target: FluxAutomationTarget, source?: string) =>
 		scoped(F.fluxAutomation, source, context, target.apiVersion, target.kind, target.namespace, target.name, target.uid ?? ""),
 	helmReleases: contextRead(F.helmReleases),
@@ -344,6 +395,8 @@ export const queryKeys = {
 		storageName: string,
 		source?: string,
 	) => scoped(F.helmReleaseReconciliation, source, context, namespace, storageKind, storageName),
+	helmOperationState: (context: string, namespace: string, storageKind: string, storageName: string, source?: string) =>
+		scoped(F.helmOperationState, source, context, namespace, storageKind, storageName),
 	rbacInspection: contextRead(F.rbacInspection),
 	incidentCockpit: (context: string, fetchKeys: KindFetchKey[], source?: string) =>
 		scoped(F.incidentCockpit, source, context, ...resourceScopeParts(fetchKeys)),

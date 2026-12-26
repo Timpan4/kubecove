@@ -94,6 +94,14 @@ pub fn resolve_namespace(
     })
 }
 
+/// One release at any revision. The storage name holds the revision.
+pub fn same_name(left: &HelmReleaseSummary, right: &HelmReleaseSummary) -> bool {
+    left.cluster == right.cluster
+        && left.namespace == right.namespace
+        && left.name == right.name
+        && left.storage_kind == right.storage_kind
+}
+
 /// `helmReleaseKey`'s identity without the cluster, which one list shares.
 pub fn same_release(left: &HelmReleaseSummary, right: &HelmReleaseSummary) -> bool {
     left.namespace == right.namespace

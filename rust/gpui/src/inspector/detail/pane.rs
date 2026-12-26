@@ -275,7 +275,7 @@ impl Inspector {
                     Some(failed.error.kind),
                     &failed.error.message,
                     friendly_error::Context {
-                        operation: Some(friendly_error::Operation::Details),
+                        operation: Some(friendly_error::Operation::ResourceDetailsRead),
                         fallback_title: Some("Failed to load details"),
                         credential: failed.error.credential.as_deref(),
                         ..Default::default()
@@ -300,7 +300,7 @@ impl Inspector {
                         .gap(px(12.))
                         .children(super::super::delivery_trace::replaced_notice(detail))
                         // `@xs:grid-cols-[7rem_minmax(0,1fr)]` inside the section's padding.
-                        .child(details_tab(self, detail, width - 58. < 320., cx))
+                        .child(details_tab(self, detail, width, width - 58. < 320., cx))
                         .into_any_element(),
                     DetailTab::Forward => self.forward_tab(cx).into_any_element(),
                     DetailTab::Exec => self.exec_view(cx),
@@ -316,13 +316,17 @@ impl Inspector {
                         .flex()
                         .flex_col()
                         .gap(px(12.))
+                        .children(super::super::gitops_definitions::edit_button(detail, cx))
                         .children(self.delivery_pointer(detail, cx))
                         .child(self.argo_detail_tab(detail, cx))
                         .into_any_element(),
                     // A Flux object has no other actions.
-                    DetailTab::Actions => self
-                        .flux_operations_section(detail, cx)
-                        .unwrap_or_else(|| actions_tab(detail, &self.loading, cx)),
+                    DetailTab::Actions => {
+                        self.flux_operations_section(detail, cx).unwrap_or_else(|| {
+                            let actions = actions_tab(detail, &self.loading, cx);
+                            super::super::node_drain::above(self, detail, actions, cx)
+                        })
+                    }
                     DetailTab::Yaml => {
                         yaml_tab(self, detail, &self.persisted.preferences, cx).into_any_element()
                     }
@@ -365,9 +369,12 @@ impl Inspector {
                             DetailTab::Details
                                 | DetailTab::Events
                                 | DetailTab::Argo
+                                | DetailTab::Exec
                                 | DetailTab::Forward
                                 | DetailTab::Revisions
-                        ) || (detail.tab == DetailTab::Actions && detail.flux_operations.is_some()),
+                        ) || (detail.tab == DetailTab::Actions
+                            && (detail.flux_operations.is_some()
+                                || super::super::node_drain::shows(detail))),
                         |body| body.flex_none(),
                     )
                     .child(

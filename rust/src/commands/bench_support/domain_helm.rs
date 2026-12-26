@@ -48,7 +48,9 @@ pub fn storage_records() -> (Vec<Secret>, Vec<ConfigMap>) {
         let namespace = if index == 0 { "other" } else { "payments" };
         let payload = release_payload_for(&name, (index != 249).then_some(revision), namespace);
         let mut metadata = storage_metadata(&name, revision);
+        metadata.namespace = Some(namespace.to_string());
         if index == 249 {
+            metadata.name = Some("without-a-revision".to_string());
             metadata
                 .labels
                 .as_mut()

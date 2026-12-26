@@ -57,6 +57,13 @@ export const SECTIONS = {
     // SAFETY: empty section has same readonly child-name contract as populated sections.
     children: [] as readonly string[],
   },
+  /** Fleet: the workspace's contexts compared. */
+  fleet: {
+    id: "fleet",
+    label: "Fleet",
+    // SAFETY: the fleet page has no static child-name navigation entries.
+    children: [] as readonly string[],
+  },
   /** Cluster Overview: cluster-scoped resources (Node, StorageClass, PersistentVolume) */
   clusterOverview: {
     id: "clusterOverview",
@@ -122,6 +129,8 @@ export const SECTIONS = {
       "Flux Image Repositories",
       "Flux Image Policies",
       "Flux Image Update Automations",
+      "Definitions",
+      "Administration",
     ] as const,
   },
   /** Helm: read-only release inventory from Helm v3 storage objects. */
@@ -129,6 +138,13 @@ export const SECTIONS = {
     id: "helm",
     label: "Helm",
     children: ["Releases"] as const,
+  },
+  /** Manifests: local manifest projects and Kustomize overlays. */
+  manifests: {
+    id: "manifests",
+    label: "Manifests",
+    // SAFETY: the manifests page has no static child-name navigation entries.
+    children: [] as readonly string[],
   },
   /** Incidents: workspace-level triage across resource status and warning events. */
   incidents: {
@@ -159,6 +175,7 @@ export type SectionName = keyof typeof SECTIONS;
 /** Sections that are always shown regardless of namespace selection. */
 export const STATIC_SECTION_NAMES: SectionName[] = [
   "workspaceOverview",
+  "fleet",
   "clusterOverview",
   "workloads",
   "network",
@@ -167,6 +184,7 @@ export const STATIC_SECTION_NAMES: SectionName[] = [
   "discovered",
   "argo",
   "helm",
+  "manifests",
   "incidents",
   "portForwards",
   "rbac",

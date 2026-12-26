@@ -81,6 +81,7 @@ impl Inspector {
     }
 
     pub(super) fn refresh_helm_details(&mut self, cx: &mut Context<Self>) {
+        self.sync_helm_release(cx);
         let page = &mut self.helm_page;
         let Some(release) = page
             .selected
@@ -150,6 +151,7 @@ impl Inspector {
     /// The details card renders as a list item after the frame, so the page
     /// observes its loading phases during render.
     pub(super) fn observe_helm_details_loading(&self) {
+        self.observe_helm_operations_loading();
         let details = &self.helm_page.details;
         if self.helm_page.selected.is_none() {
             details.reveal.set([None; 2]);
@@ -277,6 +279,11 @@ impl Inspector {
                 .border_color(Tokens::border())
                 .bg(Tokens::card())
                 .child(header)
+                .child(
+                    div()
+                        .px(px(12.))
+                        .child(self.helm_release_operations(release, cx)),
+                )
                 .child(div().px(px(12.)).child(content)),
         )
     }
@@ -331,8 +338,8 @@ impl Inspector {
             .map(|resource| {
                 [
                     &resource.kind,
-                    &resource.name,
                     &resource.namespace,
+                    &resource.name,
                     &resource.api_version,
                 ]
                 .map(|value| ui::sm(value.clone().unwrap_or_else(|| "-".into())).truncate())
@@ -395,10 +402,10 @@ impl Inspector {
                             .bg(Tokens::card())
                             .overflow_hidden()
                             .child(table(
-                                &["Kind", "Name", "Namespace", "API"],
+                                &["Kind", "Namespace", "Name", "API"],
                                 manifest_rows,
                                 "No manifest resources decoded",
-                                720.,
+                                448.,
                                 left - 26.,
                             )),
                     )

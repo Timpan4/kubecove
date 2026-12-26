@@ -1,0 +1,261 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "helm-operations.upgrade",
+      "title": "An upgrade shows values, objects, hooks, CRDs and cluster reads separately, then reports each object",
+      "steps": [
+        { "action": "configureHelmOperations", "state": "base" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmRelease", "name": "operations", "namespace": "operations" },
+        { "action": "expectHelmDetails", "title": "operations", "description": "operations / Secret:sh.helm.release.v1.operations.v1", "totals": "4 tracked, 0 missing, 0 label-only" },
+        { "action": "expectHelmOperations", "status": "Deployed", "revision": 1, "labels": ["Upgrade", "Roll back", "Uninstall"] },
+        { "action": "expectHelmOperation", "label": "Roll back", "enabled": false, "reason": "This release has no earlier revision." },
+        { "action": "openHelmOperation", "label": "Upgrade" },
+        { "action": "approveHelmSource", "name": "Example charts", "url": "https://charts.example.test/stable" },
+        { "action": "chooseHelmChart", "source": "Example charts", "chart": "kubecove-operations", "version": "0.2.0" },
+        { "action": "expectHelmChart", "chart": "kubecove-operations 0.2.0", "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+        { "action": "fillHelmOperation", "values": "replicaCount: 3\n" },
+        { "action": "reviewHelmOperation", "label": "Review upgrade" },
+        { "action": "expectHelmReview", "title": "Review upgrade of operations/operations", "context": "mock-dev", "effect": "Upgrade release operations/operations to revision 2." },
+        { "action": "expectHelmReviewSection", "section": "Chart", "lines": ["Version: 0.1.0 → 0.2.0", "Digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Schema: Values match the chart's schema"] },
+        { "action": "expectHelmReviewSection", "section": "Values", "lines": ["auth.password: Changed, value hidden", "replicaCount: 2 → 3"] },
+        { "action": "expectHelmReviewSection", "section": "Objects", "lines": ["Secret operations/operations-auth: Update", "Service operations/operations: No change", "Deployment operations/operations: Update", "ConfigMap operations/operations-legacy: Delete"] },
+        { "action": "expectHelmReviewSection", "section": "Hooks", "lines": ["Pre-upgrade: Job operations/operations-migrate"] },
+        { "action": "expectHelmReviewSection", "section": "CRDs", "lines": ["schedules.example.test: Kept"] },
+        { "action": "expectHelmReviewSection", "section": "Cluster reads", "lines": ["Secret operations/operations-auth: Found"] },
+        { "action": "expectHelmSubmissions", "count": 0 },
+        { "action": "confirmHelmOperation", "label": "Upgrade release" },
+        { "action": "expectHelmRun", "status": "Completed", "message": "Kubernetes accepted every change. This does not show that the workloads are healthy." },
+        { "action": "expectHelmRunSection", "section": "Objects", "lines": ["Secret operations/operations-auth: Applied", "Service operations/operations: No change", "Deployment operations/operations: Applied", "ConfigMap operations/operations-legacy: Applied"] },
+        { "action": "expectHelmRunSection", "section": "Release record", "lines": ["Revision 2: Deployed"] },
+        { "action": "expectHelmSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "helm-operations.install",
+      "title": "A first install creates the CRDs and hooks it named and records revision 1",
+      "steps": [
+        { "action": "configureHelmOperations", "state": "base" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmOperation", "label": "Install chart" },
+        { "action": "approveHelmSource", "name": "Example charts", "url": "https://charts.example.test/stable" },
+        { "action": "chooseHelmChart", "source": "Example charts", "chart": "kubecove-operations", "version": "0.2.0" },
+        { "action": "fillHelmOperation", "release": "scheduler", "namespace": "operations", "values": "replicaCount: 3\n" },
+        { "action": "reviewHelmOperation", "label": "Review install" },
+        { "action": "expectHelmReview", "title": "Review install of operations/scheduler", "context": "mock-dev", "effect": "Install release operations/scheduler as revision 1." },
+        { "action": "expectHelmReviewSection", "section": "Objects", "lines": ["Secret operations/scheduler-auth: Create", "Service operations/scheduler: Create", "Deployment operations/scheduler: Create"] },
+        { "action": "expectHelmReviewSection", "section": "Hooks", "lines": ["Pre-install: Job operations/scheduler-migrate"] },
+        { "action": "expectHelmReviewSection", "section": "CRDs", "lines": ["schedules.example.test: Create"] },
+        { "action": "confirmHelmOperation", "label": "Install release" },
+        { "action": "expectHelmRun", "status": "Completed", "message": "Kubernetes accepted every change. This does not show that the workloads are healthy." },
+        { "action": "expectHelmRunSection", "section": "CRDs", "lines": ["schedules.example.test: Applied"] },
+        { "action": "expectHelmSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "helm-operations.rollback",
+      "title": "A rollback reports a failed hook without implying that anything was undone",
+      "steps": [
+        { "action": "configureHelmOperations", "state": "base" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmRelease", "name": "grafana", "namespace": "monitoring" },
+        { "action": "openHelmOperation", "label": "Roll back" },
+        { "action": "fillHelmOperation", "revision": 13 },
+        { "action": "reviewHelmOperation", "label": "Review rollback" },
+        { "action": "expectHelmReview", "title": "Review rollback of monitoring/grafana", "context": "mock-dev", "effect": "Apply the stored manifest of revision 13 to release monitoring/grafana and record it as revision 15." },
+        { "action": "expectHelmReviewSection", "section": "Hooks", "lines": ["Pre-rollback: Job monitoring/grafana-migrate"] },
+        { "action": "expectHelmHookEffect", "text": "Deletes the existing Job monitoring/grafana-migrate of this release first. The new object is deleted before the next run and after it succeeds." },
+        { "action": "configureHelmOperations", "state": "hook-fails" },
+        { "action": "confirmHelmOperation", "label": "Roll back release" },
+        { "action": "expectHelmRun", "status": "Partly done", "message": "A hook failed, so the later steps were not started. The release is recorded as failed." },
+        { "action": "expectHelmRunSection", "section": "Hooks", "lines": ["Pre-rollback: Job monitoring/grafana-migrate: Failed"] },
+        { "action": "expectHelmRunSection", "section": "Release record", "lines": ["Revision 15: Failed"] },
+        { "action": "expectHelmSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "helm-operations.uninstall",
+      "title": "An uninstall names what stays, and a stop leaves the later deletions unsent",
+      "steps": [
+        { "action": "configureHelmOperations", "state": "base" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmRelease", "name": "operations", "namespace": "operations" },
+        { "action": "openHelmOperation", "label": "Uninstall" },
+        { "action": "reviewHelmOperation", "label": "Review uninstall" },
+        { "action": "expectHelmReview", "title": "Review uninstall of operations/operations", "context": "mock-dev", "effect": "Delete the objects of release operations/operations and its history." },
+        { "action": "expectHelmReviewSection", "section": "Objects", "lines": ["Deployment operations/operations: Delete", "Service operations/operations: Delete", "Secret operations/operations-auth: Delete", "PersistentVolumeClaim operations/operations-data: Kept"] },
+        { "action": "configureHelmOperations", "state": "run-holds" },
+        { "action": "confirmHelmOperation", "label": "Uninstall release" },
+        { "action": "expectHelmRun", "status": "Running", "message": "Running the hooks before the objects change." },
+        { "action": "stopHelmRun" },
+        { "action": "expectHelmRun", "status": "Stopped", "message": "Stopped before the later steps. The release is recorded as failed." },
+        { "action": "expectHelmRunSection", "section": "Release record", "lines": ["Revision 1: Failed"] },
+        { "action": "expectHelmRunSection", "section": "Objects", "lines": ["Deployment operations/operations: Not started", "Service operations/operations: Not started", "Secret operations/operations-auth: Not started", "PersistentVolumeClaim operations/operations-data: Kept"] }
+      ]
+    },
+    {
+      "id": "helm-operations.stale-revision",
+      "title": "A release that changed after the review gets no write, and the review cannot be used again",
+      "steps": [
+        { "action": "configureHelmOperations", "state": "base" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmRelease", "name": "operations", "namespace": "operations" },
+        { "action": "openHelmOperation", "label": "Upgrade" },
+        { "action": "approveHelmSource", "name": "Example charts", "url": "https://charts.example.test/stable" },
+        { "action": "chooseHelmChart", "source": "Example charts", "chart": "kubecove-operations", "version": "0.2.0" },
+        { "action": "expectHelmChart", "chart": "kubecove-operations 0.2.0", "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+        { "action": "fillHelmOperation", "values": "replicaCount: 3\n" },
+        { "action": "reviewHelmOperation", "label": "Review upgrade" },
+        { "action": "expectHelmReview", "title": "Review upgrade of operations/operations", "context": "mock-dev", "effect": "Upgrade release operations/operations to revision 2." },
+        { "action": "configureHelmOperations", "state": "changed-after-review" },
+        { "action": "confirmHelmOperation", "label": "Upgrade release" },
+        { "action": "expectHelmReviewError", "text": "Nothing was written. Release operations/operations changed since the review. Review the operation again." },
+        { "action": "expectHelmSubmissions", "count": 0 }
+      ]
+    },
+    {
+      "id": "helm-operations.unconfirmed",
+      "title": "A lost answer is shown as unconfirmed and nothing after it is sent",
+      "steps": [
+        { "action": "configureHelmOperations", "state": "base" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmRelease", "name": "operations", "namespace": "operations" },
+        { "action": "openHelmOperation", "label": "Upgrade" },
+        { "action": "approveHelmSource", "name": "Example charts", "url": "https://charts.example.test/stable" },
+        { "action": "chooseHelmChart", "source": "Example charts", "chart": "kubecove-operations", "version": "0.2.0" },
+        { "action": "expectHelmChart", "chart": "kubecove-operations 0.2.0", "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+        { "action": "fillHelmOperation", "values": "replicaCount: 3\n" },
+        { "action": "reviewHelmOperation", "label": "Review upgrade" },
+        { "action": "expectHelmReview", "title": "Review upgrade of operations/operations", "context": "mock-dev", "effect": "Upgrade release operations/operations to revision 2." },
+        { "action": "configureHelmOperations", "state": "lost-answer" },
+        { "action": "confirmHelmOperation", "label": "Upgrade release" },
+        { "action": "expectHelmRun", "status": "Partly done", "message": "One change is unconfirmed, so the later steps were not started. Check the object before you start a new review." },
+        { "action": "expectHelmRunSection", "section": "Objects", "lines": ["Secret operations/operations-auth: Unconfirmed", "Service operations/operations: No change", "Deployment operations/operations: Not started", "ConfigMap operations/operations-legacy: Not started"] },
+        { "action": "expectHelmSubmissions", "count": 1 }
+      ]
+    },
+    {
+      "id": "helm-operations.blocked-review",
+      "title": "A missing dependency and values outside the schema block the review before any write",
+      "steps": [
+        { "action": "configureHelmOperations", "state": "base" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmRelease", "name": "operations", "namespace": "operations" },
+        { "action": "openHelmOperation", "label": "Upgrade" },
+        { "action": "approveHelmSource", "name": "Example charts", "url": "https://charts.example.test/stable" },
+        { "action": "chooseHelmChart", "source": "Example charts", "chart": "kubecove-operations", "version": "0.2.0-incomplete" },
+        { "action": "reviewHelmOperation", "label": "Review upgrade" },
+        { "action": "expectHelmReviewBlocked", "text": "The chart does not contain its dependency common 2.x.x. Package the chart with its dependencies." },
+        { "action": "changeHelmOperation" },
+        { "action": "chooseHelmChart", "source": "Example charts", "chart": "kubecove-operations", "version": "0.2.0" },
+        { "action": "configureHelmOperations", "state": "schema-invalid" },
+        { "action": "fillHelmOperation", "values": "replicaCount: three\n" },
+        { "action": "reviewHelmOperation", "label": "Review upgrade" },
+        { "action": "expectHelmReviewBlocked", "text": "The values do not match the chart's schema." },
+        { "action": "expectHelmReviewSection", "section": "Chart", "lines": ["Version: 0.1.0 → 0.2.0", "Digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Schema: at '/replicaCount': got string, want integer"] },
+        { "action": "expectHelmSubmissions", "count": 0 },
+        { "action": "changeHelmOperation" },
+        { "action": "expectHelmValuesProblem", "text": "Line 1, replicaCount: got string, want integer" }
+      ]
+    },
+    {
+      "id": "helm-operations.long-list",
+      "title": "A long object list shows the changes first and folds what stays the same",
+      "steps": [
+        { "action": "configureHelmOperations", "state": "base" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmRelease", "name": "metrics-gateway", "namespace": "platform" },
+        { "action": "openHelmOperation", "label": "Upgrade" },
+        { "action": "approveHelmSource", "name": "Example charts", "url": "https://charts.example.test/stable" },
+        { "action": "chooseHelmChart", "source": "Example charts", "chart": "kubecove-operations", "version": "0.2.0" },
+        { "action": "reviewHelmOperation", "label": "Review upgrade" },
+        { "action": "expectHelmReviewSection", "section": "Objects", "lines": ["Secret platform/metrics-gateway-auth: Update", "Deployment platform/metrics-gateway: Update", "ConfigMap platform/metrics-gateway-legacy: Delete"] },
+        { "action": "showHelmUnchanged", "label": "Show 13 unchanged objects" },
+        { "action": "expectHelmReviewSection", "section": "Objects", "lines": ["Secret platform/metrics-gateway-auth: Update", "Deployment platform/metrics-gateway: Update", "ConfigMap platform/metrics-gateway-legacy: Delete", "ConfigMap platform/metrics-gateway-dashboard-1: No change", "ConfigMap platform/metrics-gateway-dashboard-2: No change", "ConfigMap platform/metrics-gateway-dashboard-3: No change", "ConfigMap platform/metrics-gateway-dashboard-4: No change", "ConfigMap platform/metrics-gateway-dashboard-5: No change", "ConfigMap platform/metrics-gateway-dashboard-6: No change", "ConfigMap platform/metrics-gateway-dashboard-7: No change", "ConfigMap platform/metrics-gateway-dashboard-8: No change", "ConfigMap platform/metrics-gateway-dashboard-9: No change", "ConfigMap platform/metrics-gateway-dashboard-10: No change", "ConfigMap platform/metrics-gateway-dashboard-11: No change", "ConfigMap platform/metrics-gateway-dashboard-12: No change", "Service platform/metrics-gateway: No change"] }
+      ]
+    },
+    {
+      "id": "helm-operations.flux-owner",
+      "title": "A release that Flux manages names its owner and durable source before any operation",
+      "steps": [
+        { "action": "configureHelmOperations", "state": "base" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmRelease", "name": "metrics-gateway", "namespace": "platform" },
+        { "action": "expectHelmOwner", "object": "HelmRelease flux-system/metrics-gateway", "message": "Flux manages this release and can overwrite a direct change at its next reconcile.", "source": "HelmRelease flux-system/metrics-gateway: chart metrics-gateway, values in spec.values" },
+        { "action": "expectHelmOperations", "status": "Deployed", "revision": 7, "labels": ["Upgrade", "Roll back", "Uninstall"] },
+        { "action": "openHelmOperation", "label": "Uninstall" },
+        { "action": "reviewHelmOperation", "label": "Review uninstall" },
+        { "action": "expectHelmReviewSection", "section": "Managed by", "lines": ["HelmRelease flux-system/metrics-gateway: Flux manages this release and can overwrite a direct change at its next reconcile."] }
+      ]
+    },
+    {
+      "id": "helm-operations.engine-missing",
+      "title": "Without the engine only an uninstall is offered",
+      "steps": [
+        { "action": "configureHelmOperations", "state": "engine-missing" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmRelease", "name": "grafana", "namespace": "monitoring" },
+        { "action": "expectHelmOperation", "label": "Upgrade", "enabled": false, "reason": "The Helm engine is not installed, so KubeCove can only uninstall." },
+        { "action": "expectHelmOperation", "label": "Roll back", "enabled": false, "reason": "The Helm engine is not installed, so KubeCove can only uninstall." },
+        { "action": "expectHelmOperation", "label": "Uninstall", "enabled": true }
+      ]
+    },
+    {
+      "id": "helm-operations.source-credentials",
+      "title": "Credentials of a chart source are write-only and leave the form after the approval",
+      "steps": [
+        { "action": "configureHelmOperations", "state": "base" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmOperation", "label": "Install chart" },
+        { "action": "approveHelmSource", "name": "Example registry", "url": "oci://registry.example.test/charts", "username": "reader", "password": "example-token" },
+        { "action": "expectHelmSource", "name": "Example registry", "detail": "oci://registry.example.test/charts, with credentials" }
+      ]
+    },
+    {
+      "id": "helm-operations.denied",
+      "title": "Missing permission disables every operation and says why",
+      "steps": [
+        { "action": "configureHelmOperations", "state": "denied" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmRelease", "name": "operations", "namespace": "operations" },
+        { "action": "expectHelmOperation", "label": "Upgrade", "enabled": false, "reason": "Kubernetes denied create secrets in operations, and a release record needs it." },
+        { "action": "expectHelmOperation", "label": "Uninstall", "enabled": false, "reason": "Kubernetes denied create secrets in operations, and a release record needs it." }
+      ]
+    },
+    {
+      "id": "helm-operations.pending",
+      "title": "An unfinished upgrade stops another upgrade, and says when a rollback is possible",
+      "steps": [
+        { "action": "configureHelmOperations", "state": "pending" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmRelease", "name": "grafana", "namespace": "monitoring" },
+        { "action": "expectHelmDetails", "title": "grafana", "description": "monitoring / Secret:sh.helm.release.v1.grafana.v14", "totals": "3 tracked, 0 missing, 0 label-only" },
+        { "action": "expectHelmOperations", "status": "Pending upgrade", "revision": 14, "labels": ["Upgrade", "Roll back", "Uninstall"] },
+        { "action": "expectHelmOperation", "label": "Upgrade", "enabled": false, "reason": "Revision 14 is an unfinished upgrade. Wait for it, or check who started it." },
+        { "action": "expectHelmOperation", "label": "Roll back", "enabled": false, "reason": "Revision 14 is an unfinished upgrade. A rollback is possible after 2026-06-29 11:10 UTC if it does not finish." },
+        { "action": "expectHelmOperation", "label": "Uninstall", "enabled": true }
+      ]
+    },
+    {
+      "id": "helm-operations.abandoned",
+      "title": "A rollback takes over an upgrade that never finished, and warns about other Helm clients",
+      "steps": [
+        { "action": "configureHelmOperations", "state": "abandoned" },
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmRelease", "name": "grafana", "namespace": "monitoring" },
+        { "action": "expectHelmOperations", "status": "Pending upgrade", "revision": 14, "labels": ["Upgrade", "Roll back", "Uninstall"] },
+        { "action": "expectHelmOperation", "label": "Upgrade", "enabled": false, "reason": "Revision 14 is an unfinished upgrade. Wait for it, or check who started it." },
+        { "action": "openHelmOperation", "label": "Roll back" },
+        { "action": "fillHelmOperation", "revision": 13 },
+        { "action": "reviewHelmOperation", "label": "Review rollback" },
+        { "action": "expectHelmReview", "title": "Review rollback of monitoring/grafana", "context": "mock-dev", "effect": "Apply the stored manifest of revision 13 to release monitoring/grafana and record it as revision 15." },
+        { "action": "expectHelmNotice", "text": "Revision 14 is an unfinished upgrade. Another Helm client can still be working on it. Roll back only when you know that none is." },
+        { "action": "confirmHelmOperation", "label": "Roll back release" },
+        { "action": "expectHelmRunSection", "section": "Release record", "lines": ["Revision 15: Deployed"] },
+        { "action": "expectHelmSubmissions", "count": 1 }
+      ]
+    }
+  ]
+}

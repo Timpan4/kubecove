@@ -50,6 +50,7 @@ impl CachePayloadWeight for ResourceTopology {
             + self.nodes.len() * size_of::<crate::models::TopologyNode>()
             + self.edges.len() * size_of::<crate::models::TopologyEdge>()
             + self.warnings.len() * size_of::<String>()
+            + self.workloads.len() * size_of::<i32>()
     }
 }
 

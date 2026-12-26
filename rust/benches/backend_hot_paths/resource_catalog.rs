@@ -36,6 +36,7 @@ static ALL_NAMESPACE_SCOPE_REQUESTS: LazyLock<Vec<kubecove_lib::models::Resource
     });
 static OWNERSHIP_INPUT: LazyLock<OwnershipTopologyFixture> =
     LazyLock::new(ownership_topology_fixture);
+static GROUPS_INPUT: LazyLock<ResourceTopology> = LazyLock::new(topology_groups_fixture);
 static NETWORK_INPUT: LazyLock<NetworkTopologyFixture> = LazyLock::new(topology_fixture);
 static DOCUMENT_INPUT: LazyLock<YamlDocumentFixture> = LazyLock::new(yaml_document_fixture);
 static REVISION_INPUT: LazyLock<RevisionFixture> = LazyLock::new(revision_fixture);

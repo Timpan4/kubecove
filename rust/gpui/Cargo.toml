@@ -25,8 +25,9 @@ productName = "KubeCove"
 identifier = "com.timpan.kubecove"
 description = "Native KubeCove Kubernetes workspace"
 category = "DeveloperTool"
-# cargo-packager selects the checked-in binary for --target and installs it beside GPUI.
-externalBinaries = ["../bin/kubeconform"]
+# cargo-packager selects the binary for --target and installs it beside GPUI. Kubeconform is checked
+# in, and `node scripts/helm-engine.mjs <target>` builds helm-engine.
+externalBinaries = ["../bin/kubeconform", "../bin/helm-engine"]
 icons = [
   "../icons/32x32.png",
   "../icons/128x128.png",
@@ -66,7 +67,7 @@ plist = "1.10"
 minisign-verify = "=0.3.2"
 tar = { version = "=0.4.47", default-features = false }
 flate2 = "=1.1.11"
-tokio = { version = "=1.54.2", features = ["rt-multi-thread", "sync", "time"] }
+tokio = { version = "=1.55.0", features = ["rt-multi-thread", "sync", "time"] }
 # Shares one in-flight resource scope read between the Overview and the browser.
 futures-util = "=0.3.34"
 similar = "=3.3.0"
@@ -97,7 +98,7 @@ tree-sitter-yaml = "=0.7.2"
 # The E2E flavor's automation endpoint (ADR 0035), at the versions already locked through
 # the backend's MCP host and GPUI.
 kubecove-mcp = { path = "../crates/mcp", features = ["loopback"], optional = true }
-rmcp = { version = "=3.16.0", default-features = false, features = ["server", "transport-streamable-http-server"], optional = true }
+rmcp = { version = "=3.17.0", default-features = false, features = ["server", "transport-streamable-http-server"], optional = true }
 schemars = { version = "=1.2.3", optional = true }
 image = { version = "=0.25.10", default-features = false, features = ["png"], optional = true }
 tokio-util = { version = "=0.7.20", optional = true }

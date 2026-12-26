@@ -1,0 +1,6 @@
+resources: [objects.yaml]
+sortOptions:
+  order: legacy
+  legacySortOptions:
+    orderFirst: [Deployment, Namespace]
+    orderLast: [Service]

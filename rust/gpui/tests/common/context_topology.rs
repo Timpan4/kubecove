@@ -55,6 +55,9 @@ impl Fixture {
 
     /// The all-namespaces graph, or a namespace's graph the fixture exported.
     pub(super) fn topology_fixture(&self, scope: Scope) -> Read<Arc<ResourceTopology>> {
+        if let Some(graph) = self.scale_graph() {
+            return Box::pin(async move { Ok(graph) });
+        }
         let context = scope.context.clone();
         let key = scope.namespaces.join(",");
         let mut topology = self.context_topology(&scope).unwrap_or_else(|| {

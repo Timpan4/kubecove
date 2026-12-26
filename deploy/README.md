@@ -1,6 +1,6 @@
 # Headless container deployment
 
-The root `Dockerfile` builds two variants of `kubecove-server` on a distroless base. Both run as UID/GID `65534` and include glibc, CA certificates and the bundled kubeconform sidecar. Neither includes a shell, package manager, compiler, Bun or desktop runtime. Both build for `linux/amd64` and `linux/arm64`, each with the matching sidecar. For native archives and a systemd service, see [Install the server](../docs/wiki/Server-Installation.md).
+The root `Dockerfile` builds two variants of `kubecove-server` on a distroless base. Both run as UID/GID `65534` and include glibc, CA certificates and the bundled kubeconform and Helm engine sidecars. Neither includes a shell, package manager, compiler, Bun or desktop runtime. Both build for `linux/amd64` and `linux/arm64`, each with the matching sidecar. For native archives and a systemd service, see [Install the server](../docs/wiki/Server-Installation.md).
 
 | Variant | Release image | Contents |
 | --- | --- | --- |

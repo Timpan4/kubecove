@@ -175,10 +175,12 @@ describe("svelte workspace shell model", () => {
 		expect(nodes.map((group) => group.id)).toEqual(["workspace", "cluster", "scope", "namespaces"]);
 		expect(nodes.flatMap((group) => group.nodes).map((node) => node.label)).toEqual([
 			"Workspace Overview",
+			"Fleet",
 			"Incidents",
 			"Port Forwards",
 			"GitOps",
 			"Helm",
+			"Manifests",
 			"RBAC",
 			"Cluster Overview",
 			"Workloads",
@@ -203,6 +205,8 @@ describe("svelte workspace shell model", () => {
 			"Argo CD",
 			"Flux",
 			"All deliveries",
+			"Definitions",
+			"Administration",
 		]);
 	});
 
@@ -306,6 +310,8 @@ describe("svelte workspace shell model", () => {
 			"Argo CD",
 			"Flux",
 			"All deliveries",
+			"Definitions",
+			"Administration",
 		]);
 		expect(findNode(failedTree, "GitOps").children?.slice(0, 2).every((node) => node.disabled)).toBe(
 			true,

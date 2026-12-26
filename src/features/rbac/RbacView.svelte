@@ -1,3 +1,7 @@
+<script module lang="ts">
+	const loadAccessExplanation = () => import("@/features/access-capacity/AccessExplanation.svelte");
+</script>
+
 <script lang="ts">
 	import StatusLabel from "@/components/design/StatusLabel.svelte";
 	import ResourceFact from "@/components/design/ResourceFact.svelte";
@@ -11,6 +15,7 @@
 		RefreshCw,
 		ShieldCheck,
 	} from "lucide-svelte";
+	import DeferredSurface from "@/components/DeferredSurface.svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
 	import SurfaceFrame from "@/components/SurfaceFrame.svelte";
 	import {
@@ -25,6 +30,7 @@
 		RbacRoleSummary,
 		ServiceAccountSummary,
 	} from "@/lib/types";
+	import { createTauriClient } from "@/lib/tauri";
 	import { cnfast } from "@/lib/utils";
 	import {
 		buildRbacBindingIndex,
@@ -86,6 +92,7 @@
 		onReviewRecordsChange: (change: (stored: RbacReviewRecord[]) => RbacReviewRecord[]) => void;
 	} = $props();
 
+	const client = createTauriClient();
 	let bucket = $state<RbacRiskBucket>("all");
 	let selectedKey = $state<string | undefined>();
 	let search = $state("");
@@ -470,6 +477,12 @@
 									/>
 								{/if}
 								<RbacVerifier model={verifier} {inspection} {kubeconfigSourceKey} />
+								<DeferredSurface load={loadAccessExplanation} label="access explanation">
+									{#snippet children(AccessExplanation)}
+										<AccessExplanation {client} context={inspection.cluster} kubeconfigEnvVar={kubeconfigSourceKey}
+											target={verifier.action} identity={verifier.identity} />
+									{/snippet}
+								</DeferredSurface>
 
 								<section class="rounded-md border p-3">
 									<p class="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Input coverage</p>

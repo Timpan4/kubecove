@@ -39,12 +39,14 @@ if pkgs == null || bun2nix == null then
   compat.outputs.packages.${system}
 else
   let
+    helm-engine = pkgs.callPackage ./nix/helm-engine.nix { };
     frontend = pkgs.callPackage ./nix/frontend.nix {
       inherit bun2nix;
     };
     # gpui 0.3 needs Rust 1.100 (stable core::mem::DropGuard); nixpkgs' default rustc is older.
     kubecove = pkgs.callPackage ./nix/kubecove.nix {
       rustPlatform = pkgs.rustPackages_1_100.rustPlatform;
+      inherit helm-engine;
     };
     kubecove-check = kubecove.override { checkOnly = true; };
     web-frontend = pkgs.callPackage ./nix/frontend.nix {
@@ -53,10 +55,12 @@ else
     };
     kubecove-server = pkgs.callPackage ./nix/server.nix {
       frontend = web-frontend;
+      inherit helm-engine;
     };
   in
   {
     inherit
+      helm-engine
       frontend
       kubecove
       kubecove-check

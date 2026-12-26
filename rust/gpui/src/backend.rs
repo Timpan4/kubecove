@@ -72,6 +72,28 @@ pub struct ScopeResult {
     /// The lists this read completed. A row missing from a completed list is
     /// gone; one missing from a failed or unread list may still exist.
     pub listed: Vec<Listed>,
+    /// The lists this read left out of the rows.
+    pub failed: Vec<FailedList>,
+}
+
+/// One list that failed while the rest of its read went on.
+#[derive(Clone)]
+pub struct FailedList {
+    pub kind: String,
+    /// `None` when the list covered every namespace.
+    pub namespace: Option<String>,
+    /// The account may not list the kind there.
+    pub denied: bool,
+}
+
+impl FailedList {
+    pub(crate) fn new(key: &WatchResourceKey, error: &AppError) -> Self {
+        Self {
+            kind: key.resource_kind.kind.clone(),
+            namespace: key.namespace.clone(),
+            denied: error.kind == AppErrorKind::Forbidden,
+        }
+    }
 }
 
 /// One completed list, as the web's `ResourceEntryPointCoverage` request: a
@@ -143,6 +165,7 @@ pub trait Backend: Send + Sync + 'static {
     mcp::defaults!();
     account::defaults!();
     flux_operations::defaults!();
+    areas::defaults!();
     fn remote_status(&self) -> Read<Option<RemoteConnectionSummary>> {
         Box::pin(async { Ok(None) })
     }
@@ -593,10 +616,23 @@ pub trait Backend: Send + Sync + 'static {
     fn argo_inspector(&self, application: ArgoApplicationRef) -> Read<ArgoApplicationInspector>;
 }
 
+mod access_capacity;
 mod account;
 pub mod adapters;
+mod areas;
 mod argo;
+mod container_files;
+mod debug_containers;
+mod external_metrics;
+mod fleet;
+mod gitops_admin;
+mod gitops_definitions;
+mod helm_operations;
+mod manifest_projects;
+pub use manifest_projects::{ManifestPick, ManifestSource, PickedManifests};
 mod live_data;
+mod plans;
+mod resource_profiles;
 pub use argo::{ArgoConnect, ArgoInspection, ArgoTarget};
 pub use live_data::{WatchTarget, discovered_key, scoped_keys, watch_signature};
 mod delivery;
@@ -642,6 +678,15 @@ pub struct NativeBackend {
     resource_action_reviews: Arc<commands::ResourceActionReviewStore>,
     account: Arc<kubecove_lib::commands::AccountStore>,
     flux_operation_reviews: Arc<commands::FluxOperationReviewStore>,
+    debug_container_reviews: Arc<commands::DebugContainerReviewStore>,
+    plan_reviews: Arc<commands::PlanReviewStore>,
+    plan_runs: Arc<commands::PlanRunRegistry>,
+    external_providers: Arc<commands::ExternalProviderStore>,
+    container_transfer_reviews: Arc<commands::ContainerTransferReviewStore>,
+    container_transfers: commands::ContainerTransferRegistry,
+    helm_operation_reviews: Arc<commands::HelmOperationReviewStore>,
+    helm_runs: Arc<commands::HelmRunRegistry>,
+    helm_charts: Arc<commands::HelmChartStore>,
 }
 
 impl NativeBackend {
@@ -668,6 +713,15 @@ impl NativeBackend {
             resource_action_reviews: Arc::default(),
             account: Arc::default(),
             flux_operation_reviews: Arc::default(),
+            debug_container_reviews: Arc::default(),
+            plan_reviews: Arc::default(),
+            plan_runs: Arc::default(),
+            external_providers: Arc::default(),
+            container_transfer_reviews: Arc::default(),
+            container_transfers: Default::default(),
+            helm_operation_reviews: Arc::default(),
+            helm_runs: Arc::default(),
+            helm_charts: Arc::default(),
         })
     }
 
@@ -708,6 +762,7 @@ impl Drop for NativeBackend {
         self.streams.stop_all();
         self.port_forwards.stop_all();
         self.exec_sessions.stop_all();
+        self.container_transfers.stop_all();
         if let Some(runtime) = self.runtime.take() {
             runtime.shutdown_background();
         }

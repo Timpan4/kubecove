@@ -4,7 +4,11 @@ import { SECTION_TITLES } from "../../src/features/resource-detail/details-compo
 import type { WebActions } from "./web-action";
 import { tabTo } from "./web-keyboard";
 
-const TITLES = new Map<string, string>([...Object.entries(SECTION_TITLES), ["incident", "Incident summary"]]);
+const TITLES = new Map<string, string>([
+	...Object.entries(SECTION_TITLES), ["incident", "Incident summary"],
+	["capacity", "Capacity"], ["metricHistory", "Metric history"], ["workloadCost", "Workload cost"],
+	["debugContainers", "Debug containers"], ["containerFiles", "Container files"],
+]);
 
 const section = (page: Page, title: string) => {
 	const id = [...TITLES].find(([, shown]) => shown === title)?.[0];
@@ -18,13 +22,13 @@ async function use(page: Page, control: Locator, via: "pointer" | "keyboard") {
 	await page.keyboard.press("Enter");
 }
 
-/** Each shown section by its accessible name, with the text a reader sees. `innerText` leaves out closed evidence. */
+/** Each shown section by the name of its wrapper or of the landmark inside it, with the text a reader sees. `innerText` leaves out closed evidence. */
 async function shown(page: Page): Promise<{ title: string; text: string }[]> {
 	const sections = await page.locator("[data-details-section]").evaluateAll((elements) => elements
 		.filter((element): element is HTMLElement => element instanceof HTMLElement && element.offsetHeight > 0)
 		.sort((left, right) => left.getBoundingClientRect().top - right.getBoundingClientRect().top)
 		// biome-ignore lint/performance/useDomNodeTextContent: textContent would include the closed evidence a reader does not see.
-		.map((element) => ({ title: element.ariaLabel || `unnamed ${element.dataset.detailsSection}`, text: element.innerText })));
+		.map((element) => ({ title: element.ariaLabel || element.querySelector("section, [role=region]")?.ariaLabel || `unnamed ${element.dataset.detailsSection}`, text: element.innerText })));
 	return sections;
 }
 

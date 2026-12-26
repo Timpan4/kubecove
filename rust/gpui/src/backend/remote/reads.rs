@@ -73,10 +73,8 @@ pub(super) async fn inventory(
     };
     let mut result = ScopeResult {
         namespaces,
-        resources: vec![],
         warnings,
-        versions: Default::default(),
-        listed: vec![],
+        ..ScopeResult::default()
     };
     for (keys, list) in typed.into_iter().zip(lists) {
         append_lists(&mut result, &scope, keys, list?);
@@ -87,6 +85,9 @@ pub(super) async fn inventory(
             Err(error) => {
                 let kind = &keys[0].resource_kind.kind;
                 result.warnings.push(format!("{kind}: {}", error.message));
+                let failed = keys.iter();
+                let failed = failed.map(|key| crate::backend::FailedList::new(key, &error));
+                result.failed.extend(failed);
             }
         }
     }
@@ -121,6 +122,8 @@ fn append_lists(
         if let Some(failure) = list.failures.iter().find(|failure| same(&failure.request)) {
             let warning = live_data::list_warning(scope, &key, &failure.error.message);
             result.warnings.push(warning);
+            let failed = crate::backend::FailedList::new(&key, &failure.error);
+            result.failed.push(failed);
             continue;
         }
         if let Some(version) = (list.resource_versions.iter()).find(|list| same(&list.request)) {

@@ -17,6 +17,14 @@ scripts/*
 !scripts/dev-interactions-plugin.ts
 !scripts/tsrs.ts
 !scripts/svelte-check.mjs
+!tests/
+tests/*
+!tests/fixtures/
+tests/fixtures/*
+!tests/fixtures/kubernetes/
+tests/fixtures/kubernetes/*
+!tests/fixtures/kubernetes/manifest-sensitive-names.json
+!tests/fixtures/kubernetes/topology-groups-contract.json
 !rust/
 rust/*
 !rust/Cargo.toml
@@ -40,6 +48,11 @@ rust/server/*
 rust/bin/*
 !rust/bin/kubeconform-x86_64-unknown-linux-gnu
 !rust/bin/kubeconform-aarch64-unknown-linux-gnu
+!rust/bin/helm-engine.sha256
+!tools/
+tools/*
+!tools/helm-engine/
+!tools/helm-engine/**
 # Reopened parent directories must never include local build caches.
 **/target
 **/node_modules

@@ -2,9 +2,7 @@
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import { onDestroy } from "svelte";
 	import { Badge, Button, Spinner } from "@/components/ui/svelte";
-	import { builtinTarget } from "@/features/resources/targetCatalog";
 	import { messageFromError } from "@/lib/error-redaction";
-	import type { DeliveryObjectRef } from "@/lib/delivery-types";
 	import { finiteRead } from "@/lib/finite-read-lifecycle";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import { workloadPartial } from "@/lib/partial-evidence";
@@ -12,8 +10,9 @@
 	import { getWorkloadDiagnosis, type TauriClient } from "@/lib/tauri";
 	import type { LogTarget } from "@/lib/path-state";
 	import type { ResourceSummary } from "@/lib/types";
+	import DiagnosisBlockCard from "./DiagnosisBlockCard.svelte";
 	import { ExactObjectOpener } from "./exactObjectOpener.svelte";
-	import { diagnosisBlocks, type DiagnosisRow } from "./workload-diagnosis";
+	import { diagnosisBlocks } from "./workload-diagnosis";
 
 	let { client, resource, uid, kubeconfigSourceKey, formatTime, onInspect }: {
 		client: TauriClient;
@@ -41,18 +40,6 @@
 
 	const opener = new ExactObjectOpener(cache, () => ({ client, kubeconfigSourceKey }));
 	onDestroy(() => opener.dispose());
-
-	function canOpen({ open }: DiagnosisRow): boolean {
-		return Boolean(open?.apiVersion && builtinTarget({ kind: open.kind, apiVersion: open.apiVersion }));
-	}
-
-	function openLabel({ kind, name }: DeliveryObjectRef, logs: LogTarget | undefined): string {
-		return logs ? `Open ${logs.previous ? "previous " : ""}logs of ${logs.container} in ${name}` : `Open ${kind} ${name}`;
-	}
-
-	function openRow({ open: target, logs }: DiagnosisRow) {
-		if (target) void opener.open(target, (summary) => onInspect(summary, logs));
-	}
 </script>
 
 {#if loading.active}
@@ -77,25 +64,7 @@
 			</p>
 		{/if}
 		{#each blocks as block (block.title)}
-			<div class="rounded-md border bg-evidence p-3 text-xs">
-				<h3 class="font-semibold">{block.title}</h3>
-				{#if block.note}<p class="mt-1 text-muted-foreground">{block.note}</p>{/if}
-				<dl class="mt-1">
-					{#each block.rows as row, index (index)}
-						<div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-2 border-b py-1.5 last:border-b-0">
-							<dt class="break-words text-muted-foreground">{row.label}</dt>
-							<dd class="flex items-start justify-between gap-2 font-semibold">
-								<span class="min-w-0 break-words">{row.value}</span>
-								{#if row.open && canOpen(row)}
-									<Button variant="outline" size="xs" class="shrink-0" disabled={Boolean(opener.opening)}
-										aria-label={openLabel(row.open, row.logs)}
-										onclick={() => openRow(row)}>{row.logs ? row.logs.previous ? "Previous logs" : "Logs" : "Open"}</Button>
-								{/if}
-							</dd>
-						</div>
-					{/each}
-				</dl>
-			</div>
+			<DiagnosisBlockCard {block} {opener} {onInspect} />
 		{/each}
 		{#if opener.error}<p role="status" class="text-xs text-destructive">{opener.error}</p>{/if}
 	</section>

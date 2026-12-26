@@ -201,6 +201,62 @@ macro_rules! command_contract {
                 with State<ResourceActionReviewStore>;
             both async fn execute_resource_action(confirmation: ResourceActionConfirmation)
                 with State<ResourceActionReviewStore>;
+            both async fn preview_plan(request: PlanRequest)
+                with State<PlanReviewStore>, State<BackendCancellationRegistry>;
+            both async fn start_plan(confirmation: PlanConfirmation)
+                with State<PlanReviewStore>, State<PlanRunRegistry>;
+            both sync fn get_plan_run(request: PlanRunRequest) with State<PlanRunRegistry>;
+            both sync fn list_plan_runs() with State<PlanRunRegistry>;
+            both sync fn stop_plan_run(request: PlanRunRequest) with State<PlanRunRegistry>;
+            both async fn inspect_manifest_project(request: ManifestProjectRequest);
+            both async fn compare_manifest_entries(request: ManifestCompareRequest);
+            both async fn resolve_manifest_owner(request: ManifestOwnerRequest);
+            both async fn compare_manifest_with_live(request: ManifestLiveComparisonRequest);
+            both async fn list_external_providers(request: ExternalProviderListRequest)
+                with State<ExternalProviderStore>;
+            both async fn save_external_provider(request: ExternalProviderSaveRequest)
+                with State<ExternalProviderStore>;
+            both async fn remove_external_provider(request: ExternalProviderRequest)
+                with State<ExternalProviderStore>;
+            both async fn check_external_provider(
+                request: ExternalProviderRequest,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<ExternalProviderStore>, State<BackendCancellationRegistry>;
+            both async fn get_metric_history(
+                request: MetricHistoryRequest,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<ExternalProviderStore>, State<BackendCancellationRegistry>;
+            both async fn get_cost_allocation(
+                request: CostAllocationRequest,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<ExternalProviderStore>, State<BackendCancellationRegistry>;
+            both async fn get_helm_operation_state(request: HelmOperationStateRequest)
+                with State<HelmRunRegistry>;
+            both async fn preview_helm_operation(request: HelmOperationRequest)
+                with State<HelmOperationReviewStore>, State<HelmChartStore>, State<HelmRunRegistry>;
+            both async fn start_helm_operation(confirmation: HelmOperationConfirmation)
+                with State<HelmOperationReviewStore>, State<HelmRunRegistry>;
+            both sync fn get_helm_operation_run(request: HelmOperationRunRequest)
+                with State<HelmRunRegistry>;
+            both sync fn list_helm_operation_runs() with State<HelmRunRegistry>;
+            both sync fn stop_helm_operation_run(request: HelmOperationRunRequest)
+                with State<HelmRunRegistry>;
+            both sync fn list_helm_chart_sources() with State<HelmChartStore>;
+            both async fn approve_helm_chart_source(request: HelmChartSourceApproval)
+                with State<HelmChartStore>;
+            both sync fn remove_helm_chart_source(request: HelmChartSourceRequest)
+                with State<HelmChartStore>;
+            both async fn search_helm_charts(request: HelmChartSearchRequest)
+                with State<HelmChartStore>;
+            both async fn list_helm_chart_versions(request: HelmChartVersionsRequest)
+                with State<HelmChartStore>;
+            both async fn fetch_helm_chart(request: HelmChartFetchRequest)
+                with State<HelmChartStore>;
+            both async fn load_helm_chart_file(request: HelmChartFile)
+                with State<HelmChartStore>;
             both async fn detect_argocd(clusterContext: String, kubeconfigEnvVar: Option<String>);
             both async fn list_argocd_applications(
                 clusterContext: String,
@@ -308,6 +364,25 @@ macro_rules! command_contract {
                 State<BackendCancellationRegistry>;
             both async fn execute_flux_operation(confirmation: FluxOperationConfirmation)
                 with State<FluxOperationReviewStore>;
+            both async fn get_debug_container_state(request: DebugContainerStateRequest);
+            both async fn preview_debug_container(request: DebugContainerRequest)
+                with State<DebugContainerReviewStore>;
+            both async fn execute_debug_container(confirmation: DebugContainerConfirmation)
+                with State<DebugContainerReviewStore>;
+            both async fn get_debug_container_status(request: DebugContainerStatusRequest);
+            both sync fn list_gitops_definition_templates();
+            both async fn get_gitops_definition(request: DefinitionStateRequest);
+            both async fn preview_gitops_definition(
+                request: DefinitionRequest,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<ArgoConnectionStore>, State<BackendCancellationRegistry>;
+            both async fn review_gitops_definition(
+                request: DefinitionReviewRequest,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<PlanReviewStore>, State<ArgoConnectionStore>,
+                State<BackendCancellationRegistry>;
             both async fn get_delivery_trace(
                 clusterContext: String,
                 target: DeliveryTraceTarget,
@@ -337,6 +412,47 @@ macro_rules! command_contract {
                 requestId: Option<String>,
                 cancelScope: Option<String>,
             ) with State<BackendCancellationRegistry>;
+            both async fn get_fleet_context(
+                clusterContext: String,
+                namespaces: Vec<String>,
+                includeTlsSecrets: bool,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_gitops_shared_failures(
+                clusterContext: String,
+                namespaces: Vec<String>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_fleet_api_compatibility(
+                clusterContext: String,
+                namespaces: Vec<String>,
+                targetVersion: Option<String>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_argo_admin_inventory(
+                clusterContext: String,
+                namespaces: Vec<String>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_flux_admin_inventory(
+                clusterContext: String,
+                namespaces: Vec<String>,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn preview_gitops_administration(request: GitOpsAdminRequest)
+                with State<PlanReviewStore>, State<BackendCancellationRegistry>;
+            both async fn export_flux_administration(request: FluxAdminExportRequest)
+                with State<BackendCancellationRegistry>;
             both async fn get_flux_automation_trace(
                 clusterContext: String,
                 target: FluxAutomationTarget,
@@ -347,6 +463,15 @@ macro_rules! command_contract {
             both async fn get_resource_profile(
                 clusterContext: String,
                 target: ProfileTarget,
+                kubeconfigEnvVar: Option<String>,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both sync fn list_resource_profiles();
+            both async fn preview_resource_profile(
+                clusterContext: String,
+                profileId: String,
+                namespaces: Vec<String>,
                 kubeconfigEnvVar: Option<String>,
                 requestId: Option<String>,
                 cancelScope: Option<String>,
@@ -392,6 +517,16 @@ macro_rules! command_contract {
                 requestId: Option<String>,
                 cancelScope: Option<String>,
             ) with State<BackendCancellationRegistry>;
+            both async fn get_access_explanation(
+                request: AccessExplanationRequest,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
+            both async fn get_capacity_chain(
+                request: CapacityChainRequest,
+                requestId: Option<String>,
+                cancelScope: Option<String>,
+            ) with State<BackendCancellationRegistry>;
             both async fn start_resource_watch(
                 clusterContext: String,
                 keys: Vec<ResourceWatchStart>,
@@ -424,12 +559,21 @@ macro_rules! command_contract {
             remote_intercepted async fn list_port_forwards() with State<PortForwardRegistry>;
             both async fn start_pod_exec_session(request: PodExecSessionRequest)
                 with Channel, State<PodExecRegistry>;
+            both async fn start_debug_attach_session(request: DebugAttachRequest)
+                with Channel, State<PodExecRegistry>;
             both async fn write_pod_exec_stdin(sessionId: String, data: String)
                 with State<PodExecRegistry>;
             both async fn resize_pod_exec_terminal(sessionId: String, size: PodExecTerminalSize)
                 with State<PodExecRegistry>;
             both async fn stop_pod_exec_session(sessionId: String) with State<PodExecRegistry>;
             both async fn list_pod_exec_sessions() with State<PodExecRegistry>;
+            both async fn list_container_files(request: ContainerFilesRequest);
+            both async fn review_container_transfer(request: ContainerTransferRequest)
+                with State<ContainerTransferReviewStore>;
+            both sync fn get_container_transfer(transferId: String)
+                with State<ContainerTransferRegistry>;
+            both sync fn cancel_container_transfer(transferId: String)
+                with State<ContainerTransferRegistry>;
             remote_intercepted async fn stop_live_sessions_outside_scope(
                 request: LiveSessionCleanupRequest,
             ) with State<PortForwardRegistry>, State<PodExecRegistry>;

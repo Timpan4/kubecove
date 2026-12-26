@@ -1,7 +1,12 @@
+<script module lang="ts">
+	const loadCostAllocation = () => import("@/features/external-metrics/CostAllocation.svelte");
+</script>
+
 <script lang="ts">
 	import { untrack } from "svelte";
 	import { createQuery } from "@tanstack/svelte-query";
-	import { AlertTriangle, Boxes } from "lucide-svelte";
+	import { AlertTriangle, Boxes, Server } from "lucide-svelte";
+	import DeferredSurface from "@/components/DeferredSurface.svelte";
 	import FriendlyError from "@/components/FriendlyError.svelte";
 	import ResourceScopeWarnings from "@/features/resources/ResourceScopeWarnings.svelte";
 	import { Alert, AlertDescription, AlertTitle, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Spinner } from "@/components/ui/svelte";
@@ -30,6 +35,7 @@
 		onOpenArgo,
 		onOpenIncidents,
 		onOpenPortForwards,
+		onCompareContexts,
 	}: {
 		workspace: SavedWorkspace;
 		workspaceReadContext: WorkspaceReadContext;
@@ -47,6 +53,8 @@
 		onOpenArgo: (argoApp?: string, namespace?: string, cluster?: string) => void;
 		onOpenIncidents: (filter?: IncidentFilter) => void;
 		onOpenPortForwards: () => void;
+		/** Opens the Fleet page. */
+		onCompareContexts: () => void;
 		onOpenLauncher: () => void;
 	} = $props();
 
@@ -212,7 +220,10 @@
 			</Badge>
 		</div>
 			</div>
-		<Button variant="outline" onclick={() => onOpenResources()}><Boxes /> Open resources</Button>
+		<div class="flex flex-wrap gap-2">
+			<Button variant="outline" onclick={onCompareContexts}><Server /> Compare contexts</Button>
+			<Button variant="outline" onclick={() => onOpenResources()}><Boxes /> Open resources</Button>
+		</div>
 	</header>
 
 	{#if hasRestoreWarning}
@@ -241,6 +252,13 @@
 	{#if !view.multiContext}
 		{@render comparisons()}
 	{/if}
+	{#key view.workspaceId}
+		<DeferredSurface load={loadCostAllocation} label="cost allocation" showPending={false}>
+			{#snippet children(CostAllocation)}
+				<CostAllocation {client} contexts={workspaceContexts} namespaces={workspace.scope.namespaces} kubeconfigEnvVar={kubeconfigSourceKey} ready={sourceReady} />
+			{/snippet}
+		</DeferredSurface>
+	{/key}
 </section>
 {#snippet comparisons()}
 	{#if compareSummaries.length > 0}

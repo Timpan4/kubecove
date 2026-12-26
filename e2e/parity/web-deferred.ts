@@ -7,6 +7,10 @@ import type { Page } from "playwright-core";
 export const DEFERRED_PAGES = new Map([
 	["GitOps", "/src/features/gitops/GitOpsSurface.svelte"],
 	["Helm", "/src/features/helm/HelmSurface.svelte"],
+	["Fleet", "/src/features/fleet/FleetPage.svelte"],
+	["Manifests", "/src/features/manifest-projects/ManifestProjectsPage.svelte"],
+	["Definitions", "/src/features/gitops-definitions/DefinitionsPage.svelte"],
+	["Administration", "/src/features/gitops-admin/AdministrationPage.svelte"],
 	["RBAC", "/src/features/rbac/RbacSurface.svelte"],
 	["Incidents", "/src/features/incidents/IncidentSurface.svelte"],
 	["Port Forwards", "/src/features/live-sessions/LiveSessionsSurface.svelte"],

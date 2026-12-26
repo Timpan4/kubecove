@@ -2,6 +2,7 @@
 //! `topology-implementation.ts` and the table filter in
 //! `resourceBrowserModel.ts`. Rendering lives in `inspector/map.rs`.
 
+pub mod groups;
 mod index;
 mod layout;
 mod references;

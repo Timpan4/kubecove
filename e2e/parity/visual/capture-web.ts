@@ -40,6 +40,11 @@ async function show(page: Page, view: View) {
             await action(page, { action: "openLauncher" });
             await action(page, { action: "expectLauncherRetry", read: "contexts" });
             return;
+        case "argo-connection":
+            await action(page, { action: "openPage", page: "GitOps" });
+            await action(page, { action: "argoConnectionDialog", operation: "open", open: true, checked: false, control: "" });
+            await page.getByLabel("Kubernetes service", { exact: true }).waitFor();
+            return;
         case "argo-connected": case "argo-review": case "argo-desired":
             await action(page, { action: "openPage", page: "GitOps" });
             await action(page, { action: "openGitOpsDetails", kind: "Application", name: "tenant-ledger", namespace: "argocd" });

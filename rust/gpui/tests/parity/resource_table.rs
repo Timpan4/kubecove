@@ -85,6 +85,13 @@ fn ordered_names(
         .collect()
 }
 
+/// The kit's observer misses a control whose focus handle `targets.rs` adds.
+/// The app reports that one itself.
+fn has_focus(window: &gpui_kit::Window, id: &gpui_kit::ElementId, cx: &gpui_kit::App) -> bool {
+    locate::focus_state(&window.find(id.clone())) == Some(true)
+        || kubecove_gpui::focused_control(window, cx).as_ref() == Some(id)
+}
+
 /// Presses Tab until the control `id` has keyboard focus, as a keyboard user
 /// reaches it, so a control outside the Tab order fails the step. GPUI's scoped
 /// `press` dispatches to the current focus and does not move it.
@@ -95,7 +102,7 @@ pub(crate) fn tab_to(
 ) {
     let id = id.into();
     window.render_frame(cx);
-    if locate::focus_state(&window.find(id.clone())) == Some(true) {
+    if has_focus(window, &id, cx) {
         return;
     }
     // Tab landing on a control it already visited means it cycled, or stayed in a
@@ -103,7 +110,8 @@ pub(crate) fn tab_to(
     let mut visited: Vec<gpui_kit::FocusHandle> = Vec::new();
     loop {
         window.press("tab", cx);
-        if locate::focus_state(&window.find(id.clone())) == Some(true) {
+        window.render_frame(cx);
+        if has_focus(window, &id, cx) {
             return;
         }
         let focused = window.focused(cx).expect("Tab focused no control");

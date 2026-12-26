@@ -1,19 +1,26 @@
+mod access_explanation;
 mod account_details;
 mod account_text;
 mod account_workspaces;
 mod actions;
+mod area;
 mod argo;
+mod capacity_chain;
 mod clipped;
 mod cluster;
 mod compare;
+mod container_files;
 mod context_filter;
 mod controls;
+pub(crate) use controls::{Variant, button, diff_pre};
 mod copyable;
 mod credential_panel;
 mod custom_resources;
+mod debug_containers;
 mod delivery_summary;
 mod delivery_trace;
 mod delivery_ui;
+mod desktop_menu;
 mod detail;
 mod details_tab;
 mod diagnostics;
@@ -23,14 +30,22 @@ mod draft_navigation;
 mod events;
 mod events_tab;
 mod exec;
+#[path = "external_providers.rs"]
+mod external_providers;
 mod feedback;
+#[path = "fleet.rs"]
+mod fleet;
 mod flux_operations;
 mod foreground_bar;
 mod forward_tab;
 mod friendly_error;
 mod gateway;
+#[path = "gitops_admin.rs"]
+mod gitops_admin;
 mod gitops_card;
 mod gitops_controllers;
+#[path = "gitops_definitions.rs"]
+mod gitops_definitions;
 mod gitops_deliveries;
 mod gitops_nav;
 mod gitops_page;
@@ -39,6 +54,8 @@ mod gitops_tooltip;
 mod header;
 mod helm_card;
 mod helm_details;
+#[path = "helm_operations.rs"]
+mod helm_operations;
 mod helm_page;
 mod incident_guide;
 mod incident_queue;
@@ -63,12 +80,17 @@ mod log_row;
 mod log_view;
 mod logs_state;
 mod logs_tab;
+mod manifest_owner;
+#[path = "manifest_projects.rs"]
+mod manifest_projects;
 mod map;
 mod map_context;
+mod metric_history;
 mod metrics;
 mod named_views;
 mod namespace_list;
 mod navigation_state;
+mod node_drain;
 mod overlay_motion;
 mod overview;
 mod overview_findings;
@@ -78,6 +100,7 @@ mod overview_state;
 mod page_refresh;
 mod palette;
 mod partial;
+mod plans;
 mod port_forward_rows;
 mod port_forwards;
 mod preference_controls;
@@ -113,6 +136,7 @@ mod settings_integrations;
 mod settings_kubeconfig;
 mod settings_mcp;
 mod settings_page;
+mod settings_profiles;
 mod settings_sections;
 mod settings_users;
 mod shell;
@@ -138,6 +162,7 @@ mod updates;
 mod usage;
 mod watch_status;
 mod windowed;
+mod workload_cost;
 mod workspace_editing;
 mod workspace_entries;
 mod workspace_reads;
@@ -175,6 +200,8 @@ pub(crate) enum Page {
     GitOps,
     Helm,
     Namespaces,
+    Fleet,
+    Manifests,
 }
 
 enum PageDestination {
@@ -250,9 +277,16 @@ pub struct Inspector {
     argo: argo::ArgoState,
     recovery: recovery::RecoveryState,
     flux: flux_operations::FluxSubmissions,
+    debug: debug_containers::DebugSubmissions,
     /// Resource action executions still in flight when their detail closed.
     running_actions: Vec<actions::RunningAction>,
     helm_page: helm_page::HelmPage,
+    helm_operations: helm_operations::HelmOperations,
+    fleet: fleet::Fleet,
+    manifest_projects: manifest_projects::ManifestProjects,
+    gitops_definitions: gitops_definitions::GitopsDefinitions,
+    gitops_admin: gitops_admin::GitopsAdmin,
+    access_explanation: access_explanation::AccessExplanation,
     cluster: cluster::ClusterState,
     incidents: incidents::IncidentsState,
     /// What changed around the open Deployment or Pod. Never stored on disk.
@@ -279,6 +313,7 @@ pub struct Inspector {
     navigation: navigation_state::Memory,
     named_views: named_views::NamedViews,
     page_refresh: page_refresh::PageRefresh,
+    plans: plans::PlanHost,
     notice: Option<String>,
     feedback: feedback::Feedback,
     restore_prompt: restore_prompt::RestorePrompt,
@@ -338,13 +373,20 @@ impl Inspector {
                 }
             }),
         ];
-        window.on_window_should_close(cx, move |window, cx| {
+        let can_close = move |window: &mut Window, cx: &mut gpui_kit::App| {
             owner
                 .update(cx, |this, cx| {
                     this.can_leave(cx) && this.can_close_after_account_saves(window, cx)
                 })
                 .unwrap_or(true)
-        });
+        };
+        if cfg!(target_os = "macos") {
+            let inspector = cx.weak_entity();
+            desktop_menu::install(window, cx, can_close.clone(), move |window, cx| {
+                let _ = inspector.update(cx, |this, cx| this.open_settings(window, cx));
+            });
+        }
+        window.on_window_should_close(cx, can_close);
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let mut this = Self {
@@ -395,12 +437,19 @@ impl Inspector {
             metrics: Default::default(),
             usage: Default::default(),
             gitops: Default::default(),
-            gitops_page: gitops_page::GitOpsPage::new(),
+            gitops_page: gitops_page::GitOpsPage::new(cx.focus_handle().tab_stop(true)),
             argo: argo::ArgoState::new(window, cx),
             recovery: Default::default(),
             flux: Default::default(),
+            debug: Default::default(),
             running_actions: Vec::new(),
             helm_page: helm_page::HelmPage::new(window, cx),
+            helm_operations: helm_operations::HelmOperations::new(window, cx),
+            fleet: fleet::Fleet::new(window, cx),
+            manifest_projects: manifest_projects::ManifestProjects::new(window, cx),
+            gitops_definitions: gitops_definitions::GitopsDefinitions::new(window, cx),
+            gitops_admin: gitops_admin::GitopsAdmin::new(window, cx),
+            access_explanation: Default::default(),
             cluster: Default::default(),
             incidents: incidents::IncidentsState::new(),
             observed: Default::default(),
@@ -423,6 +472,7 @@ impl Inspector {
             navigation: Default::default(),
             named_views: named_views::NamedViews::new(window, cx),
             page_refresh: Default::default(),
+            plans: Default::default(),
             notice: None,
             feedback: Default::default(),
             restore_prompt: Default::default(),
@@ -476,8 +526,11 @@ impl Inspector {
     ) {
         let page = match &destination {
             PageDestination::Page(page) if *page == self.page => {
-                if *page == Page::Helm && self.helm_page.set_target(None) {
-                    self.load_helm(cx);
+                if *page == Page::Helm {
+                    self.close_helm_install(cx);
+                    if self.helm_page.set_target(None) {
+                        self.load_helm(cx);
+                    }
                 }
                 return;
             }
@@ -500,6 +553,7 @@ impl Inspector {
         }
         self.session_cleanup.notice = None;
         if page == Page::Helm && reset_helm_target {
+            self.close_helm_install(cx);
             self.helm_page.set_target(destination.helm_target());
         }
         if matches!(page, Page::Resources | Page::ClusterOverview) {
@@ -574,6 +628,7 @@ impl Inspector {
         self.keep_argo_submission();
         self.keep_action_execution();
         self.detail = Detail::Closed;
+        self.access_explanation.close();
         self.argo.reset_dialog(argo::DialogHost::Detail, cx);
         self.notice = None;
         cx.notify();
@@ -618,6 +673,8 @@ impl Inspector {
             Page::GitOps => self.gitops_page_view(window, cx),
             Page::Helm => self.helm_page_view(window, cx),
             Page::Namespaces => self.namespace_list_page(cx),
+            Page::Fleet => self.fleet_page(window, cx),
+            Page::Manifests => self.manifest_projects_page(window, cx),
         }
     }
 }

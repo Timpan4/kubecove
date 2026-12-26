@@ -28,12 +28,15 @@
 		containers,
 		selectedContainer,
 		kubeconfigSourceKey,
+		onDebugContainer,
 	}: {
 		resource: ResourceSummary;
 		podUid?: string;
 		containers: ContainerStatusRow[];
 		selectedContainer: string;
 		kubeconfigSourceKey?: string;
+		/** Opens the form that adds a debug container. */
+		onDebugContainer: () => void;
 	} = $props();
 
 	let menuOpen = $state(false);
@@ -125,6 +128,10 @@
 					</Button>
 				{/if}
 			</div>
+			<p class="flex flex-wrap items-center justify-center gap-1 text-xs text-muted-foreground">
+				No shell in this container?
+				<Button variant="link" size="sm" class="px-1 text-foreground underline" onclick={onDebugContainer}>Debug container…</Button>
+			</p>
 		</EmptyContent>
 	</Empty>
 {/if}

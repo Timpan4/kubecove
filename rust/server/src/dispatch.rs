@@ -3,30 +3,38 @@
 //! `remote_intercepted` commands and rejects `desktop_only` commands before reading arguments.
 
 use crate::{backend::BackendState, channels::ChannelHub};
-use kubecove_lib::commands::FluxOperationReviewStore;
+use kubecove_lib::commands;
+use kubecove_lib::commands::{
+    AccountStore, AppUsageMonitor, ArgoConnectionStore, BackendCancellationRegistry,
+    ClusterLiveStore, ContainerTransferRegistry, ContainerTransferReviewStore,
+    DebugContainerReviewStore, ExternalProviderStore, FluxOperationReviewStore, HelmChartStore,
+    HelmOperationReviewStore, HelmRunRegistry, PlanReviewStore, PlanRunRegistry, PodExecRegistry,
+    PortForwardRegistry, ResourceActionReviewStore, StreamRegistry,
+};
 use kubecove_lib::models::{
-    DeliveryObjectRef, FluxOperationConfirmation, FluxOperationRequest, FluxOperationStateRequest,
-    RecoveryRequest, RecoveryTarget, SourceConsumersScope, SourceConsumersTarget,
+    AccessExplanationRequest, AggregatedLogStreamRequest, AppError, AppErrorKind,
+    ArgoApplicationRef, ArgoConfirmedTarget, ArgoConnectionProfile, ArgoManagedResource,
+    ArgoOperationConfirmation, ArgoOperationRequest, ArgoServerEndpoint, CapacityChainRequest,
+    CommandArgs, ContainerFilesRequest, ContainerTransferRequest, CostAllocationRequest,
+    DebugAttachRequest, DebugContainerConfirmation, DebugContainerRequest,
+    DebugContainerStateRequest, DebugContainerStatusRequest, DefinitionRequest,
+    DefinitionReviewRequest, DefinitionStateRequest, DeliveryObjectRef, DeliveryTraceTarget,
+    DiscoveredResourceKind, ExternalProviderListRequest, ExternalProviderRequest,
+    ExternalProviderSaveRequest, FluxAdminExportRequest, FluxAutomationTarget,
+    FluxOperationConfirmation, FluxOperationRequest, FluxOperationStateRequest, FluxResourceKind,
+    GitOpsAdminRequest, HelmChartFetchRequest, HelmChartFile, HelmChartSearchRequest,
+    HelmChartSourceApproval, HelmChartSourceRequest, HelmChartVersionsRequest,
+    HelmOperationConfirmation, HelmOperationRequest, HelmOperationRunRequest,
+    HelmOperationStateRequest, KubecoveUserUpdate, LiveSessionCleanupRequest, LogSourceSelection,
+    ManifestCompareRequest, ManifestLiveComparisonRequest, ManifestOwnerRequest,
+    ManifestProjectRequest, MetricHistoryRequest, MyWorkspaceUpdate, PlanConfirmation, PlanRequest,
+    PlanRunRequest, PodExecSessionRequest, PodExecTerminalSize, PodLogStreamRequest,
+    PortForwardRequest, ProfileTarget, RbacAccessReviewRequest, RecoveryRequest, RecoveryTarget,
+    ResourceActionConfirmation, ResourceActionRequest, ResourceActionStateRequest,
+    ResourceListRequest, ResourceWatchStart, SourceConsumersScope, SourceConsumersTarget,
+    WatchResourceKey, YamlApplyRequest, YamlEncoding, YamlViewMode,
 };
-use kubecove_lib::{
-    commands::{
-        self, AccountStore, AppUsageMonitor, ArgoConnectionStore, BackendCancellationRegistry,
-        ClusterLiveStore, PodExecRegistry, PortForwardRegistry, ResourceActionReviewStore,
-        StreamRegistry,
-    },
-    models::{
-        AggregatedLogStreamRequest, AppError, AppErrorKind, ArgoApplicationRef,
-        ArgoConfirmedTarget, ArgoConnectionProfile, ArgoManagedResource, ArgoOperationConfirmation,
-        ArgoOperationRequest, ArgoServerEndpoint, CommandArgs, DeliveryTraceTarget,
-        DiscoveredResourceKind, FluxAutomationTarget, FluxResourceKind, KubecoveUserUpdate,
-        LiveSessionCleanupRequest, LogSourceSelection, MyWorkspaceUpdate, PodExecSessionRequest,
-        PodExecTerminalSize, PodLogStreamRequest, PortForwardRequest, ProfileTarget,
-        RbacAccessReviewRequest, ResourceActionConfirmation, ResourceActionRequest,
-        ResourceActionStateRequest, ResourceListRequest, ResourceWatchStart, WatchResourceKey,
-        YamlApplyRequest, YamlEncoding, YamlViewMode,
-    },
-    runtime::{Channel, State},
-};
+use kubecove_lib::runtime::{Channel, State};
 use serde::Serialize;
 use serde_json::Value;
 use std::{pin::Pin, sync::Arc};

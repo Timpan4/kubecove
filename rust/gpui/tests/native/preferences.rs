@@ -50,6 +50,9 @@ fn restart_and_stale_writes() {
     let record = serde_json::json!({"cluster_context":"mock-dev","object_key":"Role/payments/reader","evidence_fingerprint":"rbac-v1-test","disposition":"expected","note":"Approved for this workspace","reviewed_at":"2026-11-05T00:00:00Z"});
     workspace.reviews = serde_json::from_value(serde_json::json!([record])).unwrap();
     document.workspaces.push(workspace);
+    document
+        .disabled_profiles
+        .insert("keda-scaledobject".into());
     let saved = store.save(document).unwrap();
     let child = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "preferences::reload_child", "--nocapture"])
@@ -80,6 +83,7 @@ fn reload_child() {
     );
     assert_eq!(document.preferences.argo_profiles[0].id, "argo");
     assert_eq!(document.updates.dismissed_version.as_deref(), Some("1.0.0"));
+    assert!(document.disabled_profiles.contains("keda-scaledobject"));
 }
 
 #[test]

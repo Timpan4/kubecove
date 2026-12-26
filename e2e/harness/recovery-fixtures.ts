@@ -51,6 +51,24 @@ export function deploymentObject({ name, namespace, mode, marker }: Omit<Deliver
 	};
 }
 
+/** Pods with predictable names that do nothing. */
+export function sleepingSet({ name, namespace, container, replicas }: { name: string; namespace: string; container: string; replicas: number }): LabObject {
+	const labels = { "app.kubernetes.io/name": name };
+	return {
+		apiVersion: "apps/v1", kind: "StatefulSet", metadata: { name, namespace },
+		spec: {
+			replicas, serviceName: name, podManagementPolicy: "Parallel", selector: { matchLabels: labels },
+			template: {
+				metadata: { labels },
+				spec: {
+					automountServiceAccountToken: false, terminationGracePeriodSeconds: 1, securityContext: podSecurity,
+					containers: [{ name: container, image, command: ["sleep", "infinity"], securityContext: restricted, resources: { requests: { cpu: "5m", memory: "8Mi" }, limits: { cpu: "50m", memory: "16Mi" } } }],
+				},
+			},
+		},
+	};
+}
+
 /** A small Pod spec that runs one command and ends. */
 const taskPod = (command: string[]) => ({
 	restartPolicy: "Never", automountServiceAccountToken: false, terminationGracePeriodSeconds: 1, securityContext: podSecurity,

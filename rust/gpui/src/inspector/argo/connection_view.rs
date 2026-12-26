@@ -4,16 +4,10 @@ use super::super::{
     controls::{Variant, button},
     detail::Detail,
 };
-use super::connection::{ConnectStep, Preference};
+use super::connection::ConnectStep;
 use crate::targets::TestSupportExt;
 use crate::{theme::Tokens, ui};
-use gpui_kit::{
-    Context, Div, Window,
-    component::input::{Input, Textarea},
-    div,
-    prelude::*,
-    px,
-};
+use gpui_kit::{Context, Div, Window, div, prelude::*, px};
 use kubecove_lib::models::ArgoConfirmedTarget;
 use kubecove_lib::models::redact_sensitive_detail;
 
@@ -23,13 +17,7 @@ impl Inspector {
     }
 
     pub(super) fn open_argo_connection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.argo.connections.editing = None;
-        self.argo.connections.step.clear_preview();
-        // The detail panel opens its own dialog. Inside the GitOps page dialog this
-        // button only shows the form, so that dialog keeps its own choices.
-        if !self.argo.connections.dialog {
-            self.argo.connections.host = super::connection::DialogHost::Detail;
-        }
+        self.argo.connections.host = super::connection::DialogHost::Detail;
         self.show_argo_connection_form(window, cx);
     }
     /// Opens the GitOps page's dialog on its connection form, as the web's page dialog does.
@@ -45,7 +33,7 @@ impl Inspector {
     fn show_argo_connection_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.argo.connections.editing = None;
         self.argo.connections.step.clear_preview();
-        self.settle_argo_source();
+        self.settle_argo_source(window, cx);
         self.argo.connections.dialog = true;
         self.focus_argo_connection_dialog(window, cx);
         self.discover_argo_servers(window, cx);
@@ -91,20 +79,44 @@ impl Inspector {
     /// does not depend on the dialog being open.
     pub(super) fn argo_connection_content(&self, cx: &mut Context<Self>) -> Div {
         let state = &self.argo.connections;
-        let choices = state.choices();
-        let fields = state.fields();
-        let mut panel = super::panels::panel().flex().flex_col().gap(px(8.)).child(
-            button(Variant::Outline, 24., false)
-                .id("argo-connect-open")
-                .test_support()
-                .child(if self.argo_connection_id().is_some() {
-                    "Manage connection"
-                } else {
-                    "Connect Argo CD"
-                })
-                .on_click(cx.listener(|this, _, window, cx| this.open_argo_connection(window, cx))),
-        );
-        panel = panel.child(ui::sm("Argo CD connection"));
+        let mut panel = super::panels::panel()
+            .p(px(18.))
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(12.))
+                    .items_center()
+                    .border_b_1()
+                    .border_color(Tokens::border())
+                    .pb(px(14.))
+                    .child(ui::icon("link-2", 22., Tokens::foreground()))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .child(ui::semibold(ui::text("Connect Argo CD", 18., 24.)))
+                            .child(
+                                ui::muted(ui::xs(format!(
+                                    "{} · {}",
+                                    self.workspace_name, self.scope.context
+                                )))
+                                .truncate(),
+                            ),
+                    )
+                    .child(
+                        button(Variant::Ghost, 28., false)
+                            .id("argo-connection-close")
+                            .test_support()
+                            .aria_label("Close connection")
+                            .child(ui::icon("x", 16., Tokens::muted_foreground()))
+                            .on_click(
+                                cx.listener(|this, _, _, cx| this.cancel_argo_connection(cx)),
+                            ),
+                    ),
+            );
         for status in &state.profiles {
             let Some(p) = status
                 .profile
@@ -214,228 +226,84 @@ impl Inspector {
                         })),
                 );
         }
-        panel = panel.child(
-            div()
-                .flex()
-                .gap(px(8.))
-                .children(["Automatic", "Kubernetes"].map(|label| {
-                    button(Variant::Outline, 24., false)
-                        .id(gpui_kit::SharedString::from(format!(
-                            "argo-preference:{label}"
-                        )))
-                        .test_support()
-                        .child(label)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.argo.connections.selected = if label == "Automatic" {
-                                Preference::Automatic
-                            } else {
-                                Preference::Kubernetes
-                            };
-                            this.persist_argo_preferences(cx);
-                            this.reload_argo(window, cx);
-                        }))
-                })),
-        );
-        panel = panel.child(
-            button(Variant::Outline, 24., false)
-                .id("argo-external")
-                .test_support()
-                .aria_label("External URL")
-                .aria_toggled(toggled(choices.endpoint.is_none()))
-                .child("External URL")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.argo.connections.choices_mut().source_chosen = true;
-                    this.argo.connections.choices_mut().endpoint = None;
-                    this.argo.connections.editing = None;
-                    this.argo.connections.step.clear_preview();
-                    cx.notify();
-                })),
-        );
-        for server in &state.servers {
-            if let Some(reason) = &server.unavailable_reason {
-                panel = panel.child(ui::muted(ui::xs(format!("{}: {reason}", server.name))));
-                continue;
-            }
-            let Some(endpoint) = server.endpoint.clone() else {
-                continue;
-            };
-            panel = panel.child(
-                button(Variant::Outline, 24., false)
-                    .id(gpui_kit::SharedString::from(format!(
-                        "argo-server:{}",
-                        server.id
-                    )))
-                    .test_support()
-                    .aria_label(super::profiles::endpoint_label(&endpoint))
-                    .aria_toggled(toggled(
-                        choices
-                            .endpoint
-                            .as_ref()
-                            .is_some_and(|chosen| same_server(chosen, &endpoint)),
-                    ))
-                    .child(format!(
-                        "{}{}",
-                        super::profiles::endpoint_label(&endpoint),
-                        if server.argo_labeled {
-                            ""
-                        } else {
-                            " · No Argo CD label"
-                        }
-                    ))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.argo.connections.choices_mut().source_chosen = true;
-                        this.argo.connections.choices_mut().endpoint = Some(endpoint.clone());
-                        this.argo.connections.editing = None;
-                        this.argo.connections.step.clear_preview();
-                        cx.notify();
-                    })),
-            );
-        }
-        if choices.endpoint.is_none() {
-            panel = panel
-                .child(
-                    Input::new(&fields.url)
-                        .id("argo-url")
-                        .aria_label("Argo CD server URL"),
-                )
-                .child(ui::xs("Custom CA PEM (session only)"))
-                .child(
-                    div().id("argo-ca").test_support().child(
-                        Textarea::new(&fields.ca)
-                            .accessibility_id("argo-ca-input")
-                            .aria_label("Custom CA PEM (session only)"),
-                    ),
-                )
-                .child(
-                    button(Variant::Outline, 24., false)
-                        .id("argo-insecure")
-                        .test_support()
-                        .aria_label("Accept invalid TLS certificate for this session")
-                        .aria_toggled(toggled(choices.insecure))
-                        .child(format!(
-                            "Accept invalid TLS certificate for this session: {}",
-                            choices.insecure
-                        ))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.argo.connections.choices_mut().insecure ^= true;
-                            cx.notify();
-                        })),
-                );
-            if choices.insecure {
-                panel = panel.child(
-                    ui::xs("Insecure session. Certificate validation is disabled and never saved.")
-                        .id("argo-insecure-warning")
-                        .test_support()
-                        .aria_label("Certificate validation is disabled and never saved.")
-                        .text_color(Tokens::destructive()),
-                );
-            }
-        }
-        if choices.endpoint.is_some() {
-            panel = panel.child(div().flex().gap(px(8.)).children(["https", "http"].map(|scheme| {
-                button(Variant::Outline, 24., state.busy()).id(gpui_kit::SharedString::from(format!("argo-protocol:{scheme}"))).test_support().child(scheme.to_uppercase())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(kubecove_lib::models::ArgoServerEndpoint::ServiceTunnel { scheme: value, .. }) = this.argo.connections.choices_mut().endpoint.as_mut() { *value = scheme.into(); }
-                        this.argo.connections.step.clear_preview();
-                        cx.notify();
-                    }))
-            })))
-                .child(ui::muted(ui::xs("HTTPS pins the server certificate you confirm. HTTP sends the credential without TLS inside the private tunnel.")))
-                .child(Input::new(&fields.root_path).id("argo-root-path").aria_label("Root path"))
-                .child(Input::new(&fields.tls_name).id("argo-tls-name").aria_label("TLS server name"));
-        }
-        panel = panel.child(
-            div()
-                .flex()
-                .gap(px(8.))
-                .children(["Token", "Local login"].map(|label| {
-                    button(Variant::Outline, 24., false)
-                        .id(gpui_kit::SharedString::from(format!("argo-auth:{label}")))
-                        .test_support()
-                        .aria_label(label)
-                        .aria_toggled(toggled(choices.local == (label == "Local login")))
-                        .child(label)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.argo.connections.choices_mut().local = label == "Local login";
-                            cx.notify();
-                        }))
-                })),
-        );
-        if choices.local {
-            panel = panel
-                .child(
-                    Input::new(&fields.credential.username)
-                        .id("argo-username")
-                        .aria_label("Username"),
-                )
-                .child(
-                    Input::new(&fields.credential.password)
-                        .id("argo-password")
-                        .aria_label("Password"),
-                );
-        } else {
-            panel = panel.child(
-                Input::new(&fields.credential.token)
-                    .id("argo-token")
-                    .aria_label("Argo CD token"),
-            );
-        }
-        panel = panel.child(
-            button(Variant::Outline, 24., false)
-                .id("argo-remember")
-                .test_support()
-                .aria_label("Remember credential in native keyring")
-                .aria_toggled(toggled(choices.remember))
-                .child(format!(
-                    "Remember credential in native keyring: {}",
-                    choices.remember
-                ))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.argo.connections.choices_mut().remember ^= true;
-                    cx.notify();
-                })),
-        );
-        if let ConnectStep::ConfirmTarget { preview, .. } = &state.step {
+        if let ConnectStep::ConfirmTarget {
+            preview, endpoint, ..
+        } = &state.step
+        {
             let target = ArgoConfirmedTarget {
                 namespace: preview.namespace.clone(),
                 service_name: preview.service_name.clone(),
                 pod_name: Some(preview.pod_name.clone()),
                 certificate_sha256: preview.certificate_sha256.clone(),
             };
-            panel = panel.child(ui::sm("Confirm tunnel target"))
-                .child(ui::xs("Your Argo CD credential will be sent to this workload. A workload behind this Service can receive it."))
-                .child(ui::xs(format!("Namespace {} · Service {} · Pod {}", preview.namespace, preview.service_name, preview.pod_name)).id("argo-tunnel-target").test_support().aria_label(format!("{} {} {}", preview.namespace, preview.service_name, preview.pod_name)))
-                .when_some(preview.certificate_sha256.clone(), |p, sha| p.child(ui::xs(format!("SHA-256 {sha}. Only this certificate is accepted later. If Argo CD replaces it, you confirm again."))))
-                .child(ui::xs("Continue only if you recognise this workload as your Argo CD server."))
-                .child(button(Variant::Default, 24., state.busy()).id("argo-tunnel-confirm").test_support().child("Confirm and connect")
-                    .on_click(cx.listener(move |this, _, window, cx| this.connect_argo_profile(Some(target.clone()), window, cx))));
-        }
-        panel = panel
-            .child(
-                button(Variant::Default, 24., state.busy())
-                    .id("argo-connect-submit")
-                    .test_support()
-                    .child(if state.busy() {
-                        "Connecting…"
-                    } else {
-                        "Connect"
-                    })
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        // The form always makes a new connection, as on the web, even after a
-                        // saved profile's sign-in failed.
-                        if !this.argo.connections.busy() {
-                            this.argo.connections.editing = None;
-                        }
-                        this.connect_argo_profile(None, window, cx)
-                    })),
-            )
-            .child(
-                button(Variant::Outline, 24., false)
-                    .id("argo-connect-cancel")
-                    .test_support()
-                    .child("Cancel")
-                    .on_click(cx.listener(|this, _, _, cx| this.cancel_argo_connection(cx))),
+            let back = button(Variant::Outline, 28., false)
+                .id("argo-review-back")
+                .test_support()
+                .child("Back")
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.argo.connections.step.clear_preview();
+                    this.focus_argo_connection_dialog(window, cx);
+                    cx.notify();
+                }));
+            let confirm = button(Variant::Default, 28., state.busy())
+                .id("argo-tunnel-confirm")
+                .test_support()
+                .child("Confirm and connect")
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.connect_argo_profile(Some(target.clone()), window, cx)
+                }));
+            let workload = format!(
+                "{} {} {}",
+                preview.namespace, preview.service_name, preview.pod_name
             );
+            let mut review = panel
+                .child(ui::semibold(ui::sm("Confirm tunnel target")))
+                .child(ui::xs("Your Argo CD credential will be sent to this workload. A workload behind this Service can receive it."))
+                .child(ui::xs(super::profiles::endpoint_label(endpoint)))
+                .child(ui::xs(format!("Pod {}",preview.pod_name)).id("argo-tunnel-target").test_support().aria_label(workload));
+            let labeled = state.servers.iter().any(|server| {
+                server.argo_labeled
+                    && server
+                        .endpoint
+                        .as_ref()
+                        .is_some_and(|candidate| same_server(endpoint, candidate))
+            });
+            if !labeled {
+                let warning = "Could not verify the standard Argo CD Service label (app.kubernetes.io/part-of=argocd).";
+                review = review.child(
+                    ui::xs(warning)
+                        .text_color(Tokens::destructive())
+                        .id("argo-review-unlabeled")
+                        .test_support()
+                        .aria_label(warning),
+                );
+            }
+            if let Some(sha) = &preview.certificate_sha256 {
+                let fingerprint = sha
+                    .as_bytes()
+                    .chunks(2)
+                    .map(String::from_utf8_lossy)
+                    .collect::<Vec<_>>()
+                    .join(":");
+                review = review.child(ui::xs(format!("SHA-256 {fingerprint}")))
+                    .child(ui::muted(ui::xs("Only this certificate is accepted later. If Argo CD replaces it, you confirm again.")));
+            } else {
+                let warning = "HTTP sends credentials without TLS. Any pod behind this service can receive them.";
+                review = review.child(
+                    ui::xs(warning)
+                        .text_color(Tokens::destructive())
+                        .id("argo-review-http")
+                        .test_support()
+                        .aria_label(warning),
+                );
+            }
+            return review
+                .child(ui::xs(
+                    "Continue only if you recognise this workload as your Argo CD server.",
+                ))
+                .child(footer().child(cancel(cx)).child(back).child(confirm));
+        }
+        panel = panel.child(self.argo_setup(cx));
         if let ConnectStep::Failed {
             reconfirm: Some(profile),
             ..
@@ -462,7 +330,7 @@ impl Inspector {
             );
         }
         // Error text can quote a request URL or header with a credential, as on the web.
-        panel.when_some(
+        panel = panel.when_some(
             state.step.error().map(redact_sensitive_detail),
             |p, error| {
                 p.child(
@@ -473,10 +341,50 @@ impl Inspector {
                         .text_color(Tokens::destructive()),
                 )
             },
+        );
+        panel.child(
+            footer().child(cancel(cx)).child(
+                button(Variant::Default, 28., !state.ready_to_connect(cx))
+                    .id("argo-connect-submit")
+                    .test_support()
+                    .child(if state.busy() {
+                        "Connecting…"
+                    } else if state.choices().uses_service() {
+                        "Review connection"
+                    } else {
+                        "Connect"
+                    })
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        // The form always makes a new connection, as on the web, even after a
+                        // saved profile's sign-in failed.
+                        if !this.argo.connections.ready_to_connect(cx) {
+                            return;
+                        }
+                        this.argo.connections.editing = None;
+                        this.connect_argo_profile(None, window, cx)
+                    })),
+            ),
         )
     }
 }
-
+fn footer() -> Div {
+    div()
+        .flex()
+        .flex_wrap()
+        .justify_end()
+        .gap(px(8.))
+        .border_t_1()
+        .border_color(Tokens::border())
+        .pt(px(12.))
+}
+fn cancel(cx: &mut Context<Inspector>) -> gpui_kit::AnyElement {
+    button(Variant::Ghost, 28., false)
+        .id("argo-connect-cancel")
+        .test_support()
+        .child("Cancel")
+        .on_click(cx.listener(|this, _, _, cx| this.cancel_argo_connection(cx)))
+        .into_any_element()
+}
 /// Whether the chosen endpoint is this discovered Service, whatever protocol edits it carries,
 /// as the web's server radios compare server ids.
 pub(super) fn same_server(

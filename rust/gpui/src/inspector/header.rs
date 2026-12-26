@@ -31,8 +31,11 @@ impl Inspector {
             Page::Rbac => self.rbac.location().into(),
             Page::Settings => "Settings".into(),
             Page::GitOps => self.gitops_location().into(),
+            Page::Helm if self.helm_operations.installing() => "Install chart".into(),
             Page::Helm => "Helm Releases".into(),
             Page::Namespaces => "Namespaces".into(),
+            Page::Fleet => "Fleet".into(),
+            Page::Manifests => "Manifests".into(),
         }
     }
 

@@ -1,6 +1,7 @@
 export const fixturePaths = {
 	all: "e2e/fixtures/all.yaml",
 	ciliumValues: "e2e/fixtures/platform/cilium-values.yaml",
+	ciliumNodesValues: "e2e/fixtures/platform/cilium-nodes-values.yaml",
 	argoCdValues: "e2e/fixtures/platform/argocd-values.yaml",
 	traefikValues: "e2e/fixtures/platform/traefik-values.yaml",
 	gitServer: "e2e/fixtures/platform/git-server.yaml",

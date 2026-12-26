@@ -35,8 +35,8 @@
 			podLabel: podLabel(tab),
 			status: tab.status,
 			dot: statusDotClass(tab.status),
-			tooltip: `${podExecCommandLabel(tab.command)} in ${tabTarget(tab)} / ${containerLabel(tab.container)}`,
-			close: hasSession(tab) ? "Stop and close" : "Close",
+			tooltip: `${tab.attach ? "Attached" : podExecCommandLabel(tab.command)} in ${tabTarget(tab)} / ${containerLabel(tab.container)}`,
+			close: hasSession(tab) ? (tab.attach ? "Detach and close" : "Stop and close") : "Close",
 			name: tab.resource.name,
 			closeDisabled: dock.stoppingForLeave.has(tab.key),
 		})),
@@ -147,6 +147,7 @@
 	}
 
 	function tabLabel(tab: ExecDockTab): string {
+		if (tab.attach) return `debug · ${tab.container}`;
 		return `${tab.command[0].split("/").pop()} · ${tab.container || "default"}`;
 	}
 
@@ -324,8 +325,8 @@
 						variant="ghost"
 						size="icon-sm"
 						class="text-destructive hover:text-destructive"
-						aria-label="Stop session"
-						title="Stop session"
+						aria-label={active.attach ? "Detach" : "Stop session"}
+						title={active.attach ? "Detach. The shell keeps running." : "Stop session"}
 						onclick={() => void dock.stop(active)}
 					>
 						<Square />
@@ -335,7 +336,9 @@
 						variant="ghost"
 						size="icon-sm"
 						class="text-muted-foreground"
-						aria-label={`Restart ${podExecCommandLabel(active.command)} in ${containerLabel(active.container)} of ${tabTarget(active)}`}
+						aria-label={active.attach
+							? `Attach to ${active.container} of ${tabTarget(active)} again`
+							: `Restart ${podExecCommandLabel(active.command)} in ${containerLabel(active.container)} of ${tabTarget(active)}`}
 						title="Restart session"
 						disabled={checkingRestart !== null}
 						onclick={() => void restart(active)}
@@ -384,6 +387,7 @@
 				kubeconfigSourceKey={tab.kubeconfigSourceKey}
 				container={tab.container}
 				command={tab.command}
+				attach={tab.attach}
 				visible={!dock.collapsed && tab.key === dock.activeKey}
 			/>
 		{/each}

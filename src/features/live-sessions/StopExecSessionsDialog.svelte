@@ -31,6 +31,7 @@
 				{/if}
 				{#if count}
 					This stops {count === 1 ? "the terminal" : "the terminals"} in <span class="font-mono">{podNames}</span>. Terminal output is not kept.
+					{#if prompt?.sessions.some(({ attach }) => attach)}Shells in debug containers keep running.{/if}
 				{/if}
 			</DialogDescription>
 		</DialogHeader>
@@ -38,7 +39,7 @@
 			{#each prompt?.sessions ?? [] as session (session.startKey)}
 				<li class="flex min-w-0 items-center gap-2">
 					<span class="size-[7px] shrink-0 rounded-full bg-emerald-500"></span>
-					<span class="truncate font-mono">{podExecCommandLabel(session.command)}</span>
+					<span class="truncate font-mono">{session.attach ? "Attached" : podExecCommandLabel(session.command)}</span>
 					<span class="shrink-0 text-muted-foreground">in {session.container || "default container"}</span>
 				</li>
 			{/each}

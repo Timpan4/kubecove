@@ -233,6 +233,18 @@ mod visual {
                 .expect("window opened")
                 .unwrap();
             match view.as_str() {
+                "argo-connection" => {
+                    act(&mut cx, handle, |w, cx| w.click("nav:GitOps", cx));
+                    act(&mut cx, handle, |w, cx| {
+                        assert!(parity_scroll::seek(
+                            w,
+                            cx,
+                            "gitops-list",
+                            "argo-connect-toolbar"
+                        ));
+                        w.click("argo-connect-toolbar", cx);
+                    });
+                }
                 "argo-connected" | "argo-review" | "argo-desired" => {
                     act(&mut cx, handle, |w, cx| w.click("nav:GitOps", cx));
                     act(&mut cx, handle, |w, cx| {

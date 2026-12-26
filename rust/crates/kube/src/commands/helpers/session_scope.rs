@@ -155,6 +155,11 @@ impl SessionScope {
         &self.source_policy
     }
 
+    /// Whether this is a server session, whose settings belong to the server operator.
+    pub fn is_operator_managed(&self) -> bool {
+        matches!(self.source_policy, SourcePolicy::Operator)
+    }
+
     pub fn credential_namespace(&self) -> Option<&str> {
         self.credential_namespace.as_deref()
     }

@@ -1,3 +1,4 @@
+mod access_capacity;
 mod account;
 mod argo;
 mod cancellation;
@@ -5,26 +6,35 @@ mod cluster;
 mod command_contract;
 #[cfg(test)]
 mod command_ownership;
+mod container_files;
 mod credential;
+mod debug_containers;
 mod delivery;
 mod delivery_list;
 mod diagnostics;
 mod discovery;
 mod error;
 mod events;
+mod external_metrics;
+mod fleet;
 mod flux;
 mod flux_automation;
 mod flux_operations;
 mod gateway;
+mod gitops_admin;
 mod gitops_controllers;
+mod gitops_definitions;
 mod health;
 mod helm;
+mod helm_operations;
 mod incidents;
+mod manifest_projects;
 mod mcp;
 mod metrics;
 mod my_workspaces;
 mod namespace;
 mod operations;
+mod plans;
 mod printer_columns;
 mod profile;
 mod rbac;
@@ -39,6 +49,7 @@ mod sessions;
 mod source_consumers;
 mod storage_diagnosis;
 mod streams;
+mod topology_groups;
 mod tunnel;
 mod usage;
 mod workload_diagnosis;
@@ -141,7 +152,8 @@ pub use printer_columns::{
     PrinterCell, PrinterCells, PrinterColumn, PrinterColumnType, PrinterColumns, PrinterUnavailable,
 };
 pub use profile::{
-    ProfileCondition, ProfileFact, ProfileLink, ProfileLinkState, ProfileObject, ProfileTarget,
+    ProfileCompatibility, ProfileCondition, ProfileFact, ProfileLink, ProfileLinkState,
+    ProfileObject, ProfileRead, ProfileReadState, ProfileSummary, ProfileSupport, ProfileTarget,
     ProfileTone, ResourceProfile,
 };
 pub use rbac::{
@@ -204,6 +216,7 @@ pub use streams::{
     PodLogStreamRequest, ResourceCacheRefreshResult, ResourceWatchStart, StreamMessage,
     StreamStatus, WatchResourceKey, WatchResourceKind, WatchResourceTarget,
 };
+pub use topology_groups::{NO_WORKLOAD, resolve_topology_workloads, topology_workloads};
 pub use tunnel::{
     MAX_TUNNEL_FRAME_BYTES, MAX_TUNNEL_PAYLOAD_BYTES, decode_tunnel_frame, encode_tunnel_frame,
     is_tunnel_connection_id,
@@ -218,3 +231,15 @@ pub use workload_diagnosis::{
 
 /// Loopback redirect path for native OIDC sign-in.
 pub const OIDC_CALLBACK_PATH: &str = "/kubecove/callback";
+
+// Areas own their list of types.
+pub use access_capacity::*;
+pub use container_files::*;
+pub use debug_containers::*;
+pub use external_metrics::*;
+pub use fleet::*;
+pub use gitops_admin::*;
+pub use gitops_definitions::*;
+pub use helm_operations::*;
+pub use manifest_projects::*;
+pub use plans::*;

@@ -335,18 +335,18 @@ impl Inspector {
             self.reconnect_next_argo_profile(window, cx);
         }
     }
-    pub(super) fn argo_workspace_id(&self) -> String {
+    pub(in crate::inspector) fn argo_workspace_id(&self) -> String {
         self.launcher
             .active
             .map_or_else(|| "native-session".into(), |id| id.to_string())
     }
-    pub(super) fn argo_source_key(&self) -> Option<&str> {
+    pub(in crate::inspector) fn argo_source_key(&self) -> Option<&str> {
         self.sessions
             .load
             .data()
             .and_then(|s| s.source_key.as_deref())
     }
-    pub(super) fn argo_connection_id(&self) -> Option<String> {
+    pub(in crate::inspector) fn argo_connection_id(&self) -> Option<String> {
         if matches!(self.argo.connections.selected, Preference::Kubernetes) {
             return None;
         }
@@ -384,7 +384,7 @@ impl Inspector {
     }
     /// Why the selected connection cannot serve operations, as the web's
     /// `argoOperationAvailability`. Only a saved preference for one profile can be unavailable.
-    pub(super) fn argo_connection_unavailable(&self) -> Option<String> {
+    pub(in crate::inspector) fn argo_connection_unavailable(&self) -> Option<String> {
         const FALLBACK: &str = "Selected Argo CD provider connection is unavailable.";
         let Preference::Connected(id) = &self.argo.connections.selected else {
             return None;

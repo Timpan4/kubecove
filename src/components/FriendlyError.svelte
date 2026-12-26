@@ -1,3 +1,7 @@
+<script module lang="ts">
+	const loadAccessExplanation = () => import("@/features/access-capacity/AccessExplanation.svelte");
+</script>
+
 <script lang="ts">
 	import { Check, CircleAlert, Copy, KeyRound } from "lucide-svelte";
 	import {
@@ -15,6 +19,7 @@
 	import { openRbacVerifier } from "@/features/rbac/handoff";
 	import { cnfast } from "@/lib/utils";
 	import { credentialFailureFrom } from "@/lib/credential-failure";
+	import DeferredSurface from "./DeferredSurface.svelte";
 	import CredentialFailureDetails from "./CredentialFailureDetails.svelte";
 
 	let {
@@ -33,6 +38,7 @@
 
 	let copied = $state(false);
 	let copyFailed = $state(false);
+	let explaining = $state(false);
 	const presentation = $derived(friendlyError(error, context));
 	const compact = $derived(mode === "compact");
 	const requiredPermission = $derived(requiredPermissionForFriendlyError(error, context));
@@ -97,6 +103,19 @@
 				<KeyRound data-icon="inline-start" />
 				Inspect required permission
 			</Button>
+			{#if context.accessScope}
+				{@const scope = context.accessScope}
+				<Button type="button" variant="outline" size="xs" aria-expanded={explaining} onclick={() => (explaining = !explaining)}>
+					Explain access
+				</Button>
+				{#if explaining}
+					<DeferredSurface load={loadAccessExplanation} label="access explanation">
+						{#snippet children(AccessExplanation)}
+							<AccessExplanation {...scope} target={requiredPermission} immediate />
+						{/snippet}
+					</DeferredSurface>
+				{/if}
+			{/if}
 		{/if}
 		<details class="rounded-md border bg-surface-2 px-2 py-1.5">
 			<summary class="cursor-pointer text-xs font-medium text-muted-foreground">

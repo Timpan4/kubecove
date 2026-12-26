@@ -37,6 +37,7 @@ export {
 	invalidatePodExecQueries,
 	podExecQueryOptions,
 	podExecSessionsForWorkspace,
+	startDebugAttach,
 	startPodExec,
 	stopPodExec,
 	type InvalidatePodExecQueries,

@@ -300,6 +300,7 @@ mod tests {
                             nodes: Vec::new(),
                             edges: Vec::new(),
                             warnings: Vec::new(),
+                            workloads: Vec::new(),
                         })
                     },
                 )

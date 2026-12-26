@@ -65,7 +65,7 @@ pub async fn review_rbac_access_from(
     review_result(result.status)
 }
 
-fn review_result(
+pub(super) fn review_result(
     status: Option<SubjectAccessReviewStatus>,
 ) -> Result<RbacAccessReviewResult, AppError> {
     let status = status.ok_or_else(|| {
@@ -114,7 +114,7 @@ fn review_identity(
     }
 }
 
-fn target_resource_attributes(
+pub(super) fn target_resource_attributes(
     target: &RbacAccessReviewTarget,
 ) -> Result<Option<ResourceAttributes>, AppError> {
     let RbacAccessReviewTarget::Resource {
@@ -143,7 +143,7 @@ fn target_resource_attributes(
     }))
 }
 
-fn target_non_resource_attributes(
+pub(super) fn target_non_resource_attributes(
     target: &RbacAccessReviewTarget,
 ) -> Result<Option<NonResourceAttributes>, AppError> {
     let RbacAccessReviewTarget::NonResource {

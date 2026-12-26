@@ -14,7 +14,16 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 ## Engineering
 
 - [Kubernetes-native users and access](decisions/0056-kubernetes-native-users-and-access.md): generic OIDC, in-cluster `User` CRDs, `kubectl`-matching Kubernetes RBAC via token forwarding or impersonation, Helm hardening profiles, and multi-cluster / future Agent mode direction.
+- [Node drain](decisions/0046-node-drain.md): what a drain previews, how each Pod is evicted, and what a stop, a failure or a reconnect leaves behind.
+- [Reviewed ephemeral debug containers](decisions/0048-ephemeral-debug-containers.md): the images, commands and security profiles KubeCove can add to a live Pod, what the review shows, and how a terminal attaches.
+- [Multi-object Plans](decisions/0045-multi-object-plans.md): how several objects are reviewed as one Plan, how each item runs, and what a stop, a lost answer or a reconnect leaves behind.
+- [Fleet comparison](decisions/0055-fleet-comparison.md): one read per context, certificate dates, API versions that an upgrade removes, and what is stored.
+- [GitOps definition changes](decisions/0051-gitops-definition-changes.md): drafts, the affected set, how each difference is known, and reviewed direct changes and retirement.
+- [Container file transfer](decisions/0049-container-file-transfer.md): reviewed downloads and uploads over Pod exec, their limits, and what a checksum does and does not prove.
+- [Helm release management](decisions/0050-helm-release-management.md): the render-only engine, what a review binds, chart sources, and what a run does and does not prove.
 - [Argo CD advanced sync](decisions/0043-argocd-advanced-sync.md) (proposed): selective sync, revisions per source, destructive options, and why automated sync blocks rollback.
+- [Offline manifest projects and Kustomize rendering](decisions/0047-offline-manifest-projects.md): which files are read, the bounded renderer, the limits and why an offline preview never implies admission.
+- [GitOps administration](decisions/0054-gitops-administration.md): the read-only Argo CD and Flux inventory, which Secret fields Rust may read, shared failure groups and reviewed Argo CD changes.
 - [Flux retry reset, forced releases and image automation](decisions/0044-flux-exceptional-recovery.md) (Proposed): two separately reviewed HelmRelease requests, and why image automation has no actions.
 - [Guarded Flux reconcile, suspend and resume](decisions/0039-guarded-flux-operations.md): the fields KubeCove writes, the kinds and versions allowed, the review and what its result does and does not prove.
 - [Credential plugin failure detail](decisions/0038-credential-plugin-failure-detail.md): what a failed kubeconfig sign-in plugin shows the desktop user, how its stderr line is redacted, and what never leaves Rust.
@@ -31,6 +40,7 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 - [Legacy code and test audit](legacy-test-audit.md) — removal evidence, preserved coverage, and verification boundaries.
 - [Rust build measurements](rust-build-measurements.md) — private-crate boundaries, incremental rebuild evidence, and GPUI client edit-loop timings.
 - [CodSpeed benchmark catalog](codspeed-benchmark-catalog.md) — current coverage, benchmark candidates, fixtures, and measurement boundaries.
+- [Resource profile catalog evaluation](resource-profile-catalog.md): what the bundled KEDA and cert-manager profiles show about a catalog, and which kinds come next.
 - [Built-in resource summary projection](resource-summary-projection.md) — shared list, details, and topology summary rules, kept differences, and measurements.
 - [Deferred Svelte surfaces](lazy-surface-loading.md) — import boundaries and before/after bundle and native launcher evidence.
 - [Engineering Handbook](handbook/README.md) — code organization, design system, hygiene, and pull request checklist.
@@ -55,6 +65,8 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 - [Cluster access by intent](decisions/0026-cluster-access-by-intent.md) — single module for Kubernetes clients named by intent, and the server's restriction to operator-configured kubeconfig sources.
 - [Server observability](decisions/0027-server-observability.md): structured server logs, redaction rules and the opt-in Prometheus metrics listener.
 - [Read-only MCP server](decisions/0028-read-only-mcp-server.md): opt-in read-only tools for AI agents on the desktop loopback listener and `kubecove-server --mcp`, with a dedicated bearer token.
+- [External metrics providers](decisions/0052-external-metrics-providers.md): optional Prometheus-compatible history through the Service proxy or an operator's URL.
+- [OpenCost allocation](decisions/0053-opencost-allocation.md): optional cost by namespace and workload, with missing intervals and prices shown as missing.
 - [Security Policy](../SECURITY.md) — vulnerability reporting and support.
 - [OSS Scanner](../.oss-scanner/README.md) — offline audit environment, threat model, and maintainer enrollment.
 - [Contributing](../CONTRIBUTING.md) — contribution and documentation reporting process.

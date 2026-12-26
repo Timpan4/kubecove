@@ -500,6 +500,15 @@ impl Inspector {
         if let Some(dialog) = self.named_views_dialog(cx) {
             overlays.push(dialog);
         }
+        overlays.extend(self.gitops_definitions_dialog(window, cx));
+        overlays.extend(self.plan_dialog(window, cx));
+        if let Some(dialog) = self.external_providers_dialog(cx) {
+            overlays.push(dialog);
+        }
+        if let Some(dialog) = self.fleet_dialog(cx) {
+            overlays.push(dialog);
+        }
+        overlays.extend(self.helm_dialog(window, cx));
         if let Some(shown) = self
             .overlay_motion
             .sample(Overlay::Palette, self.palette.open)

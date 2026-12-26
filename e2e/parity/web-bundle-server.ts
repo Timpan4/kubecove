@@ -8,7 +8,9 @@ import { DEFERRED_PAGES } from "./web-deferred";
 const mocks = [
     "mcp-dev-mocks", "settings-integration-mocks", "tauri-dev-mock-account", "tauri-dev-mock-argo", "tauri-dev-mock-argo-recovery",
     "tauri-dev-mock-coverage", "tauri-dev-mock-delivery-list", "tauri-dev-mock-live", "tauri-dev-mock-log-pods",
-    "tauri-dev-mock-flux-operations", "tauri-dev-mock-pages",
+    "tauri-dev-mock-flux-operations",
+    "tauri-dev-mock-plans", "tauri-dev-mock-resource-profiles", "tauri-dev-mock-manifest-projects", "tauri-dev-mock-debug-containers", "tauri-dev-mock-container-files", "tauri-dev-mock-helm-operations",
+    "tauri-dev-mock-gitops-definitions", "tauri-dev-mock-fleet", "tauri-dev-mock-access-capacity", "tauri-dev-mock-external-metrics", "tauri-dev-mock-gitops-admin", "tauri-dev-mock-pages",
     "tauri-dev-mock-gitops-controllers", "tauri-dev-mock-session-controls", "tauri-dev-mock-shell",
     "tauri-dev-mock-timing", "tauri-dev-mocks",
 ];

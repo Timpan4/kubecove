@@ -13,19 +13,19 @@ use serde::Deserialize;
 use serde::de::IgnoredAny;
 use std::collections::BTreeMap;
 
-const MAX_NODES: usize = 1000;
+pub(crate) const MAX_NODES: usize = 1000;
 const MAX_PODS: usize = 10_000;
-const SHOWN_NODES: usize = 10;
+pub(crate) const SHOWN_NODES: usize = 10;
 /// Kubernetes counts each Pod against the node's `pods` allocatable.
-const PODS: &str = "pods";
+pub(crate) const PODS: &str = "pods";
 
 #[derive(Clone, Default, Deserialize)]
-pub(super) struct NodeSpec {
+pub(crate) struct NodeSpec {
     unschedulable: Option<bool>,
 }
 
 #[derive(Clone, Default, Deserialize)]
-pub(super) struct NodeStatus {
+pub(crate) struct NodeStatus {
     allocatable: Option<BTreeMap<String, String>>,
 }
 
@@ -33,9 +33,9 @@ type NodeRow = Typed<Node, NodeStatus, NodeSpec>;
 type PodRow = Typed<Pod, IgnoredAny, RequestSpec>;
 
 /// Requests per node name. A node is `None` when one of its Pods has an unreadable amount.
-type Requested = BTreeMap<String, Option<Amounts>>;
+pub(crate) type Requested = BTreeMap<String, Option<Amounts>>;
 
-pub(super) async fn read(
+pub(crate) async fn read(
     reads: &mut Reads,
     wanted: &Amounts,
 ) -> Result<Option<NodeCapacity>, AppError> {
@@ -54,6 +54,17 @@ pub(super) async fn read(
         );
         return Ok(None);
     }
+    let (requested, pods_read) = requested(reads).await?.unzip();
+    Ok(Some(summarize(
+        &nodes.items,
+        requested.as_ref(),
+        pods_read,
+        wanted,
+    )))
+}
+
+/// Requests per node, with the number of Pods they were read from.
+pub(crate) async fn requested(reads: &mut Reads) -> Result<Option<(Requested, usize)>, AppError> {
     // Finished Pods hold no requests, and an unassigned Pod holds none on any node.
     let assigned = "spec.nodeName!=,status.phase!=Succeeded,status.phase!=Failed";
     let pods: Api<Pod> = Api::all(reads.client.clone());
@@ -72,20 +83,16 @@ pub(super) async fn read(
         }
         pods => pods.map(|pods| pods.items),
     };
-    let requested = pods.as_deref().map(requested_by_node);
-    if requested.iter().flatten().any(|(_, sum)| sum.is_none()) {
+    let requested = pods.map(|pods| (requested_by_node(&pods), pods.len()));
+    let mut sums = requested.iter().flat_map(|(by_node, _)| by_node.values());
+    if sums.any(Option::is_none) {
         reads.gap(
             DeliveryGapReason::Unavailable,
             "Requests on some nodes: a Pod has an amount that could not be parsed.".into(),
             None,
         );
     }
-    Ok(Some(summarize(
-        &nodes.items,
-        requested.as_ref(),
-        pods.map(|pods| pods.len()),
-        wanted,
-    )))
+    Ok(requested)
 }
 
 fn requested_by_node(pods: &[PodRow]) -> Requested {
@@ -111,10 +118,10 @@ fn requested_by_node(pods: &[PodRow]) -> Requested {
 }
 
 /// One resource on one node.
-struct Room {
-    allocatable: Quantity,
-    requested: Option<Quantity>,
-    wanted: Quantity,
+pub(crate) struct Room {
+    pub(crate) allocatable: Quantity,
+    pub(crate) requested: Option<Quantity>,
+    pub(crate) wanted: Quantity,
 }
 
 impl Room {
@@ -127,7 +134,7 @@ impl Room {
         self.allocatable < self.wanted
     }
 
-    fn short(&self) -> bool {
+    pub(crate) fn short(&self) -> bool {
         self.never() || self.left().is_some_and(|left| left < self.wanted)
     }
 }
@@ -195,7 +202,7 @@ fn summarize(
     }
 }
 
-fn amount_row((resource, room): (&String, Room)) -> NodeAmount {
+pub(crate) fn amount_row((resource, room): (&String, Room)) -> NodeAmount {
     NodeAmount {
         resource: resource.clone(),
         allocatable: display(resource, room.allocatable),
@@ -205,14 +212,12 @@ fn amount_row((resource, room): (&String, Room)) -> NodeAmount {
     }
 }
 
-fn findings(
-    rooms: &[(&NodeRow, Vec<(&String, Room)>)],
+/// Resources that no node has enough of.
+pub(crate) fn shortages<N>(
+    rooms: &[(N, Vec<(&String, Room)>)],
     wanted: &Amounts,
     requests_known: bool,
 ) -> Vec<String> {
-    if rooms.is_empty() {
-        return vec!["The context reports no nodes.".into()];
-    }
     let mut findings = Vec::new();
     for (resource, amount) in wanted {
         let of = |test: fn(&Room) -> bool| {
@@ -240,6 +245,18 @@ fn findings(
             });
         }
     }
+    findings
+}
+
+fn findings(
+    rooms: &[(&NodeRow, Vec<(&String, Room)>)],
+    wanted: &Amounts,
+    requests_known: bool,
+) -> Vec<String> {
+    if rooms.is_empty() {
+        return vec!["The context reports no nodes.".into()];
+    }
+    let findings = shortages(rooms, wanted, requests_known);
     if !findings.is_empty() {
         return findings;
     }

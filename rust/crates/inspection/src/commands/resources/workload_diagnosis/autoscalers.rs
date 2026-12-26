@@ -14,7 +14,7 @@ fn group(api_version: &str) -> &str {
     api_version.split_once('/').map_or("", |(group, _)| group)
 }
 
-pub(super) async fn targeting(
+pub(crate) async fn targeting(
     reads: &mut Reads,
     workload: &DeliveryObjectRef,
 ) -> Result<Option<Vec<AutoscalerStatus>>, AppError> {

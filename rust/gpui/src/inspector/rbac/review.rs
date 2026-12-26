@@ -87,6 +87,12 @@ impl Inspector {
             .gap(px(12.))
             .children(item.and_then(|item| self.rbac_review_panel(data, item, cx)))
             .child(self.rbac_verifier(identity, cx))
+            .child(self.access_explanation_section(
+                &data.cluster,
+                self.rbac.verifier.target(cx).as_ref(),
+                Some(identity),
+                cx,
+            ))
             .children(self.rbac_latest(data))
             .child(
                 div()

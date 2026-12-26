@@ -1,0 +1,118 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "navigation-areas.sidebar",
+      "title": "Every new page opens from its normal entry and selects its sidebar row",
+      "steps": [
+        { "action": "openArea", "area": "Fleet" },
+        { "action": "expectArea", "area": "Fleet" },
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "expectArea", "area": "Manifests" },
+        { "action": "openArea", "area": "Definitions" },
+        { "action": "expectArea", "area": "Definitions" },
+        { "action": "openArea", "area": "Administration" },
+        { "action": "expectArea", "area": "Administration" },
+        { "action": "openArea", "area": "Install chart" },
+        { "action": "expectArea", "area": "Install chart" }
+      ]
+    },
+    {
+      "id": "navigation-areas.palette",
+      "title": "Every new page opens from the command palette",
+      "steps": [
+        { "action": "openAreaFromPalette", "area": "Fleet" },
+        { "action": "expectArea", "area": "Fleet" },
+        { "action": "openAreaFromPalette", "area": "Manifests" },
+        { "action": "expectArea", "area": "Manifests" },
+        { "action": "openAreaFromPalette", "area": "Definitions" },
+        { "action": "expectArea", "area": "Definitions" },
+        { "action": "openAreaFromPalette", "area": "Administration" },
+        { "action": "expectArea", "area": "Administration" },
+        { "action": "openAreaFromPalette", "area": "Install chart" },
+        { "action": "expectArea", "area": "Install chart" }
+      ]
+    },
+    {
+      "id": "navigation-areas.back-to-gitops",
+      "title": "Leaving a page inside GitOps returns the keyboard to what opened it",
+      "steps": [
+        { "action": "openArea", "area": "Definitions" },
+        { "action": "expectArea", "area": "Definitions" },
+        { "action": "backToGitOps", "page": "Definitions", "opener": "row" },
+        { "action": "openDeliveries", "from": "page" },
+        { "action": "backToGitOps", "page": "All deliveries", "opener": "button" },
+        { "action": "openArea", "area": "Administration" },
+        { "action": "expectArea", "area": "Administration" },
+        { "action": "backToGitOps", "page": "Administration", "opener": "row" }
+      ]
+    },
+    {
+      "id": "navigation-areas.restore",
+      "title": "A reopened workspace returns to the page inside GitOps",
+      "steps": [
+        { "action": "openArea", "area": "Definitions" },
+        { "action": "expectArea", "area": "Definitions" },
+        { "action": "openLauncher" },
+        { "action": "openSavedWorkspace", "name": "Parity mock workspace" },
+        { "action": "expectArea", "area": "Definitions" }
+      ]
+    },
+    {
+      "id": "navigation-areas.pod-details",
+      "title": "A Pod shows every new details section",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Pod", "namespace": "payments", "name": "payments-api-7d9c9b7f8d-k2r9p" },
+        { "action": "expectDetailArea", "section": "Capacity" },
+        { "action": "expectDetailArea", "section": "Metric history" },
+        { "action": "expectDetailArea", "section": "Workload cost" },
+        { "action": "expectDetailArea", "section": "Debug containers" },
+        { "action": "expectDetailArea", "section": "Container files" }
+      ]
+    },
+    {
+      "id": "navigation-areas.workload-details",
+      "title": "A workload shows capacity, metrics and cost",
+      "steps": [
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "expectDetailArea", "section": "Capacity" },
+        { "action": "expectDetailArea", "section": "Metric history" },
+        { "action": "expectDetailArea", "section": "Workload cost" }
+      ]
+    },
+    {
+      "id": "navigation-areas.helm-release",
+      "title": "An open Helm release has a place for its operations",
+      "steps": [
+        { "action": "openPage", "page": "Helm" },
+        { "action": "openHelmRelease", "name": "metrics-gateway", "namespace": "platform" },
+        { "action": "expectHelmReleaseOperations" }
+      ]
+    },
+    {
+      "id": "navigation-areas.access",
+      "title": "Access is explained from a denied read and on the RBAC page",
+      "steps": [
+        { "action": "mockTiming", "control": {"operation": "fail", "command": "get_resource_details", "context": "mock-dev", "kind": "forbidden"} },
+        { "action": "openResources" },
+        { "action": "openResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
+        { "action": "openAccessExplanation" },
+        { "action": "expectAccessExplanation" },
+        { "action": "openPage", "page": "RBAC" },
+        { "action": "expectAccessExplanation" }
+      ]
+    },
+    {
+      "id": "navigation-areas.settings",
+      "title": "Settings has a category for external providers",
+      "steps": [
+        { "action": "openSettings" },
+        { "action": "showSettingsSection", "section": "External providers" },
+        { "action": "expectSettingsHeading", "heading": "External providers" }
+      ]
+    }
+  ]
+}

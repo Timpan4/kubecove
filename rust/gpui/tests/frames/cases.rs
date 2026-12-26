@@ -9,6 +9,8 @@ use super::Driver;
 mod controls;
 #[path = "cases/extra.rs"]
 mod extra;
+#[path = "cases/groups.rs"]
+pub mod groups;
 #[path = "cases/interactions.rs"]
 mod interactions;
 #[path = "cases/map.rs"]
@@ -189,8 +191,18 @@ fn value(window: &Window, target: &str) -> String {
         .to_owned()
 }
 
+/// Opens Resources with the whole graph drawn. The scaled graph would open grouped,
+/// and these cases measure the map itself.
 fn open_resources(driver: &mut Driver) {
     driver.act(|window, cx| window.click("open-resources", cx));
+    driver.act(|window, cx| {
+        let is_grouped = window
+            .try_find(id("map-group-toggle"))
+            .is_some_and(|toggle| toggle.description() == Some("pressed"));
+        if is_grouped {
+            window.click("map-group-toggle", cx);
+        }
+    });
 }
 
 /// Pages through the full table to the Deployment's row and scrolls it into view.

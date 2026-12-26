@@ -3,6 +3,7 @@
 //! Svelte client does in the visual comparison and the parity scenarios.
 
 pub mod account;
+mod areas;
 mod argo;
 mod argo_recovery;
 mod context_topology;
@@ -29,6 +30,7 @@ mod settings_remote;
 mod source_consumers;
 mod storage;
 mod timing;
+pub mod topology_scale;
 mod unexpected;
 
 pub(crate) use detail_tabs::DetailTabs;
@@ -71,6 +73,8 @@ pub struct Fixture {
     #[serde(skip)]
     page_read_phase: Mutex<String>,
     mcp: mcp::McpFixture,
+    #[serde(default)]
+    pub areas: areas::Areas,
     #[serde(rename = "fluxOperations", default)]
     pub flux_operations: flux_operations::FluxOperationsFixture,
     #[serde(rename = "argoConnected")]
@@ -238,6 +242,7 @@ impl Backend for Fixture {
     }
     mcp::fixture!();
     flux_operations::fixture!();
+    areas::fixture!();
     fn delivery_trace(
         &self,
         context: String,
@@ -245,14 +250,7 @@ impl Backend for Fixture {
     ) -> Read<kubecove_lib::models::DeliveryTrace> {
         self.delivery_trace_fixture(context, target)
     }
-    fn resource_profile(
-        &self,
-        context: String,
-        target: kubecove_lib::models::ProfileTarget,
-    ) -> Read<Option<kubecove_lib::models::ResourceProfile>> {
-        self.resource_profile_fixture(context, target)
-    }
-
+    resource_profile::fixture!();
     fn source_consumers(
         &self,
         context: String,
@@ -561,8 +559,9 @@ impl Backend for Fixture {
         self.workspace_events_fixture(context, namespace)
     }
     fn details(&self, resource: ResourceSummary) -> Read<ResourceDetailsFull> {
-        self.flux_operations
-            .identify(self.details_fixture(resource))
+        let read = self.details_fixture(resource);
+        let read = self.areas.gitops_definitions.identify(read);
+        self.flux_operations.identify(read)
     }
     fn application_resources(&self, app: ArgoApplicationSummary, _: bool) -> Read<ScopeResult> {
         self.application_resources_fixture(app)
@@ -770,14 +769,11 @@ impl Backend for Fixture {
     }
 
     fn helm_releases(&self, context: String) -> Read<HelmReleaseList> {
-        self.coverage_read(
-            "list_helm_releases",
-            self.page_read(
-                "list_helm_releases",
-                self.timing
-                    .wrap("list_helm_releases", &context, self.helm.releases(&context)),
-            ),
-        )
+        let command = "list_helm_releases";
+        let unfinished = self.areas.helm_operations.unfinished();
+        let releases = self.helm.releases(&context, unfinished);
+        let timed = self.timing.wrap(command, &context, releases);
+        self.coverage_read(command, self.page_read(command, timed))
     }
     fn helm_release(&self, release: HelmReleaseSummary) -> Read<HelmReleaseDetails> {
         self.coverage_read("get_helm_release_details", self.helm.release(release))

@@ -3,12 +3,12 @@ mod appprojects;
 mod appsets;
 mod certificate_pin;
 mod comparison;
-mod connected;
+pub(super) mod connected;
 mod credential_store;
 mod operations;
-mod scope;
+pub(super) mod scope;
 mod session;
-mod transport;
+pub(super) mod transport;
 mod tunnel;
 
 #[cfg(feature = "bench-support")]
@@ -45,6 +45,7 @@ pub use credential_store::{
 };
 pub use credential_store::{KeyringStore, SecureStore};
 pub use operations::{preflight_argo_operation, run_argo_operation};
+pub(crate) use transport::redact_secret_fields;
 
 /// Detect if Argo CD CRDs are present in the cluster.
 pub async fn detect_argocd(

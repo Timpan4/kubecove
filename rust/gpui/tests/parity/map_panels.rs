@@ -137,6 +137,10 @@ pub(super) fn apply(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step:
                 .find("map-node-status");
             assert!(status.visible());
             assert_eq!(status.label(), Some(s("status")));
+            // The parity font has no real glyphs. Check the line box at the current zoom.
+            let node = window.find(format!("map-node:{}", s("id"))).bounds();
+            let zoom = f32::from(node.size.height) / 98.;
+            assert!(f32::from(status.bounds().size.height) >= 16. * zoom - 1.);
         }
         "expectMapNodeInView" => {
             let node = window.find(format!("map-node:{}", s("id"))).bounds();

@@ -1,3 +1,5 @@
+#[path = "native/areas.rs"]
+mod areas;
 #[path = "native/argo.rs"]
 mod argo;
 #[path = "native/argo_gaps.rs"]
@@ -93,6 +95,8 @@ mod tauri_migration_lifecycle;
 mod updates;
 #[path = "native/watch_burst.rs"]
 mod watch_burst;
+#[path = "native/window.rs"]
+mod window;
 #[path = "native/workspace_events.rs"]
 mod workspace_events;
 #[path = "native/workspaces.rs"]
@@ -123,6 +127,7 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
+use window::{open, refresh};
 
 #[derive(Default)]
 struct Controlled {
@@ -140,7 +145,17 @@ struct Controlled {
     pending: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     detail: detail_tabs::DetailControls,
     flux: flux_automation::FluxControls,
+    container_files: areas::container_files::ContainerFileControls,
     flux_operations: flux_operations::FluxOperationControls,
+    access_capacity: areas::access_capacity::AccessCapacityControls,
+    debug_containers: areas::debug_containers::DebugControls,
+    plans: areas::plans::PlanControls,
+    external_metrics: areas::external_metrics::ExternalMetricsControls,
+    gitops_admin: areas::gitops_admin::AdminControls,
+    gitops_definitions: areas::gitops_definitions::DefinitionControls,
+    fleet: areas::fleet::FleetControls,
+    manifest_projects: areas::manifest_projects::ManifestControls,
+    helm_operations: areas::helm_operations::HelmOperationControls,
     workspace: workspaces::WorkspaceControls,
     views: named_views::ViewControls,
     namespaces: namespace_reads::NamespaceControls,
@@ -158,8 +173,18 @@ impl Backend for Controlled {
     fn my_account(&self, _: Option<String>) -> Read<kubecove_lib::models::MyAccount> {
         session_controls::signed_in_account()
     }
-    flux_operations::controlled!();
     remote_account::controlled!();
+    areas::container_files::controlled!();
+    flux_operations::controlled!();
+    areas::access_capacity::controlled!();
+    areas::debug_containers::controlled!();
+    areas::plans::controlled!();
+    areas::external_metrics::controlled!();
+    areas::gitops_admin::controlled!();
+    areas::gitops_definitions::controlled!();
+    areas::fleet::controlled!();
+    areas::manifest_projects::controlled!();
+    areas::helm_operations::controlled!();
     fn updates_enabled(&self) -> bool {
         self.shell.unpublished_release.load(Ordering::SeqCst)
     }
@@ -342,7 +367,12 @@ impl Backend for Controlled {
             .read(&scope.context)
             .or_else(|| self.map_live.rows(&scope.context))
             .or_else(|| self.flux.rows(&scope.context))
-            .or_else(|| self.flux_operations.rows(&scope.context));
+            .or_else(|| self.flux_operations.rows(&scope.context))
+            .or_else(|| self.container_files.rows(&scope.context))
+            .or_else(|| self.plans.rows(&scope.context))
+            .or_else(|| self.gitops_admin.rows(&scope.context))
+            .or_else(|| self.manifest_projects.rows(&scope.context))
+            .or_else(|| self.gitops_definitions.rows(&scope.context));
         let versions = self.live.list_versions.clone();
         let returned = self.live.returned_lists.clone();
         Box::pin(async move {
@@ -388,6 +418,7 @@ impl Backend for Controlled {
                 warnings: vec![],
                 versions,
                 listed: vec![],
+                failed: vec![],
             })
         })
     }
@@ -437,6 +468,9 @@ impl Backend for Controlled {
         workspace_events::read()
     }
     fn details(&self, summary: ResourceSummary) -> Read<ResourceDetailsFull> {
+        if let Some(denied) = self.access_capacity.denied_details() {
+            return denied;
+        }
         let yaml = if summary.kind == "Secret" {
             adapters::SECRET_YAML
         } else {
@@ -444,6 +478,8 @@ impl Backend for Controlled {
         };
         let gate = self.detail.details_gate.lock().unwrap().take();
         let summary = self.flux_operations.live(self.flux.live(summary));
+        let summary = self.debug_containers.live(summary);
+        let status = self.container_files.status();
         Box::pin(async move {
             if let Some(gate) = gate {
                 let _ = gate.await;
@@ -452,7 +488,7 @@ impl Backend for Controlled {
                 summary,
                 yaml: yaml.into(),
                 metadata: json!({"name":"payments-api","namespace":"payments"}),
-                status: None,
+                status,
                 detail_sections: Vec::new(),
                 container_ports: Vec::new(),
             })
@@ -528,6 +564,7 @@ impl Backend for Controlled {
                 warnings: vec![],
                 versions: Default::default(),
                 listed,
+                failed: vec![],
             })
         })
     }
@@ -713,10 +750,11 @@ impl Backend for Controlled {
     }
 
     fn helm_releases(&self, _: String) -> Read<HelmReleaseList> {
-        let releases = self.pages.releases.lock().unwrap().clone();
+        let mut releases = self.pages.releases.lock().unwrap().clone();
+        releases.extend(self.helm_operations.releases());
         self.pages.read(
             "Helm",
-            Box::pin(async {
+            Box::pin(async move {
                 Ok(HelmReleaseList {
                     releases,
                     warnings: vec![],
@@ -739,58 +777,6 @@ const KUBECONFIG_WRITES: &str = "Kubeconfig settings cannot be saved here.";
 
 const MAP_NODE: &str = "mock-dev:apps/v1:Deployment:payments:payments-api";
 
-fn open(cx: &mut TestAppContext, backend: Arc<Controlled>) -> gpui_kit::AnyWindowHandle {
-    cx.update(gpui_kit::init);
-    let opening = cx.update(|cx| {
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds {
-                    origin: Default::default(),
-                    // The web driver's viewport.
-                    size: size(px(1440.), px(900.)),
-                })),
-                focus: false,
-                show: false,
-                ..Default::default()
-            },
-            cx,
-            move |window, cx| {
-                cx.new(|cx| {
-                    Inspector::new(backend, window, cx).with_saved_workspace(
-                        "Parity mock workspace",
-                        "mock-dev",
-                        cx,
-                    )
-                })
-            },
-        )
-    });
-    cx.run_until_parked();
-    let (window, _) = futures::FutureExt::now_or_never(opening)
-        .expect("window opened")
-        .unwrap();
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.click("open-resources", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    window
-}
-
-/// Refresh lives in the Live updates menu, as in the web top bar. The menu
-/// stays open after a refresh, so this closes it again.
-fn refresh(cx: &mut TestAppContext, handle: gpui_kit::AnyWindowHandle) {
-    cx.update_window(handle, |_, window, cx| {
-        window.render_frame(cx);
-        window.click("live-status", cx);
-        window.render_frame(cx);
-        window.click("refresh", cx);
-        window.render_frame(cx);
-        window.click("live-status", cx);
-    })
-    .unwrap();
-}
 #[path = "native/adapters.rs"]
 mod adapters;
 #[path = "native/mcp.rs"]

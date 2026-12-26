@@ -66,11 +66,15 @@ export function startMockExec(request: PodExecSessionRequest, channel: Pick<Stre
     const target = `${request.clusterContext}/${request.namespace}/Pod/${request.podName}/container/${request.container || "<default>"}`;
     if (!request.confirmation.acknowledged || request.confirmation.command !== JSON.stringify(request.command) || request.confirmation.target !== target) throw new Error("Exec confirmation required");
     if (!request.namespace || !request.podName || request.command.length === 0) throw new Error("Exact Pod and argv required");
-    const session: PodExecSessionSummary = { id: `controlled-exec-${++serial}`, clusterContext: request.clusterContext, kubeconfigSourceKey: source.sourceKey, namespace: request.namespace, podName: request.podName, container: request.container, command: request.command, stdin: request.stdin, tty: request.tty, terminalCols: request.terminalSize.cols, terminalRows: request.terminalSize.rows, status: "running", startedAt: now };
+    return openMockExec({ clusterContext: request.clusterContext, kubeconfigSourceKey: source.sourceKey, namespace: request.namespace, podName: request.podName, container: request.container, command: request.command, stdin: request.stdin, tty: request.tty, terminalCols: request.terminalSize.cols, terminalRows: request.terminalSize.rows }, channel, `Controlled exec ${request.container ?? "default"}\r\n$ `);
+}
+/** Registers a running session, so input, resize, stop and the session list work on it. */
+export function openMockExec(target: Omit<PodExecSessionSummary, "id" | "status" | "startedAt">, channel: Pick<StreamChannel<PodExecSessionMessage>, "onmessage">, banner: string): PodExecSessionSummary {
+    const session: PodExecSessionSummary = { ...target, id: `controlled-exec-${++serial}`, status: "running", startedAt: now };
     execs.set(session.id, session);
     channels.set(session.id, channel);
     channel.onmessage({ type: "started", sessionId: session.id, summary: session });
-    channel.onmessage({ type: "output", sessionId: session.id, stream: "stdout", data: `Controlled exec ${request.container ?? "default"}\r\n$ ` });
+    channel.onmessage({ type: "output", sessionId: session.id, stream: "stdout", data: banner });
     return session;
 }
 export function mockExecInput(id: string, data: string): boolean {

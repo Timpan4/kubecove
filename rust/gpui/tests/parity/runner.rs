@@ -47,6 +47,7 @@ pub(super) fn run_scenario(
     artifacts: &OsString,
     fixture: &OsString,
     window: &mut Option<AnyWindowHandle>,
+    after_step: &mut dyn FnMut(&mut TestAppContext, AnyWindowHandle, usize),
 ) {
     let id = string(scenario, "id");
     // Scenarios share one app. `setReducedMotion` must not outlive its scenario,
@@ -252,6 +253,15 @@ pub(super) fn run_scenario(
             *backend.gitops_controller_mode.lock().unwrap() = string(step, "mode").into();
         }
         flux_operations::prepare(&backend, step);
+        areas::prepare(&backend, step);
+        if !scenario_clock && areas::follows_run(step) {
+            // A Plan run has at most ten frames, and the client reads one a second.
+            for _ in 0..10 {
+                cx.background_executor
+                    .advance_clock(std::time::Duration::from_millis(1000));
+                cx.run_until_parked();
+            }
+        }
         if step["action"] == "ageArgoProfileId" {
             argo::age_profile_id(&backend, string(step, "url"));
         }
@@ -566,6 +576,7 @@ pub(super) fn run_scenario(
                 cx.run_until_parked();
             }
         }
+        after_step(cx, handle, index);
     }
     let unexpected = backend.unexpected_requests();
     assert!(unexpected.is_empty(), "{}", unexpected.join("\n"));

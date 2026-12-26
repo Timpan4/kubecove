@@ -38,6 +38,7 @@ pub fn reveal(window: &mut gpui_kit::Window, anchor: &str, id: &str, cx: &mut gp
             | "sidebar-tree"
             | "gitops-list"
             | "helm-list"
+            | "helm-scroll"
     );
     let detail = anchor == "detail-body";
     let anchor = window.find(gpui_kit::ElementId::Name(anchor.to_owned().into()));

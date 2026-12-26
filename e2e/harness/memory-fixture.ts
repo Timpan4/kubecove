@@ -1,6 +1,6 @@
-import { chmod, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import { resources } from "../../src/lib/tauri-dev-mock-data";
+import { createFixtureCertificate } from "./fixture-cert";
 import { readinessTimeoutMs } from "./timeouts";
 
 export const MEMORY_FIXTURE_ROWS = {
@@ -16,21 +16,10 @@ export type MemoryFixtureOptions = { latencyMs?: number; remoteDesktop?: boolean
 export type FixtureRequest = { epochMs: number; method: string; path: string; watch: boolean };
 
 export async function startMemoryFixture(size: MemoryFixture, directory: string, { latencyMs = 0, remoteDesktop = false, signal }: MemoryFixtureOptions = {}) {
-	const key = join(directory, "key.pem");
-	const cert = join(directory, "cert.pem");
 	const deadline = AbortSignal.timeout(readinessTimeoutMs);
 	const startup = signal ? AbortSignal.any([signal, deadline]) : deadline;
 	startup.throwIfAborted();
-	const certificate = Bun.spawn([
-		"openssl", "req", "-x509", "-config", join(import.meta.dir, "fixture-cert.cnf"),
-		"-newkey", "rsa:2048", "-sha256", "-nodes", "-keyout", key, "-out", cert,
-	], { stdout: "ignore", stderr: "pipe", signal: startup, killSignal: "SIGKILL" });
-	const [code, error] = await Promise.all([certificate.exited, new Response(certificate.stderr).text()]);
-	startup.throwIfAborted();
-	if (code !== 0) {
-		throw new Error(`Fixture certificate generation failed: ${error}`);
-	}
-	await chmod(key, 0o600);
+	const { key, cert } = await createFixtureCertificate(directory, startup);
 	const authority = (await readFile(cert)).toString("base64");
 	const count = MEMORY_FIXTURE_ROWS[size];
 	const metadata = (name: string) => ({ name, namespace: "profile", uid: name, resourceVersion: "1", creationTimestamp: "2026-01-01T00:00:00Z" });

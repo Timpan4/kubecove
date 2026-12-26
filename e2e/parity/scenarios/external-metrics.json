@@ -1,0 +1,391 @@
+{
+  "fixture": "browser-mocks",
+  "context": "mock-dev",
+  "scenarios": [
+    {
+      "id": "external-metrics.history-complete",
+      "title": "Metric history loads only when opened and shows each container's last sample",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "complete" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openMetricHistory" },
+        { "action": "expectMetricHistoryText", "text": "Stored samples from Prometheus. The live usage above comes from metrics-server." },
+        { "action": "expectMetricHistoryText", "text": "Only Pods that exist now are included. Samples of replaced Pods are not shown." },
+        { "action": "expectMetricHistory", "metric": "CPU", "coverage": "Complete", "series": ["payments-api-7d9c9b7f8d-k2r9p / app: 0.25 cores", "payments-api-7d9c9b7f8d-x4m8v / app: 0.25 cores"] },
+        { "action": "expectMetricHistory", "metric": "CPU throttling", "coverage": "Complete", "series": ["payments-api-7d9c9b7f8d-k2r9p / app: 12%", "payments-api-7d9c9b7f8d-x4m8v / app: 12%"] },
+        { "action": "expectMetricHistory", "metric": "Memory", "coverage": "Complete", "series": ["payments-api-7d9c9b7f8d-k2r9p / app: 192 MiB", "payments-api-7d9c9b7f8d-x4m8v / app: 192 MiB"] },
+        { "action": "expectMetricHistory", "metric": "OOM kills", "coverage": "No data", "message": "The provider has no OOM kill for these Pods, or does not collect this metric.", "series": [] },
+        { "action": "expectMetricHistory", "metric": "Restarts", "coverage": "Complete", "series": ["payments-api-7d9c9b7f8d-k2r9p / app: 2", "payments-api-7d9c9b7f8d-x4m8v / app: 2"] },
+        { "action": "expectMetricHistoryText", "text": "Request, all Pods: 0.5 cores" },
+        { "action": "expectMetricHistoryText", "text": "Limit, all Pods: 1 cores" },
+        { "action": "expectMetricHistoryText", "text": "Request, all Pods: 256 MiB" },
+        { "action": "expectMetricHistoryText", "text": "Limit, all Pods: 512 MiB" },
+        { "action": "expectExternalMetricsQueries", "count": 1 }
+      ]
+    },
+    {
+      "id": "external-metrics.history-gaps",
+      "title": "Missing samples are a gap and never zero",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "gaps" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openMetricHistory" },
+        { "action": "expectMetricHistory", "metric": "CPU", "coverage": "Partial", "message": "Some steps have no sample.", "series": ["payments-api-7d9c9b7f8d-k2r9p / app: 0.25 cores", "payments-api-7d9c9b7f8d-x4m8v / app: 0.25 cores"] },
+        { "action": "readMetricSample", "metric": "CPU", "back": 1 },
+        { "action": "expectMetricHistory", "metric": "CPU", "coverage": "Partial", "series": ["payments-api-7d9c9b7f8d-k2r9p / app: 0.22 cores", "payments-api-7d9c9b7f8d-x4m8v / app: 0.22 cores"] },
+        { "action": "readMetricSample", "metric": "CPU", "back": 90 },
+        { "action": "expectMetricHistory", "metric": "CPU", "coverage": "Partial", "series": ["payments-api-7d9c9b7f8d-k2r9p / app: No sample", "payments-api-7d9c9b7f8d-x4m8v / app: No sample"] }
+      ]
+    },
+    {
+      "id": "external-metrics.history-one-series",
+      "title": "One series shows the request and limit of all Pods as lines",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "complete" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-x4m8v", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-x4m8v", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "openMetricHistory" },
+        { "action": "expectMetricHistory", "metric": "CPU", "coverage": "Complete", "series": ["payments-api-7d9c9b7f8d-x4m8v / app: 0.25 cores"] },
+        { "action": "expectMetricHistoryText", "text": "Request, all Pods: 0.25 cores (dashed line)" },
+        { "action": "expectMetricHistoryText", "text": "Limit, all Pods: 0.5 cores (dashed line)" },
+        { "action": "expectMetricHistoryText", "text": "Request, all Pods: 128 MiB (dashed line)" },
+        { "action": "expectMetricHistoryText", "text": "Limit, all Pods: 256 MiB (dashed line)" }
+      ]
+    },
+    {
+      "id": "external-metrics.history-same-name",
+      "title": "A StatefulSet says that an earlier Pod of the same name is included",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "complete" },
+        { "action": "openResources" },
+        { "action": "collapseSidebar" },
+        { "action": "sidebarToggle", "path": ["Workloads"] },
+        { "action": "sidebarSelect", "path": ["Workloads", "StatefulSet"] },
+        { "action": "openResource", "kind": "StatefulSet", "name": "ledger", "namespace": "tenant-ledger" },
+        { "action": "expectDetail", "kind": "StatefulSet", "name": "ledger", "namespace": "tenant-ledger" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "openMetricHistory" },
+        { "action": "expectMetricHistoryText", "text": "Only Pods that exist now are included. Samples are found by Pod name, so those of an earlier Pod with the same name are included." },
+        { "action": "expectMetricHistory", "metric": "CPU", "coverage": "Complete", "series": ["ledger-0 / app: 0.25 cores"] }
+      ]
+    },
+    {
+      "id": "external-metrics.history-no-data",
+      "title": "A provider without samples does not read as zero use",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "no-data" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openMetricHistory" },
+        { "action": "expectMetricHistory", "metric": "Memory", "coverage": "No data", "message": "The provider has no samples for these Pods in this window. This does not mean zero.", "series": [] }
+      ]
+    },
+    {
+      "id": "external-metrics.history-failures",
+      "title": "A timeout, a refusal and a wrong answer are told apart",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "timeout" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openMetricHistory" },
+        { "action": "expectMetricHistory", "metric": "CPU", "coverage": "Timed out", "message": "The provider did not answer within 15 seconds.", "series": [] }
+      ]
+    },
+    {
+      "id": "external-metrics.history-denied",
+      "title": "A provider that refuses the identity shows access denied",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "denied" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openMetricHistory" },
+        { "action": "expectMetricHistory", "metric": "CPU", "coverage": "Access denied", "message": "The provider refused the request (403).", "series": [] },
+        { "action": "openMetricsProviders" },
+        { "action": "checkMetricsProvider", "name": "Prometheus" },
+        { "action": "expectMetricsProviderCheck", "name": "Prometheus", "state": "Access denied", "message": "The provider refused the request (403)." }
+      ]
+    },
+    {
+      "id": "external-metrics.history-pods-denied",
+      "title": "Kubernetes access to the Pods is needed before a provider is asked",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "pods-denied" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openMetricHistory" },
+        { "action": "expectMetricHistoryError", "text": "Kubernetes denied list pods in namespace payments, so no metrics were requested." }
+      ]
+    },
+    {
+      "id": "external-metrics.incompatible",
+      "title": "A Service that is not Prometheus is reported as incompatible",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "incompatible" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openMetricHistory" },
+        { "action": "expectMetricHistory", "metric": "CPU", "coverage": "Failed", "message": "The answer is not from the Prometheus HTTP API.", "series": [] },
+        { "action": "openMetricsProviders" },
+        { "action": "checkMetricsProvider", "name": "Prometheus" },
+        { "action": "expectMetricsProviderCheck", "name": "Prometheus", "state": "Incompatible", "message": "The answer is not from the Prometheus HTTP API." }
+      ]
+    },
+    {
+      "id": "external-metrics.add-provider",
+      "title": "Without a provider the history explains itself, and one can be added, checked and removed",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "none" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openMetricHistory" },
+        { "action": "expectMetricHistoryText", "text": "No metrics provider is registered for mock-dev." },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openMetricsProviders" },
+        { "action": "expectMetricsProviders", "providers": [] },
+        { "action": "addMetricsProvider" },
+        { "action": "expectMetricsProviderUrlOffered", "offered": true },
+        { "action": "fillMetricsProviderField", "field": "Name", "value": "Lab metrics" },
+        { "action": "chooseMetricsProviderOption", "field": "Type", "value": "Prometheus" },
+        { "action": "chooseMetricsProviderOption", "field": "Connection", "value": "Kubernetes Service" },
+        { "action": "fillMetricsProviderField", "field": "Namespace", "value": "monitoring" },
+        { "action": "fillMetricsProviderField", "field": "Service", "value": "prometheus-operated" },
+        { "action": "fillMetricsProviderField", "field": "Port", "value": "9090" },
+        { "action": "saveMetricsProvider" },
+        { "action": "expectMetricsProviders", "providers": ["Lab metrics"] },
+        { "action": "expectMetricsProvider", "name": "Lab metrics", "endpoint": "Service monitoring/prometheus-operated:9090 over http", "managed": false },
+        { "action": "checkMetricsProvider", "name": "Lab metrics" },
+        { "action": "expectMetricsProviderCheck", "name": "Lab metrics", "state": "Reachable", "message": "The provider answered as expected." },
+        { "action": "removeMetricsProvider", "name": "Lab metrics" },
+        { "action": "expectMetricsProviders", "providers": [] },
+        { "action": "closeMetricsProviders" }
+      ]
+    },
+    {
+      "id": "external-metrics.server-operator",
+      "title": "On a server the operator's provider is read-only and no URL is offered",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "server" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openMetricHistory" },
+        { "action": "expectMetricHistory", "metric": "CPU", "coverage": "Complete" },
+        { "action": "openMetricsProviders" },
+        { "action": "expectMetricsProvider", "name": "Shared metrics", "endpoint": "https://metrics.example.test", "managed": true },
+        { "action": "addMetricsProvider" },
+        { "action": "expectMetricsProviderUrlOffered", "offered": false }
+      ]
+    },
+    {
+      "id": "external-metrics.cost",
+      "title": "Cost names the provider, method and idle cost, and groups by workload",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "complete" },
+        { "action": "openPage", "page": "Workspace Overview" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openCostAllocation" },
+        { "action": "expectCostRow", "name": "payments", "cells": ["48 core hours", "96 GiB hours", "2.16", "100%"] },
+        { "action": "expectCostText", "text": "Currency not reported by OpenCost." },
+        { "action": "expectCostText", "text": "Idle cost of the cluster: 0.81" },
+        { "action": "expectCostText", "text": "OpenCost charges each workload for the larger of its requests and its use." },
+        { "action": "groupCostBy", "grouping": "Workload" },
+        { "action": "expectCostRow", "name": "payments / Deployment payments-api", "cells": ["36 core hours", "72 GiB hours", "1.62", "100%"] }
+      ]
+    },
+    {
+      "id": "external-metrics.cost-missing-interval",
+      "title": "A missing interval is named and the cost covers only the rest",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "cost-missing-interval" },
+        { "action": "openPage", "page": "Workspace Overview" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openCostAllocation" },
+        { "action": "expectCostText", "text": "Part of the window has no allocation data. Costs cover only the rest." },
+        { "action": "expectCostText", "text": "No allocation data for this interval." },
+        { "action": "expectCostRow", "name": "platform", "cells": ["6 core hours", "12 GiB hours", "0.27", "75%"] }
+      ]
+    },
+    {
+      "id": "external-metrics.cost-without-prices",
+      "title": "Use without a price is not zero cost",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "cost-without-prices" },
+        { "action": "openPage", "page": "Workspace Overview" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openCostAllocation" },
+        { "action": "expectCostText", "text": "The provider reported use without a price, so no cost is shown." },
+        { "action": "expectCostText", "text": "Idle cost not available." },
+        { "action": "expectCostRow", "name": "platform", "cells": ["6 core hours", "12 GiB hours", "Not available", "100%"] }
+      ]
+    },
+    {
+      "id": "external-metrics.history-range",
+      "title": "Another time range reads its own window",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "complete" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openMetricHistory" },
+        { "action": "expectMetricHistory", "metric": "CPU", "coverage": "Complete" },
+        { "action": "expectExternalMetricsQueries", "count": 1 },
+        { "action": "chooseMetricRange", "range": "1 hour" },
+        { "action": "expectMetricHistory", "metric": "Memory", "coverage": "Complete", "series": ["payments-api-7d9c9b7f8d-k2r9p / app: 192 MiB", "payments-api-7d9c9b7f8d-x4m8v / app: 192 MiB"] },
+        { "action": "expectExternalMetricsQueries", "count": 2 }
+      ]
+    },
+    {
+      "id": "external-metrics.add-url-provider",
+      "title": "A URL provider asks for its token and shows only its address afterwards",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "none" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openMetricHistory" },
+        { "action": "openMetricsProviders" },
+        { "action": "addMetricsProvider" },
+        { "action": "fillMetricsProviderField", "field": "Name", "value": "Team metrics" },
+        { "action": "chooseMetricsProviderOption", "field": "Connection", "value": "URL" },
+        { "action": "fillMetricsProviderField", "field": "URL", "value": "https://metrics.example.test" },
+        { "action": "chooseMetricsProviderOption", "field": "Sign-in", "value": "Token" },
+        { "action": "fillMetricsProviderField", "field": "Token", "value": "example-token" },
+        { "action": "saveMetricsProvider" },
+        { "action": "expectMetricsProviders", "providers": ["Team metrics"] },
+        { "action": "expectMetricsProvider", "name": "Team metrics", "endpoint": "https://metrics.example.test", "managed": false },
+        { "action": "closeMetricsProviders" },
+        { "action": "expectMetricHistoryText", "text": "Stored samples from Team metrics. The live usage above comes from metrics-server." }
+      ]
+    },
+    {
+      "id": "external-metrics.settings",
+      "title": "Settings lists the providers of the workspace context",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "complete" },
+        { "action": "openSettings" },
+        { "action": "showSettingsSection", "section": "External providers" },
+        { "action": "expectSettingsProviders", "providers": ["Prometheus", "OpenCost"] }
+      ]
+    },
+    {
+      "id": "external-metrics.workload-cost",
+      "title": "A workload shows only its own cost",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "complete" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openWorkloadCost" },
+        { "action": "expectWorkloadCost", "name": "payments / Deployment payments-api", "cells": ["36 core hours", "72 GiB hours", "1.62", "100%"] },
+        { "action": "expectExternalMetricsQueries", "count": 1 }
+      ]
+    },
+    {
+      "id": "external-metrics.workload-cost-pod",
+      "title": "A Pod shows the cost of its Deployment and says so",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "complete" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-x4m8v", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-x4m8v", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "openWorkloadCost" },
+        { "action": "expectWorkloadCostText", "text": "This is the cost of Deployment payments-api with all its Pods, not of Pod payments-api-7d9c9b7f8d-x4m8v alone." },
+        { "action": "expectWorkloadCost", "name": "payments / Deployment payments-api", "cells": ["36 core hours", "72 GiB hours", "1.62", "100%"] },
+        { "action": "expectExternalMetricsQueries", "count": 1 }
+      ]
+    },
+    {
+      "id": "external-metrics.workload-cost-owner-denied",
+      "title": "A Pod whose Deployment is not known shows no cost and says why",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "cost-owner-denied" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-x4m8v", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Pod", "name": "payments-api-7d9c9b7f8d-x4m8v", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "openWorkloadCost" },
+        { "action": "expectWorkloadCostText", "text": "Cost unavailable" },
+        { "action": "expectWorkloadCostText", "text": "OpenCost has no row for Pod payments-api-7d9c9b7f8d-x4m8v in this window. The workload that owns it is not known, so its cost is not shown. Owner ReplicaSet payments-api-7d9c9b7f8d: you have no permission." }
+      ]
+    },
+    {
+      "id": "external-metrics.workload-cost-no-data",
+      "title": "A workload without allocation data reads as unavailable, not as zero",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "no-data" },
+        { "action": "openResources" },
+        { "action": "search", "value": "payments-api" },
+        { "action": "openResource", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "expectDetail", "kind": "Deployment", "name": "payments-api", "namespace": "payments" },
+        { "action": "showTab", "tab": "Details" },
+        { "action": "expectExternalMetricsQueries", "count": 0 },
+        { "action": "openWorkloadCost" },
+        { "action": "expectWorkloadCostText", "text": "Cost unavailable" },
+        { "action": "expectWorkloadCostText", "text": "The provider has no allocation for this window. This does not mean zero cost." }
+      ]
+    },
+    {
+      "id": "external-metrics.cost-no-provider",
+      "title": "Without a cost provider the use stays in CPU and memory units",
+      "steps": [
+        { "action": "configureExternalMetrics", "state": "none" },
+        { "action": "openPage", "page": "Workspace Overview" },
+        { "action": "openCostAllocation" },
+        { "action": "expectCostText", "text": "No cost provider is registered for mock-dev. Use shows in CPU and memory units." },
+        { "action": "expectExternalMetricsQueries", "count": 0 }
+      ]
+    }
+  ]
+}

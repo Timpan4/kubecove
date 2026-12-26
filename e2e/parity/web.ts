@@ -13,6 +13,7 @@ import { argoActions } from "./web-argo";
 import { argoRecoveryActions } from "./web-argo-recovery";
 import { compareActions } from "./web-compare";
 import { gitOpsControllersActions } from "./web-gitops-controllers";
+import { areaActions } from "./web-areas";
 import { fluxOperationsActions } from "./web-flux-operations";
 import { gatewayActions } from "./web-gateway";
 import { workspaceEventsActions } from "./web-workspace-events";
@@ -68,6 +69,7 @@ const handlers: WebActions = mergeActionMaps(
 	argoActions,
 	argoRecoveryActions,
 	compareActions,
+	areaActions,
 	fluxOperationsActions,
 	gatewayActions,
 	workspaceEventsActions,

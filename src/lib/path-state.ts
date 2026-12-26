@@ -19,9 +19,11 @@ const PATH_STATE_VERSION = 1;
 
 export const PATH_STATE_WORKSPACE_VIEW_MODES = [
 	"overview",
+	"fleet",
 	"resources",
 	"argo",
 	"helm",
+	"manifests",
 	"incidents",
 	"portForwards",
 	"rbac",

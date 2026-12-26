@@ -13,6 +13,8 @@ import {
 	Clock3,
 	Database,
 	FileCog,
+	FilePenLine,
+	FolderOpen,
 	FolderTree,
 	GitBranch,
 	Globe2,
@@ -26,6 +28,7 @@ import {
 	Shield,
 	SlidersHorizontal,
 	Workflow,
+	Wrench,
 } from "lucide-svelte";
 import type { ComponentType, SvelteComponent } from "svelte";
 
@@ -163,6 +166,8 @@ const KIND_VISUALS = {
 	"Flux Image Repositories": resourceVisual(Package, "default"),
 	"Flux Image Policies": resourceVisual(Workflow, "default"),
 	"Flux Image Update Automations": resourceVisual(Workflow, "default"),
+	Definitions: resourceVisual(FilePenLine, "argo"),
+	Administration: resourceVisual(Wrench, "argo"),
 	Releases: resourceVisual(Package, "default"),
 	"Namespace Access": resourceVisual(Shield, "secret"),
 	Roles: resourceVisual(KeyRound, "secret"),
@@ -185,6 +190,8 @@ const GROUP_VISUALS = {
 	Notifications: resourceVisual(CircleAlert, "cluster"),
 	"Image Automation": resourceVisual(Workflow, "default"),
 	Helm: DEFAULT_VISUAL,
+	Fleet: resourceVisual(Server, "cluster"),
+	Manifests: resourceVisual(FolderOpen, "config"),
 	Incidents: resourceVisual(CircleAlert, "cluster"),
 	RBAC: resourceVisual(Shield, "secret"),
 	"Port Forwards": resourceVisual(Cable, "network"),

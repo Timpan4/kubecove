@@ -22,7 +22,7 @@
         {
           "action": "resizeViewport",
           "width": 1440,
-          "height": 1200
+          "height": 2400
         },
         {
           "action": "showTab",

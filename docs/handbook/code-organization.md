@@ -10,7 +10,7 @@ App shell, surfaces, settings, navigation, and cross-feature wiring. Keep produc
 
 ### `src/features/<area>/`
 
-Feature folders own product-area Svelte components, helpers, tests, and types. Import another feature only through its public entry point. Current areas include `argo`, `app-updates`, `command-palette`, `gitops`, `helm`, `incidents`, `live-sessions`, `rbac`, `remote-connection`, `resource-detail`, `resources`, `session-dock`, and `workspaces`.
+Feature folders own product-area Svelte components, helpers, tests, and types. Import another feature only through its public entry point. Current areas include `argo`, `app-updates`, `command-palette`, `external-metrics`, `gitops`, `helm`, `incidents`, `live-sessions`, `plans`, `rbac`, `remote-connection`, `resource-detail`, `resources`, `session-dock`, and `workspaces`.
 
 Create a feature folder when a product area has several components or helpers that are not reusable elsewhere.
 
@@ -31,6 +31,8 @@ The desktop `commands/` module composes domain APIs and coordinates workspace ca
 `rust/server/` is the headless binary's separate workspace. It owns authenticated HTTP and WebSocket adapters, session ownership, and server startup. It calls the existing backend facade through `crates/kube/src/runtime.rs`'s transport seam with the `desktop` feature disabled.
 
 `rust/gpui/` is the opt-in native client's separate Cargo workspace. It owns GPUI Kit presentation and its host runtime, and calls shared Rust commands with Tauri features disabled. Shared frontend acceptance scenarios live in `e2e/parity/`. See [ADR 0029](../decisions/0029-gpui-native-client-and-feature-parity.md).
+
+`tools/helm-engine/` is the Go program that renders Helm charts for the Rust backend. It is a sidecar without cluster access, see [ADR 0050](../decisions/0050-helm-release-management.md).
 
 `deploy/` contains operator-applied deployment examples for the headless server. The root `Dockerfile` builds its container image; these files are not app runtime installation paths.
 

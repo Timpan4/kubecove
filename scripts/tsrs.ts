@@ -1,7 +1,7 @@
-import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import fs, { existsSync } from "node:fs";
+import nodeModule, { createRequire } from "node:module";
+import path, { dirname, join } from "node:path";
+import url, { fileURLToPath, pathToFileURL } from "node:url";
 import tsrs from "tsrs/package.json";
 
 const require = createRequire(import.meta.url);
@@ -58,7 +58,7 @@ async function main(): Promise<number> {
 		const { default: getExePath } = await import(
 			pathToFileURL(join(tsrsRoot, "lib", "getExePath.js")).href
 		);
-		env.TSGO_BIN = env.TSRS_BINARY || getExePath();
+		env.TSGO_BIN = env.TSRS_BINARY || getExePath({ fs, module: nodeModule, path, url });
 	}
 	const entry = svelte
 		? fileURLToPath(new URL("./svelte-check.mjs", import.meta.url))

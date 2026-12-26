@@ -33,6 +33,7 @@ fn indexed_filter_matches_raw_ancestor_closure() {
         nodes,
         edges,
         warnings: vec![],
+        workloads: Vec::new(),
     };
     let mut rows: crate::model::Visible = topology
         .nodes

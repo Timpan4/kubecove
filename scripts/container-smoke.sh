@@ -39,6 +39,7 @@ test "$(stat -c %a "$temporary/server-token")" = 600
 docker cp "$container:/etc/ssl/certs/ca-certificates.crt" "$temporary/ca.crt"
 test -s "$temporary/ca.crt"
 docker exec "$container" /usr/local/bin/kubeconform -v >/dev/null
+docker exec "$container" /usr/local/bin/helm-engine version >/dev/null
 docker export "$container" | tar -tf - > "$temporary/runtime-files.txt"
 ! grep -Eq '(^|/)(sh|bash|cargo|bun|apt|apt-get)$' "$temporary/runtime-files.txt"
 # Feed credentials through stdin, never through command arguments or logs.

@@ -3,6 +3,7 @@
   rustPlatform,
   makeBinaryWrapper,
   kubeconform,
+  helm-engine,
   frontend,
 }:
 
@@ -34,7 +35,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   postInstall = ''
     wrapProgram $out/bin/kubecove-server \
-      --set-default KUBECOVE_KUBECONFORM ${lib.getExe kubeconform}
+      --set-default KUBECOVE_KUBECONFORM ${lib.getExe kubeconform} \
+      --set-default KUBECOVE_HELM_ENGINE ${lib.getExe helm-engine}
   '';
 
   meta = {
