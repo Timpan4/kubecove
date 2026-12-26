@@ -28,8 +28,8 @@ pub use metadata::{
     FluxOwnershipIndex, GitOpsClaim, argo_app_name, base_resource_summary,
     base_resource_summary_from, enrich_resource_summaries_with_flux_inventory,
     extract_git_ops_owner, extract_helm_release, extract_owner_ref, extract_owner_ref_summary,
-    fetch_flux_ownership_index, filter_flux_ownership_index, git_ops_claims, is_ownership_key,
-    parse_inventory_id, read_flux_ownership_index,
+    fetch_flux_ownership_index, filter_flux_ownership_index, flux_operator_owner, git_ops_claims,
+    is_ownership_key, parse_inventory_id, read_flux_ownership_index,
 };
 #[cfg(feature = "bench-support")]
 pub use metadata::{

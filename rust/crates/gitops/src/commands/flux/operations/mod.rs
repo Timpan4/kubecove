@@ -11,7 +11,7 @@ mod target;
 mod tests;
 mod write;
 
-use crate::commands::delivery::flux_operation;
+use crate::commands::delivery::flux_operation::{self, SourceArtifact};
 use crate::commands::{BackendCancellationRegistry, ClusterAccess};
 use crate::models::{
     AppError, AppErrorKind, FluxOperationAvailability, FluxOperationConfirmation,
@@ -40,6 +40,8 @@ pub struct ReviewedFluxOperation {
     resource_version: String,
     patch: Value,
     reviewed_after: Value,
+    /// Set when the operation makes Flux apply what a source offers.
+    artifact: Option<SourceArtifact>,
     observation: FluxOperationObservation,
 }
 
@@ -177,6 +179,7 @@ async fn prepare(
         return Err(AppError::new(reason, AppErrorKind::Validation));
     }
     access::authorize(&client, &resource, target).await?;
+    let artifact = details::artifact(&client, &live, &request).await;
     let details = details::read(&client, &live, &request, live_store, cancellations).await?;
 
     // Last, so that an object that changed during these reads is refused here.
@@ -231,6 +234,7 @@ async fn prepare(
         resource_version: live.resource_version,
         patch: plan.patch,
         reviewed_after,
+        artifact,
         observation,
         request,
     };
@@ -268,6 +272,19 @@ async fn recheck(
             "The server dry run changed since the review. Review the operation again.",
             AppErrorKind::Validation,
         ));
+    }
+    if let Some(artifact) = &reviewed.artifact {
+        let object = target::reference(target);
+        let now = Box::pin(flux_operation::artifact(&client, &object, &live.object)).await?;
+        if now.as_ref() != Some(artifact) {
+            return Err(AppError::new(
+                format!(
+                    "{} no longer offers the artifact you reviewed. Review the operation again.",
+                    artifact.title
+                ),
+                AppErrorKind::Validation,
+            ));
+        }
     }
     access::authorize(&client, &reviewed.resource, target).await?;
     reviews.ensure_active(deadline)?;

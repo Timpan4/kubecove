@@ -5,7 +5,7 @@
 mod chain;
 mod listing;
 mod node;
-mod repository;
+pub(in crate::commands) mod repository;
 
 #[cfg(test)]
 mod tests;
@@ -22,6 +22,7 @@ use crate::models::{
 };
 use crate::runtime::State;
 use chrono::{SecondsFormat, Utc};
+use kube::api::DynamicObject;
 use kubecove_kube::commands::helpers::{validate_namespace, validate_path_segment};
 use kubecove_kube::commands::list_projection::bounded_join_all;
 use kubecove_kube::commands::{ClusterLiveStore, ListClient};
@@ -211,6 +212,41 @@ where
     let contexts = chain::follow(&mut found, source.as_ref(), &clusters);
     conclude(&mut found, contexts);
     Ok(found)
+}
+
+/// What takes content from `source` by an exact reference, among `objects` of its own context. Each
+/// object carries its types. An object that only names the same address is left out, because a
+/// change of this definition does not reach it. `complete` covers the chains, not the list.
+pub(crate) fn declared(source: &DeliveryObjectRef, objects: &[DynamicObject]) -> SourceConsumers {
+    let nodes = objects
+        .iter()
+        .filter_map(|object| {
+            let types = object.types.as_ref()?;
+            Some(node::read(
+                &source.cluster,
+                &types.api_version,
+                &types.kind,
+                object.clone(),
+            ))
+        })
+        .collect();
+    let mut found = SourceConsumers {
+        read_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+        source: source.clone(),
+        identity: identity(None, source.uid.as_deref()),
+        origins: Vec::new(),
+        consumers: Vec::new(),
+        total: 0,
+        depth_limit: chain::MAX_DEPTH,
+        coverage: Vec::new(),
+        complete: false,
+        summary: String::new(),
+        gaps: Vec::new(),
+    };
+    // Without the source's own node nothing is matched by address.
+    chain::follow(&mut found, None, &[nodes]);
+    found.complete = found.gaps.is_empty();
+    found
 }
 
 async fn read_source(

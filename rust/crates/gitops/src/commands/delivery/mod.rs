@@ -4,7 +4,7 @@
 //! `live` observes workloads and Pods, `argo` and `flux` report one controller each, and
 //! `verdict` combines them without filling gaps.
 pub(super) mod argo;
-mod consumers;
+pub(super) mod consumers;
 pub(super) mod flux;
 pub(crate) mod flux_operation;
 pub(crate) mod list_facts;
@@ -17,6 +17,7 @@ pub use flux::get_flux_automation_trace;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use consumers::declared;
 pub use consumers::get_source_consumers;
 
 use crate::commands::{BackendCancellationRegistry, ClusterAccess, FiniteRead, diagnostic_field};

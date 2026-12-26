@@ -9,6 +9,7 @@ mod checks;
 mod ownership;
 mod reviewer;
 mod run;
+mod sealed;
 mod store;
 #[cfg(all(test, feature = "test-support"))]
 mod tests;
@@ -16,6 +17,7 @@ mod write;
 
 pub use ownership::OtherOwners;
 pub use reviewer::{PlanGuard, PlanItemMeta, PlanReviewer};
+pub use sealed::{SealedBuild, SealedValues};
 pub use store::{PlanRunRegistry, get_plan_run, list_plan_runs, start_plan, stop_plan_run};
 
 use super::{ConnectionFingerprint, ReviewStore, ReviewedOperation};

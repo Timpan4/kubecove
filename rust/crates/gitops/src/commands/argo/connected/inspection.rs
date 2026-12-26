@@ -1,5 +1,5 @@
 use super::super::transport::redact_secret_fields;
-use crate::commands::helpers::normalize_k8s_yaml_value;
+use crate::commands::helpers::{YamlBudget, check_yaml, normalize_k8s_yaml_value};
 use crate::models::AppErrorKind;
 use crate::models::{
     AppError, ArgoApplicationHistory, ArgoApplicationInspector, ArgoApplicationRef,
@@ -34,6 +34,11 @@ fn redacted_state(value: Value) -> Value {
                 // A JSON string literal is still unstructured text, so it takes the text path below.
                 .filter(|parsed| !parsed.is_string())
                 .or_else(|| {
+                    // Aliases can make a small text expand to gigabytes. Text without a `*` has none,
+                    // so it is read only once.
+                    if text.contains('*') {
+                        check_yaml(&text, &mut YamlBudget::default()).ok()?;
+                    }
                     serde_yaml::from_str::<Value>(&text)
                         .ok()
                         .filter(|parsed| parsed.is_object() || parsed.is_array())

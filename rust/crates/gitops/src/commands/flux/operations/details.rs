@@ -3,7 +3,8 @@
 use super::target::{Live, reference};
 use super::{plan, release};
 use crate::commands::BackendCancellationRegistry;
-use crate::commands::delivery::{flux_operation, get_source_consumers};
+use crate::commands::delivery::flux_operation::{self, SourceArtifact};
+use crate::commands::delivery::get_source_consumers;
 use crate::models::{
     AppError, AppErrorKind, DeliveryBasis, DeliveryBlocker, DeliveryBlockerKind, DeliveryClaim,
     DeliveryGap, DeliveryGapReason, DeliveryIdentity, DeliveryObjectRef, DeliveryProvider,
@@ -42,6 +43,22 @@ pub(super) async fn read(
     } else {
         source(request, live_store, cancellations).await
     }
+}
+
+/// The artifact this review is about. It is read before what the review shows, so a newer one that
+/// arrives in between makes the confirmation stale. A source that cannot be read is a gap there.
+pub(super) async fn artifact(
+    client: &Client,
+    live: &Live,
+    request: &FluxOperationRequest,
+) -> Option<SourceArtifact> {
+    if !live.applies() || request.operation == FluxOperationKind::Suspend {
+        return None;
+    }
+    let object = reference(&request.target);
+    let read = flux_operation::artifact(client, &object, &live.object);
+    let read = tokio::time::timeout(CONTEXT_TIMEOUT, read).await;
+    read.ok()?.ok()?
 }
 
 async fn controller(

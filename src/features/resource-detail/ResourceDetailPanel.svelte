@@ -62,6 +62,7 @@
 	} from "./resourceDetailReadSpec";
 	import { requestDebugContainer } from "@/features/debug-containers/debug-request.svelte";
 	import DeliveryPointer from "./DeliveryPointer.svelte";
+	import { EditDefinition, isDefinition } from "@/features/gitops-definitions";
 	import { FluxOperations, isFluxObject } from "@/features/gitops/flux-operations";
 	import { ChangeSource } from "@/features/manifest-projects";
 	import { NodeDrain } from "@/features/plans";
@@ -471,7 +472,7 @@
 			Events refresh failed: {messageFromError(eventsQuery.error)}
 		</p>
 	{/if}
-
+	{#if isDefinition(resource) && (activeTab === "argo" || activeTab === "details")}<EditDefinition {client} {resource} uid={resource.uid ?? liveUid} workspace={workspaceReadContext} replaced={replacedBy !== null} onOpenResource={onResourceInspect} />{/if}
 	{#if isArgoApplication && (activeTab === "argo" || activeTab === "details") && deliveryTraceTarget && workspaceReadContext.sourceReady}
 		<DeliveryPointer {client} {resource} target={deliveryTraceTarget} {kubeconfigSourceKey} replaced={replacedBy !== null} onInspect={onResourceInspect}
 			shown={activeTab === "argo"} onShowDelivery={() => tabChanged("details")} />

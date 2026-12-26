@@ -118,13 +118,23 @@ impl Inspector {
             }
             // Sending the same objects again starts with a new choice.
             PlanEvent::Started => {
-                if open.view.read(cx).kind() == Some(PlanKind::BulkAction) {
-                    self.clear_bulk_selection(cx);
+                match open.view.read(cx).kind() {
+                    Some(PlanKind::BulkAction) => self.clear_bulk_selection(cx),
+                    Some(PlanKind::GitOpsAdministration) => self.gitops_admin.close_form(),
+                    _ => {}
                 }
+                self.definition_plan_started(cx);
             }
             PlanEvent::Finished => {
+                let administration =
+                    open.view.read(cx).kind() == Some(PlanKind::GitOpsAdministration);
+                let run = open.view.read(cx).run().cloned();
+                self.definition_plan_finished(run, cx);
                 self.mark_summary_stale();
                 self.refresh_stale_summary(cx);
+                if administration {
+                    self.reread_gitops_admin(cx);
+                }
             }
         }
         cx.notify();

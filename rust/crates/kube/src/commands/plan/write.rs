@@ -1,6 +1,10 @@
 //! The only requests a Plan can send, each as a server dry run and as one live write.
 
-use super::{admitted, ownership::OtherOwners};
+use super::{
+    admitted,
+    ownership::OtherOwners,
+    sealed::{self, Sealed},
+};
 use crate::commands::{
     CapAction, cap_refusal,
     helpers::{normalize_k8s_yaml_value, redact_secret_metadata, resource_json_value},
@@ -55,18 +59,38 @@ pub(super) enum Change {
     Delete {
         identity: Identity,
         propagation: Option<PropagationPolicy>,
+        /// Set only for a Secret: the reviewed value of the label that lets a Plan delete it.
+        registration: Option<String>,
     },
     Evict {
         uid: String,
         grace_period_seconds: Option<u32>,
         pod_timeout: Duration,
     },
+    /// The only change to a Secret, other than its deletion.
+    Sealed(Sealed),
 }
 
 impl Change {
     /// Whether the object must not exist yet.
     pub(super) fn creates(&self) -> bool {
-        matches!(self, Change::Create { .. })
+        match self {
+            Change::Create { .. } => true,
+            Change::Sealed(sealed) => sealed.identity.is_none(),
+            _ => false,
+        }
+    }
+
+    /// Whether this change is one that a Plan may make to a Secret.
+    pub(super) fn may_reach_secret(&self) -> bool {
+        matches!(
+            self,
+            Change::Sealed(_)
+                | Change::Delete {
+                    registration: Some(_),
+                    ..
+                }
+        )
     }
 }
 
@@ -90,7 +114,8 @@ impl Write {
         }
     }
 
-    /// Sends exactly one request. Only a create, patch or apply answers with an object.
+    /// Sends exactly one request. Only a create, patch or apply answers with an object. A sealed
+    /// change is always a dry run here: its live write needs the credential, see [`Sealed::write`].
     pub(super) async fn send(
         &self,
         client: &Client,
@@ -132,6 +157,7 @@ impl Write {
             Change::Delete {
                 identity,
                 propagation,
+                registration,
             } => {
                 let params = DeleteParams {
                     dry_run,
@@ -142,7 +168,11 @@ impl Write {
                         resource_version: Some(identity.resource_version.clone()),
                     }),
                 };
-                self.api(client).delete(&self.name, &params).await?;
+                if registration.is_some() {
+                    sealed::delete(client, self, &params).await?;
+                } else {
+                    self.api(client).delete(&self.name, &params).await?;
+                }
                 Ok(None)
             }
             Change::Evict {
@@ -173,6 +203,7 @@ impl Write {
                     .await?;
                 Ok(None)
             }
+            Change::Sealed(sealed) => sealed.dry_run(client, self).await.map(Some),
         }
     }
 
@@ -204,6 +235,7 @@ impl Write {
         match &self.change {
             Change::Create { after, .. } => after.as_ref(),
             Change::Patch { after, .. } | Change::Apply { after, .. } => Some(after),
+            Change::Sealed(sealed) => Some(&sealed.after),
             Change::Delete { .. } | Change::Evict { .. } => None,
         }
     }
@@ -214,6 +246,7 @@ impl Write {
             Change::Patch { identity, .. }
             | Change::Apply { identity, .. }
             | Change::Delete { identity, .. } => Some(identity),
+            Change::Sealed(sealed) => sealed.identity.as_ref(),
             Change::Create { .. } | Change::Evict { .. } => None,
         }
     }
@@ -221,7 +254,10 @@ impl Write {
     pub(super) async fn permission(&self, client: &Client) -> Permission {
         let (verb, subresource) = match self.change {
             _ if self.change.creates() => ("create", None),
-            Change::Create { .. } | Change::Patch { .. } | Change::Apply { .. } => ("patch", None),
+            Change::Create { .. }
+            | Change::Patch { .. }
+            | Change::Apply { .. }
+            | Change::Sealed(_) => ("patch", None),
             Change::Delete { .. } => ("delete", None),
             Change::Evict { .. } => ("create", Some("eviction")),
         };

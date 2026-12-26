@@ -44,6 +44,19 @@ pub(crate) async fn api_post(
     send_write(connection, request, refused_write).await
 }
 
+/// A POST that Argo CD answers without storing anything, such as rendering a draft.
+pub(crate) async fn api_post_read(
+    connection: &ConnectedArgo,
+    path: &str,
+    payload: Value,
+) -> Result<Value, AppError> {
+    let request = connection
+        .client
+        .post(url(&connection.profile.url, path)?)
+        .json(&payload);
+    send_api(connection, request).await
+}
+
 /// Runs a resource action, whose objects Argo CD changes one by one.
 pub(crate) async fn api_post_action(
     connection: &ConnectedArgo,

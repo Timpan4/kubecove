@@ -6,7 +6,6 @@
 use super::{Inspector, delivery_ui as dui, request::Query, surface::small_button};
 use crate::deliveries::{self as model, Context as Read, ContextDeliveries, Entry, Grouping, Row};
 use crate::focus_reveal::RevealFocusExt as _;
-use crate::gitops_surface::Focus;
 use crate::targets::TestSupportExt;
 use crate::theme::{MONO, Palette, Tokens};
 use crate::ui;
@@ -278,7 +277,7 @@ impl Inspector {
             .child(format!("GitOps in {}", self.scope.context))
             .id("deliveries-back")
             .test_support()
-            .on_click(cx.listener(|this, _, _, cx| this.open_gitops(Focus::Section, cx)));
+            .on_click(cx.listener(|this, _, _, cx| this.leave_gitops_page(cx)));
         let actions = vec![refresh.into_any_element(), back.into_any_element()];
         let coverage: Vec<_> = state.contexts.iter().map(model::coverage).collect();
         let (complete, headline) = model::headline(&coverage);

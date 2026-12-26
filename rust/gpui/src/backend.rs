@@ -625,6 +625,8 @@ mod container_files;
 mod debug_containers;
 mod external_metrics;
 mod fleet;
+mod gitops_admin;
+mod gitops_definitions;
 mod manifest_projects;
 pub use manifest_projects::{ManifestPick, ManifestSource, PickedManifests};
 mod live_data;

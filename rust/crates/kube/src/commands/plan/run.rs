@@ -3,6 +3,8 @@
 
 use super::{
     ReviewedPlan,
+    checks::is_secret,
+    sealed,
     store::{ItemResult, RunHandle},
     write::{Change, Permission, Write},
 };
@@ -87,16 +89,26 @@ async fn change(
         ));
     }
     authorize(&client, write, run).await?;
-    let object = write.send(&client, false).await;
-    if operation == PlanOperation::Cordon
-        && let Ok(node) = &object
-        && !super::cordoned(node.as_ref())
-    {
-        return Err(failed(
-            "Kubernetes accepted the patch but did not cordon the Node. No Pods were evicted.",
-        ));
-    }
-    let sent = object.map(|object| object.and_then(|object| object.metadata.uid));
+    let sent = if let Change::Sealed(sealed) = &write.change {
+        let body = (sealed.build)(client.clone())
+            .await
+            .and_then(|values| sealed.body(values))
+            .map_err(|error| failed(error.message))?;
+        // Reading the credential took a moment.
+        session_lives(run)?;
+        sealed.write(&client, write, &body).await
+    } else {
+        let object = write.send(&client, false).await;
+        if operation == PlanOperation::Cordon
+            && let Ok(node) = &object
+            && !super::cordoned(node.as_ref())
+        {
+            return Err(failed(
+                "Kubernetes accepted the patch but did not cordon the Node. No Pods were evicted.",
+            ));
+        }
+        object.map(|object| object.and_then(|object| object.metadata.uid))
+    };
     match sent {
         Ok(uid) => Ok(ItemResult {
             uid,
@@ -152,13 +164,27 @@ async fn check_live(client: &Client, write: &Write) -> Step<()> {
     if live.resource_version.as_deref() != Some(identity.resource_version.as_str()) {
         return Err(failed(CHANGED));
     }
+    if let Change::Delete {
+        registration: Some(reviewed),
+        ..
+    } = &write.change
+        && sealed::registration(&live) != Some(reviewed.as_str())
+    {
+        return Err(failed(
+            "The Secret no longer registers the reviewed repository or cluster in Argo CD.",
+        ));
+    }
     Ok(())
 }
 
-/// Reads the metadata only.
+/// Reads the metadata only, so the values of a Secret stay on the server.
 async fn read(client: &Client, write: &Write) -> Step<Option<ObjectMeta>> {
-    let live = write.api(client).get_metadata_opt(&write.name).await;
-    let live = live.map(|live| live.map(|live| live.metadata));
+    let live = if is_secret(&write.resource) {
+        sealed::metadata(client, write).await
+    } else {
+        let live = write.api(client).get_metadata_opt(&write.name).await;
+        live.map(|live| live.map(|live| live.metadata))
+    };
     live.map_err(|error| failed(plain_error(error).message))
 }
 
@@ -187,6 +213,10 @@ async fn authorize(client: &Client, write: &Write, run: &RunHandle) -> Step<()> 
         Permission::Allowed => {}
         Permission::Denied(reason) | Permission::Unknown(reason) => return Err(failed(reason)),
     }
+    session_lives(run)
+}
+
+fn session_lives(run: &RunHandle) -> Step<()> {
     if run.session_ended() {
         return Err(failed("The session ended before the change was sent."));
     }

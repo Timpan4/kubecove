@@ -85,6 +85,7 @@ impl Inspector {
         };
         self.gitops_page.controllers.forget();
         self.gitops_page.deliveries.forget();
+        self.gitops_admin.forget();
     }
 
     /// Reads a forgotten inventory when a workspace page shows. The sidebar and the overview use

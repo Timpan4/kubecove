@@ -162,6 +162,25 @@ export async function openLab(kind: keyof typeof labs = "recovery") {
 	}
 	const commit = (edit: GitEdit) => kubectl(["exec", "-i", "-n", "e2e-system", "deployment/git-server", "-c", "editor", "--", "sh", "-s"], commitScript(edit));
 
+	/** Opens a tunnel to a Service of the lab, and returns its loopback port. */
+	function forward({ service, port }: { service: string; port: number }, namespace: string): Promise<number> {
+		const child = spawn(kubectlBinary, ["port-forward", `service/${service}`, `:${port}`, "-n", namespace, "--address=127.0.0.1"], { env: { ...process.env, KUBECONFIG: kubeconfig }, stdio: ["ignore", "pipe", "pipe"] });
+		const closed = new Promise<void>((resolve) => { child.once("close", () => resolve()); });
+		cleanups.push(async () => { child.kill(); await closed; });
+		return new Promise((resolve, reject) => {
+			let output = "";
+			const read = (chunk: Buffer) => {
+				output += chunk;
+				const local = /Forwarding from 127\.0\.0\.1:(\d+)/.exec(output)?.[1];
+				if (local) resolve(Number(local));
+			};
+			child.stdout.on("data", read);
+			child.stderr.on("data", read);
+			child.once("error", reject);
+			child.once("close", (code) => reject(new Error(`the tunnel to ${service} ended (${code}): ${output.trim().slice(0, 300)}`)));
+		});
+	}
+
 	/** Stops a controller and registers its restart, so a failing spec cannot leave the lab without it. */
 	async function stopController(workload: string, namespace: string, selector: string) {
 		const start = async () => {
@@ -229,7 +248,7 @@ export async function openLab(kind: keyof typeof labs = "recovery") {
 
 	return {
 		owner, admin: `${owner}-admin`, restricted: `${owner}-restricted`, client,
-		kubectl, get, list, merge, create, remove, commit, stopController, workload, observe,
+		kubectl, get, list, merge, create, remove, commit, forward, stopController, workload, observe,
 		openSession, disconnect: own.disconnect, reconnect: own.reconnect, stream: own.stream, stalledUpload: own.stalledUpload,
 		cleanup: (work: () => Promise<void>) => { cleanups.push(work); },
 		loseAnswer,

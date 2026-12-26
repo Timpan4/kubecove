@@ -8,6 +8,11 @@ export const FLUX_PROVIDER_GROUP_ID = "gitops:flux";
 export const DELIVERIES_LABEL = "All deliveries";
 export const DELIVERIES_NODE: TreeNodeId = { type: "kind", section: "argo", group: "gitops:deliveries", kind: DELIVERIES_LABEL };
 
+export const DEFINITIONS_LABEL = "Definitions";
+export const DEFINITIONS_NODE: TreeNodeId = { type: "kind", section: "argo", group: "gitops:definitions", kind: DEFINITIONS_LABEL };
+export const ADMINISTRATION_LABEL = "Administration";
+export const ADMINISTRATION_NODE: TreeNodeId = { type: "kind", section: "argo", group: "gitops:administration", kind: ADMINISTRATION_LABEL };
+
 export type ArgoKindKey = "applications" | "applicationSets" | "appProjects";
 
 export interface ArgoNavKind {
