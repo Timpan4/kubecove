@@ -20,14 +20,15 @@ impl Inspector {
         let scope = self.argo.connections.scope.clone();
         self.argo.connections.discovery = Some(cx.spawn_in(window, async move |this, cx| {
             let result = read.await;
-            let _ = this.update(cx, |this, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 if this.argo.connections.scope != scope {
                     return;
                 }
+                this.argo.connections.discovery.take();
                 match result {
                     Ok(servers) => {
                         this.argo.connections.servers = servers;
-                        this.settle_argo_source();
+                        this.settle_argo_source(window, cx);
                     }
                     Err(error) => this.argo.connections.discovery_error = Some(error.message),
                 }
@@ -49,7 +50,7 @@ impl Inspector {
         });
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = read.await;
-            let _ = this.update(cx, |this, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 // A saved profile without a keyring credential confirms only while its row is
                 // open, as on the web. Its confirmation would otherwise carry no credential.
                 let row_closed = saved.as_ref().is_some_and(|p| {
@@ -71,6 +72,12 @@ impl Inspector {
                     },
                     Err(error) => ConnectStep::failed(error.message),
                 };
+                if matches!(
+                    this.argo.connections.step,
+                    ConnectStep::ConfirmTarget { .. }
+                ) {
+                    this.focus_argo_connection_dialog(window, cx);
+                }
                 cx.notify();
             });
         });

@@ -94,7 +94,7 @@
     "fast-check": "5.0.1",
     "lucide-svelte": "1.0.1",
     "oxlint": "1.99.0",
-    "playwright-core": "1.66.1",
+    "playwright-core": "1.66.0",
     "svelte": "5.63.0",
     "svelte-check-native": "2.1.0",
     "tailwindcss": "4.3.5",

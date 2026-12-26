@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-	import { AlertCircle, Link2, RefreshCw, ShieldAlert } from "lucide-svelte";
+	import { AlertCircle, Link2, RefreshCw, ShieldAlert, X } from "lucide-svelte";
 	import { untrack } from "svelte";
 	import {
 		Alert,
 		AlertDescription,
 		AlertTitle,
-		Badge,
 		Button,
 		Dialog,
 		DialogContent,
@@ -134,7 +133,10 @@
 
 	// A closed dialog keeps no credential typed for a saved profile.
 	$effect(() => {
-		if (!open) untrack(closeSignIn);
+		if (!open) untrack(() => {
+			closeSignIn();
+			if (step.kind === "confirmTarget") step = { kind: "idle" };
+		});
 	});
 
 	function credential(local: boolean, typedToken: string, typedUsername: string, typedPassword: string) {
@@ -197,7 +199,7 @@
 			const preview = await previewArgoTunnelTarget(client, scope.clusterContext, target, scope.kubeconfigSourceKey);
 			// The row may have closed while the preview ran, as when the dialog closes. Its
 			// confirmation would then connect without a credential.
-			if (saved && !hasSignInFor(saved)) {
+			if (!open || (saved && !hasSignInFor(saved))) {
 				step = { kind: "idle" };
 				return;
 			}
@@ -296,12 +298,16 @@
 </script>
 
 <Dialog {open} onOpenChange={(value: boolean) => (open = value)}>
-	<DialogContent class="max-h-[90vh] max-w-2xl overflow-y-auto">
+	<DialogContent class="max-h-[90vh] max-w-xl overflow-y-auto">
 		<DialogHeader>
-			<DialogTitle>Argo CD connection</DialogTitle>
-			<DialogDescription>
-				Saved for {workspaceName ? `workspace ${workspaceName}` : "this workspace"} on {scope.clusterContext}. Other workspaces keep their own connections.
-			</DialogDescription>
+			<div class="flex items-center gap-3 border-b pb-3">
+				<Link2 class="size-5 shrink-0" />
+				<div class="min-w-0 flex-1">
+					<DialogTitle>Connect Argo CD</DialogTitle>
+					<DialogDescription>{workspaceName || "Current workspace"} · {scope.clusterContext}</DialogDescription>
+				</div>
+				<Button type="button" variant="ghost" size="icon" aria-label="Close connection" onclick={() => (open = false)}><X /></Button>
+			</div>
 		</DialogHeader>
 
 		{#if profiles.length > 0}
@@ -342,133 +348,136 @@
 		{/if}
 
 		<FieldGroup>
-			<Field>
-				<FieldLabel>Server</FieldLabel>
-				<SegmentedControl
-					value={source}
-					options={[
-						{ value: "discovered", label: "Found in cluster" },
-						{ value: "external", label: "External URL" },
-					]}
-					onChange={(value: "discovered" | "external") => (sourceChoice = value)}
-					ariaLabel="Argo CD server source"
-				/>
-			</Field>
+			{#if step.kind !== "confirmTarget"}
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<h3 class="text-sm font-semibold">Server</h3>
+					<SegmentedControl
+						size="md"
+						value={source}
+						options={[
+							{ value: "discovered", label: "Service tunnel" },
+							{ value: "external", label: "External URL" },
+						]}
+						onChange={(value: "discovered" | "external") => (sourceChoice = value)}
+						ariaLabel="Argo CD server source"
+					/>
+				</div>
 
-			{#if source === "discovered"}
-				{#if discovering.active}
-					{#if discovering.shown}<p class="text-sm text-muted-foreground">Looking for Argo CD in this cluster…</p>{/if}
-				{:else if discovery.isError}
-					<Alert variant="destructive">
-						<AlertCircle />
-						<AlertTitle>Discovery failed</AlertTitle>
-						<AlertDescription>
-							<p>{messageFromError(discovery.error)}</p>
-							<Button class="mt-2" size="sm" variant="outline" type="button" onclick={() => discovery.refetch()}><RefreshCw />Retry</Button>
-						</AlertDescription>
-					</Alert>
-				{:else if servers.length === 0}
-					<p class="text-sm text-muted-foreground">
-						No Argo CD API server Service was found in the namespaces you can read. Core (headless) installs run without the API server, so there is nothing to connect to. The Kubernetes transport still lists Applications and runs refresh and sync. If the server runs elsewhere, use an external URL.
-					</p>
-				{:else}
-					<div class="flex flex-col gap-1" role="radiogroup" aria-label="Discovered Argo CD servers">
-						{#each servers as server (server.id)}
-							{@const tunnel = server.endpoint?.kind === "serviceTunnel" ? server.endpoint : null}
-							<button
-								type="button"
-								role="radio"
-								aria-checked={server.id === selectedServer?.id}
-								class="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm aria-checked:border-primary aria-checked:bg-surface-1"
-								onclick={() => selectServer(server.id)}
-							>
-								<span class="truncate font-mono text-xs">{server.namespace}/{server.name}:{tunnel?.servicePort} · {tunnel?.scheme.toUpperCase()}{tunnel?.rootPath ?? ""}</span>
-								{#if !server.argoLabeled}<Badge variant="outline">No Argo CD label</Badge>{/if}
-							</button>
-						{/each}
-					</div>
-					<details class="text-sm">
-						<summary class="cursor-pointer text-muted-foreground">Advanced</summary>
-						<div class="mt-3 flex flex-col gap-3">
-							<Field>
+				{#if source === "discovered"}
+					{#if discovering.active}
+						{#if discovering.shown}<p class="text-sm text-muted-foreground">Looking for Argo CD in this cluster…</p>{/if}
+					{:else if discovery.isError}
+						<Alert variant="destructive">
+							<AlertCircle />
+							<AlertTitle>Discovery failed</AlertTitle>
+							<AlertDescription>
+								<p>{messageFromError(discovery.error)}</p>
+								<Button class="mt-2" size="sm" variant="outline" type="button" onclick={() => discovery.refetch()}><RefreshCw />Retry</Button>
+							</AlertDescription>
+						</Alert>
+					{:else if servers.length === 0}
+						<p class="text-sm text-muted-foreground">
+							No Argo CD API server Service was found in the namespaces you can read. Core (headless) installs run without the API server, so there is nothing to connect to. The Kubernetes transport still lists Applications and runs refresh and sync. If the server runs elsewhere, use an external URL.
+						</p>
+					{:else}
+						<div class="flex flex-wrap items-end gap-3">
+							<Field class="min-w-44 flex-1">
+								<FieldLabel for="argo-service">Kubernetes service</FieldLabel>
+								<!-- Keep the options inside the dialog's input boundary. -->
+								<select id="argo-service" class="h-7 w-full min-w-0 rounded-md border border-input bg-input/30 px-2 text-xs focus-visible:ring-2 focus-visible:ring-ring" value={selectedServer?.id} onchange={(event) => selectServer(event.currentTarget.value)}>
+									{#each servers as server (server.id)}
+										{#if server.endpoint?.kind === "serviceTunnel"}
+											<option class="bg-popover" value={server.id}>{server.namespace}/{server.name}:{server.endpoint.servicePort}{server.argoLabeled ? "" : " · No Argo CD label"}</option>
+										{/if}
+									{/each}
+								</select>
+							</Field>
+							<div class="flex flex-col gap-2">
 								<FieldLabel>Protocol</FieldLabel>
 								<SegmentedControl
 									value={schemeChoice ?? (selectedServer?.endpoint?.kind === "serviceTunnel" ? (selectedServer.endpoint.scheme as "https" | "http") : "https")}
-									options={[
-										{ value: "https", label: "HTTPS" },
-										{ value: "http", label: "HTTP" },
-									]}
+									options={[{ value: "https", label: "HTTPS" }, { value: "http", label: "HTTP" }]}
 									onChange={(value: "https" | "http") => (schemeChoice = value)}
 									ariaLabel="Tunnel protocol"
 								/>
-								<FieldDescription>Detected from argocd-cmd-params-cm. HTTPS pins the server certificate you confirm.</FieldDescription>
-							</Field>
-							<Field><FieldLabel for="argo-root-path">Root path</FieldLabel><Input id="argo-root-path" bind:value={rootPath} placeholder={selectedServer?.endpoint?.kind === "serviceTunnel" ? (selectedServer.endpoint.rootPath ?? "/") : "/"} /></Field>
-							<Field><FieldLabel for="argo-tls-server-name">TLS server name</FieldLabel><Input id="argo-tls-server-name" bind:value={tlsServerName} placeholder="<service>.<namespace>.svc" /></Field>
+							</div>
+						</div>
+						{#if selectedServer && !selectedServer.argoLabeled}
+							<p class="text-sm text-destructive">No Argo CD label</p>
+						{/if}
+						{#if endpoint?.kind === "serviceTunnel" && endpoint.scheme === "http"}
+							<p class="text-sm text-destructive">HTTP sends credentials without TLS. Any pod behind this service can receive them.</p>
+						{/if}
+						<details class="text-sm">
+							<summary class="cursor-pointer text-muted-foreground">Advanced</summary>
+							<div class="mt-3 flex flex-col gap-3">
+								<FieldDescription>Protocol is detected from argocd-cmd-params-cm. HTTPS pins the certificate you confirm.</FieldDescription>
+								<Field><FieldLabel for="argo-root-path">Root path</FieldLabel><Input id="argo-root-path" bind:value={rootPath} placeholder={selectedServer?.endpoint?.kind === "serviceTunnel" ? (selectedServer.endpoint.rootPath ?? "/") : "/"} /></Field>
+								<Field><FieldLabel for="argo-tls-server-name">TLS server name</FieldLabel><Input id="argo-tls-server-name" bind:value={tlsServerName} placeholder="<service>.<namespace>.svc" /></Field>
+							</div>
+						</details>
+					{/if}
+					{#if unavailableServers.length > 0}
+						<details class="text-sm">
+							<summary class="cursor-pointer text-muted-foreground">{unavailableServers.length} unavailable Argo CD Service{unavailableServers.length === 1 ? "" : "s"}</summary>
+							<ul class="mt-2 flex flex-col gap-1">
+								{#each unavailableServers as server (server.id)}
+									<li class="text-xs"><span class="font-mono">{server.namespace}/{server.name}</span>: {server.unavailableReason}</li>
+								{/each}
+							</ul>
+						</details>
+					{/if}
+				{:else}
+					<Field>
+						<FieldLabel for="argo-url">Argo CD server URL</FieldLabel>
+						<Input id="argo-url" bind:value={url} type="url" placeholder="https://argocd.example.com" />
+					</Field>
+					<details class="text-sm">
+						<summary class="cursor-pointer text-muted-foreground">Advanced</summary>
+						<div class="mt-3 flex flex-col gap-3">
+							<Field><FieldLabel for="argo-custom-ca">Custom CA PEM (session only)</FieldLabel><Textarea id="argo-custom-ca" bind:value={customCa} rows={3} autocomplete="off" /></Field>
+							<Field orientation="horizontal"><FieldLabel>Accept invalid TLS certificate for this session</FieldLabel><Switch checked={insecureTls} onCheckedChange={(value) => (insecureTls = value)} /></Field>
+							{#if insecureTls}
+								<Alert variant="destructive"><ShieldAlert /><AlertTitle>Insecure session</AlertTitle><AlertDescription>Certificate validation is disabled and never saved.</AlertDescription></Alert>
+							{/if}
 						</div>
 					</details>
 				{/if}
-				{#if unavailableServers.length > 0}
-					<details class="text-sm">
-						<summary class="cursor-pointer text-muted-foreground">{unavailableServers.length} unavailable Argo CD Service{unavailableServers.length === 1 ? "" : "s"}</summary>
-						<ul class="mt-2 flex flex-col gap-1">
-							{#each unavailableServers as server (server.id)}
-								<li class="text-xs"><span class="font-mono">{server.namespace}/{server.name}</span>: {server.unavailableReason}</li>
-							{/each}
-						</ul>
-					</details>
-				{/if}
-			{:else}
-				<Field>
-					<FieldLabel for="argo-url">Argo CD server URL</FieldLabel>
-					<Input id="argo-url" bind:value={url} type="url" placeholder="https://argocd.example.com" />
-				</Field>
-				<details class="text-sm">
-					<summary class="cursor-pointer text-muted-foreground">Advanced</summary>
-					<div class="mt-3 flex flex-col gap-3">
-						<Field><FieldLabel for="argo-custom-ca">Custom CA PEM (session only)</FieldLabel><Textarea id="argo-custom-ca" bind:value={customCa} rows={3} autocomplete="off" /></Field>
-						<Field orientation="horizontal"><FieldLabel>Accept invalid TLS certificate for this session</FieldLabel><Switch checked={insecureTls} onCheckedChange={(value) => (insecureTls = value)} /></Field>
-						{#if insecureTls}
-							<Alert variant="destructive"><ShieldAlert /><AlertTitle>Insecure session</AlertTitle><AlertDescription>Certificate validation is disabled and never saved.</AlertDescription></Alert>
-						{/if}
-					</div>
-				</details>
-			{/if}
 
-			<Field>
-				<FieldLabel>Sign in</FieldLabel>
-				<SegmentedControl
-					value={loginMode}
-					options={[
-						{ value: "token", label: "Token" },
-						{ value: "local", label: "Local login" },
-					]}
-					onChange={(value: "token" | "local") => (loginMode = value)}
-					ariaLabel="Argo CD sign-in method"
-				/>
-			</Field>
-			{#if loginMode === "token"}
-				<Field><FieldLabel for="argo-token">Token</FieldLabel><Input id="argo-token" bind:value={token} type="password" autocomplete="off" /></Field>
-			{:else}
-				<Field><FieldLabel for="argo-username">Username</FieldLabel><Input id="argo-username" bind:value={username} autocomplete="username" /></Field>
-				<Field><FieldLabel for="argo-password">Password</FieldLabel><Input id="argo-password" bind:value={password} type="password" autocomplete="current-password" /></Field>
-			{/if}
-			<Field orientation="horizontal">
-				<div>
-					<FieldLabel>Remember credential in native keyring</FieldLabel>
-					<FieldDescription>Reconnects automatically when this workspace opens.</FieldDescription>
+				<div class="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+					<h3 class="text-sm font-semibold">Authentication</h3>
+					<SegmentedControl
+						value={loginMode}
+						options={[
+							{ value: "token", label: "Token" },
+							{ value: "local", label: "Local login" },
+						]}
+						onChange={(value: "token" | "local") => (loginMode = value)}
+						ariaLabel="Argo CD sign-in method"
+					/>
 				</div>
-				<Switch checked={rememberCredential} onCheckedChange={(value) => (rememberCredential = value)} aria-label="Remember credential in native keyring" />
-			</Field>
-
-			{#if step.kind === "confirmTarget"}
+				{#if loginMode === "token"}
+					<Field><FieldLabel for="argo-token">Argo CD token</FieldLabel><Input id="argo-token" bind:value={token} type="password" autocomplete="off" /></Field>
+				{:else}
+					<Field><FieldLabel for="argo-username">Username</FieldLabel><Input id="argo-username" bind:value={username} autocomplete="username" /></Field>
+					<Field><FieldLabel for="argo-password">Password</FieldLabel><Input id="argo-password" bind:value={password} type="password" autocomplete="current-password" /></Field>
+				{/if}
+				<Field orientation="horizontal">
+					<div class="min-w-0 flex-1">
+						<FieldLabel>Remember credential in native keyring</FieldLabel>
+						<FieldDescription>Reconnects automatically when this workspace opens.</FieldDescription>
+					</div>
+					<Switch checked={rememberCredential} onCheckedChange={(value) => (rememberCredential = value)} aria-label="Remember credential in native keyring" />
+				</Field>
+			{:else}
 				{@const confirmation = step}
-				<Alert variant="destructive">
+				<Alert variant={confirmation.argoLabeled && confirmation.preview.certificateSha256 ? "default" : "destructive"}>
 					<ShieldAlert />
 					<AlertTitle>Confirm tunnel target</AlertTitle>
 					<AlertDescription>
 						<p>Your Argo CD credential will be sent to this workload. A workload behind this Service can receive it.</p>
-						<dl class="my-2 grid grid-cols-[auto_1fr] gap-x-3 font-mono text-xs">
+						<dl class="my-2 grid grid-cols-[auto_minmax(0,1fr)] break-all gap-x-3 font-mono text-xs">
+							<dt>Endpoint</dt><dd>{argoEndpointLabel(confirmation.endpoint)}</dd>
 							<dt>Namespace</dt><dd>{confirmation.preview.namespace}</dd>
 							<dt>Service</dt><dd>{confirmation.preview.serviceName}</dd>
 							<dt>Pod</dt><dd>{confirmation.preview.podName}</dd>
@@ -481,23 +490,24 @@
 						{/if}
 						{#if confirmation.preview.certificateSha256}
 							<p>Only this certificate is accepted later. If Argo CD replaces it, you confirm again.</p>
+						{:else}
+							<p>HTTP sends credentials without TLS. Any pod behind this service can receive them.</p>
 						{/if}
-						<div class="mt-2 flex gap-2">
-							<Button
-								type="button"
-								size="sm"
-								onclick={() =>
-									connect(confirmation.endpoint, confirmation.saved, {
-										namespace: confirmation.preview.namespace,
-										serviceName: confirmation.preview.serviceName,
-										podName: confirmation.preview.podName,
-										certificateSha256: confirmation.preview.certificateSha256,
-									})}>Confirm and connect</Button
-							>
-							<Button type="button" size="sm" variant="outline" onclick={() => (step = { kind: "idle" })}>Cancel</Button>
-						</div>
 					</AlertDescription>
 				</Alert>
+				<div class="flex flex-wrap justify-end gap-2 border-t pt-3">
+					<Button type="button" variant="outline" onclick={() => (step = { kind: "idle" })}>Back</Button>
+					<Button
+						type="button"
+						onclick={() =>
+							connect(confirmation.endpoint, confirmation.saved, {
+								namespace: confirmation.preview.namespace,
+								serviceName: confirmation.preview.serviceName,
+								podName: confirmation.preview.podName,
+								certificateSha256: confirmation.preview.certificateSha256,
+							})}>Confirm and connect</Button
+					>
+				</div>
 			{/if}
 			{#if step.kind === "failed"}
 				<Alert variant="destructive">
@@ -512,9 +522,14 @@
 					</AlertDescription>
 				</Alert>
 			{/if}
-			<Button type="button" disabled={busy !== null || !endpoint || !hasCredential} onclick={() => endpoint && startConnect(endpoint)}>
-				<Link2 />{busy ?? "Connect"}
-			</Button>
+			{#if step.kind !== "confirmTarget"}
+				<div class="flex flex-wrap justify-end gap-2 border-t pt-3">
+					<Button type="button" variant="ghost" onclick={() => (open = false)}>Cancel</Button>
+					<Button type="button" disabled={busy !== null || !endpoint || !hasCredential} onclick={() => endpoint && startConnect(endpoint)}>
+						{busy ?? (endpoint?.kind === "serviceTunnel" ? "Review connection" : "Connect")}
+					</Button>
+				</div>
+			{/if}
 		</FieldGroup>
 	</DialogContent>
 </Dialog>

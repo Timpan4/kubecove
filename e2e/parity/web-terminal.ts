@@ -113,10 +113,7 @@ export const terminalActions = {
 		// PRIMARY there on release: headless Chromium from its in-memory selection,
 		// WebKitGTK through PasteGlobalSelection.
 		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: "middle" });
-		// Native paste and xterm's echo can take more than two frames. The original
-		// selection already contains this text, so wait for it on the cursor row.
-		await terminal.locator(".xterm-rows > div:has(.xterm-cursor)")
-			.filter({ hasText: step.text }).waitFor({ state: "visible", timeout: 5000 });
+		await frames(page);
 	},
 	async terminalFocus(page, step) {
 		const terminal = visibleTerminal(page);

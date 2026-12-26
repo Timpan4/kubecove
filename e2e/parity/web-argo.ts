@@ -8,7 +8,7 @@ function argoDialogControl(dialog: Locator, control: string): Locator {
         case "External URL": return dialog.getByRole("radio", { name: "External URL", exact: true });
         case "Token": return dialog.locator("#argo-token");
         case "Remember credential": return dialog.getByRole("switch", { name: "Remember credential in native keyring", exact: true });
-        case "Connect": return dialog.getByRole("button", { name: "Connect", exact: true });
+        case "Connect": return dialog.getByRole("button", { name: /^(Connect|Review connection)$/ });
         default: throw new Error(`Unknown Argo connection dialog control ${control}`);
     }
 }
@@ -20,7 +20,7 @@ export const argoActions = {
 	},
 	async argoProfileSignIn(page, step) {
 		// A saved profile without a remembered credential asks for it in its own row.
-		const dialog = page.getByRole("dialog", { name: "Argo CD connection" });
+		const dialog = page.getByRole("dialog", { name: "Connect Argo CD" });
 		await dialog.getByLabel(/^Token for /).fill(step.token);
 		// `submit: false` only edits the row, as while its tunnel target waits for confirmation.
 		if (step.submit === false) return;
@@ -92,7 +92,7 @@ export const argoActions = {
 	},
 	async expectNoSavedArgoProfile(page, step) {
 		await page.getByRole("tabpanel").getByRole("button", { name: /^(Manage connection|Connect Argo CD)$/ }).click();
-		await page.getByRole("dialog", { name: "Argo CD connection" }).getByText(step.url, { exact: true }).waitFor({ state: "hidden" });
+		await page.getByRole("dialog", { name: "Connect Argo CD" }).getByText(step.url, { exact: true }).waitFor({ state: "hidden" });
 		await page.keyboard.press("Escape");
 	},
 	async argoControl(page, step) {
@@ -100,12 +100,12 @@ export const argoActions = {
 			await page.getByText("Technical detail", { exact: true }).first().click();
 		} else if (step.control === "Open connection") {
 			await page.getByRole("tabpanel").getByRole("button", { name: /^(Manage connection|Connect Argo CD)$/ }).click();
-			await page.getByRole("dialog").getByRole("radio", { name: "Found in cluster", exact: true }).click();
+			await page.getByRole("dialog").getByRole("radio", { name: "Service tunnel", exact: true }).click();
 		} else if (step.control === "Close connection") {
 			await page.keyboard.press("Escape");
 		} else if (step.control === "Forget") {
 			await page.getByRole("tabpanel").getByRole("button", { name: /^(Manage connection|Connect Argo CD)$/ }).click();
-			const dialog = page.getByRole("dialog", { name: "Argo CD connection" });
+			const dialog = page.getByRole("dialog", { name: "Connect Argo CD" });
 			await dialog.getByRole("button", { name: "Forget", exact: true }).click();
 			await dialog.getByRole("button", { name: "Forget", exact: true }).waitFor({ state: "hidden" });
 			await page.keyboard.press("Escape");
@@ -113,10 +113,10 @@ export const argoActions = {
 	},
 	async connectArgoProfile(page, step) {
 		await (step.surface === "page" ? page.getByRole("button", { name: "Argo CD connection", exact: true }) : page.getByRole("tabpanel").getByRole("button", { name: /^(Manage connection|Connect Argo CD)$/ })).click();
-		const dialog = page.getByRole("dialog", { name: "Argo CD connection" });
+		const dialog = page.getByRole("dialog", { name: "Connect Argo CD" });
 		if (step.tunnel) {
-			await dialog.getByRole("radio", { name: "Found in cluster", exact: true }).click();
-			await dialog.getByRole("radio", { name: /argocd\/argocd-server:443/ }).click();
+			await dialog.getByRole("radio", { name: "Service tunnel", exact: true }).click();
+			await dialog.getByLabel("Kubernetes service", { exact: true }).selectOption({ label: "argocd/argocd-server:443" });
 		} else {
 			await dialog.getByRole("radio", { name: "External URL", exact: true }).click();
 			await dialog.getByLabel("Argo CD server URL", { exact: true }).fill(step.url);
@@ -125,7 +125,7 @@ export const argoActions = {
 			await dialog.getByRole("radio", { name: "Local login", exact: true }).click();
 			await dialog.getByLabel("Username", { exact: true }).fill("fixture-user");
 			await dialog.getByLabel("Password", { exact: true }).fill("fixture-password");
-		} else await dialog.getByLabel("Token", { exact: true }).fill("parity-fixture-token");
+		} else await dialog.getByLabel("Argo CD token", { exact: true }).fill("parity-fixture-token");
 		if (step.insecure || step.customCa) {
 			await dialog.getByText("Advanced", { exact: true }).click();
 			if (step.customCa) await dialog.getByLabel("Custom CA PEM (session only)", { exact: true }).fill(step.customCa);
@@ -139,7 +139,7 @@ export const argoActions = {
 		// The dialog keeps the switch between connects, so turn it on only when it is off.
 		const remember = dialog.getByRole("switch", { name: "Remember credential in native keyring", exact: true });
 		if (step.remember && (await remember.getAttribute("aria-checked")) !== "true") await remember.click();
-		await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+		await dialog.getByRole("button", { name: /^(Connect|Review connection)$/ }).click();
 		if (step.tunnel) { await dialog.getByText("Confirm tunnel target", { exact: true }).waitFor(); return; }
 		// Another saved profile can already show Disconnect.
 		const row = dialog.getByRole("region", { name: "Saved Argo CD connections", exact: true }).locator(":scope > div").filter({ has: page.getByText(step.url, { exact: true }) });
@@ -148,7 +148,7 @@ export const argoActions = {
 	},
 	async disconnectArgoProfile(page) {
 		await page.getByRole("tabpanel").getByRole("button", { name: "Manage connection", exact: true }).click();
-		const dialog = page.getByRole("dialog", { name: "Argo CD connection" });
+		const dialog = page.getByRole("dialog", { name: "Connect Argo CD" });
 		await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
 		await dialog.getByRole("button", { name: "Reconnect", exact: true }).waitFor();
 		await page.keyboard.press("Escape");
@@ -172,6 +172,13 @@ export const argoActions = {
 	async expectArgoText(page, step) {
 		const text = page.getByText(step.text, { exact: false }).first();
 		await text.waitFor({ state: "attached" });
+		// A collapsed native select displays its selected option through the control.
+		const selected = await text.evaluate((node) => node instanceof HTMLOptionElement ? node.selected : null);
+		if (selected !== null) {
+			await text.locator("..").waitFor();
+			if (!selected) throw new Error("Expected the discovered service to be selected");
+			return;
+		}
 		const technical = page.locator("details").filter({ has: text });
 		if (await technical.count() && !(await text.isVisible())) await technical.locator("summary").click();
 		await text.waitFor();
@@ -185,7 +192,7 @@ export const argoActions = {
 		await page.getByRole("tabpanel").getByText(step.contains, { exact: false }).first().waitFor();
 	},
 	async confirmArgoTunnel(page, step) {
-		const dialog = page.getByRole("dialog", { name: "Argo CD connection" });
+		const dialog = page.getByRole("dialog", { name: "Connect Argo CD" });
 		await dialog.getByText("argocd-server-7d9f8b6c5-x2k4q", { exact: true }).waitFor();
 		await dialog.getByText("SHA-256", { exact: false }).waitFor();
 		// Another saved profile may already show Disconnect, so wait for one more.
@@ -219,7 +226,7 @@ export const argoActions = {
 	},
 	async expectSavedArgoProfile(page, step) {
 		await page.getByRole("tabpanel").getByRole("button", { name: /^(Manage connection|Connect Argo CD)$/ }).click();
-		await page.getByRole("dialog", { name: "Argo CD connection" }).getByText(step.url, { exact: true }).waitFor();
+		await page.getByRole("dialog", { name: "Connect Argo CD" }).getByText(step.url, { exact: true }).waitFor();
 		await page.keyboard.press("Escape");
 	},
 	async configureArgoSync(page, step) {
@@ -256,7 +263,7 @@ export const argoActions = {
 	},
 	async argoConnectionDialog(page, step) {
 		// The Bits dialog keeps Tab inside itself, closes on Escape and on an outside press.
-		const dialog = page.getByRole("dialog", { name: "Argo CD connection" });
+		const dialog = page.getByRole("dialog", { name: "Connect Argo CD" });
 		switch (step.operation) {
 			case "open":
 				await page.getByRole("button", { name: "Argo CD connection", exact: true }).click();
@@ -289,7 +296,7 @@ export const argoActions = {
 				break;
 			case "expectConnectForm":
 				// The form's Connect button sits under the saved connections, so the dialog shows it at once.
-				if (!(await dialog.getByRole("button", { name: "Connect", exact: true }).isVisible())) throw new Error("The Argo CD connection form is not shown");
+				if (!(await dialog.getByRole("button", { name: /^(Connect|Review connection)$/ }).isVisible())) throw new Error("The Argo CD connection form is not shown");
 				break;
 			case "expectInWindow": {
 				const viewport = page.viewportSize();
@@ -335,17 +342,30 @@ export const argoActions = {
 			case "chooseLocalLogin":
 				await dialog.getByRole("radio", { name: "Local login", exact: true }).click();
 				break;
-			// Opens the detail's dialog without choosing a server source, unlike "Open connection".
+			case "review":
+				await dialog.getByRole("button", { name: "Review connection", exact: true }).click();
+				await dialog.getByText("Confirm tunnel target", { exact: true }).waitFor();
+				break;
+			case "back":
+				if (await dialog.getByRole("button", { name: "Review connection" }).isVisible()) throw new Error("Setup is still visible during review");
+				await dialog.getByRole("button", { name: "Back", exact: true }).click();
+				break;
+			case "selectService":
+				await dialog.getByLabel("Kubernetes service", { exact: true }).selectOption({ label: `argocd/argocd-server:${step.control}` });
+				break;
+			case "openDashboard":
+				await page.getByRole("button", { name: "Dashboard", exact: true }).click();
+				break;
 			case "openDetail":
 				await page.getByRole("tabpanel").getByRole("button", { name: /^(Manage connection|Connect Argo CD)$/ }).click();
 				await dialog.waitFor();
 				break;
 			case "chooseFoundInCluster":
 			case "chooseExternalUrl":
-				await dialog.getByRole("radio", { name: step.operation === "chooseExternalUrl" ? "External URL" : "Found in cluster", exact: true }).click();
+				await dialog.getByRole("radio", { name: step.operation === "chooseExternalUrl" ? "External URL" : "Service tunnel", exact: true }).click();
 				break;
 			case "expectFoundInCluster": {
-				const checked = await dialog.getByRole("radio", { name: "Found in cluster", exact: true }).getAttribute("aria-checked");
+				const checked = await dialog.getByRole("radio", { name: "Service tunnel", exact: true }).getAttribute("aria-checked");
 				if ((checked === "true") !== step.checked) throw new Error(`Found in cluster choice is ${checked}`);
 				break;
 			}
@@ -385,8 +405,8 @@ export const argoActions = {
 		if ((await locator.isDisabled()) === step.enabled) throw new Error(`${step.control} enabled state is not ${step.enabled}`);
 	},
 	...sharedActions(["fillArgoConnectionField", "expectArgoConnectionField"], async (page, step) => {
-		const dialog = page.getByRole("dialog", { name: "Argo CD connection" });
-		const labels = { url: "Argo CD server URL", rootPath: "Root path", tlsServerName: "TLS server name", token: "Token", password: "Password" };
+		const dialog = page.getByRole("dialog", { name: "Connect Argo CD" });
+		const labels = { url: "Argo CD server URL", rootPath: "Root path", tlsServerName: "TLS server name", token: "Argo CD token", password: "Password" };
 		const field = dialog.getByLabel(labels[step.field], { exact: true });
 		// The root path and TLS server name sit under the discovered server's Advanced disclosure.
 		if ((step.field === "rootPath" || step.field === "tlsServerName") && !(await field.isVisible())) await dialog.getByText("Advanced", { exact: true }).click();
