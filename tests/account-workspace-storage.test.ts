@@ -139,6 +139,24 @@ describe("workspaces kept on the server", () => {
 		tab.storage.close();
 	});
 
+	test("an undone deletion waiting behind another save never reaches the server", async () => {
+		const [first, second] = [record("First"), record("Second")];
+		const { client, calls, state, stored } = server(first, second);
+		const tab = open(client);
+		await tab.storage.refresh();
+		const renamed = { ...first, name: "Renamed" };
+		tab.set(renamed);
+		state.answer = async () => {
+			stored.set(second.id, { ...json(second), name: "Other device" });
+			tab.set(renamed, second);
+			return { outcome: "saved", document: json(renamed) };
+		};
+		await tab.storage.flush();
+		tab.storage.close();
+		expect(calls).not.toContain("delete_my_workspace");
+		expect(stored.get(second.id)?.name).toBe("Other device");
+	});
+
 	test("a workspace imported again while it is being deleted is created again", async () => {
 		const workspace = record("First");
 		const { client, state, stored } = server(workspace);

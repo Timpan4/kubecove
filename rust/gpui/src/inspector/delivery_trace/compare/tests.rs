@@ -176,6 +176,19 @@ fn a_revision_of_an_earlier_source_is_not_compared() {
 }
 
 #[test]
+fn a_no_op_sync_cannot_order_crossed_revisions() {
+    for delivered in [true, false] {
+        let mut left = trace("production", OLD, NEW);
+        let mut right = trace("staging", NEW, OLD);
+        let settled = if delivered { &mut left } else { &mut right };
+        settled["controllers"][0]["state"] = json!("delivered");
+        let found = compare(left, right).1;
+        assert_eq!(found.headline, "Neither side can be called behind.");
+        assert!(found.lines[0].contains("does not show which is newer"));
+    }
+}
+
+#[test]
 fn only_an_available_revision_the_other_side_applied_proves_a_lag() {
     let source = |left, right| compare(left, right).1;
     assert_eq!(

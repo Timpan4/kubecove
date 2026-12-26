@@ -88,7 +88,7 @@
         {"action": "search", "value": "grafana"},
         {"action": "openResource", "kind": "Deployment", "namespace": "monitoring", "name": "grafana", "context": "mock-dev"},
         {"action": "expectDetailContext", "context": "mock-dev"},
-        {"action": "expectDelivery", "state": "Delivered", "summary": "Deployment grafana runs example/grafana:12.1.0. Application observability last applied 6f2d1c8 from an earlier source. It found nothing to sync at 82ca371."},
+        {"action": "expectDelivery", "state": "Delivered", "summary": "Deployment grafana runs example/grafana:12.1.0. Application observability last applied 6f2d1c8, which may be from an earlier source. It found nothing to sync at 82ca371."},
         {"action": "openComparison"},
         {"action": "chooseComparison", "context": "admin@solid-k8s", "namespace": "monitoring", "name": "grafana"},
         {"action": "runComparison"},

@@ -14,6 +14,7 @@ mod custom_resources;
 mod delivery_summary;
 mod delivery_trace;
 mod delivery_ui;
+mod desktop_menu;
 mod detail;
 mod details_tab;
 mod diagnostics;
@@ -338,11 +339,20 @@ impl Inspector {
                 }
             }),
         ];
-        window.on_window_should_close(cx, move |_, cx| {
+        let can_close = move |window: &mut Window, cx: &mut gpui_kit::App| {
             owner
-                .update(cx, |this, cx| this.can_leave(cx))
+                .update(cx, |this, cx| {
+                    this.can_leave(cx) && this.can_close_after_account_saves(window, cx)
+                })
                 .unwrap_or(true)
-        });
+        };
+        if cfg!(target_os = "macos") {
+            let inspector = cx.weak_entity();
+            desktop_menu::install(window, cx, can_close.clone(), move |window, cx| {
+                let _ = inspector.update(cx, |this, cx| this.open_settings(window, cx));
+            });
+        }
+        window.on_window_should_close(cx, can_close);
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let mut this = Self {

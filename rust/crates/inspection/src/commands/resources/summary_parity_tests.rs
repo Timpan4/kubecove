@@ -6,6 +6,7 @@ use super::super::{
     topology::build_resource_topology,
     topology_collection::{collect_network_topology_inputs, collect_topology_inputs},
     topology_network::build_network_flow_topology,
+    topology_reader::MapReader,
 };
 use crate::commands::{
     FixedClusterAccess,
@@ -340,10 +341,9 @@ async fn list_details_and_topology_share_one_summary_per_builtin_kind() {
             continue;
         }
         let namespaces = vec![NAMESPACE.to_string()];
+        let reader = MapReader::new(client.clone().into(), CONTEXT, &namespaces);
         let collection = Box::pin(collect_topology_inputs(
-            client.clone().into(),
-            CONTEXT,
-            &namespaces,
+            &reader,
             async { Ok(Vec::new()) },
             true,
         ));

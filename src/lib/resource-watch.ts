@@ -80,7 +80,7 @@ export function observeResourceScope({
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let reloading = false;
 	let needsCatchUp = false;
-	let reloadError: string | null = null;
+	let reloadFailure: { message: string; fullScope: boolean } | null = null;
 	let reloadWarnings: string[] = [];
 	// Bumped when update changes the key set, so reloads started for the old scope are discarded.
 	let scopeGeneration = 0;
@@ -101,10 +101,12 @@ export function observeResourceScope({
 			// A reload for a scope that keys have since left would revive its warnings.
 			if (scope === scopeGeneration) {
 				reloadWarnings = warnings;
-				reloadError = null;
+				reloadFailure = null;
 			}
 		} catch (error) {
-			if (scope === scopeGeneration) reloadError = messageFromError(error);
+			if (scope === scopeGeneration) {
+				reloadFailure = { message: messageFromError(error), fullScope: recoveryKeys === undefined };
+			}
 		} finally {
 			reloading = false;
 			publish();
@@ -132,7 +134,7 @@ export function observeResourceScope({
 				: status === "partial" ? "Live updates connected for permitted resources. Readable resources without watch access refresh periodically."
 				: connected ? "Live updates connected" : "Reconnecting; periodically reloading this view",
 			error: watches.find((watch) => watch.connection.error)?.connection.error ?? null,
-			reloadError: reloadError ?? handlers.readError?.() ?? null,
+			reloadError: reloadFailure?.message ?? handlers.readError?.() ?? null,
 			warnings,
 		});
 		if (connected && needsCatchUp && !reloading) {
@@ -166,6 +168,8 @@ export function observeResourceScope({
 				attempt.watch.ended();
 			} else if (event.type === "resourceChanged") {
 				handlers.onChange(event, watch.key);
+				// Only query updates (checkReads) and watch transitions change health.
+				return;
 			}
 			publish();
 		}, openChannel);
@@ -186,9 +190,12 @@ export function observeResourceScope({
 		// A waiting watch has lost nothing: its rows have not loaded yet.
 		if (watches.some((watch) => watch.connection.kind !== "connected" && !watch.permissionWarning && watch.phase.kind !== "waiting")) needsCatchUp = true;
 		const readError = handlers.readError?.();
-		if (needsCatchUp || reloadError || readError || watches.some((watch) => watch.permissionWarning)) {
+		if (needsCatchUp || readError || reloadFailure?.fullScope) {
+			void refresh();
+		} else {
 			const recoveryKeys = watches.filter((watch) => watch.permissionWarning).map((watch) => watch.key);
-			void refresh(!needsCatchUp && !readError && recoveryKeys.length ? recoveryKeys : undefined);
+			if (recoveryKeys.length) void refresh(recoveryKeys);
+			else if (reloadFailure) void refresh();
 		}
 		timer = setTimeout(tick, RESOURCE_RECOVERY_INTERVAL);
 	}
@@ -225,7 +232,7 @@ export function observeResourceScope({
 				// Reload results describe the old scope; the next recovery tick re-derives them.
 				scopeGeneration += 1;
 				reloadWarnings = [];
-				reloadError = null;
+				reloadFailure = null;
 			}
 			watches = [...kept, ...added];
 			const resumed = kept.filter((watch) => watch.phase.kind === "waiting");
@@ -239,7 +246,7 @@ export function observeResourceScope({
 				catchingUp: needsCatchUp || reloading,
 				message: "Starting live updates",
 				error: null,
-				reloadError,
+				reloadError: reloadFailure?.message ?? null,
 				warnings: [...new Set(kept.flatMap((watch) => watch.permissionWarning ? [watch.permissionWarning] : []))],
 			});
 		},

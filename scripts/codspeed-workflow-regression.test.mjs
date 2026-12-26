@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { benchmarkFiles, benchmarkGroups, benchmarkSelection } from "./codspeed-benchmark-suites.mjs";
-import { frontendMatrix, selectBenchmarks } from "./codspeed-selection.mjs";
+import { frontendMatrix, rustAffected, selectBenchmarks } from "./codspeed-selection.mjs";
 
 const workflow = readFileSync(new URL("../.github/workflows/codspeed.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
@@ -66,7 +66,7 @@ function detect(paths, overrides = {}) {
   }
 }
 
-for (const [path, frontend, rust] of [
+const pathCases = [
   ["README.md", false, false],
   ["src/App.svelte", false, false],
   ["src/lib/yamlFormat.ts", true, false],
@@ -113,9 +113,23 @@ for (const [path, frontend, rust] of [
   ["e2e/parity/scenarios/argo-gaps.json", false, false],
   ["tests/release.test.ts", false, false],
   ["e2e/fixtures/chart/values.yaml", false, true],
-]) {
-  test(`selects affected benchmarks for ${path}`, () => {
-    assert.deepEqual(detect([path]), { frontend: String(frontend), rust: String(rust) });
+];
+
+test("each path selects its affected benchmarks", async () => {
+  for (const [path, , rust] of pathCases) assert.equal(rustAffected(path), rust, path);
+  for (const [path] of pathCases.filter(([, frontend]) => frontend)) {
+    assert.notDeepEqual((await selectBenchmarks([path])).selected, [], path);
+  }
+  // A changed path only adds benchmarks, so an empty selection for all of these together is an
+  // empty selection for each one. One call builds the import graph once.
+  const none = await selectBenchmarks(pathCases.filter(([, frontend]) => !frontend).map(([path]) => path));
+  assert.deepEqual(none.decisions.filter((decision) => decision.run), []);
+});
+
+// The detection step runs the same selector and passes each lane on by itself.
+for (const [path, frontend, rust] of [["README.md", "false", "false"], ["src/lib/yamlFormat.ts", "true", "false"], ["rust/src/lib.rs", "false", "true"]]) {
+  test(`the detection step reports the lanes for ${path}`, () => {
+    assert.deepEqual(detect([path]), { frontend, rust });
   });
 }
 

@@ -99,7 +99,7 @@ function comparedTraces(cluster: string): Map<string, Partial<DeliveryTrace>> {
 		{ sources: [{ label: "https://git.example.test/platform/observability.git", path: "grafana" }], revisions })];
 	if (cluster === "mock-dev") {
 		return new Map([certManagerTrace("last applied 6f2d1c8. It found nothing to sync at 82ca371.", FLEET_OLD),
-		grafanaTrace("6f2d1c8 from an earlier source. It found nothing to sync at 82ca371.",
+		grafanaTrace("6f2d1c8, which may be from an earlier source. It found nothing to sync at 82ca371.",
 			argoRevisions(observability, FLEET_OLD, FLEET_NEW).map((revision) => revision.role === "applied" ? { ...revision, sourceIndex: undefined } : revision)), ["Deployment/payments/checkout-worker", owned("argo", shop,
 			rolledOut(deployment("payments", "checkout-worker"), "checkout-worker-6bfbd7d5dd-9qj2f", [["worker", "example/checkout-worker:1.9.0", "5d2c71ae"]]),
 			"Deployment checkout-worker runs example/checkout-worker:1.9.0. Application shop last applied 9b7e4d2.",

@@ -1,11 +1,11 @@
 import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { changedScenarios, DEFAULT_MAP } from "../e2e/parity/changed-scenarios";
 import { type Contract, loadContract, requireActionCoverage, requireViewCoverage } from "../e2e/parity/contract";
 import { writeRunMap } from "../e2e/parity/coverage-map";
 import { exportGpuiParity, runGpui } from "../e2e/parity/gpui-run";
-import { type Driver, inspectDriverResults, parseDriver } from "../e2e/parity/merge-reports";
+import { type Driver, failureSummary, inspectDriverResults, parseDriver } from "../e2e/parity/merge-reports";
 import { type CoverageMapFailure, DRIVER_SELECTION_FORMAT, driverSelectionFile, lastRerunSource, rerunSelections, selectionHash } from "../e2e/parity/rerun";
 import { selectedContract } from "../e2e/parity/selected-contract";
 import { assignSuiteShards, loadTimings } from "../e2e/parity/suite-sharding";
@@ -152,8 +152,8 @@ async function runDrivers(selection: Record<Driver, Contract>, executed: Driver[
 	const passed = { web: new Set<string>(), gpui: new Set<string>() };
 	for (const { name, results, problems } of reports) {
 		if (problems.length) driverFailed(name, `${name} report: Error: ${problems.join("; ")}`);
-		const failed = results.find(({ status }) => status === "failed");
-		if (failed) fail(`${name} report: Error: Invalid ${name} result: ${failed.id}`);
+		const summary = failureSummary(selection[name], name, results);
+		if (summary) fail(summary);
 		for (const { id, status } of results) if (status === "passed") passed[name].add(id);
 	}
 	if (!coverage) return;
@@ -250,5 +250,8 @@ finally {
 	}, null, 2));
 	await rename(`${resultPath}.tmp`, resultPath);
 	console.log(`Parity artifacts: ${artifacts}`);
+	if (failure && selectionHashes && !interrupted) {
+		console.log(`Retry: ${coverage ? "PARITY_COVERAGE=1 " : ""}PARITY_RERUN=e2e/artifacts/${basename(artifacts)} bun run e2e:parity`);
+	}
 }
 if (failure) { console.error(failure); process.exitCode = 1; }

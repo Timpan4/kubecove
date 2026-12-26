@@ -42,7 +42,16 @@ export async function readPodState(
 			staleTime: 0,
 			gcTime: 0,
 		});
-		return podStateFromRead(podUid, detailsUid(details));
+		const state = podStateFromRead(podUid, detailsUid(details));
+		if (state === "replaced") {
+			// A reopened pane must read the new UID, even inside the details cache's freshness window.
+			// Leave mounted panes alone so an open session never moves to the replacement.
+			void queryClient.invalidateQueries({
+				queryKey: queryKeys.resourceDetailsScope(resource, kubeconfigSourceKey),
+				refetchType: "none",
+			});
+		}
+		return state;
 	} catch (cause) {
 		return isNotFound(cause) ? "gone" : "unknown";
 	}

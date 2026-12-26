@@ -1,6 +1,7 @@
 //! Live reads and the combined verdict, against a fixture API server.
 mod partial;
 mod paused;
+mod sources;
 mod stateful_set;
 
 use super::*;
@@ -292,28 +293,6 @@ async fn a_later_commit_that_changes_nothing_is_not_shown_as_waiting() {
         trace.summary,
         "Deployment api runs shop/api:a. Kustomization apps last applied main@sha1:aaaaaaa. It found nothing to sync at main@sha1:bbbbbbb."
     );
-}
-
-#[tokio::test]
-async fn a_revision_of_an_earlier_source_is_named_as_such() {
-    let mut trace = trace_pod(cluster(), None).await;
-    let mut read = controller(DeliveryState::Delivered, "1.0.0", "1.0.0");
-    read.provider = DeliveryProvider::Argo;
-    // Only the available revision is of a source in the spec.
-    read.revisions[1].source_index = Some(0);
-    trace.controllers = vec![read];
-    let mut summary = |applied: &str, available: &str| {
-        trace.controllers[0].revisions[0].value = applied.into();
-        trace.controllers[0].revisions[1].value = available.into();
-        verdict::conclude(&mut trace);
-        trace.summary.clone()
-    };
-    assert!(summary("1.0.0", "1.0.0").ends_with(
-        "last applied 1.0.0 from an earlier source. It found nothing to sync at 1.0.0."
-    ));
-    assert!(summary(A, A).ends_with(
-        "last applied main@sha1:aaaaaaa from an earlier source. It found nothing to sync at main@sha1:aaaaaaa."
-    ));
 }
 
 #[tokio::test]

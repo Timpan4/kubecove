@@ -190,6 +190,8 @@ export const queryKeys = {
 	) => scoped(F.resourceTopology, source, context, sortedNamespaces(namespaces), mode, customResourceKinds),
 	resourceMetrics: (context: string, namespaces: string[], source?: string) =>
 		scoped(F.resourceMetrics, source, context, sortedNamespaces(namespaces)),
+	resourceDetailsScope: (resource: ResourceSummary, source?: string) =>
+		resourceKey(F.resourceDetails, resource, source),
 	resourceDetails: (resource: ResourceSummary, source?: string, view: ResourceReadView = {}) =>
 		resourceKey(F.resourceDetails, resource, source, ...viewParts(view)),
 	/** `refreshVersion` gives a watch-driven YAML refresh its own entry. */

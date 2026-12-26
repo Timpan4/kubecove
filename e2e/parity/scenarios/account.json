@@ -258,6 +258,24 @@
         {
           "action": "fillSettingsField",
           "field": "KubeCove groups",
+          "value": "kubecove:0\nkubecove:1\nkubecove:2\nkubecove:3\nkubecove:4\nkubecove:5\nkubecove:6\nkubecove:7\nkubecove:8\nkubecove:9\nkubecove:10\nkubecove:11\nkubecove:12\nkubecove:13\nkubecove:14\nkubecove:15\nkubecove:16"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Add at most 16 groups."
+        },
+        {
+          "action": "fillSettingsField",
+          "field": "KubeCove groups",
+          "value": "kubecove:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "action": "expectSettingsText",
+          "value": "Use at most 256 characters per group name, including the kubecove: prefix."
+        },
+        {
+          "action": "fillSettingsField",
+          "field": "KubeCove groups",
           "value": "kubecove:team-a"
         },
         {

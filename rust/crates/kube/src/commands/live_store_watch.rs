@@ -251,7 +251,7 @@ impl ClusterLiveStore {
 
     /// Records a watch event of `resource_kind` from `origin` for the cached
     /// lists it covers: the object's namespace and the all-namespace list of
-    /// each kind key. Topologies and present custom kinds still go dirty.
+    /// each kind key. Topologies still go dirty, as do the kind's map rows.
     pub fn apply_watch_event(
         &self,
         source_key: &str,
@@ -325,7 +325,7 @@ impl ClusterLiveStore {
                 }
             }
         }
-        self.mark_derived_dirty(source_key, cluster_context);
+        self.mark_derived_dirty(source_key, cluster_context, resource_kind);
     }
 }
 

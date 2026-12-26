@@ -669,64 +669,7 @@ impl Backend for DesktopBackend {
         if !self.selected() {
             return self.local.gitops(context);
         }
-        let remote = self.remote.clone();
-        self.local.read(async move {
-            let args = json!({"clusterContext":context});
-            let mut inventory = GitOpsInventory::default();
-            // As in the native read, a failed list keeps the others and lands in `list_error`.
-            let mut errors = Vec::new();
-            match invoke::<bool>(remote.clone(), "detect_argocd", args.clone()).await {
-                Ok(true) => {
-                    let [applications, app_sets, projects] = crate::gitops::ARGO_KINDS
-                        .map(|(kind, plural)| crate::gitops::argo_watch_key(kind, plural));
-                    let list: Result<VersionedList<ArgoApplicationSummary>, _> =
-                        invoke(remote.clone(), "list_argocd_applications", args.clone()).await;
-                    inventory.argo = Some(match list {
-                        Ok(list) => inventory.keep(&applications, list),
-                        Err(error) => {
-                            errors.push(error);
-                            Vec::new()
-                        }
-                    });
-                    let list: Result<VersionedList<ArgoApplicationSetSummary>, _> =
-                        invoke(remote.clone(), "list_argocd_appsets", args.clone()).await;
-                    match list {
-                        Ok(list) => inventory.app_sets = inventory.keep(&app_sets, list),
-                        Err(error) => errors.push(error),
-                    }
-                    let list: Result<VersionedList<ArgoAppProjectSummary>, _> =
-                        invoke(remote.clone(), "list_argocd_appprojects", args.clone()).await;
-                    match list {
-                        Ok(list) => inventory.projects = inventory.keep(&projects, list),
-                        Err(error) => errors.push(error),
-                    }
-                }
-                Ok(false) => {}
-                Err(error) => errors.push(error),
-            }
-            match invoke::<FluxDetectionSummary>(remote.clone(), "detect_flux", args).await {
-                Ok(flux) if flux.detected => {
-                    let mut rows = Vec::new();
-                    for kind in flux.kinds {
-                        let key = crate::gitops::flux_watch_key(&kind);
-                        let list: Result<VersionedList<FluxResourceSummary>, _> = invoke(
-                            remote.clone(),
-                            "list_flux_resources",
-                            json!({"clusterContext":context,"resourceKind":kind}),
-                        )
-                        .await;
-                        match list {
-                            Ok(list) => rows.extend(inventory.keep(&key, list)),
-                            Err(error) => errors.push(error),
-                        }
-                    }
-                    inventory.flux = Some(rows);
-                }
-                Ok(_) => {}
-                Err(error) => errors.push(error),
-            }
-            super::inventory::with_list_errors(inventory, errors)
-        })
+        self.local.read(reads::gitops(self.remote.clone(), context))
     }
     fn kubeconfig_writes_unavailable(&self) -> Option<&'static str> {
         if self.selected() {

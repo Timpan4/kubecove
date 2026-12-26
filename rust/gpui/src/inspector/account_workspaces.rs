@@ -44,6 +44,10 @@ pub(super) struct AccountWorkspaces {
     unsaved: Option<String>,
     load: Option<InFlight>,
     save: Option<InFlight>,
+    /// Only a delay can be skipped. An in-flight save or delete must finish in order.
+    waiting_for_delay: bool,
+    closing: bool,
+    close_after_save: Option<tokio::sync::oneshot::Sender<bool>>,
     /// The change that the server has not answered yet.
     sending: Option<(u64, Sent)>,
     /// Workspaces that already failed in this round of saves.
@@ -376,6 +380,7 @@ impl Inspector {
     }
 
     fn save_account_after(&mut self, delay: Duration, cx: &mut Context<Self>) {
+        self.account_workspaces.waiting_for_delay = true;
         let task = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(delay).await;
             let _ = this.update(cx, |this, cx| this.save_account_now(cx));
@@ -384,6 +389,7 @@ impl Inspector {
     }
 
     fn save_account_now(&mut self, cx: &mut Context<Self>) {
+        self.account_workspaces.waiting_for_delay = false;
         self.account_workspaces.failed.clear();
         self.save_next_account_change(cx);
     }
@@ -393,10 +399,15 @@ impl Inspector {
         // The next session may be another person's.
         if !self.remote_has_session() {
             self.account_workspaces.save = None;
+            self.account_workspaces.closing = false;
+            self.account_workspaces.close_after_save = None;
             return;
         }
         let Some(change) = self.next_account_change() else {
             self.account_workspaces.save = None;
+            if let Some(done) = self.account_workspaces.close_after_save.take() {
+                let _ = done.send(self.account_workspaces.failed.is_empty());
+            }
             if self.account_workspaces.failed.is_empty() {
                 self.account_workspaces.unsaved = None;
             } else {
@@ -446,6 +457,56 @@ impl Inspector {
             }
         };
         self.account_workspaces.save = Some(task.into());
+    }
+
+    /// Keep the window alive while the normal save queue drains. Switching
+    /// accounts drops the sender and cancels this close request.
+    pub(super) fn can_close_after_account_saves(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.account_workspaces.closing {
+            return false;
+        }
+        if self.account_workspaces.save.is_none() || !self.remote_has_session() {
+            return true;
+        }
+        let (done, saved) = tokio::sync::oneshot::channel();
+        self.account_workspaces.closing = true;
+        self.account_workspaces.close_after_save = Some(done);
+        if self.account_workspaces.waiting_for_delay {
+            self.save_account_now(cx);
+        }
+        let limit = cx.background_executor().timer(LEAVE_LIMIT);
+        cx.spawn_in(window, async move |this, cx| {
+            use futures_util::future::{Either, select};
+            let close = match select(saved, Box::pin(limit)).await {
+                Either::Left((Err(_), _)) => return,
+                Either::Left((Ok(true), _)) => true,
+                Either::Left((Ok(false), _)) | Either::Right(_) => matches!(
+                    cx.prompt(
+                        gpui_kit::PromptLevel::Warning,
+                        "Workspace changes may not be saved",
+                        Some("Keep KubeCove open to continue saving. Closing now may lose your changes."),
+                        &["Keep open", "Close anyway"],
+                    ).await,
+                    Ok(1)
+                ),
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                if !this.account_workspaces.closing {
+                    return;
+                }
+                this.account_workspaces.closing = false;
+                this.account_workspaces.close_after_save = None;
+                if close && this.can_leave(cx) {
+                    window.remove_window();
+                }
+            });
+        })
+        .detach();
+        false
     }
 
     /// Runs `call`, which ends this session, after the changes that still wait are saved.
@@ -520,6 +581,12 @@ impl Inspector {
             return;
         };
         link.unanswered = None;
+        // Keep the window open to show the server's conflict or deletion
+        // notice. Neither outcome is a successful save of the local edit.
+        if !matches!(saved, MyWorkspaceSaved::Saved { .. }) {
+            self.account_workspaces.close_after_save = None;
+            self.account_workspaces.closing = false;
+        }
         let order = document
             .workspaces
             .iter()

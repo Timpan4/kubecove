@@ -469,6 +469,65 @@ fn a_failed_read_or_save_of_workspaces_can_be_tried_again(cx: &mut TestAppContex
     assert!(!shows(cx, handle, "settings-button:Save again"));
 }
 
+#[gpui_kit::test]
+fn closing_the_window_saves_a_change_that_still_waits(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend.remote.keep("Anna on call");
+    let handle = signed_in(cx, &backend);
+    rename_first(cx, handle, "Anna on call", "Anna renamed");
+    assert_eq!(backend.remote.kept(), ["Anna on call"]);
+    assert!(!gpui_kit::VisualTestContext::from_window(handle, cx).simulate_close());
+    cx.run_until_parked();
+    assert_eq!(backend.remote.kept(), ["Anna renamed"]);
+    assert!(cx.update_window(handle, |_, _, _| ()).is_err());
+}
+
+#[gpui_kit::test]
+fn closing_after_a_failed_workspace_save_offers_a_retry(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend.remote.keep("Anna on call");
+    let handle = signed_in(cx, &backend);
+    rename_first(cx, handle, "Anna on call", "Anna renamed");
+    backend
+        .remote
+        .refuse_workspaces
+        .store(true, Ordering::SeqCst);
+    assert!(!gpui_kit::VisualTestContext::from_window(handle, cx).simulate_close());
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Keep open");
+    cx.run_until_parked();
+    assert_eq!(backend.remote.kept(), ["Anna on call"]);
+    backend
+        .remote
+        .refuse_workspaces
+        .store(false, Ordering::SeqCst);
+    step(cx, handle, |window, cx| {
+        window.click("settings-button:Save again", cx)
+    });
+    settle(cx, handle);
+    assert_eq!(backend.remote.kept(), ["Anna renamed"]);
+}
+
+#[gpui_kit::test]
+fn a_stalled_workspace_save_allows_an_explicit_close(cx: &mut TestAppContext) {
+    let backend = Arc::new(Controlled::default());
+    backend.remote.keep("Anna on call");
+    let handle = signed_in(cx, &backend);
+    rename_first(cx, handle, "Anna on call", "Anna renamed");
+    backend
+        .remote
+        .stall_workspaces
+        .store(true, Ordering::SeqCst);
+    assert!(!gpui_kit::VisualTestContext::from_window(handle, cx).simulate_close());
+    cx.run_until_parked();
+    cx.background_executor
+        .advance_clock(std::time::Duration::from_secs(6));
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Close anyway");
+    cx.run_until_parked();
+    assert!(cx.update_window(handle, |_, _, _| ()).is_err());
+}
+
 /// Failure mode: a change waits for the save delay, and signing out right away drops it.
 #[gpui_kit::test]
 fn signing_out_saves_a_change_that_still_waits(cx: &mut TestAppContext) {

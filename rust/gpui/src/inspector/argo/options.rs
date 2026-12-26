@@ -365,46 +365,87 @@ impl Inspector {
     }
 }
 
-/// Toggles from the open state the frame was drawn with. The panel's outside-press handler
-/// closes it first on the same press, so toggling the live state would reopen it.
+#[derive(Clone, Copy)]
+enum OptionsPanel {
+    Sync,
+    Refresh,
+}
+
+/// Toggle from the rendered state. An outside press can close the panel before
+/// the trigger receives the same press.
 fn trigger(
+    panel: OptionsPanel,
     disabled: bool,
-    open: bool,
-    focus: FocusHandle,
-    trigger_focus: FocusHandle,
+    state: &ArgoTab,
     cx: &mut Context<Inspector>,
 ) -> gpui_kit::AnyElement {
-    button(Variant::Default, 24., disabled)
-        .id("argo-sync-options")
-        .test_support()
-        .track_focus(&trigger_focus)
-        .aria_label("Sync options")
-        .aria_description(if disabled { "disabled" } else { "enabled" })
-        .child(crate::ui::icon(
-            "chevron-down",
-            12.,
-            crate::theme::Tokens::primary_foreground(),
-        ))
-        .on_mouse_down(
-            gpui_kit::MouseButton::Left,
-            cx.listener(move |this, _, window, cx| {
-                if disabled {
-                    return;
-                }
-                if let Some(s) = this.argo_tab_state() {
-                    s.options.open = !open;
-                    s.options.confirming = false;
-                    if !open {
-                        // The button's own press focus runs after this listener, so focus
-                        // the popover once the press has been handled.
-                        let focus = focus.clone();
-                        cx.defer_in(window, move |_, window, cx| focus.focus(window, cx));
-                    }
-                    cx.notify();
-                }
-            }),
-        )
-        .into_any_element()
+    use crate::theme::Tokens;
+    let (id, label, variant, color, open, focus) = match panel {
+        OptionsPanel::Sync => (
+            "argo-sync-options",
+            "Sync options",
+            Variant::Default,
+            Tokens::primary_foreground(),
+            state.options.open,
+            &state.options.sync_trigger,
+        ),
+        OptionsPanel::Refresh => (
+            "argo-refresh-options",
+            "Refresh options",
+            Variant::Outline,
+            Tokens::foreground(),
+            state.refresh_options,
+            &state.options.refresh_trigger,
+        ),
+    };
+    let toggle = move |this: &mut Inspector, window: &mut Window, cx: &mut Context<Inspector>| {
+        if disabled {
+            return;
+        }
+        let Some(state) = this.argo_tab_state() else {
+            return;
+        };
+        let panel_focus = match panel {
+            OptionsPanel::Sync => {
+                state.options.open = !open;
+                state.options.confirming = false;
+                &state.options.sync_focus
+            }
+            OptionsPanel::Refresh => {
+                state.refresh_options = !open;
+                &state.options.refresh_focus
+            }
+        };
+        if !open {
+            // Let the button's own press focus finish first.
+            let focus = panel_focus.clone();
+            cx.defer_in(window, move |_, window, cx| focus.focus(window, cx));
+        }
+        cx.notify();
+    };
+    crate::targets::focus_ring(
+        button(variant, 24., disabled)
+            .id(id)
+            .test_support()
+            .track_focus(&focus.clone().tab_stop(!disabled)),
+        true,
+    )
+    .aria_label(label)
+    .aria_expanded(open)
+    .aria_description(if disabled { "disabled" } else { "enabled" })
+    .child(ui::icon("chevron-down", 12., color))
+    .on_mouse_down(
+        gpui_kit::MouseButton::Left,
+        cx.listener(move |this, _, window, cx| toggle(this, window, cx)),
+    )
+    .on_click(
+        cx.listener(move |this, event: &gpui_kit::ClickEvent, window, cx| {
+            if event.is_keyboard() {
+                toggle(this, window, cx);
+            }
+        }),
+    )
+    .into_any_element()
 }
 
 impl Inspector {
@@ -462,13 +503,8 @@ pub(super) fn controls(
     // Only the button that started the in-flight operation shows a spinner.
     let refreshing = matches!(in_flight, Some("refresh" | "hardRefresh"));
     let syncing = in_flight == Some("sync");
-    let refresh_open = state.refresh_options;
     let refresh_focus = state.options.refresh_focus.clone();
-    let refresh_focus_on_open = refresh_focus.clone();
-    let refresh_trigger = state.options.refresh_trigger.clone();
     let sync_focus = state.options.sync_focus.clone();
-    let sync_focus_on_open = sync_focus.clone();
-    let sync_trigger = state.options.sync_trigger.clone();
     let has_previous = state
         .inspector
         .as_ref()
@@ -514,20 +550,7 @@ pub(super) fn controls(
         .child(operation("Rollback", Variant::Outline, cx))
         .child(div().relative().flex()
             .child(operation("Refresh", Variant::Outline, cx))
-            .child(button(Variant::Outline, 24., busy || unavailable).id("argo-refresh-options").test_support().track_focus(&refresh_trigger).aria_label("Refresh options")
-                .aria_description(if busy || unavailable { "disabled" } else { "enabled" })
-                .child(ui::icon("chevron-down", 12., Tokens::foreground()))
-                .on_mouse_down(gpui_kit::MouseButton::Left, cx.listener(move |this, _, window, cx| {
-                    if busy || unavailable { return; }
-                    if let Some(s) = this.argo_tab_state() {
-                        s.refresh_options = !refresh_open;
-                        if !refresh_open {
-                            let focus = refresh_focus_on_open.clone();
-                            cx.defer_in(window, move |_, window, cx| focus.focus(window, cx));
-                        }
-                        cx.notify();
-                    }
-                })))
+            .child(trigger(OptionsPanel::Refresh, busy || unavailable, state, cx))
             .when_some(motion.sample(Overlay::ArgoRefresh, state.refresh_options), |group, shown| group.child(gpui_kit::deferred(shown.surface(super::panels::panel().id("argo-refresh-panel").test_support().occlude().absolute().top(px(28.)).right_0().w(px(256.)).shadow_lg()
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     if let Some(s) = this.argo_tab_state() { s.refresh_options = false; }
@@ -539,7 +562,7 @@ pub(super) fn controls(
                 .focus_trap("argo-refresh-panel", &refresh_focus))).with_priority(1))))
         .child(div().relative().flex()
             .child(operation("Sync", Variant::Default, cx))
-            .child(trigger(busy || unavailable, state.options.open, sync_focus_on_open, sync_trigger, cx))
+            .child(trigger(OptionsPanel::Sync, busy || unavailable, state, cx))
             .when_some(motion.sample(Overlay::ArgoSyncOptions, state.options.open && !state.options.confirming), |group, shown| group.child(gpui_kit::deferred(shown.surface(panel(state, cx).id("argo-sync-panel").test_support().occlude().absolute().top(px(28.)).right_0().w(px(320.)).shadow_lg()
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     if let Some(s) = this.argo_tab_state() { s.options.open = false; }

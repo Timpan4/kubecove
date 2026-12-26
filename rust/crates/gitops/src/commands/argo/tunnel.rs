@@ -274,10 +274,10 @@ mod tests {
         let error = port_forward_error(kube::Error::Api(Box::new(kube::core::Status {
             code: 403,
             reason: "Forbidden".into(),
-            message: "pods/portforward is forbidden".into(),
+            message: "pods/portforward is forbidden for token abc123".into(),
             ..Default::default()
         })));
         assert_eq!(error.kind, AppErrorKind::ArgoTunnelForbidden);
-        assert!(!error.message.contains("token"));
+        assert!(!error.message.contains("abc123"));
     }
 }

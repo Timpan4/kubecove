@@ -66,7 +66,7 @@ class SessionDockState {
 	stoppingForLeave = $state.raw<ReadonlySet<number>>(new Set());
 	/** A tab that takes focus once it renders. */
 	focusKey = $state<number | null>(null);
-	readonly terminals: Record<number, TerminalControls | undefined> = {};
+	readonly terminals = $state<Record<number, TerminalControls | undefined>>({});
 	#nextKey = 0;
 
 	get active(): ExecDockTab | null {
@@ -81,9 +81,10 @@ class SessionDockState {
 		return this.tabs.length === 0 && this.logs.length === 0;
 	}
 
-	logsFor(target: ResourceSummary): LogDockTab[] {
+	logsFor(target: ResourceSummary, podUid: string | undefined): LogDockTab[] {
 		return this.logs.filter(({ session }) => {
 			const { resource } = session.source;
+			if (target.kind === "Pod" && podUid && session.startedUid !== podUid) return false;
 			return resource.cluster === target.cluster && resource.kind === target.kind &&
 				resource.namespace === target.namespace && resource.name === target.name;
 		});

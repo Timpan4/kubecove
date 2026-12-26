@@ -257,6 +257,18 @@ fn a_scope_change_clears_the_history_and_refuses_a_late_reply() {
 }
 
 #[test]
+fn scope_changes_discard_active_and_pending_watches() {
+    for uid in ["a", "b"] {
+        let mut case = Case::new();
+        case.read(vec![pod("a", "1")]);
+        case.watch(uid, WatchState::Unavailable("forbidden".into()), case.now);
+        case.history.set_scope("dev/all".into());
+        case.read(vec![pod("c", "0")]);
+        assert!(case.view("c").is_none());
+    }
+}
+
+#[test]
 fn an_older_reply_never_overwrites_a_newer_one() {
     let mut case = Case::new();
     case.read(vec![pod("a", "1")]);
