@@ -3,6 +3,35 @@
   "context": "mock-dev",
   "scenarios": [
     {
+      "id": "argo-connection.workspace-input",
+      "title": "Quick setup over the Application resource map accepts clicks, typed credentials and tunnel confirmation",
+      "steps": [
+        { "action": "openPage", "page": "GitOps" },
+        { "action": "openGitOpsResources", "kind": "Application", "name": "tenant-ledger", "namespace": "argocd" },
+        { "action": "expectArgoWorkspace", "name": "tenant-ledger" },
+        { "action": "argoConnectionDialog", "operation": "openDashboard" },
+        { "action": "argoConnectionDialog", "operation": "openDetail" },
+        { "action": "argoConnectionDialog", "operation": "chooseExternalUrl" },
+        { "action": "fillArgoConnectionField", "field": "url", "value": "https://argo.example.test" },
+        { "action": "expectArgoConnectionField", "field": "url", "value": "https://argo.example.test" },
+        { "action": "argoConnectionDialog", "operation": "chooseFoundInCluster" },
+        { "action": "fillArgoConnectionField", "field": "token", "value": "parity-fixture-token" },
+        { "action": "expectArgoConnectionField", "field": "token", "value": "parity-fixture-token" },
+        { "action": "argoConnectionDialog", "operation": "review" },
+        { "action": "argoConnectionDialog", "operation": "back" },
+        { "action": "expectArgoConnectionField", "field": "token", "value": "parity-fixture-token" },
+        { "action": "fillArgoConnectionField", "field": "rootPath", "value": "/previous" },
+        { "action": "fillArgoConnectionField", "field": "tlsServerName", "value": "old.example.test" },
+        { "action": "argoConnectionDialog", "operation": "selectService", "control": "80" },
+        { "action": "expectArgoConnectionField", "field": "rootPath", "value": "" },
+        { "action": "expectArgoConnectionField", "field": "tlsServerName", "value": "" },
+        { "action": "argoConnectionDialog", "operation": "selectService", "control": "443" },
+        { "action": "argoConnectionDialog", "operation": "review" },
+        { "action": "confirmArgoTunnel" },
+        { "action": "expectArgoText", "text": "Connected Argo CD API" }
+      ]
+    },
+    {
       "id": "argo-connection.dialog-focus-dismiss",
       "title": "The Argo CD connection dialog keeps Tab and Shift-Tab inside, cycles back to its first control, closes on Escape, and closes on an outside press",
       "steps": [

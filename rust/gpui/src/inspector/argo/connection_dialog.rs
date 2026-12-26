@@ -1,10 +1,6 @@
 //! The Argo CD connection dialog: the modal overlay, its focus trap, Escape and
 //! outside-press dismissal, and its Close button.
-use super::super::{
-    Inspector,
-    controls::{Variant, button},
-    overlay_motion::Overlay,
-};
+use super::super::{Inspector, overlay_motion::Overlay};
 use crate::targets::TestSupportExt;
 use crate::theme::Tokens;
 use gpui_kit::{Context, base::FocusTrapElement, div, prelude::*, px, relative};
@@ -19,7 +15,11 @@ impl Inspector {
             .overlay_motion
             .sample(Overlay::ArgoConnection, self.argo.connections.dialog);
         shown.map(|shown| {
+            // The inner dialog owns the focus trap. Occlude the map and its wheel handlers.
+            let shown = shown.takes_focus(false);
             let overlay = div()
+                .id("argo-connection-overlay")
+                .occlude()
                 .absolute()
                 .inset_0()
                 .flex()
@@ -36,9 +36,9 @@ impl Inspector {
                         .role(gpui_kit::Role::Dialog)
                         .aria_label("Argo CD connection")
                         .track_focus(&dialog_focus)
-                        // Like the web's `w-full max-w-2xl`: a narrow window narrows the dialog instead of clipping its left edge.
+                        // Like the web's `w-full max-w-xl`: a narrow window narrows the dialog instead of clipping its left edge.
                         .w_full()
-                        .max_w(px(672.))
+                        .max_w(px(576.))
                         .max_h(relative(0.9))
                         .overflow_y_scroll()
                         .on_key_down(cx.listener(|this, event: &gpui_kit::KeyDownEvent, _, cx| {
@@ -54,18 +54,8 @@ impl Inspector {
                                 this.cancel_argo_connection(cx);
                             }
                         }))
-                        .child(self.argo_connection_content(cx))
-                        .child(
-                            button(Variant::Outline, 24., false)
-                                .id("argo-connection-close")
-                                .test_support()
-                                .child("Close connection")
-                                .on_click(
-                                    cx.listener(|this, _, _, cx| this.cancel_argo_connection(cx)),
-                                ),
-                        ),
+                        .child(self.argo_connection_content(cx)),
                 );
-            let overlay = overlay.id("argo-connection-overlay");
             // A closing dialog keeps no focus, so the trap ends with the close.
             if shown.exiting() {
                 shown.surface(overlay).into_any_element()
