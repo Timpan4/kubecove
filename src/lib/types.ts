@@ -351,7 +351,10 @@ export interface PodExecSessionSummary {
 	namespace: string;
 	podName: string;
 	container?: string;
+	/** Empty for an attached session. */
 	command: string[];
+	/** Joined to a debug container's own shell. Stopping the session leaves that shell running. */
+	attach?: boolean;
 	stdin: boolean;
 	tty: boolean;
 	terminalCols: number;

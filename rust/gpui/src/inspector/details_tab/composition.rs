@@ -37,6 +37,8 @@ pub(in crate::inspector) enum SectionId {
     Capacity,
     MetricHistory,
     WorkloadCost,
+    DebugContainers,
+    ContainerFiles,
 }
 
 use SectionId::*;
@@ -44,7 +46,7 @@ use SectionId::*;
 /// Nearest the failing object first. Delivery comes after them: a hold explains a delay, not a
 /// broken Pod. What uses a source says nothing about the source itself, so that list never
 /// explains a problem.
-const SECTION_ORDER: [SectionId; 13] = [
+const SECTION_ORDER: [SectionId; 15] = [
     Storage,
     ImagePull,
     Diagnosis,
@@ -58,6 +60,8 @@ const SECTION_ORDER: [SectionId; 13] = [
     Capacity,
     MetricHistory,
     WorkloadCost,
+    DebugContainers,
+    ContainerFiles,
 ];
 
 impl SectionId {
@@ -76,6 +80,8 @@ impl SectionId {
             Capacity => "Capacity",
             MetricHistory => "Metric history",
             WorkloadCost => "Workload cost",
+            DebugContainers => "Debug containers",
+            ContainerFiles => "Container files",
         }
     }
 }
@@ -185,7 +191,8 @@ impl<'a> Evidence<'a> {
                 )
             }),
             Profile => self.profile.is_some_and(profile_fails),
-            Consumers | Capacity | MetricHistory | WorkloadCost => false,
+            Consumers | Capacity | MetricHistory | WorkloadCost | DebugContainers
+            | ContainerFiles => false,
         }
     }
 

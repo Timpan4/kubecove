@@ -1,17 +1,19 @@
 import { spawn } from "node:child_process";
+import { request as httpRequest } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { DeliveryObjectRef } from "../../src/lib/delivery-types";
 import { messageFromError } from "../../src/lib/error-redaction";
 import type { RecoveryReport, RecoveryRequest, RecoveryTarget } from "../../src/lib/recovery-types";
 import { getRecoveryReport } from "../../src/lib/tauri-recovery";
+import { createChannel } from "../../src/lib/stream-channel";
 import type { TauriClient } from "../../src/lib/tauri-runtime";
-import type { JsonObject } from "../../src/lib/types";
+import type { JsonObject, JsonValue } from "../../src/lib/types";
 import { runnerServer } from "./browser-session";
 import { type DropPoint, startDroppingProxy } from "./dropping-proxy";
 import { commitScript, type GitEdit } from "./git-edit";
 import { assertOwnedObject, deleteArgs, type LabObject, type LabRef, markOwned, ownerValue } from "./lab-owner";
 import { type LiveDeployment, type LivePod, newPodsReady, staysFinal } from "./recovery-proof";
-import { serverClient } from "./server-session";
+import { channelMarker, serverClient } from "./server-session";
 
 /** Polls until `read` returns a value other than undefined. The last error or state goes into the timeout. */
 export async function eventually<T>(what: string, read: () => Promise<T | undefined>, timeoutMs = 60_000, intervalMs = 1_000): Promise<T> {
@@ -46,27 +48,81 @@ export async function refusal(call: Promise<unknown>): Promise<string> {
 	throw new Error("the command was accepted");
 }
 
-export async function openLab() {
+const labs = {
+	recovery: {
+		ready: () => Boolean(process.env.KUBECOVE_E2E_RECOVERY_LAB || process.env.KUBECOVE_E2E_FIXTURES),
+		command: "bun run e2e:real -- --recovery-lab, or --fixtures for a provider spec",
+	},
+	nodes: { ready: () => process.env.KUBECOVE_E2E_LAB === "nodes", command: "bun run e2e:nodes" },
+};
+
+export async function openLab(kind: keyof typeof labs = "recovery") {
 	const kubectlPath = process.env.KUBECOVE_E2E_KUBECTL;
 	const kubeconfig = process.env.KUBECONFIG;
-	const ready = process.env.KUBECOVE_E2E_RECOVERY_LAB || process.env.KUBECOVE_E2E_FIXTURES;
-	if (!kubectlPath || !kubeconfig || !ready) throw new Error("run this spec with: bun run e2e:real -- --recovery-lab, or --fixtures for a provider spec");
+	if (!kubectlPath || !kubeconfig || !labs[kind].ready()) throw new Error(`run this spec with: ${labs[kind].command}`);
 	const owner = ownerValue(process.env.KUBECOVE_E2E_CLUSTER ?? "");
 	const { client: server, origin, token } = await runnerServer();
-	const { session } = await server.login();
-	// Only an open socket keeps a session alive, and both clients hold one. Requests alone let it expire.
-	await server.connect(session, () => {});
 	const kubectlBinary = kubectlPath;
 	const cleanups: (() => Promise<void>)[] = [];
 
-	const through = (transport: ReturnType<typeof serverClient>): TauriClient => ({
+	type Transport = ReturnType<typeof serverClient>;
+	type Session = Awaited<ReturnType<Transport["login"]>>["session"];
+	type Listeners = Map<number, (message: JsonValue) => void>;
+	let lastChannel = 0;
+	const through = (transport: Transport, session: Session, listeners?: Listeners): TauriClient => ({
 		async invoke<T, Args extends object = object>(command: string, args?: Args): Promise<T> {
 			const response = await transport.invoke(session, command, args ?? {});
 			if (response.ok) return response.json();
 			throw new CommandFailure(command, response.status, messageFromError(await response.json().catch(() => null)));
 		},
+		createChannel: listeners && (<T,>(onMessage: (message: T) => void) => {
+			const id = ++lastChannel;
+			// SAFETY: the command that gets this channel decides its message type, as in the browser client.
+			listeners.set(id, (message) => onMessage(message as T));
+			// The server reads a channel argument as its marker.
+			return Object.assign(createChannel(id, onMessage, () => { listeners.delete(id); }), { toJSON: () => channelMarker(id) });
+		}),
 	});
-	const client = through(server);
+	const byteHeaders = ({ resumeToken }: Session) => ({ "Content-Type": "application/octet-stream", Origin: origin, Authorization: `Bearer ${token}`, "X-Kubecove-Session": resumeToken });
+	/** One signed-in client, as a browser tab or a desktop window is. */
+	async function openSession() {
+		const { session } = await server.login();
+		// Only an open socket keeps a session alive, and both clients hold one. Requests alone let it expire.
+		const listeners: Listeners = new Map();
+		const connect = () => server.connect(session, ({ type, channelId, message }) => { if (type === "channel" && channelId !== undefined && message) listeners.get(channelId)?.(message); });
+		let socket = await connect();
+		return {
+			session,
+			client: through(server, session, listeners),
+			/** The byte routes, which are not commands. */
+			async stream(path: string, { body, signal }: { body?: Blob; signal?: AbortSignal } = {}) {
+				const response = await fetch(`${origin}${path}`, { method: "POST", headers: byteHeaders(session), body, signal });
+				if (response.ok) return response;
+				throw new CommandFailure(path, response.status, messageFromError(await response.json().catch(() => null)));
+			},
+			/** Sends the first `sent` bytes and then waits, so a spec can break the copy in the middle. */
+			stalledUpload(path: string, body: Buffer, sent: number) {
+				const request = httpRequest(`${origin}${path}`, { method: "POST", headers: { ...byteHeaders(session), "Content-Length": body.length } });
+				// The spec breaks this connection on purpose and reads the outcome from the server.
+				request.on("error", () => {});
+				request.on("response", (response) => response.resume());
+				request.write(body.subarray(0, sent));
+				return () => { request.destroy(); };
+			},
+			disconnect: () => socket.close(),
+			/** Resumes the same backend session, as a client does after a network loss. */
+			async reconnect() {
+				await server.login(session.resumeToken);
+				socket = await connect();
+			},
+			async end() {
+				const closed = await server.post("/api/v1/session/close", {}, { Authorization: `Bearer ${token}`, "X-Kubecove-Session": session.resumeToken });
+				if (!closed.ok) throw new Error(`the session did not close (${closed.status})`);
+			},
+		};
+	}
+	const own = await openSession();
+	const { client, session } = own;
 
 	function kubectl(args: string[], input?: string): Promise<string> {
 		return new Promise((resolve, reject) => {
@@ -160,7 +216,7 @@ export async function openLab() {
 			try {
 				const reviewed = await review();
 				let answered = true;
-				try { await submit(reviewed, through(serverClient(proxy.origin, token))); } catch (error) {
+				try { await submit(reviewed, through(serverClient(proxy.origin, token), session)); } catch (error) {
 					if (error instanceof CommandFailure || !proxy.seen.sent) throw error;
 					answered = false;
 				}
@@ -174,11 +230,12 @@ export async function openLab() {
 	return {
 		owner, admin: `${owner}-admin`, restricted: `${owner}-restricted`, client,
 		kubectl, get, list, merge, create, remove, commit, stopController, workload, observe,
+		openSession, stream: own.stream, stalledUpload: own.stalledUpload,
 		cleanup: (work: () => Promise<void>) => { cleanups.push(work); },
 		loseAnswer,
 		/** Waits until the restricted account has, or no longer has, a permission. */
-		allowed: (verb: string, resource: string, namespace: string | undefined, expected: boolean) => eventually(`${verb} ${resource} to be ${expected ? "allowed" : "denied"}`, async () => {
-			const answer = await kubectl(["auth", "can-i", verb, resource, ...(namespace ? ["-n", namespace] : []), "--as=system:serviceaccount:e2e-system:restricted"]).catch(() => "no");
+		allowed: (verb: string, resource: string, namespace: string | undefined, expected: boolean, subresource?: string) => eventually(`${verb} ${resource}${subresource ? `/${subresource}` : ""} to be ${expected ? "allowed" : "denied"}`, async () => {
+			const answer = await kubectl(["auth", "can-i", verb, resource, ...(subresource ? [`--subresource=${subresource}`] : []), ...(namespace ? ["-n", namespace] : []), "--as=system:serviceaccount:e2e-system:restricted"]).catch(() => "no");
 			return (answer.split("\n").at(-1) === "yes") === expected ? true : undefined;
 		}, 20_000, 250),
 		async close() {

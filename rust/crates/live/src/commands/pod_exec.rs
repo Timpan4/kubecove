@@ -1,9 +1,10 @@
 use crate::models::{
-    AppError, PodExecSessionMessage, PodExecSessionRequest, PodExecSessionSummary,
-    PodExecTerminalSize,
+    AppError, DebugAttachRequest, PodExecSessionMessage, PodExecSessionRequest,
+    PodExecSessionSummary, PodExecTerminalSize,
 };
 use crate::runtime::{Channel, State};
 
+mod attach;
 mod registry;
 mod runner;
 mod validation;
@@ -24,6 +25,7 @@ pub fn benchmark_pod_exec_session_summary() -> PodExecSessionSummary {
             "-c".to_string(),
             "printf benchmark".to_string(),
         ],
+        attach: false,
         stdin: true,
         tty: true,
         terminal_size: PodExecTerminalSize {
@@ -41,7 +43,7 @@ pub use runner::{EXEC_OUTPUT_CHUNK_BYTES, benchmark_decode_exec_chunks};
 
 use registry::ExecCommand;
 pub use registry::PodExecRegistry;
-use runner::start_pod_exec_session_in_registry;
+use runner::{start_debug_attach_session_in_registry, start_pod_exec_session_in_registry};
 #[cfg(test)]
 use validation::validate_request;
 use validation::validate_terminal_size;
@@ -52,6 +54,16 @@ pub async fn start_pod_exec_session(
     registry: State<'_, PodExecRegistry>,
 ) -> Result<PodExecSessionSummary, AppError> {
     start_pod_exec_session_in_registry(request, channel, registry.inner()).await
+}
+
+/// Joins the running shell of one debug container (ADR 0048). From here on it is an exec session:
+/// the same input, resize, stop and list commands and the same cleanup apply.
+pub async fn start_debug_attach_session(
+    request: DebugAttachRequest,
+    channel: Channel<PodExecSessionMessage>,
+    registry: State<'_, PodExecRegistry>,
+) -> Result<PodExecSessionSummary, AppError> {
+    start_debug_attach_session_in_registry(request, channel, registry.inner()).await
 }
 
 pub async fn write_pod_exec_stdin(

@@ -19,6 +19,8 @@ k8s-openapi = { workspace = true }
 chrono = { workspace = true }
 futures-util = { workspace = true }
 tokio = { workspace = true }
+ring = { workspace = true }
+uuid = { workspace = true }
 
 [dev-dependencies]
 kubecove-kube = { path = "../kube", features = ["test-support"] }

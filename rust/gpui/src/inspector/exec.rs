@@ -3,6 +3,7 @@
 //! leaving the workspace with one running. The rest of the inspector uses the two types exported here and
 //! the `Inspector` methods the family marks `pub(in crate::inspector)`.
 
+mod attach;
 mod buffer;
 mod cursor_move;
 mod custom;

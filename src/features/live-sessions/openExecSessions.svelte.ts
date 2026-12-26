@@ -12,6 +12,8 @@ export interface OpenExecSession {
 	podName: string;
 	container: string;
 	command: readonly string[];
+	/** Joined to a debug container's own shell, which a stop leaves running. */
+	attach?: boolean;
 }
 
 interface OpenExecTab {

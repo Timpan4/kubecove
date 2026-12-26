@@ -95,7 +95,7 @@ pub struct PodExecConfirmation {
     pub command: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PodExecTerminalSize {
     pub cols: u16,
@@ -153,7 +153,12 @@ pub struct PodExecSessionSummary {
     pub pod_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub container: Option<String>,
+    /// Empty for an attached session.
     pub command: Vec<String>,
+    /// Joined to a debug container's own shell (ADR 0048). Stopping the session leaves that shell
+    /// running.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attach: bool,
     pub stdin: bool,
     pub tty: bool,
     pub terminal_cols: u16,
