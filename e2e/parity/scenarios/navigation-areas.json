@@ -7,7 +7,9 @@
       "title": "Every new page opens from its normal entry and selects its sidebar row",
       "steps": [
         { "action": "openArea", "area": "Fleet" },
-        { "action": "expectArea", "area": "Fleet" }
+        { "action": "expectArea", "area": "Fleet" },
+        { "action": "openArea", "area": "Manifests" },
+        { "action": "expectArea", "area": "Manifests" }
       ]
     },
     {
@@ -15,7 +17,9 @@
       "title": "Every new page opens from the command palette",
       "steps": [
         { "action": "openAreaFromPalette", "area": "Fleet" },
-        { "action": "expectArea", "area": "Fleet" }
+        { "action": "expectArea", "area": "Fleet" },
+        { "action": "openAreaFromPalette", "area": "Manifests" },
+        { "action": "expectArea", "area": "Manifests" }
       ]
     },
     {

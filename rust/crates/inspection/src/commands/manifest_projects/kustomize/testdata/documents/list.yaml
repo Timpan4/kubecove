@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: listed
+      annotations: {}
+    data: {k: v}
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: local
+      annotations:
+        config.kubernetes.io/local-config: "true"
+---
+# only a comment
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shared
+  namespace: other
+  annotations:
+    number: 5
+    flag: true
+    config.kubernetes.io/local-config: "false"
+data: &defaults
+  a: "1"
+binaryData: *defaults

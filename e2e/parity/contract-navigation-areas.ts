@@ -1,6 +1,6 @@
 import { noPayload, oneOf, type StepParsers, string } from "./contract-values";
 
-const AREAS = ["Fleet"] as const;
+const AREAS = ["Fleet", "Manifests"] as const;
 export type Area = (typeof AREAS)[number];
 const area = (item: { area?: unknown }) => ({ area: oneOf(AREAS, item.area, "a navigation area") });
 

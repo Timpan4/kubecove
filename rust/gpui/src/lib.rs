@@ -27,6 +27,7 @@ mod metrics;
 pub mod model;
 mod motion;
 mod palette;
+mod plans;
 pub mod preferences;
 mod rbac;
 mod read_retry;

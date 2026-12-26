@@ -56,6 +56,7 @@ pub(super) fn open_detail(
     detail.workload_cost = super::workload_cost::WorkloadCost::new(detail, window, cx);
     detail.debug_containers = super::debug_containers::DebugContainers::new(detail, window, cx);
     detail.container_files = super::container_files::ContainerFiles::new(detail, window, cx);
+    detail.manifest_owner = super::manifest_owner::ManifestOwner::new(detail);
 }
 
 impl Inspector {
@@ -63,6 +64,7 @@ impl Inspector {
     /// . Each area checks whether it shows, then starts or drops its reads.
     pub(super) fn sync_areas(&mut self, cx: &mut Context<Self>) {
         self.sync_fleet(cx);
+        self.sync_manifest_projects(cx);
     }
 
     /// Runs when the Details tab opens on an object, and when the user returns to it.

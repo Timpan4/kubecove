@@ -63,6 +63,8 @@
 	import { requestDebugContainer } from "@/features/debug-containers/debug-request.svelte";
 	import DeliveryPointer from "./DeliveryPointer.svelte";
 	import { FluxOperations, isFluxObject } from "@/features/gitops/flux-operations";
+	import { ChangeSource } from "@/features/manifest-projects";
+	import { NodeDrain } from "@/features/plans";
 	import { deliveryObjectResource, deliveryTarget } from "./delivery-objects";
 	import { zonedTimestamp } from "./delivery-trace";
 	import { profileTarget } from "./resource-profile";
@@ -502,9 +504,17 @@
 			</p>
 		{/if}
 		{#snippet sections(incident: Snippet<[IncidentSignal[], boolean]>)}
-			{#if activeTab === "details" && !resource.dynamic && isBuiltinKind(resource.kind) && resource.kind !== "Secret" && workspaceReadContext.sourceReady}
-				<div>{#key JSON.stringify([workspaceReadContext.workspaceId, resourceKey, resource.uid, detailResource.uid, kubeconfigSourceKey])}
-					<ResourceCompare {client} resource={resource.uid ? resource : detailResource} candidates={compareRows} {kubeconfigSourceKey} onInspect={onResourceInspect} />
+			{#if activeTab === "details" && workspaceReadContext.sourceReady}
+				<!-- An opened tool takes the whole row. -->
+				<div class="flex flex-wrap gap-x-2 empty:hidden [&>div]:w-full">{#key JSON.stringify([workspaceReadContext.workspaceId, resourceKey, resource.uid, detailResource.uid, kubeconfigSourceKey])}
+					{#if !resource.dynamic && isBuiltinKind(resource.kind) && resource.kind !== "Secret"}
+						<ResourceCompare {client} resource={resource.uid ? resource : detailResource} candidates={compareRows} {kubeconfigSourceKey} onInspect={onResourceInspect} />
+					{/if}
+					{#if !replacedBy}
+						<ChangeSource {client} resource={detailResource} uid={resource.uid ?? detailResource.uid} kubeconfigEnvVar={kubeconfigSourceKey}
+							onOpenRelease={onOpenHelmRelease && ((name, namespace) => onOpenHelmRelease(name, namespace, resource.cluster))} onChangeLive={() => tabChanged("yaml")}
+							onOpenObject={(object) => { const opened = deliveryObjectResource({ cluster: resource.cluster, ...object }); if (opened) onResourceInspect(opened); }} />
+					{/if}
 				{/key}</div>
 			{/if}
 			<DetailsSections {client} {resource} {detailResource} details={detailsQuery.data} {resourceKey} liveUid={eventsUid}
@@ -634,6 +644,7 @@
 						if (opened) onResourceInspect(opened);
 					}} />
 			{:else}
+				<NodeDrain {client} {resource} uid={resource.uid ?? liveUid} {kubeconfigSourceKey} sourceReady={workspaceReadContext.sourceReady} />
 				<ResourceActionsTab {client} resource={detailResource} {kubeconfigSourceKey} {actionFilterRequest} />
 			{/if}
 		{/if}

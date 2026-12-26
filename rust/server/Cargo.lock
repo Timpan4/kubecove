@@ -2187,6 +2187,7 @@ dependencies = [
  "kubecove-kube",
  "kubecove-models",
  "rayon",
+ "regex",
  "reqwest",
  "serde",
  "serde_json",

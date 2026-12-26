@@ -201,6 +201,17 @@ macro_rules! command_contract {
                 with State<ResourceActionReviewStore>;
             both async fn execute_resource_action(confirmation: ResourceActionConfirmation)
                 with State<ResourceActionReviewStore>;
+            both async fn preview_plan(request: PlanRequest)
+                with State<PlanReviewStore>, State<BackendCancellationRegistry>;
+            both async fn start_plan(confirmation: PlanConfirmation)
+                with State<PlanReviewStore>, State<PlanRunRegistry>;
+            both sync fn get_plan_run(request: PlanRunRequest) with State<PlanRunRegistry>;
+            both sync fn list_plan_runs() with State<PlanRunRegistry>;
+            both sync fn stop_plan_run(request: PlanRunRequest) with State<PlanRunRegistry>;
+            both async fn inspect_manifest_project(request: ManifestProjectRequest);
+            both async fn compare_manifest_entries(request: ManifestCompareRequest);
+            both async fn resolve_manifest_owner(request: ManifestOwnerRequest);
+            both async fn compare_manifest_with_live(request: ManifestLiveComparisonRequest);
             both async fn list_external_providers(request: ExternalProviderListRequest)
                 with State<ExternalProviderStore>;
             both async fn save_external_provider(request: ExternalProviderSaveRequest)

@@ -9,6 +9,7 @@ import { chartValues, renderChart, serverArguments } from "./chart";
 import type { FluxOperationState } from "../../src/lib/flux-operations-types";
 import { closesSoon, refusal, serverClient } from "./client";
 import { namespaceManifest } from "./cluster-checks";
+import { checkPlans, reviewConfigMaps } from "./plan-checks";
 import type { Person, startProvider } from "./provider";
 import { checkRegisteredClusters } from "./registered-cluster-checks";
 import { checkWorkspaces } from "./workspace-checks";
@@ -252,6 +253,9 @@ async function checkReadOnlyServer(context: Context): Promise<string[]> {
 			assert.equal(operation.available, false);
 			assert.match(operation.permission.reason, /read-only mode/);
 		}
+		const plan = await reviewConfigMaps(admin, "srv-ro", ["plan-capped"]);
+		assert.equal(plan.reviewId, undefined);
+		assert.match(plan.items[0]?.reason ?? "", /read-only mode/);
 	} finally {
 		await server.stop();
 	}
@@ -316,6 +320,6 @@ async function checkForwardedTokens(context: Context): Promise<string> {
 
 export async function checkServer(context: Context): Promise<string[]> {
 	await context.api.apply(GRANTS);
-	const checks = [checkImpersonation, checkOnboardingAndGroups, checkForwardedTokens, checkRefusedStarts, checkReadOnlyServer, checkWorkspaces, checkRegisteredClusters];
+	const checks = [checkImpersonation, checkOnboardingAndGroups, checkForwardedTokens, checkRefusedStarts, checkReadOnlyServer, checkWorkspaces, checkRegisteredClusters, checkPlans];
 	return (await Promise.all(checks.map((check) => check(context)))).flat();
 }

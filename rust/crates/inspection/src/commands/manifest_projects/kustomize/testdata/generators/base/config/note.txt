@@ -1,0 +1,1 @@
+This text is long enough for kustomize to break its base64 form into several lines of seventy characters each.

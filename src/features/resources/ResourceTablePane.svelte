@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown, PanelRightClose, PanelRightOpen, Pin, Table2, X } from "lucide-svelte";
-	import { Badge, Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/svelte";
+	import { Badge, Button, Checkbox, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/svelte";
 	import { getResourceGroupVisual, getResourceKindVisual } from "@/app/svelte/resourceVisuals";
 	import CopyableText from "@/components/CopyableText.svelte";
 	import TimestampText from "@/components/TimestampText.svelte";
@@ -10,6 +11,7 @@
 	import { declaredColumnsNote, declaredTableColumns, printerCell, printerCellTitle, printerColumnLabel, printerSortColumn } from "@/lib/printer-columns";
 	import { resourceKey } from "@/lib/resource-identity";
 	import { formatCpuMillicores, formatMemoryBytes, resourceMetricFor, type ResourceMetricIndex } from "@/lib/resource-metrics";
+	import type { TauriClient } from "@/lib/tauri";
 	import type { ResourceSummary } from "@/lib/types";
 	import { cnfast } from "@/lib/utils";
 	import { EMPTY_PAGE_CLASS, ROW_CLASS, SELECTED_ROW_CLASS, STICKY_APP_GROUP_TOP, STICKY_TYPE_GROUP_TOP, TABLE_CLASS } from "./constants";
@@ -17,6 +19,9 @@
 	import { CPU_USAGE_DESCRIPTION, MEMORY_USAGE_DESCRIPTION, READINESS_NOT_REPORTED, RESTART_COUNT_NOT_REPORTED } from "./operational-data";
 	import type { ResourceGrouping } from "@/lib/settings";
 	import type { ResourceSort, ResourceSortColumn, ResourceTableModel, ResourceTablePage } from "./resourceTableTypes";
+	import { currentSelection, type ResourceSelection, selectionKey, selectionRange, setSelected } from "./resource-selection";
+	import ResourceBulkBar from "./ResourceBulkBar.svelte";
+	import ResourceSelectCell from "./ResourceSelectCell.svelte";
 	import ResourceTableStatus from "./ResourceTableStatus.svelte";
 	import { focusWasLost, tableReturns } from "./table-return";
 
@@ -24,7 +29,7 @@
 		tableModel, setGrouping, revealSelectedPage, tablePanelOpen = $bindable(), tableHeadingElement = $bindable(),
 		pageIndex = $bindable(), sort, onSortChange,
 		collapsedGroups = $bindable(), selectedResource, metricsIndex, contexts, title,
-		pinnedResourceKeys, updatesCurrent, selectResource, onResourcePinToggle, group = null, onGroupClear,
+		pinnedResourceKeys, updatesCurrent, selectResource, onResourcePinToggle, client, kubeconfigSourceKey, scopeKey, scopeRows, group = null, onGroupClear,
 	}: {
 		setGrouping: (grouping: ResourceGrouping) => void;
 		revealSelectedPage: () => void;
@@ -43,6 +48,12 @@
 		updatesCurrent: boolean;
 		selectResource: (resource: ResourceSummary) => void;
 		onResourcePinToggle: (resource: ResourceSummary) => void;
+		client: TauriClient;
+		kubeconfigSourceKey?: string;
+		/** What the rows are read for. Another scope clears the picked rows. */
+		scopeKey: string;
+		/** Every row of the scope, before search and filters. */
+		scopeRows: readonly ResourceSummary[];
 		/** The map group the rows are limited to. */
 		group?: { label: string } | null;
 		onGroupClear?: () => void;
@@ -68,7 +79,7 @@
 	const declared = $derived(declaredTableColumns(tableModel.filteredRows));
 	const declaredWidth = (type: string) => (type === "string" ? 140 : 90);
 	const tableVisibleColumnCount = $derived(
-		5 + Number(showKind) + Number(multiContext) +
+		6 + Number(showKind) + Number(multiContext) +
 			Number(tableModel.columnVisibility.ready) +
 			Number(tableModel.columnVisibility.restarts) +
 			Number(cpuVisible) +
@@ -77,7 +88,7 @@
 			declared.items.length,
 	);
 	const tableMinWidth = $derived(
-		250 +
+		286 +
 			130 + (multiContext ? 130 : 0) +
 			105 +
 			(showKind ? 100 : 0) +
@@ -98,6 +109,30 @@
 			? tableModel.rowForResource(selectedResource)
 			: undefined,
 	);
+	let selection = $state.raw<ResourceSelection>(new Map());
+	/** The row that a range starts at. */
+	let anchor: string | null = null;
+	const shownRows = $derived(tableModel.entries.flatMap((entry) => (entry.type === "resource" ? [entry.resource] : [])));
+	const selectableRows = $derived(shownRows.filter((row) => row.uid));
+	const isPicked = (row: ResourceSummary) => selection.has(selectionKey(row) ?? "");
+	const pickedRows = $derived(selection.size ? selectableRows.filter(isPicked).length : 0);
+	function clearSelection() {
+		selection = new Map();
+		anchor = null;
+	}
+	function pick(row: ResourceSummary, selected: boolean, range: boolean) {
+		selection = setSelected(selection, range ? selectionRange(shownRows, anchor, row) : [row], selected);
+		anchor = selectionKey(row);
+	}
+	$effect.pre(() => {
+		if (scopeKey) untrack(clearSelection);
+	});
+	// An object that is gone, or that another one replaced, leaves the selection.
+	$effect.pre(() => {
+		const rows = scopeRows;
+		untrack(() => (selection = currentSelection(selection, rows)));
+	});
+
 	// A watch update can move the selected row without a request to jump back.
 	let groupToggle = $state(0);
 	const selectedResourceKey = $derived(
@@ -165,7 +200,7 @@
 			if (!row) return;
 			viewport.scrollTop = target.scrollTop;
 			scrollTableRowIntoView(viewport, row);
-			if (focusWasLost(document.activeElement)) row.querySelector("button")?.focus({ preventScroll: true });
+			if (focusWasLost(document.activeElement)) row.querySelector<HTMLElement>("td:not([data-row-select]) button")?.focus({ preventScroll: true });
 		};
 		const firstFrame = window.requestAnimationFrame(() => {
 			restore();
@@ -287,6 +322,7 @@
 		>
 			<Table aria-label={`${title} resource table`} class={TABLE_CLASS} style={`min-width: ${tableMinWidth}px;`}>
 				<colgroup>
+					<col style="width: 36px;" />
 					<col />
 					<col style="width: 130px;" />
 					{#if multiContext}<col style="width: 130px;" />{/if}
@@ -303,6 +339,15 @@
 				</colgroup>
 				<TableHeader>
 					<TableRow>
+						<TableHead>
+							<Checkbox
+								aria-label="Select all rows on this page"
+								checked={selectableRows.length > 0 && pickedRows === selectableRows.length}
+								indeterminate={pickedRows > 0 && pickedRows < selectableRows.length}
+								disabled={selectableRows.length === 0}
+								onCheckedChange={(selected) => (selection = setSelected(selection, shownRows, selected))}
+							/>
+						</TableHead>
 						<TableHead>{@render SortButton("name", "Name")}</TableHead>
 						<TableHead>{@render SortButton("status", "Status")}</TableHead>
 						{#if multiContext}<TableHead>{@render SortButton("context", "Context")}</TableHead>{/if}
@@ -407,6 +452,7 @@
 										openRow(row);
 									}}
 								>
+									<ResourceSelectCell {row} checked={isPicked(row)} onSelect={pick} />
 									<TableCell class="font-medium">
 										{#if !showKind}<span class="sr-only">{row.kind}</span>{/if}
 										<CopyableText
@@ -506,6 +552,8 @@
 				</TableBody>
 			</Table>
 		</div>
+		<ResourceBulkBar {client} {kubeconfigSourceKey} {scopeKey} {contexts} {selection} shown={shownRows} matching={tableModel.displayRows}
+			onSelectMatching={() => (selection = setSelected(selection, tableModel.displayRows, true))} onClear={clearSelection} />
 		<div class="grid grid-cols-[auto_1fr_auto] items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
 			<Button
 				variant="outline"

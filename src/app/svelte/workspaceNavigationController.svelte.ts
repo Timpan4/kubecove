@@ -16,6 +16,7 @@ import { workspaceStore } from "@/features/workspaces/workspaceStore";
 import type { HealthFilter } from "@/features/resources/helpers";
 import type { KindPickerSelection } from "@/features/resources/resourceBrowserModel";
 import type { IncidentFilter } from "@/features/incidents";
+import { onOpenManifests } from "@/features/manifest-projects/navigation";
 import { onOpenRbacVerifier, type RbacVerifierHandoff } from "@/features/rbac/handoff";
 import {
 	createWorkspaceNavigation, navigateWorkspace, treeNodeForResource, rememberedWorkspacePath,
@@ -94,6 +95,7 @@ export function workspaceNavigationController({
 				rbacVerifierHandoff = handoff;
 			});
 		});
+		const stopManifestsHandoff = onOpenManifests(() => selectNode({ type: "section", section: "manifests" }));
 		const closeNarrowNavigation = () => {
 			if (window.matchMedia("(min-width: 80rem)").matches) navigationOpen = false;
 		};
@@ -110,6 +112,7 @@ export function workspaceNavigationController({
 			clearYamlDraftNotice();
 			flushPathStateWrite();
 			stopRbacHandoff();
+			stopManifestsHandoff();
 			window.removeEventListener("resize", closeNarrowNavigation);
 			window.removeEventListener("pagehide", flushPathStateWrite);
 			stopYamlDraftCloseGuard();

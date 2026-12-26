@@ -625,7 +625,10 @@ mod container_files;
 mod debug_containers;
 mod external_metrics;
 mod fleet;
+mod manifest_projects;
+pub use manifest_projects::{ManifestPick, ManifestSource, PickedManifests};
 mod live_data;
+mod plans;
 mod resource_profiles;
 pub use argo::{ArgoConnect, ArgoInspection, ArgoTarget};
 pub use live_data::{WatchTarget, discovered_key, scoped_keys, watch_signature};
@@ -673,6 +676,8 @@ pub struct NativeBackend {
     account: Arc<kubecove_lib::commands::AccountStore>,
     flux_operation_reviews: Arc<commands::FluxOperationReviewStore>,
     debug_container_reviews: Arc<commands::DebugContainerReviewStore>,
+    plan_reviews: Arc<commands::PlanReviewStore>,
+    plan_runs: Arc<commands::PlanRunRegistry>,
     external_providers: Arc<commands::ExternalProviderStore>,
     container_transfer_reviews: Arc<commands::ContainerTransferReviewStore>,
     container_transfers: commands::ContainerTransferRegistry,
@@ -703,6 +708,8 @@ impl NativeBackend {
             account: Arc::default(),
             flux_operation_reviews: Arc::default(),
             debug_container_reviews: Arc::default(),
+            plan_reviews: Arc::default(),
+            plan_runs: Arc::default(),
             external_providers: Arc::default(),
             container_transfer_reviews: Arc::default(),
             container_transfers: Default::default(),
