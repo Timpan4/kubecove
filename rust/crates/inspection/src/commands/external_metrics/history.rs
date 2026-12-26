@@ -108,15 +108,32 @@ pub(super) async fn read(
         pods: &pods.names,
         cluster_labels: &provider.profile().cluster_labels,
     };
+    let mut identities = vec![None; templates.len()];
     let mut results = join_all(
         templates
             .into_iter()
-            .map(|template| read_template(&provider, &scope, template, window)),
+            .zip(&mut identities)
+            .map(|(template, identity)| {
+                read_template(&provider, &scope, template, window, identity)
+            }),
     )
     .await
     .into_iter()
     .collect::<Result<Vec<_>, _>>()?;
+    // Every chart describes the same target, even when the queries return disjoint Pods.
+    let mut observed = identities.iter().flatten();
+    let mixed = observed
+        .next()
+        .is_some_and(|first| observed.any(|other| other != first));
     for result in &mut results {
+        if mixed && !result.series.is_empty() {
+            result.series.clear();
+            result.truncated = false;
+            result.coverage = MetricCoverage::Failed;
+            result.message =
+                Some(Failure::SeveralClusters.message(ExternalProviderKind::Prometheus));
+            continue;
+        }
         let bounds = pods.amounts.for_template(result.template);
         for series in &mut result.series {
             series.request = bounds.request;
@@ -157,6 +174,7 @@ async fn read_template(
     scope: &Scope<'_>,
     template: MetricTemplate,
     window: MetricWindow,
+    identity: &mut Option<Vec<Option<String>>>,
 ) -> Result<MetricHistoryResult, AppError> {
     let empty = |coverage, message: String| MetricHistoryResult {
         template,
@@ -176,7 +194,10 @@ async fn read_template(
         Ok(found) if found.series.is_empty() && !found.incomplete => {
             Ok(empty(MetricCoverage::NoData, no_data(template).into()))
         }
-        Ok(found) => Ok(found.into_result(template, scope)),
+        Ok(found) => {
+            identity.clone_from(&found.cluster_identity);
+            Ok(found.into_result(template, scope))
+        }
         Err(Failure::Cancelled) => Err(AppError::cancelled()),
         Err(failure) => Ok(empty(
             failure.coverage(),
@@ -204,8 +225,8 @@ struct Found {
     incomplete: bool,
     /// Series that belong to another namespace, Pod or cluster than the one asked for.
     foreign: usize,
-    /// A cluster the samples name although the profile pins none.
-    unpinned: Option<String>,
+    /// Retain missing labels as well as known values for cross-template checks.
+    cluster_identity: Option<Vec<Option<String>>>,
 }
 
 /// Tries the usual labels first, then the ones Prometheus renames to.
@@ -322,9 +343,7 @@ fn collect(
         truncated,
         incomplete,
         foreign,
-        unpinned: cluster_identity
-            .filter(|_| scope.cluster_labels.is_empty())
-            .and_then(|labels| labels.into_iter().flatten().next()),
+        cluster_identity,
     })
 }
 
@@ -383,7 +402,9 @@ impl Found {
         } else {
             MetricCoverage::Partial
         };
-        if let Some(cluster) = self.unpinned {
+        if scope.cluster_labels.is_empty()
+            && let Some(cluster) = self.cluster_identity.into_iter().flatten().flatten().next()
+        {
             let cluster: String = cluster
                 .chars()
                 .filter(|c| !c.is_control())

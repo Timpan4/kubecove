@@ -349,6 +349,32 @@ fn range_and_step_are_limited() {
 }
 
 #[tokio::test]
+async fn cpu_and_memory_must_describe_the_same_cluster() {
+    for labels in [&[][..], &[("cluster", "dev")][..]] {
+        let store = TestStore::new();
+        let id = store.proxied(ExternalProviderKind::Prometheus, labels);
+        let access = cluster(|_, query| {
+            let mut pod = sample("shop", "api-1-a");
+            pod["cluster"] = json!("dev");
+            pod["cluster_id"] = json!(if query["query"].contains("cpu") {
+                "one"
+            } else {
+                "two"
+            });
+            Some(matrix(&json!([series(pod, full("1"))])))
+        });
+        let mut req = request(id, MetricTemplate::CpuUsage);
+        req.templates.push(MetricTemplate::MemoryWorkingSet);
+        let history = read(&store.providers, &access, &req, NOW).await.unwrap();
+        assert_eq!(history.results.len(), 2);
+        for result in history.results {
+            assert_eq!(result.coverage, MetricCoverage::Failed);
+            assert_eq!(result.series.len(), 0);
+        }
+    }
+}
+
+#[tokio::test]
 async fn disjoint_pods_must_agree_on_all_cluster_labels() {
     for labels in [&[][..], &[("cluster", "dev")][..]] {
         for second_id in [Some("two"), None] {
