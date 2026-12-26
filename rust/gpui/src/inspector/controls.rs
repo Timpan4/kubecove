@@ -14,7 +14,7 @@ use std::sync::Arc;
 pub(super) mod metadata;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Variant {
+pub(crate) enum Variant {
     Default,
     Outline,
     Secondary,
@@ -92,7 +92,7 @@ impl Variant {
 }
 
 /// `h-7` (default) or `h-6` (`sm`): `gap-1 px-2 text-xs/relaxed font-medium`.
-pub(super) fn button(variant: Variant, height: f32, disabled: bool) -> Div {
+pub(crate) fn button(variant: Variant, height: f32, disabled: bool) -> Div {
     let frame = button_frame(variant, height, disabled);
     if disabled {
         // `disabled:pointer-events-none`: no hover.
@@ -241,7 +241,7 @@ pub(super) fn diff_lines(lines: Arc<[DiffLine]>, line_height: f32) -> impl IntoE
 
 /// `<pre class="text-xs leading-5">` of `<span class={diffLineClassName}>`:
 /// inline spans, so each tint covers only its text.
-pub(super) fn diff_pre(id: impl Into<SharedString>, lines: &[DiffLine]) -> impl IntoElement {
+pub(crate) fn diff_pre(id: impl Into<SharedString>, lines: &[DiffLine]) -> impl IntoElement {
     let id: SharedString = id.into();
     div()
         .id(gpui_kit::ElementId::Name(id))

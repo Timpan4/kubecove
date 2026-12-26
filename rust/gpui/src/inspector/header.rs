@@ -34,6 +34,7 @@ impl Inspector {
             Page::Helm => "Helm Releases".into(),
             Page::Namespaces => "Namespaces".into(),
             Page::Fleet => "Fleet".into(),
+            Page::Manifests => "Manifests".into(),
         }
     }
 

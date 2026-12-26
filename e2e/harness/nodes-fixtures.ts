@@ -1,5 +1,5 @@
 import type { JsonObject } from "../../src/lib/types";
-import type { LabObject } from "./lab-owner";
+import { type LabObject, markOwned } from "./lab-owner";
 import { operatorObjects } from "./recovery-fixtures";
 import type { Lab } from "./recovery-session";
 
@@ -37,6 +37,27 @@ export const podObject = ({ name, namespace, ...options }: Place & PodOptions): 
 	apiVersion: "v1", kind: "Pod", metadata: { name, namespace, labels: labelsOf(name) }, spec: { ...podSpec(options), restartPolicy: "Never" },
 });
 
+export const workloadObject = ({ name, namespace, replicas = 1, ...options }: Place & PodOptions & { replicas?: number }): LabObject => ({
+	apiVersion: "apps/v1", kind: "Deployment", metadata: { name, namespace },
+	spec: { replicas, selector: { matchLabels: labelsOf(name) }, template: { metadata: { labels: labelsOf(name) }, spec: podSpec(options) } },
+});
+
+/** Its Pod comes back under the same name with another UID. */
+export const statefulObject = ({ name, namespace, ...options }: Place & PodOptions): LabObject => ({
+	apiVersion: "apps/v1", kind: "StatefulSet", metadata: { name, namespace },
+	spec: { serviceName: name, replicas: 1, selector: { matchLabels: labelsOf(name) }, template: { metadata: { labels: labelsOf(name) }, spec: podSpec(options) } },
+});
+
+/** Refuses every eviction of the named workload's Pods. */
+export const budgetObject = ({ name, namespace }: Place): LabObject => ({
+	apiVersion: "policy/v1", kind: "PodDisruptionBudget", metadata: { name, namespace },
+	spec: { maxUnavailable: 0, selector: { matchLabels: labelsOf(name) } },
+});
+
+export const configObject = ({ name, namespace }: Place, value: string): LabObject => ({
+	apiVersion: "v1", kind: "ConfigMap", metadata: { name, namespace }, data: { value },
+});
+
 type AdmissionRule = { resource: string; operation: "UPDATE" | "CONNECT"; message: string };
 
 /** Refuses one operation on Pods in one namespace, whoever asks. */
@@ -57,6 +78,9 @@ export function admissionRule(name: string, namespace: string, { resource, opera
 		},
 	];
 }
+
+/** A file as a user would pick it. The objects carry the run's marker, so cleanup accepts them. */
+export const manifestFile = (path: string, objects: LabObject[], owner: string) => ({ path, content: objects.map((object) => JSON.stringify(markOwned(object, owner), null, 2)).join("\n---\n") });
 
 /** Grants the restricted account one namespace. Returns how to take the grant away. */
 export async function grant(lab: Lab, name: string, namespace: string, rule: { group: string; resource: string; verbs: string[] }) {

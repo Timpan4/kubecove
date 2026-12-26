@@ -11,8 +11,12 @@ mod debug_containers;
 mod external_metrics;
 #[path = "fleet.rs"]
 mod fleet;
+#[path = "manifest_projects.rs"]
+mod manifest_projects;
 #[path = "navigation_areas.rs"]
 mod navigation_areas;
+#[path = "plans.rs"]
+mod plans;
 
 pub(super) fn prepare(backend: &Fixture, step: &Value) {
     access_capacity::prepare(backend, step);
@@ -20,7 +24,14 @@ pub(super) fn prepare(backend: &Fixture, step: &Value) {
     debug_containers::prepare(backend, step);
     external_metrics::prepare(backend, step);
     fleet::prepare(backend, step);
+    manifest_projects::prepare(backend, step);
+    plans::prepare(backend, step);
     resource_profile::prepare(backend, step);
+}
+
+/// Whether the step expects something that the client reads on its own clock.
+pub(super) fn follows_run(step: &Value) -> bool {
+    plans::follows_run(step)
 }
 
 pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) -> bool {
@@ -29,9 +40,13 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
         || debug_containers::act(window, cx, step)
         || external_metrics::act(window, cx, step)
         || fleet::act(window, cx, step)
+        || manifest_projects::act(window, cx, step)
         || navigation_areas::act(window, cx, step)
+        || plans::act(window, cx, step)
 }
 
 pub(super) fn finish(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
+    manifest_projects::finish(window, cx, step);
     navigation_areas::finish(window, cx, step);
+    plans::finish(window, step);
 }

@@ -336,7 +336,7 @@ async fn preview_effect(
     ))
 }
 
-async fn action_patch(
+pub(crate) async fn action_patch(
     request: &ResourceActionRequest,
     current: &Value,
     uid: &str,
@@ -383,7 +383,9 @@ async fn action_patch(
     Ok((patch, revision_identity))
 }
 
-fn validate_resource_action_request(request: &ResourceActionRequest) -> Result<(), AppError> {
+pub(crate) fn validate_resource_action_request(
+    request: &ResourceActionRequest,
+) -> Result<(), AppError> {
     let target = &request.target;
     validate_resource_action_target(target)?;
     let allowed_action = match request.action {

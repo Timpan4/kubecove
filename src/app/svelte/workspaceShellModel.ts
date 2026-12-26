@@ -243,6 +243,7 @@ export function buildSidebarTree({
 				label: kind,
 			})),
 		},
+		{ id: { type: "section", section: "manifests" }, label: SECTIONS.manifests.label },
 		{
 			id: { type: "section", section: "rbac" },
 			label: SECTIONS.rbac.label,

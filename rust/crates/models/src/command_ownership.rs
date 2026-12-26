@@ -103,6 +103,10 @@ pub const COMMAND_OWNERSHIP: &[CommandGroup] = &[
             "get_resource_action_state",
             "preview_resource_action",
             "execute_resource_action",
+            "preview_plan",
+            "start_plan",
+            "resolve_manifest_owner",
+            "compare_manifest_with_live",
             "detect_argocd",
             "list_argocd_applications",
             "get_argocd_application_details",
@@ -205,6 +209,9 @@ pub const COMMAND_OWNERSHIP: &[CommandGroup] = &[
         undeclared_state: &[],
         wrong_scope_crosses_users: true,
         commands: &[
+            "get_plan_run",
+            "list_plan_runs",
+            "stop_plan_run",
             "stop_stream",
             "stop_port_forward",
             "list_port_forwards",
@@ -295,7 +302,11 @@ pub const COMMAND_OWNERSHIP: &[CommandGroup] = &[
         credentials: CredentialReach::None,
         undeclared_state: &[SchemaCache],
         wrong_scope_crosses_users: false,
-        commands: &["lint_kubernetes_yaml"],
+        commands: &[
+            "lint_kubernetes_yaml",
+            "inspect_manifest_project",
+            "compare_manifest_entries",
+        ],
     },
     // Bundled data, the same for every user.
     CommandGroup {
@@ -431,6 +442,8 @@ mod tests {
         "ResourceActionReviewStore",
         "FluxOperationReviewStore",
         "DebugContainerReviewStore",
+        "PlanReviewStore",
+        "PlanRunRegistry",
         "ExternalProviderStore",
         "ContainerTransferReviewStore",
         "ContainerTransferRegistry",

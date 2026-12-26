@@ -1,0 +1,98 @@
+namePrefix: new-
+resources:
+  - objects.yaml
+replacements:
+  - path: replacement.yaml
+  - source:
+      kind: ConfigMap
+      name: source
+      fieldPath: data.HOST
+    targets:
+      - select:
+          kind: Deployment
+        fieldPaths:
+          - spec.template.spec.containers.[name=web].env.[name=HOST].value
+          - spec.template.spec.containers.*.workingDir
+      - select:
+          kind: Ingress
+        fieldPaths:
+          - spec.rules.0.host
+          - spec.tls.0.hosts.0
+          - metadata.annotations.[example.com/host]
+          - metadata.annotations.example\.com/escaped
+        options:
+          create: true
+  - source:
+      kind: ConfigMap
+      name: source
+      fieldPath: data.IMAGE
+      options:
+        delimiter: ":"
+        index: 1
+    targets:
+      - select:
+          kind: Deployment
+        fieldPaths:
+          - spec.template.spec.containers.0.image
+        options:
+          delimiter: ":"
+          index: 1
+  - source:
+      kind: ConfigMap
+      name: source
+      fieldPath: data.PORT
+    targets:
+      - select:
+          kind: Service
+        reject:
+          - name: rejected
+        fieldPaths:
+          - spec.ports.0.port
+          - spec.ports.0.name
+      - select:
+          kind: ConfigMap
+          name: json
+        fieldPaths:
+          - data.compact\.json.server.port
+          - data.compact\.json.server.label
+          - data.pretty\.json.list.1
+  - source:
+      kind: Deployment
+      fieldPath: spec.template.spec.nodeSelector
+    targets:
+      - select:
+          kind: ConfigMap
+          name: copy
+        fieldPaths:
+          - metadata.labels
+        options:
+          create: true
+  - sourceValue: "8080"
+    targets:
+      - select:
+          name: created
+        fieldPaths:
+          - spec.fresh
+          - spec.text
+          - spec.list.[key=x].value
+        options:
+          create: true
+  - source:
+      kind: ConfigMap
+      name: source
+      fieldPath: data.HOST
+    targets:
+      - select:
+          name: created
+        fieldPaths:
+          - spec.prefixed
+        options:
+          delimiter: "/"
+          index: -1
+      - select:
+          name: created
+        fieldPaths:
+          - spec.suffixed
+        options:
+          delimiter: "/"
+          index: 9

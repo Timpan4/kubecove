@@ -4,7 +4,9 @@ import { containerFilesActions } from "./web-container-files";
 import { debugContainersActions } from "./web-debug-containers";
 import { externalMetricsActions } from "./web-external-metrics";
 import { fleetActions } from "./web-fleet";
+import { manifestProjectsActions } from "./web-manifest-projects";
 import { navigationAreasActions } from "./web-navigation-areas";
+import { plansActions } from "./web-plans";
 
 export const areaActions = mergeActionMaps(
 	accessCapacityActions,
@@ -12,5 +14,7 @@ export const areaActions = mergeActionMaps(
 	debugContainersActions,
 	externalMetricsActions,
 	fleetActions,
+	manifestProjectsActions,
 	navigationAreasActions,
+	plansActions,
 );

@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: reader
+spec:
+  containers:
+    - name: main
+      image: busybox
+      envFrom:
+        - configMapRef: {name: merged}
+        - configMapRef: {name: replaced}
+        - configMapRef: {name: unknown}
+        - secretRef: {name: typed}
+      env:
+        - name: A
+          valueFrom:
+            configMapKeyRef: {name: env, key: A}
+  volumes:
+    - name: all
+      projected:
+        sources:
+          - configMap: {name: files}
+          - secret: {name: long}

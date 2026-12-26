@@ -23,6 +23,7 @@ export const PATH_STATE_WORKSPACE_VIEW_MODES = [
 	"resources",
 	"argo",
 	"helm",
+	"manifests",
 	"incidents",
 	"portForwards",
 	"rbac",

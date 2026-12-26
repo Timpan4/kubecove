@@ -1,0 +1,9 @@
+resources:
+  - list.yaml
+  - more.yml
+images:
+  - name: app
+    tagSuffix: -debug
+  - name: digested
+    newTag: v2
+namespace: moved

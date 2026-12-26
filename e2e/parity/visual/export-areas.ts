@@ -3,6 +3,8 @@ import { exportContainerFiles } from "./export-container-files";
 import { exportDebugContainers } from "./export-debug-containers";
 import { exportExternalMetrics } from "./export-external-metrics";
 import { exportFleet } from "./export-fleet";
+import { exportManifestProjects } from "./export-manifest-projects";
+import { exportPlans } from "./export-plans";
 import { exportResourceProfiles } from "./export-resource-profiles";
 
 /** Keys match `Areas` in `rust/gpui/tests/common/areas/mod.rs`. */
@@ -13,6 +15,8 @@ export function exportAreas(clusterContext: string) {
 		debugContainers: exportDebugContainers(clusterContext),
 		externalMetrics: exportExternalMetrics(clusterContext),
 		fleet: exportFleet(clusterContext),
+		manifestProjects: exportManifestProjects(clusterContext),
+		plans: exportPlans(clusterContext),
 		resourceProfiles: exportResourceProfiles(clusterContext),
 	};
 }

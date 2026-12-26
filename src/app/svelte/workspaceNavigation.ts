@@ -58,6 +58,7 @@ const SECTION_LABELS = new Map<string, string>([
 	["discovered", "Custom Resources"],
 	["argo", "GitOps"],
 	["helm", "Helm"],
+	["manifests", "Manifests"],
 	["incidents", "Incidents"],
 	["portForwards", "Port Forwards"],
 	["rbac", "RBAC"],
@@ -127,6 +128,7 @@ function workspaceTitle(
 	if (state.viewMode === "overview") return workspace.name;
 	if (state.viewMode === "settings") return "Settings";
 	if (state.viewMode === "fleet") return "Fleet";
+	if (state.viewMode === "manifests") return "Manifests";
 	if (state.viewMode === "helm") return "Helm Releases";
 	if (state.viewMode === "incidents") return "Incident Cockpit";
 	if (state.viewMode === "portForwards") return "Port Forwards";
@@ -564,6 +566,7 @@ export function viewModeForTreeNode(nodeId: TreeNodeId | null): WorkspaceViewMod
 		return "overview";
 	}
 	if (nodeId.section === "fleet") return "fleet";
+	if (nodeId.section === "manifests") return "manifests";
 	if (nodeId.section === "argo") return "argo";
 	if (nodeId.section === "helm") return "helm";
 	if (nodeId.section === "rbac") return "rbac";

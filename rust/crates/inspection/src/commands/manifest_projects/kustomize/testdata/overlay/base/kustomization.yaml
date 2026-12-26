@@ -1,0 +1,8 @@
+resources:
+  - workload.yaml
+  - access.yaml
+commonLabels:
+  app: shop
+commonAnnotations:
+  team: checkout
+namePrefix: base-
