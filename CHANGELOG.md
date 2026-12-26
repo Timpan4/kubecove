@@ -3,6 +3,59 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.18.3 - 2026-12-26
+### Added
+
+- Install, upgrade, roll back and uninstall Helm releases.
+- Change and administer GitOps definitions through reviews.
+- Run multi-object Plans, manifest projects and Node drain.
+- Add debug containers and container file transfer.
+- Compare clusters, explain access and capacity, and show metric history and cost.
+- Serve registered clusters as the signed-in person (#1037).
+- Keep each person's saved workspaces on the server (#1035).
+- Per-user Kubernetes access with OIDC, User objects and a Helm chart (ADR 0056) (#1023).
+
+### Improved
+
+- Share KubeCove design components and visual checks across GPUI and Svelte (#1063).
+- Require unverified completion when upload verification is absent.
+- Scope denied-request wording to resource details and verify stale decisions.
+- Reject conflicting cluster labels across metric templates.
+- Locate the denied details alert by its updated title.
+- Distinguish a denied details request from a later access check.
+- Keep cluster identities distinct and expose cost, capacity and access evidence.
+- Show all parity failures and skip routine web screenshots in agent runs (#1059).
+- Refresh the ownership map without listing unchanged kinds (#1056).
+- Resume dropped live connections at once (#1053).
+- Read a remote server's lists side by side (#1050).
+- Gzip large lists from kubecove-server (#1047).
+- Read several namespaces at a time when cluster-wide lists are denied (#1048).
+- Review each permission once when opening resource actions (#1049).
+- Run bun test in four processes and shorten the interrupt test's waits (#1040).
+- Export the parity fixture without idle waits (#1042).
+- Run the fast E2E spec files four at a time (#1041).
+
+### Fixed
+
+- Restore reviewed Helm safeguards and parity coverage after stack retarget.
+- Prevent clipped descenders on ownership map cards (#1062).
+- Unresponsive Argo CD connection inputs and add Quick setup to both clients (#1061).
+- Add Cmd+Q and standard macOS menu shortcuts (#1060).
+- Preserve concurrent workspace changes, recover live views and reject broken updates (#1058).
+- Preserve workspace edits, separate replacement Pod logs and correct delivery status (#1057).
+- Stop claiming an Argo CD revision is from an earlier source (#1055).
+- Stop warning about Argo CD apps that are already in sync (#1046).
+- Let saved workspaces drop contexts and namespaces that no longer exist (#1045).
+- Zoom the ownership map with a trackpad pinch (#1044).
+
+### Maintenance
+
+- Drop six more tests that cannot catch a regression (#1054).
+- Delete tests that cannot catch a regression and stop two long waits (#1051).
+- Build the Nix package without link-time optimization in checks (#1043).
+- Rerun the nightly macOS E2E job when GitHub finds no runner (#1034).
+- 3 dependency updates (#983, #1025, #1052).
+
 ## 0.18.2 - 2026-12-25
 ### Added
 
