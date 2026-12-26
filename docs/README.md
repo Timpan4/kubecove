@@ -18,9 +18,11 @@ User-facing procedures start in the [public Wiki](https://github.com/Timpan4/kub
 - [Reviewed ephemeral debug containers](decisions/0048-ephemeral-debug-containers.md): the images, commands and security profiles KubeCove can add to a live Pod, what the review shows, and how a terminal attaches.
 - [Multi-object Plans](decisions/0045-multi-object-plans.md): how several objects are reviewed as one Plan, how each item runs, and what a stop, a lost answer or a reconnect leaves behind.
 - [Fleet comparison](decisions/0055-fleet-comparison.md): one read per context, certificate dates, API versions that an upgrade removes, and what is stored.
+- [GitOps definition changes](decisions/0051-gitops-definition-changes.md): drafts, the affected set, how each difference is known, and reviewed direct changes and retirement.
 - [Container file transfer](decisions/0049-container-file-transfer.md): reviewed downloads and uploads over Pod exec, their limits, and what a checksum does and does not prove.
 - [Argo CD advanced sync](decisions/0043-argocd-advanced-sync.md) (proposed): selective sync, revisions per source, destructive options, and why automated sync blocks rollback.
 - [Offline manifest projects and Kustomize rendering](decisions/0047-offline-manifest-projects.md): which files are read, the bounded renderer, the limits and why an offline preview never implies admission.
+- [GitOps administration](decisions/0054-gitops-administration.md): the read-only Argo CD and Flux inventory, which Secret fields Rust may read, shared failure groups and reviewed Argo CD changes.
 - [Flux retry reset, forced releases and image automation](decisions/0044-flux-exceptional-recovery.md) (Proposed): two separately reviewed HelmRelease requests, and why image automation has no actions.
 - [Guarded Flux reconcile, suspend and resume](decisions/0039-guarded-flux-operations.md): the fields KubeCove writes, the kinds and versions allowed, the review and what its result does and does not prove.
 - [Credential plugin failure detail](decisions/0038-credential-plugin-failure-detail.md): what a failed kubeconfig sign-in plugin shows the desktop user, how its stderr line is redacted, and what never leaves Rust.

@@ -104,6 +104,8 @@ const SECTIONS: &[(&str, &str, &[&str])] = &[
             "Flux Image Repositories",
             "Flux Image Policies",
             "Flux Image Update Automations",
+            "Definitions",
+            "Administration",
         ],
     ),
     ("helm", "Helm", &["Releases"]),
@@ -142,6 +144,11 @@ fn destination(section: &str, label: &'static str, child: Option<&'static str>) 
         "portForwards" => Destination::PortForwards,
         "argo" => {
             use crate::gitops_surface::{ARGO_KINDS, FLUX_FAMILIES, Focus};
+            match child {
+                Some("Definitions") => return Destination::GitOps(Focus::Definitions),
+                Some("Administration") => return Destination::GitOps(Focus::Administration),
+                _ => {}
+            }
             let focus = child
                 .and_then(|child| {
                     ARGO_KINDS

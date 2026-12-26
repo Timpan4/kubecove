@@ -143,6 +143,7 @@ type Tools = {
 export async function installProviders({ record, fixtures, verified, helm, kubectl, apply }: Tools) {
 	validateProviderPins();
 	const wants = (...names: ProviderFixture[]) => names.some((name) => fixtures.includes(name));
+	if (!wants("metrics", "cost", "cost-live")) return;
 	const now = Math.floor(Date.now() / 1000);
 	const base = recordingBase(now);
 	const { gapStart, gapEnd } = costRecording(now);

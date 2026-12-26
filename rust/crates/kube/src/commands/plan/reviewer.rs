@@ -9,6 +9,7 @@ use super::{
     },
     object_ref,
     ownership::{OtherOwners, kept_by_create},
+    sealed::{Sealed, SealedBuild, registration},
     write::{Change, Permission, Write, clean_value},
 };
 use crate::commands::{
@@ -39,6 +40,8 @@ const DEFAULT_POD_TIMEOUT_SECONDS: u32 = 300;
 const MAX_POD_TIMEOUT_SECONDS: u32 = 3600;
 /// What Kubernetes gives a Pod that sets no period of its own.
 const DEFAULT_GRACE_PERIOD_SECONDS: i64 = 30;
+
+const SECRET_NOT_SHOWN: &str = "Secret values are not shown.";
 
 /// What the domain knows about an item beside the write itself.
 #[derive(Debug, Clone)]
@@ -244,17 +247,25 @@ impl PlanReviewer {
         self.change_live(resource, live, change, meta).await
     }
 
-    /// Refuses every Secret.
+    /// Refuses every Secret, except one that registers an Argo CD repository or cluster in a Plan
+    /// of kind [`PlanKind::GitOpsAdministration`].
     pub async fn delete(
         &mut self,
         resource: &ApiResource,
         live: &DynamicObject,
         propagation: Option<PropagationPolicy>,
-        meta: PlanItemMeta,
+        mut meta: PlanItemMeta,
     ) -> Result<(), AppError> {
+        let registration = registration(&live.metadata)
+            .filter(|_| self.kind == PlanKind::GitOpsAdministration && is_secret(resource))
+            .map(str::to_owned);
+        if registration.is_some() {
+            meta.partial_reason = Some(SECRET_NOT_SHOWN.into());
+        }
         let change = Change::Delete {
             identity: identity(live)?,
             propagation,
+            registration,
         };
         self.change_live(resource, live, change, meta).await
     }
@@ -305,6 +316,65 @@ impl PlanReviewer {
             pod_timeout: Duration::from_secs(timeout.into()),
         };
         self.change_live(&resource, pod, change, meta).await
+    }
+
+    /// The only way a Plan creates or changes a Secret, and only for [`PlanKind::GitOpsAdministration`].
+    ///
+    /// `shape` is everything that is sent except the credential: a whole Secret when `live` is
+    /// `None`, otherwise a merge patch. The server checks it without the credential, so the
+    /// Secret's `type` must allow that. `build` reads the credential inside the confirmed write
+    /// and has to refuse when its source is not the reviewed one.
+    pub async fn sealed(
+        &mut self,
+        resource: &ApiResource,
+        live: Option<&DynamicObject>,
+        mut shape: Value,
+        build: SealedBuild,
+        mut meta: PlanItemMeta,
+    ) -> Result<(), AppError> {
+        let internal = |message: &str| AppError::new(message, AppErrorKind::Internal);
+        if self.kind != PlanKind::GitOpsAdministration
+            || !resource.group.is_empty()
+            || resource.plural != "secrets"
+        {
+            return Err(internal("This Plan cannot write a Secret."));
+        }
+        meta.partial_reason = Some(SECRET_NOT_SHOWN.into());
+        let identity = live.map(identity).transpose()?;
+        if let Some(identity) = &identity {
+            bind_identity(&mut shape, identity)?;
+        } else {
+            let root = shape
+                .as_object_mut()
+                .ok_or_else(|| internal("The Secret is not an object."))?;
+            root.insert("apiVersion".into(), json!(resource.api_version));
+            root.insert("kind".into(), json!(resource.kind));
+        }
+        let sealed = |shape| {
+            Change::Sealed(Sealed {
+                identity,
+                shape,
+                build,
+                after: Value::Null,
+            })
+        };
+        if let Some(live) = live {
+            return self.change_live(resource, live, sealed(shape), meta).await;
+        }
+        let object: DynamicObject = serde_json::from_value(shape.clone())
+            .map_err(|_| internal("The Secret metadata is not valid."))?;
+        let item = self.item(object_ref(&object), meta);
+        if let Some(reason) = create_refusal(&object, true) {
+            return self.refuse(item, PlanItemReviewState::Blocked, reason);
+        }
+        let write = Write {
+            resource: resource.clone(),
+            namespace: object.metadata.namespace,
+            name: item.target.name.clone(),
+            change: sealed(shape),
+        };
+        self.dry_run(item, write, None).await?;
+        Ok(())
     }
 
     /// Adds an item that is never sent. `Ready` is not possible here and becomes `Unavailable`.
@@ -476,6 +546,9 @@ impl PlanReviewer {
         let Some((mut item, mut write)) = self.check(item, write).await? else {
             return Ok(false);
         };
+        let hidden = write.change.may_reach_secret();
+        // Nothing of a Secret is shown, and its values cannot be compared here.
+        let live = live.filter(|_| !hidden);
         let before = live.map(clean_value).transpose()?;
         if let Some(before) = &before {
             item.before_yaml = Some(self.document(&item.target, before, None)?);
@@ -514,7 +587,9 @@ impl PlanReviewer {
                     "Not in the file, but it stays on the object: {kept}. An apply cannot remove what was set when the object was created."
                 ));
             }
-            item.after_yaml = Some(self.document(&item.target, &reviewed, before.as_ref())?);
+            if !hidden {
+                item.after_yaml = Some(self.document(&item.target, &reviewed, before.as_ref())?);
+            }
             if before.as_ref() == Some(&reviewed) {
                 self.refuse(
                     item,
@@ -531,6 +606,7 @@ impl PlanReviewer {
             match &mut write.change {
                 Change::Create { after, .. } => *after = Some(reviewed),
                 Change::Patch { after, .. } | Change::Apply { after, .. } => *after = reviewed,
+                Change::Sealed(sealed) => sealed.after = reviewed,
                 Change::Delete { .. } | Change::Evict { .. } => {}
             }
         }
@@ -565,11 +641,11 @@ impl PlanReviewer {
         if self.items.len() >= MAX_PLAN_ITEMS {
             return Err(too_many_items());
         }
-        if is_secret(&write.resource) {
+        if is_secret(&write.resource) && !write.change.may_reach_secret() {
             self.refuse(
                 item,
                 PlanItemReviewState::Blocked,
-                "This Plan cannot change a Secret.".into(),
+                "This Plan cannot change this Secret.".into(),
             )?;
             return Ok(None);
         }

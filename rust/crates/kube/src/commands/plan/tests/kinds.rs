@@ -3,7 +3,7 @@
 use super::*;
 
 #[tokio::test(start_paused = true)]
-async fn a_manifest_plan_is_limited_to_the_manifest_kinds() {
+async fn only_a_manifest_plan_is_limited_to_the_manifest_kinds() {
     let lab = Lab::new(&[]);
     for (plan, group, kind, plural, expected) in [
         (
@@ -25,6 +25,21 @@ async fn a_manifest_plan_is_limited_to_the_manifest_kinds() {
             "batch",
             "CronJob",
             "cronjobs",
+            PlanItemReviewState::Ready,
+        ),
+        // GitOps Plans have their own lists.
+        (
+            PlanKind::GitOpsDefinition,
+            "argoproj.io",
+            "Application",
+            "applications",
+            PlanItemReviewState::Ready,
+        ),
+        (
+            PlanKind::GitOpsAdministration,
+            "argoproj.io",
+            "AppProject",
+            "appprojects",
             PlanItemReviewState::Ready,
         ),
     ] {

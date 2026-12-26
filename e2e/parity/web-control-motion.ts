@@ -158,7 +158,7 @@ const TARGETS = {
 	// Under Custom Resources comes the search input, before its groups.
 	"custom-section": { ...fold(["Custom Resources"], ["argocd"], "source.toolkit.fluxcd.io"), inside: (page) => page.getByRole("textbox", { name: "Search custom resources", exact: true, includeHidden: true }) },
 	// GitOps rows fold through the same wrapper on the web and a row type of their own in GPUI.
-	gitops: { ...fold(["GitOps"], ["Helm"], "All deliveries"), inside: (page) => sidebarRow(page, ["GitOps", "Argo CD"]) },
+	gitops: { ...fold(["GitOps"], ["Helm"], "Administration"), inside: (page) => sidebarRow(page, ["GitOps", "Argo CD"]) },
 	"custom-group": fold(["Custom Resources", "argoproj.io"], ["Custom Resources", "helm.toolkit.fluxcd.io"], "ApplicationSet"),
 } satisfies Record<string, Target>;
 

@@ -270,6 +270,8 @@ pub(super) fn subject(run: &PlanRun) -> String {
     match run.kind {
         PlanKind::Manifests => "manifests".into(),
         PlanKind::NodeDrain => "Node drain".into(),
+        PlanKind::GitOpsDefinition => "definition change".into(),
+        PlanKind::GitOpsAdministration => "administration change".into(),
         PlanKind::BulkAction => run.items.first().map_or_else(
             || "bulk action".into(),
             |item| format!("bulk {}", operation(item.operation).to_lowercase()),
