@@ -44,11 +44,14 @@ fn reconnecting_a_remembered_profile_ignores_typed_credentials(cx: &mut TestAppC
 
 fn forget(cx: &mut TestAppContext, h: gpui_kit::AnyWindowHandle, id: &str) {
     step(cx, h, |w, cx| {
-        scroll::reveal(w, "detail-body", "argo-connect-open", cx);
-        w.click("argo-connect-open", cx);
-        w.render_frame(cx);
+        // A failed attempt leaves the dialog open for the retry.
+        if w.try_find("argo-connection-dialog").is_none() {
+            scroll::reveal(w, "detail-body", "argo-connect-open", cx);
+            w.click("argo-connect-open", cx);
+            w.render_frame(cx);
+        }
         let id = format!("argo-forget:{id}");
-        scroll::reveal(w, "detail-body", &id, cx);
+        scroll::reveal(w, "argo-connection-dialog", &id, cx);
         w.click(id, cx);
     });
 }

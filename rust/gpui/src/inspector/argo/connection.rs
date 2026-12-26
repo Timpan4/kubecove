@@ -71,13 +71,19 @@ pub(in crate::inspector) enum DialogHost {
 /// The choices one web dialog keeps between opens until it unmounts.
 #[derive(Default)]
 pub(super) struct DialogChoices {
+    pub advanced: bool,
+    pub services_open: bool,
     pub local: bool,
     pub insecure: bool,
     pub remember: bool,
-    /// Whether the user picked the server source. Until then the first discovered Service is the default.
-    pub source_chosen: bool,
-    /// The chosen discovered Service with its protocol edits. `None` is External URL.
+    /// Keep the service and its overrides when temporarily viewing the URL form.
+    pub external: bool,
     pub endpoint: Option<ArgoServerEndpoint>,
+}
+impl DialogChoices {
+    pub fn tunnel(&self) -> Option<&ArgoServerEndpoint> {
+        self.endpoint.as_ref().filter(|_| !self.external)
+    }
 }
 /// The text one web dialog keeps until it unmounts: its server URL, its Advanced fields and
 /// its typed credentials.
@@ -98,6 +104,11 @@ impl DialogFields {
             tls_name: cx.new(|cx| InputState::new(window, cx)),
             ca: cx.new(|cx| TextareaState::new(window, cx).rows(3)),
             credential: CredentialFields::new(window, cx),
+        }
+    }
+    pub(super) fn clear_overrides(&self, window: &mut Window, cx: &mut gpui_kit::App) {
+        for field in [&self.root_path, &self.tls_name] {
+            field.update(cx, |input, cx| input.set_value("", window, cx));
         }
     }
     /// Empties the typed credentials and the CA, as the web does after a submit.
@@ -158,6 +169,7 @@ pub(super) struct Connections {
     /// Shift-Tab inside the dialog, as the web's dialog does.
     pub(super) dialog_focus: FocusHandle,
     pub(super) _subscription: gpui_kit::Subscription,
+    _form_edits: Vec<gpui_kit::Subscription>,
 }
 impl Connections {
     pub(super) fn new(window: &mut Window, cx: &mut Context<Inspector>) -> Self {
@@ -198,7 +210,21 @@ impl Connections {
             this.persist_argo_preferences(cx);
             this.reload_argo(window, cx);
         });
+        let page_fields = DialogFields::new(window, cx);
+        let detail_fields = DialogFields::new(window, cx);
+        let mut edits = Vec::new();
+        for fields in [&page_fields, &detail_fields] {
+            let auth = &fields.credential;
+            for field in [&fields.url, &auth.token, &auth.username, &auth.password] {
+                edits.push(cx.subscribe_in(field, window, |_, _, event, _, cx| {
+                    if matches!(event, gpui_kit::component::input::InputEvent::Change) {
+                        cx.notify();
+                    }
+                }));
+            }
+        }
         Self {
+            _form_edits: edits,
             picker,
             dialog_focus: cx.focus_handle(),
             _subscription: subscription,
@@ -211,8 +237,8 @@ impl Connections {
             host: DialogHost::default(),
             page: DialogChoices::default(),
             detail: DialogChoices::default(),
-            page_fields: DialogFields::new(window, cx),
-            detail_fields: DialogFields::new(window, cx),
+            page_fields,
+            detail_fields,
             window_handle: window.window_handle(),
             servers: vec![],
             step: ConnectStep::Idle,
@@ -221,6 +247,19 @@ impl Connections {
             discovery: None,
             discovery_error: None,
         }
+    }
+    pub(super) fn ready_to_connect(&self, cx: &gpui_kit::App) -> bool {
+        let fields = self.fields();
+        let credential = &fields.credential;
+        let has_endpoint =
+            self.choices().tunnel().is_some() || !fields.url.read(cx).value().trim().is_empty();
+        let complete = if self.choices().local {
+            !credential.username.read(cx).value().is_empty()
+                && !credential.password.read(cx).value().is_empty()
+        } else {
+            !credential.token.read(cx).value().is_empty()
+        };
+        has_endpoint && complete && !self.busy()
     }
     /// The open dialog's choices.
     pub(super) fn choices(&self) -> &DialogChoices {
@@ -272,7 +311,7 @@ impl Connections {
     }
 }
 /// The endpoint the web's server radios offer: a connectable Service tunnel.
-fn connectable_endpoint(server: &ArgoServerCapability) -> Option<ArgoServerEndpoint> {
+pub(super) fn connectable_endpoint(server: &ArgoServerCapability) -> Option<ArgoServerEndpoint> {
     if server.unavailable_reason.is_some() {
         return None;
     }
@@ -317,24 +356,23 @@ impl Inspector {
         };
         input.read(cx).value().to_string()
     }
-    /// Applies the web's server-source default to the open dialog. Until the user picks a source,
-    /// the first connectable discovered Service is chosen. A chosen Service stays chosen while
-    /// discovery still lists it. Otherwise it falls back to the first one, as the web does.
-    /// Empty discovery leaves the choice alone, so a read still in flight cannot clear it.
-    pub(super) fn settle_argo_source(&mut self) {
-        let state = &self.argo.connections;
-        if state.servers.is_empty() {
-            return;
+    /// A refresh may remove the chosen service. Overrides must never move to its replacement.
+    pub(super) fn settle_argo_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let state = &mut self.argo.connections;
+        if let Some(chosen) = &state.choices().endpoint {
+            if state
+                .servers
+                .iter()
+                .filter_map(connectable_endpoint)
+                .any(|s| same_server(chosen, &s))
+            {
+                return;
+            }
+            state.fields().clear_overrides(window, cx);
+            state.choices_mut().services_open = false;
         }
-        let connectable = || state.servers.iter().filter_map(connectable_endpoint);
-        let first = connectable().next();
-        let choices = state.choices();
-        let next = match &choices.endpoint {
-            _ if !choices.source_chosen => first,
-            Some(chosen) if !connectable().any(|server| same_server(chosen, &server)) => first,
-            kept => kept.clone(),
-        };
-        self.argo.connections.choices_mut().endpoint = next;
+        let first = state.servers.iter().find_map(connectable_endpoint);
+        state.choices_mut().endpoint = first;
     }
     /// Closes the dialog and cancels its preview or connect. A failure stays visible. The typed
     /// text stays too, as the web keeps it until the dialog unmounts or a submit clears it.
@@ -345,6 +383,8 @@ impl Inspector {
         }
         state.discovery.take();
         state.dialog = false;
+        state.choices_mut().services_open = false;
+        state.choices_mut().advanced = false;
         state.editing = None;
         state.sign_in = None;
         cx.notify();
@@ -419,7 +459,7 @@ impl Inspector {
             .or_else(|| {
                 saved
                     .map(|p| p.endpoint.clone())
-                    .or_else(|| choices.endpoint.clone())
+                    .or_else(|| choices.tunnel().cloned())
             })
             .unwrap_or_else(|| ArgoServerEndpoint::ExternalHttps {
                 url: fields.url.read(cx).value().trim().to_owned(),

@@ -13,6 +13,14 @@ fn field_id(field: &str) -> &'static str {
     }
 }
 
+pub(super) fn advanced(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
+    reveal(window, "argo-connection-dialog", "argo-advanced", cx);
+    if window.find("argo-advanced").checked() != Some(true) {
+        window.click("argo-advanced", cx);
+        window.render_frame(cx);
+    }
+}
+
 pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &Value) {
     let id = field_id(string(step, "field"));
     // Both dialogs keep their fields in the open dialog, and it is the only container the steps need.
@@ -21,6 +29,9 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
     } else {
         "detail-body"
     };
+    if matches!(id, "argo-root-path" | "argo-tls-name") {
+        advanced(window, cx);
+    }
     reveal(window, anchor, id, cx);
     if string(step, "action") == "fillArgoConnectionField" {
         replace_text(window, cx, id, string(step, "value"));
