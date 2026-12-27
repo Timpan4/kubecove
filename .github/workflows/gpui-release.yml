@@ -78,6 +78,13 @@ jobs:
         with:
           node-version: 26
 
+      # macOS runners can lack Go. Resolve the sidecar's toolchain before the long Rust build.
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/helm-engine/go.mod
+          cache: false
+
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
 
@@ -147,7 +154,6 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then strip "$sidecar"; fi
           "$sidecar" -v
 
-      # The runner's Go fetches the toolchain that go.mod pins, checked against the Go checksum database.
       - name: Build the Helm engine sidecar
         env:
           BUNDLE_TARGET: ${{ matrix.bundle-target }}

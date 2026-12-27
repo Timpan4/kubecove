@@ -249,8 +249,24 @@ jobs:
       #     name: <cache name>
       #     authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
+      # Leave room for the final single-unit fat LTO pass on the ephemeral ARM runner.
+      - name: Add swap for ARM64 linking
+        if: runner.arch == 'ARM64'
+        run: |
+          swapfile="$(sudo mktemp /kubecove-swap.XXXXXXXX)"
+          sudo dd if=/dev/zero of="$swapfile" bs=1M count=8192 status=none
+          sudo mkswap "$swapfile"
+          sudo swapon "$swapfile"
+          free -h
+
       - name: Build KubeCove
         run: nix build .#kubecove --print-build-logs
+
+      - name: Check for kernel memory kills
+        if: failure() && runner.arch == 'ARM64'
+        run: |
+          free -h
+          sudo dmesg | grep -Ei 'oom-kill|out of memory|killed process' || true
 
   verify:
     name: Verify release inputs
