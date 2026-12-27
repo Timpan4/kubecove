@@ -3,6 +3,11 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.18.4 - 2026-12-27
+### Fixed
+
+- Restore macOS release bundles and give ARM64 Nix builds more memory (#1065).
+
 ## 0.18.3 - 2026-12-26
 ### Added
 
