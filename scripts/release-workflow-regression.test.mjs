@@ -475,7 +475,17 @@ test("GPUI bundles build on all three platforms and only the signing job holds t
   }
 });
 
-test("GPUI packages check out and bundle kubeconform for each installer target", () => {
+test("the ARM64 Nix runner adds swap before building the full release package", () => {
+  const nix = job("nix");
+  const swap = step(nix, "Add swap for ARM64 linking");
+  const build = step(nix, "Build KubeCove");
+  assert.equal(swap.if, "runner.arch == 'ARM64'");
+  assert.ok(nix.steps.indexOf(swap) < nix.steps.indexOf(build));
+  assert.match(swap.run, /sudo mkswap .*\n\s*sudo swapon /);
+  assert.match(build.run, /nix build \.#kubecove /);
+});
+
+test("GPUI packages build and verify both sidecars for each installer target", () => {
   const manifest = readFileSync(new URL("../rust/gpui/Cargo.toml", import.meta.url), "utf8");
   assert.match(manifest, /\[package\.metadata\.packager\][^[]*externalBinaries = \["\.\.\/bin\/kubeconform", "\.\.\/bin\/helm-engine"\]/);
   const bundle = job("bundle", gpuiRelease);
@@ -493,6 +503,12 @@ test("GPUI packages check out and bundle kubeconform for each installer target",
     assert.match(engineDigests, new RegExp(`^[a-f0-9]{64}  helm-engine-${target}${ending.replace(".", "\\.")}$`, "m"));
   }
   const engine = step(bundle, "Build the Helm engine sidecar");
+  const go = step(bundle, "Setup Go");
+  assert.match(go.uses, /^actions\/setup-go@[a-f0-9]{40}$/);
+  assert.equal(go.if, undefined, "every desktop runner needs Go, including macOS");
+  assert.equal(go.with["go-version-file"], "tools/helm-engine/go.mod");
+  assert.ok(bundle.steps.indexOf(step(bundle, "Checkout")) < bundle.steps.indexOf(go));
+  assert.ok(bundle.steps.indexOf(go) < bundle.steps.indexOf(engine));
   assert.equal(engine.run, 'node scripts/helm-engine.mjs "$BUNDLE_TARGET"');
   assert.ok(bundle.steps.indexOf(engine) < bundle.steps.indexOf(packaging));
   assert.match(packaging.run, /squashfs-root\/usr\/bin\/helm-engine version/);
