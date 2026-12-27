@@ -916,7 +916,17 @@ test("Rust dependency audits cover every checked-in lockfile with narrow excepti
     return [dirname(/--file (\S+)/.exec(command)[1]), [...command.matchAll(/--ignore (\S+)/g)].map((match) => match[1])];
   }).sort(([left], [right]) => left.localeCompare(right));
   assert.deepEqual(audits.map(([directory]) => directory), lockfileDirectories);
-  assert.deepEqual(audits, [["rust", []], ["rust/gpui", []], ["rust/server", ["RUSTSEC-2023-0071", "RUSTSEC-2026-0387", "RUSTSEC-2026-0620"]]]);
+  // cargo-audit ignores an ID across all versions. Bound the temporary exception before
+  // any audit runs, including the GPUI workspace which also resolves a patched zbus 6.
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.ok(["0.18.3", "0.18.4"].includes(version), "Revisit RUSTSEC-2026-0724 after v0.18.4");
+  for (const directory of lockfileDirectories) {
+    const lock = readFileSync(new URL(`../${directory}/Cargo.lock`, import.meta.url), "utf8");
+    const versions = [...lock.matchAll(/^name = "zbus"\r?\nversion = "([^"]+)"$/gm)].map((match) => match[1]);
+    assert.deepEqual(versions, directory === "rust/gpui" ? ["5.19.0", "6.9.0"] : ["5.19.0"], directory);
+  }
+  const zbus = "RUSTSEC-2026-0724";
+  assert.deepEqual(audits, [["rust", [zbus]], ["rust/gpui", [zbus]], ["rust/server", ["RUSTSEC-2023-0071", "RUSTSEC-2026-0387", "RUSTSEC-2026-0620", zbus]]]);
   assert.match(step("Audit server Rust dependencies"), /public-signature verification/);
 });
 test("server packaging follows the relocated kubeconform source without changing its standalone build", () => {

@@ -340,22 +340,25 @@ jobs:
         with:
           tool: cargo-audit@0.22.2
 
+      # Owner: @Timpan4. Linux keyring and GPUI still require zbus 5, with no patched 5.x.
+      # A local D-Bus peer can interrupt bus access. Verify Rust audit coverage above
+      # limits RUSTSEC-2026-0724 to 5.19.0 through v0.18.4 and checks GPUI's fixed 6.x.
       - name: Audit desktop Rust dependencies
         id: audit-desktop
         if: ${{ matrix.task == 'rust' }}
-        run: cargo-audit audit --file rust/Cargo.lock
+        run: cargo-audit audit --file rust/Cargo.lock --ignore RUSTSEC-2026-0724
 
       - name: Audit GPUI Rust dependencies
         id: audit-gpui
         if: ${{ matrix.task == 'rust' }}
-        run: cargo-audit audit --file rust/gpui/Cargo.lock
+        run: cargo-audit audit --file rust/gpui/Cargo.lock --ignore RUSTSEC-2026-0724
 
       - name: Audit server Rust dependencies
         id: audit-server
         if: ${{ matrix.task == 'rust' }}
         # Owner: @Timpan4. Production uses this chain only for public-signature verification.
         # Remove after jsonwebtoken supports rsa >=0.10, crypto-bigint >=0.7.6, and ed25519-dalek >=3 (curve25519-dalek >=5.1).
-        run: cargo-audit audit --file rust/server/Cargo.lock --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2026-0620
+        run: cargo-audit audit --file rust/server/Cargo.lock --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2026-0620 --ignore RUSTSEC-2026-0724
 
       - name: Run fast end-to-end suite
         if: ${{ matrix.task == 'frontend-e2e' }}
