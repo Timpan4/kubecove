@@ -72,7 +72,7 @@
     "@xterm/xterm": "6.0.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "diff": "9.0.0",
+    "diff": "10.0.1",
     "tailwind-merge": "3.7.3",
     "yaml": "2.9.1",
     "zustand": "5.1.1"
