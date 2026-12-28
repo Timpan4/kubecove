@@ -61,6 +61,8 @@ class SessionDockState {
 	tabs = $state<ExecDockTab[]>([]);
 	/** Shown after the exec tabs. */
 	logs = $state<LogDockTab[]>([]);
+	// The workspace owns the terminal even when the inspector displays it.
+	inlineHost = $state.raw<HTMLElement | null>(null);
 	activeKey = $state<number | null>(null);
 	collapsed = $state(false);
 	/** Percent of the window height. */

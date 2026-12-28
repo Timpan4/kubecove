@@ -135,7 +135,7 @@ export const liveSessionActions = {
 	async execControl(page, step) {
 		if (step.operation === "stop") await page.getByRole("button", { name: "Stop session", exact: true }).click();
 		else if (step.operation === "custom") {
-			await page.getByRole("button", { name: "Other", exact: true }).click();
+			await page.getByRole("button", { name: /^(Other|New session)$/ }).click();
 			await page.getByRole("button", { name: "Custom command…", exact: true }).click();
 			await page.getByRole("combobox", { name: "Exec container", exact: true }).click();
 			await page.getByRole("option", { name: step.container, exact: true }).click();
@@ -145,7 +145,7 @@ export const liveSessionActions = {
 		else if (step.operation === "run") await page.getByRole("button", { name: `Run ${step.command} in ${step.container}`, exact: true }).click();
 		else if (step.operation === "start") {
 			const start = page.getByRole("button", { name: `Open ${step.command} in ${step.container}`, exact: true }).last();
-			if (!(await start.isVisible())) await page.getByRole("button", { name: "Other", exact: true }).click();
+			if (!(await start.isVisible())) await page.getByRole("button", { name: /^(Other|New session)$/ }).click();
 			await start.click();
 			// The menu fades out, and the next start must not take it for an open one.
 			await page.getByRole("button", { name: "Custom command…", exact: true }).waitFor({ state: "hidden" });

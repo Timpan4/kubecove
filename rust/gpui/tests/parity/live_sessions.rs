@@ -306,8 +306,11 @@ pub fn apply(window: &mut Window, cx: &mut App, step: &Value) -> bool {
             }
             "start" => {
                 let container = string(step, "container");
-                reveal(window, "detail-body", "exec-start", cx);
-                if container == "app" && string(step, "command") == "/bin/sh" {
+                reveal(window, "detail-body", "exec-other", cx);
+                if container == "app"
+                    && string(step, "command") == "/bin/sh"
+                    && window.try_find("exec-start").is_some()
+                {
                     window.click("exec-start", cx);
                 } else {
                     window.click("exec-other", cx);

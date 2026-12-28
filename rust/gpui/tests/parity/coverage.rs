@@ -84,6 +84,7 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
                 "Clear filters" => ("helm-clear-filters", "helm-list"),
                 "Clear Helm search" => ("helm-clear", "helm-list"),
                 "Show context" | "Hide context" => ("incident-step-context", "incident-guide"),
+                "Dock" => ("exec-dock", "detail-body"),
                 "Clear terminal" => ("exec-clear", "session-dock"),
                 "Stop session" => ("exec-stop", "session-dock"),
                 "Restart session" => ("exec-restart", "session-dock"),

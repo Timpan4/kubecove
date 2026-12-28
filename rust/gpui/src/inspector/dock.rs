@@ -35,6 +35,7 @@ type Revealed = Rc<Cell<Option<(bool, usize, usize, usize, Pixels)>>>;
 
 pub(super) struct DockState {
     pub(super) collapsed: bool,
+    pub(super) inline_key: Option<usize>,
     size: f32,
     dragging: bool,
     resize: FocusHandle,
@@ -56,6 +57,7 @@ impl DockState {
         }
         Self {
             collapsed: false,
+            inline_key: None,
             size: DEFAULT_SIZE,
             dragging: false,
             resize: cx.focus_handle().tab_stop(true),
@@ -157,6 +159,7 @@ impl Inspector {
     /// Ends every docked stream and session with the scope they belong to.
     pub(super) fn clear_dock(&mut self) {
         self.exec.clear();
+        self.dock.inline_key = None;
         self.dock.logs.clear();
         self.dock.active_logs = None;
     }
@@ -193,7 +196,7 @@ impl Inspector {
 
     pub(super) fn session_dock(
         &self,
-        window: &Window,
+        window: Option<&Window>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let mut tabs = self.exec_dock_tabs();
@@ -214,8 +217,9 @@ impl Inspector {
             Some(_) => self.log_toolbar(cx),
             None => self.exec_toolbar(cx),
         };
-        let height =
-            (f32::from(window.viewport_size().height) * self.dock.size / 100.).max(MIN_HEIGHT);
+        let height = window.map(|window| {
+            (f32::from(window.viewport_size().height) * self.dock.size / 100.).max(MIN_HEIGHT)
+        });
         let label = if collapsed {
             "Expand session dock"
         } else {
@@ -242,9 +246,12 @@ impl Inspector {
                 .border_t_1()
                 .border_color(Tokens::border())
                 .bg(Tokens::card())
-                .when(!collapsed, |dock| dock.h(px(height)))
-                .child(self.dock_bounds(cx))
-                .when(!collapsed, |dock| dock.child(self.dock_splitter(cx)))
+                .when(window.is_none(), |dock| dock.flex_1().min_h(px(192.)))
+                .when_some(height.filter(|_| !collapsed), |dock, height| {
+                    dock.h(px(height))
+                        .child(self.dock_bounds(cx))
+                        .child(self.dock_splitter(cx))
+                })
                 .child(
                     div()
                         .flex()
@@ -290,19 +297,23 @@ impl Inspector {
                                 .items_center()
                                 .gap(px(4.))
                                 .children(toolbar)
-                                .child(
-                                    dock_button(
-                                        "session-dock-toggle",
-                                        label,
-                                        28.,
-                                        ui::icon(toggle, 14., Tokens::muted_foreground()),
-                                        false,
+                                .when(window.is_some(), |bar| {
+                                    bar.child(
+                                        dock_button(
+                                            "session-dock-toggle",
+                                            label,
+                                            28.,
+                                            ui::icon(toggle, 14., Tokens::muted_foreground()),
+                                            false,
+                                        )
+                                        .aria_expanded(!collapsed)
+                                        .on_click(
+                                            cx.listener(|this, _, window, cx| {
+                                                this.toggle_dock(window, cx)
+                                            }),
+                                        ),
                                     )
-                                    .aria_expanded(!collapsed)
-                                    .on_click(cx.listener(
-                                        |this, _, window, cx| this.toggle_dock(window, cx),
-                                    )),
-                                ),
+                                }),
                         ),
                 )
                 .children(note.map(|note| {
