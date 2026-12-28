@@ -3,7 +3,7 @@
 use super::super::{
     Inspector,
     controls::{Variant, button},
-    detail::Detail,
+    detail::{Detail, DetailTab, ResourceDetail},
     dock::{DockTab, dock_button},
     overlay_motion::Overlay,
 };
@@ -41,7 +41,48 @@ fn tab_title(tab: &ExecTab) -> String {
     )
 }
 
+fn inline_candidate(tab: &ExecTab, detail: &ResourceDetail) -> bool {
+    // Debug attachments stay docked so their status and Attach action remain visible.
+    if tab.attached() {
+        return false;
+    }
+    let resource = &detail.data.summary;
+    let target = &tab.target.resource;
+    let uid = super::pod_state::details_uid(&detail.data).or(detail.listed_uid.as_deref());
+    target.cluster == resource.cluster
+        && target.namespace == resource.namespace
+        && target.name == resource.name
+        && uid
+            .zip(tab.target.uid.as_deref())
+            .is_none_or(|(a, b)| a == b)
+}
+
 impl Inspector {
+    // Leaving Exec keeps a reachable tab without opening the whole dock.
+    pub(in crate::inspector) fn sync_inline_exec(&mut self) {
+        let active = self.exec.active().map(|tab| tab.key);
+        if self.inline_exec() {
+            self.dock.inline_key = active;
+        } else if let Some(key) = self.dock.inline_key.take()
+            && active == Some(key)
+            && self.dock.active_logs.is_none()
+        {
+            self.dock.collapsed = true;
+        }
+    }
+
+    pub(in crate::inspector) fn inline_exec(&self) -> bool {
+        let Detail::Ready(detail) = &self.detail else {
+            return false;
+        };
+        if detail.tab != DetailTab::Exec || self.dock.collapsed || self.dock.active_logs.is_some() {
+            return false;
+        }
+        self.exec
+            .active()
+            .is_some_and(|tab| inline_candidate(tab, detail))
+    }
+
     pub(in crate::inspector) fn exec_view(&self, cx: &mut Context<Self>) -> AnyElement {
         let Detail::Ready(detail) = &self.detail else {
             return div().into_any_element();
@@ -117,89 +158,94 @@ impl Inspector {
                 .into_any_element(),
             None => menu.into_any_element(),
         };
-        let resource = &detail.data.summary;
-        let docked: Vec<_> = self
+        let docked = self
             .exec
             .tabs
             .iter()
-            .filter(|tab| {
-                let target = &tab.target.resource;
-                target.cluster == resource.cluster
-                    && target.namespace == resource.namespace
-                    && target.name == resource.name
-            })
-            .map(|tab| tab.key)
-            .collect();
-        let title = match docked.len() {
-            0 => "No exec sessions".to_owned(),
-            1 => "1 exec session in the dock".to_owned(),
-            count => format!("{count} exec sessions in the dock"),
-        };
+            .rfind(|tab| inline_candidate(tab, detail))
+            .map(|tab| tab.key);
+        let inline = self.inline_exec();
         let start = div()
-            .relative()
             .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .min_h(px(288.))
-            .gap(px(12.))
-            .border_1()
-            .border_color(Tokens::border())
-            .rounded(px(8.))
-            .child(ui::heading(title, 14., 20.))
-            .child(
-                ui::muted(ui::xs("Open a shell inside this Pod. It runs in the dock below until you close it or leave this workspace."))
-                    .max_w(px(320.))
-                    .text_center(),
-            )
+            .flex_none()
+            .flex_wrap()
+            .gap(px(6.))
+            .when(!inline, |row| {
+                row.child(
+                    button(Variant::Default, 28., false)
+                        .id("exec-start")
+                        .test_support()
+                        .child(ui::xs(format!(
+                            "Open /bin/sh in {}",
+                            if default.is_empty() {
+                                "default container"
+                            } else {
+                                &default
+                            }
+                        )))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.start_exec(default.clone(), vec!["/bin/sh".into()], window, cx)
+                        })),
+                )
+            })
             .child(
                 div()
-                    .flex()
-                    .flex_wrap()
-                    .justify_center()
-                    .gap(px(6.))
+                    .relative()
                     .child(
-                        button(Variant::Default, 28., false)
-                            .id("exec-start")
+                        button(Variant::Outline, 28., false)
+                            .id("exec-other")
                             .test_support()
-                            .child(ui::xs(format!(
-                                "Open /bin/sh in {}",
-                                if default.is_empty() { "default container" } else { &default }
-                            )))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.start_exec(default.clone(), vec!["/bin/sh".into()], window, cx)
+                            .child(ui::xs(if inline { "New session" } else { "Other" }))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.exec.menu = !this.exec.menu;
+                                cx.notify();
                             })),
                     )
-                    .child(
-                        div()
-                            .relative()
-                            .child(
-                                button(Variant::Outline, 28., false)
-                                    .id("exec-other")
-                                    .test_support()
-                                    .child(ui::xs("Other"))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.exec.menu = !this.exec.menu;
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(menu),
-                    )
-                    .children(docked.last().map(|key| {
-                        let key = *key;
-                        button(Variant::Outline, 28., false)
-                            .id("exec-show-dock")
-                            .test_support()
-                            .child(ui::xs("Show in dock"))
-                            .on_click(cx.listener(move |this, _, _, cx| this.show_dock_tab(key, cx)))
-                    })),
-            );
+                    .child(menu),
+            )
+            .when(inline, |row| {
+                row.child(
+                    button(Variant::Outline, 28., false)
+                        .id("exec-dock")
+                        .test_support()
+                        .role(gpui_kit::Role::Button)
+                        .aria_label("Dock")
+                        .child(ui::xs("Dock"))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.dock.inline_key = None;
+                            this.set_tab(DetailTab::Details, window, cx)
+                        })),
+                )
+                .child(
+                    button(Variant::Ghost, 28., false)
+                        .id("exec-debug-details")
+                        .test_support()
+                        .aria_label("Debug containers")
+                        .child(ui::xs("Debug containers"))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.set_tab(DetailTab::Details, window, cx)
+                        })),
+                )
+            })
+            .when(!inline, |row| {
+                row.children(docked.map(|key| {
+                    button(Variant::Outline, 28., false)
+                        .id("exec-show-dock")
+                        .test_support()
+                        .child(ui::xs("In inspector"))
+                        .on_click(cx.listener(move |this, _, _, cx| this.show_dock_tab(key, cx)))
+                }))
+            });
         div()
             .flex()
             .flex_col()
             .gap(px(12.))
+            .when(inline, |body| body.flex_1().min_h_0())
             .child(start)
-            .children(self.debug_containers_section(detail, cx))
+            .when(inline, |body| body.children(self.session_dock(None, cx)))
+            .when(!inline, |body| {
+                body.children(self.debug_containers_section(detail, cx))
+            })
             .into_any_element()
     }
 

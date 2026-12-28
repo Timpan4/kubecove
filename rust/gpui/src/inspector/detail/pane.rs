@@ -369,12 +369,12 @@ impl Inspector {
                             DetailTab::Details
                                 | DetailTab::Events
                                 | DetailTab::Argo
-                                | DetailTab::Exec
                                 | DetailTab::Forward
                                 | DetailTab::Revisions
-                        ) || (detail.tab == DetailTab::Actions
-                            && (detail.flux_operations.is_some()
-                                || super::super::node_drain::shows(detail))),
+                        ) || (detail.tab == DetailTab::Exec && !self.inline_exec())
+                            || (detail.tab == DetailTab::Actions
+                                && (detail.flux_operations.is_some()
+                                    || super::super::node_drain::shows(detail))),
                         |body| body.flex_none(),
                     )
                     .child(

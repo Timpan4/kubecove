@@ -581,6 +581,8 @@
 				containers={containerRows}
 				{selectedContainer}
 				{kubeconfigSourceKey}
+				active={activeTab === "exec"}
+				onDock={() => tabChanged("details")}
 				onDebugContainer={openDebugContainer}
 			/>
 		{:else if activeTab === "exec" && execTabLoadError}

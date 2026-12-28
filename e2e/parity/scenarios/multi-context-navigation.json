@@ -71,6 +71,7 @@
         { "action": "clickDetailControl", "label": "Open Helm release" },
         { "action": "expectHelmContext", "context": "admin@solid-k8s" },
         { "action": "expectHelmDetails", "title": "metrics-gateway", "description": "platform / Secret:sh.helm.release.v1.metrics-gateway.v9", "totals": "4 tracked, 1 missing, 0 label-only" },
+        { "action": "dockControl", "operation": "expand" },
         { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" }
       ]
     },

@@ -52,8 +52,9 @@ impl Render for Inspector {
         };
         self.sync_ended_exec(window, cx);
         self.sync_ended_logs(window, cx);
-        let dock = if workspace {
-            self.session_dock(window, cx)
+        self.sync_inline_exec();
+        let dock = if workspace && self.dock.inline_key.is_none() {
+            self.session_dock(Some(window), cx)
         } else {
             None
         };

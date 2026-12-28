@@ -312,6 +312,7 @@
           "action": "terminalCopy",
           "text": ""
         },
+        { "action": "dockControl", "operation": "scrollTabs", "to": "start" },
         {
           "action": "execControl",
           "operation": "select",

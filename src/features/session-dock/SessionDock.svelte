@@ -23,6 +23,17 @@
 	let checkingRestart = $state<number | null>(null);
 	let tabStrip = $state<HTMLElement | null>(null);
 	let stopResize: (() => void) | null = null;
+	// Move the mounted terminal as a unit. Recreating it would stop its session.
+	$effect(() => {
+		const node = section;
+		const host = dock.inlineHost;
+		if (!node || !host) return;
+		const home = document.createComment("session dock");
+		node.before(home);
+		host.append(node);
+		return () => home.replaceWith(node);
+	});
+
 	const active = $derived(dock.active);
 	const activeLogs = $derived(dock.activeLogs);
 	const podState = $derived((active ?? activeLogs)?.podState);
@@ -235,11 +246,11 @@
 <section
 	bind:this={section}
 	aria-label="Session dock"
-	class="flex shrink-0 flex-col border-t bg-surface-1"
-	style={dock.collapsed ? undefined : `height: max(10rem, ${dock.size}vh);`}
+	class={["flex min-h-0 min-w-0 shrink-0 flex-col border-t bg-surface-1", dock.inlineHost && "flex-1"]}
+	style={dock.inlineHost || dock.collapsed ? undefined : `height: max(10rem, ${dock.size}vh);`}
 	onkeydowncapture={switchFocus}
 >
-	{#if !dock.collapsed}
+	{#if !dock.inlineHost && !dock.collapsed}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 		<div
 			role="separator"
@@ -358,17 +369,19 @@
 					<RefreshCw />
 				</Button>
 			{/if}
-			<Button
-				variant="ghost"
-				size="icon-sm"
-				class="text-muted-foreground"
-				aria-label={dock.collapsed ? "Expand session dock" : "Collapse session dock"}
-				title={dock.collapsed ? "Expand session dock" : "Collapse session dock"}
-				aria-expanded={!dock.collapsed}
-				onclick={toggle}
-			>
-				{#if dock.collapsed}<ChevronUp />{:else}<ChevronDown />{/if}
-			</Button>
+			{#if !dock.inlineHost}
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					class="text-muted-foreground"
+					aria-label={dock.collapsed ? "Expand session dock" : "Collapse session dock"}
+					title={dock.collapsed ? "Expand session dock" : "Collapse session dock"}
+					aria-expanded={!dock.collapsed}
+					onclick={toggle}
+				>
+					{#if dock.collapsed}<ChevronUp />{:else}<ChevronDown />{/if}
+				</Button>
+			{/if}
 		</div>
 	</div>
 	{#if note && !dock.collapsed}
