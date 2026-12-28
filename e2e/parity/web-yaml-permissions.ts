@@ -25,16 +25,23 @@ export const yamlPermissionActions = {
 		if ((await page.getByRole("button", { name: "Apply", exact: true }).getAttribute("aria-describedby")) !== null) throw new Error("Apply is still described by a dry-run hint");
 	},
 	async expectActionLoadError(page, step) {
-		await page.getByText(step.text, { exact: true }).waitFor();
+		const notice = page.locator("[data-action-error]");
+		const status = notice.getByRole("status");
+		await status.waitFor();
+		if ((await status.innerText()).replace(/\s+/g, " ").trim() !== step.text) throw new Error("Unexpected action warning");
+		const details = notice.getByText(step.details, { exact: true });
+		if (await details.isVisible()) throw new Error("API details should start collapsed");
+		await notice.getByText("API details").click();
+		await details.waitFor();
 	},
 	async expectNoActionLoadError(page) {
-		await page.getByText("Unable to load action state and permissions", { exact: false }).waitFor({ state: "detached" });
+		await page.locator("[data-action-error]").waitFor({ state: "detached" });
 	},
 	async retryActionPermission(page) {
 		await page.getByRole("button", { name: "Retry permission check", exact: true }).click();
 	},
 	async expectActionLock(page, step) {
-		const lock = page.locator(`[data-resource-action="${step.row}"] p`).filter({ hasText: "Needs " });
+		const lock = page.locator(`[data-resource-action="${step.row}"] p`).filter({ hasText: "Requires " });
 		if (!step.locked) {
 			// A missing row also has no lock, so the row must be there.
 			await page.locator(`[data-resource-action="${step.row}"]`).waitFor();

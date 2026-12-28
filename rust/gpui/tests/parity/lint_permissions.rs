@@ -50,10 +50,18 @@ pub(super) fn act(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step: &
             "unexpected diagnostic {:?}",
             string(step, "message")
         ),
-        "expectActionLoadError" => assert_eq!(
-            window.find("action-load-error").label(),
-            Some(string(step, "text"))
-        ),
+        "expectActionLoadError" => {
+            assert_eq!(
+                window.find("action-load-error").label(),
+                Some(string(step, "text"))
+            );
+            assert!(window.try_find("action-error-details").is_none());
+            window.click("action-error-toggle", cx);
+            assert_eq!(
+                window.find("action-error-details").label(),
+                Some(string(step, "details"))
+            );
+        }
         "expectNoActionLoadError" => assert!(window.try_find("action-load-error").is_none()),
         "retryActionPermission" => window.click("action-load-retry", cx),
         "expectActionLock" => {
