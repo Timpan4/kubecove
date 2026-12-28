@@ -90,6 +90,7 @@
         { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
         { "action": "backToKinds" },
         { "action": "expectDetailClosed" },
+        { "action": "dockControl", "operation": "expand" },
         { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
         { "action": "openKindPicker" },
         { "action": "expectKindChecked", "kind": "Deployment", "checked": true },

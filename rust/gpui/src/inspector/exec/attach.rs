@@ -183,7 +183,7 @@ impl Inspector {
         let open = matches!(&self.detail, Detail::Ready(detail)
             if target.uid.is_some() && opened_uid(detail) == target.uid);
         if open {
-            self.set_tab(DetailTab::Exec, window, cx);
+            self.set_tab(DetailTab::Details, window, cx);
             self.open_debug_form(window, cx);
         } else {
             self.open_resource_on(target.resource, Some(DetailTab::Exec), window, cx);

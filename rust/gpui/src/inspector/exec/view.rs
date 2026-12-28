@@ -41,7 +41,11 @@ fn tab_title(tab: &ExecTab) -> String {
     )
 }
 
-fn belongs_to_pod(tab: &ExecTab, detail: &ResourceDetail) -> bool {
+fn inline_candidate(tab: &ExecTab, detail: &ResourceDetail) -> bool {
+    // Debug attachments stay docked so their status and Attach action remain visible.
+    if tab.attached() {
+        return false;
+    }
     let resource = &detail.data.summary;
     let target = &tab.target.resource;
     let uid = super::pod_state::details_uid(&detail.data).or(detail.listed_uid.as_deref());
@@ -76,7 +80,7 @@ impl Inspector {
         }
         self.exec
             .active()
-            .is_some_and(|tab| belongs_to_pod(tab, detail))
+            .is_some_and(|tab| inline_candidate(tab, detail))
     }
 
     pub(in crate::inspector) fn exec_view(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -158,7 +162,7 @@ impl Inspector {
             .exec
             .tabs
             .iter()
-            .rfind(|tab| belongs_to_pod(tab, detail))
+            .rfind(|tab| inline_candidate(tab, detail))
             .map(|tab| tab.key);
         let inline = self.inline_exec();
         let start = div()

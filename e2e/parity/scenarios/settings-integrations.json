@@ -544,6 +544,7 @@
         { "action": "showSettingsSection", "section": "Remote server" },
         { "action": "clickSettingsButton", "label": "Sign out" },
         { "action": "confirmExecLeave", "choice": "stay" },
+        { "action": "dockControl", "operation": "expand" },
         { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
         { "action": "expectSettingsText", "value": "Connected to http://127.0.0.1:43117." },
         { "action": "clickSettingsButton", "label": "Sign out" },

@@ -31,6 +31,7 @@
         { "action": "expectExecState", "container": "sidecar", "status": "running", "contains": "Controlled exec sidecar" },
         { "action": "execControl", "operation": "start", "container": "app", "command": "/bin/sh" },
         { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
+        { "action": "dockControl", "operation": "scrollTabs", "to": "start" },
         { "action": "execControl", "operation": "close", "container": "sidecar", "tab": 0 },
         { "action": "expectExecState", "container": "app", "status": "running", "contains": "Controlled exec app" },
         { "action": "openLiveSessionPopover" },

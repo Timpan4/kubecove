@@ -46,6 +46,7 @@
 	const docked = $derived(
 		sessionDock.tabs.filter(
 			(tab) =>
+				!tab.attach &&
 				tab.resource.cluster === resource.cluster &&
 				tab.resource.namespace === resource.namespace &&
 				tab.resource.name === resource.name &&
