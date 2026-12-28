@@ -103,6 +103,7 @@ pub(in crate::inspector) struct ActionsState {
     /// The loaded baseline. It stays while `load` reads again after an action.
     pub(super) state: Option<ResourceActionState>,
     /// The baseline read: `Ready` holds `state`, `Failed` leaves it empty.
+    pub(super) error_expanded: bool,
     pub(super) load: Fetch<()>,
     /// The numeric replica draft. Other row deltas live in `edits`.
     pub(super) replicas: Option<i32>,
@@ -269,6 +270,7 @@ impl Inspector {
             filter,
             query: String::new(),
             state: None,
+            error_expanded: false,
             load: Fetch::Idle,
             replicas: None,
             edits: ResourceActionEdits::default(),
@@ -301,6 +303,7 @@ impl Inspector {
             kubeconfig_env_var: None,
         });
         let read = timings.measure("get_resource_action_state", read);
+        actions.error_expanded = false;
         actions.load = Fetch::start(cx.spawn_in(window, async move |this, cx| {
             let result = read.await;
             let _ = this.update_in(cx, |this, window, cx| {

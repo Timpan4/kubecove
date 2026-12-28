@@ -11,7 +11,7 @@
 		Input,
 		Spinner,
 	} from "@/components/ui/svelte";
-	import { ChevronRight, LockKeyhole, Search } from "lucide-svelte";
+	import { Activity, Box, Boxes, ChevronRight, CircleCheck, LockKeyhole, Pause, RefreshCw, RotateCcw, Search, SlidersHorizontal, StickyNote, Tag, Trash2, TriangleAlert } from "lucide-svelte";
 	import DeleteReviewSummary from "./DeleteReviewSummary.svelte";
 	import { loadingDelay } from "@/lib/loading-delay.svelte";
 	import type { TauriClient } from "@/lib/tauri";
@@ -111,7 +111,12 @@
 	const actionState = $derived(current.actionState);
 	const edits = $derived(current.edits);
 	const review = $derived(current.review);
-	const rows = $derived(resourceActionRows(resource));
+	const icons = {
+		replicas: Boxes, rollout: Pause, restart: RefreshCw, rollback: RotateCcw,
+		image: Box, environment: SlidersHorizontal, resources: Activity,
+		labels: Tag, annotations: StickyNote, delete: Trash2,
+	} satisfies Record<ResourceActionRowId, typeof Tag>;
+	const rows = $derived(resourceActionRows(resource).map((row) => ({ ...row, Icon: icons[row.id] })));
 	const visibleRows = $derived.by(() => {
 		const query = filter.trim().toLocaleLowerCase();
 		return rows.filter((row) => !query || `${row.label} ${row.group} ${row.search}`.toLocaleLowerCase().includes(query));
@@ -162,11 +167,30 @@
 		const entry = newMetadata[field];
 		if (session.draft(addMetadata(field, entry.name, entry.value))) newMetadata = { ...newMetadata, [field]: { name: "", value: "" } };
 	}
+
+	const missing = $derived(current.loadError?.includes(`"${resource.name}" not found`));
 </script>
 
 <div class="flex h-full min-h-0 flex-col overflow-auto text-sm">
+	{#if current.loadError}
+		<div class="mb-4 flex flex-wrap items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs" data-action-error>
+			<TriangleAlert class="size-5 text-amber-300" aria-hidden="true" />
+			<div class="min-w-40 flex-1">
+				<div role="status">
+					<strong class="text-sm font-semibold">{missing ? `${resource.kind} not found` : "Permission check failed"}</strong>
+					<p class="mt-1 text-muted-foreground">Permissions couldn’t be verified. All actions are locked.</p>
+				</div>
+				<details class="mt-2">
+					<summary class="w-fit cursor-pointer text-amber-300">API details</summary>
+					<code class="mt-2 block whitespace-pre-wrap [overflow-wrap:anywhere]">{current.loadError}</code>
+				</details>
+			</div>
+			<Button variant="outline" size="sm" aria-label="Retry permission check" disabled={current.loading} onclick={() => session.retry()}><RefreshCw aria-hidden="true" />Retry check</Button>
+		</div>
+	{/if}
 	<div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
 		<div class="flex flex-wrap items-center gap-2 text-xs">
+			<h3 class="font-semibold text-sm">{resource.kind} actions</h3>
 			{#if actionState?.replicas !== undefined}<span class="rounded-full border bg-muted/30 px-2 py-1 tabular-nums">Desired {actionState.replicas}</span>{/if}
 			{#if actionState?.paused !== undefined}<span class="rounded-full border bg-muted/30 px-2 py-1">{actionState.paused ? "Paused" : "Running"}</span>{/if}
 			{#if actionState?.revisions.length}<span class="rounded-full border bg-muted/30 px-2 py-1">{actionState.revisions.length} revisions</span>{/if}
@@ -179,15 +203,13 @@
 		</label>
 	</div>
 
-	{#if current.loadError}<div class="flex flex-wrap items-center justify-between gap-2 border-b border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive" role="status"><span>Unable to load action state and permissions. Actions remain locked. {current.loadError}</span><Button variant="ghost" size="sm" disabled={current.loading} onclick={() => session.retry()}>Retry permission check</Button></div>{/if}
-	{#if current.result}<p class="border-b border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-300" role="status">{current.result}</p>{/if}
 	{#if current.inlineStatus}<p class="flex items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground" role="status"><Spinner />{current.inlineStatus}</p>{/if}
 	{#if rows.length === 0}<p class="py-8 text-muted-foreground">Actions are not available for this resource.</p>{/if}
 	{#if rows.length > 0 && visibleRows.length === 0}<p class="py-8 text-muted-foreground">No action matches “{filter}”.</p>{/if}
 
 	{#each groups as group (group)}
-		{#if group}<h3 class="mt-4 border-b px-1 pb-2 text-xs font-semibold text-muted-foreground">{group}</h3>{/if}
-		<div class="divide-y">
+		{#if group && resource.kind !== "Pod"}<h3 class="mt-4 border-b px-1 pb-2 text-xs font-semibold text-muted-foreground">{group}</h3>{/if}
+		<div class={["divide-y", !group && "border-t"]}>
 			{#each visibleRows.filter((row) => row.group === group) as row (row.id)}
 				{@const rowAction = actionForRow(row, actionState)}
 				{@const permission = permissionForAction(actionState, rowAction)}
@@ -195,25 +217,26 @@
 				{@const isExpanded = expanded === row.id}
 				{@const pendingText = pendingRowLabel(edits, row.id)}
 				<article class="py-3 pl-1" data-resource-action={row.id}>
-					<div class="flex flex-wrap items-start justify-between gap-3">
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<row.Icon class={row.id === "delete" ? "size-4 text-destructive" : "size-4 text-muted-foreground"} aria-hidden="true" />
 						<div class="min-w-0 flex-1">
-							<div class="flex items-center gap-2 font-medium">{row.label}{#if pendingText}<span class="rounded-full bg-sky-500/10 px-2 py-0.5 text-label font-normal text-sky-300">Pending</span>{/if}</div>
-							<p class="mt-1 break-words text-xs text-muted-foreground">{currentRowLabel(row, actionState, resource.kind)}</p>
+							<div class="flex items-center gap-2 font-medium"><span class={row.id === "delete" ? "text-destructive" : ""}>{row.id === "delete" && resource.kind === "Pod" ? "Delete pod" : row.label}</span>{#if pendingText}<span class="rounded-full bg-sky-500/10 px-2 py-0.5 text-label font-normal text-sky-300">Pending</span>{/if}</div>
+							{#if actionState}<p class="mt-1 break-words text-xs text-muted-foreground">{currentRowLabel(row, actionState, resource.kind)}</p>{/if}
 							{#if pendingText}<p class="mt-1 text-xs text-sky-300">{pendingText}</p>{/if}
-							{#if !canAct}<p class="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><LockKeyhole class="size-3.5" aria-hidden="true" />Needs {permission?.requiredPermission || fallbackPermission(rowAction, resource.kind)}{#if permission?.reason}<span>· {permission.reason}</span>{:else if !permission}<span>· Permission has not been confirmed</span>{/if}</p>{/if}
+							{#if !canAct}<p class="mt-1 flex items-center gap-1 text-xs text-muted-foreground">Requires <code>{permission?.requiredPermission || fallbackPermission(rowAction, resource.kind)}</code>{#if permission?.reason}<span>· {permission.reason}</span>{:else if !permission && !current.loadError}<span>· Permission has not been confirmed</span>{/if}</p>{/if}
 						</div>
 						<div class="flex shrink-0 items-center gap-2">
 							{#if pendingText && row.action === "edit"}<Button variant="ghost" size="sm" onclick={() => revert(row.id)}>Revert</Button>{/if}
 							{#if row.id === "delete"}
-								<Button variant="destructive" size="sm" disabled={!canAct || current.loading} onclick={() => session.review("delete")}>Delete</Button>
+								<Button variant="destructive" size="sm" disabled={!canAct || current.loading} onclick={() => session.review("delete")}>{#if !canAct}<LockKeyhole aria-hidden="true" />{/if}Delete</Button>
 							{:else if row.id === "restart"}
-								<Button variant="outline" size="sm" disabled={!canAct || current.loading} onclick={() => session.review("restart")}>Restart</Button>
+								<Button variant="outline" size="sm" disabled={!canAct || current.loading} onclick={() => session.review("restart")}>{#if !canAct}<LockKeyhole aria-hidden="true" />{/if}Restart</Button>
 							{:else if row.id === "rollout"}
-								<Button variant="outline" size="sm" disabled={!canAct || current.loading} onclick={() => session.review(rowAction)}>{actionState?.paused ? "Resume" : "Pause"}</Button>
+								<Button variant="outline" size="sm" disabled={!canAct || current.loading} onclick={() => session.review(rowAction)}>{#if !canAct}<LockKeyhole aria-hidden="true" />{/if}{actionState?.paused ? "Resume" : "Pause"}</Button>
 							{:else if row.id === "rollback"}
-								<Button variant="outline" size="sm" disabled={!canAct || current.loading || actionState?.revisions.length === 0} onclick={() => (expanded = isExpanded ? null : row.id)}>{isExpanded ? "Close" : "Roll back"}</Button>
+								<Button variant="outline" size="sm" disabled={!canAct || current.loading || actionState?.revisions.length === 0} onclick={() => (expanded = isExpanded ? null : row.id)}>{#if !canAct}<LockKeyhole aria-hidden="true" />{/if}{isExpanded ? "Close" : "Roll back"}</Button>
 							{:else}
-								<Button variant="outline" size="sm" disabled={!canAct || current.loading} aria-expanded={isExpanded} onclick={() => (expanded = isExpanded ? null : row.id)}>{isExpanded ? "Done" : "Edit"}</Button>
+								<Button variant="outline" size="sm" disabled={!canAct || current.loading} aria-expanded={isExpanded} onclick={() => (expanded = isExpanded ? null : row.id)}>{#if !canAct}<LockKeyhole aria-hidden="true" />{/if}{isExpanded ? "Done" : "Edit"}</Button>
 							{/if}
 						</div>
 					</div>
@@ -304,6 +327,9 @@
 
 	{#if current.loadError && rows.length === 0}<p class="py-6 text-xs text-muted-foreground">The resource kind is outside the selected-resource action allowlist.</p>{/if}
 
+	{#if current.result}
+		<p class="flex items-center gap-2 border-t py-3 text-xs text-muted-foreground" data-action-result><CircleCheck class="size-4 shrink-0 text-emerald-300" aria-hidden="true" />Last operation <span class="text-foreground" role="status">{current.result}</span></p>
+	{/if}
 	{#if pending}
 		<div class="sticky bottom-0 mt-auto flex flex-wrap items-center justify-between gap-3 border-t bg-background px-3 py-2 shadow-sm">
 			<div class="text-xs text-muted-foreground">{pendingEditCount(edits)} pending changes</div>

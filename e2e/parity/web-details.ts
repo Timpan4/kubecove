@@ -152,7 +152,7 @@ export const detailsActions = {
 		await page.getByRole("status").filter({ hasText: new RegExp(`^${escapeRegExp(step.text)}$`) }).waitFor();
 	},
 	async expectNoActionResult(page) {
-		if (await page.locator('p[role="status"].text-emerald-300').count()) throw new Error("An action result is shown");
+		if (await page.locator("[data-action-result]").count()) throw new Error("An action result is shown");
 	},
 	async editYaml(page) {
 		await page.getByRole("button", { name: "Edit YAML", exact: true }).click({ force: true });

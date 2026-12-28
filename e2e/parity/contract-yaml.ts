@@ -57,7 +57,7 @@ export const yamlSteps = {
 	expectNoYamlDiagnostic: (item) => ({ message: string(item.message) }),
 	expectYamlApplyDescription: (item) => ({ text: string(item.text) }),
 	expectNoYamlApplyDescription: noPayload,
-	expectActionLoadError: (item) => ({ text: string(item.text) }),
+	expectActionLoadError: (item) => ({ text: string(item.text), details: string(item.details) }),
 	expectNoActionLoadError: noPayload,
 	retryActionPermission: noPayload,
 	expectActionLock: (item) => {

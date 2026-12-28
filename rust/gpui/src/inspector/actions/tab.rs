@@ -34,6 +34,10 @@ fn header(actions: &ActionsState, permissions_loading: bool) -> Div {
         .flex_wrap()
         .items_center()
         .gap(px(8.))
+        .child(ui::semibold(ui::sm(format!(
+            "{} actions",
+            actions.resource().kind
+        ))))
         .when_some(state.and_then(|state| state.replicas), |row, replicas| {
             row.child(chip(format!("Desired {replicas}")))
         })
@@ -105,6 +109,10 @@ fn row_button(actions: &ActionsState, row: &ActionRow, cx: &mut Context<Inspecto
         .id(SharedString::from(format!("action-{}", id.key())))
         .test_support()
         .aria_label(label)
+        .gap(px(6.))
+        .when(!actions::allowed(state, action), |b| {
+            b.child(ui::icon("lock-keyhole", 14., Tokens::muted_foreground()))
+        })
         .child(label);
     let button = if disabled {
         button
@@ -132,6 +140,24 @@ fn action_row(
         .iter()
         .find(|(id, _)| *id == row.id)
         .map(|(_, label)| label.clone());
+    let icon = match row.id {
+        RowId::Labels => "tag",
+        RowId::Annotations => "sticky-note",
+        RowId::Delete => "trash-2",
+        RowId::Replicas => "boxes",
+        RowId::Rollout => "pause",
+        RowId::Restart => "refresh-cw",
+        RowId::Rollback => "rotate-ccw",
+        RowId::Image => "box",
+        RowId::Environment => "sliders-horizontal",
+        RowId::Resources => "activity",
+    };
+    let danger = row.id == RowId::Delete;
+    let label = if danger && actions.resource().kind == "Pod" {
+        "Delete pod"
+    } else {
+        row.label
+    };
     let mut info = div()
         .flex_1()
         .min_w_0()
@@ -140,7 +166,10 @@ fn action_row(
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .child(ui::medium(ui::sm(row.label)))
+                .child(
+                    ui::medium(ui::sm(label))
+                        .when(danger, |text| text.text_color(Tokens::destructive())),
+                )
                 .when(pending.is_some(), |label| {
                     label.child(
                         ui::text("Pending", 11.2, 16.)
@@ -152,15 +181,9 @@ fn action_row(
                     )
                 }),
         )
-        .child(
-            ui::muted(ui::xs(
-                actions
-                    .current_labels
-                    .iter()
-                    .find(|(id, _)| *id == row.id)
-                    .map_or_default(|(_, label)| label.clone()),
-            ))
-            .mt(px(4.)),
+        .when_some(
+            actions.current_labels.iter().find(|(id, _)| *id == row.id),
+            |info, (_, value)| info.child(ui::muted(ui::xs(value.clone())).mt(px(4.))),
         );
     if let Some(pending) = pending.clone() {
         info = info.child(ui::xs(pending).mt(px(4.)).text_color(Palette::sky300()));
@@ -174,11 +197,12 @@ fn action_row(
             Some(permission) => {
                 (!permission.reason.is_empty()).then(|| format!("· {}", permission.reason))
             }
+            None if actions.load.failure().is_some() => None,
             None => Some("· Permission has not been confirmed".into()),
         };
         let lock = match &reason {
-            Some(reason) => format!("Needs {needs} {reason}"),
-            None => format!("Needs {needs}"),
+            Some(reason) => format!("Requires {needs} {reason}"),
+            None => format!("Requires {needs}"),
         };
         info = info.child(
             div()
@@ -189,8 +213,7 @@ fn action_row(
                 .flex()
                 .items_center()
                 .gap(px(4.))
-                .child(ui::icon("lock-keyhole", 14., Tokens::muted_foreground()))
-                .child(ui::muted(ui::xs(format!("Needs {needs}"))))
+                .child(ui::muted(ui::xs(format!("Requires {needs}"))))
                 .children(reason.map(|reason| ui::muted(ui::xs(reason)))),
         );
     }
@@ -259,16 +282,25 @@ fn action_row(
     div()
         .id(SharedString::from(format!("action-row-{}", row.id.key())))
         .test_support()
-        .aria_label(row.label)
+        .aria_label(label)
         .py(px(12.))
         .pl(px(4.))
         .child(
             div()
                 .flex()
                 .flex_wrap()
-                .items_start()
+                .items_center()
                 .justify_between()
                 .gap(px(12.))
+                .child(ui::icon(
+                    icon,
+                    16.,
+                    if danger {
+                        Tokens::destructive()
+                    } else {
+                        Tokens::muted_foreground()
+                    },
+                ))
                 .child(info)
                 .child(controls),
         )
@@ -281,62 +313,82 @@ fn action_row(
         )
 }
 
-fn notice(id: &'static str, text: String, success: bool) -> impl IntoElement {
-    let (border, background, foreground) = if success {
-        (
-            Palette::emerald500(0.3),
-            Palette::emerald500(0.05),
-            Palette::emerald300(),
-        )
+fn load_error(actions: &ActionsState, error: &str, cx: &mut Context<Inspector>) -> Div {
+    let resource = actions.resource();
+    let title = if error.contains(&format!("\"{}\" not found", resource.name)) {
+        format!("{} not found", resource.kind)
     } else {
-        (
-            Tokens::destructive().opacity(0.3),
-            Tokens::destructive().opacity(0.05),
-            Tokens::destructive(),
-        )
+        "Permission check failed".to_owned()
     };
-    ui::xs(text.clone())
-        .id(id)
+    let expanded = actions.error_expanded;
+    let details = button(Variant::Ghost, 24., false)
+        .id("action-error-toggle")
         .test_support()
-        .aria_label(text)
-        .role(gpui_kit::Role::Status)
-        .px(px(12.))
-        .py(px(8.))
-        .border_b_1()
-        .border_color(border)
-        .bg(background)
-        .text_color(foreground)
-}
-
-/// The failed permission read: every action stays locked until the retry
-/// succeeds. A retry replaces the failure, so this never shows during a read.
-fn load_error(error: &str, cx: &mut Context<Inspector>) -> Div {
-    let text =
-        format!("Unable to load action state and permissions. Actions remain locked. {error}");
-    let retry = button(Variant::Ghost, 28., false)
+        .aria_label("API details")
+        .child(ui::icon(
+            if expanded {
+                "chevron-down"
+            } else {
+                "chevron-right"
+            },
+            14.,
+            Palette::amber300(),
+        ))
+        .child("API details")
+        .on_click(cx.listener(|this, _, _, cx| {
+            if let Some(actions) = this.actions_state() {
+                actions.error_expanded = !actions.error_expanded;
+                cx.notify();
+            }
+        }));
+    let retry = button(Variant::Outline, 28., false)
         .id("action-load-retry")
         .test_support()
         .aria_label("Retry permission check")
-        .child("Retry permission check")
+        .gap(px(6.))
+        .child(ui::icon("refresh-cw", 14., Tokens::foreground()))
+        .child("Retry check")
         .on_click(cx.listener(|this, _, window, cx| this.load_action_state(window, cx)));
+    let explanation = "Permissions couldn’t be verified. All actions are locked.";
     div()
         .flex()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap(px(8.))
-        .px(px(12.))
-        .py(px(8.))
-        .border_b_1()
-        .border_color(Tokens::destructive().opacity(0.3))
-        .bg(Tokens::destructive().opacity(0.05))
+        .flex_none()
+        .items_start()
+        .gap(px(12.))
+        .p(px(12.))
+        .mb(px(16.))
+        .rounded_lg()
+        .border_1()
+        .border_color(Palette::amber500(0.3))
+        .bg(Palette::amber500(0.05))
+        .child(ui::icon("triangle-alert", 20., Palette::amber300()))
         .child(
-            ui::xs(text.clone())
-                .id("action-load-error")
-                .test_support()
-                .aria_label(text)
-                .role(gpui_kit::Role::Status)
-                .text_color(Tokens::destructive()),
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(
+                    div()
+                        .id("action-load-error")
+                        .test_support()
+                        .aria_label(format!("{title} {explanation}"))
+                        .role(gpui_kit::Role::Status)
+                        .child(ui::semibold(ui::sm(title)))
+                        .child(
+                            ui::muted(ui::xs(explanation))
+                                .mt(px(4.))
+                                .whitespace_normal(),
+                        ),
+                )
+                .child(div().flex().mt(px(6.)).child(details))
+                .when(expanded, |col| {
+                    col.child(
+                        ui::xs(error.to_owned())
+                            .whitespace_normal()
+                            .id("action-error-details")
+                            .test_support()
+                            .aria_label(error.to_owned()),
+                    )
+                }),
         )
         .child(retry)
 }
@@ -373,14 +425,13 @@ pub(in crate::inspector) fn actions_tab(
         .flex_1()
         .min_h_0()
         .overflow_y_scroll()
-        .child(header(actions, permissions_loading))
-        .children(actions.load.failure().map(|error| load_error(error, cx)))
         .children(
             actions
-                .result
-                .clone()
-                .map(|result| notice("action-result", result, true)),
-        );
+                .load
+                .failure()
+                .map(|error| load_error(actions, error, cx)),
+        )
+        .child(header(actions, permissions_loading));
     if actions.rows.is_empty() {
         body = body
             .child(ui::muted(ui::sm("Actions are not available for this resource.")).py(px(32.)));
@@ -398,21 +449,50 @@ pub(in crate::inspector) fn actions_tab(
         let rows: Vec<&&ActionRow> = visible.iter().filter(|row| row.group == group).collect();
         let last = rows.len().saturating_sub(1);
         body = body
-            .when(!group.is_empty(), |body| {
-                body.child(
-                    ui::semibold(ui::muted(ui::xs(group)))
-                        .mt(px(16.))
-                        .px(px(4.))
-                        .pb(px(8.))
-                        .border_b_1()
-                        .border_color(Tokens::border()),
-                )
-            })
-            .child(div().children(rows.iter().enumerate().map(|(index, row)| {
-                action_row(actions, row, cx).when(index < last, |row| {
-                    row.border_b_1().border_color(Tokens::border())
-                })
-            })));
+            .when(
+                !group.is_empty() && actions.resource().kind != "Pod",
+                |body| {
+                    body.child(
+                        ui::semibold(ui::muted(ui::xs(group)))
+                            .mt(px(16.))
+                            .px(px(4.))
+                            .pb(px(8.))
+                            .border_b_1()
+                            .border_color(Tokens::border()),
+                    )
+                },
+            )
+            .child(
+                div()
+                    .when(group.is_empty(), |d| {
+                        d.border_t_1().border_color(Tokens::border())
+                    })
+                    .children(rows.iter().enumerate().map(|(index, row)| {
+                        action_row(actions, row, cx).when(index < last, |row| {
+                            row.border_b_1().border_color(Tokens::border())
+                        })
+                    })),
+            );
+    }
+    if let Some(result) = &actions.result {
+        body = body.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .py(px(12.))
+                .border_t_1()
+                .border_color(Tokens::border())
+                .child(ui::icon("circle-check", 16., Palette::emerald300()))
+                .child(ui::muted(ui::xs("Last operation")))
+                .child(
+                    ui::xs(result.clone())
+                        .id("action-result")
+                        .test_support()
+                        .aria_label(result.clone())
+                        .role(gpui_kit::Role::Status),
+                ),
+        );
     }
     let pending = (actions.pending() > 0).then(|| {
         let can_check = actions::allowed(actions.state.as_ref(), ResourceActionKind::Edit)
