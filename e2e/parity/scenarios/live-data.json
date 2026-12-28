@@ -38,15 +38,15 @@
     },
     {
       "id": "live-reconnecting.recovery",
-      "title": "A lost watch preserves rows and catches up without duplicates",
+      "title": "A lost watch preserves rows and keeps the notice height stable through recovery",
       "steps": [
         { "action": "openResources" },
-        { "action": "expectLiveState", "label": "Live" },
+        { "action": "expectLiveState", "label": "Live", "singleLineSlot": true },
         { "action": "replayLiveData", "script": "reconnecting" },
-        { "action": "expectLiveState", "label": "Reconnecting", "notice": "Showing last observed state. Activity indicators are paused until live updates recover." },
+        { "action": "expectLiveState", "label": "Reconnecting", "singleLineSlot": true, "notice": "Showing last observed state. Activity indicators are paused until live updates recover." },
         { "action": "expectResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" },
         { "action": "replayLiveData", "script": "connected" },
-        { "action": "expectLiveState", "label": "Live" },
+        { "action": "expectLiveState", "label": "Live", "singleLineSlot": true },
         { "action": "expectResource", "kind": "Deployment", "namespace": "payments", "name": "payments-api" }
       ]
     },

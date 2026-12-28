@@ -146,6 +146,7 @@ export const sessionsSteps = {
 		return withOptional({
 			label: string(item.label),
 		}, {
+			singleLineSlot: item.singleLineSlot !== undefined ? boolean(item.singleLineSlot) : undefined,
 			notice: item.notice !== undefined ? string(item.notice) : undefined,
 		});
 	},

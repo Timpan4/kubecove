@@ -186,6 +186,8 @@ impl Inspector {
         let mut section = div()
             .flex()
             .flex_col()
+            // Header, two summary lines and the collapsed evidence disclosure.
+            .min_h(px(152.))
             .gap(px(12.))
             .p(px(12.))
             .rounded(px(8.))

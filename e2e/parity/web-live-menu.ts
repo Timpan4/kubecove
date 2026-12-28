@@ -17,6 +17,10 @@ export const liveMenuActions = {
 	async expectLiveState(page, step) {
 		await page.getByRole("button", { name: "Live updates and refresh options" }).first().getByText(step.label, { exact: true }).waitFor();
 		if (step.notice) await page.getByText(step.notice, { exact: true }).first().waitFor();
+		if (step.singleLineSlot) {
+			const slot = await page.locator("[data-watch-notice-slot]").boundingBox();
+			if (slot?.height !== 28) throw new Error(`Expected a 28px watch footer, got ${slot?.height}px`);
+		}
 	},
 	async replayLiveData(page, step) {
 		await page.evaluate(`import('/src/lib/tauri-dev-mock-live.ts').then(m => m.replayLiveData(${JSON.stringify(step.script)}))`);

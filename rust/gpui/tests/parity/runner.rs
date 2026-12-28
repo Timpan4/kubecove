@@ -519,7 +519,7 @@ pub(super) fn run_scenario(
         if !scenario_clock && step["action"] == "expectLiveState" && step["notice"].is_string() {
             // Match the web driver's wait for the notice to appear.
             cx.background_executor
-                .advance_clock(std::time::Duration::from_millis(500));
+                .advance_clock(std::time::Duration::from_millis(1500));
             cx.run_until_parked();
         } else if !scenario_clock
             && matches!(
@@ -528,8 +528,13 @@ pub(super) fn run_scenario(
             )
         {
             // Give a recovered notice its minimum visible time, or let the context loader appear.
+            let delay = if step["action"] == "expectLiveState" {
+                1000
+            } else {
+                300
+            };
             cx.background_executor
-                .advance_clock(std::time::Duration::from_millis(300));
+                .advance_clock(std::time::Duration::from_millis(delay));
             cx.run_until_parked();
         }
         if step["action"] == "replayLiveData" && !scenario_clock {

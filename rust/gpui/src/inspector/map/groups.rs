@@ -2,7 +2,9 @@
 //! Mirrors `resourceBrowserGroups.svelte.ts`. The counts come from `topology::groups`.
 
 use super::{Inspector, TopologyLoad};
-use crate::inspector::live_status::{STALE_NOTICE_DELAY, waiting_for_watch};
+use crate::inspector::live_status::{
+    STALE_NOTICE_DELAY, STALE_NOTICE_MIN_VISIBLE, waiting_for_watch,
+};
 use crate::inspector::watch_status::LiveStatus;
 use crate::model::{PreparedRows, RowsId, SelectionIdentity, Visible};
 use crate::topology::{
@@ -183,6 +185,7 @@ impl Inspector {
             "map-groups-stale",
             waiting_for_watch(freshness.map),
             STALE_NOTICE_DELAY,
+            STALE_NOTICE_MIN_VISIBLE,
         );
         failed || waiting.shown()
     }

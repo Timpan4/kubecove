@@ -62,7 +62,12 @@ impl Episode {
     }
 
     /// The phase at `now` and the instant it next changes.
-    fn phase(self, now: Instant, show_delay: Duration) -> (Phase, Option<Instant>) {
+    fn phase(
+        self,
+        now: Instant,
+        show_delay: Duration,
+        min_visible: Duration,
+    ) -> (Phase, Option<Instant>) {
         let shown_at = self.started + show_delay;
         match (self.shown, self.finished) {
             // Settled before any frame rendered its indicator.
@@ -70,7 +75,7 @@ impl Episode {
             (None, None) if now < shown_at => (Phase::Waiting, Some(shown_at)),
             (_, None) => (Phase::Shown, None),
             (Some(shown), Some(_)) => {
-                let hidden_at = shown + MIN_VISIBLE;
+                let hidden_at = shown + min_visible;
                 if now >= hidden_at {
                     (Phase::Ready, None)
                 } else {
@@ -105,10 +110,16 @@ impl LoadingDelays {
     /// while the read it reports has not settled. Keys name one indicator,
     /// such as `"resources"` or `"sidebar-namespace-kinds:default"`.
     pub fn phase(&self, key: &str, pending: bool) -> Phase {
-        self.phase_after(key, pending, SHOW_DELAY)
+        self.phase_after(key, pending, SHOW_DELAY, MIN_VISIBLE)
     }
 
-    pub fn phase_after(&self, key: &str, pending: bool, show_delay: Duration) -> Phase {
+    pub fn phase_after(
+        &self,
+        key: &str,
+        pending: bool,
+        show_delay: Duration,
+        min_visible: Duration,
+    ) -> Phase {
         let mut frame = self.frame.borrow_mut();
         let Some(now) = frame.now else {
             return if pending {
@@ -123,7 +134,7 @@ impl LoadingDelays {
             (None, true) => Episode::new(now),
             // A new read during the minimum visible time keeps the indicator.
             (Some(episode), true) if episode.finished.is_some() => {
-                if episode.phase(now, show_delay).0.shown() {
+                if episode.phase(now, show_delay, min_visible).0.shown() {
                     Episode {
                         finished: None,
                         ..episode
@@ -138,7 +149,7 @@ impl LoadingDelays {
             },
             (Some(episode), _) => episode,
         };
-        let (phase, next) = episode.phase(now, show_delay);
+        let (phase, next) = episode.phase(now, show_delay, min_visible);
         if phase.shown() && episode.shown.is_none() {
             episode.shown = Some(now);
         }
@@ -270,6 +281,33 @@ mod tests {
         let frame = delays.frame.get_mut();
         frame.episodes.retain(|_, (_, seen)| *seen);
         phase
+    }
+
+    #[test]
+    fn watch_footer_hold_starts_when_drawn_and_does_not_extend_on_recovery() {
+        use super::super::live_status::{STALE_NOTICE_DELAY, STALE_NOTICE_MIN_VISIBLE};
+        let start = Instant::now();
+        let mut delays = LoadingDelays::default();
+        let mut watch = |ms, pending| {
+            delays.begin_frame(start + Duration::from_millis(ms), false);
+            delays.phase_after(
+                "watch",
+                pending,
+                STALE_NOTICE_DELAY,
+                STALE_NOTICE_MIN_VISIBLE,
+            )
+        };
+        assert_eq!(watch(0, true), Phase::Waiting);
+        assert_eq!(watch(1499, false), Phase::Ready);
+        assert_eq!(watch(1500, true), Phase::Waiting);
+        assert_eq!(watch(2999, true), Phase::Waiting);
+        assert_eq!(watch(3000, true), Phase::Shown);
+        assert_eq!(watch(3100, false), Phase::Shown);
+        assert_eq!(watch(3999, false), Phase::Shown);
+        assert_eq!(watch(4000, false), Phase::Ready);
+        assert_eq!(watch(4100, true), Phase::Waiting);
+        assert_eq!(watch(5600, true), Phase::Shown);
+        assert_eq!(watch(6700, false), Phase::Ready);
     }
 
     #[test]

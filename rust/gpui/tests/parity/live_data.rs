@@ -3,6 +3,12 @@ pub(super) fn apply(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, step:
     match string(step, "action") {
         "replayLiveData" | "mockTiming" | "expectWatchStart" => {}
         "expectLiveState" => {
+            if step["singleLineSlot"] == true {
+                assert_eq!(
+                    window.find("watch-notice-slot").bounds().size.height,
+                    gpui_kit::px(28.)
+                );
+            }
             let notices = [
                 window.try_find("live-notice"),
                 window.try_find("map-live-notice"),

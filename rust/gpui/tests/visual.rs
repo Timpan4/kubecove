@@ -381,7 +381,7 @@ mod visual {
                         // The stale-data notice appears after STALE_NOTICE_DELAY.
                         cx.run_until_parked();
                         act(&mut cx, handle, |_, _| {});
-                        cx.advance_clock(std::time::Duration::from_millis(500));
+                        cx.advance_clock(std::time::Duration::from_millis(1500));
                         act(&mut cx, handle, |window, _| {
                             assert_eq!(
                                 window.find("live-notice").label(),

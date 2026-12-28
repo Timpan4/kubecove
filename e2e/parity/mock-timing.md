@@ -103,12 +103,13 @@ installs its fake clock before load whenever a scenario uses `advanceClock`.
 Time still runs there unless the scenario also uses `controlClock`.
 
 The resource browser's stale-data notice ("Showing last observed state.")
-appears after 500 ms and stays for at least 300 ms once shown.
+appears in the footer after 1500 ms and stays for at least 1000 ms once shown.
+If updates resume during that second, the footer reports recovery for the remaining time.
 `live-menu.notice-delay` checks both boundaries and an early recovery using
 `controlClock`. In scenarios that leave the clock running, the native driver
 advances 250 ms after `replayLiveData` for the refresh throttle. Before
-`expectLiveState`, it advances 500 ms if the check expects a notice, or
-300 ms to let a recovered notice disappear.
+`expectLiveState`, it advances 1500 ms if the check expects a notice, or
+1000 ms to let a recovered notice disappear.
 
 The `loading-delay.` scenarios pause the web clock with `controlClock` before the
 resource table mounts, so both drivers measure the same intervals. The web mock

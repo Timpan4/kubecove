@@ -93,7 +93,7 @@
 			tokens.statusWidth + (multiContext ? 130 : 0) +
 			105 +
 			(showKind ? 100 : 0) +
-			(tableModel.columnVisibility.ready ? 70 : 0) +
+			(tableModel.columnVisibility.ready ? 100 : 0) +
 			(tableModel.columnVisibility.restarts ? 75 : 0) +
 			(cpuVisible ? 65 : 0) +
 			(memoryVisible ? 85 : 0) +
@@ -322,7 +322,7 @@
 					{#if multiContext}<col style="width: 130px;" />{/if}
 					<col style="width: 105px;" />
 					{#if showKind}<col style="width: 100px;" />{/if}
-					{#if tableModel.columnVisibility.ready}<col style="width: 70px;" />{/if}
+					{#if tableModel.columnVisibility.ready}<col style="width: 100px;" />{/if}
 					{#if tableModel.columnVisibility.restarts}<col style="width: 75px;" />{/if}
 					{#if cpuVisible}<col style="width: 65px;" />{/if}
 					{#if memoryVisible}<col style="width: 85px;" />{/if}

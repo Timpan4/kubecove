@@ -24,6 +24,7 @@ class LoadingTimer {
 	constructor(
 		private readonly changed: () => void,
 		private readonly showDelayMs = LOADING_SHOW_DELAY_MS,
+		private readonly minVisibleMs = LOADING_MIN_VISIBLE_MS,
 	) {}
 
 	update(pending: boolean): void {
@@ -42,7 +43,7 @@ class LoadingTimer {
 			this.dispose();
 			this.phase = "idle";
 		} else if (this.phase === "shown" && this.timer === undefined) {
-			const remaining = this.shownAt + LOADING_MIN_VISIBLE_MS - performance.now();
+			const remaining = this.shownAt + this.minVisibleMs - performance.now();
 			if (remaining <= 0) this.set("idle");
 			else
 				this.timer = setTimeout(() => {
@@ -74,9 +75,9 @@ class LoadingTimer {
  * starts at once; only the indicator and the content it replaces wait. Call during
  * component initialization.
  */
-export function loadingDelay(pending: () => boolean, showDelayMs = LOADING_SHOW_DELAY_MS): LoadingIndicator {
+export function loadingDelay(pending: () => boolean, showDelayMs = LOADING_SHOW_DELAY_MS, minVisibleMs = LOADING_MIN_VISIBLE_MS): LoadingIndicator {
 	let version = $state(0);
-	const timer = new LoadingTimer(() => version++, showDelayMs);
+	const timer = new LoadingTimer(() => version++, showDelayMs, minVisibleMs);
 	$effect(() => {
 		const isPending = pending();
 		untrack(() => timer.update(isPending));

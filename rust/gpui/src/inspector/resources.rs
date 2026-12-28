@@ -602,6 +602,7 @@ impl Inspector {
                     .into_any_element(),
                 _ => {
                     let panels = self.panels(window, cx);
+                    let (notices, footer) = self.live_notice(freshness, cx);
                     div()
                         .flex()
                         .flex_col()
@@ -611,7 +612,7 @@ impl Inspector {
                         .when_some(reveal, |body, opacity| body.opacity(opacity))
                         .child(self.top_bar(cx))
                         .children(self.named_view_notice(cx))
-                        .children(self.live_notice(freshness, cx))
+                        .children(notices)
                         .children(self.contexts_waiting_notice())
                         .children(self.page_warnings().enumerate().map(|(index, warning)| {
                             div()
@@ -628,6 +629,7 @@ impl Inspector {
                                 .child(ui::xs(warning.clone()))
                         }))
                         .child(panels)
+                        .child(footer)
                         .into_any_element()
                 }
             }

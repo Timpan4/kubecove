@@ -83,7 +83,8 @@ impl Column {
             // Fits "Deployment", the widest default kind: 79.5 px of 14 px Inter
             // plus 20 px cell padding, measured in both clients.
             Column::Kind => 100.,
-            Column::Ready => 70.,
+            // Keep "Not ready" and "Completed" on one line during rollouts.
+            Column::Ready => 100.,
             Column::Restarts => 75.,
             Column::Cpu => 65.,
             Column::Memory => 85.,
