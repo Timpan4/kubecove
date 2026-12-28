@@ -61,7 +61,7 @@
 	{#if trace}<p class="text-muted-foreground">Read {zonedTimestamp(trace.readAt, timezone)}</p>{/if}
 {/snippet}
 
-<section aria-label="Delivery" class="@container flex min-w-0 flex-col gap-3 rounded-md border bg-evidence p-3 text-xs">
+<section aria-label="Delivery" class="@container flex min-h-38 min-w-0 flex-col gap-3 rounded-md border bg-evidence p-3 text-xs">
 	<div class="flex min-h-7 flex-wrap items-center gap-2">
 		<h3 class="font-semibold uppercase text-muted-foreground">Delivery</h3>
 		{#if state && !loading.active}

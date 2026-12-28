@@ -365,14 +365,15 @@
 	);
 	const contextsLoading = loadingDelay(() => resourcesQuery.loadingContexts.length > 0);
 	const contextsLoadingText = $derived(contextsLoadingNotice(resourcesQuery.loadingContexts));
-	const staleNoticeDelayMs = 500;
+	const staleNoticeDelayMs = 1500;
+	const staleNoticeMinVisibleMs = 1000;
 	const tableStalePending = $derived(notice.table !== null && !notice.table.current && !notice.table.error
 		&& notice.table.status !== "partial" && notice.table.status !== "polling");
 	const mapStalePending = $derived(notice.map !== null && !notice.map.current && !notice.map.failed && !notice.map.error
 		&& (!notice.map.sharesTableError || notice.map.status === "reconnecting" || notice.map.status === "connecting")
 		&& notice.map.status !== "partial" && notice.map.status !== "polling");
-	const tableStale = loadingDelay(() => tableStalePending, staleNoticeDelayMs);
-	const mapStale = loadingDelay(() => mapStalePending, staleNoticeDelayMs);
+	const tableStale = loadingDelay(() => tableStalePending, staleNoticeDelayMs, staleNoticeMinVisibleMs);
+	const mapStale = loadingDelay(() => mapStalePending, staleNoticeDelayMs, staleNoticeMinVisibleMs);
 	const mapStaleShown = $derived(Boolean(notice.map && (notice.map.failed || notice.map.error || notice.map.sharesTableError || mapStale.shown)));
 	// Narrow the wording as soon as the panel that is still stale can keep the banner visible.
 	const onlyTableStale = $derived(tableStalePending && tableStale.shown && !mapStalePending);
@@ -393,6 +394,14 @@
 		return mapWatchNotice === tableNotice ? null : mapWatchNotice;
 	});
 	const sharedNotice = $derived(notice.map?.sharesTableError || (!mapNotice && tableNotice === mapWatchNotice));
+	const watchFooter = $derived.by(() => {
+		if (tableNotice !== "stale" && mapNotice !== "stale") return null;
+		if ((!notice.table || notice.table.current) && (!notice.map || notice.map.current)) {
+			return "Live updates restored.";
+		}
+		if (tableNotice === "stale") return noticeText("stale", notice.map && !sharedNotice ? "Table" : undefined);
+		return noticeText("stale", notice.table ? "Map" : undefined);
+	});
 	let mapNoticeElement = $state<HTMLDivElement>();
 	let mapPanelElement = $state<HTMLDivElement>();
 	let tableNoticeElement = $state<HTMLDivElement>();
@@ -642,13 +651,13 @@
 			<div class="min-h-[var(--kc-empty-height)]"></div>
 		{/if}
 	{:else}
-		{#if tableNotice}
+		{#if tableNotice && tableNotice !== "stale"}
 			{@const label = noticeText(tableNotice, notice.map && !sharedNotice ? "Table" : undefined)}
 			<div class="contents" bind:this={tableNoticeElement}>
 				{@render observationNotice(label, notice.table?.error, notice.table?.context)}
 			</div>
 		{/if}
-		{#if mapNotice}
+		{#if mapNotice && mapNotice !== "stale"}
 			<div class="contents" bind:this={mapNoticeElement}>
 				{@render observationNotice(noticeText(mapNotice, notice.table || notice.map?.error ? "Map" : undefined), notice.map?.error)}
 			</div>
@@ -684,6 +693,11 @@
 				{client} kubeconfigSourceKey={workspaceReadContext.kubeconfigSourceKey} scopeKey={selectionScopeKey} scopeRows={scopedRows}
 				group={groups.tableGroup} onGroupClear={() => { groups.clearTableGroup(); scope.pageIndex = 0; }}
 			/>
+		</div>
+		<div data-watch-notice-slot class="min-h-7 shrink-0">
+			{#if watchFooter}
+				<p role="status" class="rounded-md bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300">{watchFooter}</p>
+			{/if}
 		</div>
 	{/if}
 </div>

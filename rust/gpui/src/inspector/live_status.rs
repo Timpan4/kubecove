@@ -15,7 +15,8 @@ use gpui_kit::{
 };
 use std::time::Duration;
 
-pub(super) const STALE_NOTICE_DELAY: Duration = Duration::from_millis(500);
+pub(super) const STALE_NOTICE_DELAY: Duration = Duration::from_millis(1500);
+pub(super) const STALE_NOTICE_MIN_VISIBLE: Duration = Duration::from_secs(1);
 /// The notice for watches that open, recover or catch up.
 const STALE: &str =
     "Showing last observed state. Activity indicators are paused until live updates recover.";
@@ -335,7 +336,7 @@ impl Inspector {
         &self,
         freshness: NoticeFreshness,
         cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
+    ) -> (Vec<AnyElement>, AnyElement) {
         let (table_error, map_error) = self.notice_read_errors(&freshness);
         let shared_error = self.shared_read_error(table_error, map_error);
         let table_pending = waiting_for_watch(freshness.table);
@@ -349,11 +350,21 @@ impl Inspector {
         };
         let table_shown = self
             .loading
-            .phase_after("table-live-notice", table_pending, STALE_NOTICE_DELAY)
+            .phase_after(
+                "table-live-notice",
+                table_pending,
+                STALE_NOTICE_DELAY,
+                STALE_NOTICE_MIN_VISIBLE,
+            )
             .shown();
         let map_shown = self
             .loading
-            .phase_after("map-live-notice", map_pending, STALE_NOTICE_DELAY)
+            .phase_after(
+                "map-live-notice",
+                map_pending,
+                STALE_NOTICE_DELAY,
+                STALE_NOTICE_MIN_VISIBLE,
+            )
             .shown();
         let only_table_stale = table_pending && table_shown && !map_pending;
         let only_map_stale = map_pending && map_shown && !table_pending;
@@ -380,8 +391,17 @@ impl Inspector {
                 notice_text(status, map_stale)
             }
         });
+        // Only transient watch notices use the footer. Read failures and
+        // access limitations keep their immediate, in-flow panels.
         let mut notices = Vec::new();
+        let mut footer = div()
+            .id("watch-notice-slot")
+            .test_support()
+            .flex_none()
+            .min_h(px(28.));
+        let mut transient = None;
         if let Some(label) = table {
+            let is_stale = label == STALE && table_error.is_none();
             let label = if freshness.map.is_some() && !shared_error && map != table {
                 SharedString::from(
                     label.replace("Activity indicators", "Table activity indicators"),
@@ -389,15 +409,20 @@ impl Inspector {
             } else {
                 SharedString::from(label)
             };
-            notices.push(self.live_notice_panel(
-                NoticeSurface::Table,
-                "live-notice",
-                label,
-                table_error,
-                cx,
-            ));
+            if is_stale {
+                transient = Some(("live-notice", label));
+            } else {
+                notices.push(self.live_notice_panel(
+                    NoticeSurface::Table,
+                    "live-notice",
+                    label,
+                    table_error,
+                    cx,
+                ));
+            }
         }
         if let Some(label) = map.filter(|_| map != table) {
+            let is_stale = label == STALE;
             let label = if freshness.table.is_some() {
                 SharedString::from(label.replace("Activity indicators", "Map activity indicators"))
             } else {
@@ -410,9 +435,37 @@ impl Inspector {
             };
             let error = map_error
                 .filter(|_| !shared_error && freshness.map != Some(LiveStatus::RefreshFailed));
-            notices.push(self.live_notice_panel(NoticeSurface::Map, id, label, error, cx));
+            if is_stale && error.is_none() {
+                transient = Some((id, label));
+            } else {
+                notices.push(self.live_notice_panel(NoticeSurface::Map, id, label, error, cx));
+            }
         }
-        notices
+        if let Some((id, mut label)) = transient {
+            if freshness
+                .table
+                .is_none_or(|status| status == LiveStatus::Live)
+                && freshness
+                    .map
+                    .is_none_or(|status| status == LiveStatus::Live)
+            {
+                label = "Live updates restored.".into();
+            }
+            footer = footer.child(
+                div()
+                    .id(id)
+                    .test_support()
+                    .role(gpui_kit::Role::Status)
+                    .aria_label(label.clone())
+                    .rounded(px(6.))
+                    .px(px(12.))
+                    .py(px(6.))
+                    .bg(Palette::amber500(0.1))
+                    .text_color(Palette::amber300())
+                    .child(ui::xs(label)),
+            );
+        }
+        (notices, footer.into_any_element())
     }
 
     fn shared_read_error(&self, table: Option<&str>, map: Option<&str>) -> bool {

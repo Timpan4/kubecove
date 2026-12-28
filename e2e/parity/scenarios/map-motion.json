@@ -83,7 +83,7 @@
     },
     {
       "id": "map.catch-up-keeps-table-live",
-      "title": "The stale notice keeps its map-only wording after both panels recover during the hold",
+      "title": "The footer narrows to the stale map and reports recovery during the hold",
       "steps": [
         { "action": "openResources" },
         { "action": "setWindowActive", "active": true },
@@ -93,7 +93,7 @@
         { "action": "expectTopologyEdgeMotion", "source": "mock-dev:apps/v1:Deployment:payments:payments-api", "target": "mock-dev:apps/v1:ReplicaSet:payments:payments-api-7d9c9b7f8d", "flow": false, "pulse": true },
         { "action": "controlClock" },
         { "action": "replayLiveData", "script": "reconnecting" },
-        { "action": "advanceClock", "ms": 500 },
+        { "action": "advanceClock", "ms": 1500 },
         { "action": "expectLiveState", "label": "Reconnecting", "notice": "Showing last observed state. Activity indicators are paused until live updates recover." },
         { "action": "mockTiming", "control": { "operation": "hold", "command": "list_resource_topology", "context": "mock-dev" } },
         { "action": "replayLiveData", "script": "connected" },
@@ -106,12 +106,12 @@
         { "action": "expectTopologyEdgeMotion", "source": "mock-dev:apps/v1:Deployment:payments:payments-api", "target": "mock-dev:apps/v1:ReplicaSet:payments:payments-api-7d9c9b7f8d", "flow": false, "pulse": false },
         { "action": "mockTiming", "control": { "operation": "release", "command": "list_resource_topology", "context": "mock-dev" } },
         { "action": "expectTopologyEdgeMotion", "source": "mock-dev:apps/v1:Deployment:payments:payments-api", "target": "mock-dev:apps/v1:ReplicaSet:payments:payments-api-7d9c9b7f8d", "flow": false, "pulse": true },
-        { "action": "advanceClock", "ms": 49 },
-        { "action": "expectPageText", "text": "Showing last observed state. Map activity indicators are paused until live updates recover." },
+        { "action": "advanceClock", "ms": 749 },
+        { "action": "expectPageText", "text": "Live updates restored." },
         { "action": "expectNoPageText", "text": "Showing last observed state. Activity indicators are paused until live updates recover." },
         { "action": "advanceClock", "ms": 1 },
         { "action": "expectLiveState", "label": "Live" },
-        { "action": "coverageText", "text": "Showing last observed state. Map activity indicators are paused until live updates recover.", "visible": false }
+        { "action": "coverageText", "text": "Live updates restored.", "visible": false }
       ]
     },
     {

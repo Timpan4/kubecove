@@ -19,7 +19,7 @@
     },
     {
       "id": "live-menu.notice-delay",
-      "title": "The map notice waits for a sustained reconnect and stays visible for at least 300 ms",
+      "title": "The map notice waits for a sustained reconnect and stays visible for at least 1000 ms",
       "steps": [
         { "action": "openResources" },
         { "action": "panelControl", "control": "Collapse resource table" },
@@ -32,16 +32,17 @@
         { "action": "advanceClock", "ms": 500 },
         { "action": "expectNoPageText", "text": "Showing last observed state. Activity indicators are paused until live updates recover." },
         { "action": "replayLiveData", "script": "reconnecting" },
-        { "action": "advanceClock", "ms": 499 },
+        { "action": "advanceClock", "ms": 1499 },
         { "action": "expectNoPageText", "text": "Showing last observed state. Activity indicators are paused until live updates recover." },
         { "action": "advanceClock", "ms": 1 },
         { "action": "expectPageText", "text": "Showing last observed state. Activity indicators are paused until live updates recover." },
         { "action": "replayLiveData", "script": "connected" },
-        { "action": "expectPageText", "text": "Showing last observed state. Activity indicators are paused until live updates recover." },
-        { "action": "advanceClock", "ms": 299 },
-        { "action": "expectPageText", "text": "Showing last observed state. Activity indicators are paused until live updates recover." },
+        { "action": "advanceClock", "ms": 500 },
+        { "action": "expectPageText", "text": "Live updates restored." },
+        { "action": "advanceClock", "ms": 499 },
+        { "action": "expectPageText", "text": "Live updates restored." },
         { "action": "advanceClock", "ms": 1 },
-        { "action": "expectNoPageText", "text": "Showing last observed state. Activity indicators are paused until live updates recover." }
+        { "action": "expectNoPageText", "text": "Live updates restored." }
       ]
     }
   ]
