@@ -694,7 +694,7 @@
 				group={groups.tableGroup} onGroupClear={() => { groups.clearTableGroup(); scope.pageIndex = 0; }}
 			/>
 		</div>
-		<div data-watch-notice-slot class="min-h-7 shrink-0">
+		<div data-watch-notice-slot class="-mt-2 -mb-3 min-h-7 shrink-0">
 			{#if watchFooter}
 				<p role="status" class="rounded-md bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300">{watchFooter}</p>
 			{/if}

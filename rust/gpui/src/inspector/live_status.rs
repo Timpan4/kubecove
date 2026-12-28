@@ -398,6 +398,9 @@ impl Inspector {
             .id("watch-notice-slot")
             .test_support()
             .flex_none()
+            // Leave 4px above and below the footer inside the browser padding.
+            .mt(px(-8.))
+            .mb(px(-12.))
             .min_h(px(28.));
         let mut transient = None;
         if let Some(label) = table {
