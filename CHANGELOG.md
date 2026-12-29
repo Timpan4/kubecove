@@ -3,6 +3,21 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.18.5 - 2026-12-29
+### Improved
+
+- Open Pod exec inline and dock the running shell on demand (#1069).
+- Keep resource panels steady during watch reconnects and rollouts (#1068).
+- Clarify locked resource actions and separate API errors from previous results (#1067).
+
+### Fixed
+
+- Unblock patch releases by updating zbus and restoring full audit coverage (#1082).
+
+### Maintenance
+
+- 6 dependency updates (#1076, #1077, #1079, #1072, #1070, #1073).
+
 ## 0.18.4 - 2026-12-27
 ### Fixed
 
