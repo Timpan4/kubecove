@@ -53,7 +53,7 @@ e2e = [
 ]
 
 [dependencies]
-gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "assets", "tree-sitter-yaml", "x11"] }
+gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "assets", "tree-sitter-yaml", "x11"] }
 kubecove = { path = "..", default-features = false, features = ["mcp-host", "credential-plugin-path", "desktop-release"] }
 kubecove-host = { path = "../crates/host", features = ["remote-client"] }
 rfd = "=0.18.0"
@@ -80,7 +80,7 @@ base64 = { version = "=0.23.1", default-features = false, features = ["std"] }
 # Both are already in the lockfile through the backend. `regex` ports the web
 # log-structure patterns; `serde` reads JSON log fields in document order.
 regex = "=1.13.2"
-uuid = { version = "=1.29.3", features = ["v4"] }
+uuid = { version = "=1.30.0", features = ["v4"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 # The backend's YAML crate, which the Argo CD tab uses to read the Application
 # spec and print comparison documents, as `yaml` does in the web.
@@ -105,7 +105,7 @@ tokio-util = { version = "=0.7.20", optional = true }
 
 [dev-dependencies]
 tokio-tungstenite = "=0.30.0"
-gpui-kit = { version = "=1.0.0", default-features = false, features = ["test-support"] }
+gpui-kit = { version = "=1.1.0", default-features = false, features = ["test-support"] }
 # Enable the locked engine's public headless benchmark platform and frame profiler.
 gpui-frame-engine = { package = "gpui", version = "=0.3.0", default-features = false, features = ["bench-support"] }
 futures = { version = "=0.3.34", default-features = false, features = ["std"] }
