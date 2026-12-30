@@ -102,6 +102,13 @@ Every other release job skips a dry run, so nothing reads or writes a release or
 
 ## Automated Release Gates
 
+Server archives, container images and GPUI bundles use profile-guided optimization (PGO).
+Each native runner uses its Rust toolchain's LLVM tools to train on 29 local backend
+benchmarks before compiling the release. Both server variants use the same training
+workloads. Desktop training covers the shared backend only. It does not exercise rendering.
+Training requires no cluster or credentials. A failed training step blocks packaging.
+Ordinary Cargo builds and Nix builds keep their existing profiles.
+
 Release tags run frontend checks, server packaging, and GPUI bundle and signature verification before publication. Native Nix builds for `x86_64-linux` and `aarch64-linux` run in parallel as advisory checks. Nix users run the GPUI client from the tagged source flake.
 
 Support window and matrix changes follow [ADR 0011](decisions/0011-rolling-kubernetes-support.md). Real E2E uses [ADR 0012](decisions/0012-production-shaped-e2e-lab.md).

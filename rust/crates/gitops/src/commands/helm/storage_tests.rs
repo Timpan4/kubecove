@@ -163,6 +163,29 @@ fn malformed_manifest_stops_parsing_and_preserves_valid_prefix() {
 }
 
 #[test]
+fn manifest_retry_keeps_order_without_replaying_or_skipping_documents() {
+    let resources = manifest_resources(Some(
+        "kind: Pod\n---\nkind: Service\n--- # comment\nmetadata: {name: 0123}\n---\nkind: Job\n---\nkind: [\n---\nkind: Secret\n",
+    ));
+    assert_eq!(resources.len(), 4);
+    assert_eq!(resources[0].kind.as_deref(), Some("Pod"));
+    assert_eq!(resources[1].kind.as_deref(), Some("Service"));
+    assert_eq!(resources[2].name.as_deref(), Some("0123"));
+    assert_eq!(resources[3].kind.as_deref(), Some("Job"));
+}
+
+#[test]
+fn manifest_identity_preserves_leading_zeroes_without_coercing_numbers() {
+    let resources = manifest_resources(Some(
+        "kind: Pod\nmetadata: {name: 0123, namespace: 0042}\n---\nkind: Pod\nmetadata: {name: 123}\n",
+    ));
+    assert_eq!(resources.len(), 2);
+    assert_eq!(resources[0].name.as_deref(), Some("0123"));
+    assert_eq!(resources[0].namespace.as_deref(), Some("0042"));
+    assert_eq!(resources[1].name, None);
+}
+
+#[test]
 fn manifest_projection_preserves_partial_identities_and_document_order() {
     let manifest = r"
 # empty document

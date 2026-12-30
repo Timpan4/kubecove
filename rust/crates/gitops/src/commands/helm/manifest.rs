@@ -1,4 +1,5 @@
 use crate::models::{HelmManifestResourceSummary, HelmManifestSummary};
+use forge_std::yaml;
 use serde::de::{
     DeserializeSeed, Deserializer, EnumAccess, Error as _, IgnoredAny, MapAccess, SeqAccess,
     VariantAccess, Visitor,
@@ -34,6 +35,52 @@ pub fn manifest_resources(manifest: Option<&str>) -> Vec<HelmManifestResourceSum
         return Vec::new();
     };
 
+    // Keep the marker on the next document. Both parsers still handle other
+    // YAML separators, so a chunk can contain more than one document.
+    let mut resources = Vec::new();
+    let mut start = 0;
+    let boundaries = manifest.match_indices("\n---\n").map(|(i, _)| i + 1);
+    for end in boundaries.chain(std::iter::once(manifest.len())) {
+        let checkpoint = resources.len();
+        if fast_resources(&manifest[start..end], &mut resources).is_none() {
+            // Retry from this chunk only. The original parser stops at the
+            // first invalid document, even if more separators follow it.
+            resources.truncate(checkpoint);
+            resources.extend(projected_resources(&manifest[start..]));
+            break;
+        }
+        start = end;
+    }
+    resources
+}
+
+// Forge resolves some plain strings (such as 0123) to numbers. Once
+// converted, the original spelling is lost. Ask the caller to retry.
+fn fast_resources(manifest: &str, resources: &mut Vec<HelmManifestResourceSummary>) -> Option<()> {
+    let text = |value: Option<&yaml::Value>| match value {
+        None => Some(None),
+        Some(value) => {
+            let s = value.as_str()?;
+            Some((!s.is_empty()).then(|| s.to_owned()))
+        }
+    };
+    for document in yaml::stream::<yaml::Value>(manifest) {
+        let document = document.ok()?;
+        let metadata = document.get("metadata");
+        let resource = HelmManifestResourceSummary {
+            api_version: text(document.get("apiVersion"))?,
+            kind: text(document.get("kind"))?,
+            name: text(metadata.and_then(|m| m.get("name")))?,
+            namespace: text(metadata.and_then(|m| m.get("namespace")))?,
+        };
+        if resource.api_version.is_some() || resource.kind.is_some() || resource.name.is_some() {
+            resources.push(resource);
+        }
+    }
+    Some(())
+}
+
+fn projected_resources(manifest: &str) -> Vec<HelmManifestResourceSummary> {
     let mut resources = Vec::new();
     for document in serde_yaml::Deserializer::from_str(manifest) {
         let mut resource = HelmManifestResourceSummary {

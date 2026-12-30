@@ -35,21 +35,36 @@ RUN case "$TARGETARCH" in \
     && strip -o /kubeconform "rust/bin/kubeconform-$target" \
     && install -d -m 0700 /runtime-data/kubecove
 ENV CARGO_PROFILE_RELEASE_STRIP=debuginfo
+COPY scripts/train-release-pgo.sh scripts/
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/source/target,sharing=locked \
+    rustup component add llvm-tools-preview \
+    && target="$(rustc -vV | sed -n 's/^host: //p')" \
+    && bash scripts/train-release-pgo.sh "$target" server \
+    && profile="target/release-pgo/$target/server/backend.profdata" \
+    && cp "$profile" "/backend-$(sha256sum "$profile" | cut -d' ' -f1).profdata"
+# Include the profile digest in Cargo's flags so a cached build cannot silently
+# reuse code optimized with a previous training run.
 
 FROM backend AS backend-slim
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,id=kubecove-server-${TARGETARCH},target=/source/rust/server/target,sharing=locked \
-    cargo build --release --locked --no-default-features --manifest-path rust/server/Cargo.toml \
-    && cp rust/server/target/release/kubecove-server /kubecove-server
+    target="$(rustc -vV | sed -n 's/^host: //p')" \
+    && RUSTFLAGS="-Cprofile-use=$(echo /backend-*.profdata)" \
+       cargo build --release --locked --target "$target" --no-default-features --manifest-path rust/server/Cargo.toml \
+    && cp "rust/server/target/$target/release/kubecove-server" /kubecove-server
 
 FROM backend AS backend-full
 COPY --from=frontend /source/dist/ dist/
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,id=kubecove-server-${TARGETARCH},target=/source/rust/server/target,sharing=locked \
-    cargo build --release --locked --manifest-path rust/server/Cargo.toml \
-    && cp rust/server/target/release/kubecove-server /kubecove-server
+    target="$(rustc -vV | sed -n 's/^host: //p')" \
+    && RUSTFLAGS="-Cprofile-use=$(echo /backend-*.profdata)" \
+       cargo build --release --locked --target "$target" --manifest-path rust/server/Cargo.toml \
+    && cp "rust/server/target/$target/release/kubecove-server" /kubecove-server
 
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:e792ab3d241a468a4fd7519ddbbebe66b49b5f365771716ea688ad40b6c6f1c2 AS runtime
 ARG VERSION

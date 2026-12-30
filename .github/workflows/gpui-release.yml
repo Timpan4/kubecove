@@ -104,13 +104,20 @@ jobs:
       - name: Activate Cargo caching
         run: node scripts/ci-mbx-cargo.mjs
 
+      - name: Train backend release profile
+        shell: bash
+        run: |
+          rustup component add llvm-tools-preview
+          bash scripts/train-release-pgo.sh "${{ matrix.bundle-target }}" gpui
+
       - name: Build GPUI client
         env:
           BUNDLE_TARGET: ${{ matrix.bundle-target }}
           # Packs 2 MB of relocations. It needs glibc 2.36, below the 2.39 the AppImage may need.
-          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Clink-arg=-Wl,-z,pack-relative-relocs
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Clink-arg=-Wl,-z,pack-relative-relocs -Cprofile-use=${{ github.workspace }}/target/release-pgo/${{ matrix.bundle-target }}/gpui/backend.profdata
+          CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS: -Cprofile-use=${{ github.workspace }}/target/release-pgo/${{ matrix.bundle-target }}/gpui/backend.profdata
           # The installer does not carry VCRUNTIME140.dll, which a new Windows install lacks.
-          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-feature=+crt-static
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-feature=+crt-static -Cprofile-use=${{ github.workspace }}/target/release-pgo/${{ matrix.bundle-target }}/gpui/backend.profdata
         run: |
           set -euo pipefail
           # cargo-packager reads the binary from target/<bundle target>/release.

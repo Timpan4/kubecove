@@ -53,6 +53,25 @@ bun run lint:anti-slop
 
 The shared Rust workspace contains private backend crates under `rust/crates/`. Use `bun run rust:test`, `bun run rust:check` and `bun run rust:lint` for workspace-wide checks.
 
+The shared workspace keeps file and line numbers in development builds and omits
+debug information in test builds. Set `CARGO_PROFILE_DEV_DEBUG=2` or
+`CARGO_PROFILE_TEST_DEBUG=2` for a debugger session that needs local variables.
+Debug assertions and overflow checks stay enabled.
+
+For local Linux x86-64 builds through mbx, each Cargo workspace reads its own
+ignored `.mbx.toml` in `rust/`, `rust/gpui/` or `rust/server/`. The following
+configuration uses Wild for development and tests. It leaves release builds
+alone. mbx downloads the pinned version on first use. To use the usual linker
+for one command, prefix it with `MBX_LINKER=system`.
+
+```toml
+[linker.profiles.dev]
+x86_64-unknown-linux-gnu = "wild@0.11.0"
+
+[linker.profiles.test]
+x86_64-unknown-linux-gnu = "wild@0.11.0"
+```
+
 `bun run rust:fmt` checks formatting across the shared, GPUI, and headless server
 workspaces. Fix drift with `cargo fmt --all --manifest-path <workspace>/Cargo.toml`.
 

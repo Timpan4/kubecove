@@ -11,6 +11,7 @@ description = "KubeCove Argo CD, Flux and Helm backend domains"
 bench-support = ["kubecove-kube/bench-support", "kubecove-live/bench-support"]
 
 [dependencies]
+forge-std = { version = "=0.3.0", default-features = false, features = ["yaml"] }
 kubecove-models = { path = "../models" }
 kubecove-kube = { path = "../kube" }
 kubecove-live = { path = "../live" }
