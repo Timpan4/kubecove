@@ -960,6 +960,48 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
+name = "forge-rt"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ee45443156241b1873ddb6ee5346a736e696bdb8c53bc735cb3754a7795e239"
+
+[[package]]
+name = "forge-serde"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29964e9920e2665593195d9f0fc21684d980b0f739de45e366b1b9a8d49313b5"
+dependencies = [
+ "forge-rt",
+]
+
+[[package]]
+name = "forge-serde-derive"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "43ebdef7a43a455efd0e0bf0dedec6be275edef826f2a14317b2e93e714902b4"
+
+[[package]]
+name = "forge-std"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4b6e598dc409090161f3637914e4ec6afaa0c0573d1d45a5459784e79fe3f9ba"
+dependencies = [
+ "forge-rt",
+ "forge-serde",
+ "forge-serde-derive",
+ "forge-yaml",
+]
+
+[[package]]
+name = "forge-yaml"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b276d17b6c201f54381a5775c7f6872535665a9154ba79a0209e50c4a0a45f29"
+dependencies = [
+ "forge-serde",
+]
+
+[[package]]
 name = "form_urlencoded"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1771,6 +1813,7 @@ dependencies = [
  "chacha20poly1305",
  "chrono",
  "flate2",
+ "forge-std",
  "futures-util",
  "getrandom 0.4.4",
  "http",

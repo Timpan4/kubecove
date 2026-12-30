@@ -14,6 +14,7 @@
 !scripts/
 scripts/*
 !scripts/frontend-bundle-report.ts
+!scripts/train-release-pgo.sh
 !scripts/dev-interactions-plugin.ts
 !scripts/tsrs.ts
 !scripts/svelte-check.mjs
@@ -28,6 +29,7 @@ tests/fixtures/kubernetes/*
 !rust/
 rust/*
 !rust/Cargo.toml
+!rust/Cargo.lock
 !rust/build.rs
 !rust/crates/
 !rust/crates/**
@@ -37,6 +39,9 @@ rust/*
 !rust/examples/**
 !rust/benches/
 !rust/benches/**
+!rust/test-fixtures/
+rust/test-fixtures/*
+!rust/test-fixtures/topology_scale.rs
 !rust/server/
 rust/server/*
 !rust/server/Cargo.toml

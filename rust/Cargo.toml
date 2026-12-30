@@ -5,6 +5,12 @@ default-members = ["."]
 exclude = ["server", "gpui"]
 resolver = "2"
 
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.test]
+debug = false
+
 [workspace.dependencies]
 serde = { version = "=1.0.230", features = ["derive", "rc"] }
 serde_json = "=1.0.157"

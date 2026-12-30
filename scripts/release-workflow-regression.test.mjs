@@ -306,6 +306,30 @@ test("server build reuses pinned actions already used by release jobs", () => {
 // builds into its own store, so the first restores for nothing; a second saver of the key
 // fails its job; and Cargo started by Bun bypasses the cache unless the shim is on
 // PATH before the suite runs.
+test("release hosts train before building and use their native backend profile", () => {
+  const server = job("server-build", packaging);
+  const desktop = job("bundle", gpuiRelease);
+  for (const [build, name, host] of [
+    [server, "Build and package both native variants", "server"],
+    [desktop, "Build GPUI client", "gpui"],
+  ]) {
+    const train = step(build, "Train backend release profile");
+    const compile = step(build, name);
+    assert.ok(build.steps.indexOf(train) < build.steps.indexOf(compile));
+    assert.match(train.run, /rustup component add llvm-tools-preview/);
+    assert.ok(train.run.includes("scripts/train-release-pgo.sh"));
+    assert.ok(train.run.trim().endsWith(" " + host));
+    for (const row of build.strategy.matrix.include) {
+      const target = row["bundle-target"] ?? row.target;
+      const key = "CARGO_TARGET_" + target.toUpperCase().replaceAll("-", "_") + "_RUSTFLAGS";
+      const flags = compile.env[key] ?? compile.env.RUSTFLAGS;
+      assert.match(flags, /-Cprofile-use=/);
+      assert.ok(flags.endsWith("/" + host + "/backend.profdata"));
+      assert.doesNotMatch(flags, /target-cpu=native/);
+    }
+  }
+});
+
 test("release artifacts use local mbx while Linux E2E jobs share one objects cache", () => {
   for (const build of [job("server-build", packaging), job("bundle", gpuiRelease)]) {
     const setup = build.steps.find(({ uses }) => uses?.startsWith("jdx/mr-boxington-action@"));

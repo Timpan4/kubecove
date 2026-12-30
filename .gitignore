@@ -5,6 +5,10 @@ node_modules/
 target/
 rust/target/
 rust/server/target/
+# Machine-local mbx linker preferences
+/rust/.mbx.toml
+/rust/gpui/.mbx.toml
+/rust/server/.mbx.toml
 
 # Frontend build output
 dist/

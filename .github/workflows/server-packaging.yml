@@ -17,6 +17,8 @@ on:
       - deploy/**
       - scripts/container-smoke.sh
       - scripts/package-server.sh
+      - scripts/train-release-pgo.sh
+      - rust/benches/**
       - scripts/helm-engine.mjs
       - tools/helm-engine/**
       - rust/server/**
@@ -97,9 +99,16 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: node scripts/helm-engine.mjs "$TARGET"
 
+      - name: Train backend release profile
+        shell: bash
+        run: |
+          rustup component add llvm-tools-preview
+          bash scripts/train-release-pgo.sh "${{ matrix.target }}" server
+
       - name: Build and package both native variants
         shell: bash
         env:
+          RUSTFLAGS: -Cprofile-use=${{ github.workspace }}/target/release-pgo/${{ matrix.target }}/server/backend.profdata
           TAG_NAME: ${{ inputs.release-tag || 'app-v0.0.0-check' }}
           TARGET: ${{ matrix.target }}
         run: |

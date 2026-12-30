@@ -1,4 +1,5 @@
 use crate::models::{HelmManifestResourceSummary, HelmManifestSummary};
+use forge_std::yaml;
 use serde::de::{
     DeserializeSeed, Deserializer, EnumAccess, Error as _, IgnoredAny, MapAccess, SeqAccess,
     VariantAccess, Visitor,
@@ -34,6 +35,38 @@ pub fn manifest_resources(manifest: Option<&str>) -> Vec<HelmManifestResourceSum
         return Vec::new();
     };
 
+    fast_resources(manifest).unwrap_or_else(|| projected_resources(manifest))
+}
+
+// Forge resolves some plain strings (such as 0123) to numbers. Once
+// converted, the original spelling is lost. Reparse the original stream on
+// ambiguous identities or errors, preserving the valid prefix on bad YAML.
+fn fast_resources(manifest: &str) -> Option<Vec<HelmManifestResourceSummary>> {
+    let text = |value: Option<&yaml::Value>| match value {
+        None => Some(None),
+        Some(value) => {
+            let s = value.as_str()?;
+            Some((!s.is_empty()).then(|| s.to_owned()))
+        }
+    };
+    let mut resources = Vec::new();
+    for document in yaml::stream::<yaml::Value>(manifest) {
+        let document = document.ok()?;
+        let metadata = document.get("metadata");
+        let resource = HelmManifestResourceSummary {
+            api_version: text(document.get("apiVersion"))?,
+            kind: text(document.get("kind"))?,
+            name: text(metadata.and_then(|m| m.get("name")))?,
+            namespace: text(metadata.and_then(|m| m.get("namespace")))?,
+        };
+        if resource.api_version.is_some() || resource.kind.is_some() || resource.name.is_some() {
+            resources.push(resource);
+        }
+    }
+    Some(resources)
+}
+
+fn projected_resources(manifest: &str) -> Vec<HelmManifestResourceSummary> {
     let mut resources = Vec::new();
     for document in serde_yaml::Deserializer::from_str(manifest) {
         let mut resource = HelmManifestResourceSummary {
