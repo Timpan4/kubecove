@@ -4488,7 +4488,7 @@ dependencies = [
 
 [[package]]
 name = "kubecove"
-version = "0.18.5"
+version = "0.18.6"
 dependencies = [
  "chrono",
  "k8s-openapi",
@@ -4541,7 +4541,7 @@ dependencies = [
 
 [[package]]
 name = "kubecove-gpui"
-version = "0.18.5"
+version = "0.18.6"
 dependencies = [
  "base64 0.23.1",
  "chrono",
