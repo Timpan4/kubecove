@@ -3,6 +3,17 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.18.6 - 2026-12-31
+### Improved
+
+- Retry Helm YAML from the affected document group.
+- Speed up Helm parsing, train release builds and trim Rust debug info.
+
+### Fixed
+
+- Sync Bun fetches with the minimatch audit update.
+- Update minimatch, zbus and zvariant to clear dependency audits.
+
 ## 0.18.5 - 2026-12-29
 ### Improved
 
