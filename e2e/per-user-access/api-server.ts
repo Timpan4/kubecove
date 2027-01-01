@@ -15,11 +15,19 @@ export async function run(command: string[], stdin?: string): Promise<string> {
 	return stdout;
 }
 
+// The OS can reissue a probe's port before the child process binds it.
+// All versions share this short-lived runner, so don't reuse ports during a run.
+const assignedPorts = new Set<number>();
 export function freePort(): number {
-	const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-	const { port } = listener;
-	listener.stop(true);
-	return port;
+	for (let attempt = 0; attempt < 32; attempt++) {
+		const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+		const { port } = listener;
+		listener.stop(true);
+		if (assignedPorts.has(port)) continue;
+		assignedPorts.add(port);
+		return port;
+	}
+	throw new Error("Could not allocate a distinct loopback port");
 }
 
 export interface Certificates {
@@ -62,24 +70,46 @@ export interface ApiServer {
 	stop(): Promise<void>;
 }
 
+async function logTail(log: Bun.BunFile): Promise<string> {
+	return (await log.text()).trimEnd().split("\n").slice(-8).join("\n");
+}
+
 export async function startApiServer(assets: string, directory: string, certificates: Certificates, oidc: { issuer: string; audience: string; ca?: string }): Promise<ApiServer> {
-	const [port, etcdPort, peerPort] = [freePort(), freePort(), freePort()];
 	const ca = await Bun.file(certificates.ca).text();
 	await mkdir(directory, { recursive: true });
 	await writeFile(join(directory, "tokens.csv"), `${ADMIN_TOKEN},admin,admin,"system:masters"\n`, { mode: 0o600 });
 	await run(["openssl", "genrsa", "-out", join(directory, "sa.key"), "2048"]);
+	const port = freePort();
 	const log = Bun.file(join(directory, "api-server.log"));
+	const etcdUrl = `http://127.0.0.1:${freePort()}`;
+	const etcdLog = Bun.file(join(directory, "etcd.log"));
 	const etcd = Bun.spawn([join(assets, "etcd"), "--data-dir", join(directory, "etcd"), "--unsafe-no-fsync",
-		"--listen-client-urls", `http://127.0.0.1:${etcdPort}`, "--advertise-client-urls", `http://127.0.0.1:${etcdPort}`,
-		"--listen-peer-urls", `http://127.0.0.1:${peerPort}`], { stdout: "ignore", stderr: "ignore" });
-	const api = Bun.spawn([join(assets, "kube-apiserver"),
-		`--etcd-servers=http://127.0.0.1:${etcdPort}`, "--bind-address=127.0.0.1", "--endpoint-reconciler-type=none", `--secure-port=${port}`,
-		`--tls-cert-file=${certificates.cert}`, `--tls-private-key-file=${certificates.key}`, `--cert-dir=${join(directory, "certs")}`,
-		"--service-cluster-ip-range=10.0.0.0/24", "--authorization-mode=RBAC", `--token-auth-file=${join(directory, "tokens.csv")}`,
-		"--service-account-issuer=https://kubernetes.default.svc", `--service-account-key-file=${join(directory, "sa.key")}`, `--service-account-signing-key-file=${join(directory, "sa.key")}`,
-		"--disable-admission-plugins=ServiceAccount", `--oidc-issuer-url=${oidc.issuer}`, `--oidc-client-id=${oidc.audience}`, `--oidc-ca-file=${oidc.ca ?? certificates.ca}`,
-		"--oidc-username-claim=sub", "--oidc-username-prefix=oidc:", "--oidc-groups-claim=groups", "--oidc-groups-prefix=oidc:",
-	], { stdout: "ignore", stderr: log });
+		"--listen-client-urls", etcdUrl, "--advertise-client-urls", etcdUrl,
+		"--listen-peer-urls", `http://127.0.0.1:${freePort()}`], { stdout: "ignore", stderr: etcdLog });
+	let api: Bun.Subprocess;
+	try {
+		const etcdDeadline = Date.now() + READY_TIMEOUT_MS;
+		for (;;) {
+			const health = await fetch(`${etcdUrl}/health`, { signal: AbortSignal.timeout(1000) }).catch(() => null);
+			if (health?.ok && etcd.exitCode === null) break;
+			if (Date.now() > etcdDeadline || etcd.exitCode !== null) {
+				throw new Error(`etcd did not become ready:\n${await logTail(etcdLog)}`);
+			}
+			await Bun.sleep(200);
+		}
+		api = Bun.spawn([join(assets, "kube-apiserver"),
+			`--etcd-servers=${etcdUrl}`, "--bind-address=127.0.0.1", "--endpoint-reconciler-type=none", `--secure-port=${port}`,
+			`--tls-cert-file=${certificates.cert}`, `--tls-private-key-file=${certificates.key}`, `--cert-dir=${join(directory, "certs")}`,
+			"--service-cluster-ip-range=10.0.0.0/24", "--authorization-mode=RBAC", `--token-auth-file=${join(directory, "tokens.csv")}`,
+			"--service-account-issuer=https://kubernetes.default.svc", `--service-account-key-file=${join(directory, "sa.key")}`, `--service-account-signing-key-file=${join(directory, "sa.key")}`,
+			"--disable-admission-plugins=ServiceAccount", `--oidc-issuer-url=${oidc.issuer}`, `--oidc-client-id=${oidc.audience}`, `--oidc-ca-file=${oidc.ca ?? certificates.ca}`,
+			"--oidc-username-claim=sub", "--oidc-username-prefix=oidc:", "--oidc-groups-claim=groups", "--oidc-groups-prefix=oidc:",
+		], { stdout: "ignore", stderr: log });
+	} catch (error) {
+		etcd.kill();
+		await etcd.exited;
+		throw error;
+	}
 	const url = `https://127.0.0.1:${port}`;
 
 	async function request(token: string, method: string, path: string, body?: JsonObject, as?: Impersonated): Promise<ApiResult> {
@@ -113,9 +143,9 @@ export async function startApiServer(assets: string, directory: string, certific
 	for (;;) {
 		const ready = await request(ADMIN_TOKEN, "GET", "/readyz").catch(() => null);
 		if (ready?.status === 200) break;
-		if (Date.now() > deadline || api.exitCode !== null) {
+		if (Date.now() > deadline || api.exitCode !== null || etcd.exitCode !== null) {
 			await stop();
-			throw new Error(`kube-apiserver did not become ready:\n${(await log.text()).split("\n").slice(-8).join("\n")}`);
+			throw new Error(`kube-apiserver did not become ready:\n${await logTail(log)}\netcd:\n${await logTail(etcdLog)}`);
 		}
 		await Bun.sleep(200);
 	}
