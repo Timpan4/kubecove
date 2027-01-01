@@ -9,6 +9,7 @@ import { chartValues, renderChart, serverArguments } from "./chart";
 import type { FluxOperationState } from "../../src/lib/flux-operations-types";
 import { closesSoon, refusal, serverClient } from "./client";
 import { namespaceManifest } from "./cluster-checks";
+import { checkRemovedDeviceClassApi } from "./fleet-checks";
 import { checkPlans, reviewConfigMaps } from "./plan-checks";
 import type { Person, startProvider } from "./provider";
 import { checkRegisteredClusters } from "./registered-cluster-checks";
@@ -125,6 +126,7 @@ async function checkImpersonation(context: Context): Promise<string> {
 
 		// An administrator signed in through KubeCove changes users as themselves.
 		const admin = await server.open(await server.signIn({ sub: "admin", groups: ["test-admins"] }));
+		if (Bun.semver.order(api.version, "1.38.0") >= 0) await checkRemovedDeviceClassApi(api, admin, session);
 		const list = await admin.call<KubecoveUsers>("list_kubecove_users");
 		const target = (name: string): KubecoveUser => {
 			const found = list.users.find((candidate) => candidate.name === name);

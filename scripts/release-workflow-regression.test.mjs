@@ -433,7 +433,10 @@ test("release drafts wait for backend checks and every Kubernetes compatibility 
   assert.equal(compatibility.uses, "./.github/workflows/e2e.yml");
   assert.equal(compatibility.with["compatibility-only"], true);
   assert.ok(e2e.on.workflow_call.inputs["compatibility-only"].required);
-  assert.deepEqual(job("real-matrix", e2e).strategy.matrix.kubernetes, ["1.34", "1.35", "1.36", "1.37"]);
+  // The upstream window is 1.36 through 1.38. Kind has published images through 1.37.
+  const minors = job("real-matrix", e2e).strategy.matrix.kubernetes;
+  assert.deepEqual(minors, ["1.36", "1.37"]);
+  assert.equal(step(job("real-primary", e2e), "Run real suite").run, `bun run e2e:real -- --kubernetes ${minors[0]} --provider docker`);
   const verify = job("verify");
   const gate = step(verify, "Verify required jobs");
   const allSuccess = Object.fromEntries(Object.entries(gate.env).map(([key, expression]) => {

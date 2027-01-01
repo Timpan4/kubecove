@@ -221,7 +221,7 @@ For resource-view setup, use the overview header's `Open resources` button. Its
 between pointerdown and click. The controlled regression runs with
 `bun run e2e:fast -- --spec e2e/specs/fast/resource-navigation.e2e.ts`.
 
-Use real E2E for browser, server and cluster behavior:
+For API server compatibility, follow the [per-user access test instructions](../e2e/per-user-access/README.md). For browser, server and cluster behavior, use real E2E. The default is Kubernetes 1.36. Use `--kubernetes` to select another pinned image. The local runner retains 1.34 and 1.35 for reproducing issues outside the [required Kind matrix](decisions/0011-rolling-kubernetes-support.md).
 
 ```sh
 bun run e2e:real -- --provider auto

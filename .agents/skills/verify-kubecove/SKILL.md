@@ -131,7 +131,7 @@ With approval, a run on a host with passwordless sudo, ufw, and podman's `kind` 
 
 1. Put a `podman` shim first on `PATH` in a scratch directory outside the repo. It holds `exec sudo -n /usr/bin/podman "$@"`. `podman info --format '{{.Host.Security.Rootless}}'` then prints `false`.
 2. Allow the Kind network for this run only. First run `sudo ufw show added` and note which of these two rules already exist. Add only the missing ones: `sudo ufw allow in on podman1` and `sudo ufw route allow in on podman1 out <uplink>`.
-3. Run `bun run e2e:real -- --provider podman --run-id <id>` with the shim on `PATH` and a lowered CPU priority. The default is Kubernetes 1.35. `--kubernetes <version>` selects another one from the support window in ADR 0011.
+3. Run `bun run e2e:real -- --provider podman --run-id <id>` with the shim on `PATH` and a lowered CPU priority. The default is Kubernetes 1.36. For `--kubernetes <version>`, choose a minor with full cluster validation in ADR 0011. For minors with API server support only, follow `e2e/per-user-access/README.md`.
 4. Afterwards, delete only the rules this run added, with `sudo ufw delete allow in on podman1` or `sudo ufw route delete allow in on podman1 out <uplink>`. A rule that existed before the run stays. Then compare `sudo ufw show added` with the list from step 2.
 5. Confirm the cluster is gone with `sudo podman ps -a`. The lifecycle deletes only `kubecove-e2e-<id>`. Leave any other cluster, such as a `kubecove-dev-*` one, and the `kind` network in place.
 

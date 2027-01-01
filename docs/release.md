@@ -111,7 +111,7 @@ Ordinary Cargo builds and Nix builds keep their existing profiles.
 
 Release tags run frontend checks, server packaging, and GPUI bundle and signature verification before publication. Native Nix builds for `x86_64-linux` and `aarch64-linux` run in parallel as advisory checks. Nix users run the GPUI client from the tagged source flake.
 
-Support window and matrix changes follow [ADR 0011](decisions/0011-rolling-kubernetes-support.md). Real E2E uses [ADR 0012](decisions/0012-production-shaped-e2e-lab.md).
+Server CI checks API server compatibility across all supported minors. Release tags run the full cluster matrix on the [Kind lab](decisions/0012-production-shaped-e2e-lab.md). [ADR 0011](decisions/0011-rolling-kubernetes-support.md) defines which minors belong in each set.
 
 ## Manual Smoke Test
 

@@ -189,4 +189,4 @@ Future work is tracked through GitHub Issues and GitHub Milestones rather than c
 
 Security-sensitive areas such as broader exec targets, Git-writing, further Flux mutations, Helm mutations, provider CLI integration, or AI-assisted operations require a fresh ADR before implementation.
 
-Exact dependency and application versions live in `package.json`, the backend, server and GPUI Cargo manifests and lockfiles, and release metadata. Kubernetes support policy lives in [ADR 0011](decisions/0011-rolling-kubernetes-support.md) and the E2E matrix.
+Exact dependency and application versions live in `package.json`, the backend, server and GPUI Cargo manifests and lockfiles, and release metadata. [ADR 0011](decisions/0011-rolling-kubernetes-support.md) lists supported Kubernetes minors and distinguishes API server support from full cluster validation.
