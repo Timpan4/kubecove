@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted 2026-12-24. Approved by the product owner after architectural review; build steps 1 to 5 and the first part of step 6, registered clusters, are implemented. The [per-user access test](../../e2e/per-user-access/README.md) covers them against real API servers from Kubernetes 1.34 to 1.37. Agent mode is not started. Terminals, log streams and port forwards were not tested on a cluster with nodes.
+Accepted 2026-12-24. The product owner approved this decision after architectural review. Build steps 1 to 5 and the first part of step 6, registered clusters, are implemented. CI runs the [per-user access test](../../e2e/per-user-access/README.md) against every API server minor in [ADR 0011](0011-rolling-kubernetes-support.md). Agent mode is not started. Terminals, log streams and port forwards were not tested on a cluster with nodes.
 
 An implementation detail the design did not foresee: Kubernetes charges 350,000 units of CEL cost for each authorizer check and allows 1,000,000 per rule. The escalation policy therefore splits its group checks over eight rules, and the `User` schema allows at most 16 groups.
 
@@ -262,7 +262,7 @@ In both per-user modes, KubeCove keeps each person's saved workspaces as `worksp
 
 ## Verification plan
 
-Before marking implementation complete, run automated boundary and adversarial tests on the disposable Kind lab across Kubernetes 1.34, 1.35, 1.36, and 1.37+ ([ADR 0011](0011-rolling-kubernetes-support.md)) with a local generic OIDC provider (plus shared web + GPUI parity scenarios for all user-facing views):
+Before marking implementation complete, run automated boundary and adversarial tests on the disposable Kind lab with a local generic OIDC provider. Cover the [full cluster matrix](0011-rolling-kubernetes-support.md) and retain the 1.34 and 1.35 runs for the older impersonation path. Run shared web and GPUI parity scenarios for all user-facing views.
 
 1. **Identity isolation:** Spoofed `Impersonate-*` headers and body fields are ignored; two users with identical display names/emails get separate deterministic `User` CRDs and isolated caches/streams/reviews; duplicate/mismatched `(issuer, subject)` CRDs fail closed; cross-session stream/exec/forward/review IDs are rejected.
 2. **`system:*`, whitespace, and `kubecove:*` hardening:** OIDC claims returning `system:masters`, `" system:masters"`, `system:nodes`, `system:serviceaccount:*`, `kubecove:viewers`, control characters, non-ASCII values, or wrong case are dropped or rejected; `groupsPrefix: "kubecove:"` is rejected at startup.
@@ -277,7 +277,7 @@ Before marking implementation complete, run automated boundary and adversarial t
 
 1. Generic OIDC scopes + groups claim parsing, `User` CRD (with deterministic naming and admission policies), `autoCreateUsers` toggle, fail-closed + `users.defaultGroup`, waiting/helper screens, blocking, and "My Account" / "Users" UI (with GPUI remote parity).
 2. `EffectiveIdentity` binding in `SessionScope`, immediate revocation teardown skipping reconnect grace, and watch-outage fail-closed handling (improving existing direct OIDC forwarding as well).
-3. Impersonation route (default broad `kubectl`-matching mode, internal control client separation, kubeconfig hardening, startup self-checks, and adversarial Kind lab tests across 1.34 through 1.37+).
+3. Impersonation route (default broad `kubectl`-matching mode, internal control client separation, kubeconfig hardening, startup self-checks, and adversarial Kind lab tests from the [verification plan](#verification-plan)).
 4. New KubeCove Helm chart and operator docs (`capabilities.readOnly: true` with explicit 1.36+ constrained impersonation rules, optional `capabilities.userManagement`, optional `impersonation.allowedGroups`/`allowedUsers`, `users.defaultGroup`, and migration from `deploy/kubernetes/kubecove.yaml`).
 5. Durable per-user `Workspace` CRDs owned by `User`, as described under [Saved workspaces](#saved-workspaces).
 6. Multi-cluster security gate and direct `Cluster` registration in the hub cluster, as described under [Registered clusters](#registered-clusters), followed by optional in-cluster Agent mode and delta-compressed transport for web and remote GPUI desktop clients.

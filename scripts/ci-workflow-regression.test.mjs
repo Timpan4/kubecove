@@ -364,6 +364,13 @@ function step(name, jobName = "checks") {
   const end = source.indexOf("\n      - name: ", start + 1);
   return source.slice(start, end < 0 ? undefined : end);
 }
+test("per-user access pins every Kubernetes minor from vendor extended support through upstream", () => {
+  const access = step("Verify per-user Kubernetes access");
+  const pins = [...access.matchAll(/^ +([0-9]+\.[0-9]+)\.\d+ [a-f0-9]{128}$/gm)];
+  assert.deepEqual(pins.map((match) => match[1]), ["1.32", "1.33", "1.34", "1.35", "1.36", "1.37", "1.38"]);
+  assert.match(access, /sha512sum --check/);
+  assert.match(access, /^ +bun run e2e:per-user-access$/m);
+});
 // Failure modes: the task is selected but no step runs for it, so it passes without a check;
 // or CI builds with other flags than the script that release builds use.
 test("the Helm engine task tests the helper and checks every digest", () => {

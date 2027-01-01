@@ -50,7 +50,7 @@ const nodesLab = labProfile(process.env.KUBECOVE_E2E_LAB, action, withRecoveryLa
 const requestedRunId = option("--run-id") ?? process.env.E2E_RUN_ID;
 const generatedRunId = `${Date.now()}-${process.pid}-${randomUUID().slice(0, 8)}`;
 const runId = requestedRunId ?? generatedRunId;
-const requestedKubernetes = option("--kubernetes") ?? "1.35";
+const requestedKubernetes = option("--kubernetes") ?? "1.36";
 const requestedProvider = option("--provider") ?? "auto";
 const workspaceHash = createHash("sha256").update(root).digest("hex").slice(0, 12);
 const os = platform() === "darwin" ? "darwin" : platform() === "win32" ? "windows" : "linux";
