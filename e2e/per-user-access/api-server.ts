@@ -149,7 +149,10 @@ export async function startApiServer(assets: string, directory: string, certific
 		}
 		await Bun.sleep(200);
 	}
-	const info = await request(ADMIN_TOKEN, "GET", "/version");
+	const info = await request(ADMIN_TOKEN, "GET", "/version").catch(async (error) => {
+		await stop();
+		throw error;
+	});
 	const version = /"gitVersion":\s*"v([^"]+)"/.exec(info.message)?.[1] ?? "unknown";
 	return {
 		url,
