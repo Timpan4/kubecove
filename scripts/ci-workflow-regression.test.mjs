@@ -366,8 +366,16 @@ function step(name, jobName = "checks") {
 }
 test("per-user access pins every Kubernetes minor from vendor extended support through upstream", () => {
   const access = step("Verify per-user Kubernetes access");
-  const pins = [...access.matchAll(/^ +([0-9]+\.[0-9]+)\.\d+ [a-f0-9]{128}$/gm)];
-  assert.deepEqual(pins.map((match) => match[1]), ["1.32", "1.33", "1.34", "1.35", "1.36", "1.37", "1.38"]);
+  const { envtest } = JSON.parse(readFileSync(new URL("../e2e/kubernetes-versions.json", import.meta.url)));
+  assert.match(access, /jq -er '\.envtest .*' e2e\/kubernetes-versions\.json > "\$RUNNER_TEMP\/envtest-pins"/);
+  assert.match(access, /done < "\$RUNNER_TEMP\/envtest-pins"/);
+  const minors = Object.keys(envtest).map(version => version.slice(0, version.lastIndexOf(".")));
+  assert.deepEqual(minors.slice(0, 7), ["1.32", "1.33", "1.34", "1.35", "1.36", "1.37", "1.38"]);
+  for (const [index, minor] of minors.entries()) assert.equal(minor, `1.${32 + index}`);
+  for (const [version, hash] of Object.entries(envtest)) {
+    assert.match(version, /^1\.\d+\.\d+$/);
+    assert.match(hash, /^[a-f0-9]{128}$/);
+  }
   assert.match(access, /sha512sum --check/);
   assert.match(access, /^ +bun run e2e:per-user-access$/m);
 });

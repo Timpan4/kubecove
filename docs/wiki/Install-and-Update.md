@@ -13,11 +13,15 @@ There is no Intel macOS build. Release 0.15.2 was the last with separate Tauri i
 
 The AppImage needs glibc 2.39 or newer: Ubuntu 24.04, Debian 13, Fedora 40 or a later release. Releases 0.16.0 through 0.18.0 needed glibc 2.43.
 
-KubeCove supports Kubernetes **1.32 through 1.38**. We test per-user access against a real API server for each minor.
+<!-- kubernetes-versions -->
+KubeCove supports Kubernetes **1.32 through 1.38**. We test per-user access against each real API server. From 1.38 we also test Fleet reads after removal of `resource.k8s.io/v1beta1`.
 
-- **1.36 and 1.37** also run full cluster tests with workloads, networking and storage.
-- **1.38** has API server support, including Fleet API compatibility. Full cluster validation is pending.
-- **1.32 through 1.35** retain API server support for clusters on older releases. The Helm chart's read-only profile requires Kubernetes 1.36 or later with constrained impersonation enabled.
+- **Full cluster validation** runs on 1.36 and 1.37 with workloads, networking and storage.
+- **API server validation only** covers 1.32, 1.33, 1.34, 1.35, and 1.38.
+- Kind validation is pending for 1.38.
+<!-- /kubernetes-versions -->
+
+The Helm chart's read-only profile requires Kubernetes 1.36 or later with constrained impersonation enabled.
 
 We use the [Amazon EKS](https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html) and [Azure AKS](https://learn.microsoft.com/en-us/azure/aks/supported-kubernetes-versions) support calendars to decide how long to test older versions. Check your provider's policy or the [upstream Kubernetes schedule](https://kubernetes.io/releases/) for security updates.
 
