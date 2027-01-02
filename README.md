@@ -14,7 +14,7 @@ KubeCove is a calm, evidence-oriented workspace: see what is running, what owns 
 - Inspect workload health, ownership relationships, topology, conditions, events, logs, metrics when available, YAML, and deployment revisions.
 - View Argo CD and Flux objects alongside live Kubernetes resources, and review Helm release and reconciliation evidence.
 - Use target-scoped workflows for Pod and Service port forwarding, exact-Pod exec, scale, rollout restart, selected-resource YAML apply, and delete.
-- Run the supported Argo CD refresh and sync operations through explicit, reviewed workflows.
+- Review multi-object Plans, drain Nodes and manage Helm releases and GitOps definitions.
 
 ## Why KubeCove exists
 
@@ -27,18 +27,16 @@ Kubernetes troubleshooting often spans `kubectl`, a terminal UI, a GitOps interf
 | `kubectl` | Keep using it for scripts and command-line workflows. KubeCove adds visual browsing, relationships, evidence, and guarded forms. |
 | `k9s` | `k9s` is a terminal UI; KubeCove is a desktop GUI with a different interaction model, including detail panes, topology, and GitOps or Helm context. |
 | Argo CD UI | The Argo CD UI remains the specialized interface for Argo CD administration. KubeCove places supported Argo CD state beside live Kubernetes resources and exposes only selected connected operations. |
-| Hosted dashboards | KubeCove runs locally with the user's kubeconfig. It is not a hosted dashboard or a multi-tenant Kubernetes management service. |
-
-These tools remain useful. KubeCove is a local Kubernetes workspace for the parts of cluster inspection and troubleshooting where scope, relationships, and an explicit target matter.
+| Hosted dashboards | Run KubeCove locally or operate your own server with shared or per-user Kubernetes access. |
 
 ## Supported integrations
 
 | Integration | Current scope |
 | --- | --- |
 | Kubernetes | Uses the Kubernetes API through selected kubeconfig contexts. Resource kinds and custom resources are discovered from the cluster when needed. |
-| Argo CD | Inspects Argo CD resources through Kubernetes CRDs. An optional connected transport supports manual external HTTPS URLs and private tunnels to discovered eligible Kubernetes Services for bounded application inspection plus supported refresh and sync operations. Connected inspection can visibly fall back to a complete Kubernetes view when required connected reads fail; reviewed operations stay bound to the transport selected at confirmation. |
-| Flux | Inspects installed Flux CRDs, status, source references, revisions, and inventory. Flux workflows are inspection-only in the current release. |
-| Helm | Inspects Helm release storage, decoded manifest references, and conservative live-resource reconciliation evidence. Helm install, upgrade, rollback, uninstall, and release mutation are not provided. |
+| Argo CD | Inspect CRDs or connect to an Argo CD server. Review sync and recovery operations, definition changes and supported administration tasks in [GitOps](https://github.com/Timpan4/kubecove/wiki/GitOps-Argo-CD-and-Flux). |
+| Flux | Inspect sources, workloads, notifications and image automation. Review [reconcile, suspend and resume](https://github.com/Timpan4/kubecove/wiki/GitOps-Argo-CD-and-Flux#run-reviewed-flux-operations) for supported objects. |
+| Helm | [Compare release manifests with live objects and review installs, upgrades, rollbacks and uninstalls](https://github.com/Timpan4/kubecove/wiki/Helm-Reconciliation). |
 
 ## Security and local operation
 
@@ -46,9 +44,9 @@ KubeCove has a native GPUI desktop app and a separate `kubecove-server` for conc
 
 - Kubeconfig contents, tokens, client keys, and certificate data remain backend-side rather than becoming normal frontend state.
 - The application deploys no cluster agent and exposes no generic local-shell bridge. Pod exec is a specific, target-scoped workflow.
-- Cluster-changing actions identify one exact target and require explicit confirmation. Port forwards bind to loopback on the client or server host.
+- Reviews identify the target or list the objects in a Plan. Port forwards bind to loopback on the client or server host.
 - Connected Argo CD credentials and operation review sessions use native credential storage when available. The headless Unix server can use the protected encrypted file store in [ADR 0021](docs/decisions/0021-file-credential-store-without-keyring.md) when native storage is unavailable.
-- The headless server runs independent concurrent sessions on a remote host or as an operator-built container in Kubernetes. Each server uses one sign-in mode: a per-start token, Cloudflare Access, or OIDC. Browsers support all three; the desktop remote client supports token and OIDC. Kubernetes uses the server's credentials by default; opt-in OIDC forwarding uses each signed-in user's ID token. Kubeconfig sources remain operator-managed. Non-loopback TCP requires explicit remote mode and TLS. The [container and k0s example](deploy/README.md) uses a dedicated read-only account and private port forwarding.
+- The headless server runs independent concurrent sessions on a remote host or as a container in Kubernetes. Each server uses one sign-in mode: a per-start token, Cloudflare Access, or OIDC. Browsers support all three; the desktop remote client supports token and OIDC. Kubernetes uses the server's credentials by default; [per-user access](docs/kubernetes-users.md) supports token forwarding and impersonation. Kubeconfig sources remain operator-managed. Non-loopback TCP requires explicit remote mode and TLS. The [container and k0s example](deploy/README.md) uses a dedicated read-only account and private port forwarding.
 
 ## Getting started
 
@@ -87,7 +85,7 @@ These screenshots show the web client with sample data.
 - [Run KubeCove on a remote host](https://github.com/Timpan4/kubecove/wiki/Remote-Server)
 - [Kubernetes resource browser and topology](https://github.com/Timpan4/kubecove/wiki/Resource-Browser)
 - [Argo CD and Flux integration](https://github.com/Timpan4/kubecove/wiki/GitOps-Argo-CD-and-Flux)
-- [Helm inspection and reconciliation](https://github.com/Timpan4/kubecove/wiki/Helm-Reconciliation)
+- [Helm releases and reconciliation](https://github.com/Timpan4/kubecove/wiki/Helm-Reconciliation)
 - [Security, data handling, and architecture](https://github.com/Timpan4/kubecove/wiki/Safety-Data-and-Architecture)
 - [Product and architecture](docs/product-and-architecture.md)
 

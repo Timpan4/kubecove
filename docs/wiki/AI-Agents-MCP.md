@@ -39,7 +39,7 @@ Secret values are always redacted. Anyone holding the MCP token can still read w
 
    For other agents, select **Copy token** and configure an HTTP MCP server with the header `Authorization: Bearer <token>`.
 
-The listener accepts only loopback connections and refuses requests from web pages. Agents read through the app's own caches, so repeated questions about a scope you have open are fast. Change **MCP port** if 47615 is in use; an error appears in Settings when the port cannot be opened. **Rotate token** replaces the token immediately, so update every agent you configured.
+These controls manage the local desktop listener even while you use a remote server. The listener accepts only loopback connections and refuses requests from web pages. Agents read through the app's own caches, so repeated questions about a scope you have open are fast. Change **MCP port** if 47615 is in use; an error appears in Settings when the port cannot be opened. **Rotate token** replaces the token immediately, so update every agent you configured.
 
 ## Server
 
@@ -49,6 +49,6 @@ Start `kubecove-server` with `--mcp` to serve the tools at `/mcp` on its existin
 claude mcp add --transport http kubecove https://kubecove.example.com/mcp --header "Authorization: Bearer <token>"
 ```
 
-The MCP token opens only `/mcp`, and the browser sign-in token, cookies and OIDC sessions do not open `/mcp`. TLS, `--allow-remote` and the Host checks apply unchanged. With Cloudflare Access, agents also need an Access service token. `--mcp` cannot be combined with `--oidc-kubernetes-credentials`, because agent requests carry no user's identity to forward. To rotate the token, stop the server, delete `mcp-token` and start it again.
+The MCP token opens only `/mcp`, and the browser sign-in token, cookies and OIDC sessions do not open `/mcp`. TLS, `--allow-remote` and the Host checks apply unchanged. With Cloudflare Access, agents also need an Access service token. Agent requests use the operator's Kubernetes access. The server refuses `--mcp` with either `--oidc-kubernetes-credentials` or `--kubernetes-impersonation` because the agent has no signed-in user identity. To rotate the token, stop the server, delete `mcp-token` and start it again.
 
 Tool calls are logged as `command_completed` events with command `mcp.<tool>`, and requests without the token as `request_refused` with reason `mcp_token`. Arguments, results and tokens are never logged.

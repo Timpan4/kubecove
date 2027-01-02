@@ -33,7 +33,7 @@ chmod +x kubecove_*.AppImage
 
 To run KubeCove on a remote host instead, see [Install the server](https://github.com/Timpan4/kubecove/wiki/Server-Installation).
 
-The installers include the application and runtime only. Provide your own kubeconfig and Kubernetes tooling where needed; installers do not include cluster credentials, `kubectl`, Helm, or GitOps CLIs.
+Release installers include kubeconform for schema checks and a Helm rendering engine for [release changes](https://github.com/Timpan4/kubecove/wiki/Helm-Reconciliation#change-a-release). They do not include cluster credentials, kubeconfig exec plugins or the `kubectl`, Helm and GitOps command-line tools.
 
 ### Nix
 
@@ -57,7 +57,9 @@ Windows releases use the NSIS setup executable so manual installation and in-app
 
 ## First launch
 
-The workspace launcher discovers contexts from `$KUBECONFIG`; if it is unset, Kubernetes default discovery uses `~/.kube/config` (or `%USERPROFILE%\.kube\config` on Windows). Select a readable context, optionally narrow namespaces, and create a workspace. A missing or unreadable kubeconfig is reported instead of exposing its contents.
+If you use a [remote server](https://github.com/Timpan4/kubecove/wiki/Remote-Server#connect-from-the-desktop-app), connect in **Settings → Remote server**. Your computer does not need its own cluster credentials.
+
+For local access, the workspace launcher discovers contexts from `$KUBECONFIG`; if it is unset, Kubernetes default discovery uses `~/.kube/config` (or `%USERPROFILE%\.kube\config` on Windows). Select a readable context, optionally narrow namespaces, and create a workspace. A missing or unreadable kubeconfig is reported instead of exposing its contents.
 
 For a different source, open Settings and choose a valid environment-variable name or add kubeconfig paths. The interface receives source summaries and context names, not raw kubeconfig data, tokens, or certificates.
 

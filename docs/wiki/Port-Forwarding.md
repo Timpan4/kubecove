@@ -11,7 +11,7 @@ Related: [Resource Details](https://github.com/Timpan4/kubecove/wiki/Resource-De
 - Choose a TCP remote port from 1 through 65535. For a Service, choose one of its TCP Service ports when listed.
 - Leave **Local port** empty for automatic selection, or choose an available local port from 1024 through 65535.
 
-The listener binds only to `127.0.0.1`. It is not reachable from another host. A local port already used by a live session or another process cannot be used.
+The listener binds only to `127.0.0.1`. In the desktop app it runs on your computer, including when you connect to a remote server. In a browser it runs on the **server host**. To reach it from your computer, [forward that port over SSH](https://github.com/Timpan4/kubecove/wiki/Remote-Server#choose-a-client). A local port already used by a live session or another process cannot be used.
 
 ## Target and preview
 

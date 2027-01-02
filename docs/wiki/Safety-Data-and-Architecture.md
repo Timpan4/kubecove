@@ -1,28 +1,27 @@
 # Safety, data handling, and architecture
 
-KubeCove reads Kubernetes data through the kubeconfig contexts you select and changes a cluster only through typed, confirmed operations. It deploys no cluster agent and has no general shell bridge. This page describes the desktop app. For the headless server's sign-in, sessions, and storage, see [Run KubeCove on a remote host](https://github.com/Timpan4/kubecove/wiki/Remote-Server).
+The native GPUI desktop app can use a local Rust backend or connect to a [remote server](https://github.com/Timpan4/kubecove/wiki/Remote-Server). The Svelte browser client uses the server. Check **Settings → Account** before acting to see whose permissions apply.
 
 ```mermaid
 flowchart LR
-    Operator[Operator] --> Webview[Local webview]
-    Webview -->|typed Tauri commands| Backend[Rust backend]
-    Backend -->|kubeconfig and cluster credentials| API[Kubernetes API]
-    Backend -->|optional Argo credential| Keyring[Native keyring]
-    Backend -->|loopback only| Forward[Port-forward listener]
-    Backend -->|frontend-safe summaries| Webview
-    Webview -->|local settings and workspace identity| Local[Local application storage]
-    Webview -->|bounded diagnostics report| Copy[Operator clipboard]
+    Desktop[GPUI desktop] -->|Local| Local[Local Rust backend]
+    Desktop -->|Remote| Server[kubecove-server]
+    Browser[Svelte browser client] -->|HTTP and WebSocket| Server
+    Local --> API[Kubernetes API]
+    Server --> API
+    Local -->|Optional| Argo[Argo CD API]
+    Server -->|Optional| Argo
 ```
 
 ## Local data
 
-Local settings store display, YAML, live-session, and Secret-redaction preferences, saved Argo CD server profile metadata, and workspaces. Argo CD credentials are not stored in settings.
+Local settings include display, YAML, live-session and Secret-redaction preferences. [Workspace storage](https://github.com/Timpan4/kubecove/wiki/Workspaces-and-Scope#where-workspaces-are-saved) depends on the connection. In per-user mode, workspace names, port-forward targets and RBAC notes follow your account. Argo CD credentials are not stored in settings.
 
 Kubeconfig source settings are stored in the application configuration: the selected environment-variable name, the added file paths, and the source-label preference. Kubeconfig files, client credentials, tokens, and certificates stay in the backend and are not returned to the interface.
 
 The desktop app writes internal errors and failed starts to `crash.log` in the same configuration folder, and keeps at most one older file, `crash.old.log`. An entry holds the time, app version, system and source location. It holds the error message only when that message is fixed text in the app or describes a failed start, because other messages can quote cluster data. KubeCove does not send the file anywhere.
 
-You export a workspace through a native file dialog. An exported file holds operational metadata such as context and namespace names, so read it before sharing it.
+On desktop, export a workspace through the native file dialog. An exported file holds operational metadata such as context and namespace names, so read it before sharing it.
 
 ## Credentials and Argo CD
 
@@ -38,13 +37,22 @@ Secret values are redacted by default in resource details and YAML. A reveal rea
 
 Selected-resource YAML apply blocks core `v1` Secrets, because applying redacted values could overwrite live data. Secret fields from a connected Argo CD server stay redacted.
 
+## Files and external services
+
+- A [manifest project](https://github.com/Timpan4/kubecove/wiki/Edit-and-Apply-YAML#preview-a-manifest-project) uses the files you select. A remote backend receives their contents. Check the folder for private material even when you only intend to render locally defined YAML.
+- [Container file transfers](https://github.com/Timpan4/kubecove/wiki/Pod-Exec#transfer-files) use Pod exec. A remote server streams the bytes between the client and the container. A copied file can hold credentials even if it is outside a Secret mount.
+- [External providers](https://github.com/Timpan4/kubecove/wiki/Settings-Updates-and-Diagnostics#external-providers) can hold data for several clusters. Check the context and cluster labels before relying on history or cost data.
+- The optional [MCP endpoint](https://github.com/Timpan4/kubecove/wiki/AI-Agents-MCP) is read-only. Protect its token because logs and ConfigMaps can still contain sensitive data.
+
 ## Diagnostics and reports
 
 Diagnostics are off by default, bounded, and held in memory. Clearing them removes the collected frontend and backend events. A copied latency report redacts identifiers unless you select **Include identifiers**. Review a copied report before sending it outside a trusted support channel.
 
 ## Local listeners and the desktop boundary
 
-Port forwards listen on the loopback address only, so local processes can reach the forwarded port and other hosts cannot. Pod exec, port forwarding, resource inspection, YAML, and guarded operations cross the webview boundary only through registered typed Tauri commands. The backend validates the scope and returns frontend-safe data. It exposes no general shell and no endpoint that returns raw kubeconfig contents.
+[Port forwards](https://github.com/Timpan4/kubecove/wiki/Port-Forwarding) listen on loopback. Other processes on that host can reach the port. The desktop app listens on your computer. Browser sessions listen on the server.
+
+The desktop calls a typed Rust interface. Remote clients use authenticated server requests. The backend checks the operation and target and keeps raw kubeconfig contents out of the interface. [Pod exec](https://github.com/Timpan4/kubecove/wiki/Pod-Exec) starts a process in a selected container. It does not open a shell on the desktop or server host.
 
 ## Report an issue safely
 

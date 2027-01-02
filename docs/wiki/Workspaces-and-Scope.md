@@ -1,12 +1,18 @@
 # Workspaces and scope
 
-A workspace is a locally saved inspection scope: context or cluster group, namespaces, resource kinds, shortcuts, saved Service port-forward presets, and layout. It is not a kubeconfig copy.
+A workspace saves your inspection scope, including the context or cluster group, namespaces, resource kinds, shortcuts, saved Service port-forward presets, and layout. It is not a kubeconfig copy.
 
 ![Saved Platform workspace and a new Payments workspace scoped to operations and payments](https://raw.githubusercontent.com/Timpan4/kubecove/main/docs/assets/wiki/workspace-launcher.png)
 
+## Where workspaces are saved
+
+Local and shared-account connections keep saved workspaces on the client. With [server-managed users and workspaces](https://github.com/Timpan4/kubecove/wiki/Remote-Server#check-your-account-and-clusters), KubeCove stores workspaces in Kubernetes under your account. Sign in from another browser or desktop to open them. Settings stay on each device.
+
+Use **Copy to my account** in the browser to bring over earlier local workspaces. On desktop, export before signing in and import afterwards. When devices save different parts of a workspace, KubeCove merges them. If both edit the same part, the first save wins. Check the notice before reapplying your change.
+
 ## Discover a kubeconfig
 
-At launch, the app reads `$KUBECONFIG` when set; otherwise it follows Kubernetes default discovery at `~/.kube/config` or `%USERPROFILE%\.kube\config`. Settings can select a valid environment variable and add kubeconfig paths.
+A [remote connection](https://github.com/Timpan4/kubecove/wiki/Remote-Server) uses the server's contexts. For local access, the app reads `$KUBECONFIG` when set; otherwise it follows Kubernetes default discovery at `~/.kube/config` or `%USERPROFILE%\.kube\config`. Settings can select a valid environment variable and add kubeconfig paths.
 
 The frontend receives safe summaries such as configured source labels, paths, warnings, and context names. It does not receive raw kubeconfig contents, tokens, client keys, or certificate data.
 
@@ -16,16 +22,16 @@ The frontend receives safe summaries such as configured source labels, paths, wa
 2. Enter a name or leave it blank to use the context name.
 3. Select namespaces. No selection means all namespaces.
 4. Select **Create workspace**. Open a saved workspace with **Open**.
-5. Use **Edit** to change its name, primary context, cluster-group members, or namespaces. Use **Delete** to remove the local saved workspace.
+5. Use **Edit** to change its name, primary context, cluster-group members, or namespaces. Use **Delete** to remove the saved workspace.
 
 A workspace may display **Context unavailable** when its primary context or a cluster-group member is absent from the discovered kubeconfig. You can still edit or delete it. The edit form marks missing group members and namespaces **Unavailable**; clear one and save to remove it. On open, the overview identifies unavailable contexts, group members, namespaces, and kinds; available scope remains usable.
 
-Browser tabs share saved workspaces and settings, and each tab follows what another saves. Auto-start and keeping live sessions are the exception: a change there applies to other tabs after a reload, so it never starts or stops their sessions. Turning on **Skip change review** or **Allow YAML force-conflicts**, or turning off **Redact secrets**, also applies to other tabs only after a reload. Restoring one of these safeguards applies at once. An open workspace keeps the scope it was opened with. If another tab changes that scope or deletes the workspace, a notice says so and your page stays open. A deleted workspace is not saved again.
+In the same browser, tabs share saved workspaces and settings, and each tab follows what another saves. Auto-start and keeping live sessions are the exception: a change there applies to other tabs after a reload, so it never starts or stops their sessions. Turning on **Skip change review** or **Allow YAML force-conflicts**, or turning off **Redact secrets**, also applies to other tabs only after a reload. Restoring one of these safeguards applies at once. An open workspace keeps the scope it was opened with. If another tab changes that scope or deletes the workspace, a notice says so and your page stays open. A deleted workspace is not saved again.
 
 ## Choose scope
 
-- **Context** is the primary cluster context used for context-specific discovery and GitOps detection. GitOps, Helm, RBAC, Incidents, Usage, and the Cluster Overview still use only the primary context.
-- **Cluster group** adds one or more contexts to the workspace's resource scope. Resources reads the primary context and every group member together, in one merged table. It is local navigation metadata, not a Kubernetes cluster group.
+- **Context** is the primary cluster context used for context-specific discovery and GitOps detection. [All deliveries](https://github.com/Timpan4/kubecove/wiki/GitOps-Argo-CD-and-Flux#compare-deliveries) reads across contexts. Opening a Helm release from a resource follows that resource's context. Opening **Helm** from navigation returns to the primary context.
+- **Cluster group** adds one or more contexts to the workspace's resource scope. Resources reads the primary context and every group member together, in one merged table. The group is saved with the workspace. [Fleet](https://github.com/Timpan4/kubecove/wiki/Workspace-Overview#compare-clusters-in-fleet) compares those contexts independently.
 - **Namespaces** restrict namespaced resource requests. Leave them empty for all namespaces.
 - **Kinds** restrict resource collection. New workspaces use the built-in inspection kinds; editing preserves the existing kind selection.
 
@@ -40,8 +46,8 @@ Use **Export** for one workspace or **Export all** for the saved set. The JSON c
 Use **Import** to load a workspace JSON file, review the preview, then choose an action for every item:
 
 - **Add** imports a new workspace.
-- **Add copy** imports a collision with a distinct local name and key.
-- **Replace** replaces the matching local workspace.
+- **Add copy** imports a collision with a distinct name and key.
+- **Replace** replaces the matching saved workspace.
 - **Skip** leaves it unchanged; this is the default for a collision.
 
 A collision matches the shared key first, then the display name. Imports validate the document shape before applying it. Imported saved Service forwards start with idle runtime state; they do not restore an active connection.
