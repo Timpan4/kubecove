@@ -1,6 +1,6 @@
 # Edit and Apply YAML
 
-Use this flow to change one selected Kubernetes resource. It is not a manifest runner: the edited document must remain the selected resource.
+Use the **YAML** tab to change one existing object. To work from files, [preview a manifest project](#preview-a-manifest-project).
 
 Related: [Resource Details](https://github.com/Timpan4/kubecove/wiki/Resource-Details) · [Guarded Operations](https://github.com/Timpan4/kubecove/wiki/Guarded-Operations) · [RBAC and Permissions](https://github.com/Timpan4/kubecove/wiki/RBAC-and-Permissions)
 
@@ -58,6 +58,15 @@ Force-conflicts can replace another manager's field ownership. It is not a way t
 ## Execute and verify
 
 After **Apply** succeeds, the editor closes and the selected resource details and YAML refresh. Verify the returned state, then check the workload or controller behavior that the field affects. For a GitOps- or Helm-managed resource, verify the owner has accepted the intended desired state or make the durable change in its source.
+
+## Preview a manifest project
+
+1. Open **Manifests** and select files or **Open folder**. Select only the project you intend to share with the backend. In a remote session, the server receives the selected content even for an offline preview.
+2. Choose an entry to render. Follow a problem to its file and line. The built-in Kustomize renderer works on the selected files only. Remote bases, plugins and external commands cannot run. A skipped schema check leaves validation unknown.
+3. Compare overlays or values files, inspect an object's origin and preview any edits again. Keep the rendered output, the API server's dry run and the live object separate. A local render alone says nothing about admission.
+4. For a cluster change, check the destination context and select **Review plan**. If the files changed, check the new preview first. Review each create or apply in the [Plan](https://github.com/Timpan4/kubecove/wiki/Guarded-Operations#review-a-plan). You can inspect Secrets and custom resources here, but the manifest Plan cannot apply them.
+
+A project can contain up to 400 files, 512 KiB per file and 1.5 MiB in total. A preview can render up to 2,000 objects. A manifest Plan accepts up to 200. If a render is incomplete, fix the reported input before reviewing changes.
 
 ## Recover from failures
 

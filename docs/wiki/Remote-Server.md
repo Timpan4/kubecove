@@ -4,8 +4,8 @@
 
 ## Before you start
 
-- **Operator-managed sources.** Kubernetes uses the server's configured credentials by default. With `--oidc-kubernetes-credentials <AUD>`, requests use each signed-in user's verified ID token and Kubernetes RBAC evaluates that user. With `--kubernetes-impersonation`, the server acts as each signed-in user instead. Client sessions cannot change the shared kubeconfig source settings, and each request can select only the operator's configured source.
-- **Independent sessions.** A new sign-in opens another session without taking over existing clients. Each session owns its live streams, Pod exec sessions and port forwards. Closing or expiring one session leaves the others active. UI settings use client storage. So do saved workspaces, unless the server uses [per-user access](https://github.com/Timpan4/kubecove/blob/main/docs/kubernetes-users.md#saved-workspaces).
+- **Operator-managed sources.** Kubernetes uses the server's configured credentials by default. With `--oidc-kubernetes-credentials <AUD>`, requests use each signed-in user's verified ID token and Kubernetes RBAC evaluates that user. With `--kubernetes-impersonation` and `--users-namespace <NAME>`, the server acts as each signed-in user instead. Client sessions cannot change the shared kubeconfig source settings, and each request can select only the operator's configured source.
+- **Independent sessions.** A new sign-in opens another session without taking over existing clients. Each session owns its live streams, Pod exec sessions and port forwards. Closing or expiring one session leaves the others active. UI settings use client storage. So do saved workspaces, unless the server stores [per-user workspaces](https://github.com/Timpan4/kubecove/blob/main/docs/kubernetes-users.md#saved-workspaces).
 - **One authentication mode per server.** Choose a per-start token, Cloudflare Access or OpenID Connect (OIDC) when starting the server. The modes cannot be combined.
 
 ## Choose a client
@@ -34,7 +34,7 @@ Cloudflare Access and OIDC modes create no startup token and ignore an old `serv
 ## Install and prepare the host
 
 1. Install `kubecove-server` from a native archive, a container image or a systemd service. [Install the server](https://github.com/Timpan4/kubecove/wiki/Server-Installation) compares the methods and gives step-by-step instructions. The archive is not a desktop installer and does not self-update. To build from source, see the [server README](https://github.com/Timpan4/kubecove/tree/main/rust/server).
-2. Run it as the OS user whose kubeconfig and cluster access KubeCove should use. Kubeconfig discovery uses that user's `KUBECONFIG`, then the standard kubeconfig path. Kubeconfig paths entered in the UI refer to files on the server, not on the laptop.
+2. Run it as the OS user whose kubeconfig and cluster access KubeCove should use. Kubeconfig discovery uses that user's `KUBECONFIG`, then the standard kubeconfig path. Only the operator can configure the server's kubeconfig paths.
 3. Keep the listener on loopback. The default is `127.0.0.1:0`, where the OS picks a free port. For a predictable SSH target, set a port:
 
    ```sh
@@ -92,14 +92,14 @@ Register a web application with your identity provider:
 - Grant type: authorization code. KubeCove uses PKCE S256, state and nonce.
 - Assignment: restrict the application to the people allowed to sign in to this server.
 
-Start the server with native TLS and the OIDC options:
+Replace the example hostnames, file paths and client ID with your registered values. Start the server with native TLS and the OIDC options.
 
 ```sh
 ./kubecove-server --listen 127.0.0.1:8443 \
   --tls-cert /path/to/certificate.pem --tls-key /path/to/private-key.pem \
-  --public-origin https://<kubecove-host> \
-  --oidc-issuer https://<provider-issuer> --oidc-client-id <registered-client-id> \
-  --oidc-login-timeout <duration> \
+  --public-origin https://kubecove.example.com \
+  --oidc-issuer https://id.example.com --oidc-client-id kubecove \
+  --oidc-login-timeout 15m \
   --oidc-client-secret-file /path/to/client-secret
 ```
 
@@ -109,17 +109,23 @@ The issuer must use HTTPS, and its discovery document must return the same issue
 
 To forward each user's ID token to Kubernetes, add `--oidc-kubernetes-credentials <AUD>`. Kubernetes must accept the configured issuer and audience, and the ID token must contain that audience. Kubeconfig still selects the cluster and CA, but its authentication is removed from forwarded requests. Refresh tokens stay in server memory; renewal cannot extend the sign-in beyond 12 hours. If the ID token is unavailable or expired, KubeCove blocks new Kubernetes requests locally, including watch reconnects. A successful renewal restores access for an active session. Closing the session permanently disables its bearer and discards pending Actions reviews.
 
-When the API server does not trust your identity provider, use impersonation instead. The server then calls Kubernetes as each signed-in user and their groups, so your RoleBindings apply. [Per-user Kubernetes access](https://github.com/Timpan4/kubecove/blob/main/docs/kubernetes-users.md) explains the Helm chart, `User` objects, blocking and hardening.
-
-Settings → Account shows the username and groups Kubernetes sees, your open sessions and **Sign out everywhere**, which ends your sign-ins on all devices. If an admin blocks you or your groups change, your session ends at once and KubeCove says why.
+For impersonation, use `--kubernetes-impersonation` with `--users-namespace <NAME>` and OIDC. You cannot combine impersonation with token forwarding. The server then calls Kubernetes as each signed-in user and their groups, so your RoleBindings apply. [Per-user Kubernetes access](https://github.com/Timpan4/kubecove/blob/main/docs/kubernetes-users.md) explains the Helm chart, `User` objects, blocking and hardening.
 
 **Sign out** revokes the current sign-in, clears its bound bearer slots and closes the session identified by a matching resume token. Other sockets using that sign-in close and follow the disconnect grace policy. Tabs sharing the cookie share its revocation; separate sign-ins remain valid, including another sign-in for the same user. Sign-out does not sign you out of the identity provider.
 
 For an Authentik example and Cloudflare Tunnel transport, see the [container deployment guide](https://github.com/Timpan4/kubecove/tree/main/deploy#openid-connect-with-authentik). The security contract is [ADR 0022](https://github.com/Timpan4/kubecove/blob/main/docs/decisions/0022-oidc-server-sign-in.md).
 
+## Check your account and clusters
+
+Open **Settings → Account** to see whether you use a shared account or your own identity. On a per-user server, check the username, groups, ignored groups and deployment restrictions. Review open sessions and use **Sign out everywhere** to end your sign-ins on all devices.
+
+An administrator can manage users, change assignments, block access and end sessions. Managing users is privileged because changing an identity or group can change cluster access.
+
+With impersonation, an operator can [register more clusters](https://github.com/Timpan4/kubecove/blob/main/docs/kubernetes-users.md#serve-several-clusters). Select a registered context in your workspace. Each cluster evaluates its own bindings. By default, registered clusters use the identity provider's username and groups. Groups assigned in KubeCove require the operator to opt in on that cluster.
+
 ## Data and credential storage
 
-The server's kubeconfig-source settings and token-mode startup token live in its data directory. Saved workspaces, UI settings and Argo profile metadata use client `localStorage`; navigation uses the URL hash and `sessionStorage`. With per-user access, saved workspaces are stored in Kubernetes instead. Durable per-user settings remain proposed. Live Argo connections belong to each session. Kubeconfig responses contain summaries, not raw kubeconfig contents. On Unix, new data directories use mode `0700` and the startup token uses `0600`.
+The server's kubeconfig-source settings and token-mode startup token live in its data directory. The browser stores UI settings locally and uses the URL hash and `sessionStorage` for navigation. Saved workspaces stay on the client in shared-account mode. With `--users-namespace` and the user and workspace resources installed, [workspaces follow your account](https://github.com/Timpan4/kubecove/wiki/Workspaces-and-Scope#where-workspaces-are-saved). Live Argo connections belong to each session. Kubeconfig responses contain summaries, not raw kubeconfig contents. On Unix, new data directories use mode `0700` and the startup token uses `0600`.
 
 When native credential storage is unavailable on a Unix host, `kubecove-server` uses an encrypted file store for remembered Argo CD credentials and short-lived operation review sessions. Remembering a credential remains opt-in. The store uses `credentials.enc` and `credentials.key` with private permissions in the `0700` data directory. Keep both files on the host and protect backups. The store stops other OS users from reading credentials. It does not protect against processes running as the same user, root, or a backup that holds both files. The desktop app does not use this fallback.
 
@@ -129,11 +135,11 @@ Signing in from another browser or desktop client opens another session. Existin
 
 A disconnected client can resume its matching session within the grace window, which defaults to five minutes. Set `--session-grace 0` to clean up immediately on disconnect, or a longer value such as `--session-grace 10m`. When the window expires, the server closes only that session's remaining live resources and forwards.
 
-Stop the server with Ctrl+C or the host's service manager. Shutdown closes live sessions and forwards. To upgrade, stop the server, replace the executable from a reviewed release, and start it again. Keep the data directory.
+Stop the server with Ctrl+C or the host's service manager. Shutdown closes live sessions and forwards. To upgrade, stop the server, replace the server, kubeconform and Helm engine together from the same release, and start it again. Keep the data directory.
 
 ## Serve AI agents
 
-Add `--mcp` to serve read-only tools for AI agents at `/mcp`, authenticated by a separate token in `<data-dir>/mcp-token`. See [AI agents (MCP)](https://github.com/Timpan4/kubecove/wiki/AI-Agents-MCP).
+On a shared-credential server, add `--mcp` to serve read-only tools for AI agents at `/mcp`, authenticated by a separate token in `<data-dir>/mcp-token`. The server refuses this option with token forwarding or Kubernetes impersonation. See [AI agents (MCP)](https://github.com/Timpan4/kubecove/wiki/AI-Agents-MCP).
 
 ## Logs
 
@@ -154,6 +160,6 @@ To chart them, import [`deploy/grafana/kubecove-server.json`](https://github.com
 - Non-loopback TCP requires `--allow-remote` and TLS. Unix sockets (`--socket`) use mode `0600`, cannot be combined with TLS or remote TCP, and need an exact `--public-origin` for browser access.
 - In shared-credential mode, anyone allowed to sign in gets the server's Kubernetes permissions, subject to KubeCove's guarded workflows. The server's OS account and startup token must remain trusted.
 - OIDC and Cloudflare Access control who can sign in to KubeCove. Kubernetes uses the server's configured credentials by default; grant that identity only what every permitted user should have. Opt-in OIDC forwarding and impersonation use each user's own Kubernetes RBAC. By default, impersonation lets the server's Kubernetes account act as anyone, so protect that account like a cluster admin. Cloudflare Access does not forward its JWT to Kubernetes.
-- Kubernetes and Argo CD access follows the [safety and data-handling rules](https://github.com/Timpan4/kubecove/wiki/Safety-Data-and-Architecture). KubeCove does not run arbitrary shell commands or deploy an in-cluster agent.
+- Kubernetes and Argo CD access follows the [safety and data-handling rules](https://github.com/Timpan4/kubecove/wiki/Safety-Data-and-Architecture). Pod exec runs in the selected container. KubeCove offers no general shell on the server host and deploys no cluster agent.
 
 For engineering and security contracts, see [ADR 0020: Headless Server Mode](https://github.com/Timpan4/kubecove/blob/main/docs/decisions/0020-headless-server-mode.md), [ADR 0021: File Credential Store Without a Keyring](https://github.com/Timpan4/kubecove/blob/main/docs/decisions/0021-file-credential-store-without-keyring.md) and [ADR 0022: OIDC Server Sign-in](https://github.com/Timpan4/kubecove/blob/main/docs/decisions/0022-oidc-server-sign-in.md). Published release assets decide whether a server build is available for download.

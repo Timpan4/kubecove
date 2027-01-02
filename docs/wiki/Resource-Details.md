@@ -10,7 +10,8 @@ Select a Resource browser row to open details for one exact Kubernetes object. A
 - **Incident summary** and **Timeline** from available status and event signals;
 - Kubernetes **Conditions**;
 - labels, annotations, identity, and other **Metadata**;
-- **Containers** and their observed states for supported workloads;
+- **Containers** and their observed states for supported workloads
+- [Delivery](https://github.com/Timpan4/kubecove/wiki/GitOps-Argo-CD-and-Flux#compare-deliveries) evidence linking running images to the applied revision and any hold or failure
 - **Advanced metadata** and structured status details.
 
 KEDA ScaledObjects and cert-manager Certificates also get a profile section on top of this generic view. It shows their conditions, main fields and the objects they reference, each marked when it is missing, denied, replaced or not owned. A condition that its controller last reported for an older version of the object is marked **Earlier generation**. Trigger settings and Secret data are never read into it. An API version the profile does not cover keeps the generic view and says why.
@@ -41,6 +42,12 @@ When something is wrong, the section that explains it comes first: **Storage dia
 - **CronJob**: its last runs, matched to their Jobs by owner UID.
 
 Requests, measured use and allocatable are different amounts, and each is labelled with its source. Node room does not predict where a Pod can go, because taints, affinity and volumes are not part of that sum. It counts Pods in every namespace, so it needs permission to list nodes and all Pods. **Not known** lists what could not be read, including Pods that were already deleted. The diagnosis shows when it was read. Select **Refresh** to read it again.
+
+## Inspect metric history
+
+On a supported Pod or workload, expand **Metric history** in **Details**. Choose the time range and check which containers and Pods the chart includes. Prometheus stores the samples. The live reading above comes from the Kubernetes metrics API. Compare use with requests and limits, and check for a previous Pod with the same name.
+
+A gap means samples are missing. If no history is available, check the [provider for this context](https://github.com/Timpan4/kubecove/wiki/Settings-Updates-and-Diagnostics#external-providers) and your permission to read the Pods. A Pod's cost can refer to its owning workload. Check the named owner before attributing the amount to one Pod.
 
 ## Read the timeline
 
@@ -78,11 +85,11 @@ A docked stream that ends does not restart by itself. **Reconnect logs** and eve
 | --- | --- |
 | **Events** | Review Kubernetes events associated with the exact object. Events expire and may be unavailable. |
 | **Logs** | Read supported Pod or container logs. Choose the exact container and relevant time range. **Open in dock** keeps the stream running in the session dock when you leave the resource. |
-| **Exec** | Start terminal sessions in an exact Pod and container. They open in the session dock and keep running when you leave the Pod. |
+| **Exec** | Start terminal sessions in an exact Pod and container. The terminal opens here. **Dock** moves it below the page. See [Pod exec, debug containers and files](https://github.com/Timpan4/kubecove/wiki/Pod-Exec). |
 | **Forward** | Start a localhost port forward for a supported Pod or selector-backed Service. |
 | **Revisions** | Inspect available Deployment revision history and related ReplicaSets. |
 | **Argo CD** | Inspect Argo ownership or Application data when available. |
-| **Actions** | Scale, pause, restart, roll back, edit containers and metadata, or delete. Every change is dry-run by the API server and reviewed before it applies. See [Guarded Operations](https://github.com/Timpan4/kubecove/wiki/Guarded-Operations). |
+| **Actions** | Scale, pause, restart, roll back, edit containers and metadata, or delete. On a Node, review a drain. Single-object changes show a dry-run review by default. See [Guarded Operations](https://github.com/Timpan4/kubecove/wiki/Guarded-Operations). |
 | **YAML** | Read rendered object YAML or enter the guarded edit-and-apply flow. |
 
 Not every tab appears for every kind. For example, Exec and logs need an appropriate Pod/container target; revisions apply to supported workload history; guarded actions support only their documented kind matrix.
@@ -100,6 +107,8 @@ Use owner metadata, the ownership map, GitOps indicators, and Helm release infor
 For supported mutations, follow [Guarded Operations](https://github.com/Timpan4/kubecove/wiki/Guarded-Operations) or [Edit and apply YAML](https://github.com/Timpan4/kubecove/wiki/Edit-and-Apply-YAML).
 
 ## Resolve incomplete details
+
+When Kubernetes denies a read, select **Explain access** where available. Check the exact verb, resource, namespace and identity. A later permission check can differ from the original failure. [Review the decision and retry the read](https://github.com/Timpan4/kubecove/wiki/RBAC-and-Permissions#explain-a-denied-request) after access changes.
 
 - **Loading details**: wait for the exact-object request to finish.
 - **Failed to load details**: confirm the object still exists and the current identity can get it.

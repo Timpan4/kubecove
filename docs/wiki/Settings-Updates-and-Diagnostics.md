@@ -1,6 +1,10 @@
 # Settings, updates, and diagnostics
 
-Open **Settings** from app navigation. Settings are global preferences. Argo CD connections are per workspace; manage them from **Argo CD connection** in the workspace GitOps view.
+Open **Settings** from app navigation. Most preferences apply to this client. Account details depend on the connection and external providers belong to a cluster context. Argo CD connections are per workspace; manage them from **Argo CD connection** in the workspace GitOps view.
+
+## Account
+
+Open **Account** to check the identity used for Kubernetes requests. A server sign-in can use shared credentials or your own permissions. For groups, sessions and user management, see [Check your account and clusters](https://github.com/Timpan4/kubecove/wiki/Remote-Server#check-your-account-and-clusters).
 
 ## General
 
@@ -22,7 +26,7 @@ Open **Settings** from app navigation. Settings are global preferences. Argo CD 
 | Control | Default | Effect and risk |
 | --- | --- | --- |
 | Auto-start saved port forwards | Off | Starts saved Service port-forward presets when restoring a workspace. Verify target and local port before enabling. |
-| Keep live sessions across workspace switches | Off | Leaves port-forward and Pod exec sessions running after leaving their scope. Stop sessions explicitly when no longer needed. |
+| Keep live sessions across workspace switches | Off | Keeps eligible sessions running. [Exec sessions in the dock](https://github.com/Timpan4/kubecove/wiki/Pod-Exec) still close when you leave the workspace. |
 
 ## Appearance
 
@@ -53,6 +57,14 @@ Kubeconfig sources default to `KUBECONFIG`. Paths from the selected environment 
 
 Changing source, paths, or order changes contexts available to workspaces. Remove stale paths rather than leaving them to generate load warnings.
 
+## External providers
+
+1. Open a workspace, then **Settings → External providers**. Choose the cluster context. Use Prometheus for [metric history](https://github.com/Timpan4/kubecove/wiki/Resource-Details#inspect-metric-history) or OpenCost for [cost allocation](https://github.com/Timpan4/kubecove/wiki/Workspace-Overview#review-cost-allocation).
+2. Choose a Kubernetes Service proxy or, for a local desktop connection, a provider URL. A Service proxy needs `get` on `services/proxy`. If the provider holds several clusters, set labels that identify this cluster.
+3. Save and check the provider. On a remote server, operator profiles are read-only. You can add a Service proxy for the session. Only the operator can configure URL providers there.
+
+These providers supply workload data. The [server metrics endpoint](https://github.com/Timpan4/kubecove/wiki/Remote-Server#metrics) reports KubeCove's own activity.
+
 ## Updates
 
 Open **Updates** and select **Check**. Review the release information, then select **Install**. KubeCove downloads the update and needs **Relaunch** to finish. Development builds do not check for updates.
@@ -67,7 +79,7 @@ If a check fails, confirm network access to GitHub release downloads and retry. 
 
 ![Diagnostics settings with interaction recording enabled and the interaction report below](https://raw.githubusercontent.com/Timpan4/kubecove/main/docs/assets/wiki/settings-diagnostics-report.png)
 
-Diagnostics are off by default. Enable them to collect frontend and backend latency timings, render counters, and bounded trace events in memory. They are intended for local investigation; disable them when finished. **Record interactions** also measures input-to-paint time, dropped frames, and DOM changes for each click, drag, key, and scroll.
+Diagnostics are off by default. Enable them to collect frontend and backend latency timings, render counters, and bounded trace events in memory. They are intended for local investigation; disable them when finished. In the web client, **Record interactions** also measures input-to-paint time, dropped frames, and DOM changes for each click, drag, key, and scroll.
 
 **Latency report** shows frontend timings, render counters, and backend timings. **Copy** creates identifier-redacted output by default. Leave **Include identifiers** unchecked unless recipient and destination are trusted. **Clear** removes frontend and backend trace data from memory.
 

@@ -98,6 +98,7 @@ The **Actions** tab exposes a limited set of guarded operations for selected res
 | DaemonSet | Restart, edit containers or metadata, delete |
 | Pod | Edit metadata, delete |
 | ConfigMap | Edit metadata, delete |
+| Node | [Review a drain](https://github.com/Timpan4/kubecove/wiki/Guarded-Operations#drain-a-node) |
 
 Container edits target a regular container by name. They can change its image, literal environment variables, and resource requests or limits. Metadata edits change labels and annotations on the selected object, not a workload's Pod template or selector. Other kinds and Secret edits are not part of this Actions allowlist.
 
@@ -106,6 +107,8 @@ Opening a row reads its details, YAML, and events from that row's context. The d
 Actions remain visible when Kubernetes permission is denied or cannot be determined, but the unavailable action is locked and shows the required permission. You can collect several edits for one object and review them as one atomic change. By default, KubeCove sends a server-side dry-run and shows a diff between the current YAML and the API server's result before applying. If the resource UID or resource version changes after review, execution is rejected as stale. A failed dry-run cannot be applied.
 
 In global **Settings > Advanced**, **Skip change review** skips the successful review screen only, after an explicit warning. Server-side dry-run still runs, and exact deletion always opens a clear confirmation dialog with an explicit Delete button and no typing. The selected-resource YAML editor keeps its separate second **Apply** step.
+
+To act on several rows, check the selection count and [review a Plan](https://github.com/Timpan4/kubecove/wiki/Guarded-Operations#review-a-plan). The header selects this page only. Filters can hide selected rows without clearing them.
 
 ## Understand loading and empty states
 

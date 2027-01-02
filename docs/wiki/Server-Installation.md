@@ -9,11 +9,12 @@
 | [Native archive with systemd](#native-archive-with-systemd) | A Linux host should run KubeCove as a service. Works with kubeconfig exec plugins such as `aws` or `gke-gcloud-auth-plugin` installed on the host. | Linux x64, Linux arm64 |
 | [Native archive, run directly](#native-archive-run-directly) | You want a quick trial, or you run it under your own user without systemd. | Linux x64, Linux arm64 |
 | [Docker](#docker) | The host already runs containers, and the kubeconfig uses tokens or certificates rather than exec plugins. | linux/amd64, linux/arm64 |
-| [Kubernetes](#kubernetes) | KubeCove should run inside a cluster and read it through a ServiceAccount. | linux/amd64, linux/arm64 |
+| [Helm chart](https://github.com/Timpan4/kubecove/blob/main/docs/kubernetes-users.md#install) | Users sign in with OIDC and should have their own Kubernetes permissions. | Kubernetes |
+| [Kubernetes example](#kubernetes) | Everyone should use the same ServiceAccount. | linux/amd64, linux/arm64 |
 
 ## Choose full or slim
 
-Each method comes in two variants with the same server options and authentication.
+The published archives and container images come in two variants with the same server options and authentication.
 
 | Variant | Archive suffix | Image tag | Contents |
 | --- | --- | --- | --- |
@@ -36,10 +37,14 @@ Each archive contains:
 - `LICENSE`;
 - `kubecove.service`, the systemd unit (Linux archives only).
 
-Download the archive and its checksum, then verify before extracting:
+Download the archive and its checksum from the [latest release](https://github.com/Timpan4/kubecove/releases/latest). In the examples below, replace `X.Y.Z` with the release number without a leading `v`. The commands use the full x64 archive. For arm64, change the target to `aarch64-unknown-linux-gnu`. For slim, append `-slim` to the target in the filename.
+
+Run the checksum check from the download directory and continue only if it reports `OK`.
 
 ```sh
-sha256sum -c kubecove-server_<version>_<target>.tar.gz.sha256
+version=X.Y.Z
+archive="kubecove-server_${version}_x86_64-unknown-linux-gnu.tar.gz"
+sha256sum -c "$archive.sha256"
 ```
 
 The Linux executables need glibc. They do not need GTK, WebKit or a display.
@@ -54,12 +59,12 @@ The bundled unit runs the server as a dedicated `kubecove` user, keeps state in 
    sudo useradd --system --home-dir /var/lib/kubecove --shell /usr/sbin/nologin kubecove
    ```
 
-2. Install the release into its own directory and point `current` at it:
+2. In the shell where you verified the checksum, use `version` and `archive` from that step to install the release and point `current` at it.
 
    ```sh
-   sudo install -d /opt/kubecove/releases/<version>
-   sudo tar -xzf kubecove-server_<version>_<target>.tar.gz -C /opt/kubecove/releases/<version>
-   sudo ln -sfn /opt/kubecove/releases/<version> /opt/kubecove/current
+   sudo install -d "/opt/kubecove/releases/${version:?Set version in the checksum step}"
+   sudo tar -xzf "${archive:?Set archive in the checksum step}" -C "/opt/kubecove/releases/$version" &&
+     sudo ln -sfn "/opt/kubecove/releases/${version:?Set version in the checksum step}" /opt/kubecove/current
    ```
 
 3. Install the kubeconfig the service should use. The service cannot read home directories, so the file must live outside them:
@@ -95,10 +100,9 @@ The bundled unit runs the server as a dedicated `kubecove` user, keeps state in 
 
 The unit discards stdout so a login URL never reaches the journal. Errors still go to `journalctl -u kubecove`. It also applies systemd sandboxing: no capabilities, a read-only system, hidden home directories, private `/tmp` and devices, and a restricted system call set. `MemoryDenyWriteExecute` is left off, because it breaks exec plugins that use a JIT runtime.
 
-**Upgrade.** Extract the new version into its own `releases/<version>` directory, move the `current` link, and restart:
+**Upgrade.** Repeat the checksum step with the new version. Run step 2 to extract it into its own directory and switch the `current` link. Then restart the service.
 
 ```sh
-sudo ln -sfn /opt/kubecove/releases/<new-version> /opt/kubecove/current
 sudo systemctl restart kubecove
 ```
 
@@ -106,11 +110,11 @@ sudo systemctl restart kubecove
 
 ### Native archive, run directly
 
-Run the server as the user whose kubeconfig and cluster access KubeCove should use:
+Use the same shell in which you verified the archive. Run the server as the user whose kubeconfig and cluster access KubeCove should use.
 
 ```sh
-tar -xzf kubecove-server_<version>_<target>.tar.gz
-./kubecove-server --listen 127.0.0.1:8080 --public-origin http://localhost:8080
+tar -xzf "${archive:?Set archive in the checksum step}" &&
+  ./kubecove-server --listen 127.0.0.1:8080 --public-origin http://localhost:8080
 ```
 
 Startup prints a login URL containing a fresh token. Treat it as a password. The token is also stored in `server-token` in the data directory; run `./kubecove-server --help` for `--data-dir` and the other options.
@@ -125,7 +129,7 @@ Images do not include cloud CLIs or other exec credential plugins. A kubeconfig 
 
 ### Docker
 
-On a Linux Docker host, host networking keeps the listener on the host's loopback, so the SSH forward works unchanged. Run the container as your own user so it can read your kubeconfig and write a private data directory:
+Replace `X.Y.Z` with the published image tag. On a Linux Docker host, host networking keeps the listener on the host's loopback, so the SSH forward works unchanged. Run the container as your own user so it can read your kubeconfig and write a private data directory:
 
 ```sh
 install -d -m 0700 ~/.local/share/kubecove
@@ -134,7 +138,7 @@ docker run -d --name kubecove --restart unless-stopped \
   --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
   -v ~/.local/share/kubecove:/data/kubecove \
   -v ~/.kube/config:/etc/kubecove/config:ro -e KUBECONFIG=/etc/kubecove/config \
-  ghcr.io/timpan4/kubecove:<version> \
+  ghcr.io/timpan4/kubecove:X.Y.Z \
   --quiet --listen 127.0.0.1:8080 --public-origin http://localhost:8080 --data-dir /data/kubecove
 ```
 
@@ -152,9 +156,11 @@ To expose the server beyond loopback instead, use `--allow-remote` with `--tls-c
 
 ### Kubernetes
 
+For per-user permissions, use the [Helm chart](https://github.com/Timpan4/kubecove/tree/main/deploy/helm/kubecove) and [per-user setup guide](https://github.com/Timpan4/kubecove/blob/main/docs/kubernetes-users.md). Choose impersonation or token forwarding and review the access profile before installation. The token instructions below apply only to the shared example.
+
 The [Kubernetes example](https://github.com/Timpan4/kubecove/blob/main/deploy/kubernetes/kubecove.yaml) runs one replica with a ServiceAccount bound to the built-in `view` role. The [deployment guide](https://github.com/Timpan4/kubecove/blob/main/deploy/README.md) covers storage, RBAC choices, Cloudflare Tunnel and OIDC.
 
-The image has no shell, so read the token through a temporary debug container that mounts the data volume read-only:
+From the repository root, use the [token reader profile](https://github.com/Timpan4/kubecove/blob/main/deploy/kubernetes/token-reader.json) to mount the data volume read-only in a temporary debug container. Keep its output private.
 
 ```sh
 pod="$(kubectl -n kubecove get pod -l app.kubernetes.io/name=kubecove -o jsonpath='{.items[0].metadata.name}')"
@@ -169,7 +175,7 @@ To upgrade, change the image reference and apply the manifest. The `Recreate` st
 
 ## Troubleshoot without a shell
 
-- **Check the binary.** `docker run --rm ghcr.io/timpan4/kubecove:<version> --help`.
+- **Check the binary.** `docker run --rm ghcr.io/timpan4/kubecove:X.Y.Z --help`.
 - **See errors.** Errors go to stderr: `docker logs kubecove` or `kubectl -n kubecove logs deployment/kubecove`. Empty logs on a healthy start are expected.
 - **Inspect files.** Read the host-side data directory with Docker. Use a debug container as above in Kubernetes.
 - **Need host tools.** Use a native archive, which runs with the host's normal tools.

@@ -1,14 +1,18 @@
 # Guarded Operations
 
-Guarded operations change one selected Kubernetes resource through fixed, typed actions. Open the resource in Resource Details, then open **Actions**. The tab lists each action as a row, and **Filter actions** narrows the list.
+For one object, use **Actions**. For several objects, [review a Plan](#review-a-plan). To move workloads off a Node, [review a drain](#drain-a-node).
+
+## Change one resource
+
+Open the resource in Resource Details, then open **Actions**. The tab lists each action as a row, and **Filter actions** narrows the list.
 
 Related: [Resource Details](https://github.com/Timpan4/kubecove/wiki/Resource-Details) · [GitOps](https://github.com/Timpan4/kubecove/wiki/GitOps-Argo-CD-and-Flux) · [Helm](https://github.com/Timpan4/kubecove/wiki/Helm-Reconciliation) · [RBAC](https://github.com/Timpan4/kubecove/wiki/RBAC-and-Permissions)
 
-## Prerequisites
+### Prerequisites for the actions below
 
-- Select one built-in, namespaced resource in a workspace context. Custom Resources and Secrets have no actions.
+- Select one built-in, namespaced resource in a workspace context. For GitOps custom resources, use the separate [GitOps reviews](https://github.com/Timpan4/kubecove/wiki/GitOps-Argo-CD-and-Flux). Secrets have no resource actions.
 - Use an identity authorized for the action and able to create Kubernetes `SelfSubjectAccessReview` requests. The dry run requires the same permission as the live action.
-- Confirm the exact target before changing it. An action never applies to a selector or a group of resources.
+- Confirm the exact target before changing it. The rows below act on the selected object.
 
 | Action | Row | Supported kinds |
 | --- | --- | --- |
@@ -76,14 +80,14 @@ Each one opens the same review dialog before it applies.
 
 1. Select **Delete** on the **Delete resource** row.
 2. Check the resource kind, name, context, namespace, owner and consequences in the review. No typing is required.
-3. Select **Delete <Kind>** to confirm, or **Cancel**.
+3. Select **Delete** followed by the resource kind to confirm, or **Cancel**.
 4. Verify the resource state after the refresh. The result reports the delete request. It does not prove that the resource has disappeared.
 
 Delete targets one resource. The review names that resource. It does not analyze dependent resources.
 
 ## Skip change review
 
-**Settings** → **Advanced** → **Skip change review** is off by default and warns before you enable it. When it is on, KubeCove skips the diff for successful previews in every context. The time limit, dry runs and final permission check still apply. A failed dry run still opens the error, and delete always opens its confirmation dialog.
+**Settings** → **Advanced** → **Skip change review** is off by default and warns before you enable it. When it is on, KubeCove skips the diff for successful single-resource Actions previews in every context. The time limit, dry runs and final permission check still apply. A failed dry run still opens the error, and delete always opens its confirmation dialog.
 
 ## Failure and recovery
 
@@ -92,6 +96,23 @@ Delete targets one resource. The review names that resource. It does not analyze
 - **Forbidden or unauthorized:** request the least-privilege RBAC that the locked row names, in the target namespace. Do not retry until access is corrected.
 - **Request error after submission:** the final cluster state may be unknown. Read the resource state before retrying.
 - **Delete result:** confirm that the resource is gone before recreating it or taking a dependent action.
+
+## Review a Plan
+
+A Plan lists the exact objects and changes in one context. You can start one from selected resource rows, a [manifest project](https://github.com/Timpan4/kubecove/wiki/Edit-and-Apply-YAML#preview-a-manifest-project), a Node drain or a [GitOps change](https://github.com/Timpan4/kubecove/wiki/GitOps-Argo-CD-and-Flux#change-a-definition).
+
+1. For a bulk action, select rows in the resource table. The header selects the current page. Check the selected count, including rows hidden by a filter. Choose an action that all selected objects support, such as **Restart**.
+2. Review the context, object names, differences and any exclusions. Check how many objects the confirmation will actually change. A blocked Plan cannot start.
+3. Where **If an object fails** is available, choose whether to continue after a failure. Confirm once. The backend checks each target again before writing it.
+4. Use **Show run** to follow the results. **Applied** means Kubernetes accepted the write. Check the workload separately. **Stop** prevents later work and leaves earlier changes in place.
+5. If an answer is **Unconfirmed**, the run stops. Reopen the run in the same session and check live state before reviewing remaining work. KubeCove does not resend a write whose result is unknown.
+
+## Drain a Node
+
+1. Open a Node from **Cluster Overview**, then choose **Actions → Drain**. Check the context and Node name.
+2. Select **Review drain**. Inspect the cordon, each Pod and its disruption budget. DaemonSet Pods can stay in place. Evicting a Pod with `emptyDir` loses that data. A Pod without a controller may never return. Allow each exception only after checking the affected Pods, then review again.
+3. Check the grace period and wait per Pod. Confirm the cordon and eviction count. KubeCove cordons the Node first, then requests evictions one at a time. A PodDisruptionBudget can delay or block an eviction.
+4. After a stop or failure, check which Pods left and whether replacements became ready elsewhere. A successful cordon remains in effect even after the run ends. Return the Node to scheduling separately when maintenance is complete.
 
 ## GitOps and Helm caution
 

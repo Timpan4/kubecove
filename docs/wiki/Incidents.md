@@ -6,7 +6,7 @@
 
 1. Open **Incidents** for the intended workspace and context.
 2. Select **All**, **Degraded**, **Needs attention**, **Restart evidence**, or **Warnings**.
-3. Select a signal and verify its context, namespace, kind, and object name.
+3. Select a signal and verify its context, namespace, kind and object name. In a cluster group, the same namespace and workload name can appear in several contexts. Check the context on each warning before combining evidence.
 4. Review the displayed status, conditions, events, and container evidence.
 5. For Pods, inspect ownership topology to follow the signal toward its controller. If the map is incomplete, the guide names the Deployment that **Rollout diagnosis** confirmed by owner UID.
 6. Select **Open resources** to carry the relevant namespace, search, and health filter into the Resource browser.
@@ -36,7 +36,7 @@ Counts can change as objects, conditions, and events update. Kubernetes events a
 
 ## Move from evidence to action
 
-First identify the owning workload or controller. Then choose the least invasive recovery path:
+First identify the owning workload or controller. Check [Delivery](https://github.com/Timpan4/kubecove/wiki/GitOps-Argo-CD-and-Flux#compare-deliveries) for a held change, a blocked dependency or a failed rollout. Then choose the least invasive recovery path:
 
 - update the GitOps source or Helm workflow for desired-state problems;
 - use the owning controller rather than repeatedly changing a generated Pod;

@@ -31,7 +31,7 @@ Review context never changes risk severity, removes a finding, or hides it from 
 
 KubeCove binds each review to the workspace, cluster context, object identity, permission evidence, affected scope, binding path, and subjects. A policy change marks the review **Review stale**. The old note remains visible, but Expected or Anomalous becomes inactive until you review the current evidence again.
 
-Review records stay in local workspace storage and are not included in shared workspace exports. They contain a compact evidence fingerprint and review note, not raw RBAC objects or live authorization results.
+Review records follow the [saved workspace](https://github.com/Timpan4/kubecove/wiki/Workspaces-and-Scope#where-workspaces-are-saved). Workspace exports omit them. They contain a compact evidence fingerprint and review note, not raw RBAC objects or live authorization results.
 
 ## Verify one exact action
 
@@ -44,6 +44,13 @@ Use **Verify access** when you need a live answer for an exact request. KubeCove
 5. Read the returned allowed, denied, or evaluation-error result and reason.
 
 Verification checks the request you entered at that moment. It does not authorize a broader action and can become stale when policy changes.
+
+## Explain a denied request
+
+In resource details, use **Explain access** on a denied request. Check the exact operation and the time of the new authorization decision. A request can have failed earlier even if Kubernetes now allows it.
+
+- Expand a matching or nearly matching binding. Compare the subject, API group, verb, resource and namespace. Missing roles or bindings leave gaps in the explanation.
+- Use **Check again** after a policy change. If the check fails, an older decision may still be visible with its timestamp. Retry the original read to load the object.
 
 ## Understand observed grants
 

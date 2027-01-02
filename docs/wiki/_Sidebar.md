@@ -7,23 +7,23 @@
 - [Remote server](https://github.com/Timpan4/kubecove/wiki/Remote-Server)
 - [Install the server](https://github.com/Timpan4/kubecove/wiki/Server-Installation)
 - [Workspaces and scope](https://github.com/Timpan4/kubecove/wiki/Workspaces-and-Scope)
-- [Workspace overview](https://github.com/Timpan4/kubecove/wiki/Workspace-Overview)
+- [Workspace overview and Fleet](https://github.com/Timpan4/kubecove/wiki/Workspace-Overview)
 
-## Inspect
+## Inspect and manage
 
 - [Resource browser](https://github.com/Timpan4/kubecove/wiki/Resource-Browser)
 - [Resource details](https://github.com/Timpan4/kubecove/wiki/Resource-Details)
 - [Incidents](https://github.com/Timpan4/kubecove/wiki/Incidents)
 - [GitOps: Argo CD and Flux](https://github.com/Timpan4/kubecove/wiki/GitOps-Argo-CD-and-Flux)
-- [Helm reconciliation](https://github.com/Timpan4/kubecove/wiki/Helm-Reconciliation)
+- [Helm releases](https://github.com/Timpan4/kubecove/wiki/Helm-Reconciliation)
 - [RBAC and permissions](https://github.com/Timpan4/kubecove/wiki/RBAC-and-Permissions)
 - [AI agents (MCP)](https://github.com/Timpan4/kubecove/wiki/AI-Agents-MCP)
 
 ## Operate
 
-- [Guarded operations](https://github.com/Timpan4/kubecove/wiki/Guarded-Operations)
-- [Edit and apply YAML](https://github.com/Timpan4/kubecove/wiki/Edit-and-Apply-YAML)
-- [Pod exec](https://github.com/Timpan4/kubecove/wiki/Pod-Exec)
+- [Actions, Plans and Node drain](https://github.com/Timpan4/kubecove/wiki/Guarded-Operations)
+- [YAML and manifest projects](https://github.com/Timpan4/kubecove/wiki/Edit-and-Apply-YAML)
+- [Pod exec, debug and files](https://github.com/Timpan4/kubecove/wiki/Pod-Exec)
 - [Port forwarding](https://github.com/Timpan4/kubecove/wiki/Port-Forwarding)
 
 ## Support

@@ -1,6 +1,6 @@
-# Pod Exec
+# Pod exec, debug containers and files
 
-Start an interactive process only from the detail page of one namespaced Pod.
+Start a command in one namespaced Pod. If the image lacks a shell or tools, consider a [debug container](#add-a-debug-container). To copy data, [review a file transfer](#transfer-files).
 
 Related: [Resource Details](https://github.com/Timpan4/kubecove/wiki/Resource-Details) · [Port Forwarding](https://github.com/Timpan4/kubecove/wiki/Port-Forwarding) · [RBAC and Permissions](https://github.com/Timpan4/kubecove/wiki/RBAC-and-Permissions)
 
@@ -32,9 +32,9 @@ This sends `['/usr/bin/env', 'printenv']`; it does not run through a local shell
 
 ## Use the terminal
 
-Each session opens in its own tab in the session dock below the page. The tab names the context, namespace, Pod and container. Start another session from the **Exec** tab of the same Pod or any other Pod in the workspace.
+The terminal opens inside the Pod's **Exec** tab. Select **New session** to start another command. Choose **Dock** to move the running terminal below the page without restarting the shell.
 
-Sessions keep running while you select other resources, close Resource Details or change pages. The **Exec** tab of the Pod shows how many of its sessions are open, and **Show in dock** brings them into view.
+Leaving the inspector can collapse the terminal while the process keeps running. Select its dock tab or return to the same Pod and choose **In inspector**. Each tab identifies the context, namespace, Pod and container. Check that target before typing.
 
 The terminal streams process output and sends keyboard input to Kubernetes. Resizing the terminal sends the new dimensions to the session. The toolbar has these controls:
 
@@ -50,6 +50,23 @@ When a session ends, the tab shows whether its Pod was **replaced** or is **gone
 Sessions stop when you close their tab, leave the workspace or its context, change the kubeconfig source or remote server, or quit. KubeCove asks before it stops them, except when you quit. Active sessions are also listed under **Pod exec sessions** in the Live Sessions view, where you can stop them.
 
 Output is kept only in the terminal view. There is no transcript, and sessions are not restored after an app restart.
+
+## Add a debug container
+
+1. Open **Exec → Debug container…** on the exact Pod. Choose an image you trust, a shell, a security profile and, if needed, a target container whose processes you want to inspect.
+2. Select **Review**. Check the image, permissions and namespace sharing. **General** adds `SYS_PTRACE`. **Restricted** drops capabilities and runs as a non-root user. A Pod using host namespaces can expose Node processes or networking.
+3. Choose **Add debug container** only if you intend to change the live Pod. This requires access to `pods/ephemeralcontainers`. The kubelet must pull the image and start the shell before you can attach.
+4. If the connection drops, use **Check again** and **Attach** to reach a running shell. After a lost response, check the existing containers before adding another. An ended ephemeral container stays in the Pod until the Pod is replaced.
+
+## Transfer files
+
+In the Pod's **Files** section, select the container and **Browse files**. Enter a directory and choose **Read directory**. Listing and copying use `pods/exec` and need tools inside the container.
+
+- **Download** a file or a directory. A directory arrives as one archive. KubeCove refuses downloads of Secret, service account token and `hostPath` mounts, including directories containing them.
+- **Upload file** sends one file. Check the destination, size and overwrite warning. **Upload and replace** overwrites the existing file. A write to a `hostPath` volume changes the Node.
+- Review the exact Pod and path before confirming. A copy is limited to 512 MiB. A directory listing shows up to 2,000 entries. After a lost upload response, read the destination again before retrying.
+
+**Completed, unverified** means the transfer finished without a matching checksum from the container, for example when it lacks `sha256sum`. A matching digest checks the bytes, but a compromised container can misreport it. Treat downloads as untrusted.
 
 ## Verify and recover
 
