@@ -3,6 +3,23 @@
 All notable KubeCove beta releases are documented here. GitHub release notes
 should mirror the matching version section.
 
+## 0.18.7 - 2027-01-02
+### Added
+
+- Refresh Kubernetes versions and merge verified updates.
+- Support Kubernetes 1.38 and test API compatibility back to 1.32.
+
+### Fixed
+
+- Recheck main before merging Kubernetes bumps and verify the resulting parent.
+- Patch zbus and zgvariant to clear RustSec audits.
+
+### Maintenance
+
+- Stop both control plane processes when version discovery fails.
+- Isolate parallel envtest ports and wait for etcd readiness.
+- 1 dependency update (#1094).
+
 ## 0.18.6 - 2026-12-31
 ### Improved
 
