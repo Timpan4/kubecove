@@ -110,11 +110,23 @@ test("only the newly created PR can merge and both writes are pinned to their ex
   let existing = [pull];
   let signed = false;
   let created;
+  let main = "base";
+  let mergedParent = "base";
+  let advanceAfterRead = false;
   const github = {
     rest: {
-      git: { getRef: async () => ({ data: { object: { sha: "base" } } }) },
+      git: {
+        getRef: async () => ({ data: { object: { sha: main } } }),
+        getCommit: async ({ commit_sha }) => {
+          assert.equal(commit_sha, "merged");
+          return { data: { parents: [{ sha: mergedParent }] } };
+        },
+      },
       actions: { listWorkflowRunsForRepo: "runs" },
-      pulls: { list: "pulls", get: async () => ({ data: created }) },
+      pulls: { list: "pulls", get: async () => {
+        if (advanceAfterRead) main = "advanced";
+        return { data: created };
+      } },
     },
     paginate: async method => method === "pulls" ? existing : runs.map((run, id) => ({
       ...run, id, head_branch: created.head.ref, head_repository: pull.head.repo,
@@ -132,7 +144,7 @@ test("only the newly created PR can merge and both writes are pinned to their ex
           writes.push("create");
           return { data: created };
         },
-        merge: async input => { writes.push(input); return { data: { merged: true } }; },
+        merge: async input => { writes.push(input); return { data: { merged: true, sha: "merged" } }; },
       },
     },
     graphql: async (_, { input }) => {
@@ -149,6 +161,14 @@ test("only the newly created PR can merge and both writes are pinned to their ex
   await assert.rejects(execute(), /verified signature/);
   assert.deepEqual(writes, ["ref"]);
   signed = true;
+  advanceAfterRead = true;
+  await assert.rejects(execute(), /Main advanced/);
+  assert.deepEqual(writes, ["ref", "ref", "create"]);
+  advanceAfterRead = false;
+  main = "base";
+  mergedParent = "advanced";
+  await assert.rejects(execute(), /already merged.*unexpected parent/);
+  mergedParent = "base";
   await execute();
   assert.deepEqual(writes.at(-1), { ...repo, pull_number: 7, sha: "signed", merge_method: "squash", commit_title: created.title });
 });

@@ -225,7 +225,9 @@ For API server compatibility, follow the [per-user access test instructions](../
 
 The [Kubernetes versions workflow](../.github/workflows/kubernetes-versions.yml) runs daily at 05:37 UTC or manually on `main`. To preview the same updates locally, run `bun scripts/kubernetes-versions.mjs` and inspect the diff. The workflow uses the release automation secret `NIX_LOCK_REFRESH_TOKEN` to open a signed PR only when [version pins](../e2e/kubernetes-versions.json) change.
 
-The creating run waits up to 90 minutes for all checks, including every Kind target. A failed check, a changed head or base, or converting to draft stops automatic merging. Review the existing PR manually or close it to let the next refresh start over. The workflow never takes over another PR or removes a supported minor.
+The creating run waits up to 90 minutes for all checks, including every Kind target. It stops if checks fail, the PR becomes a draft or it detects a changed head or base. Review the existing PR manually or close it to let the next refresh start over. The workflow never takes over another PR or removes a supported minor.
+
+GitHub [pins the PR head during the merge](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request). The workflow reads `main` immediately before merging. If another change lands during the merge itself, the workflow reports the unexpected parent after the merge. Check the build on `main` in that case.
 
 ```sh
 bun run e2e:real -- --provider auto

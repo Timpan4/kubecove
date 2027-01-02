@@ -35,8 +35,11 @@ export async function refreshPullRequest({ github, writer, context, core }) {
     core.warning(`Review existing Kubernetes PR #${existing.number}. This run will not overwrite or merge it.`);
     return;
   }
-  const { data: main } = await github.rest.git.getRef({ ...repo, ref: "heads/main" });
-  if (main.object.sha !== base) throw new Error("Main advanced during discovery. Run the refresh again.");
+  const checkBase = async () => {
+    const { data: main } = await github.rest.git.getRef({ ...repo, ref: "heads/main" });
+    if (main.object.sha !== base) throw new Error("Main advanced during the refresh. Review the update manually.");
+  };
+  await checkBase();
 
   const additions = paths.map(path => ({ path, contents: readFileSync(path).toString("base64") }));
   const { matrix, envtest } = JSON.parse(readFileSync(paths[0], "utf8"));
@@ -65,7 +68,14 @@ export async function refreshPullRequest({ github, writer, context, core }) {
     core.info(`Waiting for checks and branch rules on #${pull.number}`);
     await delay(60000);
   }
+  // GitHub pins only the PR head during a merge. Check the live ref independently
+  // of the PR snapshot, then report any concurrent merge during the API call.
+  await checkBase();
   const { data } = await writer.rest.pulls.merge({ ...request, sha: commit.oid, merge_method: "squash", commit_title: title });
   if (!data.merged) throw new Error(data.message);
+  const { data: merged } = await github.rest.git.getCommit({ ...repo, commit_sha: data.sha });
+  if (merged.parents[0]?.sha !== base) {
+    throw new Error(`PR #${pull.number} already merged at ${data.sha} with unexpected parent ${merged.parents[0]?.sha}. Check the main build.`);
+  }
   core.notice(`Merged Kubernetes versions at ${data.sha}`);
 }
