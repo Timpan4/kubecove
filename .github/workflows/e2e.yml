@@ -110,7 +110,22 @@ jobs:
             .artifacts/e2e/**
           if-no-files-found: ignore
 
+  versions:
+    if: ${{ inputs.compatibility-only || github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    outputs:
+      minors: ${{ steps.versions.outputs.minors }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: versions
+        run: |
+          minors=$(jq -ce '.matrix | select(length > 0 and all(.[]; test("^1[.][0-9]+$")))' e2e/kubernetes-versions.json)
+          echo "minors=$minors" >> "$GITHUB_OUTPUT"
+
   real-matrix:
+    needs: versions
     name: Real Kubernetes ${{ matrix.kubernetes }}
     if: ${{ inputs.compatibility-only || github.event_name != 'push' }}
     runs-on: ubuntu-latest
@@ -121,8 +136,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # ADR 0011 targets 1.36–1.38. The 1.38 Kind image is pending.
-        kubernetes: ["1.36", "1.37"]
+        kubernetes: ${{ fromJSON(needs.versions.outputs.minors) }}
 
     steps:
       - name: Checkout

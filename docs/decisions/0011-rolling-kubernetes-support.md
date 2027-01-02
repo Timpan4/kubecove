@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Amended on 2026-10-21 and 2027-01-01.
+Accepted. Amended on 2026-10-21, 2027-01-01 and 2027-01-02.
 
 ## Context
 
@@ -14,19 +14,23 @@ KubeCove targets the [three most recent upstream Kubernetes minors](https://kube
 
 Server CI covers every minor from the oldest version still receiving [Amazon EKS extended support](https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html) or [Azure AKS long-term support](https://learn.microsoft.com/en-us/azure/aks/supported-kubernetes-versions) through the latest upstream release. These calendars determine how long we retain older minors. Tests use upstream Kubernetes binaries and do not certify provider-specific features.
 
-| Supported Kubernetes versions | Validation level | Evidence |
-| --- | --- | --- |
-| 1.32 through 1.35 | API server | Per-user access tests, including rejection of the read-only profile on versions without constrained impersonation |
-| 1.36 and 1.37 | Full cluster | API server tests and real end-to-end tests on the [Kind lab](0012-production-shaped-e2e-lab.md) |
-| 1.38 | API server | Kubernetes 1.38.0 and etcd with the KubeCove server and Helm chart. Tests cover per-user access and Fleet reads after removal of `resource.k8s.io/v1beta1`. |
+<!-- kubernetes-versions -->
+KubeCove supports Kubernetes **1.32 through 1.38**. We test per-user access against each real API server. From 1.38 we also test Fleet reads after removal of `resource.k8s.io/v1beta1`.
+
+- **Full cluster validation** runs on 1.36 and 1.37 with workloads, networking and storage.
+- **API server validation only** covers 1.32, 1.33, 1.34, 1.35, and 1.38.
+- Kind validation is pending for 1.38.
+<!-- /kubernetes-versions -->
 
 ### How a minor qualifies
 
-**API server support** can start before a Kind image is available. Pin the controller-tools envtest release and its SHA-512 checksum in [server CI](../../.github/workflows/ci.yml). Verify the running API server version and pass the [per-user access tests](../../e2e/per-user-access/README.md) against it. Document the tested behavior and any gaps. This lab checks authorization for operations such as Pod exec and port forwarding without running containers or opening live sessions.
+**API server support** can start before a Kind image is available. Pin the controller-tools envtest release and its SHA-512 checksum in the [version file](../../e2e/kubernetes-versions.json) used by [server CI](../../.github/workflows/ci.yml). Verify the running API server version and pass the [per-user access tests](../../e2e/per-user-access/README.md) against it. Document the tested behavior and any gaps. This lab checks authorization for operations such as Pod exec and port forwarding without running containers or opening live sessions.
 
-**Full cluster validation** requires a digest-pinned Kind node image for each minor in the [real E2E matrix](../../.github/workflows/e2e.yml). Review runner versions and checksums and pass the entire matrix before promoting a minor. The default real test targets 1.36. Nightly, manual and release runs exercise every minor in the Kind matrix.
+**Full cluster validation** requires a digest-pinned Kind node image for each minor in the [real E2E matrix](../../.github/workflows/e2e.yml). The [Kind lab](0012-production-shaped-e2e-lab.md) verifies runner checksums and must pass the entire matrix before promoting a minor. The default real test targets 1.36. Nightly, manual and release runs exercise every minor in the Kind matrix.
 
-When upstream releases a minor or a provider ends extended support, review both calendars. Move minors that leave the upstream three to API server coverage. Retire a minor only once it falls outside both windows. Update the workflows, regression tests, this table and [Install and update](../wiki/Install-and-Update.md) together in a maintainer PR.
+The [daily refresh](../../.github/workflows/kubernetes-versions.yml) can add stable minors and upgrade patches. It opens a signed PR with the version file and the two support summaries. Only the exact PR and commit prepared by that run can merge automatically, after server CI, Parity, CodSpeed and the full Kind matrix pass.
+
+Keep existing coverage until a maintainer reviews both provider calendars. Move minors that leave the upstream three to API server coverage in a maintainer PR. Retire a minor only once it falls outside both windows. Update the version file, regression tests, default lab version if needed and both support summaries together.
 
 ### History
 

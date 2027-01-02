@@ -1,0 +1,60 @@
+name: Kubernetes versions
+
+on:
+  schedule:
+    - cron: "37 5 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - e2e/kubernetes-versions.json
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/e2e.yml
+    with:
+      compatibility-only: true
+
+  refresh:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency: kubernetes-version-refresh
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.4"
+      - name: Discover stable releases
+        id: versions
+        run: |
+          bun scripts/kubernetes-versions.mjs
+          if ! git diff --quiet -- e2e/kubernetes-versions.json; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The release automation token signs the commit and triggers PR and main workflows.
+      # Only main's code runs here. The PR test job above never receives this token.
+      - name: Open a signed version PR and merge its tested commit
+        if: steps.versions.outputs.changed == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          WRITE_TOKEN: ${{ secrets.NIX_LOCK_REFRESH_TOKEN }}
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url');
+            const { join } = require('node:path');
+            if (!process.env.WRITE_TOKEN) throw new Error('NIX_LOCK_REFRESH_TOKEN is required.');
+            const { refreshPullRequest } = await import(pathToFileURL(join(process.env.GITHUB_WORKSPACE, 'scripts/kubernetes-pr.mjs')).href);
+            await refreshPullRequest({ github, writer: getOctokit(process.env.WRITE_TOKEN), core, context });

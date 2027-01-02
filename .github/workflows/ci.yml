@@ -474,22 +474,16 @@ jobs:
         env:
           KUBECOVE_ENVTEST_DIR: ${{ runner.temp }}/envtest
         run: |
+          jq -er '.envtest | to_entries[] | "\(.key) \(.value)"' e2e/kubernetes-versions.json > "$RUNNER_TEMP/envtest-pins"
           while read -r version hash; do
+            [[ "$version" =~ ^1\.[0-9]+\.[0-9]+$ && "$hash" =~ ^[a-f0-9]{128}$ ]]
             archive="$RUNNER_TEMP/envtest-$version.tar.gz"
             curl --fail --silent --show-error --location --retry 3 --output "$archive" \
               "https://github.com/kubernetes-sigs/controller-tools/releases/download/envtest-v$version/envtest-v$version-linux-amd64.tar.gz"
             echo "$hash  $archive" | sha512sum --check
             mkdir -p "$KUBECOVE_ENVTEST_DIR/$version"
             tar --extract --gzip --file "$archive" --directory "$KUBECOVE_ENVTEST_DIR/$version" --strip-components=2
-          done <<'VERSIONS'
-          1.32.0 3a9584af30d041c42893d8f7a860aa434976d4aee479cf2e9a50a9e5677dcc83d3012a2146a6feb5b2e95a7b3c6f657ae9c591745981262da8b06e4b61dcdf17
-          1.33.0 2cb7f5468ed7cea1492f971b715bcc27069e824cf7d5927b7f127f1e8c75cf086eea050543cdb5f79faee0a2bf775f160adf27443aa7ee845d962d04e9d43ac9
-          1.34.1 c5e7c237ae18a8c65d0df1214b864ecd19aa9ff4f1383dbd477c202546d778c0f74efe15750ec38f57d8de26ba17cd62f404446cdd3c975399a5d4589de35cdd
-          1.35.0 130369c16f076e724d089189afaede960316f5f5dea6cf57be7a4fc6f09c77342893192509790e4056e116e232dff832ed863f5bd55dcb55d38f3ab834828a11
-          1.36.2 ea743186c8a799f5cf8faf16969f86189d003cb7d130e0ac4b58789f1e5748dcf30ebe91c837a10d5ac415383da3e10b9e64d65785c938c23e739781cfb76f08
-          1.37.0 1d1c453633b72c161a5d5a886cde7ac850be1a2ac796a9e1d4ffacacc64868295bdd2d57aa66cd0c158f5ce510f5dfe3fbc61ac21bd3dcfb875bd70658aa663a
-          1.38.0 ee813fab60c2e8bcfbabf09a725f7078738fcacecefb1fb2e2e5a50799631311ee17503830f502033fc345098023c7d492420332898d573667e68417073a17c9
-          VERSIONS
+          done < "$RUNNER_TEMP/envtest-pins"
           bun run e2e:per-user-access
 
       - name: Test headless server

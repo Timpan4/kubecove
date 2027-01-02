@@ -79,7 +79,7 @@ export async function readChecks(github, repo, pr) {
     const contexts = commit.statusCheckRollup?.contexts;
     if (!contexts) return checks;
     for (const node of contexts.nodes) {
-      checks.push({ name: node.name ?? node.context, state: checkState(node), required: node.isRequired === true });
+      checks.push({ name: node.name ?? node.context, state: checkState(node), required: node.isRequired === true, conclusion: node.conclusion ?? node.state });
     }
     if (!contexts.pageInfo.hasNextPage) return checks;
     cursor = contexts.pageInfo.endCursor;
